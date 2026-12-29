@@ -2,17 +2,27 @@
 (T2504, render.rs `update_primary_outputs`)."""
 import json
 import os
+import socket
 import threading
 import time
 
 SECONDS = (12, 13)  # pixman and gles on a hosted runner, as the check prints them
+DOCK = "org.rouge.Shell.dock"
 
 
 def step(hc, renderer, target, work):
     say = lambda ok, what: hc.check(ok, f"{renderer}: a window that jumps: {what} (T2504)")
     rt = os.path.join(work, f"{renderer}-window-jumps")
-    os.makedirs(rt, 0o700)
-    comp, ctl, cenv, log = hc.start(renderer, target, rt, "window-jumps", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}, corners=False)
+    folder, file = os.path.join(rt, "shell.d"), os.path.join(rt, "dock.sock")
+    os.makedirs(folder, 0o700)
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(file)
+    listener.listen(4)
+    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    with open(os.path.join(folder, "dock.shell"), "w") as f:
+        f.write(f"command = {probe} --connect {file}\norder = 10\nfeed = yes\ndock = {DOCK}\n")
+    comp, ctl, cenv, log = hc.start(renderer, target, rt, "window-jumps", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}, ("--shell-folders", folder), corners=False)
+    dock = hc.ShellProbe(listener)
     ask, probes, (width, height) = lambda **r: hc.told_to(ctl, r), [], hc.SIZE  # noqa: E731
     windows = lambda: ask(cmd="windows")["windows"]  # noqa: E731
     stats = lambda: ask(cmd="leaving")["leaving"]["window_stats"]  # noqa: E731
@@ -36,6 +46,8 @@ def step(hc, renderer, target, work):
         return p, x + 10, y
 
     try:
+        # (No window can be minimized without a dock.)
+        dock(f"layer {DOCK} top {width} 60 222222 anchor=blr exclusive=60 keyboard=none")
         ask(cmd="test_screen_add", width=width, height=height)
         time.sleep(0.3)
         # Each way, for the order in which the two draw.
@@ -45,12 +57,13 @@ def step(hc, renderer, target, work):
             ask(cmd="test_motion", x=x, y=y)
             ask(cmd="test_button", x=x, y=y, state="release")
             time.sleep(0.3)
-            on, before = windows()[-1]["x"] // width, stats()
-            p("drop-main")
+            w, made = windows()[-1], stats()["made"]
+            p("minimize")
+            small = hc.wait_for(lambda: str(w["id"]) in ask(cmd="window_pictures")["window_pictures"]["sizes"], 1)
+            say(w["x"] // width == 1 - at and bool(small) and stats()["made"] == made + 1,
+                f"from screen {at} to {1 - at} in one step, and minimized: its picture is in the dock: {w['x']}, {bool(small)}, {stats()['made'] - made} made, {stats()['why']}")
             time.sleep(0.4)
-            after = stats()
-            say(on == 1 - at and after["made"] == before["made"] + 1,
-                f"from screen {at} to {1 - at} in one step, and closed: it leaves as it was seen there: on {on}, {after['made'] - before['made']} pictures, {after['why']}")
+            p("drop-main")
 
         # Its app draws at the screen's pace all along.
         p, x, y = held(0)
@@ -69,3 +82,4 @@ def step(hc, renderer, target, work):
         for p in probes:
             p.close()
         hc.stop(comp, log)
+        listener.close()
