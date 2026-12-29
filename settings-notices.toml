@@ -338,6 +338,16 @@ elsewhere = "/usr/share/licenses/rouge/start-up-loader on the image"
 decision = "D423"
 
 [[notice]]
+name = "speech-dispatcher, with our patch"
+license = "LGPL-2.1-or-later"
+used = "the test image: the screen reader's voice"
+keeper = "os"
+text = ["os/patches/speech-dispatcher/NOTICE", "os/patches/speech-dispatcher/COPYING"]
+elsewhere = "/usr/share/licenses/rouge-reader/speech-dispatcher on the image"
+decision = "D423"
+ships = false
+
+[[notice]]
 name = "Noto 3D, the emoji font, changed by us"
 license = "OFL-1.1"
 used = "emoji, in every program"
