@@ -91,7 +91,7 @@ const Separator = tiwi.view`
 
 export const DockBar: FC<DockBarProps> = props => {
   const { size, isHiding, areFoldersOpen, testID, onHide } = props;
-  const { apps, minimized, movingApp, onLauncher, onPress, onAsk, onBring, onMove, onKeep, onDismiss, onForceQuit } = useDockApps(isHiding);
+  const { apps, minimized, movingApp, onLauncher, onPress, onAsk, onBring, onMove, onKeep, onDismiss, onQuit, onForceQuit } = useDockApps(isHiding);
   const { folders, onOpenItem, onOpenFolder, onView, onRemove } = useDockFolders();
   const room = useRef<HostNode>(null);
   const width = useViewSize(room)?.width;
@@ -143,6 +143,7 @@ export const DockBar: FC<DockBarProps> = props => {
               onMove={() => onMove(app)}
               onKeep={isKept => onKeep(app, isKept)}
               onDismiss={() => onDismiss(app)}
+              onQuit={() => onQuit(app)}
               onForceQuit={() => onForceQuit(app)}
             />
           ))}

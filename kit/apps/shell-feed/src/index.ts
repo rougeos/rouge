@@ -1149,11 +1149,12 @@ const HEARD_MAX = 512;
 /** The most apps that the compositor takes in one order (apps.rs, `QUIT`). */
 const QUIT_MOST = 64;
 
-/** What gives an order to quit: each has one of its own that stands. */
+/** What gives an order to quit: none takes back another's. */
 export type QuitSender = "disk" | "dock";
 
 /** Has the compositor ask every window of these apps to close, at a press of the person's on this
- *  program; with none, takes that order back. An app's unsaved question comes forward by itself.
+ *  program; with none, takes back every order of `by`. It takes the place of one of `by` for the same apps, and
+ *  stands beside the others. An app's unsaved question comes forward by itself.
  *  Returns the apps of the order: those that fit in one line, as one press is one order. */
 export function quitApps(by: QuitSender, ids: readonly string[]): readonly string[] {
   const sent = [...ids];

@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { startApp } from "@rouge-kit/apps";
 import { controller, log } from "@rouge-kit/react";
 import { useAppStates } from "@rouge-kit/shell-app-states";
-import { openLauncher, showDock } from "@rouge-kit/shell-feed";
+import { openLauncher, quitApps, showDock } from "@rouge-kit/shell-feed";
 import { noteStart } from "@rouge-kit/shell-launcher/starts";
 import { apps as installedApps, useSystemValue } from "@rouge-kit/system";
 import { canMove, dockRow, hasEnded, minimizedWindows, type DockApp, type DockWindow } from "./dockRow.ts";
@@ -34,6 +34,9 @@ export interface DockAppsController {
   readonly onKeep: (app: DockApp, isKept: boolean) => void;
   /** Takes away the mark of one that ended. */
   readonly onDismiss: (app: DockApp) => void;
+  /** Its windows are asked to close, and what is not saved has the app's own question. One with no window is
+   *  ended. */
+  readonly onQuit: (app: DockApp) => void;
   /** What the app had not saved is lost: the person's own word alone. */
   readonly onForceQuit: (app: DockApp) => void;
 }
@@ -111,6 +114,16 @@ export const useDockApps = controller(function useDockApps(isHiding: boolean): D
     return last !== undefined;
   };
 
+  const forceQuit = ({ state }: DockApp) => {
+    if (state !== undefined) {
+      void end(state).then(isOver => {
+        if (!isOver) {
+          log("[dock] an app goes on after it was ended");
+        }
+      });
+    }
+  };
+
   return {
     apps,
     minimized,
@@ -150,14 +163,15 @@ export const useDockApps = controller(function useDockApps(isHiding: boolean): D
         dismiss(state);
       }
     },
-    onForceQuit: ({ state }) => {
-      if (state !== undefined) {
-        void end(state).then(isOver => {
-          if (!isOver) {
-            log("[dock] an app goes on after a Force Quit");
-          }
-        });
+    onQuit: app => {
+      if (app.windows.length > 0 || (app.state?.windows ?? 0) > 0) {
+        // Nothing is waited for: a window whose question is answered with no stays, and its app with it.
+        quitApps("dock", [app.id]);
+      } else if (!app.isSystem) {
+        // As Quit at its icon in the menu bar: there is no window that could ask.
+        forceQuit(app);
       }
     },
+    onForceQuit: forceQuit,
   };
 });

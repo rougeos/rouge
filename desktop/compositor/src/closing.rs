@@ -39,8 +39,10 @@
 //! person's on it: every window of those apps is asked to close, by the rules
 //! above for a dialog, the window it holds, a minimized one and a paused app.
 //! Whether an app names its windows says nothing here. `by` is one of a short
-//! list, and each has one order of its own: a new one takes its place, an empty
-//! one takes it back, and a window that two orders name is asked once. A window
+//! list. A new order takes the place of one of its sender's that names one of the
+//! same apps, and stands beside the others: two apps quit one after the other in the
+//! dock both have their question brought forward. An empty one takes back all of its
+//! sender's, and a window that two orders name is asked once. A window
 //! that was asked and then has a question is brought forward once. It is the
 //! order's no longer, but for one thing: where it stands 5 s with no dialog of its
 //! own (the person said no, or it is still saving), the piece is told
@@ -89,6 +91,7 @@ pub struct Quitting {
     piece: usize,
     generation: u64,
     by: Asker,
+    ids: Vec<String>,
     asked: Asked,
     /// Those that were asked and whose question was then brought forward: what the person does with them,
     /// and with a dialog they open later, is theirs. They are only watched for staying.
@@ -122,8 +125,8 @@ struct Asked {
 }
 
 impl Comp {
-    /// The order of `by` to quit the apps of `ids`, in the place of one of its own that stands; with none,
-    /// it takes that one back.
+    /// The order of `by` to quit the apps of `ids`, in the place of those of its own that name one of them;
+    /// with none, it takes all of its own back.
     pub fn quit_said(&mut self, i: usize, generation: u64, by: Asker, ids: &[String]) {
         if ids.is_empty() {
             return self.quit_back(|q| q.piece == i && q.by == by);
@@ -132,7 +135,7 @@ impl Comp {
         if !self.feed_is_pressed(i, "apps to quit") || self.closing.is_some() || self.lock.is_shut() {
             return self.feed_event(i, &serde_json::json!({"quit": "refused", "by": by}));
         }
-        self.quit_back(|q| q.by == by);
+        self.quit_back(|q| q.by == by && q.ids.iter().any(|id| ids.contains(id)));
         let who = self.apps_who();
         let is_named = |w: &Window| matches!(client_id(w).and_then(|c| who.get(&c).cloned()), Some(Which::App(id)) if ids.contains(&id));
         let of: Vec<Window> = self.windows().filter(|w| w.alive() && is_named(w)).cloned().collect();
@@ -140,7 +143,7 @@ impl Comp {
         let was_minimized: Vec<Window> = of.iter().filter(|w| self.quitting.iter().any(|q| q.asked.minimized.contains(w))).cloned().collect();
         let mut asked = self.ask_from_now(of);
         asked.minimized.extend(was_minimized);
-        self.quitting.push(Quitting { piece: i, generation, by, asked, answering: Vec::new(), quiet: Vec::new() });
+        self.quitting.push(Quitting { piece: i, generation, by, ids: ids.to_vec(), asked, answering: Vec::new(), quiet: Vec::new() });
         self.closing_follow();
     }
 
