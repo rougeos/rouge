@@ -55,7 +55,9 @@ def switch(on):
 def run(user, cmd, timeout=SECONDS + 60):
     """`cmd` as the person, and as its last line how it ended."""
     try:
-        return fg.as_user(user, f"{cmd} 2>&1; echo \"exit $?\"", timeout=timeout)[1]
+        # What a program writes need not be text: cat -v makes it so.
+        return fg.as_user(user, f"o=$(mktemp) && {{ {cmd} >$o 2>&1; e=$?; cat -v $o; rm $o; echo \"exit $e\"; }}",
+                          timeout=timeout)[1]
     except subprocess.TimeoutExpired:
         return f"no end after {timeout} s"
 
@@ -115,7 +117,7 @@ def row(user, out):
     install(user, {"bin/small": f"{WORK}/small", "bin/true": "/usr/bin/true"})
     # The sandbox has a filter of its own (2), and the program is a good one.
     out["filter"] = run(user, f"flatpak run --command=bash {APP} -c 'while read -r a b; do "
-                              f"[ $a = Seccomp: ] && echo $b; done < /proc/self/status'")
+                              f"[ $a = Seccomp: ] && echo $b; done < /proc/self/status; true'")
     since = int(time.time())
     out["installed-at"] = since
     out["off"] = run(user, inside("small"))
@@ -147,6 +149,7 @@ def trial(user, device, out):
     files.update({f"bin/dyn-{n}": f"{tar}/dynamic/{n}" for n in dynamic})
     files.update({f"lib32/{n}": f"{tar}/lib32/{n}" for n in os.listdir(f"{tar}/lib32")})
     files["bin/look"] = f"{tar}/look"
+    files["bin/refused"] = f"{tar}/static/refused"
     install(user, files)
     names = static + [f"dyn-{n}" for n in dynamic]
     out["names"] = names
@@ -155,7 +158,7 @@ def trial(user, device, out):
     out["outside"] = run(user, f"{tar}/look")
     # A dynamic program names its loader under /app, so outside the sandbox
     # the static build of the same source stands for it.
-    native = {n: run(user, f"d=$(mktemp -d) && cd $d && timeout -k 5 {SECONDS} {tar}/static/{n}") for n in static}
+    native = {n: run(user, f"cd $(mktemp -d) && timeout -k 5 {SECONDS} {tar}/static/{n}") for n in static}
     since = int(time.time())
     out["off"] = {n: run(user, inside(n)) for n in (names[0], "threads", "dyn-threads") if n in names}
     out["off-journal"] = journal(since)
@@ -173,7 +176,7 @@ def trial(user, device, out):
                 res["inside"][n] = compare(native.get(base, ""), t)
                 if n == base:
                     # Outside the sandbox, to tell the sandbox's part from the translator's.
-                    o = run(user, f"d=$(mktemp -d) && cd $d && timeout -k 5 {SECONDS} {tar}/static/{n}")
+                    o = run(user, f"cd $(mktemp -d) && timeout -k 5 {SECONDS} {tar}/static/{n}")
                     res["outside"][n] = compare(native[n], o)
             res["look"] = run(user, inside("look"))
             res["refused-inside"] = run(user, inside("refused"))[-1500:]
