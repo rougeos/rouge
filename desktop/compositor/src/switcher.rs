@@ -242,7 +242,7 @@ impl Comp {
     }
 
     /// The window that has the keyboard, or had it before a panel took it.
-    fn switch_front(&self) -> Option<Window> {
+    pub fn switch_front(&self) -> Option<Window> {
         Some(root_of(&self.window_of(&self.keyboard_had()?)?))
     }
 
@@ -337,6 +337,7 @@ impl Comp {
         let Some(mut gesture) = self.switcher.gesture.take() else { return };
         self.feed_area();
         let Some(app) = gesture.order.get(gesture.at) else { return self.switcher_keyboard_back(gesture.had.take()) };
+        self.unhide_app(app);
         let its: Vec<&Window> = windows.iter().filter(|(a, _)| a == app).map(|(_, w)| w).collect();
         // (A minimized one comes back only for an app that has no other.)
         let Some(top) = its.iter().find(|w| !self.is_minimized(w)).or(its.first()) else { return self.switcher_keyboard_back(gesture.had) };

@@ -1,14 +1,34 @@
-// The menus of the app in front, after its name in the bar (D80, T2369), as the Desktop prototype's black bar has
-// them: a title each, which opens its menu under it. What is in a menu is asked for as it opens, and its titles
-// are the app's own words, each in an element of its own as its name is (focusedAppName.tsx).
+// The menus of the app in front at the bar's start (D80, T2369, T2537), as the Desktop prototype's black bar has
+// them: a title each, which opens its menu under it. The first is the app's name, in the bar's semibold, and its menu
+// is the desktop's own, the same for every app: Hide, Hide Others, Show All and Quit. After it come the app's menus.
+// What is in one of those is asked for as it opens. An app without menus has its name's alone, and so has one that
+// does not say where they are.
 //
-// An app without menus has none here, and neither has one that does not say where they are: its name stands alone.
+// The name is what the app installed says (useAppName.ts), or the id. An app in a sandbox has the id its sandbox
+// gave (T2065). Otherwise both are claims, not facts: a program in no sandbox may set any app id on its window, ours
+// included, and any process of the person may install an entry (an id the image names keeps the image's name). So
+// nothing is decided from it: the menu acts on the compositor's own word of which window is in front and who has it
+// (useAppNameMenu.ts). It is drawn in a text element of its own, a paragraph laid out alone, never a run inside
+// another text. The compositor strips control characters and the bidirectional controls from an id (T431), the
+// system helper from a name. The app's titles are its own words, each in an element of its own too.
 import type { FC } from "react";
 import { appMenuEntries, appMenuRowOf, MenuBar, Pressable, Row, type MenuEntry } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
 import { menuNote } from "@rouge-kit/shell-controls/menuNote";
 import { tiwi } from "@rouge-kit/style";
 import { useAppMenus, type OpenAppMenu } from "./useAppMenus.ts";
+import { useAppName } from "./useAppName.ts";
+import { useAppNameMenu, type AppNameMenuController } from "./useAppNameMenu.ts";
+import { useFocusedApp } from "./useFocusedApp.ts";
+
+//
+// Constants.
+//
+
+/** The id of the menu under the app's name: the app's own are numbers. */
+const NAME = "name";
+/** As many letters of the app's name as a row of its menu shows. */
+const NAME_MOST = 32;
 
 //
 // Props.
@@ -23,7 +43,7 @@ interface AppMenusProps {
 // Style.
 //
 
-// The app's name gives way before them where the bar is short of room.
+// The bar's end keeps its room: these are cut before it.
 const Titles = tiwi(Row)`
   items-center
   shrink-0
@@ -49,6 +69,11 @@ const Title = tiwi.text`
   truncate
 `;
 
+// Clipped by its box: a name drawn from a pile of combining marks must not draw over its neighbours.
+const Name = tiwi(Title)`
+  font-semibold
+`;
+
 //
 // Entries.
 //
@@ -69,40 +94,68 @@ const entriesOf = ({ state, rows }: OpenAppMenu): MenuEntry[] | undefined => {
   }
 };
 
+/** The rows of the menu under the app's name. Command-Q is not shown beside Quit: whether that key quits is the
+ *  app's own matter, which the desktop does not know. */
+const nameEntriesOf = (full: string, canQuit: boolean): MenuEntry[] => {
+  // A menu is as wide as its longest row: a long name is cut.
+  const letters = [...full];
+  const name = letters.length > NAME_MOST ? `${letters.slice(0, NAME_MOST).join("")}…` : full;
+  return [
+    { value: "hide", label: t`Hide ${name}`, shortcut: "Meta+H" },
+    { value: "hideOthers", label: t`Hide Others`, shortcut: "Alt+Meta+H" },
+    { value: "showAll", label: t`Show All` },
+    ...(canQuit ? [{ separator: true } as const, { value: "quit", label: t`Quit ${name}` }] : []),
+  ];
+};
+
+/** What a row of that menu does. */
+const nameActionOf = (menu: AppNameMenuController, value: string): (() => void) | undefined =>
+  ({ hide: menu.onHide, hideOthers: menu.onHideOthers, showAll: menu.onShowAll, quit: menu.onQuit })[value];
+
 //
 // Component.
 //
 
 export const AppMenus: FC<AppMenusProps> = props => {
   const { initiallyOpen } = props;
+  const { app } = useFocusedApp();
+  const { name } = useAppName(app?.appId);
+  const nameMenu = useAppNameMenu();
   const { id, titles, open, onOpenChange, choose } = useAppMenus();
 
   const onAction = (value: string) => {
     const row = appMenuRowOf(value);
     if (row !== undefined) {
       choose(row);
+    } else {
+      nameActionOf(nameMenu, value)?.();
     }
   };
 
-  return titles.length === 0 ? undefined : (
+  const menus = [
+    ...(name === undefined ? [] : [{ id: NAME, title: name, entries: nameEntriesOf(name, nameMenu.canQuit) }]),
+    ...titles.filter((title) => title.isMenu && title.title).map((title) => ({
+      id: `${title.id}`,
+      title: title.title,
+      entries: open?.title === title.id ? entriesOf(open) : undefined,
+    })),
+  ];
+
+  return menus.length === 0 ? undefined : (
     <Titles role="none">
       <MenuBar
         // Of another window: nothing that was open stays so.
-        key={id}
-        menus={titles.filter((title) => title.isMenu && title.title).map((title) => ({
-          id: `${title.id}`,
-          title: title.title,
-          entries: open?.title === title.id ? entriesOf(open) : undefined,
-        }))}
+        key={`${nameMenu.window}-${id}`}
+        menus={menus}
         defaultOpen={initiallyOpen}
         testID="menu-bar-app-menu"
-        title={({ title }) => (
+        title={({ id: menu, title }) => (
           <TitleBox label={title}>
-            <Title>{title}</Title>
+            {menu === NAME ? <Name>{title}</Name> : <Title>{title}</Title>}
           </TitleBox>
         )}
         onAction={onAction}
-        onOpenChange={(title) => onOpenChange(title === undefined ? undefined : Number(title))}
+        onOpenChange={(menu) => onOpenChange(menu === undefined || menu === NAME ? undefined : Number(menu))}
       />
     </Titles>
   );

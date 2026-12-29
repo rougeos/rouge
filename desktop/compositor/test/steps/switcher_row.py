@@ -82,11 +82,13 @@ def step(hc, renderer, target, work):
             ids = [x["id"] for x in first["apps"]]
             say(ids[:2] == ["b", "a"] and first["at"] == 1 and first["apps"][0] == {"id": "b", "stuck": False, "asks": False}, f"it is told the apps in order and the place: {first}")
             made()
+            off = row("output-told")
             time.sleep(PAST)
             say(not shown(), f"held, with a surface and nothing said drawn: not seen: {report()}")
             says(switcher="drawn", n=first["n"])
             time.sleep(0.1)
             say(shown() and middle() == GREEN, f"said drawn: seen, in the middle: {shown()}, {middle()}")
+            seen = row("output-told")
             say(on() is None and row("kfocus") == "kfocus none", f"nobody has the keyboard under it: {on()}, the row's {row('kfocus')}")
             says(switcher="choose", n=first["n"], at=0)
             say(shown(), "a choice with no press on it is not taken")
@@ -96,6 +98,9 @@ def step(hc, renderer, target, work):
             key(META, "release")
             time.sleep(0.1)
             say(told() is None and not shown() and middle() != GREEN, f"let go: told of nothing, and gone: {told()}, {report()}")
+            row(f"layer-commit {NS} damage")
+            r = off, seen, row("output-told")
+            say(r == ("enter 1 leave 1", "enter 2 leave 1", "enter 2 leave 2"), f"it is told that it is on the screen while it is seen, and not before or after: {r} (T2524)")
             gone()
 
             # A tap, with a surface that is quick.

@@ -17,6 +17,7 @@ as a capital until a space finishes it.
 - `typing-item.blurred-behind`: the window behind the list is seen blurred, and with the compositor's blur off
   the list is opaque;
 - `typing-item.private`: no log has a word of it;
+- `typing-item.heard`: a screen reader is told that the words are showing while the list is seen (T2524);
 - `typing-item.layouts`: layouts stand in the same menu (T2485), the switch goes to them, and two of one
   code have their number behind it;
 - `typing-item.gone`: nothing again once their file has it no more;
@@ -28,7 +29,7 @@ KIT_COMPOSITOR, or target/compositor/rouge-compositor; without one the part prin
     python3 apps/shell-menubar/test/typing_item.py   # after building the desktop's program and test/app/shell.tsx
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import contextlib, json, os, shutil, signal, statistics, subprocess, sys, tempfile, time
+import contextlib, json, os, re, shutil, signal, statistics, subprocess, sys, tempfile, time
 from types import SimpleNamespace
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -39,10 +40,11 @@ sys.path.insert(0, COMPONENTS_TEST)
 for app in ("shell-launcher", "shell-switcher"):
     sys.path.insert(0, os.path.join(KIT, "apps", app, "test"))
 from kitapp import CLI, NODE, RUN, App, Inspect, InspectError, find, inspect_path  # noqa: E402
+from atspi import Client  # noqa: E402
 from checks import check, failures  # noqa: E402
 from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
 from painter import pixel, png_rows  # noqa: E402
-from launcher import blur_behind  # noqa: E402
+from launcher import SHOWING, assistive, blur_behind  # noqa: E402
 from switcher import Window  # noqa: E402
 
 PROGRAM = os.path.join(KIT, "apps", "shell")
@@ -327,6 +329,19 @@ def item(name):
         key(ESCAPE)
         told = open(os.path.join(rt, "compositor.log"), errors="replace").read()
         check("typing-item.private", "AAA" not in told and "WWW" not in told, {"bytes": len(told)})
+
+        assistive(True)
+        try:
+            reader = Client(int(re.findall(r"started \(pid (\d+)", told)[-1]))
+            letter()
+            names = [word for word, _ in words()]
+            showing = lambda: [n["name"] for n in reader.walk() if n["name"] in names and SHOWING in n["states"]]
+            seen = wait_for(showing, 5)
+            key(ESCAPE)
+            gone = wait_for(lambda: not showing(), 5)
+            check("typing-item.heard", len(names) == 9 and seen == names and bool(gone), {"words": names, "told_to_be_showing": seen, "none_after": bool(gone)})
+        finally:
+            assistive(False)
 
         def shows(want):
             """The item's name once it is that, and the letters in it, which are not in its name."""

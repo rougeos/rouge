@@ -585,7 +585,7 @@ def without_the_keyboard():
             time.sleep(0.5)
             assistive(True)
             again = Client(q.d.pid())
-            is_read = bool(wait_for(lambda: again.find("Open This App?", 16), 5))
+            is_read = bool(wait_for(lambda: again.find("Open New App", 16), 5))
             time.sleep(1.0)
         check("questions.heard.nothing-as-a-reader-comes-later", is_read and later.count == 0, {"read": is_read, "announced": later.count})
         reader = again
@@ -716,7 +716,7 @@ def heard():
         check("questions.heard.each-control-at-tab", [m[-1:] for m in moves] == [[name] for name in controls[1:]], {"told": moves})
 
         def described():
-            dialog = reader.find("Open This App?", 16)
+            dialog = reader.find("Open New App", 16)
             return dialog and reader.prop(dialog["path"], "Accessible", "Description")
 
         about, surfaces = described(), [n["name"] for n in reader.walk() if n["depth"] == 1]

@@ -35,7 +35,7 @@ use smithay::{
 use crate::{clients, sandbox::App, shortcut_key::ShortcutKey, state::Comp};
 
 /// The engine whose apps have metadata that is read.
-const FLATPAK: &str = "org.flatpak";
+pub(crate) const FLATPAK: &str = "org.flatpak";
 /// The group and the key of an app's metadata that say that it follows the choice itself.
 const GROUP: &str = "X-Rouge";
 const KEY: &str = "follows-shortcut-key";

@@ -1,10 +1,12 @@
 # The desktop's portal backend
 
-`rouge-portal` is the one session service behind the portals that show or hold something of the desktop's (T340). An app, sandboxed or not, asks the portal's front end (`xdg-desktop-portal`, in the image); the front end asks this program. Three interfaces are in it: the settings portal, an app's Open and Save dialogs, and an app's word that it keeps the screen on. The app chooser comes later, as a module of the same program.
+`rouge-portal` is the one session service behind the portals that show or hold something of the desktop's (T340). An app, sandboxed or not, asks the portal's front end (`xdg-desktop-portal`, in the image); the front end asks this program. Four interfaces are in it: the settings portal, an app's Open and Save dialogs, an app's word that it keeps the screen on, and the opening of web links. The window in which a person chooses an app comes later (T644).
 
 **The dialogs are not offered yet.** This program's half is built and checked with a stand-in for Files (T935); `rouge.portal` names them once Files shows them. All about them is in [docs/file-dialogs.md](docs/file-dialogs.md): the messages, the limits, the threats and the checks. The rest of this page is about the program, and the settings portal.
 
 **Keeping the screen on** (T1119, D241) has its own page too, [docs/screen-on.md](docs/screen-on.md). This program only says which apps ask; the compositor has the rule and the list.
+
+**Web links** are below ("Web links"). `rouge.portal` does not name the interface yet: the base system adds it with its change to the front end.
 
 **Notifications** are a second program's, `rouge-portal-notices` (T1832), with a unit and a bus name of its own, so that what apps write and how much of it cannot touch the rest: [docs/notifications.md](docs/notifications.md). It is not offered to apps yet, and nothing starts it.
 
@@ -94,6 +96,19 @@ The folder above it, `~/config`, has to be there: it is where the folder's comin
 - What asks another program or a person has, from its first version, a limit on the requests under way and a time after which the caller gets an error. That is what the owner's choice in T692 rests on: a stalled Files ends in an error for the app, never in a wait.
 - What a caller sends is bounded as it is read. Its words go neither into the replies of our methods nor into the log. (The bus library answers a question about a property that is not there by itself, and names the property.)
 
+## Web links
+
+A sandboxed app calls `org.freedesktop.portal.OpenURI`, and the front end asks `org.freedesktop.impl.portal.AppChooser.ChooseApplication` here (`links.rs`). The answer is the person's web browser and an activation token, or "canceled". There is no window.
+
+- **Only the front end is answered**, and only for the content types `x-scheme-handler/http` and `x-scheme-handler/https`. Files, folders and every other link are "canceled" at once.
+- **Only right after the person's press in that app** (D234, D255). The compositor is asked by the app's id (`rouge_press_v1`, `links/press.rs`), and before anything else is looked at: the last key or button press went to a window of that app in Flatpak's sandbox (the sandbox's own id; a program in no sandbox does not count, whatever its unit is named), at most 10 s ago, has not brought a window forward, and was not asked about before. The 10 s are the compositor's `PRESS_LIFE` (`desktop/compositor/src/activation.rs`); the browser's window has to show within what is left of them. No id, no window of the app, a locked screen: "canceled". An app whose question found no press, or was closed before its answer, is "canceled" at once for the next 500 ms, with no question to the compositor.
+- **The token** the answer carries is the compositor's, made for that press. The front end hands it to the browser it starts, which GLib does only for an entry with `StartupNotify=true`: a browser without that line opens behind the app and asks for attention. The app's own token, if it sent one, is not looked at.
+- **The browser** is the default by the rules of default apps (`kit_core::apps`): the person's choice, the image's, or the only app that opens `https` links. Where that gives none, or one the front end does not offer (a choice that is gone or cannot be read, two browsers and none chosen), it is the first by id of the offered apps that open `https` links and have `WebBrowser` in their entry's `Categories`. With no browser nothing can open, so the press that was asked about is no loss.
+- **The address is not read.** It is in the call's options; nothing here takes it out, logs it or keeps it.
+- **Bounds:** one open request for an app and 8 in all; 1,024 offered apps of 255 bytes each; one look for the browser at a time, 3 s for it; 2 s for the compositor. A `Close` ends a request, and so does the front end's going.
+
+A later kind of link, one that leads back into an installed app (D473), comes in this module; nothing of it is built.
+
 ## Files on external disks
 
 The disk service (`rouge-disks`) closes a volume that nobody uses, so that the drive can be pulled out (T2305). An app in a sandbox that has read a file and saves it a minute later has nothing open, and the document portal keeps its own hold only while the kernel remembers the file. So this program holds (T2325), in `disks.rs` and `disks/`.
@@ -144,7 +159,7 @@ Between a press on "Open with" and the app's having the file, nothing may use th
 
 Who can reach it: every program of the person, directly; every sandboxed app, through the front end only (the image's permission ceiling keeps the `org.freedesktop.impl.portal` names from sandboxes).
 
-- **What it can do that its caller cannot:** nothing. It runs as the person, answers everyone the same and holds nothing private: how the desktop looks. It checks no caller because no answer depends on one.
+- **What it can do that its caller cannot:** nothing for the settings. It runs as the person, answers everyone the same and holds nothing private: how the desktop looks. It checks no caller of the settings because no answer depends on one. The other interfaces answer the front end alone.
 - **What a caller controls:** the list of namespaces of `ReadAll`, which the front end passes on uncut, and the two names of `Read`. The list is refused past 64 names or 255 bytes a name, and nothing of it is kept.
 - **A flood:** a message is measured by its first bytes. Past 511 KB, its header counted (8 MB for the answer to a question of the program's own, such as every document that the document portal has), it is read past and not kept, and its sender gets an error. (The bus library alone would hold up to 128 MB for one, and did: 259 MB at most in a flood of the largest.)
   - Now it holds 11 MB at most in a flood of messages just under that length, and less with longer ones. The longest answer of the file dialogs, 1,000 files with 11 MB of addresses, takes it to 32 MB for a moment. Other callers were answered within 1 ms in the median, and after some 0.2 s at the longest (hosted machines, both architectures).
@@ -168,6 +183,7 @@ cargo test --locked --profile checked
 python3 -I test/check.py --program target/checked/rouge-portal
 python3 -I test/dialogs.py --program target/checked/rouge-portal
 python3 -I test/awake.py --program target/checked/rouge-portal
+python3 -I test/links.py --program target/checked/rouge-portal
 python3 test/unit.py --program target/checked/rouge-portal --notices target/checked/rouge-portal-notices
 python3 test/style.py --program target/checked/rouge-gtk-style
 python3 -I test/lists.py --program target/checked/rouge-gtk-style
@@ -178,6 +194,7 @@ python3 test/toolkits.py --program target/checked/rouge-portal
 - `test/dialogs.py` checks the file dialogs, with a stand-in for Files that hangs, ends and answers wrongly as it is told, and `test/disk.py`, a disk that stops answering. Its steps run side by side; two and a quarter minutes in all, for one of them leaves a dialog open that long. The same job runs it.
   - With `--files "COMMAND"` it runs two steps more, `framework` and `framework_before`: this program with the framework's own half of the dialogs, which COMMAND starts without a display (`node ../../kit/packages/apps/test/files.mjs`, with the native module in `KIT_ADDON`). The second has an app that knows neither folders nor the choice between reading only and saving. It is run by hand until that half is on `main`.
 - `test/awake.py` checks the requests to keep the screen on, with a stand-in for the compositor that goes, hangs and comes late. It sits between the program and its bus and holds a message back where the order of two things matters. Its last step has the real front end, and an app in a sandbox made with bubblewrap. The same job runs it.
+- `test/links.py` checks the opening of web links, with a stand-in for the compositor, a stand-in browser and, in one step, the real front end and an app in a sandbox. The same job runs it; about 10 s. With `--compositor TARGET`, a built compositor with its test hooks and probe, it runs the whole way once more with the real compositor; that is run by hand.
 - `test/notices.py` checks `rouge-portal-notices`, between stand-ins for the front end, for `rouge-answers` and for the desktop's program. Its last step has the real front end. The program lets in only programs of a login session, which the workflow's machines do not have, so it is built once more for this check, with the feature `any-caller`. The build without it is shown to refuse them: `cp target/checked/rouge-portal-notices as-shipped`, then build with `--features any-caller`, then `python3 -I test/notices.py --program target/checked/rouge-portal-notices --as-shipped as-shipped`. The same job runs it; one step takes a minute, for a limit is a count a minute.
 - `test/unit.py` starts both from `units/` with the person's own service manager and bus. It stops `rouge-portal` where it stands, then ends it twelve times in a row, and sees it come back each time. It sees `rouge-portal-notices` started by the bus and by its socket, a program of the person's let in, and what ends one that dies at every start. It is run by hand: the workflow's machines have no such manager.
 - `test/style.py` does the same for `rouge-gtk-style` ([docs/gtk-style.md](docs/gtk-style.md)). It is run by hand too.
@@ -187,4 +204,4 @@ python3 test/toolkits.py --program target/checked/rouge-portal
 
 ## Crates
 
-`zbus` (MIT), `tokio` (MIT), `serde` and `serde_json` (MIT or Apache 2.0), `rustix` (MIT, or Apache 2.0 with or without the LLVM exception). All five, and everything they bring, were already in `kit/system`'s lock file at the same versions. `rouge-peer` (MIT, `os/peer`) and `rouge-bus` (MIT, `os/bus`) are ours, by their paths; they need nothing that was not there already. The interface is written from its public description; no code of another backend is in it.
+`zbus` (MIT), `tokio` (MIT), `serde` and `serde_json` (MIT or Apache 2.0), `rustix` (MIT, or Apache 2.0 with or without the LLVM exception). All five, and everything they bring, were already in `kit/system`'s lock file at the same versions. `rouge-peer` (MIT, `os/peer`) and `rouge-bus` (MIT, `os/bus`) are ours, by their paths; they need nothing that was not there already. `kit-core` (MIT) is ours too (`kit/crates/core`), for the rules of default apps; it brings `base64`, `zeroize` and `unicode-segmentation` (MIT or Apache 2.0), in the versions of `kit`'s lock file. The interface is written from its public description; no code of another backend is in it.
