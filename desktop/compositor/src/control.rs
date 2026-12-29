@@ -128,7 +128,7 @@
 //!   {"cmd":"unlock"}    opened again: refused where a password would, which is
 //!                       everywhere but in a compositor started open (`--start`)
 //!                       or for the check
-//!   {"cmd":"lock_state"}  its `stage` (open, locking, locked, opening), whether
+//!   {"cmd":"lock_state"}  `reader` (the screen reader on or off; null: no keys for it); its `stage` (open, locking, locked, opening), whether
 //!                       that it is locked was `shown`, whether the session is
 //!                       `in_front`, and whether it `may_open` once by itself.
 //!                       `program`: the program that draws it (lock_program.rs),
@@ -1115,6 +1115,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::Unlock => json!({"ok": false, "error": "not here: only a password opens it"}),
         Request::LockState => json!({
             "ok": true, "lock": state.lock.report(), "program": state.lock_program.report(), "question": state.asking_report(), "between": state.between.report(),
+            "reader": state.reader_switch.is_enabled().then(|| state.reader_switch.is_on()),
             "layout": state.layouts.has().name, "move_pictures": state.backend.move_pictures(),
         }),
         Request::Material => json!({

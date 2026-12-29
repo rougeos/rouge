@@ -775,8 +775,10 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     if let Err(e) = shortcut_key::start(&mut state, test_hooks::var_os(Hook::ShortcutKeyFolder), wait, devices) {
         tracing::warn!("the key for shortcuts is not followed: {e}");
     }
-    // The screen reader's two keys, and its unit (reader_switch.rs): a person's session alone.
-    if !is_nobodys && let Err(e) = reader_switch::start(&mut state, test_hooks::var_os(Hook::ShortcutKeyFolder)) {
+    // The screen reader's two keys (reader_switch.rs). Its unit and the kept choice are a person's alone.
+    if is_nobodys {
+        state.reader_switch.keeps_keys_for_nobody();
+    } else if let Err(e) = reader_switch::start(&mut state, test_hooks::var_os(Hook::ShortcutKeyFolder)) {
         tracing::warn!("whether the screen reader is on is not kept: {e}");
     }
     // Which apps of other makers are told Control where Command is held (translate.rs).

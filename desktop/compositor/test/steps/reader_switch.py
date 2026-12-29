@@ -7,7 +7,11 @@ in the reader's unit (a test build alone).
 
 Each of these is a fault that was put back and seen here: the keys given to the app; the reader's grab taken before
 the key; its grabs kept until the unit has stopped; the unit not stopped under the lock; started under the lock; an
-off between two orders forgotten; no bound on the starts; a unit that ends not started again; the choice not kept."""
+off between two orders forgotten; no bound on the starts; a unit that ends not started again; the choice not kept.
+
+Where nobody is signed in (the sign-in screen and the setup of a new computer) the keys change the wish alone. Faults
+that were put back and seen there: no keys in such a session; the unit or the choice's file used there; the key given
+to the password's field; the lock's line not told."""
 
 import json
 import os
@@ -17,7 +21,7 @@ import subprocess
 import threading
 import time
 
-SECONDS = (30, 0)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (40, 0)  # pixman and gles on a hosted runner, as the check prints them
 UNIT = "rouge-screen-reader.service"
 UNIT_PATH = "/org/freedesktop/systemd1/unit/rouge_2dscreen_2dreader_2eservice"
 MANAGER_NAME, READER, US = ":1.2", ":1.50", ":1.7"
@@ -48,7 +52,8 @@ def bus_with(hc):
             super().__init__(path)
 
         def of(self, since=0):
-            return [member for member, _, _ in self.orders[since:]]
+            """What was ordered of the reader's unit."""
+            return [member for member, unit, _ in self.orders[since:] if unit == UNIT]
 
         def serve(self, conn):
             f = conn.makefile("rb")
@@ -185,9 +190,100 @@ class Bar:
         assert self.probe("feed-write " + (json.dumps({"reader": word}) + "\n").encode().hex()) == "wrote"
 
 
+SECRET = "vexqjypzwkbm"  # typed with the keys pressed: in no log and on no feed
+
+
+def nobody(hc, renderer, target, work, say):
+    """The sign-in screen and the setup of a new computer: no unit, no file, the wish in memory."""
+    for name in ("sign-in", "setup"):
+        rt = os.path.join(work, f"{renderer}-reader-{name}")
+        shell, desktop = os.path.join(rt, "shell.d"), os.path.join(rt, "desktop")
+        for d in (rt, shell, desktop):
+            os.mkdir(d, 0o700)
+        path = os.path.join(rt, "draws.sock")
+        listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listener.bind(path)
+        listener.listen(8)
+        with open(os.path.join(shell, "draws.shell"), "w") as f:
+            f.write(f"command = {os.path.abspath(os.path.join(target, 'examples', 'probe-client'))} --connect {path}\nlock = yes\n")
+        bus = bus_with(hc)(os.path.join(rt, "bus"))
+        # Somebody to sign in, so that there is a field.
+        accounts = hc.Accounts(os.path.join(rt, "accounts"), SECRET, [{"user": "annwyl", "name": "Ann", "state": "inactive", "unsaved": False}])
+        home = os.path.join(rt, "home")
+        os.mkdir(home, 0o700)
+        env = {"XDG_SESSION_CLASS": "greeter", "HOME": home, "DBUS_SESSION_BUS_ADDRESS": f"unix:path={rt}/bus",
+               "ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_SHORTCUT_KEY_FOLDER": desktop,
+               "ROUGE_COMPOSITOR_TEST_CHECK": os.path.join(rt, "accounts"), "ROUGE_COMPOSITOR_LOG": "trace"}
+        is_setup = name == "setup"
+        args = ("--no-shell-folders",) if is_setup else ("--shell-folders", shell)
+        comp, ctl, cenv, log = hc.lock_start(renderer, target, rt, f"wayland-reader-{name}", None, env, args, how="open" if is_setup else "locked")
+        drawer = window = None
+        try:
+            if not is_setup:
+                drawer = hc.LockDrawer(listener, 10)
+                drawer.up()
+                hc.wait_for(lambda: drawer.answers().get("stage") == "locked")
+
+            def chord(code, *held):
+                hc.press(ctl, code, held=held)
+
+            def is_on(want):
+                def now():
+                    line = True if drawer is None else drawer.answers().get("reader") is want
+                    return hc.ask(ctl, {"cmd": "lock_state"})["reader"] is want and line
+                return bool(hc.wait_for(now, 5, 0.02))
+
+            state = lambda: hc.ask(ctl, {"cmd": "lock_state"})
+            typed = lambda: drawer.answers().get("typed")
+            types = lambda text: hc.press(ctl, *(hc.KEYS[c] for c in text))
+            if drawer:
+                # A password half typed: the two keys leave it as it is.
+                types(SECRET[:6])
+                say(hc.wait_for(lambda: typed() == 6), f"{name}: six characters are in the field: {typed()}")
+            else:
+                window = hc.Probe(target, cenv)
+                window("toplevel 300 200 3355aa")
+                hc.wait_for(lambda: any(w["focused"] for w in hc.ask(ctl, {"cmd": "windows"})["windows"]))
+                types(SECRET[:6])
+            say(is_on(False), f"{name}: off at the start")
+            chord(F5, META)
+            say(is_on(True), f"{name}: Command-F5 turns it on, and the lock's line says so")
+            chord(S, META, ALT)
+            say(is_on(False), f"{name}: Command-Option-S turns it off")
+            chord(S, META, ALT)
+            before = state()["lock"]
+            for _ in range(200):
+                chord(F5, META)
+            chord(F5, META)
+            time.sleep(0.3)
+            after = state()["lock"]
+            types(SECRET[6:])
+            say(after["stage"] == before["stage"] and (drawer is None or typed() == len(SECRET)),
+                f"{name}: many presses leave the field as it was and open nothing: {drawer and typed()}, {before['stage']} then {after['stage']}")
+            if drawer:
+                hc.press(ctl, hc.ENTER)
+                sent = bool(hc.wait_for(lambda: accounts.tries, 5)) and accounts.tries[0].raw
+                say(sent == SECRET.encode(), f"{name}: and the password that is sent is what was typed")
+            with open(os.path.join(rt, f"wayland-reader-{name}.log"), errors="replace") as f:
+                logged = f.read()
+            told = json.dumps(drawer.lines()) if drawer else ""
+            say(len(logged) > 0 and not any(SECRET[i:i + 4] in logged + told for i in range(len(SECRET) - 3)),
+                f"{name}: what was typed is in no log and on no line")
+            say(bus.orders == [] and os.listdir(desktop) == [] and os.listdir(home) == [],
+                f"{name}: no unit is asked for and nothing is written: {bus.of()}, {os.listdir(desktop)}, {os.listdir(home)}")
+        finally:
+            for p in (window, drawer and drawer.p):
+                if p:
+                    p.close()
+            hc.stop(comp, log)
+            accounts.stop()
+            listener.close()
+
+
 def step(hc, renderer, target, work):
     if renderer == "gles":  # nothing of it is drawn
         return
+    nobody(hc, renderer, target, work, lambda ok, what: hc.check(bool(ok), f"{renderer}: {what} (T2603)"))
     rt = os.path.join(work, renderer + "-reader-switch")
     shell, desktop = os.path.join(rt, "shell.d"), os.path.join(rt, "desktop")
     for d in (rt, shell, desktop):

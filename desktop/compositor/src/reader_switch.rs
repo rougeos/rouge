@@ -1,5 +1,5 @@
-//! Turning the screen reader on and off (T2603, D478): Command-F5 and Command-Option-S, on the
-//! person's desktop. reader.rs says which keys the reader then gets.
+//! Turning the screen reader on and off (T2603, D478): Command-F5 and Command-Option-S. reader.rs
+//! says which keys the reader then gets.
 //!
 //! - **The keys are the compositor's**, before any app and before any grab of the reader's (state.rs,
 //!   `key_does`). No protocol here lets an app hold the system's keys back, and no shortcut of an app
@@ -20,6 +20,9 @@
 //!   The kept choice stays, so that the next session tries again.
 //! - **Told** to the piece of the shell with `keys = system` (feed.rs): `"reader": true` or `false` in
 //!   its state line, and it says `{"reader":"on"}` or `{"reader":"off"}`.
+//! - **In a session that is nobody's** (the sign-in screen, the setup of a new computer, the stick)
+//!   the keys change the wish alone: it is off at the start, it is in the compositor's memory and
+//!   nowhere else, no folder is written and no unit is asked for. It is told on the lock's line.
 //!
 //! **What the unit has to hold** (the base writes it): the reader as its main process (`Type=exec`),
 //! `Restart=no` (the compositor restarts it), `StartLimitIntervalSec=0` (the compositor bounds the
@@ -105,8 +108,10 @@ type Wish = (bool, u64);
 /// The compositor's side.
 #[derive(Default)]
 pub struct Switch {
-    /// The keys are kept and the unit is ours to start: in a person's session.
+    /// The keys are the compositor's.
     is_enabled: bool,
+    /// Nobody is signed in: no unit and no file, the wish alone.
+    is_nobodys: bool,
     /// The person's wish, as kept.
     is_wanted: bool,
     /// How often the person said it: what the file said before the last of these comes too late.
@@ -127,6 +132,11 @@ impl Switch {
 
     pub fn is_on(&self) -> bool {
         self.is_wanted && !self.is_given_up
+    }
+
+    /// The keys from now on, in a session that is nobody's.
+    pub fn keeps_keys_for_nobody(&mut self) {
+        (self.is_enabled, self.is_nobodys) = (true, true);
     }
 
     /// The file said `is_on` after the person's word number `after`. False: there is a newer one.
@@ -152,6 +162,9 @@ impl Switch {
 
     /// The wish for the unit, where it is another than before.
     fn moves(&mut self, is_locked: bool) -> Option<Wish> {
+        if self.is_nobodys {
+            return None;
+        }
         let run = self.is_enabled && self.is_on() && !is_locked;
         // (With the reader on, the thread is told at the start even behind the lock: the unit may
         // still run from before.)
@@ -582,6 +595,17 @@ mod tests {
         }
         assert_eq!(known.wish, (true, 5));
         assert!(!known.must_stop && !known.is_ours, "an off between two orders is forgotten: a reader that hangs stays");
+    }
+
+    #[test]
+    fn where_nobody_is_signed_in_it_is_a_wish_alone() {
+        let mut switch = Switch::default();
+        switch.keeps_keys_for_nobody();
+        assert!(switch.is_enabled() && !switch.is_on(), "not off at the start");
+        for (is_on, is_locked) in [(true, true), (false, true), (true, false), (false, false), (true, false)] {
+            switch.says(is_on);
+            assert_eq!((switch.is_on(), switch.moves(is_locked)), (is_on, None), "a unit is asked for");
+        }
     }
 
     #[test]
