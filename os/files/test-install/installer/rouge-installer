@@ -212,13 +212,13 @@ def keys_warning(said):
     way, or None."""
     if said == "needs_cleared_keys":
         return note("keys_delete_platform_only",
-                    "To protect the start of this computer beside Windows, delete only the platform key in its "
-                    "settings, and keep the other keys.")
+                    "To protect how this computer starts, delete only the platform key in the computer's own settings. "
+                    "Keep the other keys: Windows needs them to start.")
     if said == "keys_gone":
         return note("keys_gone",
-                    "The computer's list of trusted keys is empty, so Windows would not start with Secure Boot. No keys "
-                    "will be written. To have both protected, restore the factory keys in the computer's settings, then "
-                    "delete only the platform key.")
+                    "This computer's list of trusted keys is empty, so Windows may not start while Secure Boot is on. "
+                    "Restore the factory keys in the computer's own settings. To protect how Rouge starts too, delete "
+                    "only the platform key after that.")
     return None
 
 

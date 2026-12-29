@@ -5,7 +5,7 @@
     rouge-enroll look  [--keys DIR] [--keep-db CERT]... [--keep-kek CERT]...
     rouge-enroll check [--keys DIR] [--keep-db CERT]... [--keep-kek CERT]...
     rouge-enroll write [--keys DIR] [--keep-db CERT]... [--keep-kek CERT]...
-                       [--notices DIR] --esp DIR... --like FILE...
+                       [--notices DIR] [--other-loader FILE]... --esp DIR... --like FILE...
 
 All three take --keep-held and --beside.
 
@@ -18,6 +18,13 @@ all deleted), that system would not start under Secure Boot: `look` says
 "keys_gone" and `write` writes nothing ("nothing_to_keep"). --beside-esp is
 that system's start-up partition where our loader is on it: only our folder's
 programs are judged there.
+
+The other system must start under what is about to be enforced. So `write`
+reads its boot manager (each --other-loader, and Windows' on each --beside-esp)
+and writes only where the signature holds, leads to something db holds, and
+nothing of that chain, nor the program itself, is in dbx ("other_would_not_start").
+One that cannot be read so is "other_unreadable"; with --beside and none at all,
+"other_not_read". Nothing is written in any of these.
 
 --esp is where a start-up partition is mounted (/boot), and may be given more
 than once; --like names files of the system that runs this. One line of JSON
@@ -103,6 +110,8 @@ INDIRECT = bytes.fromhex("2b060104018237020104")
 # The folders of a start-up partition that a start goes through.
 STARTED_FROM = ("EFI/BOOT", "EFI/systemd", "EFI/Linux", "EFI/Linux/bootc")
 PROGRAM_MAX = 1 << 29
+# Windows' boot manager on its start-up partition.
+WINDOWS_LOADER = "EFI/Microsoft/Boot/bootmgfw.efi"
 
 
 class Refused(Exception):
@@ -196,34 +205,46 @@ class Crypto:
         finally:
             self.c.X509_free(cert)
 
-    def signs(self, signature, content, issuers):
-        """Whether the PKCS#7 `signature` holds over `content`, and every one
-        who signed is one of `issuers` (certificates) or was issued by one."""
+    def signers(self, signature, content):
+        """Each who signed the PKCS#7 `signature` (DER), where it holds over
+        `content`; else none."""
         p7 = self.parse(self.c.d2i_PKCS7, signature)
         if not p7:
-            return False
+            return []
         stack = bio = None
         try:
             bio = self.need(self.c.BIO_new_mem_buf(content, len(content)))
             # PKCS7_NOVERIFY | PKCS7_BINARY: who issued the signer is asked
-            # below, of our certificates alone.
+            # by the caller, of the certificates that count for it.
             if self.c.PKCS7_verify(p7, None, None, bio, None, 0x20 | 0x80) != 1:
-                return False
+                return []
             stack = self.c.PKCS7_get0_signers(p7, None, 0)
-            if not stack or self.c.OPENSSL_sk_num(stack) < 1:
-                return False
-            for i in range(self.c.OPENSSL_sk_num(stack)):
-                signer = self.c.OPENSSL_sk_value(stack, i)
-                if not any(self.c.X509_cmp(signer, ca) == 0
-                           or self.c.X509_verify(signer, self.c.X509_get0_pubkey(ca)) == 1 for ca in issuers):
-                    return False
-            return True
+            if not stack:
+                return []
+            return [self.der(self.c.i2d_X509, self.c.OPENSSL_sk_value(stack, i))
+                    for i in range(self.c.OPENSSL_sk_num(stack))]
         finally:
             if bio:
                 self.c.BIO_free(bio)
             if stack:
                 self.c.OPENSSL_sk_free(stack)
             self.c.PKCS7_free(p7)
+
+    def issued(self, certificate, issuer):
+        """Whether `certificate` is signed with the key of `issuer` (both DER)."""
+        one, two = self.parse(self.c.d2i_X509, certificate), self.parse(self.c.d2i_X509, issuer)
+        try:
+            return bool(one and two) and self.c.X509_verify(one, self.c.X509_get0_pubkey(two)) == 1
+        finally:
+            for x in (one, two):
+                if x:
+                    self.c.X509_free(x)
+
+    def signs(self, signature, content, issuers):
+        """Whether the PKCS#7 `signature` holds over `content`, and every one
+        who signed is one of `issuers` (DER) or was issued by one."""
+        signers = self.signers(signature, content)
+        return bool(signers) and all(any(who == ca or self.issued(who, ca) for ca in issuers) for who in signers)
 
     def platform_key(self):
         """(private key, certificate) of a new key pair, in memory."""
@@ -642,7 +663,7 @@ def judge_programs(crypto, keys, esps, likes, withdrawn, refused, beside_esps=()
     hashes of the files that are ours; `withdrawn`: certificates; `refused`:
     programs' digests. `beside_esps`: another system's start-up partitions,
     where only the programs of our own folder are ours to judge."""
-    issuers = [c for c, _, _ in keys.db]
+    issuers = [der for _, der, _ in keys.db]
     loaders = kernels = 0
     for esp, shared in [(e, False) for e in esps] + [(e, True) for e in beside_esps]:
         found = [p for p in files_under(inside(esp, "EFI/ROUGE")) if p.lower().endswith(".efi")] if shared \
@@ -687,10 +708,81 @@ def judge_programs(crypto, keys, esps, likes, withdrawn, refused, beside_esps=()
         raise Refused("nothing_to_start", "no boot loader and kernel among the start-up partitions given")
 
 
+# -- the other system -----------------------------------------------------------
+
+def carried(signature):
+    """The certificates (DER) that a signature brings along."""
+    _, body, end = rouge_signer.tlv(signature, 0, len(signature), 0x30)
+    _, _, oid_end = rouge_signer.tlv(signature, body, end, 0x06)
+    _, body, end = rouge_signer.tlv(signature, oid_end, end, 0xA0)
+    _, body, end = rouge_signer.tlv(signature, body, end, 0x30)
+    return [signature[start:stop]
+            for tag, _, inner, outer in rouge_signer.children(signature, body, end)[3:] if tag == 0xA0
+            for _, start, _, stop in rouge_signer.children(signature, inner, outer)]
+
+
+def chain(crypto, signer, others):
+    """`signer` and every certificate that came along that may be above it:
+    there may be more than one for a key, and which one the firmware goes by
+    is its own affair."""
+    out = [signer]
+    for certificate in out:  # grows as it is gone through
+        out += [c for c in others if c not in out and crypto.issued(certificate, c)]
+    return out
+
+
+def there(path):
+    """Whether `path` is there. Only "no such file" says that it is not."""
+    try:
+        os.stat(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    except OSError as e:
+        raise Refused("other_unreadable", f"{path}: {e}") from None
+    return True
+
+
+def judge_other(crypto, path, db, dbx, withdrawn, refused):
+    """Raises unless the lists db and dbx (as held), with the certificates
+    withdrawn and the digests refused, let another system's boot manager
+    start."""
+    revoked = []
+    for kind, _, entry in entries(dbx):
+        # A refusal that cannot be weighed may be this program's.
+        if kind not in (X509, rouge_signer.X509_SHA256, SHA256) or (kind == X509 and tbs_hash(entry) is None):
+            raise Refused("other_unreadable", "dbx holds a refusal of a kind that is not read here")
+        if kind == X509:
+            revoked.append(entry)
+    try:
+        data = rouge_signer.read(path, PROGRAM_MAX)
+        rouge_signer.need(data is not None, "it is not there")
+        signatures = rouge_signer.certificate_table(*rouge_signer.from_bytes(data))
+        digest = program_digest(data)
+        above = []
+        for signature in signatures:
+            content, said = signed_content(signature)
+            rouge_signer.need(said == digest, "it is not the program that was signed")
+            signers = crypto.signers(signature, content)
+            rouge_signer.need(signers, "its signature does not hold")
+            for who in signers:
+                above += chain(crypto, who, carried(signature))
+    except (OSError, rouge_signer.Unreadable, struct.error) as e:
+        raise Refused("other_unreadable", f"{path}: {e}") from None
+    held = entries(db)
+    # The db certificates that it leads to: each of them counts as part of it.
+    anchors = [ca for kind, _, ca in held if kind == X509 and any(c == ca or crypto.issued(c, ca) for c in above)]
+    every = above + anchors
+    if (digest in refused or {tbs_hash(c) for c in every} & withdrawn
+            or any(crypto.issued(c, ca) for c in every for ca in revoked)):
+        raise Refused("other_would_not_start", f"{path} is withdrawn by dbx: it, or a key it is signed with")
+    if not anchors and (SHA256, digest) not in {(kind, e[:32]) for kind, _, e in held}:
+        raise Refused("other_would_not_start", f"{path} is signed under no certificate that db holds")
+
+
 # -- the writes ----------------------------------------------------------------
 
 def write(firmware, crypto, keys, notices, esps, likes, lock=lock_memory, now=None, done=None, held=False,
-          beside=False, beside_esps=()):
+          beside=False, beside_esps=(), other_loaders=()):
     """Everything, in order; `done` collects the names of what was written."""
     done = [] if done is None else done
     # Both read before anything is written: a flag that cannot be read stops it.
@@ -704,7 +796,9 @@ def write(firmware, crypto, keys, notices, esps, likes, lock=lock_memory, now=No
     # Everything in place already: success, and nothing to do.
     if firmware.read("PK") and all(as_wanted(firmware, keys, held).values()) and lists_dbx():
         return done
-    if not setup:
+    # A platform key that is there while the firmware says setup mode is in
+    # force at the next start: no list is touched under it.
+    if not setup or firmware.read("PK"):
         raise Refused("not_setup", "the firmware holds keys: delete them in its settings first")
     if beside and not others_in_db(firmware, keys):
         raise Refused("nothing_to_keep", "db holds no certificate for the other system, which would not start under "
@@ -715,6 +809,12 @@ def write(firmware, crypto, keys, notices, esps, likes, lock=lock_memory, now=No
     if withdrawn & (hashes(keys.db + keys.keep_db) | hashes(keys.kek + keys.keep_kek)):
         raise Refused("withdrawn", "a certificate that would be trusted is withdrawn")
     judge_programs(crypto, keys, esps, likes, withdrawn, refused, beside_esps)
+    others = [*other_loaders, *(p for p in (inside(e, WINDOWS_LOADER) for e in beside_esps) if there(p))]
+    if beside and not others:
+        raise Refused("other_not_read", "the other system's boot manager was not found, so whether it would start "
+                      "under Secure Boot is not known")
+    for path in others:
+        judge_other(crypto, path, firmware.read("db") or b"", was_dbx, withdrawn, refused)
 
     lock()
     key, cert = crypto.platform_key()
@@ -730,17 +830,20 @@ def write(firmware, crypto, keys, notices, esps, likes, lock=lock_memory, now=No
     try:
         wanted = {"db": once(keys.db + keys.keep_db), "KEK": once(keys.kek + keys.keep_kek)}
 
-        def there(name, ders):
+        def holds(name, ders):
             return set(ders) <= certificates(firmware.read(name)) if held else same(firmware.read(name), ders)
 
         for name, ders in wanted.items():
-            if there(name, ders):
+            if holds(name, ders):
                 continue
             # What is held stays by being appended to; an empty list is
-            # written as ever.
-            append = held and bool(firmware.read(name))
+            # written as ever. A list that was seen to hold anything, now or
+            # before, is never written anew.
+            now_held = contents(firmware, name)
+            append = held and bool(before[name] or now_held)
             if append:
-                ders = [c for c in ders if c not in certificates(firmware.read(name))]
+                seen = {e for kind, e in before[name] | now_held if kind == X509}
+                ders = [c for c in ders if c not in seen]
             attributes = ATTRIBUTES | (APPEND if append else 0)
             put(name, authenticated(crypto, key, cert, name, attributes, signature_list(ders), now), append=append)
         # After KEK, which a firmware may hold a notice against even now.
@@ -748,7 +851,7 @@ def write(firmware, crypto, keys, notices, esps, likes, lock=lock_memory, now=No
             if not notice["hashes"] <= refusals(firmware.read("dbx") or b"")[0]:
                 put("dbx", notice["data"], append=True)
         for name, ders in wanted.items():
-            if not there(name, ders):
+            if not holds(name, ders):
                 raise Failed("read_back", f"{name} does not read back as written")
         for name, was in before.items():
             if not was <= contents(firmware, name):
@@ -756,6 +859,10 @@ def write(firmware, crypto, keys, notices, esps, likes, lock=lock_memory, now=No
         # What dbx refused before is refused still, however it is grouped now.
         if not all(was <= now_ for was, now_ in zip(refusals(was_dbx), refusals(firmware.read("dbx") or b""))):
             raise Failed("read_back", "dbx no longer holds all it held")
+        # And nothing beside the notices has come: the programs were judged
+        # without it.
+        if not all(now_ <= judged for now_, judged in zip(refusals(firmware.read("dbx") or b""), (withdrawn, refused))):
+            raise Failed("read_back", "dbx holds a refusal that was not there when the programs were judged")
         if not lists_dbx():
             raise Failed("read_back", "dbx does not list every notice")
         platform = crypto.der(crypto.c.i2d_X509, cert)
@@ -778,6 +885,7 @@ def main(argv=None, firmware=None, lock=lock_memory, efivars=EFIVARS):
     parser.add_argument("--keep-held", action="store_true")
     parser.add_argument("--beside", action="store_true")
     parser.add_argument("--beside-esp", action="append", default=[])
+    parser.add_argument("--other-loader", action="append", default=[])
     parser.add_argument("--esp", action="append", default=[])
     parser.add_argument("--like", action="append", default=[], nargs="+")
     try:
@@ -802,7 +910,8 @@ def main(argv=None, firmware=None, lock=lock_memory, efivars=EFIVARS):
                     raise Refused("like", f"{path} is not there")
                 likes.add(hashlib.sha256(data).digest())
             write(firmware, crypto, keys, rouge_signer.notices(a.notices), a.esp, likes, lock=lock, done=done,
-                  held=held, beside=a.beside, beside_esps=a.beside_esp)
+                  held=held, beside=a.beside, beside_esps=a.beside_esp,
+                  other_loaders=a.other_loader)
         out, status = dict(state(firmware, crypto, keys, held, a.beside), wrote=done), 0
         if a.command == "look":
             out["lists"] = lists(firmware, crypto, keys)

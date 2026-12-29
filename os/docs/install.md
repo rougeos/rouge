@@ -432,9 +432,21 @@ The installer's service asks for this by itself where it can (`Computer.protecti
 | Windows, on another disk that stays | written beside its own |
 | Windows, by `rouge-install --into-boot --protect` with Windows' boot manager on the start-up partition | written beside its own |
 | Windows, with db emptied of all but ours | nothing written (`keys_gone`): the person restores the factory keys and deletes the platform key alone |
+| Windows whose boot manager db and dbx would not let start, or that cannot be read | nothing written (below) |
 | Linux, LVM, encrypted or unreadable disks; other given partitions | not offered |
 
-`rouge-install --protect` runs it once an installation is done and our start entry is written, in a virtual machine of the TEST image only, for the image's own system, and compares with that image's files; nothing it meets fails the installation. The command on a whole disk does not look for Windows on another disk, so there an emptied db is not told (the screens do).
+**Windows must start under what is about to be enforced.** A db that is not empty may still hold only the maker's certificate, or the other of Microsoft's two. So before the first write `rouge-enroll` reads each Windows boot manager that stays: on the start-up partition shared with it, and on every start-up partition of the other disks (`EFI/Microsoft/Boot/bootmgfw.efi`). Its signature has to hold and lead, through the certificates it carries, to one that db holds (or db names the program's digest); nothing of that chain, nor the program, may be in dbx.
+
+| `why` of `Watch.protection` | What was found |
+| --- | --- |
+| `other_would_not_start` | db holds nothing it is signed under, or dbx withdraws it |
+| `other_unreadable` | a boot manager, or another disk's start-up partition, cannot be read or checked |
+| `other_not_read` | Windows stays and no boot manager of it was found |
+| `no_start_entry` | beside a shared start-up partition, our entry could not be put in the start list, so nothing would lead to our system |
+
+In each, nothing is written and the installation is good. A dbx entry of a kind that is not read (other than SHA-256 digests and certificates), or a certificate in it that cannot be read, is `other_unreadable`. A platform key that is already there while the firmware says setup mode stops everything (`not_setup`), and a refusal that shows up in dbx after the programs were judged keeps the platform key out (`read_back`). No SBAT or version rule that Windows or its maker may add is: that a boot manager starts is judged by its signature alone.
+
+`rouge-install --protect` runs it once an installation is done and our start entry is written, in a virtual machine of the TEST image only, for the image's own system, and compares with that image's files; nothing it meets fails the installation. The command on a whole disk does not look for Windows on another disk, so there an emptied db is not told as `keys_gone` (the screens do); its boot manager is judged all the same, and nothing is written.
 
 - **A cut among the writes** leaves setup mode, in which nothing is enforced: both systems start, and a new run of `rouge-enroll write` adds what is missing. After the platform key both are under Secure Boot.
 - **Undoing it:** restore the factory keys in the firmware's settings. Our certificates and platform key go, and our system then needs Secure Boot off.

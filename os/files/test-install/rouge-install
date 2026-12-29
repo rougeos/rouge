@@ -3345,18 +3345,49 @@ class Install:
         except Exception as e:  # noqa: BLE001
             journal(f"the screen's words of an unfinished installation were not removed: {e}")
 
+    def windows_loaders(self, folder):
+        """Copies, in folder, of Windows' boot manager from the start-up
+        partitions of the disks that stay, for rouge-enroll to judge: not of
+        the disk installed to (the given start-up partition that stays is
+        rouge-enroll's --beside-esp) nor of the running system's. One that
+        cannot be mounted raises."""
+        # A disk installed to whole holds only ours afterwards; into given
+        # partitions its other start-up partitions stay.
+        stay = running_disks() | (set() if self.given else {self.t["name"]})
+        listed = sh("lsblk", "--json", "--list", "--paths", "--output", "NAME,PKNAME,PARTTYPE", limit=READ_SECONDS)
+        at, out = f"{folder}/stays", []
+        for row in json.loads(listed.stdout)["blockdevices"]:
+            # A start-up partition, of a GPT or of an MBR table.
+            if (row.get("parttype") or "").upper() not in (ESP_TYPE, "0XEF") \
+                    or os.path.basename(row.get("pkname") or "") in stay:
+                continue
+            os.makedirs(at, exist_ok=True)
+            self.mount_esp(row["name"], at, "ro," + STRANGE)
+            try:
+                if windows_there(at):
+                    out.append(f"{folder}/loader{len(out)}.efi")
+                    shutil.copyfile(f"{at}/{WINDOWS_LOADER}", out[-1])
+            finally:
+                sh("umount", at)
+                self.mounts.remove(at)
+        return out
+
     def protect(self, p1):
         """The computer's start-up keys, once the installation is done: what
         became of them. Nothing here fails the installation. An older set of
         ours is left as it is: the update's to renew. What db and KEK hold stays
         (--keep-held). Where another system stays, a db emptied of all but ours
         gets nothing (--beside). Into given partitions that is Windows, on
-        whose start-up partition our loader is.
+        whose start-up partition our loader is. Nothing is written either where
+        a Windows boot manager that stays would not start under these lists.
         """
         if not protection_offered(self.given):
             return protection(why="not_offered")
         if not self.o.get("self") or self.o.get("stored"):
             return protection(why="other_image")
+        # Beside a shared start-up partition only the entry leads to ours.
+        if self.shared and self.entry == "not_added":
+            return protection(why="no_start_entry")
         state = None
         beside = ["--beside"] if self.shared or self.o.get("beside") else []
         try:
@@ -3382,16 +3413,22 @@ class Install:
                         os.makedirs(other, exist_ok=True)
                         self.mount_esp(self.shared, other, "ro," + STRANGE)
                         shared = ["--beside-esp", other]
-                    if shared and not os.path.isfile(f"{other}/{WINDOWS_LOADER}"):
-                        return protection(why="not_offered")
-                    status, said = enroll("write", "--keep-held", *beside, "--esp", where, *shared, "--like", *likes)
+                    try:
+                        if shared and not windows_there(other):
+                            return protection(why="not_offered")
+                        others = [a for f in self.windows_loaders(folder) for a in ("--other-loader", f)]
+                    except (OSError, ToolFailed, ToolHung, ValueError, KeyError, TypeError) as e:
+                        journal(f"start-up protection: Windows' boot manager: {e}: {getattr(e, 'detail', '')}")
+                        return protection(state, "other_unreadable", setup_mode=said.get("setup_mode"))
+                    status, said = enroll("write", "--keep-held", *beside, *others, "--esp", where, *shared,
+                                          "--like", *likes)
                 finally:
-                    for at in (other, where):
+                    for at in (f"{folder}/stays", other, where):
                         if at in self.mounts:
                             sh("umount", at)
                             self.mounts.remove(at)
             finally:
-                if where not in self.mounts and other not in self.mounts:
+                if not any(m.startswith(folder + "/") for m in self.mounts):
                     shutil.rmtree(folder, ignore_errors=True)
             return protection(said.get("state"), said.get("why") if status else None, said.get("wrote") or (),
                               said.get("setup_mode"))
@@ -3708,6 +3745,15 @@ ENROLL = "/usr/bin/rouge-enroll"
 # Windows' boot manager on its start-up partition (FAT: case aside).
 WINDOWS_LOADER = "EFI/Microsoft/Boot/bootmgfw.efi"
 TEST_IMAGE = "/usr/libexec/rouge-test"
+
+
+def windows_there(folder):
+    """Whether the start-up partition mounted at folder holds Windows' boot
+    manager. Only "no such file" says that it does not."""
+    try:
+        return stat.S_ISREG(os.stat(f"{folder}/{WINDOWS_LOADER}").st_mode)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
 
 
 def protection_offered(given):

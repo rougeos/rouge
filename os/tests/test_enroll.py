@@ -80,8 +80,9 @@ def oid(text):
 SHA_256 = S.der(0x30, oid("608648016503040201"), S.der(0x05))
 
 
-def sign(d, data, signer):
-    """`data` with a signature by `signer`, in the form sbsign writes."""
+def sign(d, data, signer, carried=()):
+    """`data` with a signature by `signer`, in the form sbsign writes; `carried`:
+    certificates (DER) that the signature brings along."""
     out = bytearray(data)
     # Room for the directory entry, which the digest leaves out.
     struct.pack_into("<II", out, 0x40 + 24 + 112 + 8 * 4, len(data), 8)
@@ -100,7 +101,7 @@ def sign(d, data, signer):
     info = S.der(0x30, S.der(0x02, b"\1"), S.der(0x30, issuer, serial), SHA_256, S.der(0xA0, *attributes),
                  S.der(0x30, oid("2a864886f70d010101"), S.der(0x05)), S.der(0x04, value))
     signed = S.der(0x30, S.der(0x02, b"\1"), S.der(0x31, SHA_256),
-                   S.der(0x30, oid("2b060104018237020104"), S.der(0xA0, spc)), S.der(0xA0, cert), S.der(0x31, info))
+                   S.der(0x30, oid("2b060104018237020104"), S.der(0xA0, spc)), S.der(0xA0, cert, *carried), S.der(0x31, info))
     blob = S.der(0x30, S.der(0x06, S.OID_SIGNED_DATA), S.der(0xA0, signed))
     entry = struct.pack("<IHH", 8 + len(blob), 0x200, 2) + blob
     table = entry.ljust((len(entry) + 7) // 8 * 8, b"\0")
@@ -309,9 +310,20 @@ def main(d):
     notices = os.path.join(d, "notices")
     os.makedirs(notices)
 
-    def run(firmware, *args, command="write", lock=lambda: None, esps=(esp,)):
+    # Another system's boot manager, as Windows' is signed: the signer's
+    # certificate, one above it that the file carries, and a root that only
+    # the firmware's db holds (here the maker's).
+    certificate(d, "w-inter", "/CN=TEST other system CA/", issuer="maker")
+    certificate(d, "w-leaf", "/CN=TEST other system signer/", issuer="w-inter")
+    inter = openssl("x509", "-in", os.path.join(d, "w-inter.crt"), "-outform", "DER")
+    windows_data = sign(d, pe((b".text", b"boot manager")), "w-leaf", [inter])
+    windows = put(os.path.join(d, "windows", "bootmgfw.efi"), windows_data)
+
+    def run(firmware, *args, command="write", lock=lambda: None, esps=(esp,), loader=windows):
         out = io.StringIO()
         argv = [command, "--keys", keys, "--notices", notices, *args]
+        if command == "write" and "--beside" in args and loader:
+            argv += ["--other-loader", loader]
         if command == "write":
             for one in esps:
                 argv += ["--esp", one]
@@ -629,13 +641,107 @@ def main(d):
     status, said = run(Made(), "--keep-held")
     check("alone, on an emptied firmware: written whole, nothing appended", (status, said.get("state")), (0, "ours_off"))
 
+    # The other system's boot manager is to start under the lists as they are
+    # (nothing of ours signs it), or nothing is written.
+    def would_not(what, why="other_would_not_start", fw=None, data=None, loader=windows):
+        fw = fw or Holding()
+        if data is not None:
+            put(windows, data)
+        status, said = run(fw, "--beside", loader=loader)
+        check(f"beside, {what}: nothing is written", (status, said.get("why"), fw.writes, said.get("setup_mode")),
+              (1, why, [], True))
+        put(windows, windows_data)
+
+    def holding(db=None, dbx=None):
+        fw = Holding()
+        fw.kept.update({k: v for k, v in (("db", db), ("dbx", dbx)) if v is not None})
+        return fw
+
+    certificate(d, "other-root", "/CN=TEST other root/")
+    would_not("db's root is not the one above the boot manager",
+              fw=holding(db=E.signature_list([der(os.path.join(d, "other-root.crt"))])))
+    would_not("db holds only another of Microsoft's", fw=holding(db=E.signature_list([ms])))
+    would_not("dbx holds the boot manager's digest",
+              fw=holding(dbx=listed(E.SHA256, E.program_digest(windows_data))))
+    for which in ("w-leaf", "w-inter", "maker"):
+        path = os.path.join(d, f"{which}.crt")
+        would_not(f"dbx holds {which} whole", fw=holding(dbx=listed(E.X509, der(path))))
+        would_not(f"dbx holds {which} by its hash",
+                  fw=holding(dbx=listed(S.X509_SHA256, S.certificate(der(path))[2] + bytes(16))))
+    would_not("a boot manager that is not there", "other_unreadable", loader=os.path.join(d, "none.efi"))
+    would_not("a boot manager that is no program", "other_unreadable", data=b"not a program")
+    would_not("a boot manager not signed", "other_unreadable", data=pe((b".text", b"bare")))
+    would_not("a boot manager changed after it was signed", "other_unreadable", data=changed(windows_data, 1030))
+    would_not("a boot manager with a broken signature", "other_unreadable",
+              data=changed(windows_data, len(windows_data) - 40))
+    would_not("no boot manager that can be judged", "other_not_read", loader=None)
+    # What the readings found (T2625).
+    would_not("dbx holds whole the issuer of the one db holds",
+              fw=holding(db=E.signature_list([inter]), dbx=listed(E.X509, mk)))
+    sha384 = E.uuid.UUID("ff3e5307-9fd0-48c9-85f1-8ad56c701e01").bytes_le
+    would_not("dbx holds a kind of refusal that is not read", "other_unreadable",
+              fw=holding(dbx=forbidden + listed(sha384, bytes(48))))
+    would_not("dbx holds a certificate that is not read", "other_unreadable",
+              fw=holding(dbx=forbidden + listed(E.X509, b"not a certificate")))
+    # Two certificates for the same signing key above the signer: one that
+    # leads to a root db does not hold, carried first, and the one db's root issued.
+    again = os.path.join(d, "w-again.crt")
+    openssl("x509", "-req", "-in", os.path.join(d, "w-inter.csr"), "-CA", os.path.join(d, "other-root.crt"),
+            "-CAkey", os.path.join(d, "other-root.key"), "-set_serial", "9", "-days", "30", "-out", again)
+    put(windows, sign(d, pe((b".text", b"boot manager")), "w-leaf", [der(again), inter]))
+    status, said = run(holding(), "--beside")
+    check("beside, the second of two certificates above the signer leads to db", (status, said.get("state")),
+          (0, "ours_off"))
+    would_not("dbx holds the one of the two that does not lead to db", data=sign(d, pe((b".text", b"m")), "w-leaf",
+              [inter, der(again)]), fw=holding(dbx=listed(E.X509, der(again))))
+
+    class Grows(Holding):
+        """A refusal is in dbx once db was written that was not there before."""
+
+        def write(self, name, attributes, payload):
+            super().write(name, attributes, payload)
+            if name == "db":
+                self.kept["dbx"] += S.made_list(bytes([5]) * 32)
+
+    fw = Grows()
+    status, said = run(fw, "--beside")
+    check("a refusal that shows up in dbx after the programs were judged: no platform key",
+          (status, said.get("why"), "PK" in names(fw)), (2, "read_back", False))
+    fw = Holding()
+    fw.kept["PK"] = E.signature_list([b"another's key, in force at the next start" * 2])
+    status, said = run(fw, "--beside")
+    check("setup mode with a platform key already there, and other lists: nothing is written",
+          (status, said.get("why"), fw.writes), (1, "not_setup", []))
+
+    class Blinks(Holding):
+        """db reads as not there, twice, right before it is written."""
+        blink = 0
+
+        def read(self, name):
+            if name == "db" and self.blink:
+                self.blink -= 1
+                return None
+            return super().read(name)
+
+    fw = Blinks()
+    status, said = run(fw, "--keep-held", lock=lambda: setattr(fw, "blink", 2))
+    check("a list that reads as empty for a moment is still appended to",
+          (status, said.get("state"), fw.writes[0], {mk, ms} <= E.certificates(fw.kept["db"])),
+          (0, "ours_off", ("db", True), True))
+
+    status, said = run(holding(db=E.signature_list([inter])), "--beside")
+    check("beside, db holds the certificate the file carries", (status, said.get("state")), (0, "ours_off"))
+    status, said = run(holding(db=listed(E.SHA256, E.program_digest(windows_data)) + E.signature_list([ms])),
+                       "--beside")
+    check("beside, db holds the boot manager's digest", (status, said.get("state")), (0, "ours_off"))
+
     # Another system's start-up partition, with our loader in our folder.
     theirs, boot = os.path.join(d, "theirs"), os.path.join(d, "boot")
     put(os.path.join(theirs, "EFI", "BOOT", "BOOTX64.EFI"), b"Windows' own")
-    put(os.path.join(theirs, "EFI", "Microsoft", "Boot", "bootmgfw.efi"), b"Windows' own")
+    theirs_windows = put(os.path.join(theirs, "EFI", "Microsoft", "Boot", "bootmgfw.efi"), windows_data)
     ours_there = put(os.path.join(theirs, "EFI", "ROUGE", "BOOTX64.EFI"), good)
     put(os.path.join(boot, "EFI", "Linux", "bootc", "k.efi"), kernel)
-    status, said = run(Holding(), "--beside", "--beside-esp", theirs, esps=(boot,))
+    status, said = run(Holding(), "--beside", "--beside-esp", theirs, esps=(boot,), loader=None)
     check("beside a start-up partition of another system: its programs are not judged",
           (status, said.get("state")), (0, "ours_off"))
     put(ours_there, loader_program(keys, "stranger"))
@@ -645,6 +751,26 @@ def main(d):
     driver = put(os.path.join(theirs, "EFI", "systemd", "drivers", "x.efi"), b"x")
     refused("a driver on the other system's partition", "unwanted", "--beside-esp", theirs, firmware=Holding(), esps=(boot,))
     os.remove(driver)
+    put(theirs_windows, b"Windows' own")
+    refused("the boot manager on the other system's partition cannot be read", "other_unreadable", "--beside-esp",
+            theirs, firmware=Holding(), esps=(boot,))
+    put(theirs_windows, windows_data)
+    real = E.os.stat, E.os.lstat
+
+    def broken(function):
+        def asked(path, *a, **kw):
+            if str(path) == theirs_windows:
+                raise OSError(5, "Input/output error")
+            return function(path, *a, **kw)
+        return asked
+
+    E.os.stat, E.os.lstat = broken(real[0]), broken(real[1])
+    try:
+        status, said = run(Holding(), "--beside", "--beside-esp", theirs, esps=(boot,))
+    finally:
+        E.os.stat, E.os.lstat = real
+    check("an input error on the shared partition's boot manager, another one passing: nothing is written",
+          (status, said.get("why")), (1, "other_unreadable"))
 
     # A set of ours that other roots signed: the lists differ, the platform
     # key has the name that `write` gives it. Under another name it is not ours.
