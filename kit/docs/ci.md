@@ -307,7 +307,8 @@ workflow's own token, not the agents' shared budget). Its lists:
   of its `blur-layers` (T1123): `packages/components/test/blur_layers.py`, `app/blurLayers.tsx`, `tests/lib/png.py`;
   and of its `back-forward` (T548): `packages/components/test/back_forward.py`, `app/backForward.tsx`;
   and of its `os.mac.script-fonts` (T1364): `packages/components/test/script_fonts_mac.py`, `app/scriptFonts.tsx`,
-  `kit/fonts/files/RougeSystem*`.
+  `kit/fonts/files/RougeSystem*`;
+  and of its `wrap-style` (T1602): `packages/components/test/wrap_style.py`, `app/wrapStyle.tsx`.
 
 - **autocorrect** (T343; the job `autocorrect floors (arm64)`, which needs no other job: it starts
   the container, fetches LibreOffice's `en_US` and `de_DE_frami` at a pinned commit and hash, and
@@ -704,6 +705,10 @@ drawn from our own files (D232) and not from the Mac's: the app of
 and each is the same pixels as with our file given alone and unlike the line without it. The Linux check
 is `image-fonts`, whose probe asks fontconfig and so does not run on a Mac. It posts no input and is never
 UNJUDGED. About 3 s, the app's build included (run 51556933327).
+
+`wrap-style` (T1602) runs there too, the same script and app as the Linux part of that name: text that asks for
+balanced or pretty lines, drawn off screen beside the lines it must take, and at 81 widths. Its window's
+part is on Linux alone. It posts no input and is never UNJUDGED.
 
 `macos.web` (T2054) runs the tests of `crates/web`: what carries the messages to a web engine in a program of
 its own, and that program's start and end, with a stand-in for the engine. It opens no window and has no

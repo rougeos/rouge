@@ -1,7 +1,8 @@
 // What balanced and pretty lines cost, and whether they hold what they promise on many texts.
 use std::collections::HashMap;
 use std::time::Instant;
-use rune_text::{Alignment, BreakReason, BrokenParagraph, TextInput, TextStyle, TextSystem};
+use rune_text::{Alignment, BreakReason, BrokenParagraph, TextInput, TextSystem};
+use rune_core::tok::TextStyle;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Way { Greedy, Pretty, Balanced }
@@ -40,7 +41,7 @@ fn text(r: &mut Rng, kind: usize, words: usize) -> String {
 fn holds() -> (usize, usize) {
     let mut r = Rng(0x9e37_79b9_7f4a_7c15);
     let (mut faults, mut seen_widths, mut helped, mut balanced_moved) = (0, 0, 0, 0);
-    let mut say = |what: &str, t: &str, w: f32, faults: &mut usize| { *faults += 1; if *faults < 20 { println!("FAULT {what} at {w}: {t:?}") } };
+    let say = |what: &str, t: &str, w: f32, faults: &mut usize| { *faults += 1; if *faults < 20 { println!("FAULT {what} at {w}: {t:?}") } };
     for n in 0..500 {
         let words = 3 + r.below(18);
         let t = text(&mut r, n % 5, words);

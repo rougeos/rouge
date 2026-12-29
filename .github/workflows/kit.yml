@@ -331,6 +331,7 @@ jobs:
             kit/packages/components/test/description.py|kit/packages/components/test/app/description.tsx|kit/packages/components/test/macax.swift|\
             kit/packages/components/test/back_forward.py|kit/packages/components/test/app/backForward.tsx|\
             kit/packages/components/test/script_fonts_mac.py|kit/packages/components/test/app/scriptFonts.tsx|kit/fonts/files/RougeSystem*|\
+            kit/packages/components/test/wrap_style.py|kit/packages/components/test/app/wrapStyle.tsx|\
             kit/packages/components/test/control_tab_mac.py|kit/packages/components/test/mac_input.py|kit/packages/components/test/app/controlTab.tsx|\
             kit/packages/components/test/reader_rows_mac.py|kit/packages/components/test/macrows.swift|kit/packages/components/test/app/focusring.tsx|kit/packages/components/test/app/longLists.tsx|kit/packages/components/test/app/chosenResult.tsx|\
             kit/packages/components/test/edit_menu.py|kit/packages/components/test/app/editMenu.tsx|\
