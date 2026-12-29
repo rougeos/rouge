@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-29T06:05Z
+updated: 2026-12-29T07:07Z
 blocked: Waiting for the T2032 sidebar review and an installed trial on disposable drives. Check the unplug notice with a second account, Save on NTFS and chooser handoff with T2035 and T2305.
 parent: T117
 ---
@@ -333,3 +333,5 @@ Start with a focused design round and the interface with the system. Check the i
   - OS reports G29 passed for two people on one volume in 52432841978 (T2305). That checks the service. The visible notice still needs a trial with a second account.
 - 2026-12-29T03:11Z blocked: Waiting for the T2032 sidebar review and an installed trial on disposable drives. Check the unplug notice with a second account, Save on NTFS and chooser handoff with T2035 and T2305.
 - 2026-12-29T06:05Z Desktop 69 on main includes the T111 dialog for a busy disk. Keep the Files request unchanged and let the desktop identify the apps and handle retry. Check Cancel in Save and a background copy on the installed desktop before enabling eject.
+- 2026-12-29T07:07Z T2032 iteration 5 shows each partition at the top level. Eject still targets the whole attachment. Use the existing transfer view for copies and system notifications for warnings.
+  - OS has reproduced a missing eject reply in tests only. Recheck the attachment and eject number. A later result can describe a later request. Never infer success from silence or an older result.

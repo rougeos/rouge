@@ -5,11 +5,12 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-28T06:17Z
-blocked: Waiting for the owner to review the drive status and the Photos dialog in iteration 4.
+updated: 2026-12-29T07:07Z
+blocked: Waiting for review of iteration 5. Each partition has its own sidebar row. Kit is comparing heading styles separately in T2555.
 waiting: the owner
 parent: T2031
-preview: canvas kit/t2032-external-disks: Apps/Files/External disks/Browse and eject; Apps/Files/External disks/Matching disks; Apps/Files/External disks/Disk in use; Apps/Files/External disks/No eject confirmation; Apps/Files/External disks/Unexpected disconnect
+preview: canvas kit/t2032-external-disks: Apps/Files/External disks/Browse and eject; Apps/Files/External disks/Matching disks; Apps/Files/External disks/Disk in use
+priority: high
 ---
 
 ## Goal
@@ -35,6 +36,19 @@ Use generated data in a focused canvas. Include a disk with two volumes and anot
   - Open USB Drive and watch its Safe to unplug label change. The unused drive shows a proposed feature that OS is still testing in T2305.
   - In Disk in use, Photos has Harbor.jpg open. Try Show Photos or Quit and Eject. Cancelling the save stops the eject. These are simulated drives and apps.
   - Can you tell which cable you could pull, and what to do about the other one?
+- 2026-12-29T07:01Z owner: - This is more of a kit feedback, but the font for the section headers in the sidebar is too close to the item themselves. Give me options in a different task.
+  - I don't want this in-content notifications. We have a notification system for a reason. We also already have another pattern for copies. So drop all this UI.
+  - I don't like that we're showing drives with partitions under. No one does that. Show the partitions at the top level directly. Most drives will have a single partition anyway.
+  - Do we really need to handle the no eject confirmation case? Does that actually happen?
+- 2026-12-29T07:02Z agent, state: I’m flattening the sidebar, removing the in-window notices and copy controls, and checking what can actually interrupt an eject. I’ll send the heading comparison to Kit separately.
+- 2026-12-29T07:03Z agent: Yes, an eject can fail. In the OS test, a simulated USB stick was pulled during eject and the system couldn’t confirm the last writes. A slow drive can also take minutes to finish. Waiting alone doesn’t mean it failed.
+  - I’m removing the separate “No eject confirmation” screen. Files should check the result with the system and use a system notification if writes may be missing. Copy progress belongs in the existing transfer view.
+  - Kit is preparing five heading options in T2555.
+- 2026-12-29T07:05Z agent, iteration 5: Studio, Archive and Travel now open directly from the sidebar. I removed the drive rows, in-window notifications, copy controls and separate eject warning screen.
+  - In Browse and eject, try opening Travel. Ejecting Studio or Archive removes both partitions on Field SSD. In Matching disks, Disk 2 stays open when you eject Disk 1.
+  - The drives and the system dialog in Disk in use are simulated. Is it clear which partitions will disappear together?
+- 2026-12-29T07:06Z agent: I checked the exact “no confirmation” case with OS. We’ve reproduced a lost reply only by interrupting the service or connection in tests. We’ve never recorded it on a physical drive. The earlier example of pulling a stick was a failed eject, which is different.
+  - Files can ask the system for the result of that exact eject. It shouldn’t say it’s safe to unplug without a clear answer. If a write may have failed, the warning belongs in a system notification.
 
 ## Done when
 
@@ -87,3 +101,18 @@ Use generated data in a focused canvas. Include a disk with two volumes and anot
 - 2026-12-28T06:17Z Reviewed iteration 4 in light and dark offscreen drawings, including the two matching drives, an unconfirmed eject and an unexpected removal. Additional pictures cover Home, cancelling an eject, the Photos save question and a confirmed eject while Disk 2 stays selected.
   - The focused type check passed. No physical drives, running apps, save operations or process controls were used. The sidebar’s unused state assumes a future system guarantee.
 - 2026-12-28T06:17Z blocked: Waiting for the owner to review the drive status and the Photos dialog in iteration 4.
+- 2026-12-28T11:04Z priority: high
+- 2026-12-29T07:02Z unblocked: Owner replied to iteration 4.
+- 2026-12-29T07:02Z started: Revising the focused preview and checking actual eject outcomes with OS.
+- 2026-12-29T07:02Z 2026-12-29T07:01Z owner: - This is more of a kit feedback, but the font for the section headers in the sidebar is too close to the item themselves. Give me options in a different task.
+  - I don't want this in-content notifications. We have a notification system for a reason. We also already have another pattern for copies. So drop all this UI.
+  - I don't like that we're showing drives with partitions under. No one does that. Show the partitions at the top level directly. Most drives will have a single partition anyway.
+  - Do we really need to handle the no eject confirmation case? Does that actually happen?
+  - 2026-12-29T07:02Z agent, state: I’m flattening the sidebar, removing the in-window notices and copy controls, and checking what can actually interrupt an eject. I’ll send the heading comparison to Kit separately.
+- 2026-12-29T07:05Z Kit took T2555 for a separate comparison of five section heading styles. T2034 recorded a virtual drive disappearing during eject. A slow write alone has no timeout.
+  - The new preview lists partitions directly and keeps the physical disk as the eject target. Removed the parent rows, copy controls, content notices and separate missing-confirmation and disconnect screens.
+  - The focused Files type check passed. All three entries drew in both appearances offscreen. I checked the pictures and the matching disk names. The drives and Photos dialog are simulated.
+- 2026-12-29T07:05Z preview: canvas kit/t2032-external-disks: Apps/Files/External disks/Browse and eject; Apps/Files/External disks/Matching disks; Apps/Files/External disks/Disk in use
+- 2026-12-29T07:07Z OS confirmed that only tests have reproduced a missing reply. A failed write must still be reported. The separate warning screen is gone from iteration 5. Spec 16 records the routing for notices and copies.
+  - Checked the spoken labels for the two disks and the read-only volume. Both draft catalogs have 38 messages with none missing or stale. Full checks wait for approval.
+- 2026-12-29T07:07Z blocked: Waiting for review of iteration 5. Each partition has its own sidebar row. Kit is comparing heading styles separately in T2555.

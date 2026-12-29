@@ -54,7 +54,7 @@ The current service gives the disk to the first person who opens it. Shared use 
 
 **Sidebar and dialogs under review (T2031, T2032).** The [comparison of five systems and user reports](files-comparison.md#when-can-i-unplug-a-drive) informs the removal and wake choices in T2036.
 
-- **Connect.** Show the disk in the sidebar and let the person open its volumes. For example, Photos and Archive can share one drive. Distinguish another drive called Photos. Keep Home and Favorites usable while a volume opens or fails. Explain a locked, unsupported or read-only volume and offer only actions it supports.
+- **Connect.** Give each volume a top-level row in the sidebar (owner, T2032). A disk with one volume gets one row. In iteration 5, Studio and Archive each show the same drive name so the person can tell they eject together. Two drives with matching names keep distinct numbers. Keep Home and Favorites usable while a volume opens or fails. Explain a locked, unsupported or read-only volume and offer only actions it supports.
 - **Cannot read a volume.** For `not_readable` (Kit `notReadable`), say that Files cannot read this volume. A healthy filesystem spanning two disks can give this result. Do not diagnose damage or offer to erase the disk.
 - **Windows in hibernation (T2467).** When Kit reports `readOnly: "hibernated"`, explain why the volume is read-only. Proposed wording for Files and Save As is “Windows saved its session on this drive. You can open files and copy them elsewhere. To make changes here, start Windows from this drive and choose Restart.” Fast Startup can leave this state even after Shut Down. The service protects every NTFS volume on that disk.
 - **Uncertain disk state.** `notClean` also covers a disk the service could not check for hibernation. Say “You can open files and copy them elsewhere. The system couldn’t confirm that it was safe to make changes on this drive.” Avoid diagnosing damage or assuming Windows is present. For `other`, explain only that the volume is read-only. Use the current status of each volume after reopening.
@@ -63,10 +63,10 @@ The current service gives the disk to the first person who opens it. Shared use 
 - **Replace on NTFS (T2031, T2468, T2479, under test).** OS observed the old file disappear in 3 to 14 of 200 replacements on a completely full test volume. At Replace, ask Kit to check the space available to the caller on the same open destination folder. If the volume is full or the check cannot establish space, keep the draft, explain which happened and withhold the choice. Check again on a fresh confirmation.
 
   Files gives the requesting app a destination. The app writes later. A temporary file or another writer can consume the remaining space in between. The trial with 4 KB free lost no files, but established no safe minimum. Test the actual write separately. Rename, Copy and Move continue to refuse an occupied name.
-- **Eject.** Identify the whole disk and all volumes affected. Release idle previews and folder handles. If a transfer is running, keep its progress visible. When another app holds the disk, the system can name the app and offer a retry ([D88](../decisions/D088-in-use-messages-name-the-responsible-app.md), D173, T111). Show that it is safe to unplug only after the system confirms the entire device is ready. A timeout, partial unmount or disappearance cannot establish that.
+- **Eject.** Identify the whole disk and all volumes affected. Release idle previews and folder handles. Keep copy progress in the [existing transfer view](#copy-and-move-progress) and send notices through the system notification service (owner, T2032). Keep the folder contents clear of both. When another app holds the disk, the system can name the app and offer a retry ([D88](../decisions/D088-in-use-messages-name-the-responsible-app.md), D173, T111). Show that it is safe to unplug only after the system confirms the entire device is ready. A timeout, partial unmount or disappearance cannot establish that.
 - **Disconnect.** Retire the old listings, previews and pending actions in every affected window and dialog. Keep the user’s work on other disks intact. If the disk vanished during a copy, explain what may be incomplete. An interrupted move keeps the original under [D548](../decisions/D548-files-verified-move.md). A replacement with the same label or mount location must never receive a pending write.
 
-**Removal status under review (T2036, T2032).** The owner wants to know what is using a drive and whether they can pull the cable. Give each physical drive a text status that stays visible in the sidebar while browsing Home. Read the status and the disk number aloud with the name. A quiet drive may still have changes to write.
+**Removal status under review (T2036, T2032).** The owner wants to know what is using a drive and whether they can pull the cable. In iteration 5 each volume shows its drive’s status in the sidebar, even while browsing Home. Read the status and the disk number aloud with the name. A quiet drive may still have changes to write.
 
 | What the system knows | What the person needs |
 | --- | --- |
@@ -121,7 +121,7 @@ Check a drive still mounted in a development environment after the desktop close
 
 **When eject is blocked (T111, T2305, under review).** Release idle previews, watchers and search work first. They must never reopen the disk behind a removal notice. Files calls `disks.eject(attachment)` once. The desktop watches the disk service for a new `busy` result from this person’s eject request, even if the request came from another app.
 
-For `kind: "busy"`, Files refreshes its volumes silently. The desktop alone names the apps using the disk (D173), shows the dialog and handles retries on the same attachment. Files keeps its own messages for `failed` and other outcomes. The existing call gives Files neither a list of apps nor a separate reply from the dialog.
+For `kind: "busy"`, Files refreshes its volumes silently. The desktop alone names the apps using the disk (D173), shows the dialog and handles retries on the same attachment. Files uses a system notification for a failed write. The existing call gives Files neither a list of apps nor a separate reply from the dialog.
 
 The desktop can offer to show an app, ask one or all to quit normally and eject, or cancel. It never forces an app to quit. If an app has no windows and cannot be asked to quit normally, leave it running and offer Try Again. An unknown holder, another account or a system task never gets an app quit action.
 
@@ -151,7 +151,7 @@ If the result is `busy`, some volumes may already be closed. Read the remaining 
 | --- | --- |
 | `Unavailable` with reason `busy` | The service already has eight requests for this person. No eject started. Files offers to try later. |
 | `NotEjected` with reason `busy` and an eject number | The system tried to eject the disk. Some volumes may have closed. Refresh the list and leave the explanation and retry to the desktop (T111). |
-| `NotKnown` or no reply | The outcome is uncertain. A connection may close before a request starts or while an eject continues. Read the current list before offering another action. |
+| `NotKnown` or no reply | A connection may close before a request starts or while an eject continues. Recheck the current state without replacing the folder view. Withhold removal advice while the outcome is uncertain. |
 
 For a lost Open reply, check the volume and its opening. For a lost Eject reply, look for a pending eject or a newer result for the same attachment. Even when a reply arrives, Kit can return a later result for that attachment. Its number describes the disk and cannot identify which window asked. An earlier success cannot confirm this eject. The service clears `ejected` and `vanished` when it restarts. If the evidence is missing, keep the outcome unknown.
 
