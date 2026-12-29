@@ -21,7 +21,7 @@ EXCEPTIONS = {
 # Finishing a manifest switch must leave the import and dependency checks in place.
 COPYLEFT_FOLDERS = ("desktop/", "tools/", "apps/", "os/", "hardware/", "web/", *EXCEPTIONS)
 # Folders that other areas switch themselves: "MIT" is still accepted there, and counted.
-NOT_YET = ("os/", "hardware/", "web/")
+NOT_YET = ("os/", "web/")
 # Manifests of packages that hold others' code.
 OTHERS = {
     "desktop/compositor/crates/wayland-backend/Cargo.toml": "MIT",

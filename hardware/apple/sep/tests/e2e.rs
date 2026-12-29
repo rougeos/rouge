@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! End-to-end integration tests for `rouge-machine-secret-apple`.
 
 use std::fs;

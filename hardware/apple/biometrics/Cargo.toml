@@ -4,7 +4,7 @@
 name = "rouge-biometrics-apple"
 version = "0.1.0"
 edition = "2021"
-license = "MIT"
+license = "GPL-3.0-only"
 description = "Root-only Apple Silicon Touch ID Varlink service (com.rougeos.Biometrics) over /dev/sep-bio v5"
 publish = false
 

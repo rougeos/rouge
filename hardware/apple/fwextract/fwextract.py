@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-only
 """Read-only per-machine vendor firmware extractor for Apple Silicon Macs.
 
 Stages strictly allowlisted per-machine vendor firmware from internal NVMe APFS

@@ -23,6 +23,10 @@ keeper = "kit"
 text = [
     "LICENSE",
     "apps/LICENSE",
+    "hardware/apple/biometrics/LICENSE",
+    "hardware/apple/fwextract/LICENSE",
+    "hardware/apple/hil/LICENSE",
+    "hardware/apple/sep/LICENSE",
 ]
 decision = "D477"
 
@@ -70,18 +74,6 @@ text = [
     "os/services/x11/LICENSE",
     "os/system-programs/LICENSE",
     "os/video-translator/LICENSE",
-]
-
-[[notice]]
-name = "Rouge's own code under hardware/, not yet switched"
-license = "MIT"
-used = "the Apple Silicon image"
-keeper = "mac"
-text = [
-    "hardware/apple/biometrics/LICENSE",
-    "hardware/apple/fwextract/LICENSE",
-    "hardware/apple/hil/LICENSE",
-    "hardware/apple/sep/LICENSE",
 ]
 
 [[notice]]
