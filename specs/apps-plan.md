@@ -22,6 +22,8 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 
 ## Integration and review
 
+Revise the first setup preview (T497). Use the lock screen’s Accessibility menu, show the Wi-Fi password step and let people find a time zone by a nearby city such as San Francisco. Center the recovery check and the appearance choices. Show the selected wallpaper, visible accent colors and Light and Dark previews. Kit reviews the shared avatar border (T2594) and compares lock screen controls (T2595) separately.
+
 After Kit updates the shared license and notice checks in T2563, align the first-party app manifests and license file with [D477](../decisions/D477-gpl3-with-permissive-kit-and-cla.md) in T2565. Verify the notices with Kit. Keep this out of the desktop 70 and image 25 builds already in progress.
 
 While installed checks wait, compare Notes with one editor and the shared sidebar row (T496, T791, T1593). The first paragraph supplies the title. Try Search and New Note together with the list in a narrow window. Use temporary notes for this design round. Keep conversion of existing libraries separate (T2241).

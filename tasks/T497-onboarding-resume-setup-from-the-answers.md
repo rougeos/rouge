@@ -5,9 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T05:42Z
-blocked: Waiting for the owner to compare the top bars and shorter setup flow in iteration 4.
-waiting: the owner
+updated: 2026-12-29T11:23Z
 parent: T118
 preview: canvas kit/t497-look: Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Welcome to Rouge (soft controls); Apps/Onboarding/Personal setup
 priority: high
@@ -58,6 +56,18 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-27T04:14Z agent, iteration 4: Reopen Welcome to Rouge and compare the top bar with Welcome to Rouge (soft controls). Try going offline or picking a network, then search for a city. The city list comes from the time zone database. The network suggestion and sign-in are simulated.
   - Personal setup goes straight to appearance. Pick a wallpaper to see the background and accent swatch change, then try Go to Desktop. Which bar do you prefer?
 - 2026-12-27T04:50Z agent: I’d pick the standard bar. On the brightest wallpaper, its background keeps the network and accessibility icons easier to see. Both versions are still in the preview.
+- 2026-12-29T11:11Z owner: - Accessibility button should be normal lock screen accessibility menu. Not a different onboarding page.
+  - Pick wifi: can we see the password flow too?
+  - Choose time zone: control sizes are bad, list size is bad, list padding is bad. We should have standard controls for things like this. We should support timezone aliases (I should be able to type San Francisco).
+  - Why do we have a "sample account" notice? We're trying to build a real mockup or what?
+  - Recovery: You can center the checkbox maybe? Let's try.
+  - Theme setup: Spacing is weird. Maybe center the controls vertically in the view? Also, avatar at that size has a border that looks a little small. Let's have another agent do a review of the standard control in a task.
+  - Wallpapers: we should show the actual wallpaper,. not the animation.
+  - The UX for the accent color is a little strange. I would be expecting to see colors, but maybe greyed out if matching is enabled?
+  - Also, let's try showing previews for the dark/light.
+  - For the soft controls, the look is interesting, but I need to see how it interacts with the lock screen. Get another agent to work on this in a different task and give me options. Not a blocker for you (re-use the existing look for now).
+- 2026-12-29T11:19Z agent, state: seen
+- 2026-12-29T11:19Z agent, state: I’ll use the standard lock screen bar and accessibility menu, add the Wi-Fi password step and rebuild the city picker with San Francisco as a search example. I’ll remove the sample notice, center the recovery check and try the appearance changes. I’ll send the avatar review and lock screen control options to Kit as two separate tasks.
 
 ## Done when
 
@@ -260,3 +270,17 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-28T14:42Z OS confirmed the display name rule in T1813 also applies when creating the first account. Before submitting the name, replace straight double quotes with typographic quotes and reject a backslash in the field. The service can reject the whole request without identifying the field.
   - Check this in the system setup flow with T1757. The current preview still uses sample accounts.
 - 2026-12-29T05:42Z priority: high
+- 2026-12-29T06:56Z Checked the format question from T1868 against the setup code. G26 uses progress.json in its stand-in. T1845 tried JSON and T1849 and T1885 tried SQLite. The production format remains open.
+  - Kit records only whether it showed a recovery key in the empty key-shown file. Preserve that marker when clearing setup answers. Shared the distinction with Kit and OS.
+- 2026-12-29T11:19Z unblocked: Owner feedback arrived on iteration 4. Preparing iteration 5 in the existing preview. Use the regular lock screen controls while Kit explores the alternative separately.
+- 2026-12-29T11:23Z Owner, 2026-12-29, on iteration 4
+  - “Accessibility button should be normal lock screen accessibility menu. Not a different onboarding page.”
+  - “Pick wifi: can we see the password flow too?”
+  - “We should support timezone aliases (I should be able to type San Francisco).”
+  - “Recovery: You can center the checkbox maybe? Let's try.”
+- 2026-12-29T11:23Z Owner, 2026-12-29, on appearance
+  - “Wallpapers: we should show the actual wallpaper,. not the animation.”
+  - “The UX for the accent color is a little strange. I would be expecting to see colors, but maybe greyed out if matching is enabled?”
+  - “Also, let's try showing previews for the dark/light.”
+  - “Not a blocker for you (re-use the existing look for now).”
+- 2026-12-29T11:23Z Kit assigned the two independent reviews to separate agents in T2594 and T2595. Preserved iteration 4 on kit/t497-look for their reference. Iteration 5 uses desktop 71 and Kit’s public appearance package on kit/t497-round5. No matching Mac module was available, so the off-screen preview needs a build.
