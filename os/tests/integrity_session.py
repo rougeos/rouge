@@ -737,21 +737,31 @@ def game_mode_step(v, step, user, checks, ev):
         ev.append(f"--- {step}: no result from the guest:\n{o[-3000:]}")
 
 
+G24_NAMES = ("the sound card's output has a name people know", "inputs are called by their sockets",
+             "two outputs of one kind are told apart", "the identifiers that apps keep are the same without our names",
+             "headphones and a digital output are called so", "a screen's output has the screen's own name")
+
+
 def g24_output_choice(v, mgr, checks, ev):
-    """G24's last two rows: os/tests/sound-choice-guest.py, as the person, with the made-up sound card."""
+    """G24's last seven rows: os/tests/sound-choice-guest.py, as the person, with the made-up sound card. The two
+    sound cards that only those rows need are then taken from the machine, as root: the tests after have the
+    one card."""
     push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "sound-choice-guest.py"),
               "/run/g3/sound-choice-guest.py")
     _, o = v.run(f"{mgr} python3 -I /run/g3/sound-choice-guest.py /usr/libexec/rouge-test/sound/card 2>&1 | tail -1",
                  timeout=120)
     try:
         r = json.loads(o.strip().splitlines()[-1])
-        named = r["checks"].pop("the sound card's output has a name people know") is True
+        named = {name: r["checks"].pop(name, False) is True for name in G24_NAMES}
         ok = len(r["checks"]) == 5 and all(x is True for x in r["checks"].values())
     except (ValueError, IndexError, KeyError, TypeError, AttributeError):
-        named, ok, r = False, False, o[-3000:]
-    checks["the sound card's output has a name people know"] = named
+        named, ok, r = dict.fromkeys(G24_NAMES, False), False, o[-3000:]
+    checks.update(named)
     checks["a connected screen is taken before a digital output, and the person's choice wins"] = ok
-    ev.append(f"--- which output is taken\n{json.dumps(r)[:3000]}")
+    ev.append(f"--- which output is taken\n{json.dumps(r)[:6000]}")
+    _, o = v.run("cd /sys/bus/pci/drivers/snd_hda_intel && for c in $(ls -d *:* | tail -n +2); do echo $c > unbind; done; "
+                 "ls -d *:* | wc -l", timeout=60)
+    ev.append(f"--- sound cards of the machine from here on: {o.strip()[-200:]}")
 
 
 def g32_portal_connections(v, user, checks, ev):
@@ -923,9 +933,12 @@ except (ValueError, KeyError, TypeError):
     bar_cmd = f"kit-react.mjs start --app {bar_app} "
     qsock = os.path.join(tempfile.mkdtemp(prefix="g3-"), "qmp.sock")
     d = overlay("G3")
-    # And a sound card with a line out, which plays to nowhere: its output's name is G24's (T2477).
+    # And three sound cards, which play to nowhere and hear nothing: a line out, a line out with a line in,
+    # speakers with a microphone. The names of their outputs and inputs are G24's (T2477).
     v = vm(d, "G3", extra_args=["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800",
-                                "-audiodev", "none,id=g24", "-device", "intel-hda", "-device", "hda-output,audiodev=g24",
+                                "-audiodev", "none,id=g24", *(x for i, codec in enumerate(("output", "duplex", "micro"))
+                                                             for x in ("-device", f"intel-hda,id=g24-{i}", "-device",
+                                                                       f"hda-{codec},bus=g24-{i}.0,audiodev=g24")),
                                 "-qmp", f"unix:{qsock},server=on,wait=off"])
     title32 = "What the portal's front end set for a connection that it made for an app stands"
     crit32 = ("os/tests/portal-connection-guest.py, as root beside the person's sound servers (task T2057). WirePlumber runs "
@@ -981,7 +994,10 @@ except (ValueError, KeyError, TypeError):
               "source of its own (without the yes it would be silence, T2299); there is no "
               "/dev/snd, which the machine itself has; loading a module is refused, to the app and to a program of the "
               "person's outside it. The machine's beeper is not a sound card, though the kernel has the driver for it. "
-              "The output of the machine's sound card (QEMU's, a line out) reads as its kind, not as its chip (T2477). "
+              "What the machine's sound cards give (QEMU's three: line outs, speakers, a line in, a microphone) reads as its "
+              "kind, not as its chip; the two line outs are told apart by a number; and the identifiers that apps keep are "
+              "the same with WirePlumber started without the image's names. For a made-up card's sockets, which QEMU has "
+              "not, the image's naming library says Headphones, Digital Output and the screen's own name (T2477). "
               "Then, with a made-up card that has a digital output and one that has a screen (T2477): alone the digital "
               "one is taken, a connected screen comes before it, also after it was unplugged and plugged in again, and "
               "the person's choice of the digital one wins")
@@ -1951,7 +1967,7 @@ except (ValueError, KeyError, TypeError):
     record("G36", title36, crit36, ok36, f"checks: {checks36}\n" + "\n".join(ev36))
     ok39 = verdict(checks39, lost and len(checks39) < 36) if lost else all(checks39.values()) and len(checks39) == 36
     record("G39", title39, crit39, ok39, f"checks: {checks39}\n" + "\n".join(ev39))
-    ok24 = verdict(checks24, lost and len(checks24) < 14) if lost else all(checks24.values()) and len(checks24) == 14
+    ok24 = verdict(checks24, lost and len(checks24) < 19) if lost else all(checks24.values()) and len(checks24) == 19
     record("G24", title24, crit24, ok24, f"checks: {checks24}\n" + "\n".join(ev24))
     ok31 = verdict(checks31, lost and len(checks31) < 13) if lost else all(checks31.values()) and len(checks31) == 13
     record("G31", title31, crit31, ok31, f"checks: {checks31}\n" + "\n".join(ev31))

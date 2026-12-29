@@ -1,8 +1,9 @@
 // TEST IMAGE AND CHECKS ONLY (task T2477): a made-up sound card, for what the session manager does with
 // outputs (os/tests/sound-choice-guest.py). It has sockets of a kind, each with what is known of it, and no
 // sound: the outputs that use them are made by the check. A line "INDEX yes|no|unknown" on standard input
-// changes what is known of one, as plugging in does; the end of the input ends the card.
-//     card NAME INDEX:TYPE:AVAILABLE:PRIORITY:DESCRIPTION...     prints its number in the sound server
+// changes what is known of one, as plugging in does; the end of the input ends the card. A screen's socket can
+// tell the screen's own name, as the kernel does for a connected one.
+//     card NAME INDEX:TYPE:AVAILABLE:PRIORITY:DESCRIPTION[|SCREEN]...     prints its number in the sound server
 #include <pipewire/pipewire.h>
 #include <spa/monitor/device.h>
 #include <spa/monitor/utils.h>
@@ -16,7 +17,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include <unistd.h>
-struct port { int index, priority; char type[32], available[16], description[64]; };
+struct port { int index, priority; char type[32], available[16], description[64], screen[64]; };
 static struct port ports[16]; static int n_ports;
 static struct pw_main_loop *loop; static struct spa_hook_list hooks; static struct spa_param_info params[2];
 static struct spa_dict_item items[4]; static struct spa_dict props;
@@ -39,7 +40,9 @@ static int enum_params(void *o, int seq, uint32_t id, uint32_t start, uint32_t n
       SPA_PARAM_ROUTE_name, SPA_POD_String(p->type), SPA_PARAM_ROUTE_description, SPA_POD_String(p->description),
       SPA_PARAM_ROUTE_priority, SPA_POD_Int(p->priority), SPA_PARAM_ROUTE_available, SPA_POD_Id(a), 0);
     spa_pod_builder_prop(&b, SPA_PARAM_ROUTE_info, 0); spa_pod_builder_push_struct(&b, &f[1]);
-    spa_pod_builder_int(&b, 1); spa_pod_builder_string(&b, "port.type"); spa_pod_builder_string(&b, p->type); spa_pod_builder_pop(&b, &f[1]);
+    spa_pod_builder_int(&b, p->screen[0] ? 2 : 1); spa_pod_builder_string(&b, "port.type"); spa_pod_builder_string(&b, p->type);
+    if (p->screen[0]) { spa_pod_builder_string(&b, "device.product.name"); spa_pod_builder_string(&b, p->screen); }
+    spa_pod_builder_pop(&b, &f[1]);
     spa_pod_builder_add(&b, SPA_PARAM_ROUTE_devices, SPA_POD_Array(sizeof(int32_t), SPA_TYPE_Int, 1, &p->index), 0);
     if (id == SPA_PARAM_Route) spa_pod_builder_add(&b, SPA_PARAM_ROUTE_device, SPA_POD_Int(p->index), 0);
     struct spa_result_device_params r = { .id = id, .index = i, .next = i + 1, .param = spa_pod_builder_pop(&b, &f[0]) };
@@ -62,7 +65,7 @@ int main(int c, char **v) {
   if (c < 3) { fprintf(stderr, "card NAME INDEX:TYPE:AVAILABLE:PRIORITY:DESCRIPTION...\n"); return 2; }
   pw_init(&c, &v);
   for (int i = 2; i < c && n_ports < 16; i++) { struct port *p = &ports[n_ports++];
-    if (sscanf(v[i], "%d:%31[^:]:%15[^:]:%d:%63[^\n]", &p->index, p->type, p->available, &p->priority, p->description) != 5) { fprintf(stderr, "not a socket: %s\n", v[i]); return 2; } }
+    if (sscanf(v[i], "%d:%31[^:]:%15[^:]:%d:%63[^|\n]|%63[^\n]", &p->index, p->type, p->available, &p->priority, p->description, p->screen) < 5) { fprintf(stderr, "not a socket: %s\n", v[i]); return 2; } }
   params[0] = SPA_PARAM_INFO(SPA_PARAM_EnumRoute, SPA_PARAM_INFO_READ); params[1] = SPA_PARAM_INFO(SPA_PARAM_Route, SPA_PARAM_INFO_READWRITE);
   items[0] = SPA_DICT_ITEM_INIT("device.name", v[1]); items[1] = SPA_DICT_ITEM_INIT("media.class", "Audio/Device");
   items[2] = SPA_DICT_ITEM_INIT("device.description", "Some Chipset Audio Engine"); items[3] = SPA_DICT_ITEM_INIT("device.bus", "pci"); props = SPA_DICT_INIT(items, 4);
