@@ -1,5 +1,5 @@
 # One picture for one request, then it ends (os/services/now-playing/README.md). The program is the
-# framework's (kit/system/artwork); this unit holds what it may use, itself and the decoder that it
+# framework's (desktop/system/artwork); this unit holds what it may use, itself and the decoder that it
 # starts together.
 #
 # Two kinds of line are left out on purpose. The service's page has what each was seen to do.

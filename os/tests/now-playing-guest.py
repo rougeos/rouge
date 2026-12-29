@@ -7,7 +7,7 @@ installed for them (its runtime holds bash).
 
 What it does: made-up players on the user's session bus, one that is an app of the image and one
 inside APP's sandbox, and a request for the picture of each through the socket the image ships, as
-the user. Kit's own checks of the program are in kit/system/tests/artwork.py, over a stand-in
+the user. Kit's own checks of the program are in desktop/system/tests/artwork.py, over a stand-in
 decoder and control groups written by hand; this holds what needs the image: a real sandbox, the
 real decoder, and the unit's limits.
 
@@ -235,7 +235,7 @@ def fnv(data, d=0x6c62272e07bb014262b821756295c58d):
 
 
 def told(value, d):
-    """What the program counts of a value of the song (kit/system/artwork/src/song.rs): its kind and
+    """What the program counts of a value of the song (desktop/system/artwork/src/song.rs): its kind and
     its length, then the first 4096 bytes of a text, or the first 64 of a list; None is not there."""
     size = lambda n: n.to_bytes(8, "little")
     if value is None:

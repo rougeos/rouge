@@ -540,7 +540,7 @@ G10_SANDBOXED = ("com.rougeos.Launch.Sandboxed",
 
 
 # G9 (task T571): the framework's helper for system values, kit-system
-# (kit/system.bst; kit/system/README.md). `system.py static`, as root: where
+# (kit/system.bst; desktop/system/README.md). `system.py static`, as root: where
 # the launcher's KIT_ADDON puts the native module (read from /usr/bin/kit-react
 # itself), the helper beside it, its mode and owner, its file capabilities
 # (the xattr, and getcap with /usr/bin/newuidmap, which has one, so that an
@@ -1130,7 +1130,7 @@ print(s.makefile().readline().strip())
 
 # `lock.py PHASE [PID]`, as the signed-in user: the locked screen on the
 # compositor's control socket (T2296). The program that draws it
-# (kit/apps/lock) is told the state and says what it has drawn; `shown` is on
+# (desktop/apps/lock) is told the state and says what it has drawn; `shown` is on
 # how many screens it is seen, 0 where the compositor's plain cover is. PHASE
 # `up` waits for it, open and drawn; `lock` locks; `ended` kills it (process
 # PID) and follows it until the next one is seen; `unlock` opens, which the
@@ -1373,7 +1373,7 @@ def t_play():
             "unit's processes) and Control with W leaves neither window nor process, both times. Task Manager (T853), typed in the launcher, opens one window the same way and leaves neither with Control and W (G7-task-manager.png). A test app of two units, opened in it again, is one row of two processes that opens to two start times, with processor and memory figures that agree with the service manager's for those units (G7-task-manager-two.png). Last, in Settings again, the person changes their own password (T2447, G7-password.png): two new ones that differ and a wrong current one are each told at their field; the right change says so and empties the fields; after a sign-out the old password opens nothing and the new one opens the account and its folder. G7-settings.png is kept, to be looked at: the machine has no "
             "battery, so its page is titled Power and says 'No battery detected', with no charge level and no made-up "
             "reading. Recorded: the time from that key to the panel's first frame; pictures G7-launcher.png, G7-launcher-typed.png, G7-launcher-quagga.png, G7-launcher-zebra.png, G7-play.png, G7-fitted.png, G7-spelling.png, G7-japanese.png, G7-before-tall.png, G7-cursor-*.png, G7-opened.png and G7-return.png, the journal's 'could not paint' lines, and "
-            "ours' lines on the session's pause and return. The locked screen's program (kit/apps/lock, T2296) is a piece "
+            "ours' lines on the session's pause and return. The locked screen's program (desktop/apps/lock, T2296) is a piece "
             "of the shell, ours' child; on the control socket it runs and has drawn, and is seen on no screen while the "
             "screen is open; after `lock` it is seen on the one screen (G7-locked.png); ended, the screen stays locked "
             "under the cover until the next one is seen; after `unlock` the screen is open")
