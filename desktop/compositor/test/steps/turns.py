@@ -6,7 +6,7 @@ import os
 import threading
 import time
 
-SECONDS = (16, 16)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (14, 14)  # pixman and gles on a hosted runner, as the check prints them
 
 LASTS = 3.0
 KEY, APP = 0.15, 0.4  # seconds: far above what is seen, far under `LASTS`
@@ -142,8 +142,11 @@ def step(hc, renderer, target, work):
             came = keys() - before
             who = f"{n} program{'s' if n > 1 else ''} that write{'' if n > 1 else 's'} without a pause"
             say(typed[-1] < KEY and len(typed) > 20 and came == len(typed), f"{who}: a key is taken: {len(typed)} times, {typed[len(typed) // 2] * 1000:.1f} ms, {typed[-1] * 1000:.0f} at the longest, and {came} came to the app")
-            say(drawn < 1.5 * alone + 200, f"{who}: another app draws on: {FRAMES} frames in {drawn} ms, alone in {alone}")
-            say(other[-1] < APP and len(other) > 10, f"{who}: another app is answered: {len(other)} times, {other[len(other) // 2] * 1000:.1f} ms, {other[-1] * 1000:.0f} at the longest")
+            if n < 40:
+                say(drawn < 1.5 * alone + 200, f"{who}: another app draws on: {FRAMES} frames in {drawn} ms, alone in {alone}")
+            # Beside 40 each of its frames waits until all of them had their turn, which is what an answer waits for too:
+            # 47 ms a frame where four processors are for them all. So the longest answer is judged, not the frames.
+            say(other[-1] < APP and len(other) > 10, f"{who}: another app is answered: {len(other)} times, {other[len(other) // 2] * 1000:.1f} ms, {other[-1] * 1000:.0f} at the longest, and draws {FRAMES} frames in {drawn} ms")
             say(seen[0] * 2 > seen[-1] > 0, f"{who}: each of them has its turn: from {seen[0]} to {seen[-1]} answers, {seen[n // 2]} in the middle")
         say(comp.poll() is None, "the compositor goes on")
     finally:

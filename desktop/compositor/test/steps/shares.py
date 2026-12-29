@@ -6,7 +6,7 @@ import os
 import socket
 import time
 
-SECONDS = (20, 24)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (18, 18)  # pixman and gles on a hosted runner, as the check prints them
 
 SURFACES, WINDOWS, OBJECTS, WAITS, RECTS = 2048, 512, 16384, 4096, 4096
 PICTURES_MB = 64
@@ -193,9 +193,12 @@ def heavy(hc, path):
         time.sleep(0.05)
 
 
+MARK_MB = 2  # an eighth of it is a large part, 256 KB: the small app has 150, the heavy one 16 MB
+
+
 def too_much_together(hc, renderer, target, work, say):
-    """The desktop's own memory is past its mark, which here it always is: the app that has a large part of it is
-    ended, and neither one that has little nor a program of the desktop's, whatever that has."""
+    """The desktop's own memory is past its mark, which here is under what it begins with: the app that has a large
+    part of it is ended, and neither one that has little nor a program of the desktop's, whatever that has."""
     rt = os.path.join(work, f"{renderer}-together")
     folder = os.path.join(rt, "shell.d")
     os.makedirs(folder, 0o700)
@@ -204,13 +207,16 @@ def too_much_together(hc, renderer, target, work, say):
     listener.listen(1)
     with open(os.path.join(folder, "piece.shell"), "w") as f:
         f.write(f"command = {os.path.abspath(target)}/examples/probe-client --connect {rt}/piece.sock\norder = 10\n")
-    comp, ctl, cenv, log = hc.start(renderer, target, rt, "wayland-together", {"ROUGE_COMPOSITOR_TEST_HEAVY_MB": "8"}, ("--shell-folders", folder))
+    comp, ctl, cenv, log = hc.start(renderer, target, rt, "wayland-together", {"ROUGE_COMPOSITOR_TEST_HEAVY_MB": str(MARK_MB)}, ("--shell-folders", folder))
     lines = lambda word: [l for l in open(log.name, errors="replace").read().splitlines() if word in l]
     small, piece = hc.Probe(target, cenv), None
     try:
         piece = hc.ShellProbe(listener)
         piece("toplevel 1600 1200 996633")
         small("toplevel 200 150 336699")
+        with open(f"/proc/{comp.pid}/status") as f:
+            own = int(next(l for l in f if l.startswith("RssAnon:")).split()[1])
+        say(own > MARK_MB << 10, f"all together too much: the desktop's own memory is past the mark: {own} KB of {MARK_MB << 10}")
         how, n, goes = ending(hc, os.path.join(rt, "wayland-together"), heavy)
         say(how is not None and how.startswith("the desktop has ") and how.endswith("MB of it for this"), f"all together too much: who has a large part is ended, and told why: {how!r} after {n}")
         goes()
