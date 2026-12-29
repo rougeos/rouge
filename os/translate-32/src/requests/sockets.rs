@@ -255,8 +255,10 @@ impl Content {
         };
         let mut short = [0u8; 24];
         for i in 0..count {
+            // The kernel cuts an item where its room ends: what lies behind is not its own.
             let mut long = [0u8; 16];
-            control.read(self.from + 16 * i, &mut long);
+            let there = self.size.saturating_sub(16 * i).min(16);
+            control.read(self.from + 16 * i, &mut long[..there]);
             let time: Timespec64 = from_bytes(&long);
             let time = Timespec32 { seconds: time.seconds as i32, nanoseconds: time.nanoseconds as i32 };
             short[8 * i..][..8].copy_from_slice(bytes_of(&time));

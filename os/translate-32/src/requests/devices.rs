@@ -362,7 +362,7 @@ enum EventFile {
 
 /// A device's two numbers.
 fn numbers_of(device: u64) -> (u64, u64) {
-    (device >> 8 & 0xfff, device & 0xff)
+    (device >> 8 & 0xfff, device & 0xff | device >> 12 & !0xff)
 }
 
 /// Whether the file's events have the time in front: 24 bytes for the kernel, 16 for the program. The file
