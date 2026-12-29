@@ -62,6 +62,7 @@ const QuestionLines = tiwi(Column)`
 `;
 
 const Question = tiwi.text`
+  select-text
   w-full
   whitespace-normal
   text-sm
@@ -99,6 +100,7 @@ const OptionMark = tiwi.view`
 `;
 
 const OptionText = tiwi.text`
+  select-text
   grow
   w-0
   whitespace-normal
@@ -116,6 +118,7 @@ const OptionText = tiwi.text`
 `;
 
 const Written = tiwi.text`
+  select-text
   w-full
   whitespace-normal
   text-xs
@@ -123,6 +126,7 @@ const Written = tiwi.text`
 `;
 
 const When = tiwi.text`
+  select-text
   grow
   text-xs
   text-secondary
@@ -136,6 +140,7 @@ const Problem = tiwi(Row)`
 `;
 
 const ProblemText = tiwi.text`
+  select-text
   grow
   w-0
   whitespace-normal
@@ -194,6 +199,7 @@ export const Choice: FC<ChoiceProps> = props => {
               value={pick}
               onChange={setPick}
               isDisabled={isSending}
+              hasSelectableLabels
               testID={`${testID}-options`}
             />
           ) : null}
