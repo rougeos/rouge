@@ -4,9 +4,11 @@
 
 **Installed on image 24.** Both the launcher and the shortcut list opened the front Files window’s folder with nothing selected (T1709). The active output name matched in Settings, the sound menu and the sound server (T498, T2477).
 
-**Next installed checks.** Images 27 and 28 landed together at `5388602ded` (T2616). After the test PC receives image 28 with desktop 72, check the File menu (T2369), Rename from the item menu (T2536), the focus ring and Return in Favorites (T2560, T776). Check saved microphone and identity choices in Settings (T498, T2559). Desktop 76 landed at `cbe2a7b0b6` for image 31. Repeat Quit in Task Manager there (T2648, T2544).
+**Next installed checks.** On the test PC with image 28 or later, check the File menu (T2369), Rename from the item menu (T2536), the focus ring and Return in Favorites (T2560, T776). Check saved microphone and identity choices in Settings (T498, T2559). Image 28 pins Files, Settings and Task Manager to `5d1470103d` (desktop 72). Check ejecting an external disk (T2031), New Window placement (T2589) and recovery after a service restart (T2609).
 
-Image 28 pins Files, Settings and Task Manager to `5d1470103d`. Check ejecting an external disk (T2031), New Window placement (T2589) and recovery after a service restart (T2609). The [board](14-task-board.md) holds evidence and outstanding work. The [app list](17-first-party-apps.md) records the product scope.
+Image 29 landed at `c88231b504` with desktop 73 and all three apps pinned to `c921faf3da` (T2622). Check App Permissions after a restart and Sound with a screen connected (T498). Use 4 GiB for VM trials through image 30. On a 2 GiB guest the memory guard can pause an app indefinitely (T1542). Desktop 76 landed at `cbe2a7b0b6` for image 31. Repeat Quit in Task Manager there (T2648, T2544).
+
+The [board](14-task-board.md) holds evidence and outstanding work. The [app list](17-first-party-apps.md) records the product scope.
 
 The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner’s authority for priorities and approvals (T2284). Apps owns design follow-up, review, verification and landing. T2286 groups related changes and checks into one task and one branch per Kit cycle. Use the [shared listener](../agents/coordinators.md#checking-that-a-listener-wakes-its-session) for actual board and mailbox events.
 
@@ -39,7 +41,7 @@ After approval, check [local playback](../kit/docs/video.md) from a read-only do
 
 **When a service restarts (T2609, T2574).** Image 27 can close a waiting call. Resume the Settings automatic updates watch and interrupted Software catalog reads after a pause. Discard incomplete results and stop when the reader leaves. Never repeat a setting change or an install. Coordinate the shared desktop checks with Kit T2608.
 
-Desktop 73 includes App Permissions recovery (T2618). On the first image that includes it, leave the Settings page open during a service restart. Verify that the current installation’s microphone and identity choices return. If a check before saving was interrupted, verify that only a fresh press can save (T498).
+On image 29, leave App Permissions open during a service restart (T2618). Verify that the current installation’s microphone and identity choices return. If a check before saving was interrupted, verify that only a fresh press can save (T498).
 
 Revise the first setup preview (T497). Use the lock screen’s Accessibility menu, show the Wi-Fi password step and let people find a time zone by a nearby city such as San Francisco. Center the recovery check and the appearance choices. Show the selected wallpaper, visible accent colors and Light and Dark previews. Kit reviews the shared avatar border (T2594) and compares lock screen controls (T2595) separately.
 
@@ -51,7 +53,7 @@ Open the matching Settings page from each menu bar status menu (T2533, T498). Ki
 
 Settings and the sound menu share device names as of desktop 68 (T2492). Image 24 confirmed one connected output. With the installed checks in T2477, compare two outputs of the same kind and a device actually named “Speakers”. Check that the kind and number translate together, an unknown kind keeps the full device name and the selection stays with the same `node.name`.
 
-On desktop 73, unplug a screen and compare the default output in Settings with the list in the menu (T2614). Check what the reader says when the reported volume is 110% but the slider can set at most 100% (T2612, T498).
+On image 29, connect a screen that shares a sound card with the speakers. Both outputs should appear in Settings and the sound menu. Sound should stay on the speakers until the person chooses the screen. Unplug the screen and compare the selected output and the list again (T2478, T2614). Check what the reader says when the reported volume is 110% but the slider can set at most 100% (T2612, T498).
 
 Review Keyboard with Kit (T1922, T2481). Use Kit’s translated layout names and check how people add, order and switch typing methods and forget learned words. Once Storage is available (T802), open it from both low-space warnings (T1781, T2479). Try with Settings closed and already open.
 
@@ -59,7 +61,7 @@ With the section controls in desktop 69 (T1630), check the Sound output note (T4
 
 In the next Settings design round (T372, T802), use one section part for the Storage gauge, legend and explanation, and another for battery history. Check the spacing and search highlight with and without an adjacent row.
 
-On image 23, only the new password opened the disposable account and its folder after sign-out (T2446). OS tracks the automated test in T2447. Check which actions each account allows (T2406, T2424). Show Dev Mode only for the signed-in person when the service offers it (T2458). Distinguish an unknown state from Off.
+On image 23, only the new password opened the disposable account and its folder after sign-out (T2446). Image 29 adds an automated check using both the pointer and keyboard (T2447). Check which actions each account allows (T2406, T2424). Show Dev Mode only for the signed-in person when the service offers it (T2458). Distinguish an unknown state from Off.
 
 Try Kit’s protected recovery key display against the installed service (T1984) for adding a person, replacing a key and turning on advanced protection. Confirm only after the whole key has appeared. Dismissing the page must end the offer.
 

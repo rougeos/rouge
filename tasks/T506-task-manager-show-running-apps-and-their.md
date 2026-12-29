@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T23:03Z
+updated: 2026-12-29T23:21Z
 blocked: Kit will send the next desktop 77 run to repeat the second-copy test in T2649. The clean launch check still needs the installed image on both architectures.
 parent: T118
 preview: canvas kit/t506-disclosure: Apps/Task Manager/Running apps
@@ -355,3 +355,5 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
 - 2026-12-29T23:00Z Aligned the first report with the test guest’s own clock. On two launches the helper sent its first report 6.39 and 13.13 ms after the unit appeared. The program was identifiable at 39.63 and 30.19 ms respectively. Kit confirmed the next repair will use the service manager’s starting state. The updated desktop 77 run will follow.
 - 2026-12-29T23:00Z blocked: Kit will send the next desktop 77 run to repeat the second-copy test in T2649. The clean launch check still needs the installed image on both architectures.
 - 2026-12-29T23:03Z Restored the image’s desktop and memory guard and shut down the test VM. The guest journal confirms the memory guard stayed off throughout the recorded launches.
+- 2026-12-29T23:21Z OS verified the desktop loop with the native Kit module on arm64 (T210, f425fa1d28). Use both desktop and Kit runs of the same commit, with the matching Task Manager checkout, on a 4 GiB guest (T1542). The trial module has test hooks.
+  - Kit tested the new waiting rule at 9000a46ca0. Repeat the two-copy case when the joint build includes that change. The installed checks on both processors remain separate.
