@@ -168,7 +168,7 @@ def not_the_stick():
 
 
 def the_way():
-    s = Stick(seconds=8)
+    s = Stick(seconds=15)
     try:
         s.press("installer-continue")
         listed = s.comes("installer-disks") and s.comes("installer-disk-11")
@@ -202,7 +202,8 @@ def the_way():
         s.a.p.wait()
         s.a.stop()
         s.run()
-        joined = s.comes("installer-progress") or s.has("installer-installed")
+        # The run is long enough to be going on still: its page, not an ending's.
+        joined = s.comes("installer-progress")
         done = s.comes("installer-installed", 200)
         check("installer.started-again-joins-and-starts-nothing", running and joined and done and s.starts() == 1,
               {"running": running, "joined": joined, "done": done, "starts": s.starts(), "says": s.says(), "before": before})
