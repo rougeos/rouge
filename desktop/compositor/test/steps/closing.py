@@ -620,7 +620,6 @@ def quitting(hc, renderer, target, work):
         main = next(w["id"] for w in listed() if w["app_id"] == ASK)
         other = next(w["id"] for w in listed() if w["width"] == 100)
         of_term = next(w["id"] for w in listed() if w["app_id"] == TERM)
-        is_away = lambda: next(w["minimized"] for w in listed() if w["id"] == main)
 
         def focus(*ids):
             for i in ids:
@@ -648,18 +647,17 @@ def quitting(hc, renderer, target, work):
         say(focused() == of_term, f"not once the person has pressed elsewhere: {focused()}, {of_term}")
         quit_apps()
 
-        hc.ask(ctl, {"cmd": "test_focus", "id": main})
-        inside("minimize")
-        time.sleep(0.3)
+        # (Film's one window is still minimized, from the end that was taken back.)
+        of_film = next(w["id"] for w in listed() if w["app_id"] == FILM)
         focus(of_term)
-        was_away = is_away()
+        was_away = minimized()
         press()
-        quit_apps(ASK)
+        quit_apps(FILM)
         time.sleep(1)
         in_front = focused()
         quit_apps()
-        got = was_away, in_front, is_away()
-        say(got == (True, main, False), f"one that was minimized comes forward too, and stays when the order is taken back: {got}, {main}")
+        got = was_away, in_front, minimized()
+        say(got == (True, of_film, False), f"one that was minimized comes forward too, and stays when the order is taken back: {got}, {of_film}")
 
         asked_about(term)
         before = closes(term)
