@@ -3,8 +3,8 @@
 //! A new window, larger than an earlier one and at its corner, hid it whole: nothing of it was left to press.
 //! So each window whose title bar could be pressed before still has a part of it that can, if there is room:
 //!
-//! - **The smallest step** does it, in the cascade's own unit: down, or to a side, up, and then aslant. The new
-//!   window stays whole in the area that windows are placed in.
+//! - **The smallest step** does it, in the cascade's own unit. Down comes first, up to twice as far as another
+//!   way would be: to a side, up, or aslant. The new window stays whole in the area that windows are placed in.
 //! - **No room for that:** it stands where it would have.
 //! - **What it is for:** a window placed by the compositor, and one that borrows or takes again a place that was
 //!   kept, such as that of the window closed last. Not one that comes back by itself at a sign-in, and no move of
@@ -61,14 +61,17 @@ fn step_of(frame: Rect, earlier: &[Earlier], area: Rect, usable: &[Rect]) -> Poi
     if is_fine(frame) {
         return Point::default();
     }
-    const WAYS: [(i32, i32); 8] = [(0, 1), (1, 0), (-1, 0), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1)];
-    for k in 1..=area.size.w.max(area.size.h) / STEP {
-        for (x, y) in WAYS {
-            let by = Point::from((x * k * STEP, y * k * STEP));
-            let there = Rectangle::new(frame.loc + by, frame.size);
-            if area.contains_rect(there) && is_fine(there) {
-                return by;
-            }
+    const ASIDE: [(i32, i32); 7] = [(1, 0), (-1, 0), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1)];
+    let fits = |(x, y): (i32, i32), k: i32| {
+        let by = Point::from((x * k * STEP, y * k * STEP));
+        let there = Rectangle::new(frame.loc + by, frame.size);
+        (area.contains_rect(there) && is_fine(there)).then_some(by)
+    };
+    // (A step down leaves whole bars, and one to a side an end of each, where its buttons are: it counts twice.)
+    for cost in 1..=2 * (area.size.w.max(area.size.h) / STEP) {
+        let aside = || ASIDE.iter().find_map(|way| (cost % 2 == 0).then(|| fits(*way, cost / 2)).flatten());
+        if let Some(by) = fits((0, 1), cost).or_else(aside) {
+            return by;
         }
     }
     Point::default()
@@ -94,7 +97,11 @@ impl Comp {
             .collect();
         let usable: Vec<Rect> = self.screens.ids().map(|s| self.usable_rect(s)).collect();
         let area = self.place_area(self.window_screen(window));
-        at + step_of(framed(at, size, Self::bar_of(window)), &earlier, area, &usable)
+        let by = step_of(framed(at, size, Self::bar_of(window)), &earlier, area, &usable);
+        if by != Point::default() {
+            tracing::info!("window {} steps {},{} aside from {},{}: it would bury a title bar", crate::state::win_id(window), by.x, by.y, at.x, at.y);
+        }
+        at + by
     }
 
     /// The same for a window that takes a kept place, and remembers that it stepped aside: at a change of the
@@ -132,7 +139,7 @@ mod tests {
     #[test]
     fn a_larger_window_at_the_same_corner_steps_down() {
         assert_eq!(step(rect(822, 405, 980, 600), &[rect(822, 405, 680, 360)], screen()), (0, 32));
-        assert_eq!(step(rect(822, 405, 980, 600), &[rect(1200, 700, 400, 300)], screen()), (0, 0), "its bar is under: aside, not needed");
+        assert_eq!(step(rect(822, 405, 980, 600), &[rect(1900, 700, 400, 300)], screen()), (0, 0), "it is out of the way");
         assert_eq!(step(rect(822, 405, 980, 600), &[rect(700, 405, 680, 360)], screen()), (0, 0), "a part of the bar is free");
     }
 
@@ -154,7 +161,7 @@ mod tests {
     fn with_no_room_below_it_goes_to_a_side_or_up_and_with_none_stays() {
         let area = rect(0, 0, 800, 600);
         assert_eq!(step(rect(100, 0, 600, 600), &[rect(100, 0, 300, 200)], area), (32, 0));
-        assert_eq!(step(rect(0, 100, 800, 500), &[rect(0, 100, 300, 200)], area), (0, -32));
+        assert_eq!(step(rect(0, 100, 800, 500), &[rect(0, 560, 300, 40)], area), (0, -32));
         assert_eq!(step(rect(0, 0, 800, 600), &[rect(0, 0, 300, 200)], area), (0, 0));
     }
 }

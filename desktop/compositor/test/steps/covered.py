@@ -128,15 +128,15 @@ def step(hc, renderer, target, work):
         close(p)
         return got
 
-    def home_and_corner(left=0):
+    def home_and_corner():
         """Home, out of the way while it is seen where the next large window would go, and that corner."""
         new("Home", SMALL)
-        move("Home", (left + 100, 100))
+        move("Home", (100, 100))
         return where_new(LARGE)
 
-    def new_case(what, left=0):
+    def new_case(what):
         """Home at the corner where the next large window would go."""
-        corner = home_and_corner(left)
+        corner = home_and_corner()
         move("Home", corner)
         new("Large", LARGE)
         got = at("Large")
@@ -174,14 +174,21 @@ def step(hc, renderer, target, work):
         done()
         size(2560, 1440)
 
+        # (A further window of an app opens on the screen that its other is on.)
         ask("test_screen_add", width=1920, height=1080, scale=1)
         second = screens()[1]["at"]
-        ask("test_motion", x=second[0] + 900, y=second[1] + 500)
-        corner, got = new_case("on the second of two screens", second[0])
+        p = new("Home", SMALL)
+        for x in (second[0] - 300, second[0] + 100):
+            move("Home", (x, 100))
+        p(f"s open Where {LARGE[0]} {LARGE[1]} 3355aa")
+        corner = at("title of Where")
+        p("s close Where")
+        move("Home", corner)
+        p(f"s open Large {LARGE[0]} {LARGE[1]} 3355aa")
+        pressed("Home", "on the second of two screens")
         say(corner[0] >= second[0], f"the case was on the second screen: {corner}, which is at {second}")
         done()
         ask("test_screen_remove", output=screens()[1]["name"])
-        ask("test_motion", x=600, y=500)
 
         # The place of the window closed last: an app's window that is opened again by its name.
         def files():
