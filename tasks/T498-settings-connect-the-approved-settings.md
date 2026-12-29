@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T04:53Z
+updated: 2026-12-29T04:59Z
 parent: T118
 ---
 
@@ -324,3 +324,4 @@ Kit is designing the layout in T372. Start with one real setting or status, such
 - 2026-12-29T04:50Z Keyboard now reads the same account source as Password, including the disposable fixture. The four page and controller files and the checks in settings.test.mjs are ready for the integration run.
 - 2026-12-29T04:53Z Signed a30cd54453 on kit/t498-menu-pages adds the three pages and enables their links. All 93 Settings tests, six Kit link tests, types, structure, localization and bundling passed locally.
   - The first menu fixture assumed Settings still lacked the pages. Kit separated that case in cdfae0bed5. The combined branch with Files is at 7cdda0fc6d. Checking it on arm64 (52452020359) and x86_64 (52452041883). Neither job found prebuilt modules.
+- 2026-12-29T04:59Z Arm64 passed all 93 Settings and six link tests. The first Files failure stopped the run before the menu trials. Rechecking the combined branch at b9db2a3b53 in 52452858110 and 52452885009.

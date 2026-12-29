@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-29T04:53Z
+updated: 2026-12-29T04:59Z
 ---
 
 ## Goal
@@ -40,3 +40,6 @@ Update Files:
 - 2026-12-29T04:51Z The coordinator reports 31 tests passed. Files source and focused tests are ready for integration with T2539. Running Files in Linux remains with the coordinator.
 - 2026-12-29T04:53Z Signed 7cdda0fc6d on kit/t498-menu-pages, after Kit 13caed974a. Both entry points share the inline editor. The file menu and toolbar no longer offer Rename.
   - Types and 31 local Files checks passed. The combined branch with T498 is on arm64 (52452020359) and x86_64 (52452041883). Check all three menus and the subsequent edit against the captured pictures.
+- 2026-12-29T04:58Z The full Files suite found one failure on macOS and arm64 Linux. The test sent action zero for selection. The new menu now uses zero, and the row publishes separate Press and Open actions.
+  - The test reads those actions from the rendered row. All 15 table tests passed locally. Rechecking both Linux architectures, including real pointer actions.
+- 2026-12-29T04:59Z Signed b9db2a3b53 fixes the test. The full local Files run passed 744, with 100 skipped. Checking menu, inline editing and restore in Linux jobs 52452858110 and 52452885009.
