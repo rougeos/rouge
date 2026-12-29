@@ -106,3 +106,5 @@ config:
     cargo tree --frozen --offline --manifest-path desktop/compositor/Cargo.toml -e normal,build \
       --prefix none --format '{p}|{l}' > compiled.raw
     bash os/files/license-texts/collect . compiled.raw desktop/compositor/Cargo.lock "$v" "%{install-root}%{licensedir}"
+  # Comes by path, with a change of ours (T109): not among the vendored crates, whose texts are copied above.
+  - install -Dm644 -t "%{install-root}%{licensedir}/crates/wayland-backend-0.3.17" desktop/compositor/crates/wayland-backend/LICENSE.txt desktop/compositor/crates/wayland-backend/NOTICE

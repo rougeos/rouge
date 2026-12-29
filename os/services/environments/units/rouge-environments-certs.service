@@ -10,6 +10,9 @@ StartLimitIntervalSec=0
 
 [Service]
 Type=exec
+# Beside the desktop, not among the apps: those are paused when memory runs out,
+# and offered to the person to end (spec 32, T1622).
+Slice=session.slice
 # The server removes the path it was named as it ends. The socket is the
 # manager's, so it is given a name that nothing has.
 ExecStart=/usr/bin/p11-kit server -f -n %t/rouge-environments/unused --provider p11-kit-trust.so "pkcs11:model=p11-kit-trust?write-protected=yes"

@@ -1296,3 +1296,94 @@ mod administrators {
         assert!(!caller_of(3_999_999_999).is_administrator());
     }
 }
+
+mod at_the_screen {
+    use super::*;
+    use crate::screen::{Moment, Written};
+    use std::path::{Path, PathBuf};
+
+    /// A folder of its own for each test, as the login service writes in one.
+    struct Folder(PathBuf);
+
+    impl Folder {
+        fn new(name: &str) -> Folder {
+            let dir = std::env::temp_dir().join(format!("rouge-peer-{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            Folder(dir)
+        }
+        fn writes(&self, file: &str) {
+            std::fs::write(self.0.join(".#new"), "x").unwrap();
+            std::fs::rename(self.0.join(".#new"), self.0.join(file)).unwrap();
+        }
+    }
+
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn the_seats_and_the_sessions_own_file_are_seen_and_no_others() {
+        let (seats, sessions) = (Folder::new("seats"), Folder::new("sessions"));
+        let ours = Written::watch(&[(&seats.0, Some("seat0")), (&sessions.0, Some("4"))]).unwrap();
+        let any = Written::watch(&[(&seats.0, None)]).unwrap();
+        assert!(!ours.is_written() && !any.is_written());
+        // A name is not its beginning, and each folder has its own.
+        for (folder, file) in [(&sessions, "40"), (&sessions, "seat0"), (&seats, "seat1"), (&seats, "4")] {
+            folder.writes(file);
+            assert!(!ours.is_written(), "{file}");
+        }
+        assert!(any.is_written());
+        for (folder, file) in [(&seats, "seat0"), (&sessions, "4")] {
+            folder.writes(file);
+            // Among others too, and once.
+            folder.writes("other");
+            assert!(ours.is_written() && !ours.is_written(), "{file}");
+            std::fs::remove_file(folder.0.join(file)).unwrap();
+            assert!(ours.is_written(), "{file} is gone");
+        }
+        // Not known is yes, and from then on: the folder is there again, and is not
+        // watched. (Though the first event read is of a file of ours.)
+        assert!(!ours.is_lost());
+        sessions.writes("4");
+        std::fs::remove_dir_all(&sessions.0).unwrap();
+        std::fs::create_dir(&sessions.0).unwrap();
+        assert!(ours.is_written() && ours.is_lost() && ours.is_written() && ours.is_written());
+        assert!(Written::watch(&[(Path::new("/no-such-folder"), None)]).is_err());
+    }
+
+    #[test]
+    fn more_events_than_one_reading_holds_hide_none() {
+        let seats = Folder::new("many");
+        let ours = Written::watch(&[(&seats.0, Some("seat0"))]).unwrap();
+        for i in 0..400 {
+            seats.writes(&format!("a-session-with-a-name-{i}"));
+        }
+        seats.writes("seat0");
+        assert!(ours.is_written() && !ours.is_written());
+    }
+
+    #[test]
+    fn a_sleep_is_told_from_time_that_passes_between_two_readings() {
+        let s = Duration::from_secs;
+        // Awake for 100 s, asleep for 50 of the computer's 150.
+        let then = Moment::of(s(100), s(150), s(100));
+        for (before, since_start, after, slept) in [
+            (100, 150, 100, false),
+            (900, 950, 900, false),
+            // The reader was held up for 7 s, on either side.
+            (100, 157, 107, false),
+            (100, 150, 107, false),
+            (100, 151, 100, true),
+            (100, 158, 107, true),
+        ] {
+            assert_eq!(Moment::of(s(before), s(since_start), s(after)).has_slept_since(&then), slept, "{before} {since_start} {after}");
+        }
+        // One that was held up at the first reading takes nothing for a sleep.
+        assert!(!Moment::of(s(110), s(160), s(110)).has_slept_since(&Moment::of(s(93), s(150), s(100))));
+        let now = Moment::now();
+        assert!(!Moment::now().has_slept_since(&now) && Moment::now().since_start >= now.since_start);
+    }
+}

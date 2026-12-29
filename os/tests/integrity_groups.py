@@ -237,13 +237,19 @@ GROUPS = {
     # three sessions.
     "questions": [
         "G38",
+        # From one person's locked screen to the other's, with two real desktops
+        # (T1940): one start. Here and not in people, which G42 has made long.
+        "G45",
     ],
     "memory": [
         # The memory guarantees: one boot of a 4 GiB machine, a few minutes.
         "M1",
-        # The memory guard as shipped and with pausing on (T1308): one boot of
+        # The memory guard only watching and pausing (T1308): one boot of
         # a 4 GiB machine.
         "MG1",
+        # Memory runs out under the desktop (T1622): one boot of a 4 GiB
+        # machine; not yet timed.
+        "MG2",
         # The development door (also records D2): two starts of the dev image.
         "D1",
         # The dev image with no TPM (T260): four starts.
@@ -354,7 +360,7 @@ BY_NAME = {"NW0", "C1A", "C1B", "C1C", "C1D"}
 
 # The results a test must give, where one that is missing would otherwise go
 # unseen: the verdict fails without it (T1308).
-RECORDS = {"MG1": ("MG1",), "DL1": ("DL1", "DL2", "DL3", "DL4", "DL5"), "DL6": ("DL6", "DL7", "DL8")}
+RECORDS = {"MG1": ("MG1",), "MG2": ("MG2",), "DL1": ("DL1", "DL2", "DL3", "DL4", "DL5"), "DL6": ("DL6", "DL7", "DL8")}
 
 # Tests that boot no installed TEST disk of this run: those of the product
 # images (with P0, P1 and P2; task T084), and U3, which boots main's image and

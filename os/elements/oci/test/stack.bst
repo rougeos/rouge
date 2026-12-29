@@ -98,6 +98,9 @@ depends:
 # installed under /usr/lib/rouge/apps (task T257, stage 3): TEST/dev image
 # only, never in a product image (the lint job checks).
 - kit/launcher.bst
+# The memory guard may pause apps here (task T1622): the desktop's program
+# above asks what to end. TEST/dev image only, with the desktop.
+- rouge/memory-pausing.bst
 # The play set (task T299): apps to open windows with, the development
 # strip, and Tasks and the demo opened at the start of a session. dev/TEST
 # image only, never in a product image (the lint job checks).

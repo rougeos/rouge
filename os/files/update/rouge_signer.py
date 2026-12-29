@@ -28,7 +28,10 @@ signed program does not check the signature: that is the firmware's to do.
 Pure functions first (read a signed program, read signature lists, decide);
 then the one step that touches the computer.
 
-    python3 -I rouge_signer.py signer FILE     the generation of a signed program
+    python3 -I rouge_signer.py signer FILE     the generation of a signed program;
+                                               3 where no one signer is named
+    python3 -I rouge_signer.py fat DEVICE      whether nothing is broken on a FAT
+                                               partition; if not, what is
     python3 -I rouge_signer.py notice KEK.crt CERT... -- FILE...
                                                refused unless each FILE is a
                                                notice signed by KEK.crt that
@@ -36,7 +39,9 @@ then the one step that touches the computer.
                                                the form firmware takes
     python3 -I rouge_signer.py self-test
 """
+import contextlib
 import datetime
+import errno
 import hashlib
 import json
 import os
@@ -72,6 +77,8 @@ OID_SHA256 = bytes.fromhex("608648016503040201")
 # TIME_BASED_AUTHENTICATED_WRITE_ACCESS, APPEND_WRITE.
 APPEND = struct.pack("<I", 0x67)
 DBX = "dbx-d719b2cb-3d3a-4596-a3bc-dad00e67656f"
+# What alone writes on an EFI partition that stays another system's.
+SHARED_EFI = "/usr/libexec/rouge/shared-efi"
 FIRMWARE_DB = "db-d719b2cb-3d3a-4596-a3bc-dad00e67656f"
 # EFI_CERT_X509_GUID, as stored.
 X509 = bytes.fromhex("a159c0a5e494a74a87b5ab155c2bf072")
@@ -523,16 +530,99 @@ def replace(path, data, sync_folder):
         sync_folder(fd)
     finally:
         os.close(fd)
+    read_back(path, data)
+
+
+def read_back(path, data):
     if read(path, LOADER_MAX) != data:
         raise NotWritten(f"{os.path.basename(path)} on the EFI partition does not read back as written")
 
 
-def loader_places(esp, arch, started):
-    """(path, ours by its place) of the boot loader: systemd's own folder, the
-    fallback path (which another system sharing the partition may own), and
-    the file this start came from when that is on this partition elsewhere."""
-    places = [(os.path.join(esp, "EFI", "systemd", f"systemd-boot{arch}.efi"), True),
-              (os.path.join(esp, "EFI", "BOOT", f"BOOT{arch.upper()}.EFI"), False)]
+def replace_shared(path, data):
+    """The same where the EFI partition stays another system's (shared): by the
+    one program that opens it, which shuts it again. One that cannot be shut is
+    NotWritten too: no key is withdrawn after it."""
+    try:
+        # In a unit of its own, which shuts the partition whatever is killed.
+        subprocess.run(["systemd-run", "--quiet", "--wait", "--collect", f"--property=ExecStopPost={SHARED_EFI} close",
+                        SHARED_EFI, "replace"], check=True, stdin=subprocess.DEVNULL, timeout=300)
+    except (OSError, subprocess.SubprocessError) as e:
+        # Where the unit could not be made, or is still at it.
+        with contextlib.suppress(OSError, subprocess.SubprocessError):
+            subprocess.run([SHARED_EFI, "close"], stdin=subprocess.DEVNULL, timeout=300)
+        raise NotWritten(f"the boot loader on the EFI partition cannot be replaced ({e})") from e
+    read_back(path, data)
+
+
+def read_only(where, mounts="/proc/self/mountinfo"):
+    """Whether the file system mounted at `where` is read-only itself, and not
+    only as it is seen from here."""
+    with open(mounts) as f:
+        found = [line.split() for line in f if line.split()[4] == where]
+    return bool(found) and "ro" in found[-1][-1].split(",")
+
+
+def shared(c):
+    """Whether the EFI partition stays another system's (T1619): our boot
+    images have a partition of their own then, and our boot loader's one file
+    is all that is ever written there."""
+    return c["boot"] != c["esp"]
+
+
+# All that `fsck.vfat -n` (dosfstools 4.2) may say of a partition that something
+# of ours is about to write to, by its own sentences, in its own order and each
+# once: what it found and what it would do. Three things concern no file. The
+# mark of a partition that was not unmounted, which the copy of its first
+# sector does not have. Its label: Windows writes a new one to the root folder
+# alone (fatlabel(8)), and a letter past 127 counts as not valid on x86. And a
+# wrong number of free clusters, which Linux counts anew. A label is anybody's
+# text, and stays on its one line, so it can be no sentence and hide none: none
+# of its 11 letters where it is empty, and up to five for each past 127 (" 1/2 ").
+LABEL_SAID = r"'[^\x00-\x1f\x7f]{0,55}'"
+FAT_SAYS = (
+    r"fsck\.fat [0-9.]+ \([0-9-]+\)\n",
+    r"There are differences between boot sector and its backup\.\n"
+    r"This is mostly harmless\. Differences: \(offset:original/backup\)\n  65:01/00\n  Not automatically fixing this\.\n",
+    rf"Label {LABEL_SAID} stored in boot sector is not valid\.\n  Auto-removing label from boot sector\.\n",
+    rf"(?:There is no label in boot sector, but there is volume label {LABEL_SAID} stored in root directory"
+    rf"|Volume label {LABEL_SAID} stored in root directory and label {LABEL_SAID} stored in boot sector and different\.)\n"
+    r"  Auto-copying volume label from root directory to boot sector\.\n"
+    rf"|Label in boot sector is {LABEL_SAID}, but there is no volume label in root directory\.\n"
+    r"  Auto-removing label from boot sector\.\n"
+    rf"|Volume label {LABEL_SAID} stored in root directory is not valid\.\n  Auto-removing label\.\n",
+    r"Dirty bit is set\. Fs was not properly unmounted and some data may be corrupt\.\n Automatically removing dirty bit\.\n",
+    r"Free cluster summary (?:wrong \(-?\d+ vs\. really \d+\)\n  Auto-correcting\.|uninitialized \(should be \d+\))\n",
+    r"\nLeaving filesystem unchanged\.\n",
+    r"/dev/\S+: \d+ files, \d+/\d+ clusters\n")
+FAT_SOUND = re.compile(FAT_SAYS[0] + "".join(f"(?:{x})?" for x in FAT_SAYS[1:-1]) + FAT_SAYS[-1])
+FAT_SO_FAR = re.compile("".join(f"(?:{x})?" for x in FAT_SAYS))
+# And on its error output, that a character set has no table.
+FAT_WARNS = re.compile(r"Cannot initialize conversion from .*|Using internal CP850 conversion table")
+
+
+def fat_damage(status, said, warned):
+    """None where the whole answer of fsck.vfat -n says that nothing is broken
+    on a partition, else why it is not written to: words, never empty. It ends
+    with 0 too where it found something that it would not repair by itself. The
+    installer and shared-efi both go by this."""
+    more = [line for line in warned.splitlines() if not FAT_WARNS.fullmatch(line)]
+    if status in (0, 1) and not more and FAT_SOUND.fullmatch(said):
+        return None
+    rest = said[FAT_SO_FAR.match(said).end():].splitlines()
+    odd = next((line.strip() for line in (*rest, *more) if line.strip()), "its check did not end")
+    return "".join(c if c.isprintable() else "?" for c in odd)
+
+
+def loader_places(c):
+    """(path, ours by its place) of the boot loader: on a shared EFI partition
+    our own folder there. Else systemd's, and the fallback path (which another
+    system may own all the same) and the file this start came from when that is
+    on this partition elsewhere."""
+    esp, arch, started = c["esp"], c["arch"], c.get("started")
+    if shared(c):
+        return [(os.path.join(esp, "EFI", "ROUGE", f"BOOT{arch.upper()}.EFI"), True)]
+    places = [(os.path.join(esp, "EFI", "systemd", f"systemd-boot{arch}.efi"), True)]
+    places.append((os.path.join(esp, "EFI", "BOOT", f"BOOT{arch.upper()}.EFI"), False))
     if started and os.path.exists(started) and not any(os.path.exists(p) and os.path.samefile(p, started)
                                                        for p, _ in places):
         places.append((started, False))
@@ -541,7 +631,7 @@ def loader_places(esp, arch, started):
 
 def withdraw(dep, c):
     """One start's work, after it is known good. `dep`: rouge-update's
-    deployments(). `c`: esp, efivars, tree (the running root), arch (x64 or
+    deployments(). `c`: esp, boot (where the boot images are), efivars, tree (the running root), arch (x64 or
     aa64), started (the loader's file this start came from, if on this
     partition), elsewhere (this start came from another one), tried (hashes of the notices tried in vain with this version),
     sync_folder, make_writable, say. Returns (state, why): "none" (nothing to
@@ -579,18 +669,19 @@ def withdraw_now(dep, c):
     # or cannot be read. In a place that another system may own, only a file
     # that is systemd-boot is ours.
     esp = c["esp"]
-    places = loader_places(esp, c["arch"], c.get("started"))
+    places = loader_places(c)
     for path, by_place in places:
-        if os.path.lexists(path + ".new"):
-            os.unlink(path + ".new")
         there = inspect(path)
-        if there is None and not by_place:
-            continue
-        if there is not None and not (by_place or there["boot"]):
+        if not by_place and not (there and there["boot"]):
             continue
         if there is None or there["signers"] is None or there["signers"] & ever:
-            replace(path, own, c["sync_folder"])
+            if shared(c):
+                replace_shared(path, own)
+            else:
+                replace(path, own, c["sync_folder"])
             c["say"](f"the boot loader at {path[len(esp):]} is replaced with this version's")
+        elif not shared(c) and os.path.lexists(path + ".new"):
+            os.unlink(path + ".new")
 
     # What the firmware started this time must go on starting.
     if c.get("elsewhere"):
@@ -598,7 +689,7 @@ def withdraw_now(dep, c):
         return "waits", "this computer was started from another partition"
     started = c.get("started")
     there = inspect(started) if started else None
-    if (there is not None and not there["boot"] and there["signers"] and there["signers"] & notice["hashes"]
+    if (there is not None and (shared(c) or not there["boot"]) and there["signers"] and there["signers"] & notice["hashes"]
             and not any(by_place and os.path.exists(p) and os.path.samefile(p, started) for p, by_place in places)):
         c["warning"] = True
         return "waits", "the file this start came from is signed with the older key"
@@ -611,7 +702,7 @@ def withdraw_now(dep, c):
     parts = []
     for what, v in (("the version that runs", dep["running"]), ("the version kept to go back to", dep["kept"])):
         need(v and v["files"], f"bootc's status does not name the files of {what}")
-        there = inspect(os.path.join(esp, "EFI", "Linux", "bootc", f"bootc_composefs-{v['files']}.efi"))
+        there = inspect(os.path.join(c["boot"], "EFI", "Linux", "bootc", f"bootc_composefs-{v['files']}.efi"))
         if there is None or there["signers"] is None or there["verity"] != v["files"]:
             c["warning"] = True
             return "waits", (f"the start file of {what} ({v['version'] or v['digest'][:19]}) is not its own; "
@@ -621,13 +712,17 @@ def withdraw_now(dep, c):
         there = inspect(path)
         if there is not None and (by_place or there["boot"]):
             parts.append((f"the boot loader at {path[len(esp):]}", there["signers"]))
-    screen = inspect(os.path.join(esp, "EFI", "Linux", "rouge-cannot-start.efi"))
+    screen = inspect(os.path.join(c["boot"], "EFI", "Linux", "rouge-cannot-start.efi"))
     if screen is not None:
         parts.append(("the screen of a computer that cannot start", screen["signers"]))
     why = holds_back(notice["hashes"], parts)
     if why:
         return "waits", why
 
+    # Whoever opened it: another system's partition is shut before a key goes.
+    if shared(c) and not read_only(esp, c.get("mounts", "/proc/self/mountinfo")):
+        c["warning"] = True
+        return "waits", "the EFI partition that is shared with another system is open for writing"
     path = os.path.join(c["efivars"], DBX)
     c["make_writable"](path)
     try:
@@ -757,6 +852,27 @@ def made_list(*hashes, when=bytes(16), kind=X509_SHA256):
     return b"".join(kind + struct.pack("<III", 28 + each, 0, each) + bytes(16) + h + when for h in hashes)
 
 
+# The size of the volume of made_fat: over 65525 clusters of a sector each, as
+# FAT32 has to have.
+FAT_MADE = 80000 * 512
+
+
+def made_fat(root, first, mark):
+    """[(place, bytes)] of a FAT32 that holds nothing but labels, for a file of
+    FAT_MADE bytes: 32 sectors, two tables of 640, the root folder's cluster."""
+    sector = bytearray(512)
+    sector[0:11] = b"\xeb\x58\x90mkfs.fat"
+    struct.pack_into("<HBHBHHBHHHII", sector, 11, 512, 1, 32, 2, 0, 0, 0xF8, 0, 32, 2, 0, 80000)
+    struct.pack_into("<IHHIHH", sector, 36, 640, 0, 0, 2, 1, 6)
+    struct.pack_into("<BBBI11s8s", sector, 64, 0x80, mark, 0x29, 0x12345678, first, b"FAT32   ")
+    sector[510:] = b"\x55\xaa"
+    copy = bytes(sector[:65]) + b"\0" + bytes(sector[66:])
+    info = b"RRaA" + bytes(480) + b"rrAa" + struct.pack("<II", 80000 - 32 - 2 * 640 - 1, 2) + bytes(14) + b"\x55\xaa"
+    table = struct.pack("<III", 0x0FFFFFF8, 0x0FFFFFFF, 0x0FFFFFF8)
+    return [(0, bytes(sector)), (512, info), (6 * 512, copy), (7 * 512, info), (32 * 512, table), ((32 + 640) * 512, table),
+            ((32 + 2 * 640) * 512, b"" if root is None else root + b"\x08" + bytes(20))]
+
+
 def made_notice(*hashes, date=(2027, 1, 1), **kw):
     stamp = struct.pack("<HBB", *date) + bytes(12)
     cert = struct.pack("<IHH", 24 + 4, 0x200, 0x0EF1) + PKCS7_GUID + b"sign"
@@ -827,10 +943,115 @@ def self_test():
     check("what holds back", lambda: holds_back({old}, [("x", {new})]) is None
           and "older" in holds_back({old}, [("x", {new}), ("y", {old})])
           and "read" in holds_back({old}, [("x", None)]))
+    # What fsck.vfat 4.2 says, by its own words (src/check.c, boot.c and fat.c).
+    opens, ends, all_ = "fsck.fat 4.2 (2021-01-31)\n", "\nLeaving filesystem unchanged.\n", "/dev/x1: 13 files, 5/99 clusters\n"
+    differs = ("There are differences between boot sector and its backup.\nThis is mostly harmless. Differences: "
+               "(offset:original/backup)\n  65:01/00\n  Not automatically fixing this.\n")
+    dirty = ("Dirty bit is set. Fs was not properly unmounted and some data may be corrupt.\n Automatically removing dirty bit.\n")
+    summary = "Free cluster summary wrong (94 vs. really 93)\n  Auto-correcting.\n"
+    none_ = "Free cluster summary uninitialized (should be 93)\n"
+    copies = "  Auto-copying volume label from root directory to boot sector.\n"
+    in_root = "There is no label in boot sector, but there is volume label '%s' stored in root directory\n" + copies
+    two = "Volume label '%s' stored in root directory and label '%s' stored in boot sector and different.\n" + copies
+    in_boot = "Label in boot sector is '%s', but there is no volume label in root directory.\n  Auto-removing label from boot sector.\n"
+    odd_root = "Volume label '%s' stored in root directory is not valid.\n  Auto-removing label.\n"
+    odd_boot = "Label '%s' stored in boot sector is not valid.\n  Auto-removing label from boot sector.\n"
+    labels = (in_root % "SYSTEM", two % ("SYSTEM", "NEW VOLUME"), in_boot % "ESP", odd_root % "GER\u00c4T", odd_boot % "GER_T",
+              in_root % "BOB'S DISK", in_root % "' stored in", odd_boot % "GER_T" + odd_root % "GER_T", odd_boot % "GER_T" + in_root % "SYSTEM",
+              # An empty one, and letters printed as five each where the C library knows them (not on every computer).
+              odd_root % "", odd_boot % "", two % ("SYSTEM", ""), odd_root % (" 1/2 " * 11), odd_boot % (" 1/2 " * 11), two % ("SYSTEM", " 1/2 " * 11))
+    for what, status, said in (
+            ("nothing", 0, opens + all_), ("the mark of one that was not unmounted", 1, opens + differs + dirty + ends + all_),
+            ("a wrong count of what is free", 1, opens + summary + ends + all_),
+            ("no count", 0, opens + none_ + all_), ("no count, and the mark", 1, opens + differs + dirty + none_ + ends + all_),
+            *((f"a label ({x.partition(chr(10))[0]})", 1, opens + x + ends + all_) for x in labels),
+            ("all three", 1, opens + differs + labels[0] + dirty + summary + ends + all_)):
+        check(f"a FAT with {what} is written to", lambda status=status, said=said: fat_damage(status, said, "") is None)
+    check("  also where a character set has no table", lambda: fat_damage(
+        0, opens + all_, "Cannot initialize conversion from codepage 850 to ANSI_X3.4-1968: Invalid argument\n") is None)
+    broken = (
+        "FATs differ but appear to be intact.\n  Using first FAT.\n", "Reclaimed 3 unused clusters (6144 bytes).\n",
+        "Orphaned long file name part \"notes\"\n  Auto-deleting.\n", "/EFI/x\n  Contains a free cluster (7). Assuming EOF.\n",
+        "/EFI/ROUGE/BOOTX64.EFI  and\n/EFI/ROUGE/BOOTX64.NEW\n  share clusters.\n  Truncating second to 0 bytes.\n",
+        "There is no backup boot sector.\n  Auto-creating backup boot block.\nCreated backup of boot sector in sector 6\n",
+        # These four end with 0: it repairs none of them by itself.
+        differs.replace("65:01/00", "65:01/00, 71:20/4e"), differs.replace("65:01/00", "24:20/3e"), differs.replace("65:01/00", "65:00/01"),
+        "Wrong checksum for long file name \"ab\".\n  (Short name A.TXT may have changed without updating the long name)\n"
+        "  Not auto-correcting this.\n")
+    for x in broken:
+        check(f"what is broken on a FAT is said: {x.splitlines()[-1 if x.startswith('This') else 0]}", lambda x=x: all(
+            fat_damage(status, opens + a + x + b + end + all_, "") == x.split("\n")[0].strip()
+            for status in (0, 1) for a in ("", *([] if x.startswith("There are") else [differs])) for b in ("", dirty) for end in ("", ends)))
+        check("  beside a label that differs too", lambda x=x: all(
+            isinstance(fat_damage(1, opens + "".join(both) + dirty + ends + all_, ""), str)
+            for label in labels for both in ((x, label), (label, x))))
+    # A label is anybody's text: none stands for a sentence, or hides the next.
+    for text in ("A\nB", "\n\nLeaving f", "\r", "\x1b[2K", "\x00", "A" * 56, "SYSTEM' stored in root directory\n" + copies + "/EFI/x"):
+        check(f"a label that is none refuses: {text!r}", lambda text=text: all(
+            fat_damage(1, opens + x + ends + all_, "") for x in (in_root % text, two % ("SYSTEM", text), in_boot % text, odd_root % text)))
+    check("  one made like another line is a label, and what follows it counts", lambda: all(
+        fat_damage(1, opens + in_root % text + ends + all_, "") is None and fat_damage(1, opens + in_root % text + x + ends + all_, "")
+        for text in ("Dirty bit i", "/dev/x1: 1", "  65:01/00", "Leaving fil") for x in broken))
+    check("  a label's sentence without the line after it, or twice", lambda: all(fat_damage(1, opens + x + ends + all_, "") for x in (
+        in_root.replace(copies, "") % "A", in_root % "A" + in_root % "A", in_root.replace(copies, "  Auto-removing label.\n") % "A")))
+    for what, args in (("nothing", (1, "", "")), ("no end", (1, opens + dirty, "")), ("another status", (2, opens + all_, "")),
+                       ("a failure", (127, "", "")), ("a second end", (0, opens + all_ + all_, "")), ("a line of spaces", (0, opens + "   \n" + all_, "")),
+                       ("  and damage after it", (1, opens + "   \n" + broken[3] + ends + all_, "")),
+                       ("an end without numbers", (0, opens + "/dev/x1: some files, 5/99 clusters\n", "")),
+                       ("words on its error output", (0, opens + all_, "Warning: FAT32 root dir not in cluster chain!\n")),
+                       ("a sentence more", (0, opens + "Something new.\n" + all_, ""))):
+        check(f"an answer that is not known refuses, in words: {what}", lambda args=args: bool((fat_damage(*args) or "").strip()))
+    # The same asked of the real one, on volumes made here.
+    tool = shutil.which("fsck.vfat", path=f"{os.environ.get('PATH', '')}:/usr/sbin:/sbin") if sys.platform == "linux" else None
+    if not tool:
+        print("not tried: the real fsck.vfat, which is not here")
+    none, name, umlaut = b"NO NAME    ", b"SYSTEM     ", b"BOOT\x8e\x99     "
+
+    def really(what, root, first, mark=False, harm=(), sound=True):
+        """A FAT32 with a label in its root folder (None: no entry) and one in
+        its first sector and that one's copy, the mark of one that was not
+        unmounted, and other bytes at places of its own."""
+        with tempfile.TemporaryFile() as f:
+            for at, data in (*made_fat(root, first, mark), *harm):
+                f.seek(at)
+                f.write(data)
+            f.truncate(FAT_MADE)
+            f.flush()
+            # As shared-efi asks (rouge_signer.py fat), and as the installer.
+            for asks in {"LC_ALL": "C"}, {"LANG": "C.UTF-8"}:
+                r = subprocess.run([tool, "-n", "/dev/stdin"], stdin=f, capture_output=True, text=True, errors="replace", env=asks)
+                damage = fat_damage(r.returncode, r.stdout, r.stderr)
+                if (damage is None) != sound:
+                    raise AssertionError(f"{asks}: {damage!r}, {r.stdout!r}, {r.stderr!r}")
+        return True
+    for mark in (False, True) if tool else ():
+        for what, *labels in (
+                ("a label in the root folder alone", name, none), ("in the first sector alone", None, name), ("in none", None, none),
+                ("two that differ", name, b"OTHER      "), ("one with letters past 127, and the old one in the first sector", umlaut, name),
+                ("one with letters past 127 in the root folder alone", umlaut, none), ("in the first sector alone", None, umlaut), ("in both", umlaut, umlaut),
+                *((f"eleven times {bytes([c])!r}", *x) for c in b"\xac\xe1\xff" for x in ((bytes([c]) * 11, none), (None, bytes([c]) * 11), (name, bytes([c]) * 11))),
+                *((f"an empty one of {e[:1]!r}", *x) for e in (b" " * 11, bytes(11)) for x in ((e, none), (e, name), (None, e), (name, e)))):
+            check(f"the real fsck.vfat: {what}{', and the mark' if mark else ''}", lambda what=what, labels=labels, mark=mark: really(what, *labels, mark))
+        check("  tables that differ refuse, whatever the label", lambda mark=mark: all(
+            really("", *x, mark, [(32 * 512 + 4 * 90, b"\xff\xff\xff\x0f")], False) for x in ((name, none), (umlaut, name), (None, b" " * 11), (b"\xac" * 11, none))))
     check("a command line names one version", lambda: named_by(b"composefs.digest=v1-sha512-12:ab\0") == "ab"
           and named_by(b"quiet") is None
           and named_by(b"composefs.digest=v1-sha512-12:ab composefs.digest=v1-sha512-12:cd") is None)
     d = tempfile.mkdtemp()
+
+    def asked(data, name="program"):
+        """The end of `rouge_signer.py signer FILE`, and what it prints."""
+        path = os.path.join(d, name)
+        if data is not None:
+            with open(path, "wb") as f:
+                f.write(data)
+        r = subprocess.run([sys.executable, "-I", os.path.realpath(__file__), "signer", path], stdin=subprocess.DEVNULL,
+                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        return r.returncode, r.stdout.strip()
+    check("who signed a file: its generation", lambda: asked(program) == (0, old.hex()))
+    check("  nobody, or two, or a copy that was cut: 3", lambda: all(asked(x) == (3, "") for x in (
+        made_program(b"a"), program[:-9], b"", b"MZ", made_program(b"a", key=(b"key1", b"key2")))))
+    check("  a file that cannot be read is neither: 1", lambda: asked(None, "none") == asked(None, ".") == (1, ""))
     try:
         for name, test in scenarios(os.path.join(d, "s"), shutil):
             check(name, test)
@@ -858,14 +1079,17 @@ def scenarios(d, shutil):
         with open(path, "wb") as f:
             f.write(data)
 
+    OURS_SHARED = "EFI/ROUGE/BOOTX64.EFI"
+
     def computer(**over):
         shutil.rmtree(d, ignore_errors=True)
         s = dict(loader=loader(b"key1"), other=loader(b"key1"), elsewhere=None, running=version(b"run"),
                  kept=version(b"kept"), screen=made_program(b"screen", key=b"key2"), stray=None, secure=1,
                  own=loader(b"key2"), dbx=b"", notices=[made_notice(old)], staged=None, has_kept=True,
-                 away=False)
+                 away=False, apart=False)
         s.update(over)
         tree, esp, vars_ = (os.path.join(d, n) for n in ("tree", "esp", "vars"))
+        boot = os.path.join(d, "boot") if s["apart"] else esp
         put(os.path.join(tree, "usr/lib/systemd/boot/efi/systemd-bootx64.efi.signed"), s["own"])
         os.makedirs(os.path.join(tree, NOTICES.lstrip("/")))
         for i, notice in enumerate(s["notices"]):
@@ -875,20 +1099,30 @@ def scenarios(d, shutil):
         put(os.path.join(vars_, FIRMWARE_DB), bytes(4) + X509 + struct.pack("<III", 28 + 16 + len(db), 0, 16 + len(db))
             + bytes(16) + db)
         put(os.path.join(vars_, DBX), bytes(4) + s["dbx"])
-        for path, data in (("EFI/systemd/systemd-bootx64.efi", s["loader"]), ("EFI/BOOT/BOOTX64.EFI", s["other"]),
+        for path, data in ((OURS_SHARED if s["apart"] else "EFI/systemd/systemd-bootx64.efi", s["loader"]), ("EFI/BOOT/BOOTX64.EFI", s["other"]),
                            ("EFI/Else/loader.efi", s["elsewhere"]),
                            ("EFI/Linux/bootc/bootc_composefs-a1.efi", s["running"]),
                            ("EFI/Linux/bootc/bootc_composefs-b2.efi", s["kept"]),
                            ("EFI/Linux/rouge-cannot-start.efi", s["screen"]), ("EFI/x/stray.efi", s["stray"])):
             if data is not None:
-                put(os.path.join(esp, path), data)
+                put(os.path.join(boot if path.startswith("EFI/Linux/") else esp, path), data)
         dep = {"running": {"digest": "sha256:r", "files": "a1", "version": "2"}, "staged": s["staged"],
                "kept": {"digest": "sha256:k", "files": "b2", "version": "1"} if s["has_kept"] else None}
         said = []
-        c = {"tree": tree, "esp": esp, "efivars": vars_, "arch": "x64", "say": said.append, "tried": frozenset(),
+        c = {"tree": tree, "esp": esp, "boot": boot, "efivars": vars_, "arch": "x64", "say": said.append, "tried": frozenset(),
              "started": None if s["elsewhere"] is None else os.path.join(esp, "EFI/Else/loader.efi"),
-             "elsewhere": s["away"], "sync_folder": os.fsync, "make_writable": lambda p: None}
+             "elsewhere": s["away"], "sync_folder": os.fsync, "make_writable": lambda p: None,
+             "mounts": os.path.join(d, "mounts")}
+        seen_as("ro")
         return dep, c, s
+
+    def seen_as(how):
+        """The made-up EFI partition's file system is read-only, or open; it is
+        seen read-only from here all the same."""
+        with open(os.path.join(d, "mounts"), "w") as f:
+            f.write(f"30 1 0:30 / {d}/esp rw shared:1 - autofs systemd-1 rw,fd=1\n")
+            if how:
+                f.write(f"31 30 8:1 / {d}/esp ro,nosuid shared:2 - vfat /dev/sda1 {how},fmask=0177\n")
 
     def appended(c):
         """The hashes appended to the made-up dbx file."""
@@ -926,7 +1160,7 @@ def scenarios(d, shutil):
     def waits(why, warns=False, **over):
         (state, said), c, s = run(**over)
         return (state == "waits" and why in said and not appended(c) and bool(c.get("warning")) == warns
-                and at(c, "EFI/Linux/bootc/bootc_composefs-b2.efi") == s["kept"])
+                and read(os.path.join(c["boot"], "EFI/Linux/bootc/bootc_composefs-b2.efi"), LOADER_MAX) == s["kept"])
 
     def given(**over):
         (state, _), c, _ = run(**over)
@@ -1042,12 +1276,60 @@ def scenarios(d, shutil):
             return give(dep, c)[0] == "given" and not os.path.exists(path + ".new")
         return test
 
-    def no_room():
-        dep, c, s = computer()
+    def asked(test, fails=None, want=None):
+        """test() where shared-efi is asked for what `want` says, by a stand-in
+        that can fail before it writes, or to shut the partition after it, or
+        is killed in between. Then it is asked to shut it."""
+        want = want if want is not None else ("replace", "close") if fails and fails != "bytes" else ("replace",)
+        calls, real_run = [], subprocess.run
+
+        def run_(args, **kw):
+            # What writes has a unit of its own, which shuts the partition.
+            if args[:1] == ["systemd-run"] and f"--property=ExecStopPost={SHARED_EFI} close" in args and "--wait" in args:
+                args = args[-2:]
+            elif args[1:] == ["replace"] or args[0] != SHARED_EFI:
+                return real_run(args, **kw)
+            calls.append(*args[1:])
+            if calls[1:]:
+                return seen_as("ro") if fails == "killed" else None
+            if fails != "open":
+                put(os.path.join(d, "esp", OURS_SHARED), read(os.path.join(
+                    d, "tree/usr/lib/systemd/boot/efi/systemd-bootx64.efi.signed"), LOADER_MAX) if fails != "bytes" else b"half")
+            if fails in ("shut", "killed"):
+                seen_as("rw")
+            if fails == "killed":
+                raise subprocess.TimeoutExpired(args, 300)
+            if fails in ("open", "shut"):
+                raise subprocess.CalledProcessError(1, args)
+        subprocess.run = run_
+        try:
+            return test() and tuple(calls) == want
+        finally:
+            subprocess.run = real_run
+
+    def beside(left=None, **over):
+        """A shared EFI partition: our loader is of the new key, and nothing
+        else there has changed; left: a file that was there too."""
+        dep, c, s = computer(apart=True, **over)
+        if left:
+            put(os.path.join(c["esp"], left), b"left")
+        state, _ = give(dep, c)
+        return (state == "given" and appended(c) == {old} and at(c, OURS_SHARED) == s["own"]
+                and at(c, "EFI/BOOT/BOOTX64.EFI") == s["other"] and (not left or at(c, left) == b"left"))
+
+    def left_open(how):
+        """Somebody else has it open, or it is not known to be shut."""
+        dep, c, s = computer(apart=True, loader=loader(b"key2"))
+        seen_as(how)
+        state, why = give(dep, c)
+        return state == "waits" and "open for writing" in why and c["warning"] and not appended(c)
+
+    def no_room(error=28, **over):
+        dep, c, s = computer(**over)
         real = os.fsync
 
         def full(fd):
-            raise OSError(28, "No space left on device")
+            raise OSError(error, os.strerror(error))
         os.fsync = full
         try:
             state, why = withdraw(dep, c)
@@ -1089,6 +1371,31 @@ def scenarios(d, shutil):
             "to go back to (1) is not its own", warns=True, kept=version(b"kept", verity="a1"))),
         ("a kept start file that cannot be read, likewise", lambda: waits("is not its own", warns=True, kept=b"junk")),
         ("an older screen holds it back", lambda: waits("cannot start", screen=made_program(b"s", key=b"key1"))),
+        ("a shared EFI partition: our loader is replaced, and the notice given", lambda: asked(beside)),
+        ("  not where our loader is of the new key", lambda: asked(lambda: beside(loader=loader(b"key2")), want=())),
+        ("  another system's loader like ours stays", lambda: asked(lambda: beside("EFI/systemd/systemd-bootx64.efi"))),
+        ("  no fallback file: there is none afterwards", lambda: asked(lambda: beside(other=None))),
+        ("  a kept version of the older key on the boot partition holds it back", lambda: asked(lambda: waits(
+            "kept to go back", apart=True, kept=version(b"kept", key=b"key1")))),
+        ("  so does an older screen there", lambda: asked(lambda: waits("cannot start", apart=True,
+                                                                      screen=made_program(b"s", key=b"key1")))),
+        ("  and another's systemd-boot of the older key that this start came from", lambda: asked(lambda: waits(
+            "came from", warns=True, apart=True, elsewhere=loader(b"key1")))),
+        ("  one that cannot be opened: waits, nothing touched", lambda: asked(lambda: waits(
+            "cannot be replaced", warns=True, apart=True), fails="open")),
+        ("  one whose program is killed: it is shut all the same, and it waits", lambda: asked(lambda: waits(
+            "cannot be replaced", warns=True, apart=True) and read_only(os.path.join(d, "esp"), os.path.join(d, "mounts")),
+            fails="killed")),
+        ("  a file .EFI.new beside our loader there is not ours: it stays, and holds nothing up", lambda: asked(
+            lambda: beside(OURS_SHARED + ".new", loader=loader(b"key2")), want=())),
+        ("  one that cannot be shut again: waits, no key withdrawn", lambda: asked(lambda: waits(
+            "cannot be replaced", warns=True, apart=True), fails="shut")),
+        ("  a loader that does not read back: likewise", lambda: asked(lambda: waits(
+            "read back", warns=True, apart=True), fails="bytes")),
+        ("  one that somebody else has open: likewise", lambda: asked(lambda: left_open("rw"), want=())),
+        ("  one that is not seen at all: likewise", lambda: asked(lambda: left_open(None), want=())),
+        ("an EFI partition that is all ours and read-only (damaged): stays shut, waits", lambda: asked(
+            lambda: no_room(errno.EROFS), want=())),
         ("no kept version", lambda: waits("no version to go back", has_kept=False)),
         ("an update staged", lambda: waits("staged", staged={"digest": "s"})),
         ("this version is itself of the older key", lambda: waits("this version itself", own=loader(b"key1"),
@@ -1110,10 +1417,24 @@ def scenarios(d, shutil):
 
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "signer":
-        found = inspect(sys.argv[2])
-        need(found is not None and found["signers"] is not None and len(found["signers"]) == 1,
-             "no one signer can be read")
-        print(next(iter(found["signers"])).hex())
+        # Read to its end first: an error there is no answer about a signature.
+        # That there is no one signer ends with 3, which nothing else does
+        # (Python itself has 1 and 2).
+        with open(sys.argv[2], "rb") as f:
+            while f.read(1 << 20):
+                pass
+        by = (inspect(sys.argv[2]) or {"signers": None})["signers"] or ()
+        if len(by) != 1:
+            print(f"{sys.argv[2]}: no one signer can be read", file=sys.stderr)
+            sys.exit(3)
+        print(next(iter(by)).hex())
+    elif len(sys.argv) == 3 and sys.argv[1] == "fat":
+        try:
+            r = subprocess.run(["fsck.vfat", "-n", sys.argv[2]], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                               stderr=subprocess.PIPE, text=True, errors="replace", timeout=60, env={**os.environ, "LC_ALL": "C"})
+        except (OSError, subprocess.TimeoutExpired) as e:
+            sys.exit(f"its check did not end ({e})")
+        sys.exit(fat_damage(r.returncode, r.stdout, r.stderr))
     elif sys.argv[1:2] == ["notice"] and "--" in sys.argv[3:]:
         split = sys.argv.index("--", 3)
         kek, certs = sys.argv[2], sys.argv[3:split]

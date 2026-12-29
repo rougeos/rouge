@@ -12,7 +12,7 @@ So nothing here shows
 - that the locked screen is what is seen, or that nothing of the other person's is,
 - how long it takes to a desktop's real first frame,
 - where the keys go.
-Those are owed until a desktop that says these words is in the image.
+Those are G45's, with two real desktops (two-desktops-guest.py).
 
 Run as root, after two-people-guest.py has made the two people:
 `change-guest.py change`. It prints `check NAME: True|False ...` and `fact NAME: ...`.
@@ -92,6 +92,9 @@ class Stand:
                 time.sleep(1)
             if self.mode() != "draws nothing":
                 self.say(op="drawn", change=self.change)
+        elif what.get("say") == "open":
+            self.change = what["change"]
+            self.say(op="will_open", change=self.change)
         elif what.get("say") == "lock":
             self.change = what["change"]
             self.say(op="locked", change=self.change)
@@ -125,7 +128,7 @@ class Stand:
         if do["do"] == "leave" and self.line:
             self.lost()
         elif do["do"] == "change" and self.line:
-            self.say(op="change", user=do["user"])
+            self.say(op="change", **({"user": do["user"]} if do.get("user") else {}))
 
 
 def helpers():
@@ -139,6 +142,7 @@ def stand(name):
     p = helpers()
     mine = os.environ["XDG_SESSION_ID"]
     s = Stand(p.g.RUN, name, lambda: p.out(f"loginctl show-session {mine} -p Active --value") == "yes")
+    s.note(began=True)
     p.g.notify("READY=1")
     while True:
         s.turn()
@@ -194,7 +198,7 @@ def words(entries):
     for x in entries:
         h, s = x.get("heard"), x.get("said")
         out.append(("<" + str(h.get("say") or h.get("answer") or h.get("step")) + (f" {h['reason']}" if "reason" in h else "")) if h
-                   else ">" + s["op"] if s else "lost")
+                   else ">" + s["op"] if s else "began" if "began" in x else "lost")
     return " ".join(out)
 
 
@@ -223,8 +227,14 @@ def change():
         wait(lambda: out(f"systemctl is-active rouge-screen@{user}") in ("inactive", "failed"), 20)
 
     def connected(x):
-        """Whether X's session has said on the connection it has now that it knows the words."""
-        return x.log()[-1:] and x.log()[-1].get("said", {}).get("op") == "people"
+        """Whether X's session has said on the connection it has now that it knows the
+        words. More may have been said on it since: a sign-in's `open` comes at once."""
+        for e in reversed(x.log()):
+            if "began" in e or "lost" in e:
+                return False
+            if e.get("said", {}).get("op") == "people":
+                return True
+        return False
 
     for x in (a, b):
         sh(f"rouge-accounts signout {x.name}")
@@ -247,7 +257,11 @@ def change():
     for x in (a, b):
         ready = x.hears(0, answer="ready")
         need(f"change: {x.name}'s session is told that another person can be brought forward",
-             ready.get("heard") == {"answer": "ready", "people": 1, "others": True} and wait(lambda: connected(x), 5), words(x.log()))
+             ready.get("heard") == {"answer": "ready", "people": 2, "others": True} and wait(lambda: connected(x), 5), words(x.log()))
+
+    for x in (a, b):
+        check(f"change: {x.name}'s session was told to open as it came forward, with no file for it",
+              x.hears(0, say="open").get("heard", {}).get("change") and not os.path.exists(f"/run/rouge-session/{x.name}.permit"), words(x.log()))
 
     def asks(who, other):
         """WHO asks for OTHER: where both logs stood, the time, and the number."""
@@ -284,6 +298,22 @@ def change():
     check("change: one behind is refused after a second, and nobody is told to get ready",
           no and no["t"] - t >= 1 and front() == b.tty() and not b.log()[m:], said(a, n, b, m))
 
+    # For nobody by name: G20's stand-in for the sign-in screen starts, and never
+    # says a word of a change.
+    n, t = len(b.log()), clock()
+    b.do(do="change")
+    number = b.hears(n, step="changing").get("heard", {}).get("change")
+    came = wait(lambda: g.active("rouge-greeter.service"), 8)
+    noted = os.path.exists("/run/rouge/accounts/changing")
+    back = b.hears(n, limit=20, answer="back", change=number, reason="start")
+    gone = wait(lambda: not g.active("rouge-greeter.service"), 10)
+    check("change: a sign-in screen that is started and does not draw is given up after 10 s and stopped, and the one who asked stays in front",
+          came and noted and back and 9 < back["t"] - t < 13 and all(x["front"] for x in b.log()[n:]) and gone and front() == b.tty()
+          and not os.path.exists("/run/rouge/accounts/changing"), f"after {seconds(t, back)} s, {words(b.log()[n:])} {where()}")
+    # Its place is free once the rules, which have stopped the screen, have ended.
+    wait(lambda: out("systemctl is-active rouge-screen") != "activating", 10)
+    time.sleep(0.5)
+
     # The other draws nothing.
     a.mode("draws nothing")
     n, m, t, number = asks(b, a)
@@ -310,7 +340,8 @@ def change():
           back and back["front"] and back["t"] - t < 7 and front() == b.tty() and a.hears(m, say="lock", change=number)
           and any(x["front"] for x in a.log()[m:]), said(b, n, a, m))
 
-    # The same, and the one who asked crashes meanwhile: their session is a new one.
+    # The same, and the one who asked crashes meanwhile: their session is a new one,
+    # which hears nothing of the end.
     ended = given_up()
     n, m, _, number = asks(b, a)
     came, was = number and wait(lambda: front() == a.tty(), 10), p.session(p.B).get("Id")
@@ -343,8 +374,9 @@ def change():
 
     # The known limit (spec 26 section 18.4): recorded, not judged.
     p.sign_in_screen()
+    # (A sign-in is shown by the desktop's own word.)
+    a.mode()
     if p.sign_in(p.A) and wait(lambda: front() == a.tty(), 10):
-        a.mode()
         closed(p.A)
         n, m, _, number = asks(a, b)
         a.hears(n, answer="done", change=number)

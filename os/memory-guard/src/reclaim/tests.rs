@@ -212,3 +212,9 @@ impl Machine for Shifting {
         false
     }
 }
+
+#[test]
+fn units_with_nothing_left_in_memory_give_nothing() {
+    let m = machine();
+    assert_eq!(walk(&[unit(1000, 1, 0), unit(1000, 2, 0)], &m, &|| false), End::Useless);
+}

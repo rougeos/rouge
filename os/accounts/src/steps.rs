@@ -241,12 +241,13 @@ pub struct Ctx<'a> {
     pub ended: &'a dyn Fn(&str, Ended),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Ended {
     /// The account has a new password.
     NewPassword,
-    /// The account is gone. Its user ID, where the record could be read.
-    Gone(Option<u32>),
+    /// The account is gone. Its user ID, where the record could be read, and its own
+    /// ID, empty where nothing says it any more.
+    Gone(Option<u32>, String),
 }
 
 /// A recovery key in memory: zeroed when dropped, whatever the path, but for
@@ -1192,7 +1193,7 @@ fn finish_wipe(ctx: &Ctx, user: &str, op: &str, uuid: &str, vk: &str) -> Res<usi
     // The record goes only if it is the wiped account's, or cannot be read.
     let anothers = matches!(&read, Ok(Some(r)) if !uuid.is_empty() && r.luks_uuid != uuid);
     if !anothers {
-        (ctx.ended)(user, Ended::Gone(rec.map(|r| r.uid)));
+        (ctx.ended)(user, Ended::Gone(rec.map(|r| r.uid), uuid));
         ctx.area.remove_events(user)?;
         ctx.area.remove_record(user)?;
     }
@@ -2376,15 +2377,15 @@ pub mod tests {
                 let b = Bed::new(&format!("ended-{op}-{cut}"));
                 b.account("u1", "pw1");
                 let imgs = Imgs(b.disk.clone());
-                let uid = b.area.read_record("u1").unwrap().unwrap().uid;
+                let r = b.area.read_record("u1").unwrap().unwrap();
                 told();
                 let hook = At { op, step: cut, check: None };
                 let c = b.ctx(&imgs, &hook);
-                let (r, ended) = match op {
-                    "wipe" => (wipe(&c, "u1").map(drop), Ended::Gone(Some(uid))),
+                let (done, ended) = match op {
+                    "wipe" => (wipe(&c, "u1").map(drop), Ended::Gone(Some(r.uid), r.luks_uuid.clone())),
                     _ => (passwd(&c, "u1", b"pw1", b"pw2"), Ended::NewPassword),
                 };
-                assert_eq!(r.is_ok(), cut > last, "{op} {cut}");
+                assert_eq!(done.is_ok(), cut > last, "{op} {cut}");
                 let first = told();
                 assert_eq!(b.area.read_intent("u1").unwrap().is_some(), cut <= last, "{op} {cut}");
                 let did = recover(&b.ctx(&imgs, &NoHook), "u1").unwrap().map(|r| r.did);
