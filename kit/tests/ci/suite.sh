@@ -110,7 +110,8 @@ unit)
     stage npm-test "npm test" || failed=1
     unit_first
   else
-    stage npm-test "npm test ${needs_module[*]/#/-w }" || failed=1
+    # From the root: npm takes a folder as from where it runs.
+    stage npm-test "cd .. && npm test ${needs_module[*]/#/-w }" || failed=1
   fi
   ;;
 unit-rust)
