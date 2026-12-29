@@ -26,7 +26,7 @@ use crate::sys::{self, Beneath};
 use crate::volume;
 use std::ffi::CString;
 use std::io::{Read, Seek, SeekFrom};
-use std::os::fd::{AsRawFd, FromRawFd};
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::fs::{FileExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::MutexGuard;
@@ -1269,33 +1269,47 @@ pub fn read_folder_copy(top: &Path) -> Option<Record> {
     Record::from_json(&serde_json::from_slice(&b).ok()?).ok()
 }
 
-/// Write the in-folder copy beneath the top level: `rouge` made or opened
-/// without following a link, then a temporary file in it, synced and
-/// renamed over `record.json` (a link there is replaced, never followed).
+/// Write the in-folder copy beneath the top level.
 pub fn write_folder_copy(top: &Path, rec: &Record) -> Res<()> {
+    let data = serde_json::to_vec_pretty(&rec.folder_json()).map_err(|e| e.to_string())?;
+    write_own(top, "record.json", &data).map_err(|e| format!("write the in-folder copy: {e}"))
+}
+
+/// The folder `rouge` beneath the top level, root's alone, opened without
+/// following a link; made where `make` and there is none.
+fn own_dir(top: &Path, make: bool) -> Res<Option<OwnedFd>> {
     let t = sys::open_dir(&top.to_string_lossy())?;
     let open = || sys::open_beneath(t.as_raw_fd(), "rouge", libc::O_RDONLY | libc::O_DIRECTORY, Beneath::SameMount);
-    let dir = match open() {
-        Ok(d) => d,
+    match open() {
+        Ok(d) => Ok(Some(d)),
+        Err(e) if e.raw_os_error() == Some(libc::ENOENT) && !make => Ok(None),
         Err(e) if e.raw_os_error() == Some(libc::ENOENT) => {
             let n = c("rouge")?;
             // SAFETY: a valid name in an open directory.
             if unsafe { libc::mkdirat(t.as_raw_fd(), n.as_ptr(), 0o700) } != 0 {
                 return Err(io("mkdir rouge", std::io::Error::last_os_error()));
             }
-            open().map_err(|e| io("open rouge", e))?
+            // The new name made durable, through a descriptor that can be.
+            std::fs::File::open(format!("/proc/self/fd/{}", t.as_raw_fd())).and_then(|f| f.sync_all()).map_err(|e| io("sync the folder's top", e))?;
+            open().map(Some).map_err(|e| io("open rouge", e))
         }
-        Err(e) => return Err(io("open rouge (it must be a directory in the folder's top level)", e)),
-    };
+        Err(e) => Err(io("open rouge (it must be a directory in the folder's top level)", e)),
+    }
+}
+
+/// Write `rouge/<name>`: a temporary file, synced and renamed over the name (a
+/// link there is replaced, never followed), and the folder synced.
+pub fn write_own(top: &Path, name: &str, data: &[u8]) -> Res<()> {
+    let Some(dir) = own_dir(top, true)? else { return Err("open rouge".into()) };
     let df = dir.as_raw_fd();
-    // SAFETY: plain calls on an open directory and valid names.
+    // SAFETY: plain calls on an open directory.
     unsafe {
-        if libc::fchown(df, 0, 0) != 0 || libc::fchmod(df, 0o700) != 0 {
+        // In the service, which is root; the unit tests are not.
+        if (libc::geteuid() == 0 && libc::fchown(df, 0, 0) != 0) || libc::fchmod(df, 0o700) != 0 {
             return Err(io("own rouge", std::io::Error::last_os_error()));
         }
     }
-    let data = serde_json::to_vec_pretty(&rec.folder_json()).map_err(|e| e.to_string())?;
-    let (tmp, name) = (c(".record.json.tmp")?, c("record.json")?);
+    let (tmp, name) = (c(&format!(".{name}.tmp"))?, c(name)?);
     // SAFETY: as above.
     unsafe { libc::unlinkat(df, tmp.as_ptr(), 0) };
     let r = (|| -> std::io::Result<()> {
@@ -1307,7 +1321,7 @@ pub fn write_folder_copy(top: &Path, rec: &Record) -> Res<()> {
         }
         // SAFETY: a new descriptor.
         let mut f = unsafe { std::fs::File::from_raw_fd(fd) };
-        f.write_all(&data)?;
+        f.write_all(data)?;
         f.sync_all()?;
         // SAFETY: both names are in the open directory.
         if unsafe { libc::renameat(df, tmp.as_ptr(), df, name.as_ptr()) } != 0 {
@@ -1315,7 +1329,49 @@ pub fn write_folder_copy(top: &Path, rec: &Record) -> Res<()> {
         }
         std::fs::File::from(dir.try_clone()?).sync_all()
     })();
-    r.map_err(|e| io("write the in-folder copy", e))
+    if r.is_err() {
+        // What is left of it may be a key.
+        // SAFETY: a valid name in an open directory.
+        unsafe { libc::unlinkat(df, tmp.as_ptr(), 0) };
+    }
+    r.map_err(|e| io("write", e))
+}
+
+/// `rouge/<name>` read into `buf`, as much as it holds: how many bytes, or None
+/// where there is no regular file there. No link is followed.
+pub fn read_own(top: &Path, name: &str, buf: &mut [u8]) -> Res<Option<usize>> {
+    use std::io::Read;
+    let Some(dir) = own_dir(top, false)? else { return Ok(None) };
+    let fd = match sys::open_beneath(dir.as_raw_fd(), name, libc::O_RDONLY | libc::O_NONBLOCK, Beneath::SameMount) {
+        Ok(fd) => fd,
+        Err(e) if e.raw_os_error() == Some(libc::ENOENT) => return Ok(None),
+        Err(e) => return Err(io(name, e)),
+    };
+    if !sys::is_reg(&sys::fstat(fd.as_raw_fd()).map_err(|e| io(name, e))?) {
+        return Ok(None);
+    }
+    let (mut f, mut n) = (std::fs::File::from(fd), 0);
+    while n < buf.len() {
+        match f.read(&mut buf[n..]) {
+            Ok(0) => break,
+            Ok(more) => n += more,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(e) => return Err(io(name, e)),
+        }
+    }
+    Ok(Some(n))
+}
+
+/// `rouge/<name>` removed, durably. Nothing where there is none.
+pub fn remove_own(top: &Path, name: &str) -> Res<()> {
+    let Some(dir) = own_dir(top, false)? else { return Ok(()) };
+    let n = c(name)?;
+    // SAFETY: a valid name in an open directory.
+    if unsafe { libc::unlinkat(dir.as_raw_fd(), n.as_ptr(), 0) } != 0 {
+        let e = std::io::Error::last_os_error();
+        return if e.raw_os_error() == Some(libc::ENOENT) { Ok(()) } else { Err(io(name, e)) };
+    }
+    std::fs::File::from(dir).sync_all().map_err(|e| io(name, e))
 }
 
 // --- the images ---------------------------------------------------------------
