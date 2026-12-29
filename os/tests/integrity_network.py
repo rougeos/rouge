@@ -411,13 +411,21 @@ def t_cable_odd():
     with vm(overlay("NC4"), "NC4") as v:
         v.login(300)
         checks, said = cable_parts(v, "odd", "unsaid", "others")
+        _, pref = v.run("c=/usr/lib/modules/$(uname -r)/config; [ -s $c ] && { grep -qx CONFIG_IPV6_ROUTER_PREF=y $c && echo yes || echo no; }")
         v.poweroff()
     network_record("NC4", "Odd and damaged answers of an address server", "Each odd answer: joined, or no address. 10,000 damaged ones: joined afterwards, and no service "
                    "started again", checks, said, "odd")
-    # Judged once the kernel has IPV6_ROUTER_PREF (T1917).
-    known = checks.get("unsaid", {})
-    record("NC10b", "A cable that is put back, where the router does not say its card's address", "Not judged. Without IPV6_ROUTER_PREF in the kernel, IPv6 stays on the other cable",
-           "recorded" if len(known) == 2 else False, "\n".join(f"{what}: {'yes' if ok else 'no'}" for what, ok in known.items()) or said)
+    # Judged where the running kernel has IPV6_ROUTER_PREF (T1917), recorded on
+    # an older one, which leaves IPv6 on the other cable. Settings that could
+    # not be read are a failure.
+    known, pref = checks.get("unsaid", {}), pref.strip()
+    if pref == "no":
+        result = "recorded" if len(known) == 2 else False
+    else:
+        result = pref == "yes" and len(known) == 2 and all(known.values())
+    record("NC10b", "A cable that is put back, where the router does not say its card's address",
+           "First again within 15 s, over IPv4 and IPv6. Not judged on a kernel without IPV6_ROUTER_PREF", result,
+           f"IPV6_ROUTER_PREF: {pref or 'not read'}\n" + ("\n".join(f"{what}: {'yes' if ok else 'no'}" for what, ok in known.items()) or said))
     network_record("NC11", "networkd killed under load", "Killed 20 times beside 10,000 routes of others: two downloads go on, and nothing of the others' is touched",
                    checks, said, "others")
 

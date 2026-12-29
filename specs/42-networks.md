@@ -337,7 +337,7 @@ What it does not show: real cards and routers, a busy computer, aarch64, moves o
 - *Organizations:* a name beside the password, the server's name to confirm, who has set a network up, and a reason for a bad certificate.
 - *Any network:* trusted or not, and "costs money" as a person sets it.
 
-**One thing is needed from the kernel.** A route table for each link, over IPv4, needs an option that our x86_64 kernel has and our aarch64 kernel does not. It must come with a change of the aarch64 kernels before stage 1 can run there.
+**One thing is needed from the kernel.** A route table for each link, over IPv4, needs an option that our aarch64 kernel was built without. Every kernel of ours is told to have it, and the build stops where one lacks it (T1917).
 
 ## 10. What is hard
 
