@@ -213,7 +213,7 @@ class Rows(unittest.TestCase):
         def stop(*args, **kwargs):
             raise self.Started
 
-        args = unittest.mock.Mock(out=tempfile.mkdtemp(), seed="1")
+        args = unittest.mock.Mock(out=tempfile.mkdtemp(), seed="1", arch="x86_64")
         self.addCleanup(shutil.rmtree, args.out, ignore_errors=True)
         for part in host.TABLE:
             for short, job in ((True, part.short), (False, part.full)):

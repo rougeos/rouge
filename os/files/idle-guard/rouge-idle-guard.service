@@ -4,7 +4,9 @@
 [Unit]
 Description=Idle sleep guard
 # Its socket is where the times are read and set (com.rougeos.Sleep).
-Requires=rouge-idle-guard.socket rouge-start-choice.socket
+# Wanted, not required: without one of them the program ends by itself, and
+# Restart= below paces that. A required one that fails would not be paced.
+Wants=rouge-idle-guard.socket rouge-start-choice.socket
 # The saved times are in the machine area: no area, no guard.
 Requires=rouge-machine-area.service
 AssertPathIsMountPoint=/var/lib/rouge/area
