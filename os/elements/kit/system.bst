@@ -38,7 +38,7 @@
 # rouge-menus takes the name com.rougeos.Menus on the person's own bus, so a
 # change to it goes to both outside readers too (kit/system/README.md, "The menus
 # program"). It has no unit, no socket and no file for the bus: the desktop's
-# program starts it as its child, from the version on whose piece says so.
+# program starts it as its child, for the first window that has menus.
 #
 # Built from our repository at the commit kit/node-host.bst is pinned to
 # (a build step refuses another: the package that starts it and the helper
@@ -71,7 +71,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: d3b0f05777c7bc0a0d18bb4c3854416834a9716c
+  ref: fbf812412dc6102f30b4af10d1ec495321ed8091
 - kind: cargo-vendor
   manifest: kit/system/Cargo.toml
   ref: 5f501f5b9201bc9f3d6c5c0afedcbe93aa55f01d41761f6c3f213f5e2f9f796f
