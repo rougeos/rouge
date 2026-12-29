@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T12:10Z
+updated: 2026-12-29T15:23Z
 parent: T2423
 ---
 
@@ -33,3 +33,4 @@ It is a list, not a repair. The owner was promised a number for the work after t
 - 2026-12-29T12:10Z The list was read by the coordinator (kit/docs/proposals/screen-reader-audit.md on kit/reader-audit, 6b5e817fb6): 2 large faults, 1 medium, 12 small, and one of the reader itself.
   - The repairs are handed out: T2610 the screens that ask for a password, T2611 notifications, Command-Tab, the installer and smaller places, T2612 sliders and boxes, T2613 the dock by keyboard, T2603 the reader's own keys.
   - Not heard yet: sign-in, the installer's last pages, real apps' menus.
+- 2026-12-29T15:23Z The first audit is on main (038043d043), with the repairs of ten of its rows.

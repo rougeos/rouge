@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-29T14:08Z
+updated: 2026-12-29T15:00Z
 ---
 
 ## Goal
@@ -133,3 +133,4 @@ The dialog's look goes to the owner (its pictures are of 2026-12-29).
   - Left of the task: files, ports and devices in use, and a trial with a real app and a real disk.
 - 2026-12-29T11:54Z assigned: kit-coordinator
 - 2026-12-29T14:08Z The question about a disk in use names its app on main now (72nd, 5d1470103d). Left: files, ports and devices in the framework's own error dialog.
+- 2026-12-29T15:00Z The trial with real disks (T2031, stage B) ran on the desktop's 71st version. It saw a disk ejected although the person had said no in the app's question and closed the window by hand: that is the fault repaired in the 72nd. To be seen again on image 28. A second finding, the app's question behind Files, is T2630.

@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T13:38Z
+updated: 2026-12-29T15:23Z
 parent: T2602
 ---
 
@@ -25,3 +25,4 @@ From the audit of 2026-12-29 (T2602). The ones that matter most: every disk in t
 - 2026-12-29T13:27Z Head 858d8ed5bd on kit/t2611-reader-shell. Rows 4, 5, 7, 8, 9, 12, 13, 16 heard as needed with Orca 50.3; row 15 now says Battery but still twice as the column opens; row 14 left (see report). gh-52519008028 (arm64): 242 PASS 0 FAIL, 18 red on base sources. gh-52519030657 (x86_64): 242 PASS, 8 places walked. gh-52528031776: 101 PASS, walk.
 - 2026-12-29T13:38Z Read by the coordinator and accepted; in the 73rd build's branch. Eight of the ten rows are heard as the audit asks. Left: a warning in the question card is read twice (row 14), and the battery's sentence twice as the column opens (row 15).
 - 2026-12-29T13:38Z assigned: kit-coordinator
+- 2026-12-29T15:23Z On main with the 73rd build (038043d043). Left: a warning in the question card is read twice (row 14), and the battery's sentence twice as the control center opens (row 15).

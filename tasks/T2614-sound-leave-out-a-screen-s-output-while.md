@@ -1,11 +1,11 @@
 ---
 id: T2614
 title: Sound: leave out a screen's output while nothing is connected
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T13:38Z
+updated: 2026-12-29T15:23Z
 ---
 
 ## Goal
@@ -34,3 +34,8 @@ The other side of it: a socket with nothing connected is an output too, so Setti
 - 2026-12-29T13:34Z Verified on both processors at 0f4a417633 (gh-52526986837 arm64, gh-52527014401 x86_64): 223 Rust tests pass, sound.py 45 PASS 0 FAIL, 8 of 8 faults seen red. Not verified: a real card's plug (the card's routes in the tests are written by hand). Waits for kit-coordinator to review and land with base/hdmi-choice.
 - 2026-12-29T13:38Z Read by the coordinator and accepted; in the 73rd build's branch. An output or input is left out only when its card says of every route that nothing is connected, and never the default one. Both processors green; 8 planted faults seen red. Not seen on a real card yet: the test PC, once an image has it.
 - 2026-12-29T13:38Z assigned: kit-coordinator
+- 2026-12-29T15:23Z done
+
+## Result
+
+On main with the 73rd build (038043d043). A sound output with nothing plugged in is not offered. Still to be seen on the test computer with a real plug.

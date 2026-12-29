@@ -1,11 +1,11 @@
 ---
 id: T2631
 title: Sidebar — Keep disk status visible when the full badge does not fit
-status: queued
+status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T15:02Z
+updated: 2026-12-29T15:11Z
 parent: T2031
 ---
 
@@ -29,3 +29,6 @@ Consider letting the app provide a shorter badge for the shared control to use w
 
 - 2026-12-29T15:02Z Accepted by the coordinator: a row may give a shorter badge beside the whole one. The whole one is drawn where all of it fits, else the short one where that fits, else none (T1974). A reader is told the whole one each time. For the 74th build.
 - 2026-12-29T15:02Z assigned: kit-coordinator
+- 2026-12-29T15:04Z started
+- 2026-12-29T15:04Z Built with layout alone, no measuring: shortBadge on the sidebar item, canvas rows, check, change note (commit 4d7873e9dc on kit/t2631-short-badge). Hosted job gh-52548139021 runs the check with and without the change and draws the entries.
+- 2026-12-29T15:11Z gh-52548139021: sidebar-badge clean with the change; without it sidebar-badge.short.shorter alone is red. Pictures looked at, light and dark: differ from the old only in the rows with a shorter badge; other Sidebar entries are identical byte for byte. One structure test complained of a variant name; fixed (dba55328de). gh-52549430854 runs typecheck, tests, intl, the sidebar parts and the picture checks.
