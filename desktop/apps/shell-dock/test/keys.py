@@ -281,7 +281,9 @@ def hides():
         wait_for(lambda: d.front() == NOTES, 5)
         away = bool(wait_for(lambda: d.node("dock-launcher") is not None and d.usable() == 0, 5))
         time.sleep(1.5)
-        before = ask(d.ctl, {"cmd": "picture"})["png"]
+        # (The dock's part of the screen alone: the bar's clock turns meanwhile.)
+        low = {"cmd": "picture", "rect": [0, dock.SCREEN[1] - 130, dock.SCREEN[0], 130]}
+        before = ask(d.ctl, low)["png"]
         d.key_to_dock()
         on = d.is_on("launcher")
         time.sleep(1.5)
@@ -289,7 +291,7 @@ def hides():
         d.save("hiding")
         d.key(ESC)
         time.sleep(1.5)
-        goes = bool(wait_for(lambda: ask(d.ctl, {"cmd": "picture"})["png"] == before, 3, 0.2))
+        goes = bool(wait_for(lambda: ask(d.ctl, low)["png"] == before, 3, 0.2))
         check("dock-keys.hides", away and on and stays and goes, {"away": away, "on": on, "stays": stays, "goes": goes, "usable": d.usable()})
         window.close()
     finally:
