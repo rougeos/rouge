@@ -10,10 +10,13 @@
 //!   on its way, is found gone.
 //! - **What is remembered of an app's requests** is kept by its connection, and no other one's can push
 //!   it out.
+//! - **What is open outlasts this program** (`kept`): started again, it goes on with it.
 //! - **Everything is in one place**, changed by one task, in the order the bus has it.
 mod compositor;
+mod kept;
 
 use std::collections::{BTreeSet, HashMap, VecDeque};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -26,6 +29,7 @@ use zbus::{Connection, Message};
 
 use crate::dialogs::{CHOOSER, FRONT_END, REQUEST};
 use crate::{PATH, say};
+use kept::Kept;
 
 const INHIBIT: &str = "org.freedesktop.impl.portal.Inhibit";
 /// Every request's path begins so. The app's name on the bus and a word of its own follow.
@@ -299,6 +303,11 @@ impl Requests {
         (is_open || caller.past.iter().any(|past| past.closed.is_none())).then_some(is_open)
     }
 
+    /// Each one's path, and its app.
+    fn open(&self) -> Vec<(&str, &str)> {
+        self.callers.values().flat_map(|caller| &caller.open).map(|(path, app)| (path.as_str(), app.as_str())).collect()
+    }
+
     fn apps(&self) -> BTreeSet<String> {
         self.callers.values().flat_map(|caller| caller.open.values()).cloned().collect()
     }
@@ -317,28 +326,54 @@ pub struct Awake {
     out: Vec<Message>,
     apps: watch::Sender<BTreeSet<String>>,
     said: HashMap<&'static str, Instant>,
+    /// The file of what is open, until it is read as this begins.
+    file: Option<PathBuf>,
+    kept: Option<Kept>,
 }
 
 impl Awake {
-    /// And what keeps the compositor told, which is to run beside it.
-    pub fn new(bus: Connection, gate: Gate, events: mpsc::Receiver<Event>) -> (Self, impl Future<Output = String> + Send + 'static) {
+    /// And what keeps the compositor told, which is to run beside it. `file`: where what is open is kept.
+    pub fn new(bus: Connection, gate: Gate, events: mpsc::Receiver<Event>, file: Option<PathBuf>) -> (Self, impl Future<Output = String> + Send + 'static) {
         let (apps, wanted) = watch::channel(BTreeSet::new());
         let told = compositor::tell(bus.clone(), wanted);
-        (Self { bus, events, gate, requests: Requests::default(), followed: HashMap::new(), watches: 0, out: Vec::new(), apps, said: HashMap::new() }, told)
+        (Self { bus, events, gate, requests: Requests::default(), followed: HashMap::new(), watches: 0, out: Vec::new(), apps, said: HashMap::new(), file, kept: None }, told)
     }
 
     /// Returns only when it cannot go on, and says why.
     pub async fn run(mut self) -> String {
+        let mut done = self.go_on().await;
         loop {
-            let Some(event) = self.events.recv().await else { return "nothing more is heard of the bus".into() };
-            let done = match self.take(event, Instant::now()) {
+            let sent = match done {
                 Ok(()) => send(&self.bus, &mut self.out).await,
                 Err(error) => Err(error.into()),
             };
-            if let Err(error) = done {
+            if let Err(error) = sent {
                 return format!("the requests to keep the screen on ended: {error}");
             }
+            let Some(event) = self.events.recv().await else { return "nothing more is heard of the bus".into() };
+            if let (Event::FrontEnd, Some(kept)) = (&event, &mut self.kept) {
+                kept.follow(&self.bus).await;
+            }
+            done = self.take(event, Instant::now());
         }
+    }
+
+    /// With what was open as an earlier run of this program ended. What came since then waits.
+    async fn go_on(&mut self) -> zbus::Result<()> {
+        let (kept, open) = Kept::read(self.file.take(), &self.bus).await;
+        self.kept = Some(kept);
+        let now = Instant::now();
+        for (path, app) in open {
+            if self.requests.ask(&path, &app, IDLE, now) == Outcome::Held
+                && let Some(name) = connection_of(&path)
+            {
+                self.follow(&name)?;
+            }
+        }
+        // (The file is not written for this: a second copy of this program comes this far too.)
+        self.requests.has_changed = false;
+        self.apps.send_replace(self.requests.apps());
+        Ok(())
     }
 
     fn take(&mut self, event: Event, now: Instant) -> zbus::Result<()> {
@@ -371,15 +406,24 @@ impl Awake {
         for name in [changed, self.requests.made_room.take()].into_iter().flatten() {
             self.follow(&name)?;
         }
-        if std::mem::take(&mut self.requests.has_changed) {
-            let apps = self.requests.apps();
-            self.apps.send_if_modified(|last| {
-                let is_new = *last != apps;
-                *last = apps;
-                is_new
-            });
-        }
+        self.tell();
         Ok(())
+    }
+
+    /// The compositor, and the file.
+    fn tell(&mut self) {
+        if !std::mem::take(&mut self.requests.has_changed) {
+            return;
+        }
+        if let Some(kept) = &mut self.kept {
+            kept.write(&self.requests.open());
+        }
+        let apps = self.requests.apps();
+        self.apps.send_if_modified(|last| {
+            let is_new = *last != apps;
+            *last = apps;
+            is_new
+        });
     }
 
     /// Says whose requests it changed.

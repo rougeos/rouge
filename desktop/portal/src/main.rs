@@ -88,9 +88,10 @@ fn places() -> disks::Places {
     }
 }
 
-/// The file in which the desktop reads for whom a drive is held, in the unit's own runtime folder.
-fn report() -> Option<PathBuf> {
-    runtime_folder().map(|folder| folder.join("rouge-portal/holds.json"))
+/// A file in the unit's own runtime folder: `holds.json`, in which the desktop reads for whom a drive is held,
+/// and `awake.json`, which this program reads when it is started again (`awake/kept.rs`).
+fn own(name: &str) -> Option<PathBuf> {
+    runtime_folder().map(|folder| folder.join("rouge-portal").join(name))
 }
 
 /// Where Kit asks for the drive of a file it is about to hand over (`disks/hand_over.rs`). Without the
@@ -143,11 +144,11 @@ async fn serve(
     let connection = bus::connect(ways).await?.serve_at(PATH, settings::Settings { shown })?.build().await?;
     let parts = async {
         // Tasks of their own, and at work before the name is asked for: what the bus answers goes past them.
-        let (awake, told) = Awake::new(connection.clone(), awake_gate, awake_events);
+        let (awake, told) = Awake::new(connection.clone(), awake_gate, awake_events, own("awake.json"));
         let (awake, told) = (tokio::spawn(awake.run()), tokio::spawn(told));
         let dialogs = tokio::spawn(Dialogs::new(connection.clone(), gate, events, tell, tell_disks.clone()).await?.run());
         let for_callers = tell_disks.clone();
-        let keeper = disks::Keeper::new(places(), report(), tell_disks);
+        let keeper = disks::Keeper::new(places(), own("holds.json"), tell_disks);
         let disks = tokio::spawn(disks::run(connection.clone(), keeper, of_disks, news));
         let mut tasks = [("the file dialogs", dialogs), ("the requests to keep the screen on", awake), ("what tells the compositor of them", told), ("the files on external disks", disks)];
         // (Another program that has it is an error of this call's.)
