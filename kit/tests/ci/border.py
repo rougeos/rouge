@@ -18,8 +18,10 @@ EXCEPTIONS = {
     "kit/apps/canvas/": "our own tool; moves to tools/ once T2594, T2595 and T372 are answered",
     "kit/apps/prototypes/": "our own tool; moves to tools/ once T2594, T2595 and T372 are answered",
 }
+# Finishing a manifest switch must leave the import and dependency checks in place.
+COPYLEFT_FOLDERS = ("desktop/", "tools/", "apps/", "os/", "hardware/", "web/", *EXCEPTIONS)
 # Folders that other areas switch themselves: "MIT" is still accepted there, and counted.
-NOT_YET = ("os/", "apps/", "hardware/", "web/")
+NOT_YET = ("os/", "hardware/", "web/")
 # Manifests of packages that hold others' code.
 OTHERS = {
     "desktop/compositor/crates/wayland-backend/Cargo.toml": "MIT",
@@ -92,7 +94,7 @@ def check(root, tracked):
 
     def judge(source, target, how):
         """`source` of kit/ uses `target`, a path of the repository."""
-        if permissive(target) or not target.startswith(("desktop/", "tools/", *NOT_YET, *EXCEPTIONS)):
+        if permissive(target) or not target.startswith(COPYLEFT_FOLDERS):
             return
         if target.startswith("os/") and target.endswith((".varlink", "/examples.jsonl")):
             return
@@ -119,7 +121,7 @@ def check(root, tracked):
                             yield from paths(inner)
             for value in paths(manifests.get(path, {})):
                 target = beside(path, value)
-                if target.startswith(("desktop/", "tools/", *NOT_YET, *EXCEPTIONS)):
+                if target.startswith(COPYLEFT_FOLDERS):
                     failed.append(f"{path} depends by path on {target}, a {COPYLEFT} part")
         elif name == "package.json":
             for table in ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies"):
