@@ -690,7 +690,10 @@ def part_away():
             others.append((round(now() - away), addresses("cable1", 4)))
         time.sleep(1)
     # This card's alone: the machine has one of its own, which may be set up in between.
-    asked = sh("journalctl", "--since", f"@{wall:.0f}", "--no-pager", "-o", "cat", "-u", "systemd-networkd", check=False).count("cable1: Reconfiguring with")
+    # By each line's own time: --since takes whole seconds, and the word's own
+    # setting up of the card is less than one before.
+    lines = sh("journalctl", "--since", f"@{int(wall)}", "--no-pager", "-o", "short-unix", "-u", "systemd-networkd", check=False).splitlines()
+    asked = sum(1 for line in lines if "cable1: Reconfiguring with" in line and float(line.split()[0]) > wall)
     c("while the router is away the card keeps its address", had and not others, others[:3])
     c("and is asked again, once or twice", 1 <= asked <= 2, asked)
     nets.tell(1)
