@@ -468,6 +468,41 @@ method Access(id: string) -> (
   asks_missing: ?string
 )
 
+# An installed app that declares a kind of link.
+type Claimant (
+  id: string,
+  # As the app's own files say: at most 200 characters.
+  name: ?string,
+  # not-given
+  name_missing: ?string,
+  source: string,
+  place: Place,
+  # As in App.
+  installation: ?string,
+  # not-recorded
+  installation_missing: ?string,
+  # Its desktop entries that declare the kind, by name without `.desktop`: the
+  # names that the portal's front end starts it by, each only when a search by
+  # it ends at this app's own file. The one named as the app is first, the
+  # others are in order. At most 64, each the name of a file, of letters,
+  # digits, `.`, `_` and `-`. `id` and `source` are at most
+  # 255 characters.
+  entries: []string
+)
+
+# Which installed apps declare a kind of link of an app's own (D473), by the
+# MimeType=x-scheme-handler/SCHEME of the desktop entries of their installed
+# builds. `scheme` is in small letters, without the colon. It names who declares
+# and judges nothing else. Reads the machine only.
+method Links(scheme: string) -> (
+  scheme: string,
+  # system: the kind is the system's own, and no app is named for it.
+  kind: (app, system),
+  # Each app once, the account's copy before the system's, by id. At most 50:
+  # those after them are not named. Empty: none.
+  apps: []Claimant
+)
+
 # Who an installed app is from: what the question at its first start says of it.
 # Reads the machine only, the source's whole catalogue for one that is not ours:
 # up to 20 seconds.

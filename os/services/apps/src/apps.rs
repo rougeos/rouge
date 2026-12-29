@@ -4,10 +4,10 @@ use crate::flatpak::{self, Act, Build, Error, Installation, Installed, KeyFile, 
 use crate::failure::{is_offline, reason};
 use crate::names::{self, Listed, Names};
 use crate::data::{self, Has};
-use crate::{bus, changed, framework, languages, reasons, records, reserved, rules, settings};
+use crate::{bus, changed, framework, languages, links, reasons, records, reserved, rules, settings};
 use crate::sources::{self, Folders, Source};
 use crate::open::{self, Running, Took};
-use crate::wire::{AboutAnswer, AccessAnswer, App, Ask, Brought, Can, Catalogue, ListAnswer, LookAnswer, ReadAnswer, Maker, Open, Or, Other, Place, Reason, SourceState};
+use crate::wire::{AboutAnswer, AccessAnswer, App, Ask, Brought, Can, Catalogue, KindOf, LinksAnswer, ListAnswer, LookAnswer, ReadAnswer, Maker, Open, Or, Other, Place, Reason, SourceState};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -35,6 +35,8 @@ pub struct Apps {
     /// The image's.
     pub image: PathBuf,
     pub folders: Folders,
+    /// Where an entry is looked for by its name (`links::data_folders`).
+    pub data: Vec<PathBuf>,
     /// The sockets of rouge-apps-rules and rouge-apps-bus.
     pub rules: PathBuf,
     pub bus: PathBuf,
@@ -62,6 +64,7 @@ impl Apps {
             home: std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default(),
             image: IMAGE.into(),
             folders: Folders::of_image(),
+            data: links::data_folders(std::env::var_os("XDG_DATA_DIRS")),
             rules: sockets.join("rules"),
             bus: sockets.join("bus"),
             place: sockets.join("place"),
@@ -378,6 +381,32 @@ impl Apps {
             Reason::BadSignature
         })?;
         Ok((source, remote))
+    }
+
+    /// Which installed apps declare a kind of link (D473): each app once, the
+    /// account's copy before the image's, by what its installed build exports.
+    /// It fails when the image's apps cannot be read: a second app that
+    /// declares the kind could be one of them.
+    pub fn links(&self, scheme: &str) -> Result<LinksAnswer, Reason> {
+        let answer = |kind, apps| Ok(LinksAnswer { scheme: scheme.into(), kind, apps });
+        if links::is_system(scheme) {
+            return answer(KindOf::System, Vec::new());
+        }
+        let (account, image) = (self.in_account()?, self.in_image().map_err(|_| Reason::Failed)?);
+        let (ours, theirs) = (current(&account), current(&image));
+        let ids: BTreeSet<&str> = ours.keys().chain(theirs.keys()).copied().collect();
+        let claimant = |id: &str| {
+            let (app, place) = ours.get(id).map_or_else(|| (theirs[id], Place::Image), |app| (*app, Place::Account));
+            let installation = if place == Place::Account { &self.account } else { &self.image };
+            let build = installation.join(app.piece.to_string()).join(&app.commit);
+            let entries = links::declaring(&build, id, scheme, &self.data)?;
+            let installation = match place {
+                Place::Account => install_of(&self.folder(&app.piece)).map(|(name, _)| name),
+                Place::Image => Err("not-recorded"),
+            };
+            Ok((!entries.is_empty()).then(|| links::claimant(id, app.name.as_deref(), &app.source, place, installation, entries)))
+        };
+        answer(KindOf::App, links::gather(ids, claimant)?)
     }
 
     pub fn list(&self) -> Result<ListAnswer, Reason> {

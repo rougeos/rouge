@@ -339,6 +339,20 @@ if [ "$with_wayland" = wayland ]; then
     > "$wl/export/share/applications/org.rouge.Test.Wayland.Deaf.desktop"
   flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$wl" stable >/dev/null
   rm -rf "$wl"
+  # Two apps that declare one kind of link of their own (integrity G46, T2597),
+  # each of which notes what it was given. Neither is listed in the launcher.
+  for app in LinkA LinkB; do
+    lnk="$dir/link"
+    mkdir -p "$lnk/files/bin" "$lnk/export/share/applications"
+    printf '#!/bin/sh\nprintf "%%s\\n" "$1" >> "$XDG_DATA_HOME/links-got"\n' > "$lnk/files/bin/got"
+    chmod 755 "$lnk/files/bin/got"
+    printf '[Desktop Entry]\nType=Application\nName=%s\nExec=got %%u\nNoDisplay=true\nMimeType=x-scheme-handler/t2597-app;\n' \
+      "$app" > "$lnk/export/share/applications/org.rouge.Test.$app.desktop"
+    printf '[Application]\nname=org.rouge.Test.%s\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=got\n' \
+      "$app" "$arch" "$arch" > "$lnk/metadata"
+    flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$lnk" stable >/dev/null
+    rm -rf "$lnk"
+  done
   # An app whose id the menu registrar's name begins with, which asks to own that name (integrity G36).
   named com.canonical.AppMenu "com.canonical.AppMenu.Registrar=own\n"
   # Two apps with the sound permission and nothing else (integrity G24, G39).

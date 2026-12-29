@@ -441,7 +441,8 @@ Test F16 checks what the file rules are for (T255): an app that asks for
 every folder, in its manifest, by the person's override and on the command
 line, cannot write a unit, a drop-in of the compositor's unit, an autostart
 entry, a D-Bus service file or a PipeWire configuration where the session
-reads them. The same writes by the person succeed, and the service manager
+reads them, nor a desktop entry in the person's own `applications` folder or
+their list of default apps, which say who gets a link (D473). The same writes by the person succeed, and the service manager
 and the bus are asked whether they know the files, so a place that they
 stopped reading fails the test (PipeWire is not asked). The image's override
 closes the manifest's way; the ceiling closes the two others.
