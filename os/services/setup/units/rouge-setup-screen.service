@@ -44,6 +44,9 @@ NotifyAccess=main
 # by the class greeter.
 ExecStart=/usr/bin/env HOME=/run/rouge-installer-screen XDG_SESSION_CLASS=greeter /usr/libexec/rouge-compositor --start open --no-shell-folders --cursor-theme /usr/share/icons/rouge --shell /usr/libexec/rouge-installer/program
 Restart=always
+# Without this, OnFailure= would start the text at every single end, while the
+# screen is on its way back (systemd 254 and later).
+RestartMode=direct
 RestartSec=200ms
 RestartSteps=5
 RestartMaxDelaySec=10

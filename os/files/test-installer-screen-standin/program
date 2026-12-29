@@ -7,6 +7,7 @@ a computer where nothing runs what it found here. It never plans and never
 starts anything."""
 import json
 import os
+import signal
 import subprocess
 
 SOCKET = "/run/rouge-installer/installer"
@@ -48,6 +49,8 @@ def main():
             ask()
         finally:
             os._exit(0)
+    # The client does not wait for the child: it is not left behind as a zombie.
+    signal.signal(signal.SIGCHLD, signal.SIG_IGN)
     os.execv(CLIENT, [CLIENT, "still", "--color", "ff00ff"])
 
 

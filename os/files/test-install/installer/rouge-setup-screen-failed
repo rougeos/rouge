@@ -83,7 +83,9 @@ def tell(lines):
 def journal():
     if os.path.isdir(TEST_IMAGE):
         print("\nTEST image, the screen's last lines:", flush=True)
-        subprocess.run(["journalctl", "-b", "-u", "rouge-setup-screen.service", "-n", "12", "-o", "cat", "--no-pager"])
+        # By its name in the journal, not by the unit: PAM moves the screen's
+        # processes into their session's scope.
+        subprocess.run(["journalctl", "-b", "-t", "rouge-setup-screen", "-n", "12", "-o", "cat", "--no-pager"])
 
 
 def main():

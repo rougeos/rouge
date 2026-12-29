@@ -297,18 +297,31 @@ def screen():
     print(f"{ID} screen ready", flush=True)
 
 
+def text_started():
+    """When the unit of the text without a screen last started, "" for never."""
+    return sh("systemctl", "show", "-P", "ExecMainStartTimestampMonotonic", "rouge-setup-screen-failed.service").stdout.strip()
+
+
+def text_started():
+    """When the unit of the text without a screen last started, "0" for never."""
+    return sh("systemctl", "show", "-P", "ExecMainStartTimestampMonotonic", "rouge-setup-screen-failed.service").stdout.strip()
+
+
 def comes_again(what, end):
     """The program or the compositor, ended while an installation runs, is
-    there again, joins it with Watch and starts nothing."""
-    before, run = screens(what), state()
+    there again, joins it with Watch and starts nothing. One end is no
+    screen that cannot come: the text for that is not started."""
+    before, run, text = screens(what), state(), text_started()
     seen = said_by_screen().count("Watch: state=running")
     end(before)
     came = until(lambda: screens(what) and not set(screens(what)) & set(before)
                  and said_by_screen().count("Watch: state=running") > seen, 60)
     after = state()
     say(f"{'the program' if what == 'rouge-gfx-client' else 'the compositor'} comes again and joins",
-        bool(before) and came and after["state"] == "running" and after.get("plan") == run.get("plan"),
-        f"{before} then {screens(what)}; {after['state']}; {said_by_screen().strip()[-300:]!r}")
+        bool(before) and came and after["state"] == "running" and after.get("plan") == run.get("plan")
+        and text_started() == text,
+        f"{before} then {screens(what)}; {after['state']}; the text's unit started: {text_started() != text}; "
+        f"{said_by_screen().strip()[-300:]!r}")
 
 
 def cannot_come():
