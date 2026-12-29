@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "license": "MIT",
+  "license": "GPL-3.0-only",
   "description": "The Messages prototype as a window of its own, over its fixture database: the canvas's Messages entries' component, for an image without the canvas (T304)",
   "kit": {
     "id": "com.rougeos.prototypes.Messages",

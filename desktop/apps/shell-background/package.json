@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "license": "MIT",
+  "license": "GPL-3.0-only",
   "description": "The desktop's background: the first of the shell's processes, one surface under every window",
   "kit": {
     "id": "com.rougeos.Background",
