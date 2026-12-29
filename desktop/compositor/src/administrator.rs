@@ -631,6 +631,7 @@ impl Comp {
             "number": ask.question.to_string(), "screen": stand.output.name(), "what": ask.what, "thing": ask.thing,
             "people": ask.people, "more": ask.more_people, "by": ask.by, "moreBy": ask.more_by, "chosen": stand.by,
             "typed": typed, "caps": is_caps, "check": check, "until": stand.until, "why": stand.why,
+            "layouts": self.typing_at_lock(),
         }))
     }
 

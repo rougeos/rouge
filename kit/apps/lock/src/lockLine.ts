@@ -130,6 +130,8 @@ export interface AdministratorQuestion {
   readonly until: number | undefined;
   /** Beside `cannot`, the service's word for why. */
   readonly why: string | undefined;
+  /** Those to type its password with. */
+  readonly layouts: LockLayouts | undefined;
 }
 
 /** The keyboard layouts to choose from (T2485), the account's own first, by the same names. */
@@ -289,7 +291,7 @@ function namedOf(all: unknown): readonly NamedPerson[] | undefined {
 
 /** What a line tells of a question for an administrator; undefined where it does not tell it whole. */
 function questionOf(value: unknown): AdministratorQuestion | undefined {
-  const { number, screen, what, thing, people: all, more, by, moreBy, chosen, typed, caps, check, until, why } = (value ?? {}) as Record<string, unknown>;
+  const { number, screen, what, thing, people: all, more, by, moreBy, chosen, typed, caps, check, until, why, layouts } = (value ?? {}) as Record<string, unknown>;
   const [people, administrators] = [namedOf(all), namedOf(by)];
   const [isWhat, isCheck] = [WHATS.find(w => w === what), CHECKS.find(c => c === check)];
   const isWhole = typeof number === "string" && typeof screen === "string" && isWhat !== undefined && isCheck !== undefined && isTextOrNull(thing)
@@ -297,7 +299,7 @@ function questionOf(value: unknown): AdministratorQuestion | undefined {
     && isCount(typed) && typed <= TYPED_MOST && typeof caps === "boolean" && (until === null || isCount(until)) && isTextOrNull(why);
   return isWhole ? {
     number, screen, what: isWhat, thing: thing === null ? undefined : cleaned(thing), people, morePeople: more, administrators, moreAdministrators: moreBy, chosen,
-    typed, isCapsLockOn: caps, check: isCheck, until: until ?? undefined, why: why ?? undefined,
+    typed, isCapsLockOn: caps, check: isCheck, until: until ?? undefined, why: why ?? undefined, layouts: layoutsOf(layouts),
   } : undefined;
 }
 

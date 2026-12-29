@@ -4,7 +4,7 @@
     "_JSe1gFY": {
       "source": "Restart the Computer?",
       "where": [
-        "src/administratorQuestion.tsx:29"
+        "src/administratorQuestion.tsx:30"
       ],
       "state": "draft",
       "translation": "Reiniciar o computador?"
@@ -12,7 +12,7 @@
     "N9YMxBpQ": {
       "source": "Shut Down the Computer?",
       "where": [
-        "src/administratorQuestion.tsx:30"
+        "src/administratorQuestion.tsx:31"
       ],
       "state": "draft",
       "translation": "Desligar o computador?"
@@ -20,7 +20,7 @@
     "S1ooy4ZJ": {
       "source": "Forget Network?",
       "where": [
-        "src/administratorQuestion.tsx:31"
+        "src/administratorQuestion.tsx:32"
       ],
       "state": "draft",
       "translation": "Esquecer a rede?"
@@ -28,7 +28,7 @@
     "bNBWSqQP": {
       "source": "Forget Device?",
       "where": [
-        "src/administratorQuestion.tsx:32"
+        "src/administratorQuestion.tsx:33"
       ],
       "state": "draft",
       "translation": "Esquecer o dispositivo?"
@@ -36,7 +36,7 @@
     "OnFsEIwb": {
       "source": "Show App Data?",
       "where": [
-        "src/administratorQuestion.tsx:33"
+        "src/administratorQuestion.tsx:34"
       ],
       "state": "draft",
       "translation": "Mostrar os dados dos apps?"
@@ -50,7 +50,7 @@
         "other": "{$all} and {$morePeople} more people"
       },
       "where": [
-        "src/administratorQuestion.tsx:41"
+        "src/administratorQuestion.tsx:42"
       ],
       "state": "draft",
       "translation": {
@@ -65,7 +65,7 @@
     "9ZFLMJ6N": {
       "source": "This needs an administrator’s password.",
       "where": [
-        "src/administratorQuestion.tsx:44"
+        "src/administratorQuestion.tsx:45"
       ],
       "state": "draft",
       "translation": "Para isso é preciso a senha de um administrador."
@@ -73,7 +73,7 @@
     "xNAv5qeq": {
       "source": "Forgetting it needs an administrator’s password.",
       "where": [
-        "src/administratorQuestion.tsx:47"
+        "src/administratorQuestion.tsx:48"
       ],
       "state": "draft",
       "translation": "Para esquecer é preciso a senha de um administrador."
@@ -81,7 +81,7 @@
     "Zgf7O5cS": {
       "source": "Somebody else",
       "where": [
-        "src/administratorQuestion.tsx:48"
+        "src/administratorQuestion.tsx:49"
       ],
       "state": "draft",
       "translation": "Outra pessoa"
@@ -89,7 +89,7 @@
     "wwLHiUva": {
       "source": "{$who} saved “{$thing}”. {$needed}",
       "where": [
-        "src/administratorQuestion.tsx:49"
+        "src/administratorQuestion.tsx:50"
       ],
       "state": "draft",
       "translation": "“{$thing}” foi salva por: {$who}. {$needed}"
@@ -97,7 +97,7 @@
     "Yi35G_As": {
       "source": "{$who} paired “{$thing}”. {$needed}",
       "where": [
-        "src/administratorQuestion.tsx:49"
+        "src/administratorQuestion.tsx:50"
       ],
       "state": "draft",
       "translation": "“{$thing}” foi pareado por: {$who}. {$needed}"
@@ -111,7 +111,7 @@
         "other": "A restart needs an administrator’s password."
       },
       "where": [
-        "src/administratorQuestion.tsx:51"
+        "src/administratorQuestion.tsx:52"
       ],
       "state": "draft",
       "translation": {
@@ -131,7 +131,7 @@
         "other": "The computer restarts once the windows are closed."
       },
       "where": [
-        "src/administratorQuestion.tsx:55"
+        "src/administratorQuestion.tsx:56"
       ],
       "state": "draft",
       "translation": {
@@ -145,7 +145,7 @@
     "4dLm9fxI": {
       "source": "{$needed} {$then}",
       "where": [
-        "src/administratorQuestion.tsx:57"
+        "src/administratorQuestion.tsx:58"
       ],
       "state": "draft",
       "translation": "{$needed} {$then}"
@@ -159,7 +159,7 @@
         "other": "{$names} are signed in."
       },
       "where": [
-        "src/administratorQuestion.tsx:59"
+        "src/administratorQuestion.tsx:60"
       ],
       "state": "draft",
       "translation": {
@@ -174,7 +174,7 @@
     "OgI3cvQv": {
       "source": "{$signedIn} {$needed} {$then}",
       "where": [
-        "src/administratorQuestion.tsx:60"
+        "src/administratorQuestion.tsx:61"
       ],
       "state": "draft",
       "translation": "{$signedIn} {$needed} {$then}"
@@ -182,7 +182,7 @@
     "r6tdhq01": {
       "source": "There is not enough memory to check the password. Close something and try again.",
       "where": [
-        "src/administratorQuestion.tsx:66"
+        "src/administratorQuestion.tsx:67"
       ],
       "state": "draft",
       "translation": "Não há memória para verificar a senha. Feche algo e tente novamente."
@@ -190,7 +190,7 @@
     "S3miadsO": {
       "source": "The account of {$name} cannot be checked ({$why}).",
       "where": [
-        "src/administratorQuestion.tsx:70"
+        "src/administratorQuestion.tsx:71"
       ],
       "state": "draft",
       "translation": "Não é possível verificar a conta de {$name} ({$why})."
@@ -198,7 +198,7 @@
     "XoeQdNcy": {
       "source": "{$name} is no longer an administrator.",
       "where": [
-        "src/administratorQuestion.tsx:71"
+        "src/administratorQuestion.tsx:72"
       ],
       "state": "draft",
       "translation": "{$name} não pode mais administrar este computador."
@@ -206,7 +206,7 @@
     "ZT0hPz5Y": {
       "source": "The password cannot be checked now.",
       "where": [
-        "src/administratorQuestion.tsx:72",
+        "src/administratorQuestion.tsx:73",
         "src/lockPassword.tsx:29"
       ],
       "state": "draft",
@@ -215,7 +215,7 @@
     "J-8Selsv": {
       "source": "Still checking. This takes longer than usual.",
       "where": [
-        "src/administratorQuestion.tsx:209",
+        "src/administratorQuestion.tsx:211",
         "src/lockPassword.tsx:100"
       ],
       "state": "draft",
@@ -224,7 +224,7 @@
     "RLe7VkF6": {
       "source": "Checking…",
       "where": [
-        "src/administratorQuestion.tsx:209",
+        "src/administratorQuestion.tsx:211",
         "src/lockPassword.tsx:100"
       ],
       "state": "draft",
@@ -233,7 +233,7 @@
     "7QjEsVrl": {
       "source": "Too many attempts. Try again later.",
       "where": [
-        "src/administratorQuestion.tsx:211",
+        "src/administratorQuestion.tsx:213",
         "src/lockPassword.tsx:104"
       ],
       "state": "draft",
@@ -242,7 +242,7 @@
     "WuBkjp8i": {
       "source": "Caps Lock is on",
       "where": [
-        "src/administratorQuestion.tsx:213",
+        "src/administratorQuestion.tsx:215",
         "src/lockPassword.tsx:105"
       ],
       "state": "draft",
@@ -251,7 +251,7 @@
     "cJRvVHHV": {
       "source": "Incorrect password. Try again.",
       "where": [
-        "src/administratorQuestion.tsx:214",
+        "src/administratorQuestion.tsx:216",
         "src/lockPassword.tsx:106"
       ],
       "state": "draft",
@@ -260,7 +260,7 @@
     "Fk8kqqt0": {
       "source": "Another check is going on. Try again in a moment.",
       "where": [
-        "src/administratorQuestion.tsx:215",
+        "src/administratorQuestion.tsx:217",
         "src/lockPassword.tsx:109"
       ],
       "state": "draft",
@@ -269,8 +269,8 @@
     "FaptqtOC": {
       "source": "Administrator",
       "where": [
-        "src/administratorQuestion.tsx:226",
-        "src/administratorQuestion.tsx:229"
+        "src/administratorQuestion.tsx:228",
+        "src/administratorQuestion.tsx:231"
       ],
       "state": "draft",
       "translation": "Administrador"
@@ -278,15 +278,24 @@
     "uxe6oA9d": {
       "source": "Administrator: {$name}",
       "where": [
-        "src/administratorQuestion.tsx:238"
+        "src/administratorQuestion.tsx:240"
       ],
       "state": "draft",
       "translation": "Administrador: {$name}"
     },
+    "jWIftGiA": {
+      "source": "Keyboard Layout",
+      "where": [
+        "src/administratorQuestion.tsx:252",
+        "src/lockStatus.tsx:141"
+      ],
+      "state": "draft",
+      "translation": "Layout do Teclado"
+    },
     "NKoWUdA0": {
       "source": "Password for {$name}",
       "where": [
-        "src/administratorQuestion.tsx:250",
+        "src/administratorQuestion.tsx:258",
         "src/lockPassword.tsx:130"
       ],
       "state": "draft",
@@ -295,7 +304,7 @@
     "8ZsakTZc": {
       "source": "Password",
       "where": [
-        "src/administratorQuestion.tsx:251",
+        "src/administratorQuestion.tsx:259",
         "src/lockPassword.tsx:131"
       ],
       "state": "draft",
@@ -310,7 +319,7 @@
         "other": "{$moreAdministrators} more administrators can do this from their own account."
       },
       "where": [
-        "src/administratorQuestion.tsx:264"
+        "src/administratorQuestion.tsx:272"
       ],
       "state": "draft",
       "translation": {
@@ -325,7 +334,7 @@
     "dEgA5A3C": {
       "source": "Cancel",
       "where": [
-        "src/administratorQuestion.tsx:270",
+        "src/administratorQuestion.tsx:278",
         "src/lockLeave.tsx:103"
       ],
       "state": "draft",
@@ -342,7 +351,7 @@
         "other": "Forget"
       },
       "where": [
-        "src/administratorQuestion.tsx:274"
+        "src/administratorQuestion.tsx:282"
       ],
       "state": "draft",
       "translation": {
@@ -794,14 +803,6 @@
       ],
       "state": "draft",
       "translation": "Layout do Teclado: {$layout}"
-    },
-    "jWIftGiA": {
-      "source": "Keyboard Layout",
-      "where": [
-        "src/lockStatus.tsx:141"
-      ],
-      "state": "draft",
-      "translation": "Layout do Teclado"
     },
     "NHfDC5II": {
       "source": "Power",

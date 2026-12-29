@@ -131,13 +131,17 @@ stage is `open` then, and the state's own words are at rest:
 {"number":"8123456789","screen":"eDP-1","what":"restart","thing":null,
  "people":[{"name":"Marie","user":"marie","own":false}],"more":0,
  "by":[{"name":"Paul","user":"paul","own":false}],"moreBy":0,"chosen":0,
- "typed":3,"caps":false,"check":"ready","until":null,"why":null}
+ "typed":3,"caps":false,"check":"ready","until":null,"why":null,
+ "layouts":{"names":["English (US)","French"],"on":0}}
 ```
 
 - `what` is `restart`, `shutDown`, `forgetNetwork`, `forgetDevice` or `appData`; `thing` is the network's or the
   device's name. `chosen` is a place in `by`.
 - `check`, `until` and `why` are as the lock's own, but for the service's reasons in `why`
   (`../../test/administrator-lines.jsonl`).
+- `layouts` is as the state's own, which is not there meanwhile; `null` for a person with one alone. It begins with the
+  account's own, and Control-Space goes to the next, as on the locked screen. They are those of the person in front,
+  whose keyboard it is, whoever's password is wanted: an administrator who types with another reads its name there.
 - It is drawn on a surface of its own, on the output that `screen` names. The last part of its namespace is
   `question`, and the compositor dims what is behind it.
 - Its answer is that of the state. The person's input is the question's from then on, and counts 0.5 s after the
