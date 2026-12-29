@@ -508,7 +508,48 @@ def filled_as_it_opens(desk, a):
     waited = time.monotonic() - at
     report(titles(first) == ["New", "More"] and "items" not in first["items"][1] and took < 0.3 and titles(then["items"][1]) == ["Deep"]
            and titles(other)[0] == "SecretOne" and waited < 0.3, "one-that-is-slow-to-fill-holds-up-nothing", f"{first} after {took:.3f} s, {then}, {other} after {waited:.3f} s")
+    # The person opens another one beside it meanwhile: that goes first, and the filling goes on after it.
     desk.ask(50, close=2)
+    a.tell({**with_more(deep), "lateToShow": [20, 900]})
+    desk.rest(), a.calls()
+    desk.ask(50, open=1)
+    desk.until(lambda l: l.get("menu") == 1)
+    at = time.monotonic()
+    desk.ask(50, open=2)
+    other = desk.until(lambda l: l.get("menu") == 2)
+    waited = time.monotonic() - at
+    then = desk.until(lambda l: l.get("menu") == 1, 3)
+    calls = a.calls()
+    report(titles(other)[:1] == ["SecretOne"] and waited < 0.3 and then is not None and titles(then["items"][1]) == ["Deep"] and calls.count("AboutToShow 20") <= 2,
+           "what-the-person-asks-for-goes-before-the-filling", f"{other} after {waited:.3f} s, {then}, {calls}")
+    # Both are open, and the app changes both and takes long to fill the first: the second is not told as silent for that.
+    changed = with_more(deep, item(12, "Newer"))
+    changed["menu"][1] = item(2, "Recent", [item(7, "SecretTwo")])
+    a.tell({**changed, "lateToShow": [20, 1200]})
+    said = [l for l in desk.rest(1.5) if l.get("menu")]
+    report(any(titles(l) == ["SecretTwo"] for l in said) and all(state_of(l) == "ready" for l in said), "the-next-one-does-not-pay-for-it", said)
+    desk.ask(50, close=1), desk.ask(50, close=2)
+    # Two in it are empty, and the app is too slow for the first: the second is asked for with the next change.
+    a.tell({"menu": [item(1, "File", [item(20, "Slow", [deep], isLazy=True), item(21, "Quick", [deeper], isLazy=True)]), MENU[1]], "lateToShow": [20, 1200], "isSaid": True})
+    desk.rest(), a.calls()
+    desk.ask(50, open=1)
+    desk.rest(1.5)
+    before = a.calls()
+    a.tell({"signals": 1})
+    got = desk.until(lambda l: l.get("menu") == 1 and titles((l.get("items") or [{}, {}])[1]) == ["Deeper"], 3)
+    calls = a.calls()
+    report("AboutToShow 21" not in before and got is not None and calls.count("AboutToShow 21") == 1, "one-that-was-left-out-is-asked-for-later", f"{before}, {got}, {calls}")
+    desk.ask(50, close=1)
+    # As many as are asked for stay empty, and then they are gone: a new one has room.
+    a.tell({"menu": [item(1, "File", [item(100 + i, f"Empty {i}", [], isLazy=True) for i in range(64)]), MENU[1]], "isSaid": True})
+    desk.rest(), a.calls()
+    desk.ask(50, open=1)
+    desk.rest(1)
+    before = sum(c.startswith("AboutToShow 1") and c != "AboutToShow 1" for c in a.calls())
+    a.tell(with_more(deep))
+    got = desk.until(lambda l: l.get("menu") == 1 and titles((l.get("items") or [{}, {}])[1]) == ["Deep"], 3)
+    report(before == 64 and got is not None, "those-that-are-gone-take-no-room", f"{before}, {got}, {a.calls()}")
+    desk.ask(50, close=1)
     a.tell({"menu": MENU, "isSaid": True})
     desk.rest(1), a.calls()
 
