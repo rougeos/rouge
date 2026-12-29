@@ -36,6 +36,10 @@ export type MenuEntry =
     readonly level?: number;
     readonly onLevel?: (level: number) => void;
     readonly isDestructive?: boolean;
+    /** Shown and chosen in this item's place while Option is held, as on a Mac: Quit, Force Quit. The
+     *  row is as wide as the wider of the two. Not for a switch, a slider or an item with a submenu,
+     *  and the system's own menu (macOS) does not draw it. */
+    readonly alternate?: { readonly value: string; readonly label: Text; readonly isDestructive?: boolean };
     readonly submenu?: MenuEntry[];
   }
   | { readonly separator: true }

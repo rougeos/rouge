@@ -298,6 +298,8 @@ pub mod listen {
     pub const LONG_PRESS: u32 = 524288;
     /// Something dragged from outside the window is let go over the node ([`super::Event::Drop`]).
     pub const DROP: u32 = 1048576;
+    /// Option (Alt) going down or up while the node has the focus ([`super::Event::AltKey`]).
+    pub const ALT_KEY: u32 = 2097152;
 }
 
 fn id_at(a: &[Value], i: usize) -> Result<NodeId, String> {
@@ -1057,6 +1059,10 @@ pub enum Event {
     /// points (a menu following the pointer toward its open submenu).
     #[serde(rename = "pointer")]
     Pointer { id: NodeId, x: f32, y: f32 },
+    /// For a node listening for [`listen::ALT_KEY`] that has the focus: whether Option (Alt) is held,
+    /// at each change of a modifier; false as the keyboard is lost.
+    #[serde(rename = "altkey")]
+    AltKey { id: NodeId, held: bool },
     /// The menu the system showed for the [`Request::SystemMenu`] numbered `id` is gone: `value`
     /// is the chosen item's, or null when nothing was chosen. Sent once for each such request.
     #[serde(rename = "system-menu-closed")]

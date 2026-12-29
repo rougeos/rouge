@@ -7,11 +7,11 @@
     {"ops":[["u",1,{"label":"A","role":null}],["t",3,"there"],["v",5,"abc",3],["a",0,1,0],["a",1,3,2],["d",1,3],["an",true],["f",5],["b"],["s",6,1.5,20.0],["sh",6,"end"],["zt",6,"fit"],["zt",6,1.5,[1.5,2.5]],["it",5,"pasted"],["ed",5,"undo"],["ed",5,"redo"],["ed",5,"cut"],["ed",5,"copy"],["ed",5,"paste"],["ed",5,"selectAll"],["cp",5],["rv",4],["ff",1,7],["fp",1,8],["pi",1,9],["hd",10],["rs"],["rd",8,0,2,[{"id":"r1"}]],["sv","width",120.5],["cm",{"menus":[]}],["cm",{"menus":[]},1]]}
   ],
   "counts": {
-    "events": 57,
+    "events": 58,
     "examples": 114,
     "fields": 339,
     "kinds": 13,
-    "listen": 21,
+    "listen": 22,
     "operations": 26,
     "requests": 23,
     "words": 129
@@ -33,6 +33,9 @@
       {"id":7,"limit":"min","t":"adjust"},
       {"id":7,"limit":"max","t":"adjust"},
       {"id":7,"t":"adjust","value":1.5}
+    ],
+    "altkey": [
+      {"held":true,"id":7,"t":"altkey"}
     ],
     "closed": [
       {"t":"closed"}
@@ -675,6 +678,7 @@
   "kinds": ["icon","image","input","raw","scene","scroll","shell_surface","surface","text","tlist","view","vlist","window"],
   "listen": {
     "adjust": 4096,
+    "alt_key": 1048576,
     "context": 2048,
     "dismiss": 1024,
     "double_press": 64,
