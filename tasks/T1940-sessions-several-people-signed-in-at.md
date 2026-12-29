@@ -5,7 +5,7 @@ status: in-progress
 owner: t1940-side
 area: os
 created: 2026-12-27
-updated: 2026-12-29T04:57Z
+updated: 2026-12-29T05:28Z
 blocked: At work: a change of person, first by the account service alone, then with both people's programs going on (pieces 4a and 4b, which land together after both outside readings). The trial with a desktop that hangs is done: the next person comes forward in 0.14 s.
 parent: T1939
 ---
@@ -248,3 +248,5 @@ What is missing:
 - 2026-12-29T04:44Z The sign-in screen's side is pushed with its repaired tests: run 52450796959, for G45 and G27. Beside it the test G45 is tried on a machine of its own.
 - 2026-12-29T04:51Z The outside reading of the rules for what is on the screen is done and judged: one small point is being repaired, with a test.
 - 2026-12-29T04:57Z t1940-side: committed, not pushed: the sign-in screen is brought back when it came forward while it was being stopped (32 unit tests ok; the 3 new failure ones red without it)
+- 2026-12-29T05:25Z t1940-side: run 52450796959 G45: the TEST image's dev apps open over the test's window (seen in the run's picture); test now masks them; trial queued for the lock
+- 2026-12-29T05:28Z t1940-side: run 52450796959 read: G27 PASS; G45 red only at g27a's own window. Waiting on the shared lock for the Mac trial

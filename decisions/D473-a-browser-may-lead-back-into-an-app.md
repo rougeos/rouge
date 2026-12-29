@@ -14,7 +14,7 @@ specs:
 
 # D473: A browser may lead back into an app by the app's own link
 
-An app can have a kind of link of its own, such as `example://`. A browser may open such a link in the installed app that declares it, only right after a press, and the computer asks "Open Example?" the first time for each app. This holds for any browser that the person uses. Every other sandboxed app is refused such links until that is decided separately.
+An app can have a kind of link of its own, such as `example://`. A browser may open such a link in the installed app that declares it, only right after a press, and the computer asks "Open Example?" the first time for each app. This holds for the browser that comes with the system and for every app that the person has chosen for web links. Every other sandboxed app is refused such links until that is decided separately.
 
 **Status:** decided on 2026-12-28 by the lead coordinator, who has the owner's authority, on the recommendation of the base system's coordinator (task T2055). Nothing of it is built.
 
@@ -38,15 +38,27 @@ On 2026-12-28 a real app from a store was tried on a test computer. Its sign-in 
 - The question comes once for each app, so that signing in again is not one press more every time.
 - The lead coordinator's words on browsers: "any installed browser the user uses, not hardcoded to one"; and on the others: "Other sandboxed apps stay refused for custom schemes until decided separately."
 
+## What counts as a browser
+
+**Added on 29 December 2026** by the lead coordinator, on the same recommendation. An app counts as a browser when it is the one that comes with the system, or when the person has chosen it for web links, in Settings or when they were asked which app opens a link.
+
+Any app can declare that it opens web links, so the declaration alone is not enough. A choice is the person's own act: no app can make it for itself. It works at once for any browser, and no list of names has to be kept.
+
+What was not taken:
+
+- **A list in the system.** A new browser would have to wait for an update of the system.
+- **A mark in our signed source of apps.** Somebody would have to look at each app, and a browser from another source could never have it.
+- **A question at the app's first start.** Any app could raise it by declaring that it opens web links, and people tend to say yes.
+
 ## Costs and consequences accepted
 
 - One question more at the first sign-in of each app.
+- A browser that the person has installed and never chosen for web links cannot lead back into an app until they choose it.
 - Links between other apps, such as from a chat into a call, do not work yet.
 - An app has to be ready for any text in its own link. That is so on every system.
 
 ## Not decided here
 
-- **How the computer knows that an app is a browser.** Any app can declare that it opens web links, so the declaration alone is not enough.
 - Mail addresses, telephone numbers and other common kinds of links.
 - Where a person sees and takes back their earlier yes.
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-29T05:01Z
+updated: 2026-12-29T05:25Z
 ---
 
 ## Goal
@@ -59,3 +59,4 @@ It reads the processor and memory use of this account's running apps from the ke
 - 2026-12-29T02:46Z checked: In the image, it shows a running installed app and an app of the image with figures that agree with the service manager's
 - 2026-12-29T05:01Z Quit and Force Quit are being switched on (T2544, the owner's wish of 28 December). The base needs nothing new for it.
   - When a desktop version with it is in the image, the test gets three rows: Quit closes an app that has a helper, Force Quit ends one that does not answer, and another person's programs stay as they are.
+- 2026-12-29T05:25Z Apps has approved its half of Quit and Force Quit (T2544). The rows for the image wait for the desktop version that has it together with T1151.

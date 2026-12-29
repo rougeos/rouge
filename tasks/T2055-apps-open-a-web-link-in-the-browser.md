@@ -5,7 +5,7 @@ status: in-progress
 owner: t2055-links
 area: os
 created: 2026-12-27
-updated: 2026-12-29T05:00Z
+updated: 2026-12-29T05:32Z
 parent: T1733
 ---
 
@@ -45,3 +45,10 @@ The system's part is the request an app makes for this. It is refused today.
   - The app had the last press, it is less than 10 seconds old, and it counts for one link.
   - So an app that asks its own server first can still open its sign-in page.
   - Tried with the real program: it needs a change of ours, which is being written. Everything but web links is refused before the desktop is asked.
+- 2026-12-29T05:21Z Patch for the portal's front end written and checked in a trial: web links go to the desktop to judge, everything else is refused.
+  - The element's build waits for a free slot.
+- 2026-12-29T05:31Z Patch is committed on a local branch and read. The element is not built yet; GitHub builds it.
+  - Design page written: the cut, the way back, how a browser could be known, rows for the image test.
+- 2026-12-29T05:32Z The base's half is written and read by the coordinator: a change to the portal's front end by which an app may open web links alone, and the desktop judges each one.
+  - It passed a trial on a build in a container. It has not been built into an image yet.
+  - Decided by the lead coordinator: a browser is the system's own, or an app that the person has chosen for web links (added to D473).

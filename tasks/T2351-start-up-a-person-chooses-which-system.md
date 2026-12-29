@@ -5,7 +5,7 @@ status: in-progress
 owner: t1619-beside
 area: os
 created: 2026-12-28
-updated: 2026-12-29T04:44Z
+updated: 2026-12-29T05:32Z
 parent: T1619
 ---
 
@@ -71,3 +71,4 @@ The list is there at every start, whichever system is chosen. It shows the other
 - 2026-12-29T04:40Z Review points repaired: the seven small ones and the check of a label on real volumes are one local commit on the work branch, not pushed. Source checks: 41 passed on Linux, 37 on the Mac, 0 failed. Not run on it yet: the runs with power cuts and the virtual machine's cases. The work goes on with a new agent.
 - 2026-12-29T04:44Z Review points repaired: running the source checks, the runs with power cuts and the virtual machine's cases on the local commit.
 - 2026-12-29T04:44Z assigned: t1619-beside
+- 2026-12-29T05:32Z Run on the local commit with the review points repaired, all right: each repair taken out is seen red (94) and the controls are green; the virtual machine's four cases; the start-up partition's cuts; source checks, 37 on the Mac and 41 on Linux, 0 failed. The installer's engine with cuts is still running.
