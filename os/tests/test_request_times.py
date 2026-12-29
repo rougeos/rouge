@@ -156,10 +156,14 @@ class Machine(unittest.TestCase):
         self.box.add(res, read=1000.0)
         self.assertEqual(self.box.requests[0]["at"], 955.0)
 
-    def test_a_slow_request_is_named_with_its_longest_step(self):
-        self.write(log((1, "signin", "u1", 40.0)))
+    def test_a_slow_request_is_named_with_its_steps_and_so_is_the_slowest_sign_in(self):
+        self.write(log((1, "signin", "u1", 40.0), (2, "signin", "u2", 3.0), (3, "signin", "u3", 4.0), (4, "create", "u3", 6.0)))
         self.read()
-        self.assertIn("36.0 s of it committing", self.judged()[0])
+        self.assertIn(": committing 36.00 s, other 3.99 s", self.judged()[0])
+        requests = [r for r in self.box.requests if r["user"] != "u1"]
+        lines = request_times.judge(requests)[1]
+        self.assertEqual([x for x in lines if x.startswith("the slowest")],
+                         ["the slowest sign-in, of u3 (X, boot 1), 4.00 s: committing 3.60 s, other 0.39 s"])
 
     def test_the_journal_says_which_requests_were_slow_and_no_others(self):
         ops = log((1, "signin", "u1", 1.1), (2, "create", "u2", 34.12), (3, "signout", "u1", 5.04), (4, "signout", "u1", 0.1))

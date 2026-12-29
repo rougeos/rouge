@@ -17,7 +17,7 @@ specs:
 
 When one person's screen is locked, another person can pick their own name there and sign in to a desktop of their own. The first one's desktop stays open and locked behind it, with its apps. This is part of the first version of Rouge, and the first version may come later for it.
 
-**Status:** decided on 2026-12-26 by the owner, answering the third question of task T1276, against the recommendation. Not built.
+**Status:** decided on 2026-12-26 by the owner, answering the third question of task T1276, against the recommendation. Not offered yet; the account service's half of the change between two people is on `main` since 2026-12-28.
 
 ## Context
 
