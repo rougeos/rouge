@@ -237,6 +237,10 @@ truncate-middle truncate
 truncate-middle truncate-fade
 truncate-middle text-clip
 truncate-middle line-clamp-2
+whitespace-normal text-balance
+whitespace-normal text-pretty
+text-balance text-wrap
+text-balance text-xs text-pretty
 edge-fade-4
 edge-fade-e-6
 edge-fade-s-[12px]

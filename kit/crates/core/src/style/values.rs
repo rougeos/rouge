@@ -334,6 +334,19 @@ impl Truncate {
     }
 }
 
+/// Where a text that wraps breaks its lines (CSS's `text-wrap-style`). Never in more lines than
+/// `Auto` takes.
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[serde(rename_all = "lowercase")]
+pub enum WrapStyle {
+    /// Each line takes as many words as fit (`text-wrap`).
+    Auto,
+    /// Lines of about equal length, in a text of at most six (`text-balance`).
+    Balance,
+    /// The last line is not one short word (`text-pretty`).
+    Pretty,
+}
+
 /// Horizontal alignment of text; `right` is `end`.
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[serde(rename_all = "lowercase")]
