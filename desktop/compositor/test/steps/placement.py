@@ -24,8 +24,8 @@ SECONDS = (60, 0)  # pixman and gles on a hosted runner, as the check prints the
 
 DOCK, MENU_BAR = "org.rouge.Shell.dock", "org.rouge.Shell.bar"
 DOCK_SIZE = 400, 50
-# What a move keeps of a window (mode.rs, MOVE_REACH), a server frame's bar, and how much of its height is
-# enough to press.
+# What there is to press of every window (mode.rs, MOVE_REACH), a server frame's bar, and how much of its height
+# is enough to press.
 REACH, BAR, ENOUGH = 40, 32, 16
 # The kernel's numbers.
 ESCAPE, CTRL, LEFT, RIGHT, META = 1, 29, 105, 106, 125
@@ -48,6 +48,20 @@ OFTEN = {
     "move": 7, "resize": 7, "hold": 4, "take": 2, "motion": 6, "drop": 4, "carry": 2, "escape": 1,
     "add_screen": 5, "remove_screen": 4, "set_screen": 4, "scale": 4, "dark": 1,
     "add_desktop": 2, "go": 3, "dock_hides": 2, "lock": 2, "unlock": 3,
+}
+
+# Faults that were found, each by the sequence that shows it: an event's numbers are as in `events`.
+FRAMED, OWN = ("open", [0, 0.3, 0.3, 0]), ("open", [0, 0.3, 0.3, 0.9])
+TO_LEFT, TO_RIGHT = ("move", [0, 0, 0.5, 0.69]), ("move", [0, 1, 0.5, 0.31])
+FOUND = {
+    "its top edge is pulled under the menu bar": [FRAMED, ("resize", [0, 0, 0.5, 0])],
+    "its top edge is pushed down behind the dock": [FRAMED, ("resize", [0, 0, 0.5, 1])],
+    "it hangs over the left side and its right edge is pushed there": [FRAMED, TO_LEFT, ("resize", [0, 0.4, 0, 0.5])],
+    "it hangs over the right side and its left edge is pushed there": [OWN, TO_RIGHT, ("resize", [0, 0.3, 1, 0.5])],
+    "it hangs over the left side and its app makes it smaller": [OWN, TO_LEFT, ("own_size", [0, 0, 0.5])],
+    "it is at the top of a screen that becomes the main one": [OWN, ("add_screen", [0, 0]), ("move", [0, 0.69, 0, 0.31]), ("remove_screen", [0])],
+    "it is at the bottom as the dock comes back": [OWN, ("dock_hides", []), ("move", [0, 0.4, 1, 0.31]), ("dock_hides", [])],
+    "it is dragged down behind the dock": [FRAMED, ("move", [0, 0.4, 1, 0.31])],
 }
 
 
@@ -154,7 +168,7 @@ class World:
     def grip(self, w, r):
         """Where a window is taken to be dragged: often close to its side, so that most of it can go out of sight."""
         x, y, width, height = self.seen(w)
-        return far(r, x + 1, x + width - 2), y + height * (r * 10 % 1)
+        return far(r, x + 1, x + width - 2) if r < 0.3 or r > 0.7 else far(r, x + 8, x + width - 9), y + height * (r * 10 % 1)
 
     # A person's hands.
 
@@ -269,15 +283,10 @@ class World:
             if not (sx <= at[0] < sx + sw and sy <= at[1] < sy + sh):
                 return None  # that edge is on no screen
             a = self.apps.get(w["title"])
-            if w["decorated"]:
-                self.button(*at, "press")
-            elif a:
-                self.button(sx + sw / 2, sy + sh / 2, "press")
-                at = sx + sw / 2, sy + sh / 2
+            self.button(*at, "press")
+            if a and not w["decorated"]:  # it asks for its resize itself
                 a["p"]("serial")
                 a["p"](f"resize {edges}")
-            else:
-                return None
             self.ask("test_motion", x=(at[0] + to[0]) / 2, y=(at[1] + to[1]) / 2)
             self.follow()
             self.ask("test_motion", x=to[0], y=to[1])
@@ -468,7 +477,8 @@ class World:
 
     def rests(self):
         self.follow()
-        assert self.hc.wait_for(lambda: not self.ask("desktops")["moving"], 5), "a row still moves"
+        # (With no screen nothing is drawn, and a row that moves does so once there is one.)
+        assert self.is_bare or self.hc.wait_for(lambda: not self.ask("desktops")["moving"], 5), "a row still moves"
 
     def wrong(self):
         """What does not hold: [(which rule, what is seen)]."""
@@ -487,7 +497,7 @@ class World:
             if w["mode"]["mode"] == "fullscreen":
                 if [w["x"], w["y"]] not in [s["at"] for s in screens]:
                     found.append(("full screen", f"{told(w)} is at the start of no screen"))
-            elif (free := max(pressable(w, s, i == 0, is_dock) for i, s in enumerate(screens))) < min(REACH, w["width"]):
+            elif (free := max(pressable(w, s, i == 0, is_dock) for i, s in enumerate(screens))) < REACH:
                 found.append(("reach", f"of {told(w)} {free} points of its top can be pressed"))
         return found
 
@@ -513,9 +523,9 @@ def pressable(w, s, is_main, is_dock):
     first, last = max(x, left), min(x + width, right)
     high = min(BAR, height)
     tall = min(y + high, bottom) - max(y, top)
-    if tall < min(ENOUGH, high) or last <= first:
+    if tall < ENOUGH or last <= first:
         return 0
-    if is_main and is_dock and min(y + high, bottom - DOCK_SIZE[1]) - max(y, top) < min(ENOUGH, high):
+    if is_main and is_dock and min(y + high, bottom - DOCK_SIZE[1]) - max(y, top) < ENOUGH:
         middle = (left + right) / 2
         return max(min(last, middle - DOCK_SIZE[0] / 2) - first, last - max(first, middle + DOCK_SIZE[0] / 2), 0)
     return last - first
@@ -577,6 +587,10 @@ def step(hc, renderer, target, work):
                 break
             size = max(size // 2, 1)
         return events
+
+    for what, some in FOUND.items():
+        got = run(some)
+        hc.check(not got, f"{renderer}: a window stays in reach when {what}" + (f": {got[2]}" if got else "") + " (T122)")
 
     seeds, begun, count = hc.SEEDS[0] or SEEDS, time.monotonic(), 0
     for seed in seeds:
