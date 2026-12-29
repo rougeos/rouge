@@ -256,6 +256,7 @@ def sandbox(seen):
                       f"file://{fg.WORK}/repo-dir/repo && flatpak install --user -y --noninteractive rouge-test {fg.APP}",
                 timeout=900)
     assert r[0] == 0, r
+    fg.allow("u2", fg.APP)
     person("u2", "os.makedirs(home + '/shown/inner')\nos.makedirs(second + '/trash/files/CANARY-IN-TRASH')\n"
                  "open(second + '/trash/info/CANARY-RECORD', 'w').close()")
     # Every grant the TEST image's ceiling gives, and the ones it does not.

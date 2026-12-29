@@ -34,8 +34,8 @@ const Card = tiwi(Row)`
   p-3
   rounded-2xl
   corner-continuous
-  bg-material
-  backdrop-material
+  bg-chrome
+  translucent:bg-material
   border-hairline
   border-line-2
   shadow-dialog
@@ -106,7 +106,7 @@ export const QuestionNotice: FC<QuestionNoticeProps> = props => {
   ].join(" ").replace(/[\u2068\u2069]/g, "");
 
   return (
-    <Card role="dialog" aria-label={t`Allow the Microphone?`} aria-description={heard} testID="question-card" takesPointer keys={["Escape"]} onKeyDown={onClose}>
+    <Card isWindowMaterial role="dialog" aria-label={t`Allow the Microphone?`} aria-description={heard} testID="question-card" takesPointer keys={["Escape"]} onKeyDown={onClose}>
       <AppIcon icon={installed.kind === "value" ? installed.value.icons.get(id) : undefined} size={32} />
       <Words role="none">
         <Title>{title}</Title>

@@ -2313,6 +2313,11 @@ What a client can and cannot do today:
   - It is ready when it has a buffer, asks for the keyboard exclusively and is on the top or the
     overlay layer. The shell asks for no keyboard to have it taken away, and for it again when it is
     ready for the next time.
+  - It shows the apps, or the list of shortcuts (T741): Command-? opens it with that. While it is open
+    each of the two keys goes to its own from the other, and puts its own away. The feed says what it is
+    to show (`launcherView`), and the piece draws it and says so. Kept, it is drawn with the apps, so the list
+    comes once it is drawn, or 50 ms later as it is; a key pressed meanwhile brings it at once and is
+    the panel's. The question mark is found by what the key types, on any layout that has one.
   - The key again, a press outside, the shell, the end of its process and another surface that takes
     the keyboard exclusively (a system prompt) close it, and its popups with it. The press outside does
     nothing else, as with a menu. The keyboard goes back to the window that had it, and to nobody if
@@ -2447,7 +2452,7 @@ What a client can and cannot do today:
     The method itself stays on. A switch between two methods of fcitx5's does not start it anew.
   - `"isForgettingWords": true` in the same file has what fcitx5 learned removed: it ends (or is killed after
     1 s), its folder of words goes, it starts again, and the compositor takes the word out of the file. That
-    and an account's first file are all that the compositor writes there.
+    and an account's first file are all that the compositor writes there. A file asks once, however often it is read.
   - After three ends within a minute it stays off until the person switches to it again.
   - Nothing is asked in the system's question (`src/questions.rs`), whatever its field says.
   - The menu bar is told of the list, which is on, and why the keys type plain letters all the same, and says
@@ -2763,7 +2768,8 @@ What a client can and cannot do today:
     end means that nothing is paused. It is opened again after 1 s, then more slowly, or as the
     socket is made; a system with no such socket has no guard.
   - The question to the person is one piece's of the shell. While it is seen, all else is under a
-    plain color and takes no press.
+    plain color and takes no press. A program that does not draw what it is told for 20 s is ended,
+    and the question comes back with the next one.
 - Floods. A client that never reads is disconnected when its store is full, and its windows go in
   the same turn of the loop. What is kept for it:
   the store, 32 KiB at most, and the kernel's buffer (about 210 KiB as the kernel counts it); for

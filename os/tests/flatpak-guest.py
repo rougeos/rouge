@@ -27,6 +27,7 @@ import json
 import os
 import pwd
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -60,6 +61,42 @@ def as_user(user, cmd, timeout=600):
            "DBUS_SESSION_BUS_ADDRESS": f"unix:path=/run/user/{uid}/bus", "HOME": f"/home/{user}"}
     return sh(drop(user) + ["systemd-run", "--user", "--wait", "--pipe", "--quiet", "--collect",
                             "--", "sh", "-c", cmd], timeout=timeout, env=env)
+
+
+# As the person: a yes to all that each of the installed apps asks for of what
+# the image asks about, kept for this install and build, as the desktop's
+# dialog leaves it at the first start (os/docs/flatpak-ceiling.md).
+ALLOW = r"""
+import json, os, re, socket, subprocess, sys
+for app in sys.argv[1:]:
+    folder = f"{os.environ['FLATPAK_USER_DIR']}/app/{app}"
+    build = os.path.realpath(f"{folder}/current/active")
+    number, birth = subprocess.run(["stat", "-c", "%i %.9W", folder], check=True, capture_output=True, text=True).stdout.split()
+    with open(f"{build}/metadata") as f:
+        asks = f.read()
+    words = [w for w, mark in (("files", r"^filesystems="), ("notifications", r"^org\.freedesktop\.(\*|Notifications)=")) if re.search(mark, asks, re.M)]
+    with socket.socket(socket.AF_UNIX) as s:
+        s.connect("/run/rouge-answers/answers")
+        s.sendall(json.dumps({"method": "com.rougeos.Answers.Save", "parameters": {
+            "app": app, "origin": "first", "answers": [{"word": w, "yes": True} for w in words],
+            "asked": {"installation": f"{int(number):x}-{int(birth.replace('.', '')):x}", "commit": os.path.basename(build)}}}).encode() + b"\0")
+        said = b""
+        while not said.endswith(b"\0"):
+            more = s.recv(65536)
+            if not more:
+                break
+            said += more
+    if not words or b'"error"' in said or not said.endswith(b"\0"):
+        sys.exit(f"{app}: {words}: {said}")
+"""
+
+
+def allow(user, *apps):
+    """The person's yes, before the first start of apps that ask for their
+    files or for notifications: nobody is there to answer the dialog."""
+    rc, out = as_user(user, f"python3 -I -c {shlex.quote(ALLOW)} {' '.join(apps)}")
+    if rc != 0:
+        raise RuntimeError(f"the yes of {user} is not kept: {out}")
 
 
 def drop(user):
@@ -257,6 +294,9 @@ EXCLUDE = [
     # The account service's files of the disk's space, written by it at each
     # sign-in and while anyone is signed in (T803; only root can write there).
     "/run/rouge/space",
+    # The number of each person's last answer, and nothing of the answers
+    # (T1733): written by rouge-answers for whoever shows them.
+    "/run/rouge/answers",
     # Other system services that may start during the test, with their own
     # state and private temporary folders (fwupd's refresh, for one).
     "/var/lib/fwupd", "/var/cache/fwupd", "/var/cache/fwupdmgr", "/run/motd.d",
@@ -309,6 +349,7 @@ def install(user):
     res["list"] = as_user(user, "flatpak list --user --columns=application,installation")
     res["root_after"] = sorted(os.listdir(home))
     res["install_greedy"] = as_user(user, f"flatpak install --user -y --noninteractive rouge-test {GREEDY}", timeout=900)
+    allow(user, APP, GREEDY)
     res["list"] = as_user(user, "flatpak list --user --columns=application,installation")
     rc, res["deploy"] = sh(f"ls -d {home}/config/flatpak/app/{APP}/*/stable/active/files "
                            f"{home}/config/flatpak/runtime/{RUNTIME}/*/1/active/files; "
@@ -656,6 +697,205 @@ def aside(user):
     return res
 
 
+# --- F32: who answers org.freedesktop.Flatpak (T2355, D457) ---------------------
+
+F32_APP = "org.rouge.Test.Ceil.None"
+F32_TALK = "org.rouge.Test.Ask.FlatpakTalk"
+F32_NAME = "org.freedesktop.Flatpak"
+F32_RESOLVER = "nameserver 192.0.2.32"
+F32_DENIED = "this app is not linked to a dev environment"
+# Inside the app, bash alone: whether its trust store holds the computer's
+# added authority and the runtime's own, whether it was given the certificate
+# socket, and the zone and the resolver it is told of.
+F32_LOOK = r'''look() {
+  added=0 runtime=0 socket=0 zone=none resolver=0
+  while read -r key value; do
+    [ "$key" = label: ] || continue
+    [ "$value" = "F32 added" ] && added=1
+    [ "$value" = "F32 runtime" ] && runtime=1
+  done < <(trust list --filter=ca-anchors 2>/dev/null)
+  [ -S /run/flatpak/p11-kit/pkcs11 ] && socket=1
+  [ -r /run/host/monitor/timezone ] && zone=$(< /run/host/monitor/timezone)
+  while read -r line; do [ "$line" = "nameserver 192.0.2.32" ] && resolver=1; done < /etc/resolv.conf
+  echo "added=$added runtime=$runtime socket=$socket zone=$zone resolver=$resolver"
+}
+'''
+
+
+def f32_line(text):
+    lines = [l for l in text.splitlines() if l.startswith("added=")]
+    return dict(f.split("=", 1) for f in lines[-1].split()) if lines else {}
+
+
+def f32_wait(read, want, timeout=60):
+    """The last line, as soon as it holds all of `want`."""
+    end = time.time() + timeout
+    while True:
+        seen = f32_line(read())
+        if all(seen.get(k) == v for k, v in want.items()) or time.time() > end:
+            return seen
+        time.sleep(0.5)
+
+
+def f32_once(user, script):
+    """One start of the app that looks once."""
+    rc, out = as_user(user, f"flatpak run --command=bash {F32_APP} -c \"$(cat {script})\" 2>&1", timeout=300)
+    return {"rc": rc, "out": out[-600:], **f32_line(out)}
+
+
+def f32_owner(user):
+    rc, out = as_user(user, f"busctl --user call {F32_NAME} /org/freedesktop/Flatpak/SessionHelper "
+                            f"org.freedesktop.DBus.Peer Ping 2>&1; busctl --user status {F32_NAME} 2>&1")
+    said = kv(out)
+    return {"unit": said.get("UserUnit"), "pid": said.get("PID"), "out": out[-600:]}
+
+
+def f32_old(user):
+    """Processes of the person that are Flatpak's helper, or a certificate server that is not ours."""
+    left = sh(f"pgrep -u {uid_of(user)} -af 'flatpak-session-helper'")[1].splitlines()
+    for line in sh(f"pgrep -u {uid_of(user)} -af 'p11-kit server|p11-kit-server'")[1].splitlines():
+        if "rouge-environments-certs.service" not in sh(f"cat /proc/{line.split()[0]}/cgroup")[1]:
+            left.append(line)
+    return left
+
+
+def environments(user, pw):
+    res = {}
+    runtime = f"/run/user/{uid_of(user)}"
+    log = f"{runtime}/fg-f32.log"
+    loop, once, host = f"{WORK}/f32-loop.sh", f"{WORK}/f32-once.sh", f"{WORK}/f32-call.sh"
+    marker = f"{runtime}/fg-f32-ran"
+    # busctl, with each string as its bytes and a nul: gdbus reads an `aay`
+    # written as text as empty, and the helper would have refused that itself.
+    call = ("ay() { local s=$1 i; printf '%d' $((${#s} + 1)); "
+            "for ((i = 0; i < ${#s}; i++)); do printf ' %d' \"'${s:i:1}\"; done; printf ' 0'; }\n"
+            f"busctl --user --timeout=20 call {F32_NAME} /org/freedesktop/Flatpak/Development "
+            "org.freedesktop.Flatpak.Development HostCommand 'ayaaya{uh}a{ss}u' "
+            f"$(ay /) 2 $(ay /usr/bin/touch) $(ay {marker}) 0 0 0 2>&1\n")
+    # A second with nothing to read is bash's own wait: the runtime has no sleep.
+    for path, text in ((loop, F32_LOOK + "exec 3<> <(:)\nwhile :; do look; read -r -t 1 -u 3; done\n"),
+                       (once, F32_LOOK + "look\n"), (host, call)):
+        with open(path, "w") as f:
+            f.write(text)
+        os.chmod(path, 0o644)
+    res["install"] = [as_user(user, f"flatpak install --user -y --noninteractive rouge-test {a} 2>&1", timeout=600)
+                      for a in (F32_APP, F32_TALK)]
+
+    # a. The name is our unit's, and nothing of the old helper is in the image.
+    res["owner"] = f32_owner(user)
+    res["upstream_files"] = [p for p in ("/usr/libexec/flatpak-session-helper",
+                                         "/usr/lib/systemd/user/flatpak-session-helper.service") if os.path.exists(p)]
+    res["bus_files"] = sh(f"grep -l '^Name={F32_NAME}$' /usr/share/dbus-1/services/*")[1].splitlines()
+    res["bus_file"] = sh(f"cat /usr/share/dbus-1/services/{F32_NAME}.service")[1]
+
+    # c. An authority added to the computer. `trust anchor` ends with 1 here
+    # after it has stored (no extract command): what counts is the list.
+    sh(f"openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 2 -subj '/CN=F32 added' "
+       f"-addext basicConstraints=critical,CA:TRUE -keyout /dev/null -out {WORK}/f32-ca.pem")
+    res["anchor"] = sh(f"trust anchor --store {WORK}/f32-ca.pem 2>&1")
+    res["anchor_on_computer"] = sh("trust list --filter=ca-anchors")[1].count("F32 added")
+
+    zone = os.readlink("/etc/localtime")
+    resolver = os.path.realpath("/etc/resolv.conf")
+    with open(resolver) as f:
+        resolver_before = f.read()
+
+    def set_zone(target):
+        os.symlink(target, "/etc/.fg-localtime")
+        os.rename("/etc/.fg-localtime", "/etc/localtime")
+
+    def read_log():
+        try:
+            with open(log) as f:
+                return f.read()
+        except OSError:
+            return ""
+
+    try:
+        set_zone("/usr/share/zoneinfo/Europe/Paris")
+        res["app"] = as_user(user, f"systemd-run --user --collect --unit=fg-f32 sh -c 'exec flatpak run --command=bash "
+                                   f"{F32_APP} -c \"$(cat {loop})\" > {log} 2>&1'")
+        res["start"] = f32_wait(read_log, {"added": "1", "zone": "Europe/Paris"})
+
+        # b. A running app is told of a change of zone and resolver.
+        set_zone("/usr/share/zoneinfo/Asia/Tokyo")
+        with open(resolver, "a") as f:
+            f.write(F32_RESOLVER + "\n")
+        res["changed"] = f32_wait(read_log, {"zone": "Asia/Tokyo", "resolver": "1"})
+
+        # d. Killed, the service comes back; the app keeps its files and its
+        # certificates, also while there is no service at all.
+        res["pid_before"] = f32_owner(user)["pid"]
+        res["kill"] = as_user(user, "systemctl --user kill -s KILL rouge-environments.service")
+        for _ in range(60):
+            res["pid_after"] = as_user(user, "systemctl --user show -P MainPID rouge-environments.service")[1].strip()
+            if res["pid_after"] not in ("0", "", res["pid_before"]):
+                break
+            time.sleep(0.5)
+        # The certificate server too, and only it: the app is served by the next.
+        served = "systemctl --user show -P MainPID rouge-environments-certs.service"
+        res["server_before"] = as_user(user, served)[1].strip()
+        res["server_kill"] = as_user(user, "systemctl --user kill --kill-whom=main -s KILL rouge-environments-certs.service")
+        for _ in range(60):
+            res["server_after"] = as_user(user, served)[1].strip()
+            if res["server_after"] not in ("0", "", res["server_before"]):
+                break
+            time.sleep(0.5)
+        set_zone("/usr/share/zoneinfo/America/Lima")
+        res["after_kill"] = f32_wait(read_log, {"zone": "America/Lima"})
+        res["stop"] = as_user(user, "systemctl --user stop rouge-environments.service")
+        time.sleep(1)
+        mark = len(read_log())
+        res["stopped"] = f32_wait(lambda: read_log()[mark:], {"added": "1"}, 30)
+        res["app_log"] = read_log()[-1200:]
+        res["app_stop"] = as_user(user, f"flatpak kill {F32_APP}; systemctl --user stop fg-f32.service 2>&1")
+
+        # e. Nothing runs on the computer through the name.
+        inside = f"flatpak run --command=bash {F32_TALK} -c \"$(cat {host})\" 2>&1"
+        res["host_person"] = as_user(user, f"bash {host}")
+        res["host_spawn_person"] = as_user(user, f"flatpak-spawn --host touch {marker} 2>&1")
+        res["host_app"] = as_user(user, inside, timeout=300)
+        grant = f"{CEIL_GRANTS}/{F32_TALK}"
+        os.makedirs(CEIL_GRANTS, mode=0o755, exist_ok=True)
+        with open(grant, "w") as f:
+            f.write(f"rouge-flatpak-grant 1\ntalk {F32_NAME}\n")
+        os.chmod(grant, 0o644)
+        res["host_app_granted"] = as_user(user, inside, timeout=300)
+        res["host_spawn_app"] = as_user(user, f"flatpak run --command=flatpak-spawn {F32_TALK} --host touch {marker} 2>&1",
+                                        timeout=300)
+        os.unlink(grant)
+        res["ran"] = os.path.exists(marker)
+
+        # f. No server for the certificates: the runtime's own, never none.
+        reload = " && systemctl --user daemon-reload"
+        server = "rouge-environments-certs"
+        as_user(user, f"systemctl --user mask --runtime --now {server}.service" + reload)
+        res["no_server"] = f32_once(user, once)
+        # A socket whose service would not start stays failed until asked again.
+        as_user(user, f"systemctl --user unmask --runtime {server}.service" + reload
+                + f" && systemctl --user reset-failed {server}.socket; systemctl --user restart {server}.socket")
+        res["server_again"] = f32_once(user, once)
+        # And no service at all: the app still starts.
+        as_user(user, "systemctl --user mask --runtime --now rouge-environments.service" + reload)
+        res["no_service"] = f32_once(user, once)
+        as_user(user, "systemctl --user unmask --runtime rouge-environments.service" + reload)
+
+        # A new sign-in: the name is ours again, no other helper runs.
+        res["cycle"] = cycle(user, pw)
+        # A sign-in by the account service alone starts no manager.
+        res["manager_after"] = manager(user)["state"]
+        res["owner_after"] = f32_owner(user)
+        res["old_after"] = f32_old(user)
+    finally:
+        set_zone(zone)
+        with open(resolver, "w") as f:
+            f.write(resolver_before)
+        sh(f"trust anchor --remove {WORK}/f32-ca.pem")
+        res["uninstall"] = [as_user(user, f"flatpak uninstall --user -y --noninteractive {a} 2>&1", timeout=600)
+                            for a in (F32_APP, F32_TALK)]
+    return res
+
+
 # --- F26: the standard folders, told to an app (patch 0012; T1958) ------------
 
 # Inside the app: what it is told, a file saved where it takes Downloads to
@@ -681,6 +921,7 @@ def dirs(user):
     res = {"install": as_user(user, f"flatpak install --user -y --noninteractive rouge-test {given} {not_given}", timeout=600),
            "theirs": sh(f"cat {theirs}")[1], "before": sh(f"sha256sum {theirs}")[1]}
     sh(f"rm -f {home}/user/Downloads/fg-downloaded")
+    allow(user, given)
     for key, app, args in (("given", given, ""), ("not_given", not_given, "--nofilesystem=~/user")):
         res[key] = as_user(user, f"flatpak run {args} --command=bash {app} -c \"$(cat {WORK}/dirs.sh)\" dirs 2>&1",
                            timeout=180)[1]
@@ -742,6 +983,19 @@ SECONDS=0
 until [ -s "$out" ] || (( SECONDS > 30 )); do read -rt 0.2 <> <(:); done
 echo "spawned=$(<"$out")"
 """
+
+
+def without_question(what):
+    """WHAT under the image's own ceiling, but that it gives the files and
+    asks nobody: the line of os/docs/flatpak-ceiling.md, "When the question
+    fails"."""
+    gives = f"{WORK}/ceiling-gives"
+    sh(f"sed -e 's|^ask files$|filesystem ~/user|' -e '/^ask /d' {CEIL_SHARE}/ceiling > {gives} && chmod 644 {gives}")
+    mounted = sh(f"mount --bind {gives} {CEIL_SHARE}/ceiling")
+    try:
+        return {**what(), "mounted": mounted}
+    finally:
+        sh(f"umount {CEIL_SHARE}/ceiling")
 
 
 def own_home(user):
@@ -972,6 +1226,26 @@ portal-service org.freedesktop.portal.Flatpak
 portal org.freedesktop.portal.NetworkMonitor
 """
 CEIL_SHARE = "/usr/share/rouge/flatpak"
+
+
+def without_the_images_apps():
+    """The image has an installation of its own (T515), 1.5 GB with the
+    Platform, below the folder that these tests copy into memory and mount over.
+    They are about an account's apps, with stand-ins for the image's: until the
+    next start an empty folder is in its place, and Flatpak is not told of it."""
+    folder, file = f"{WORK}/no-image-apps", f"{WORK}/no-image-apps.conf"
+    os.makedirs(folder, exist_ok=True)
+    # A file, not /dev/null: Flatpak ends every command at an entry that is no plain file.
+    open(file, "w").close()
+    os.chmod(folder, 0o755)
+    os.chmod(file, 0o644)
+    for there, instead in ((f"{CEIL_SHARE}/core", folder), ("/etc/flatpak/installations.d/rouge.conf", file)):
+        if os.path.exists(there) and not os.path.ismount(there):
+            rc, out = sh(f"mount --bind {instead} {there}")
+            if rc != 0:
+                raise RuntimeError(f"{there} is not covered: {out}")
+
+
 CEIL_GRANTS = "/var/lib/rouge/flatpak/grants"
 
 
@@ -1098,6 +1372,7 @@ def ceiling(user):
             "org.freedesktop.portal.CeilOwn org.rouge.Test.Platform2 "
             f"{NAME}.Office {NAME}.OfficeOther {NAME}.OfficeZ.App org.freedesktop.secrets org.bleachbit.BleachBit")
     res["install"] = as_user(user, f"flatpak install --user -y --noninteractive rouge-test {apps}", timeout=600)
+    allow(user, "org.rouge.Test.Ceil.Wild")
     # Under the TEST image's own list: an app keeps its own MPRIS name and
     # gets the player names its package declares, no other (D408); asking
     # for every player's name at once gives it none more.
@@ -1474,7 +1749,9 @@ def kept(user):
     home, share = f"/home/{user}", f"{WORK}/kept-share"
     fp, core = f"{home}/config/flatpak", f"{CEIL_SHARE}/core"
     three = {"app": KEPT, "platform": KEPT_PLATFORM, "extension": f"{KEPT}.Plug"}
-    started = f"{home}/user/fg-kept-started"
+    # The app declares no files and gets none, so its marks are in its own folder.
+    marks = f"{home}/apps/{KEPT}/data"
+    started = f"{marks}/fg-kept-started"
     list_file = f"{CEIL_SHARE}/reserved-ids"
     res = {"list": sh(f"stat -c '%U %a' {list_file}; grep -v '^#' {list_file}")[1]}
     image_list = open(list_file).read()
@@ -1561,12 +1838,12 @@ def kept(user):
     res["before"] = {"app": who(), "platform": who(ref=f"{KEPT_PLATFORM}//1"), "library": library()}
     # A copy that runs while the list changes, and asks the portal for another.
     with open(f"{WORK}/kept-spawn.sh", "w") as f:
-        f.write("while [ ! -e $HOME/user/fg-kept-go ]; do read -rt 0.2 _ <> <(:); done\n"
-                + SCOPE_SPAWN.replace(": MARK-$n; read -rt 20 _ <> <(:); :", "echo spawned >> $HOME/user/fg-kept-spawned"))
+        f.write("while [ ! -e $XDG_DATA_HOME/fg-kept-go ]; do read -rt 0.2 _ <> <(:); done\n"
+                + SCOPE_SPAWN.replace(": MARK-$n; read -rt 20 _ <> <(:); :", "echo spawned >> $XDG_DATA_HOME/fg-kept-spawned"))
     os.chmod(f"{WORK}/kept-spawn.sh", 0o644)
 
     def spawner(name):
-        sh(f"rm -f {home}/user/fg-kept-go {home}/user/fg-kept-spawned")
+        sh(f"rm -f {marks}/fg-kept-go {marks}/fg-kept-spawned")
         as_user(user, f"systemd-run --user --quiet --collect --expand-environment=no --unit=fg-kept-{name} -- flatpak run --command=bash {KEPT} "
                       f"-c \"$(cat {WORK}/kept-spawn.sh)\" spawn 1 1")
         for _ in range(50):
@@ -1575,9 +1852,9 @@ def kept(user):
             time.sleep(0.2)
 
     def spawned():
-        as_user(user, f"touch {home}/user/fg-kept-go")
+        as_user(user, f"touch {marks}/fg-kept-go")
         for _ in range(40):
-            if os.path.exists(f"{home}/user/fg-kept-spawned"):
+            if os.path.exists(f"{marks}/fg-kept-spawned"):
                 return True
             time.sleep(0.2)
         return False
@@ -1693,7 +1970,8 @@ def service_files(user):
     home = f"/home/{user}"
     names, taken, granted = "org.rouge.Test.Names", "org.bluez.obex", "org.rouge.FgGranted"
     pac, second, capitals = "org.gtk.GLib.PACRunner", "org.gtk.GLib.PAC", "Com.Rougeos.Test.Second"
-    started = f"{home}/user/fg-service-started"
+    # An app that declares no files gets none: each says it in its own folder.
+    started = [f"{home}/apps/{a}/data/fg-service-started" for a in (names, taken, second, capitals)]
     exported = f"{home}/config/flatpak/exports/share/dbus-1/services"
     res = {"image_has": [os.path.exists(f"/usr/share/dbus-1/services/{n}.service") for n in (pac, taken)]}
 
@@ -1705,11 +1983,11 @@ def service_files(user):
 
     def call(name):
         """Starts `name` on the session bus; who answers, and what an app of the test's was started for."""
-        sh(f"rm -f {started}")
+        sh(f"rm -f {' '.join(started)}")
         as_user(user, f"gdbus call --session --timeout 5 --dest {name} --object-path / --method org.freedesktop.DBus.Peer.Ping")
         rc, pid = as_user(user, f"busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus GetConnectionUnixProcessID s {name}")
         exe = sh(f"readlink /proc/{pid.split()[-1]}/exe")[1] if rc == 0 else None
-        return {"exe": exe, "started": open(started).read().split() if os.path.exists(started) else []}
+        return {"exe": exe, "started": [w for s in started if os.path.exists(s) for w in open(s).read().split()]}
     before = files()
     res["install"] = as_user(user, f"flatpak install --user -y --noninteractive rouge-test {names} {taken} {second} {capitals} 2>&1", timeout=600)
     res["exported"] = [f for f in files() if f not in before]
@@ -1724,7 +2002,7 @@ def service_files(user):
     res["granted"] = [f for f in files() if f not in before]
     res["calls"][granted] = call(granted)
     sh(f"rm -f {CEIL_GRANTS}/{names}" + ("" if had else f"; rmdir {CEIL_GRANTS} /var/lib/rouge/flatpak"))
-    res["uninstall"] = as_user(user, f"flatpak uninstall --user -y --noninteractive --delete-data {names} {taken} {second} {capitals}; rm -f {started}")
+    res["uninstall"] = as_user(user, f"flatpak uninstall --user -y --noninteractive --delete-data {names} {taken} {second} {capitals}")
     res["left"] = [f for f in files() if f not in before]
     return res
 
@@ -2625,6 +2903,8 @@ def secrets(user, other):
     # stays for 60 s after they left, was gone by then.
     off = [as_user(u, "flatpak remote-modify --user --disable flathub") for u in (user, other)]
     res = {"install": secrets_install(user, [APP, SECOND]), "install_other": secrets_install(other, [APP])}
+    allow(user, APP)
+    allow(other, APP)
     res["flathub"] = off + [as_user(u, "flatpak remote-modify --user --enable flathub") for u in (user, other)]
 
     def ctl(what):
@@ -2748,6 +3028,8 @@ def secrets(user, other):
     res["deleted"] = as_user(user, f"flatpak uninstall --user -y --noninteractive --delete-data {APP}")
     res["deleted_left"] = os.path.exists(folder)
     secrets_install(user, [APP])
+    # The yes from before went with the app that was removed.
+    allow(user, APP)
     res["reinstalled"] = ask_as(user, APP)
     res["restore"] = as_user(user, f"rm -rf {folder} && cp -a {snap}/{APP} {folder}")
     res["restored"] = ask_as(user, APP)
@@ -3065,6 +3347,7 @@ def f4(user, other):
         res["net_words"] = [w for w in NET_WORDS if w in res["install"][1]]
         return res
     res["list"] = as_user(user, "flatpak list --user --app --columns=application,version,runtime,installation")
+    allow(user, FLATHUB_APP)
     res["run"] = as_user(user, f"flatpak run {FLATHUB_APP} --version", timeout=300)
     res["size"] = sh(f"du -sh {home}/config/flatpak")[1]
     res["root_after"] = sorted(os.listdir(home))
@@ -3089,6 +3372,7 @@ def main():
         return
     cmd, user, pw, other, third, third_pw = sys.argv[1:7]
     assert cmd == "all"
+    without_the_images_apps()
     step("manager", lambda: manager(user))
     step("manager_other", lambda: manager(other))
     step("system_override", system_override)
@@ -3119,8 +3403,12 @@ def main():
     step("portal", lambda: portal(user))
     step("message_size", lambda: message_size(user))
     step("aside", lambda: aside(user))
+    # Signs the user out and in again.
+    step("environments", lambda: environments(user, pw))
     step("dirs", lambda: dirs(user))
-    step("own_home", lambda: own_home(user))
+    # It gives a folder by hand to an app that declares none, which only a
+    # ceiling without the question does.
+    step("own_home", lambda: without_question(lambda: own_home(user)))
     step("video_decoder", lambda: video_decoder(user))
     step("ceiling", lambda: ceiling(user))
     step("kept", lambda: kept(user))

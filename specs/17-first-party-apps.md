@@ -98,6 +98,8 @@ Today the engine refuses site questions. Camera and microphone withdrawal and a 
 
 [D255](../decisions/D255-web-pages-inside-apps.md) calls for camera and microphone support in the first Cosmos release. Its Flatpak must declare both under [D450](../decisions/D450-a-package-names-the-microphone-in-a-section-of-ours.md). The system’s answer applies to Cosmos. A site still needs permission in the profile and tab that asked. Check that withdrawing access in Settings stops capture while playback continues (T503).
 
+**Microphone trial (T503, T2299).** On the test and development branch for image 23, start a call on a site allowed by the current profile. The recording should receive silence until the person approves the system question. Check that the same recording then picks up speech. After a refusal, silence can also mean the system denied access. When the person turns the microphone back on in Settings, check whether the page must ask again or the browser needs to look for devices again.
+
 The following reasons are proposed for translation with the app.
 
 ```ini
@@ -346,11 +348,17 @@ If the app crashes, the system tries restarting it. If that fails, the system go
 
 ## App permissions in Settings
 
-For each installed app, use [Access](../os/docs/apps-service.md#accessid) to find the permissions it declares (T498, T1743). Show microphone and camera separately when each appears in `asks`. Sound playback alone gives no reason to show a microphone switch. A present, empty list means the app declares none. A missing or unreadable list leaves that unknown.
+For each installed app, use [Access](../os/docs/apps-service.md#accessid) to find what the system asks at first launch (T498, T1743). An empty `asks` list means there is no launch question. A missing or unreadable list leaves that unknown. Keep microphone and camera separate. Sound playback alone gives no reason to show a microphone switch.
 
-If `first_start` is true and `asks` contains permissions, explain the first launch question in place of switches. Once answered, read the person’s choices from [Answers](../os/services/answers/README.md). A reason supplied by the app describes what it wants to do. Only the person can grant access.
+If `first_start` is true and `asks` contains permissions, explain the first launch question in place of those switches. Once answered, read the person’s choices from [Answers](../os/services/answers/README.md).
 
-The proposed `Reasons(id)` call (T2299) returns the installed package’s explanations, one line of up to 120 characters per permission in a preferred language or English. Attribute each explanation to the app. The system has not verified it. Match it to a request from `Access`. A missing reason leaves that request visible, and an explanation alone never adds a switch.
+**Package explanations (T2299).** On the trial branch for image 23, `About(id)` includes an optional `reasons` list. Each entry pairs a permission (`word`) with one line of up to 120 characters (`text`) in a preferred language or English. Attribute it to the app. The system has not verified it. A missing reason leaves the request visible, and an explanation alone never adds a switch.
+
+**First use in the trial (T498, T2299).** [D450](../decisions/D450-a-package-names-the-microphone-in-a-section-of-ours.md) calls for asking about a declared microphone at first launch. On the test and development branch for image 23, Flatpak reports only files and notifications for the launch question. The microphone question comes when recording starts, even if the package gives a reason. Its switch starts off.
+
+Read `microphone` from `Answers.Read(app)` even when it is absent from `Access.asks`. Show the switch on for `yes`, off for `no`, and hide it for `unanswered`. After removing and reinstalling the app, check that the switch stays hidden until the person answers again.
+
+Save a change with origin `settings` and the revision just read. After that change, the app cannot prompt again for the microphone. The person can still change the answer in Settings.
 
 Under [D452](../decisions/D452-the-microphone-does-not-give-what-the-computer-plays.md), the microphone switch controls microphone input alone. While the system waits for an answer, the app receives silence (T2299). Recording the computer’s own audio needs a separate permission planned in T2320.
 
@@ -371,6 +379,8 @@ Send one request at a time with the account, its displayed revision and the desi
 **Decided in [D526](../decisions/D526-storage-by-account.md) (T805).** Everyone sees their own breakdown. For other accounts the system supplies a single Other People total to ordinary sessions, without account names, identifiers or counts. Mark incomplete readings as partial without identifying anyone. Only administrators can see individual totals. Neither view exposes other people’s files.
 
 **Under review.** Start from Battery & Storage (T372). Put the app’s program, data and cache on its existing page. Account for retained data after removal. Let people find their largest files and reveal them in Files.
+
+**Low-space warnings (T1781, T2479, T802).** The desktop already warns when usable space runs low and again when the disk is almost full. Both warnings should open Storage in Settings. The installed app and the shared list of Settings links still lack that destination. Check that the warning and the page agree on what the person can use, excluding space reserved for recovery.
 
 OS T803 covers measurements. On the trial image the outer volume reported 969 GB used out of 976 GB with 3 GB of files. The system had already allocated space to the account. Show disk capacity, the account’s free space and possible growth separately. Do not present space allocated to an account as bytes of files. Count shared runtimes once on their own line. Leave unknown usage unattributed. A reclaimable estimate is part of used space, so keep it separate from the capacity bar. Cleanup actions remain open.
 

@@ -24,12 +24,13 @@ The key `memory` of its state line, the one with `focus`, whole at each change. 
 nothing of the person's is paused. A program that starts while it stands has it in its first state line.
 
 ```json
-{"memory":{"enough":true,"others":536870912,"units":[
+{"memory":{"n":7,"enough":true,"others":536870912,"units":[
   {"id":"4711","app":"org.example.Draw","name":"app-org.example.Draw-1.scope","kind":"app","windows":2,"bytes":1073741824}]}}
 ```
 
 | Key | What it is |
 | --- | --- |
+| `n` | The number of this state. One more at each change of what is paused, at each press on the question, and as it can be seen again. See "What it has drawn" |
 | `enough` | `false`: memory is still short and pausing frees no more, so only ending one helps: after "go on" all would be paused again at once. `true` again once an end has made room |
 | `units` | The person's own, the largest first, as the guard has them. 512 at most |
 | `units[].id` | Text, for the order. It means nothing else |
@@ -57,3 +58,17 @@ nothing of the person's is paused. A program that starts while it stands has it 
 - **None is taken while the screen is locked.**
 - One with no press, or that the guard refuses, is answered with `{"memory":"refused"}`. Of one that is
   taken the next state line tells.
+
+## What it has drawn
+
+Nothing else on any screen takes a press while the question is seen. So its program has a time to draw it.
+
+- **`{"memory":"drawn","n":7}`** once its picture of the state 7 is committed, also where that is no other picture
+  than before. The last number is enough: it stands for those before it.
+- **After 20 s with a state that it has not drawn it is ended**, and started again as after any end. The question and
+  the color over the screens go with it. The new one has the question in its first state line.
+- One that started less than 60 s ago has until then.
+- Nobody waits for it behind the lock, behind another session, or while the screens are off. Its time begins anew
+  after that.
+- The program ends itself 10 to 20 s after one of its threads hangs, and says which (T2211). This is for what that
+  does not see: a process that gets no turn at all, or a question that nobody draws any more.
