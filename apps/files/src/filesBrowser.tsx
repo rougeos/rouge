@@ -64,9 +64,10 @@ interface FilesBrowserProps {
   readonly isSidebarCollapsed: boolean;
   readonly openingVolume: string | undefined;
   readonly volume: ExternalVolume | undefined;
+  readonly initialPath?: string;
   readonly ejectLabel: Text | undefined;
   readonly testID: string;
-  readonly onNewWindow?: () => void;
+  readonly onNewWindow?: (path: string) => void;
   readonly onVisit?: VisitHandler;
   readonly onSearch?: () => void;
   readonly onResizeSidebar: (width: number) => void;
@@ -98,12 +99,12 @@ const RenameProblem = tiwi.text`
 export const FilesBrowser: FC<FilesBrowserProps> = props => {
   const {
     isAppWindow, initialColumn, size = [980, 600], sections, actions, sidebarWidth, sidebarFocus, isSidebarCollapsed, openingVolume,
-    volume, ejectLabel, testID, onNewWindow, onVisit, onSearch, onResizeSidebar, onCollapseSidebar,
+    volume, initialPath, ejectLabel, testID, onNewWindow, onVisit, onSearch, onResizeSidebar, onCollapseSidebar,
     onOpenVolume, onLeaveVolume, onEject,
   } = props;
   const registry = useCommandRegistry(FILES_KEYMAP, isAppWindow ? BROWSER_MENUS : undefined);
   const home = useWindowState();
-  const browser = useVolumeWindow(home, !!volume);
+  const browser = useVolumeWindow(home, volume ? initialPath ?? "" : undefined);
   const { state } = browser;
   const { view, changeView } = useFolderView();
   const { path } = state;
@@ -440,7 +441,10 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
               canCreate: edits.canCreate,
               onToggleSidebar: () => onCollapseSidebar(!isSidebarCollapsed),
               onChangeView: editing || holdEdit ? undefined : changeView,
-              onNewWindow: holdEdit ? undefined : onNewWindow,
+              onNewWindow: holdEdit || !onNewWindow ? undefined : () => {
+                const current = browser.get();
+                if (current) onNewWindow(current.path);
+              },
               onNewFolder: edits.beginCreate,
             }}
             testID={`${testID}-toolbar`}

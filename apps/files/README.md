@@ -125,6 +125,9 @@ The Linux app shares Kit’s disk service across windows. Home stays
 available when the service is absent. Select a volume under External
 Disks to browse it. Each opening gets its own folder reader and navigation
 history. Closing the drive returns the window to its saved Home location.
+New Window starts in the same folder on the same opening of the drive.
+It gets its own reader and starts with no selection. The saved row for
+that new window points to Home, so restoring it cannot reopen the drive.
 Volume browsing leaves Home edits, external file requests and the
 Open and Save dialogs unchanged.
 
