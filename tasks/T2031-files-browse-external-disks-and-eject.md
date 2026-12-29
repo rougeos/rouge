@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-29T13:05Z
-blocked: Waiting for image 27 VM results on df51840afd and Kit’s desktop 72 integration of 65d2a9cf16 after T2570. Recheck New Window on the installed desktop. The chooser and NTFS Save trials still need T659, T2035 and T2305.
+updated: 2026-12-29T14:12Z
+blocked: Await the image 27 VM result on df51840afd and the first installed desktop 72. Recheck New Window placement, same-name disks, a busy eject, Cancel and Save, and unplug status during a write. The chooser and NTFS Save trials also need T659, T2035 and T2305.
 parent: T117
 ---
 
@@ -392,3 +392,5 @@ Start with a focused design round and the interface with the system. Check the i
 - 2026-12-29T12:56Z OS moved the external disk trial at df51840afd to image 27 on arm64. It will run in a VM once that image is available. Its desktop 71 lacks the integrated disk changes. Repeat the in-image checks on the first image with desktop 72.
 - 2026-12-29T12:56Z blocked: Waiting for image 27 VM results on df51840afd and Kit’s desktop 72 integration of 65d2a9cf16 after T2570. Recheck New Window on the installed desktop. The chooser and NTFS Save trials still need T659, T2035 and T2305.
 - 2026-12-29T13:05Z Checked the candidate desktop 72 at 98b52d0e38 against 65d2a9cf16. The Files source and the disk checks match. Only the two test lines for the platform-specific screen reader roles in T2607 differ. Await the final combined run.
+- 2026-12-29T14:12Z The approved sidebar and New Window landed at 5d1470103d in desktop 72. Confirmed that Files handles neither the desktop’s holder dialog nor its failure notifications. The connected row still checks isSafeNow on the current attachment. T2032 is complete.
+- 2026-12-29T14:12Z blocked: Await the image 27 VM result on df51840afd and the first installed desktop 72. Recheck New Window placement, same-name disks, a busy eject, Cancel and Save, and unplug status during a write. The chooser and NTFS Save trials also need T659, T2035 and T2305.

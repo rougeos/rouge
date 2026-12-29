@@ -49,6 +49,10 @@ libmpv is not in the Platform and is GPL unless built otherwise (believed), so i
 
 ## Which formats may play: the owner's choice
 
+**Chosen on 2026-12-29 ([D479](../../../decisions/D479-video-formats-chip-first-then-the-systems-decoders.md)):** B,
+and where there is no chip, software H.264 and H.265 from a decoder of the system's in a process of its
+own. `codecs-extra` is not loaded into the app. The table is what was asked.
+
 | Choice | Plays | Costs |
 | --- | --- | --- |
 | A. Free formats only | WebM and MP4 or Matroska with VP8, VP9, AV1; Opus, Vorbis, FLAC, MP3 | nothing added. Most videos from phones and cameras (H.264, H.265) do not play |

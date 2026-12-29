@@ -61,6 +61,15 @@
       "state": "draft",
       "translation": "{$at} sur {$of}"
     },
+    "ryZum8eM": {
+      "source": "{$percent}%",
+      "where": [
+        "src/menuList.tsx:707",
+        "src/slider.tsx:279"
+      ],
+      "state": "draft",
+      "translation": "{$percent} %"
+    },
     "UxKoFfFM": {
       "source": "Navigation",
       "where": [

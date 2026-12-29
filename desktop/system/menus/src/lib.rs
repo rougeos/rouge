@@ -449,7 +449,8 @@ impl Desk {
         self.look_at.get_or_insert_with(|| Instant::now() + GATHER);
         // (At once: a press that comes now is for what is no more.)
         if front.chosen.take_if(|(name, path)| !self.registered.entries().has(name, path)).is_some() {
-            self.ends();
+            let is_sought = self.front.as_ref().is_some_and(|front| self.choice(front).is_ok());
+            self.ends(is_sought);
         }
     }
 
@@ -476,15 +477,20 @@ impl Desk {
                 front.chosen = None;
                 self.look_at.get_or_insert_with(|| Instant::now() + GATHER);
             }
-            self.ends();
+            self.ends(!is_gone);
         }
     }
 
     /// The menu in front is no more, and its window may still be there. (An app that ends is nothing for
-    /// the log.)
-    fn ends(&mut self) {
+    /// the log.) `is_sought`: another is looked for in a moment.
+    fn ends(&mut self, is_sought: bool) {
         let Some(front) = self.front.as_mut().filter(|front| front.menu.is_some() || front.looking.is_some()) else { return };
         front.let_go();
+        // (Where there are declared menus, what is shown stays until that reading says what comes: the bus may tell of
+        // a new name after the compositor has, when the menu under it is already looked for.)
+        if is_sought && front.instead.is_some() {
+            return;
+        }
         // (What is declared and shown stays as it is.)
         if self.show_declared(false) {
             return;
@@ -564,9 +570,10 @@ impl Desk {
         }
     }
 
-    /// The front window's menu is chosen again, if it is another now.
+    /// The front window's menu is chosen again, if it is another now, or if the app's own are shown and nothing reads them.
     fn choose(&mut self) {
-        if self.front.as_ref().is_some_and(|front| self.choice(front).ok() != front.chosen) {
+        let is_unread = |front: &Front| front.menu.is_none() && front.looking.is_none() && front.instead.as_ref().is_some_and(Instead::is_own_shown);
+        if self.front.as_ref().is_some_and(|front| self.choice(front).ok() != front.chosen || is_unread(front)) {
             self.bind();
         }
     }
@@ -576,7 +583,7 @@ impl Desk {
         let Some(front) = &self.front else { return };
         let choice = self.choice(front);
         // (The declared menus first: a binding is never lower than one told before.)
-        let is_own_shown = front.instead.as_ref().is_some_and(Instead::is_over);
+        let is_own_shown = front.instead.as_ref().is_some_and(Instead::is_own_shown);
         let is_declared = self.show_declared(is_own_shown && choice.is_ok());
         self.bindings += 1;
         let (conn, group_of, tx, binding) = (self.conn.clone(), self.group_of, self.tx.clone(), self.bindings);

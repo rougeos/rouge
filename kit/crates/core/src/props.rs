@@ -772,14 +772,17 @@ pub struct WindowPicture {
     pub shade: f32,
 }
 
-/// A range control's value and bounds: `v` between `min` and `max`, moved `step` at a time.
-#[derive(Deserialize, Clone, Copy, Debug, PartialEq)]
+/// A range control's value and bounds: `v` between `min` and `max`, moved `step` at a time, and the
+/// words assistive technology says in place of the number.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
 pub struct RangeValue {
     pub v: f64,
     pub min: f64,
     pub max: f64,
     #[serde(default)]
     pub step: Option<f64>,
+    #[serde(default)]
+    pub text: Option<String>,
 }
 
 impl Props {

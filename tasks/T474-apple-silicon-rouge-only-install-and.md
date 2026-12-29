@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-22
-updated: 2026-12-29T13:25Z
+updated: 2026-12-29T13:29Z
 ---
 
 ## Goal
@@ -57,3 +57,4 @@ Design and build a Rouge-only Apple Silicon install and firmware update flow (al
   - Verified live on the M1 laptop extracting all Wi-Fi, Bluetooth, Touch ID, and camera tuning files offline from the Recovery container; handed mac/t474-phase3a to os-coordinator for review.
 - 2026-12-29T10:15Z os-coordinator (#18451) read and accepted mac/t474-phase3a (0ca6704101ba, 94/94 tests PASS) for merge to main alongside mac/kernel-rev9 once CI run 52494834895 finishes. Follow-up after merge: bump os/elements/variants/apple/fwextract.bst to the merged commit (plus note Recovery extraction time in README) with a variant-only run, then verify a live auto-mode start with the macOS partition hidden before closing.
 - 2026-12-29T13:25Z Phase 3a is on main (c48e7a6ec5), together with the ninth revision of the Mac's kernel.
+- 2026-12-29T13:29Z Pushed mac/t474-fwextract-pin (fcfe22129) bumping os/elements/variants/apple/fwextract.bst to c48e7a6ec5 and documenting dual-boot vs Recovery start times in hardware/apple/fwextract/README.md; warm Apple variant-only CI run 52530954883 is running.

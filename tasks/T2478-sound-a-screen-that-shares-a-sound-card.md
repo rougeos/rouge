@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T12:34Z
+updated: 2026-12-29T13:40Z
 parent: T498
 ---
 
@@ -31,3 +31,4 @@ Found while the choice of the output was looked at (T2477). Read in the sound se
 - 2026-12-29T12:33Z Left: the list in Settings and the sound menu should leave out a screen output with nothing connected (desktop work, to land with this).
 - 2026-12-29T12:34Z The repair is written and read. On a computer whose speakers and screen sockets are one sound card, a connected screen is now in the list of outputs, and the speakers stay in use until somebody chooses the screen. Tried with the real sound services and a made-up card.
   - It lands together with a small change of the desktop's, which leaves out sockets with nothing connected. Not tried yet: an image, and a real laptop.
+- 2026-12-29T13:40Z Goes with the twenty-ninth joint branch, together with the desktop's side (T2614).

@@ -5,7 +5,7 @@ status: in-progress
 owner: dev-keys
 area: os
 created: 2026-12-28
-updated: 2026-12-29T12:45Z
+updated: 2026-12-29T14:25Z
 parent: T1546
 priority: high
 ---
@@ -104,3 +104,4 @@ Until you delete the file, any program on your Mac can read it, agents included.
   - Then: the landing, an image signed by the new keys, the test PC. The old keys go last.
 - 2026-12-29T11:41Z Waits for its rehearsal run, which builds the images with throwaway keys. A fault of the tool on Linux is repaired and goes up when that run has ended.
 - 2026-12-29T12:45Z Image 25 is on main. The keys' rehearsal stopped at a check that only worked on a Mac; repaired, brought up to today's main and running again.
+- 2026-12-29T14:25Z The rehearsal with the new keys runs in GitHub: images and tests. It lands alone when it is green.

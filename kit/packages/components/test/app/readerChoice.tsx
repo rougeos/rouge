@@ -1,4 +1,4 @@
-// What a screen reader is told of a choice and of a folder's count, for test/reader_choice.py (T2623): one of a
+// What a screen reader is told of a choice, for `assistive.choice` in test/assistive.py (T2623): one of a
 // table, a list and the icon grid (`KIT_CHOICE`) over made-up folders, as a file browser shows them. Mod+O opens
 // the chosen folder, with nothing chosen in it; Mod+[ goes back, with the folder left chosen.
 import { useState, type FC } from "react";

@@ -217,14 +217,16 @@ A version names a build: a tag already written is never moved, so a second run o
 
 ## The TEST/dev image's signature (task T1546)
 
-A computer with the TEST/dev image takes from `ghcr.io/rougeos/rouge-dev` only what is signed with one of its two TEST keys (`os/files/image-policy`; [spec 21](../../specs/21-boot-integrity.md) section 8).
+A computer with the TEST/dev image takes from `ghcr.io/rougeos/rouge-dev` only what is signed with a TEST key whose certificate one of two offline roots issued (`os/files/image-policy`; [spec 21](../../specs/21-boot-integrity.md) section 8). The owner's script and what it writes: [dev-keys.md](dev-keys.md).
 
-- On `main`, the job `dev sign` writes the index, signs it and both images (`os/tools/dev-publish sign`; only the two digests that the run's dev jobs pushed), and reads them back with the policy inside the images (`verify`). `dev tag` needs it, so `latest` and the version tag do not move without a signature. A run whose tests failed is still signed: a signature says who published an image, and the tags say which one passed.
-- The private key and its passphrase are the secrets `DEV_IMAGE_KEY` and `DEV_IMAGE_KEY_PASSPHRASE` of the environment `dev-image-signing`, which admits runs of `main` only. `dev sign` is the one job that names it.
-- On a branch, `dev tag`'s rehearsal signs against its own registry with a key it makes, after checking that the unsigned image is refused.
-- A hardware variant's image has a name of its own (`rouge-apple-dev`, D449; [hardware-variant.md](hardware-variant.md)). It is signed and read back by the same job, by the digest that `variant dev` pushed. The image's policy asks each name for its own signature, so a computer refuses another kind's image; the rehearsal shows it both ways round.
-- The read-back asks key by key: the runner's skopeo (1.13) does not know `keyPaths`, which the image's own does.
-- To change keys: publish an image that holds the new public key beside the old one, signed with the old; sign with the new one only once the computers have it.
+- On `main`, the job `dev sign` writes the index and signs it and both images (`os/tools/dev-publish sign`; only the two digests that the run's dev jobs pushed). `dev read-back` then reads them with the policy and roots inside the images (`verify`); `dev tag` and `variant tag` need both, so no tag moves without a signature that was taken. A run whose tests failed is still signed: a signature says who published an image, and the tags say which one passed.
+- The private key is the secret `DEV_SIGN_KEY` (plain PEM) of the environment `dev-image-signing`, which admits runs of `main` only; `dev sign` is the one job that names it. Its certificate is `os/files/image-policy/TEST-dev-sign.crt`, public, issued by an image root, which no firmware holds.
+- skopeo cannot attach a certificate to a signature. `sign` lets skopeo write the signatures with a key made for the run, then puts the real key's signature and its certificate in that signature's place.
+- The runner's skopeo (1.13) does not know a `pki` policy, so the read-back runs the skopeo inside an image of the runner's architecture. That is why it is a job of its own, with no environment and no right to write. The image is named by digest: this run's own, else (a variant's run alone) the one `rouge-dev:latest` names then, taken only if its signature holds under the policy in the repository; the log says which. After the key's generation is raised, a variant's run alone fails there until `main` has published an image signed with the new key.
+- On `main`, the job `signing keys` says in the run's first minute when a secret that signs is missing. No job waits for it.
+- On a branch, `dev read-back` is the rehearsal: the run's two images in a registry on the runner, keys made by `os/tools/dev-keys --rehearse`, then refused: the unsigned index, one signed by a key of other roots, and each name's image asked for under the other name. Then the same read-back step as `main`'s. `os/tools/dev-keys-check` checks the keys' policy without a run, at the generation before and after.
+- A hardware variant's image has a name of its own (`rouge-apple-dev`, D449; [hardware-variant.md](hardware-variant.md)). It is signed and read back by the same jobs, by the digest that `variant dev` pushed. The image's policy asks each name for its own signature, so a computer refuses another kind's image.
+- To replace the key, an image root issues the next generation (`os/tools/dev-keys next`), and one commit puts the new certificate and `gen-N` in the policy. A computer on an older image takes the new key; once it runs the new image it refuses the older ones.
 
 ## Versions that may not be skipped (D417)
 

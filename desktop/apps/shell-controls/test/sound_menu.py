@@ -132,7 +132,7 @@ def menu_checks():
         key("Down")
         key("Left")
         stepped = r.wrote("set-volume 29 0.950")
-        said = wait_for(lambda: r.label(ITEM) == "Volume 95%" or r.has(ROW + "volume") and node(r.a, ROW + "volume").get("value") == 0.95)
+        said = wait_for(lambda: r.label(ITEM) == "Volume 95%" or r.has(ROW + "volume") and node(r.a, ROW + "volume").get("value") == "95%")
         key("Right")
         back = wait_for(lambda: writes(r.sound)[-1:] == ["set-volume 29 1.000"])
         check("sound-menu.keys", stepped and bool(said) and bool(back) and r.has(MENU),

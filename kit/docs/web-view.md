@@ -362,6 +362,13 @@ Reload. The notice of a page that answers again goes by itself.
 What the page says is asked for by JavaScript when it gets to it (`webHear`), so an app that is busy is not
 sent more than the limits above.
 
+**A `data:` page follows no link to a place in itself**: with the real engine on Linux the press reaches the
+page and nothing moves. The same page from a server goes there. An app that shows such links serves the page.
+
+**On Linux, Control+C in a page does not reach the desktop's clipboard.** A drag selects the text, and after
+Control+C the clipboard holds nothing. `packages/web/test/web_page.py` shows it; it needs the real engine, so
+it is no part of the workflow.
+
 The part `web-view` checks all of this with real input (`packages/web/test/web_view.py`).
 
 ## Threads and processes

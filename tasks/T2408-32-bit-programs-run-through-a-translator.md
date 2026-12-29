@@ -5,7 +5,7 @@ status: in-progress
 owner: t1954-translator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T13:26Z
+updated: 2026-12-29T13:54Z
 blocked: The trial is done. The owner's answer on T1954 says whether it goes on.
 parent: T1954
 ---
@@ -119,3 +119,9 @@ Decided by lead-coordinator, 2026-12-28T14:51Z, passed on by os-coordinator.
 - 2026-12-29T13:23Z First eight review points of part 1 repaired on base/translate-signals (4816546239): every test program behaves the same natively and translated on a hosted runner, the new one failed before the repairs. Coordinator to read.
 - 2026-12-29T13:25Z started
 - 2026-12-29T13:26Z Signals and a thread's own memory area are repaired too. Both halves are joined and are being tested together; a program that starts with certain signals held back comes next.
+- 2026-12-29T13:40Z All points the two outside readers found about memory, files, signals, controllers and messages are judged; the wrong ones are named, the right and important ones repaired. The three parts are being joined and tested together.
+- 2026-12-29T13:53Z The branches for signals, devices, and memory and files are one now (base/translate-joint, 9f9ee58fda). The whole check, refusals included, is green on a hosted x86_64 runner.
+- 2026-12-29T13:54Z Review points repaired there for what a new program inherits, waits with their own signal set, the processor flags and the quota answer; each new program behaved differently before.
+- 2026-12-29T13:54Z Read and in the twenty-eighth joint branch, off in every image as before: 29 test programs do the same through the translator as without it. A program that starts with certain signals held back runs now.
+  - Left: old kinds of message queues, one graphics request of virtual machines, and a trial inside an app's sandbox on an image.
+- 2026-12-29T13:54Z started
