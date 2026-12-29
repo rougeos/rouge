@@ -183,18 +183,20 @@ def apps_rows(account):
     with any_id(account):
         before = runs_the_images(account)
     account.sign_out()
+    since = time.time()
     account.sign_in()
     account.settle()
     after = runs_the_images(account)
+    _, refs = account.as_user(f"ostree --repo={account.flatpak}/repo refs", check=False)
     row("an account's older copy goes at sign-in and the image's runs",
-        before == "older" and not account.has(APP) and after == "of-the-image", before, after)
+        before == "older" and not account.has(APP) and APP not in refs and after == "of-the-image", before, after, refs)
     row("an account's older framework extension goes too", not account.has(KIT, "runtime"))
     _, now = account.as_user(f"cd ~ && sha256sum apps/{APP}/data/kept {account.flatpak}/overrides/{APP}", check=False)
     row("its data and the person's permissions are as they were", now == kept and not account.has(APP), now)
     _, menu = account.as_user(f"cat {account.flatpak}/exports/share/applications/mimeinfo.cache 2>/dev/null; "
                               f"ls {account.flatpak}/exports/share/applications", check=False)
     row("nothing of the removed copy is left in the menu's files", f"{APP}.desktop" not in menu and not account.has(APP), menu)
-    _, when = sh(f"journalctl -b _UID={account.uid} -o cat | grep -c 'removed the account.s app/{APP}/'", check=False)
+    _, when = sh(f"journalctl --since=@{since:.3f} _UID={account.uid} -o cat | grep -c 'removed the account.s app/{APP}/'", check=False)
     row("the journal says what was removed", when not in ("", "0"), when)
 
     for date, words, name in ((NEWER, "newer", "a newer copy stays"), (NONE, "undated", "a copy whose age cannot be told stays")):
@@ -219,16 +221,21 @@ def apps_rows(account):
     # The same with the older copy open: a second run of the step.
     account.empty()
     install(account, [copy(OLDER, "open")])
+    said = f"{account.home}/sweep-open.out"
     with any_id(account):
-        account.as_user(f"systemd-run --user --quiet --collect --unit=sweep-open -- flatpak run --command=sh {APP} -c 'sleep 120; cat /app/words'")
+        account.as_user(f"systemd-run --user --quiet --collect --unit=sweep-open -p StandardOutput=truncate:{said} -- "
+                        f"flatpak run --command=sh {APP} -c 'while sleep 1; do cat /app/words; done'")
         time.sleep(3)
     was_open = account.show("sweep-open.service", "ActiveState").get("ActiveState")
     account.as_user(f"systemctl --user restart {UNIT}", check=False)
     account.settle()
-    _, inside = account.as_user(f"flatpak enter $(flatpak ps --columns=instance,application | awk '$2==\"{APP}\" {{print $1; exit}}') cat /app/words", check=False)
+    lines = len(open(said).read().split())
+    time.sleep(3)
+    since_it_went = open(said).read().split()[lines:]
     is_open = account.show("sweep-open.service", "ActiveState").get("ActiveState")
     row("the older copy goes while it is open, and the open one goes on with its files",
-        was_open == "active" and is_open == "active" and not account.has(APP), was_open, is_open, inside)
+        was_open == "active" and is_open == "active" and not account.has(APP) and set(since_it_went) == {"open"},
+        was_open, is_open, since_it_went)
     account.as_user("systemctl --user stop sweep-open.service", check=False)
 
     # Another holds Flatpak's lock: the sign-in does not wait for it.
@@ -248,7 +255,7 @@ def apps_rows(account):
             break
         time.sleep(0.2)
     row("with Flatpak's lock held, the sign-in goes on after 5 s and the copy goes when it is let go",
-        t < 15 and waited_with and not account.has(APP), f"sign-in {t:.2f} s")
+        5 <= t < 7 and waited_with and not account.has(APP), f"sign-in {t:.2f} s")
 
 
 def ten_rows(account):
@@ -284,7 +291,13 @@ def ten_rows(account):
                    f"{(end - start) / 1e6:.2f} s; the whole sign-in {t:.2f} s")
         row("ten older copies go at one sign-in, which does not run into the 5 s bound",
             not left and start and ready and end and (ready - start) < 4.5e6, figures, f"left: {left}")
-        row("the step is over before the sign-in's basic.target", start and ready and ready <= int(basic), ready, basic, f"left: {left}")
+        # When the last one is said to be gone. The program itself ends a
+        # moment after it has said that the sign-in may go on.
+        _, lines = sh(f"journalctl -b _UID={account.uid} -o export | grep -a -B30 '^MESSAGE=rouge-apps: removed the account.s app/com.rougeos.Sweep' "
+                      "| grep -a '^__MONOTONIC_TIMESTAMP=' || true", check=False)
+        gone = max((int(line.split("=")[1]) for line in lines.splitlines()), default=0)
+        row("the copies are gone before the sign-in's basic.target",
+            not left and gone and gone <= int(basic), f"gone {gone}, basic.target {basic}", f"left: {left}")
     finally:
         account.sign_out()
         sh(f"umount {CORE}")
@@ -315,7 +328,10 @@ def main():
         with contextlib.suppress(Exception):
             account.sign_out()
         with contextlib.suppress(FileNotFoundError):
-            os.remove(masked) if mode == "--without-the-step" else shutil.rmtree(drop)
+            if mode == "--without-the-step":
+                os.remove(masked)
+            elif mode == "--with-a-step-that-takes-all":
+                shutil.rmtree(drop)
     print(json.dumps({"checks": checks, "seen": seen}))
 
 

@@ -211,6 +211,8 @@ Flatpak takes an account's copy of an app before the image's, whatever their age
 - **Not newer** means: the same commit; or both commits have a real time and the account's is not later. A build stamped 2011-11-11 has no real time. The image's are stamped `app-date` (`os/include/delivery.yml`), which follows the pinned commit (`os/tools/app-date-check`).
 - **What cannot be judged stays,** and the journal says so.
 - **Data stays.** Flatpak is not asked to delete data, and the program can write nothing but the account's Flatpak folder (Landlock).
+- **What goes** is exactly the chosen refs, in one Flatpak transaction that also prunes, so their room is given back. A runtime that is left unused stays.
+- **Flatpak's triggers** (menu, icon and file-type caches) are run by the step itself, since without them the caches go on naming the removed copy. They run without Flatpak's sandbox, under the step's own limits: they can write the account's Flatpak folder, read `/usr`, `/etc` and `/proc`, and open no TCP connection; Unix sockets stay reachable. What they read there is what the account's own apps export. A mark in the folder has a cut run's triggers run at the next sign-in.
 - **When.** The unit is wanted by `default.target` and ordered before `basic.target`. With no copy under a kept id its conditions fail and no process starts. The sign-in goes on when the step is done, or after 5 s. It has no session bus (the bus starts later), so a call to it cannot hang.
 - **After going back** to an older image the removed copy does not come back: the older image's copy runs.
 

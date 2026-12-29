@@ -11,6 +11,7 @@ use crate::apps::Apps;
 use crate::flatpak::{Act, Build, Error, Half, Kind, Operation, Piece, Transaction, Watcher};
 use crate::landlock::{shut_in, Access};
 use crate::reserved;
+use std::io::ErrorKind;
 use std::os::linux::net::SocketAddrExt;
 use std::os::unix::net::{SocketAddr, UnixDatagram};
 use std::path::{Path, PathBuf};
@@ -19,8 +20,8 @@ use std::time::Duration;
 
 /// How long the sign-in waits for this. The work goes on after it.
 const WAIT: Duration = Duration::from_secs(5);
-/// Left in the account's folder while something is being removed: the next
-/// sign-in takes away what a cut left (the unit's conditions name it too).
+/// Left in the account's folder while something is being removed: after a cut
+/// the next sign-in runs the triggers (the unit's conditions name it too).
 pub const MARK: &str = ".rouge-sweep";
 /// The fixed time of a build that was given none, 2011-11-11T11:11:11Z: it
 /// orders nothing. An app of the image has a time of its own (`app-date`,
@@ -60,7 +61,7 @@ fn older(apps: &Apps, names: &[String]) -> Vec<Piece> {
                     (Some(_), Some(_)) => stays("it is newer than the image's, or which is newer cannot be told"),
                     (Some(_), None) => stays("the image has no such branch that can be read"),
                     // Nothing in place under this name.
-                    (None, _) if !folder.join("active").exists() => {}
+                    (None, _) if matches!(folder.join("active").try_exists(), Ok(false)) => {}
                     (None, _) => stays("its record cannot be read"),
                 }
             }
@@ -69,63 +70,49 @@ fn older(apps: &Apps, names: &[String]) -> Vec<Piece> {
     all
 }
 
+/// Takes what it was told, and nothing more.
 struct Removing {
-    has_failed: bool,
+    chosen: Vec<String>,
 }
 
 impl Watcher for Removing {
     fn is_ready(&mut self, plan: &[Operation]) -> bool {
-        plan.iter().all(|o| o.act == Act::Remove)
+        let is_chosen = |o: &Operation| o.act == Act::Remove && self.chosen.contains(&o.piece.to_string());
+        let is_so = plan.len() == self.chosen.len() && plan.iter().all(is_chosen);
+        if !is_so {
+            rouge_peer::log!("rouge-apps: Flatpak would not remove just what was chosen: nothing is removed");
+        }
+        is_so
     }
     /// The others go all the same.
     fn failed(&mut self, piece: &str, error: &Error) -> bool {
         rouge_peer::log!("rouge-apps: {piece} is not removed: {error}");
-        self.has_failed = true;
         true
     }
 }
 
-/// Removes them, and none of their data: Flatpak is not asked to.
-fn remove(apps: &Apps, pieces: &[Piece]) -> Result<bool, Error> {
+/// Removes them, with the room that they took, and none of their data:
+/// Flatpak is not asked to.
+fn remove(apps: &Apps, pieces: &[Piece]) -> Result<(), Error> {
     let installation = crate::flatpak::Installation::at(&apps.account)?;
     let transaction = Transaction::new(&installation, Half::Place, None)?;
+    transaction.for_older_copies();
     for piece in pieces {
         transaction.remove(&piece.to_string())?;
     }
-    let mut watcher = Removing { has_failed: false };
-    transaction.run(&mut watcher)?;
-    Ok(!watcher.has_failed)
+    let mut watcher = Removing { chosen: pieces.iter().map(Piece::to_string).collect() };
+    crate::halves::keeping_the_lists(&apps.account.join("repo/tmp/cache"), || transaction.run(&mut watcher))
 }
 
-/// What an earlier run that was cut off may have left: a build half put away,
-/// and files that no build has any more.
-fn tidy(apps: &Apps) {
-    for (_, folder) in folders(&apps.account.join(".removed")) {
-        // Flatpak's own word that an app still runs from it.
-        let in_use = folder.join("files/.ref");
-        if in_use.exists() && crate::lock::take(&in_use, true, Duration::ZERO).is_err() {
-            continue;
-        }
-        if let Err(e) = std::fs::remove_dir_all(&folder) {
-            rouge_peer::log!("rouge-apps: {} stays: {e}", folder.display());
-        }
-    }
-    let prune = || {
-        let installation = crate::flatpak::Installation::at(&apps.account)?;
-        crate::halves::keeping_the_lists(&apps.account.join("repo/tmp/cache"), || installation.prune())
-    };
-    if let Err(e) = prune() {
-        rouge_peer::log!("rouge-apps: not tidied: {e}");
-    }
-}
-
-/// Flatpak's own triggers, which write what the menu and the icons are looked
-/// up in. Flatpak runs each in a sandbox that cannot start in a closed process,
-/// so the unit tells it of none, and they are run here, closed like the rest.
+/// Flatpak's own triggers, which write what the menu, the icons and the file
+/// types are looked up in: without them these go on naming a removed copy, and
+/// the account's folder comes before the image's. Flatpak runs each in a
+/// sandbox that cannot start in a closed process, so the unit tells it of
+/// none, and they are run here, closed like the rest.
 const TRIGGERS: &str = "/usr/share/flatpak/triggers";
 
-fn run_triggers(apps: &Apps) {
-    for trigger in std::fs::read_dir(TRIGGERS).into_iter().flatten().flatten().map(|f| f.path()) {
+fn run_triggers(apps: &Apps, triggers: &Path) {
+    for trigger in std::fs::read_dir(triggers).into_iter().flatten().flatten().map(|f| f.path()) {
         if trigger.extension().is_some_and(|e| e == "trigger") {
             match std::process::Command::new(&trigger).arg(&apps.account).status() {
                 Ok(status) if status.success() => {}
@@ -136,35 +123,45 @@ fn run_triggers(apps: &Apps) {
     }
 }
 
-/// The whole step: what was removed.
-pub fn sweep(apps: &Apps) -> Vec<Piece> {
+/// Makes the mark, or finds the one of a run that was cut. Nothing else of
+/// that name is followed or written to.
+fn is_marked(mark: &Path) -> bool {
+    let is_file = || std::fs::symlink_metadata(mark).is_ok_and(|m| m.is_file());
+    match std::fs::File::options().write(true).create_new(true).open(mark) {
+        Ok(_) => true,
+        Err(e) if e.kind() == ErrorKind::AlreadyExists && is_file() => true,
+        Err(e) => {
+            rouge_peer::log!("rouge-apps: {}: {e}: nothing is removed", mark.display());
+            false
+        }
+    }
+}
+
+/// The whole step: what was removed. `triggers`: the folder of them.
+pub fn sweep(apps: &Apps, triggers: &Path) -> Vec<Piece> {
     let mark = apps.account.join(MARK);
-    let was_cut = mark.exists();
+    let was_cut = std::fs::symlink_metadata(&mark).is_ok_and(|m| m.is_file());
     let Some(names) = reserved::names(&apps.reserved) else {
         rouge_peer::log!("rouge-apps: the list of the ids kept for the system cannot be read: nothing is removed");
         return Vec::new();
     };
     let pieces = older(apps, &names);
-    let mut is_done = true;
+    if pieces.is_empty() && !was_cut || !pieces.is_empty() && !is_marked(&mark) {
+        return Vec::new();
+    }
     if !pieces.is_empty() {
-        if let Err(e) = std::fs::File::create(&mark) {
-            rouge_peer::log!("rouge-apps: {}: {e}", mark.display());
-        }
-        is_done = remove(apps, &pieces).unwrap_or_else(|e| {
+        if let Err(e) = remove(apps, &pieces) {
             rouge_peer::log!("rouge-apps: the account's older copies are not removed: {e}");
-            false
-        });
-    }
-    if was_cut || !pieces.is_empty() {
-        tidy(apps);
-        run_triggers(apps);
-        if is_done {
-            let _ = std::fs::remove_file(&mark);
         }
     }
-    // What is still there was not removed.
-    let is_there = |p: &Piece| apps.account.join(if p.kind == Kind::App { "app" } else { "runtime" }).join(&p.id).join(&p.arch).join(&p.branch).join("active").exists();
-    pieces.into_iter().filter(|p| !is_there(p)).collect()
+    run_triggers(apps, triggers);
+    let _ = std::fs::remove_file(&mark);
+    // Removed is what is surely not there any more.
+    let is_gone = |p: &Piece| {
+        let of = if p.kind == Kind::App { "app" } else { "runtime" };
+        matches!(apps.account.join(of).join(&p.id).join(&p.arch).join(&p.branch).join("active").try_exists(), Ok(false))
+    };
+    pieces.into_iter().filter(is_gone).collect()
 }
 
 /// Tells the service manager that the sign-in may go on.
@@ -203,7 +200,7 @@ pub fn work(account: PathBuf) -> Result<(), String> {
     let apps = Apps::of_account(account, path("/nonexistent"));
     let (done, ended) = mpsc::channel();
     let work = std::thread::spawn(move || {
-        for piece in sweep(&apps) {
+        for piece in sweep(&apps, path(TRIGGERS)) {
             rouge_peer::log!("rouge-apps: removed the account's {piece}: the image's is not older");
         }
         let _ = done.send(());

@@ -17,6 +17,8 @@ ConditionEnvironment=FLATPAK_USER_DIR
 # is the usual case. The names are those of the image's list of kept ids
 # (os/files/flatpak/reserved-ids); the element of this unit fails if they
 # differ. The third is left by a run that was cut off (src/sweep.rs).
+# The folder here is the one that the program gets as FLATPAK_USER_DIR (the
+# account service's generator).
 ConditionPathExistsGlob=|%h/config/flatpak/app/com.rougeos.*
 ConditionPathExistsGlob=|%h/config/flatpak/runtime/com.rougeos.*
 ConditionPathExists=|%h/config/flatpak/.rouge-sweep

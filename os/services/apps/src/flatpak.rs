@@ -149,6 +149,7 @@ mod ffi {
         pub fn flatpak_transaction_set_no_pull(t: Object, is_on: c_int);
         pub fn flatpak_transaction_set_disable_prune(t: Object, is_on: c_int);
         pub fn flatpak_transaction_set_disable_auto_pin(t: Object, is_on: c_int);
+        pub fn flatpak_transaction_set_disable_dependencies(t: Object, is_on: c_int);
         pub fn flatpak_transaction_set_disable_related(t: Object, is_on: c_int);
         pub fn flatpak_transaction_add_dependency_source(t: Object, i: Object);
         pub fn flatpak_transaction_add_install(t: Object, remote: Text, r: Text, paths: *const Text, e: Failure) -> c_int;
@@ -845,6 +846,17 @@ impl Transaction {
         let (piece, (_texts, list)) = (name(piece), paths_of(paths.unwrap_or_default()));
         let list = if paths.is_none() { null() } else { list.as_ptr() };
         did(|e| unsafe { ffi::flatpak_transaction_add_update(self.0.ptr(), piece.as_ptr(), list, null(), e) })
+    }
+
+    /// For a removal that takes what it is told and no more, and frees the
+    /// room: no runtime that it leaves unused goes with it, and Flatpak itself
+    /// drops the refs and prunes.
+    pub fn for_older_copies(&self) {
+        // SAFETY: a live transaction.
+        unsafe {
+            ffi::flatpak_transaction_set_disable_dependencies(self.0.ptr(), 1);
+            ffi::flatpak_transaction_set_disable_prune(self.0.ptr(), 0);
+        }
     }
 
     pub fn remove(&self, piece: &str) -> Result<(), Error> {

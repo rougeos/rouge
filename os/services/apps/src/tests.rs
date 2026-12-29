@@ -4401,6 +4401,16 @@ fn kept_list(dir: &Path) -> PathBuf {
     file
 }
 
+/// The step, with a trigger of the test's own: it notes that it was run. The
+/// image's are not there in the element's build.
+fn sweep(apps: &Apps) -> Vec<crate::flatpak::Piece> {
+    let triggers = fresh("triggers");
+    let note = triggers.join("note.trigger");
+    std::fs::write(&note, "#!/bin/sh\necho run > \"$1/triggered\"\n").unwrap();
+    std::fs::set_permissions(&note, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    crate::sweep::sweep(apps, &triggers)
+}
+
 fn has(dir: &Path, kind: &str, id: &str, branch: &str) -> bool {
     dir.join(kind).join(id).join(arch()).join(branch).join("active/files").exists()
 }
@@ -4461,7 +4471,14 @@ fn an_older_copy_goes_at_sign_in_and_everything_else_stays() {
     // where the step is not asked to look, and in it.
     sh(&account, "flatpak override --user --filesystem=/tmp org.example.kept.Old\nmkdir -p apps/org.example.kept.Old; echo mine > apps/org.example.kept.Old/kept");
     let apps = Apps { account: account.clone(), image, reserved: kept_list(&account), ..Apps::of_account(account.clone(), Path::new("/nonexistent")) };
-    let mut gone: Vec<String> = crate::sweep::sweep(&apps).iter().map(|p| p.id.clone()).collect();
+    // What the store last heard from a source.
+    let heard = account.join("repo/tmp/cache/summaries/source-x.sub");
+    std::fs::create_dir_all(heard.parent().unwrap()).unwrap();
+    std::fs::write(&heard, "x").unwrap();
+    let commit = crate::flatpak::Build::read(&account.join("app/org.example.kept.Old").join(arch()).join("stable/active")).unwrap().commit;
+    let object = account.join("repo/objects").join(&commit[..2]).join(format!("{}.commit", &commit[2..]));
+    assert!(object.exists());
+    let mut gone: Vec<String> = sweep(&apps).iter().map(|p| p.id.clone()).collect();
     gone.sort();
     assert_eq!(gone, ["org.example.kept.Old", KIT, "org.example.kept.Repacked", "org.example.kept.Same"].map(String::from).into_iter().collect::<std::collections::BTreeSet<_>>().into_iter().collect::<Vec<_>>());
     for id in ["org.example.kept.Old", "org.example.kept.Same", "org.example.kept.Repacked"] {
@@ -4473,28 +4490,53 @@ fn an_older_copy_goes_at_sign_in_and_everything_else_stays() {
     }
     assert!(std::fs::read_to_string(account.join("overrides/org.example.kept.Old")).unwrap().contains("/tmp"));
     assert_eq!(std::fs::read_to_string(account.join("apps/org.example.kept.Old/kept")).unwrap(), "mine\n");
+    assert!(!object.exists(), "the removed build takes no room");
+    assert!(heard.exists(), "what a source said stays");
     assert!(!account.join(crate::sweep::MARK).exists());
-    assert!(crate::sweep::sweep(&apps).is_empty(), "a second time there is nothing");
+    assert!(sweep(&apps).is_empty(), "a second time there is nothing");
 }
 
 #[test]
-fn what_cannot_be_read_stays_and_a_cut_is_tidied_up() {
-    let pieces = [("app", "org.example.kept.Old", "stable", MAY, "x")];
+fn a_platform_that_is_left_unused_stays() {
     let image = installation("image", &[("app", "org.example.kept.Old", "stable", JUNE, "y")]);
-    let account = installation("account", &pieces);
+    // Out of support, so Flatpak would take it along with its last app.
+    let account = installation("account", &[("runtime", "org.example.Platform", "1", MAY, "x"), ("app", "org.example.kept.Old", "stable", MAY, "x")]);
+    sh(&account, "flatpak build-commit-from --end-of-life=gone --no-update-summary --force --src-repo=source --src-ref=runtime/org.example.Platform/$(flatpak --default-arch)/1 source runtime/org.example.Platform/$(flatpak --default-arch)/1\nflatpak build-update-repo source\nflatpak update --user -y --noninteractive --no-deps --no-related runtime/org.example.Platform\n# Not asked for by its name, as one that came with its app.\nflatpak pin --user --remove runtime/org.example.Platform/$(flatpak --default-arch)/1");
+    let apps = Apps { account: account.clone(), image, reserved: kept_list(&account), ..Apps::of_account(account.clone(), Path::new("/nonexistent")) };
+    assert_eq!(sweep(&apps).len(), 1);
+    assert!(!has(&account, "app", "org.example.kept.Old", "stable"));
+    assert!(has(&account, "runtime", "org.example.Platform", "1"));
+}
+
+#[test]
+fn what_cannot_be_read_stays_and_the_mark_is_minded() {
+    let image = installation("image", &[("app", "org.example.kept.Old", "stable", JUNE, "y")]);
+    let account = installation("account", &[("app", "org.example.kept.Old", "stable", MAY, "x")]);
     let apps = Apps { account: account.clone(), image: image.clone(), reserved: kept_list(&account), ..Apps::of_account(account.clone(), Path::new("/nonexistent")) };
     // Without the list, or with an image whose record is broken, nothing goes.
     let no_list = Apps { reserved: account.join("none"), ..apps.clone() };
-    assert!(crate::sweep::sweep(&no_list).is_empty());
+    assert!(sweep(&no_list).is_empty());
     let deploy = image.join("app/org.example.kept.Old").join(arch()).join("stable/active/deploy");
     let record = std::fs::read(&deploy).unwrap();
     std::fs::write(&deploy, "broken").unwrap();
-    assert!(crate::sweep::sweep(&apps).is_empty());
+    assert!(sweep(&apps).is_empty());
     assert!(has(&account, "app", "org.example.kept.Old", "stable"));
     std::fs::write(&deploy, record).unwrap();
-    // As a run that was cut leaves it: the mark, and a build half put away.
-    std::fs::write(account.join(crate::sweep::MARK), "").unwrap();
-    std::fs::create_dir_all(account.join(".removed/half")).unwrap();
-    assert_eq!(crate::sweep::sweep(&apps).len(), 1);
-    assert!(!account.join(".removed/half").exists() && !account.join(crate::sweep::MARK).exists());
+    // A link in the mark's place is not followed, and nothing goes.
+    let mark = account.join(crate::sweep::MARK);
+    std::fs::write(account.join("other"), "kept").unwrap();
+    std::os::unix::fs::symlink("other", &mark).unwrap();
+    assert!(sweep(&apps).is_empty());
+    assert!(has(&account, "app", "org.example.kept.Old", "stable"));
+    assert_eq!(std::fs::read_to_string(account.join("other")).unwrap(), "kept");
+    std::fs::remove_file(&mark).unwrap();
+    assert_eq!(sweep(&apps).len(), 1);
+    // As a run that was cut before the triggers leaves it: nothing to remove,
+    // and the mark.
+    let note = account.join("triggered");
+    std::fs::remove_file(&note).unwrap();
+    std::fs::write(&mark, "").unwrap();
+    assert!(sweep(&apps).is_empty());
+    assert!(note.exists(), "the triggers are run");
+    assert!(!mark.exists());
 }
