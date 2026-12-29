@@ -72,7 +72,7 @@ The owner approved [Software](17-first-party-apps.md#browsing-software) iteratio
 
 In Software, describe the question about letting the computer confirm it’s you when the system lists it as pending (T508, T2530, D475). Keep that question separate from granted access. Use the owner’s spelling Flatport in the hardware report (T2372).
 
-In Settings, show which installed apps can ask the computer to confirm your identity and let you change the answer (T2559, D475). Check against Kit’s permission dialog and saved answers (T2558) before the image starts asking. Keep an unanswered question distinct from a refusal and confirm each change against the current installation.
+On image 28, compare “Ask you to confirm it’s you” at first launch and in Settings (T2558, T2559, D475). Change the permission, reopen the app and verify the saved choice after an update. Keep an unanswered question distinct from a refusal. Testing an actual identity check awaits the desktop password prompt (T2530).
 
 Desktop 69 includes the American English date fix and matching Software test (T2510). At the next Korean catalog edit, align the 16 Files prompts with Kit’s formal style (T2519). T2544 covers the two Task Manager questions. Keep the translations marked as drafts pending review.
 
