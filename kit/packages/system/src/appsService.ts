@@ -442,8 +442,8 @@ export function appsServiceError(error: string): AppsServiceError {
   return ERRORS.find((e) => error === `${NAME}.${e}` || error === `${FORMER_NAME}.${e}`) ?? "Failed";
 }
 
-/** One app as it is now, installed or removed with its data kept. A service from before `Read` is
- *  `failed`. */
+/** One app as it is now, installed or removed with its data kept. Follow `followAppChanges` to know
+ *  when what this answered no longer holds. A service from before `Read` is `failed`. */
 export async function readApp(id: string, options: { readonly signal?: AbortSignal } = {}): Promise<AppReading> {
   const result = await callService(appsService.read, { id }, options);
   if (result.kind === "done") return result.value;
