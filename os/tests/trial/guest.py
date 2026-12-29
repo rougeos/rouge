@@ -14,8 +14,8 @@ def sh(c):
     return (r.stdout + r.stderr).strip()
 
 
-def say(*a):
-    print(*a, flush=True)
+def say(*a, **k):
+    print(*a, flush=True, **k)
 
 
 def numbers(mnt):
@@ -57,19 +57,9 @@ def tw(p, v):
 def trace_on():
     if not os.path.exists(f"{T}/trace"):
         say("trace:", sh(f"mount -t tracefs nodev {T}"))
-    for name, fn in (("resm", "btrfs_delalloc_reserve_metadata"), ("dio", "btrfs_dio_write"), ("buf", "btrfs_buffered_write"),
-                     ("nocow", "can_nocow_extent")):
-        if name == "nocow":
-            ok = tw("kprobe_events", f"r:t2657/{name} {fn} ret=$retval:s32")
-            f = "ret != 1"
-        else:
-            ok = tw("kprobe_events", f"r:t2657/{name} {fn} ret=$retval:{'s32' if name == 'resm' else 's64'}")
-            f = "ret < 0"
-        if ok:
-            tw(f"events/t2657/{name}/filter", f)
-            if name == "resm":
-                tw(f"events/t2657/{name}/trigger", "stacktrace:3")
-            tw(f"events/t2657/{name}/enable", "1")
+    tw("events/btrfs/btrfs_space_reservation/filter", 'type == "space_info:enospc"')
+    tw("events/btrfs/btrfs_space_reservation/trigger", "stacktrace:4")
+    tw("events/btrfs/btrfs_space_reservation/enable", "1")
     say("loop dio:", {p: open(p).read().strip() for p in glob.glob("/sys/block/loop*/loop/dio")})
 
 
@@ -117,6 +107,11 @@ def full(rounds, variant):
         ag.write_file("c1", "known-1", 1 << 20)
         before = numbers(images), unallocated(images)
         ag.fill(fillp)
+        if "settled" in variant:
+            # The service's pass takes the folder's unused space back; the
+            # partition is filled again, so that nothing is left to free.
+            time.sleep(8)
+            ag.fill(f"{fillp}/again")
         filled = numbers(images), unallocated(images)
         meta = ag.fill_meta(f"{fillp}/meta", 300)
         if "tight" in variant:
@@ -141,13 +136,13 @@ def full(rounds, variant):
         fail = w.get("syncfs") != 0 or w.get("fsync") != 0 or w.get("read_only") or w.get("stopped_by") != "ENOSPC"
         tr = trace_read()
         say(f"round {i}: {'FAIL' if fail else 'ok'} written={w.get('bytes', 0) >> 20}MiB fsync={w.get('fsync')} syncfs={w.get('syncfs')} "
-            f"ro={w.get('read_only')} meta_files={meta['files']} refusals={len([l for l in tr if ' resm:' in l])} "
+            f"ro={w.get('read_only')} meta_files={meta['files']} refusals={len([l for l in tr if 'space_info:enospc' in l])} "
             f"meta_free_low={s.low and s.low['meta_free']} secs={time.time() - t:.0f}")
-        if fail or i == 0:
-            bad += fail
+        bad += fail
+        if i == 0 or (fail and bad <= 3):
             for k, v in (("before-fill", before), ("after-fill", filled), ("after-meta", metafull), ("lowest", (s.low, None)), ("after-write", after)):
                 say(f"  {k}: {json.dumps(v[0])} unallocated={v[1]}")
-            say("  trace:", *tr[:40], sep="\n  ")
+            say("  trace:", *tr[:30], sep="\n  ")
             say("  dmesg:", klog(70))
             say("  journal:", sh("journalctl -u rouge-accounts -n 8 --no-pager -o cat"))
         ag.signout("c1")
