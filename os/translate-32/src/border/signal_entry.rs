@@ -1,4 +1,6 @@
 //! Where a signal arrives: the kernel's frame is lent to signals.rs, which decides.
+use core::sync::atomic::Ordering;
+
 use super::crossing::{self, doing, Doing};
 use super::kernel::{self, Arg};
 use super::plain::Plain;
@@ -42,6 +44,17 @@ pub(super) extern "C" fn signal_arrived(
     // SAFETY: the kernel gives both, and the stack is the one in the thread's region.
     let (thread, info, context) = unsafe { (Thread::from_stack(stack), &*info, &mut *context) };
     let state = FrameState(context.registers.state);
+    const STEPS: u64 = 0x100;
+    if signal == signals::TRAP && info.code > 0 && context.registers.cs != CODE_SEGMENT {
+        // The program's flag to stop after each instruction came with it into our own code.
+        context.registers.flags &= !STEPS;
+        thread.stepped.store(STEPS as u32, Ordering::Relaxed);
+        return;
+    }
+    if signals::is_sent(signal, info) {
+        let at = doing(context.registers.rip as usize);
+        return signals::arrived_sent(thread, signal, info, context, state, at);
+    }
     if context.registers.cs == CODE_SEGMENT {
         return signals::arrived_in_program(thread, signal, info, context, state);
     }
@@ -73,9 +86,13 @@ pub fn catch(signal: i32, flags: u64, mask: u64) -> Answer {
     const WITH_INFO: u64 = 4;
     const RESTORER: u64 = 0x0400_0000;
     const ON_OWN_STACK: u64 = 0x0800_0000;
+    const MAY_NEST: u64 = 0x4000_0000;
+    // The entry touches the program's memory, and a fault there must reach it again, or the kernel ends
+    // the program in place of going on where the copy gives up.
+    let nests = if signal == signals::SEGV || signal == signals::BUS { MAY_NEST } else { 0 };
     let action = crate::layouts::signals::Action64 {
         handler: crossing::signal() as u64,
-        flags: flags | WITH_INFO | RESTORER | ON_OWN_STACK,
+        flags: flags | nests | WITH_INFO | RESTORER | ON_OWN_STACK,
         restorer: crossing::signal_return() as u64,
         mask,
     };
@@ -85,12 +102,13 @@ pub fn catch(signal: i32, flags: u64, mask: u64) -> Answer {
 /// The rest of a request that the program made: the registers in the kernel's frame are changed so that
 /// the entry returns into the crossing that answers it.
 pub fn go_on_to_answer(thread: &Thread, context: &mut Context64) {
-    const TRAP_AND_DIRECTION: u64 = 0x500;
+    // Stopping after each instruction, the direction of copies, nesting and alignment checks.
+    const NOT_FOR_US: u64 = 0x4_4500;
     let r = &mut context.registers;
     r.cs = LONG_CODE_SEGMENT;
     r.rip = crossing::after_trap() as u64;
     r.r15 = thread.address().address();
-    r.flags &= !TRAP_AND_DIRECTION;
+    r.flags &= !NOT_FOR_US;
 }
 
 /// The program's registers are changed in its `Thread`: put them back from the beginning.

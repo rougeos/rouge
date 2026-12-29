@@ -10,7 +10,7 @@
 //! | `WORK_STACK` | the stack for requests, with such a page too |
 use core::cell::{Cell, UnsafeCell};
 use core::mem::{offset_of, size_of};
-use core::sync::atomic::AtomicI32;
+use core::sync::atomic::{AtomicI32, AtomicU32, AtomicU8};
 
 use super::kernel::{self, Arg};
 use super::plain::Plain;
@@ -83,6 +83,15 @@ pub struct WaitingSignal {
     pub mask: u64,
 }
 
+/// What the program holds back during a wait with a set of its own, when a handler is to run for it.
+#[derive(Clone, Copy)]
+pub struct HeldInWait {
+    /// The wait's set.
+    pub during: u64,
+    /// Of the signals that are never held back: those the program held back before the wait.
+    pub before: u64,
+}
+
 /// The program's own stack for handlers (`sigaltstack`).
 #[derive(Clone, Copy, Default)]
 pub struct AlternateStack {
@@ -92,14 +101,16 @@ pub struct AlternateStack {
 
 impl AlternateStack {
     pub fn holds(self, esp: u32) -> bool {
-        self.size != 0 && esp.wrapping_sub(self.start) <= self.size
+        // As the kernel counts it: the highest address is on the stack, the lowest is not.
+        esp.wrapping_sub(self.start).wrapping_sub(1) < self.size
     }
 }
 
 #[repr(C, align(64))]
 pub struct Thread {
     pub registers: Registers,
-    /// The number of the signal that waits, or 0. The signal's entry writes it at any moment.
+    /// Not 0: a signal is to be delivered before the program goes on; its bits say which
+    /// (`signals/pending.rs`). The signal's entry writes it at any moment.
     pub waiting: AtomicI32,
     /// Where the program asks again, when a signal comes before its request is made.
     pub ask_again_at: Cell<u32>,
@@ -107,12 +118,19 @@ pub struct Thread {
     pub go_back_whole: Cell<u32>,
     pub vectors: Cell<VectorRegisters>,
     pub waiting_signal: Cell<WaitingSignal>,
+    /// Signals that were sent and that the translator keeps itself, and what was told of each.
+    pub kept: AtomicU8,
+    pub kept_info: [Cell<SignalInfo64>; 3],
     pub actions: Cell<&'static Actions>,
     pub segments: Cell<Segments>,
     pub alternate_stack: Cell<AlternateStack>,
     /// The signals the program believes it holds back, of those that never are (`signals::OPEN`).
     pub believed_held: Cell<u64>,
     pub robust_list: Cell<u32>,
+    pub held_in_wait: Cell<Option<HeldInWait>>,
+    /// The flag that has the processor stop after each instruction, when it was taken away in the
+    /// translator's own code; the next request by the page gives it back.
+    pub stepped: AtomicU32,
     /// Made by `vfork`: the parent waits, and gives the region back.
     pub parent_frees: Cell<bool>,
     /// What a child that shares the memory could not give back before it became another program.
@@ -139,6 +157,7 @@ pub mod offsets {
     pub const ASK_AGAIN_AT: usize = offset_of!(Thread, ask_again_at);
     pub const GO_BACK_WHOLE: usize = offset_of!(Thread, go_back_whole);
     pub const VECTORS: usize = offset_of!(Thread, vectors);
+    pub const STEPPED: usize = offset_of!(Thread, stepped);
     const _: () = assert!(offset_of!(Thread, registers.cs) == EIP + 4);
     const _: () = assert!(VECTORS.is_multiple_of(16));
 }
@@ -180,11 +199,15 @@ impl Thread {
                     action: Action::DEFAULT,
                     mask: 0,
                 }),
+                kept: AtomicU8::new(0),
+                kept_info: [(); 3].map(|()| Cell::new(SignalInfo64::zero())),
                 actions: Cell::new(actions),
                 segments: Cell::new(Segments::NONE),
                 alternate_stack: Cell::new(AlternateStack::default()),
                 believed_held: Cell::new(0),
                 robust_list: Cell::new(0),
+                held_in_wait: Cell::new(None),
+                stepped: AtomicU32::new(0),
                 parent_frees: Cell::new(false),
                 left_behind: Cell::new(None),
                 state_buffer: UnsafeCell::new(StateBuffer::new()),
