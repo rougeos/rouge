@@ -915,5 +915,14 @@ class CrashEvidence(unittest.TestCase):
                       self.guest.why_no_stack({"COREDUMP_PID": "7"}, ["Resource limits disable it for process 7."]))
 
 
+class StickLines(unittest.TestCase):
+    def test_two_answers_in_one_line_are_two(self):
+        # Image 27's run 52558406742: a line of the kernel's took the end of ours with it.
+        text = upd.without_kernel("I9 one: is said ok: shown at 1280x800[   76.558050] BTRFS info\r\n"
+                                  "[   88.568189] BTRFS info\r\nI9 killed: failed ok: [\"failed\"]\r\nI9 last FAIL: x ok: y\r\n")
+        self.assertEqual(upd.stick_lines("I9", text), [("one: is said", "ok", "shown at 1280x800"),
+                                                       ("killed: failed", "ok", '["failed"]'), ("last", "FAIL", "x ok: y")])
+
+
 if __name__ == "__main__":
     unittest.main()
