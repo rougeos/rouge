@@ -24,7 +24,11 @@ function desktop() {
     watchDisks: (listener) => (on.disks = listener),
     watchWindows: (listener) => (on.windows = listener),
     watchLocked: (listener) => (on.locked = listener),
-    look: async (attachment) => (d.calls.push(`look ${attachment}`), { holders: d.held[attachment], isNotWhole: d.isNotWhole }),
+    look: async (attachment) => {
+      d.calls.push(`look ${attachment}`);
+      if (d.fails) throw new Error("no look");
+      return { holders: d.held[attachment], isNotWhole: d.isNotWhole };
+    },
     eject: (attachment) => new Promise((resolve) => (d.calls.push(`eject ${attachment}`), d.ejects.push(resolve))),
     quitWindows: (ids) => d.calls.push(`quit [${ids.join(" ")}]`),
     stop: (id) => d.calls.push(`stop ${id}`),
@@ -216,4 +220,25 @@ test("an eject from elsewhere that ends well takes the dialog with it", async ()
   const d = await asking([app(PHOTOS)]);
   await d.tell("disks", state([ejected(6, { end: "done" })]));
   assert.equal(d.flow.view(), undefined);
+});
+
+test("an eject from elsewhere that ends well while the holders are still looked at opens nothing", async () => {
+  const d = desktop();
+  d.held.a = [app(PHOTOS)];
+  await d.tell("disks", state([]));
+  // Both are read before the look comes back.
+  const first = d.tell("disks", state([ejected(5)]));
+  const second = d.tell("disks", state([ejected(6, { end: "done" })]));
+  await Promise.all([first, second]);
+  assert.equal(d.flow.view(), undefined);
+});
+
+test("a look that fails after the windows went ends in still open, with no eject", async () => {
+  const d = await asking([app(PHOTOS)]);
+  await d.press("quitAndEject");
+  d.fails = true;
+  await d.tell("windows", new Map());
+  await d.pass(LET_GO + LOOK_AGAIN);
+  assert.equal(d.kind(), "stillOpen");
+  assert.deepEqual(d.asked("eject"), []);
 });

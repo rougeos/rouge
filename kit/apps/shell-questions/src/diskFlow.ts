@@ -92,6 +92,8 @@ export function diskFlow(system: DiskSurroundings): DiskFlow {
    *  ejected. */
   let item: DiskItem | undefined;
   let stage: DiskStage | undefined;
+  /** Whether a call of our own to eject is under way: its reply says how it ended. */
+  let isEjecting = false;
   let view: DiskFlowView | undefined;
   let isLocked = false;
   let windows: ReadonlyMap<string, number> | undefined;
@@ -129,6 +131,7 @@ export function diskFlow(system: DiskSurroundings): DiskFlow {
     turn++;
     if (stage?.kind === "waiting") system.quitWindows([]);
     item = undefined;
+    isEjecting = false;
     asked = [];
     wasHeld = hasEjectedByItself = false;
     goneAt = undefined;
@@ -147,6 +150,7 @@ export function diskFlow(system: DiskSurroundings): DiskFlow {
     if (!of) return;
     const mine = ++turn;
     stopTimer?.();
+    isEjecting = true;
     show(undefined);
     let result: EjectDiskResult | undefined;
     try {
@@ -155,6 +159,7 @@ export function diskFlow(system: DiskSurroundings): DiskFlow {
       system.log(`[disk] an eject ended in an error: ${String(error)}`);
     }
     if (mine !== turn) return;
+    isEjecting = false;
     if (result?.kind !== "busy") return close();
     item = { ...of, heldBy: result.heldBy.map((name) => name.text) };
     void look();
@@ -216,10 +221,11 @@ export function diskFlow(system: DiskSurroundings): DiskFlow {
       system.quitWindows([]);
       return void eject();
     }
-    if (holders && system.now() - goneAt! >= LET_GO) {
+    if (system.now() - goneAt! >= LET_GO) {
       system.quitWindows([]);
-      wasHeld = true;
-      show({ kind: "stillOpen", holders });
+      // A look that failed all along: nothing is known to have let go.
+      wasHeld = holders !== undefined;
+      show({ kind: "stillOpen", holders: holders ?? { holders: [], isNotWhole: true } });
       return later(LOOK_AGAIN, () => void look());
     }
     later(LOOK_AGAIN / 2, () => void settle());
@@ -241,12 +247,12 @@ export function diskFlow(system: DiskSurroundings): DiskFlow {
       const next = { attachment, disk, heldBy: disk.heldBy.map((name) => name.text) };
       if (item?.attachment === attachment) {
         // Our own call's end is read from its reply (`eject`).
-        if (stage === undefined) continue;
+        if (isEjecting) continue;
         if (disk.end !== "busy") {
           close();
         } else if (isOurs) {
           item = next;
-          if (stage.kind !== "waiting") void look();
+          if (stage?.kind !== "waiting") void look();
         }
       } else {
         waiting = waiting.filter((other) => other.attachment !== attachment);

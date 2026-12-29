@@ -56,9 +56,10 @@ export const DiskQuestionDialog: FC<DiskQuestionDialogProps> = props => {
   const isListed = apps.length + others + people.length > 1;
 
   let description: Text;
-  if (isStillOpen && isOneApp) {
+  // "Still" is said of apps that were asked to quit: what else holds it is named as it is.
+  if (isStillOpen && isOneApp && !isListed) {
     description = t`“${disk}” can’t be ejected yet. ${app} is still open.`;
-  } else if (isStillOpen) {
+  } else if (isStillOpen && apps.length > 0) {
     description = t`“${disk}” can’t be ejected yet. It is still in use.`;
   } else if (isListed) {
     description = t`“${disk}” can’t be ejected yet. It is in use by:`;
