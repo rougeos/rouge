@@ -750,6 +750,12 @@ impl Comp {
     }
 
     fn lock_program_folds(&mut self) {
+        // As the screen rests it is not told to close its menu. It takes the menu off with its bar as it draws
+        // that it rests, at once; told before, it would close it by its exit, which gets no frame while nobody
+        // sees the screen and is in the first picture seen again.
+        if self.lock.rests() || self.unused.rests() {
+            self.lock_program.has_menu = false;
+        }
         self.lock_program.menu_closes();
         self.lock_program.bar_closes();
         self.leave_asks_no_more();

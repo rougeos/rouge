@@ -27498,9 +27498,11 @@ def lock_line(renderer, target, work):
         for state in ("press", "release"):
             button(c, state)
         aside(c)
+        k = len(d.lines())
         d.says({"menu": "open"}, {"drawn": n})
-        early, closed = let_go(0.12), {"menu": "closed"} in d.lines()[-3:]
-        say(closed and not c.program()["menu"], f"a menu that it opens after the word of the sleep is closed at once: {closed}, {c.program()}")
+        early = let_go(0.12)
+        worded = {"menu": "closed"} in d.lines()[k:]
+        say(not worded and not c.program()["menu"], f"a menu that it opens after the word of the sleep is forgotten at once, with no word to close it: {worded}, {c.program()}")
         t = d.answers()
         say(not early and t["n"] > n and let_go(0.2) and blue(c, 0.1), f"and the line waits for the picture without it: {early}, {n}, {t}")
         awake()
@@ -28395,14 +28397,16 @@ def screen_unused(renderer, target, work):
             press(c.ctl, 15, ENTER)
             d.says({"menu": "open"})
             ok = answered(lambda t: c.program()["menu"] and c.program()["bar"])
+            m = len(d.lines())
             due()
             p, _ = c.program(), d.answers()
+            worded = {"menu": "closed"} in d.lines()[m:]
             wait_for(lambda: screen()["is_off"], 1, 0.01)
             n = len(d.lines())
             press(c.ctl, ENTER)
             keys = lambda: [l for l in d.lines()[n:] if "key" in l]
             lit = answered(lambda t: not t["rests"])
-            say(ok and not (p["late"] or p["menu"] or p["bar"]) and lit and keys() == [], f"a menu and the bar are closed as the dark comes, and the Return that lights it is not theirs: {ok}, {p}, {lit}, {keys()}")
+            say(ok and not (p["late"] or p["menu"] or p["bar"] or worded) and lit and keys() == [], f"a menu and the bar are closed as the dark comes, the menu with no word of its own, and the Return that lights it is not theirs: {ok}, {p}, {worded}, {lit}, {keys()}")
             click()
             d.says({"start": "restart"})
             ok = answered(lambda t: t.get("leave", {}).get("is") == "asks")
