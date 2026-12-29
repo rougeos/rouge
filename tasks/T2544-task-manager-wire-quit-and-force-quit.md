@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-29T19:23Z
+updated: 2026-12-29T19:44Z
 blocked: Waiting for Kit T2648 and an installed retry with OS. Check a built-in app, one of two copies, a helper and a document with unsaved changes. Try Cancel, then Save. A visible X11 window needs T919.
 ---
 
@@ -80,3 +80,5 @@ Coordinate with kit-coordinator (which is wiring Quit / Force Quit for running a
 - 2026-12-29T19:23Z Reviewed T853 on image 28, hosted x86_64. Force Quit ended a hung app, removed a helper with its app and left a second copy and another account’s app running. When the launch set changed under the warning, the warning closed without acting.
   - Quit reached none of the visible apps. T2648 reports that the session manager omitted the marker the compositor looks for on 25 of 25 units. The unsaved document never received a Quit request. No X11 window opened.
 - 2026-12-29T19:23Z blocked: Waiting for Kit T2648 and an installed retry with OS. Check a built-in app, one of two copies, a helper and a document with unsaved changes. Try Cancel, then Save. A visible X11 window needs T919.
+- 2026-12-29T19:34Z OS confirmed the installed retry will check the selected row ID before acting. The trial will include Cancel, then Save, one of two copies and a helper after T2648.
+- 2026-12-29T19:44Z The Task Manager sorting repair landed at 12143bf955. Both hosted checks kept the selected target while its displayed reading changed. OS has the commit for the installed Quit retry. This leaves the desktop repair in T2648 open.

@@ -28,7 +28,7 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 
 ## Integration and review
 
-**Video (T504).** Desktop 74 supplies [local playback](../kit/docs/video.md). Iteration 1 uses a still and a simulated clock to review play, pause, seeking and replay. A second entry shows an unsupported file. After approval, check a read-only document launch, the sound permission, playback and seeking on Linux, then the installed player. Server libraries remain separate (T1685).
+**Video (T504).** Desktop 74 supplies [local playback](../kit/docs/video.md). Iteration 1 uses a still and a simulated clock to review play, pause, seeking and replay. A second entry shows an unsupported file. After approval, check a read-only document launch, the sound permission, playback and seeking on Linux, then the installed player. Include a portrait video and an unavailable sound device with desktop 75 (T2636). Server libraries remain separate (T1685).
 
 **When a service restarts (T2609, T2574).** Image 27 can close a waiting call. Resume the Settings automatic updates watch and interrupted Software catalog reads after a pause. Discard incomplete results and stop when the reader leaves. Never repeat a setting change or an install. Coordinate the shared desktop checks with Kit T2608.
 
@@ -70,7 +70,7 @@ Before Files updates its window database, let Kit keep the previous version (D28
 
 **[Task Manager](17-first-party-apps.md#task-manager) on image 28 (T506, T2544).** On x86_64, Force Quit ended the selected copy with its helper and left the other account alone. Quit reached none of the visible apps (T853). After Kit repairs launch matching (T2648), repeat Quit with unsaved work, Cancel and Save, a helper and one of two copies. Try an X11 window after T919.
 
-The two accounts saw separate lists. CPU sorting moved rows under the pointer during the trial. Keep the intended row steady while choosing it, including when readings change. Continue showing current readings and invalidate selections whose launches changed. Check a first-start permission prompt with Kit and OS, then verify search, sorting and reopening on an installed system.
+The two accounts saw separate lists. CPU sorting moved rows under the pointer during the trial. The fix on main (`12143bf955`) orders equal displayed readings by name and holds row positions for 500 ms after pointer movement. Both Linux trials showed new readings during the hold and selected the intended row. Repeat on the installed system. Verify search, sorting and reopening. Check that a launch waiting for permission stays out of the list, even with another copy running (T2649).
 
 The owner approved [Software](17-first-party-apps.md#browsing-software) iteration 7 for v1 (T508). Kit 63 includes Software and its catalog reader (T2377). Image 22 tested first launch with Firefox and Chromium. Software still needs its signed package and a check that it can reach the apps service on both architectures (T2397, T515, T516, T2403). Verify that Software follows the image’s source order, currently Flatport before Flathub. Try cancelling an import and reopening the last complete catalog (T2069). Review the switch to Kit’s app icon control with images supplied by the catalog service (T2330).
 
