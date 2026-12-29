@@ -30,7 +30,7 @@ def run(work, mode):
     forced = "" if mode == "default" else f"RUNE_PRESENT_MODE={mode} "
     traced = "WAYLAND_DEBUG=client VK_LOADER_DEBUG=driver " if os.environ.get("DRAWN_TRACE") else ""
     with open(os.path.join(folder, "lock.shell"), "w") as f:
-        f.write(f"command = /usr/bin/env {forced}{traced}{shutil.which('node')} {CLI} start --app {APP} --bundle {BUNDLE}\nlock = yes\n")
+        f.write(f"command = /usr/bin/env KIT_TEST_SCENES=1 {forced}{traced}{shutil.which('node')} {CLI} start --app {APP} --bundle {BUNDLE}\nlock = yes\n")
     with open(os.path.join(root, "desktop.py"), "w") as f:
         f.write(DESKTOP)
     with open(os.path.join(folder, "desktop.shell"), "w") as f:
@@ -66,7 +66,7 @@ def run(work, mode):
             with contextlib.suppress(OSError), open(f"/proc/{pid}/task/{thread}/comm") as f:
                 names.append(f.read().strip())
         print(f"FIGURE lock-drawn.{mode}.threads: {sorted(set(names))}", flush=True)
-        # It moves: else nothing is being asked here.
+        # It moves (KIT_TEST_SCENES: a build with test-hooks): else nothing is being asked here.
         before, one = frames(), png_rows(told(cmd="picture")["png"])
         time.sleep(2)
         made, other = frames() - before, png_rows(told(cmd="picture")["png"])
