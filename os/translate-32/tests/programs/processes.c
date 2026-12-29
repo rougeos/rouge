@@ -337,8 +337,9 @@ static void segments(void)
 
     pthread_t thread;
     void *answer = 0;
-    SHOW(pthread_create(&thread, 0, in_thread, 0));
+    int made = pthread_create(&thread, 0, in_thread, 0);
     SHOW(pthread_join(thread, &answer));
+    NUMBER("pthread_create", made);
     NUMBER("the thread's own data", (long)answer);
     NUMBER("the parent's is as it was", in_fs());
     fflush(stdout);
