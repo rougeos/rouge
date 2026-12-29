@@ -118,7 +118,8 @@ export const ControlColumn: FC<ControlColumnProps> = props => {
         onKeyDown={onKeyDown}
         onBlur={onGoIn}
       >
-        <Tiles role="group" aria-label={t`Quick Controls`} focusGroup testID={`${testID}-tiles`}>
+        {/* No named group: a reader says a named group's own texts again, the battery's after the dialog had. */}
+        <Tiles role="none" focusGroup testID={`${testID}-tiles`}>
           <WifiTile toggleRef={takeFirst} testID={`${testID}-wifi`} />
           <BluetoothTile toggleRef={takeFirst} testID={`${testID}-bluetooth`} />
           <DoNotDisturbTile toggleRef={takeFirst} testID={`${testID}-do-not-disturb`} />
