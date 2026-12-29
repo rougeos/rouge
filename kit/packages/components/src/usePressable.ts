@@ -48,13 +48,14 @@ export interface PressableControlProps {
   readonly onTrack?: (e: TrackEvent) => void;
 }
 
-/** What `usePressable` reads: a control's pressable props, its accessible name, whether it is a
- *  toggle that is on, and its role. */
+/** What `usePressable` reads: a control's pressable props, its accessible name and description,
+ *  whether it is a toggle that is on, and its role. */
 export interface PressableInput extends PressableControlProps {
   /** A click shorter than a moment is still drawn pressed for one (PRESS_HOLD_S): for a control
    *  that shows its click no other way. Not a switch, say, or a segment. */
   readonly hasPressHold?: boolean;
   readonly label?: Text;
+  readonly description?: Text;
   readonly isPressed?: boolean;
   readonly role?: "button" | "switch" | "checkbox" | "radio" | "tab" | "link";
 }
@@ -84,6 +85,7 @@ export interface PressableInjection {
 export interface PressableHost {
   readonly role: NonNullable<PressableInput["role"]>;
   readonly "aria-label": Text | undefined;
+  readonly "aria-description": Text | undefined;
   readonly "aria-pressed": boolean | undefined;
   readonly "aria-expanded": boolean | undefined;
   readonly "aria-haspopup": PressableControlProps["popup"];
@@ -156,6 +158,7 @@ export function usePressable(p: PressableInput): PressableHost {
   return {
     role: p.role ?? "button",
     "aria-label": p.label,
+    "aria-description": p.description,
     "aria-pressed": p.isPressed,
     "aria-expanded": popup || isOpen ? isOpen : undefined,
     "aria-haspopup": popup,
