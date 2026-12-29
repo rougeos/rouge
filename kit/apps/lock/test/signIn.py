@@ -447,9 +447,10 @@ def run(work):
         records = lambda: find(inspect.tree(), "lock-recording-recording") is not None
         uses.tell([{"word": "microphone", "state": "open", "app": "org.example.Recorder", "name": "", "since": 5}])
         accounts.people = EVERYONE
-        arrived = bool(wait_for(lambda: is_seen() and records(), SOON))
+        # (The program asks again after a pause, which has grown to 30 s by now: followAlways.ts.)
+        arrived = bool(wait_for(lambda: is_seen() and records(), 45))
         accounts.people = signed_out
-        gone = gone and arrived and bool(wait_for(lambda: is_seen() and not mic(), 8))
+        gone_recording = bool(wait_for(lambda: is_seen() and not mic(), 8))
         uses.tell(None)
         # (It is not known again once that has lasted 5 s.)
         accounts.people = EVERYONE
@@ -460,7 +461,8 @@ def run(work):
             wait_for(lambda: is_seen() and not mic(), 8)
             accounts.people = [signed_out[0], someone(MEI, state), signed_out[2]]
             other[state] = bool(wait_for(lambda: is_seen() and mic(), 8))
-        check("sign-in.no-microphone-sign-with-nobody-signed-in", gone, {"gone": gone})
+        check("sign-in.no-microphone-sign-with-nobody-signed-in", gone and arrived and gone_recording,
+              {"not known: gone": gone, "a recording arrived": arrived, "recording: gone": gone_recording})
         check("sign-in.the-microphone-is-not-known-with-somebody-signed-in", stays and all(other.values()), {"as it began": stays, "with one of them": other})
         accounts.people = EVERYONE
         says(row=row)
