@@ -5,7 +5,7 @@ status: in-progress
 owner: Files columns agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-29T08:16Z
+updated: 2026-12-29T09:55Z
 blocked: Waiting for an installed image with desktop 70. Verify Return in Favorites and on the divider, folder replacement and an interrupted read in Columns. Check the focus mark separately when T2560 ships.
 parent: T775
 ---
@@ -103,3 +103,8 @@ Keep every column tied to the same directory and navigation model as list and ic
 - 2026-12-29T08:16Z Kit included the Files change in desktop 70 at 25384f9e63. I compared the Files tree at a19c4d6dc9 with the tested Apps branch at 0ef87a333e. They match.
   - The installed check for unintended Rename can proceed on the image with desktop 70. The focus indicator when no favorite matches is separate in T2560.
 - 2026-12-29T08:16Z blocked: Waiting for an installed image with desktop 70. Verify Return in Favorites and on the divider, folder replacement and an interrupted read in Columns. Check the focus mark separately when T2560 ships.
+- 2026-12-29T08:17Z Checked the additional keyboard observation from image 23 against filesColumns.test.mjs. Right Arrow moved focus into the child column without selecting a row. Down selected its first item. This matches the existing navigation check.
+- 2026-12-29T08:57Z Kit has the shared focus change a695858663 ready for desktop 71. With no matching favorite, the first selectable row has the ring. Down, Return and Space choose it. Check this case separately from the installed Rename fix on desktop 70.
+- 2026-12-29T09:12Z Desktop 71 candidate 8cb912968a includes T2560 at 25b1e2d5b9. I compared all five sidebar files with a695858663 and the Files tree with 0ef87a333e. Both match. No Apps change is needed.
+  - On the installed desktop, start outside Favorites. Check the ring on the first selectable row, then Shift-Tab to the divider. Return should choose a favorite in the first case and hide the sidebar in the second. Neither should rename a file.
+- 2026-12-29T09:55Z The Rename scope change d1e0f53deb landed with desktop 70 on main at 321a7949e8. Verified the Files tree against bd4afefdff. The sidebar ring change is separate in desktop 71.

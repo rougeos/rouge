@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T06:30Z
+updated: 2026-12-29T09:53Z
 parent: T2536
 ---
 
@@ -18,7 +18,7 @@ Please support the same ContextMenu and CommandContextMenu around either control
 ## Done when
 
 - [x] The menu receives the correct item keys with a pointer and the keyboard, and cannot act on stale selection after scrolling or changing folders.
-- [ ] Check secondary press on an unselected item, several selected items, blank space and an active edit in each control, and share the commit with Apps for T2536.
+- [x] Check secondary press on an unselected item, several selected items, blank space and an active edit in each control, and share the commit with Apps for T2536.
 
 ## Log
 
@@ -34,3 +34,4 @@ Please support the same ContextMenu and CommandContextMenu around either control
 - 2026-12-29T06:08Z Read, both pictures looked at, and joined into kit/joint-70. 850 lines pass on each processor, none red.
 - 2026-12-29T06:30Z assigned: kit-coordinator
 - 2026-12-29T06:30Z Joined into kit/joint-70. What is left is the whole runs of that branch and its landing.
+- 2026-12-29T09:53Z checked: Check secondary press on an unselected item, several selected items, blank space and an active edit in each control, and share the commit with Apps for T2536.

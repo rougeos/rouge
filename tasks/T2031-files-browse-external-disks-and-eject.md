@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-29T08:50Z
-blocked: Waiting for the T2032 sidebar review and an installed trial on disposable drives. Check the unplug notice with a second account, Save on NTFS and chooser handoff with T2035 and T2305.
+updated: 2026-12-29T09:59Z
 parent: T117
 ---
 
@@ -23,7 +22,7 @@ Start with a focused design round and the interface with the system. Check the i
 ## Done when
 
 - [x] Agree with OS and Kit how Files learns about permitted disks and volumes, requests access and ejects a device. Respect the existing limits on opening paths from other apps.
-- [ ] Review the sidebar and the connected, read-only, busy, removed and ejected states with the owner. Distinguish multiple volumes and disks with the same name.
+- [x] Review the sidebar and the connected, read-only, busy, removed and ejected states with the owner. Distinguish multiple volumes and disks with the same name.
 - [ ] Browse and use the same authorized volume from Files and the native chooser. Check write refusal, saved state, recent folders, previews, open documents and cancellation during removal.
   - On disposable NTFS media, try Replace with no room, an unavailable space reading and a name Windows refuses (T2468, T2479). Verify that each refusal keeps the old bytes and the draft and gives the caller no new access. Check a fresh confirmation after freeing space.
 - [ ] Exercise a busy disk, interrupted copy, surprise unplug and reconnect with disposable media. A failed move keeps the original. A successful eject requires confirmation for the entire disk.
@@ -337,3 +336,12 @@ Start with a focused design round and the interface with the system. Check the i
   - OS has reproduced a missing eject reply in tests only. Recheck the attachment and eject number. A later result can describe a later request. Never infer success from silence or an older result.
 - 2026-12-29T08:50Z Image 24 reached main at 9f1333da64. OS reports that the external disk checks passed with two accounts in G29. Its service can report who still uses the disk. The installed desktop 68 build predates the T111 busy-drive dialog in desktop 69.
   - Keep the current Files preview simulated while T2032 labels are under review. Check the actual two-account flow, unplug notice and busy eject with the next desktop.
+- 2026-12-29T09:52Z checked: Review the sidebar and the connected, read-only, busy, removed and ejected states with the owner. Distinguish multiple volumes and disks with the same name.
+- 2026-12-29T09:52Z The owner approved the T2032 design in iteration 6. The review is complete. Check the chosen design separately from the installed drive and chooser trials.
+- 2026-12-29T09:52Z unblocked: The external disk design is approved. Compare the preview with the current Files and Kit interfaces.
+- 2026-12-29T09:52Z started: Prepare the approved sidebar for integration with the system, keeping unplug advice and whole-device eject tied to confirmed state.
+- 2026-12-29T09:54Z Using desktop 70 on main at 321a7949e8. The Files sources and disk API match the desktop 71 candidate. Keep external folder listings and selections outside Home, close each volume reader on withdrawal and require a fresh safety reading. The preview’s invented paths never belong in a live browser.
+- 2026-12-29T09:55Z Kit rechecks the mounted folder and refreshes the disk watch before returning an Open result. Files will accept that folder only for a current request and matching volume opening. A new display of the sidebar still needs its own removal check.
+- 2026-12-29T09:57Z The disk controller compiles. Files now shares pending requests across windows so a second sidebar can withdraw removal advice even before the disk watch catches up. Each window keeps its own volume reader.
+- 2026-12-29T09:58Z OS confirmed image 26 has desktop 70 and plans T2321. Requested a trial with disposable media. Filed Kit T2580 for the warning when a drive vanishes and its sidebar row is gone. Keep numbered busy eject with the desktop’s T111 dialog.
+- 2026-12-29T09:59Z OS agreed to stage this branch on a disposable image 26 VM when its test images exist. Include two partitions, two people, reconnect, a busy eject, eject just after opening and eject during a write. A physical drive’s power-off is a separate test.

@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-29T08:16Z
-blocked: Waiting for desktop 70 to pass its full checks and land. On a clean image 26 with that revision, verify first launch, a change in Settings, reopening and an update with OS and Kit (T2530, T2558).
+updated: 2026-12-29T09:55Z
+blocked: Waiting for image 26 with T2530 and T2558. Verify the first question, changing its answer, reopening and updating an app.
 parent: T2530
 ---
 
@@ -55,3 +55,5 @@ Use the current Settings layout while T372 is in review. Kit supplies the permis
 - 2026-12-29T08:16Z Kit included Settings in desktop 70 at a19c4d6dc9. I compared all of apps/settings with 0ef87a333e. They match, and the dialog and Settings use the same label. Software is in the same candidate.
   - Kit reports that the combined type, structure and shard checks passed. A sign-in stall still needs a repair before the full runs. Image 26 can enable the question once it includes the landed desktop 70 revision.
 - 2026-12-29T08:16Z blocked: Waiting for desktop 70 to pass its full checks and land. On a clean image 26 with that revision, verify first launch, a change in Settings, reopening and an update with OS and Kit (T2530, T2558).
+- 2026-12-29T09:55Z Desktop 70 landed at 321a7949e8 with 6368c8c8af. Compared the Settings source with the reviewed bd4afefdff candidate. It matches.
+- 2026-12-29T09:55Z blocked: Waiting for image 26 with T2530 and T2558. Verify the first question, changing its answer, reopening and updating an app.
