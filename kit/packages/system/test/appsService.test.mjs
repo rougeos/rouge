@@ -353,7 +353,7 @@ test("About: a name and where it came from, independently of who was confirmed",
   assert.deepEqual(read({}), {
     id: APP.id, name: { kind: "value", value: { text: APP.name, from: "source" } },
     source: APP.source, title: { kind: "value", value: SOURCE.title },
-    maker: "confirmed", publisher: ABOUT.publisher, isRunning: false, reasons: [],
+    maker: "confirmed", publisher: ABOUT.publisher, isPackagedBySource: undefined, isRunning: false, reasons: [],
   });
   const reasons = [{ word: "microphone", text: "To join calls" }];
   assert.deepEqual(read({ reasons }).reasons, reasons);
@@ -365,6 +365,10 @@ test("About: a name and where it came from, independently of who was confirmed",
       assert.equal(about.publisher, maker === "confirmed" ? ABOUT.publisher : undefined);
     }
   }
+  for (const isPackaged of [true, false]) {
+    assert.equal(read({ is_packaged_by_source: isPackaged }).isPackagedBySource, isPackaged);
+    assert.equal(read({ maker: "not_confirmed", is_packaged_by_source: isPackaged }).isPackagedBySource, undefined);
+  }
   const without = read({ name: undefined, name_from: undefined, name_missing: "not-given",
     title: undefined, title_missing: "unknown-source", publisher: undefined });
   assert.deepEqual(without.name, { kind: "missing", reason: "not-given" });
@@ -373,7 +377,7 @@ test("About: a name and where it came from, independently of who was confirmed",
   assert.equal(without.publisher, undefined);
   for (const bad of [
     { name: undefined }, { name_from: undefined }, { name_from: false }, { name_missing: "not-given" },
-    { title_missing: "unknown-source" }, { maker: null }, { publisher: 1 }, { running: 1 },
+    { title_missing: "unknown-source" }, { maker: null }, { publisher: 1 }, { is_packaged_by_source: "yes" }, { running: 1 },
     { reasons: "To join calls" }, { reasons: [{ word: "microphone" }] },
   ]) assert.throws(() => read(bad));
 });
@@ -636,7 +640,9 @@ test("the readers and the interface file name the same fields, words and errors"
   // What only a NoFramework failure has.
   appsService.watch.read(make(methods.Watch.answer, "Watch", { words: { "Watch.jobs.step": "failed", "Watch.jobs.error": "NoFramework" } }));
   assert.deepEqual([...declared].filter((f) => !read.has(f)), [], "fields of the file that are not read");
-  assert.deepEqual([...read].filter((f) => !declared.has(f)), [], "fields read that the file does not have");
+  // Settled with the base and read before its file has it (T2598); no service sends it yet.
+  const ahead = ["About.is_packaged_by_source"];
+  assert.deepEqual([...read].filter((f) => !declared.has(f) && !ahead.includes(f)), [], "fields read that the file does not have");
   for (const [name, parameters] of [
     ["List", []], ["Look", ["id", "source"]], ["Access", ["id"]], ["About", ["id"]], ["Refresh", ["source"]], ["Watch", []],
     ["Install", ["id", "source", "commit"]],

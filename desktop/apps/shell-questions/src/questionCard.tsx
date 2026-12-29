@@ -161,7 +161,7 @@ const Stop = tiwi.view`
 export const QuestionCard: FC<QuestionCardProps> = props => {
   const { view, onChange, onAnswer, onRefuse, onClose, onMove } = props;
   const { question, isAsked, reached, isDefault, allowed, isFailed } = view;
-  const { id, name: givenName, nameFrom, source: givenSource, maker, publisher: givenPublisher, risks, kind, isRunning, permissions } = question;
+  const { id, name: givenName, nameFrom, source: givenSource, publisher: givenPublisher, isPackagedBySource, risks, kind, isRunning, permissions } = question;
   const { icon } = useQuestionIcon(id);
   const inside = useRef<HostNode>(null);
   const last = useRef<HostNode>(null);
@@ -173,7 +173,9 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
   }, [isAsked, reached]);
   const isUpdate = kind === "update";
   const [name, source] = [plain(givenName), plain(givenSource)];
-  const publisher = givenPublisher === undefined ? undefined : plain(givenPublisher);
+  // A package that the source made: one line names it, and no maker is called confirmed.
+  const isPackaged = isPackagedBySource === true;
+  const publisher = givenPublisher === undefined || isPackagedBySource === true ? undefined : plain(givenPublisher);
   const hasNote = isRunning && allowed.has("files");
   const appId = plain(id);
   const isIdShown = nameFrom === "app" && givenName !== id;
@@ -185,9 +187,8 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
   const heard = [
     ...(isFailed ? [String(failure)] : []),
     ...riskLines(risks, false).map(({ text }) => String(text)),
-    ...(givenSource !== "" ? [t.string`From ${source}.`] : []),
+    ...(givenSource !== "" ? [isPackaged ? t.string`Packaged by ${source}.` : t.string`From ${source}.`] : []),
     ...(publisher !== undefined ? [t.string`Published by ${publisher}, confirmed.`] : []),
-    ...(publisher === undefined && maker === "confirmed" ? [t.string`Publisher confirmed.`] : []),
     ...(permissions.length ? [] : [t.string`Asks for no permissions.`]),
     ...(isIdShown ? [t.string`Its ID is ${appId}.`] : []),
     ...(hasNote ? [t.string`This app can use your files the next time you open it.`] : []),
@@ -206,9 +207,8 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
           <AppIcon icon={icon} size={48} />
           <Names role="group">
             <Name>{name}</Name>
-            {givenSource !== "" ? <Fact><Tr>From {source}</Tr></Fact> : undefined}
+            {givenSource !== "" ? <Fact>{isPackaged ? <Tr>Packaged by {source}</Tr> : <Tr>From {source}</Tr>}</Fact> : undefined}
             {publisher !== undefined ? <Fact><Tr>Published by {publisher}, confirmed</Tr></Fact> : undefined}
-            {publisher === undefined && maker === "confirmed" ? <Fact><Tr>Publisher confirmed</Tr></Fact> : undefined}
             {isIdShown ? <Fact>{appId}</Fact> : undefined}
           </Names>
         </Identity>
