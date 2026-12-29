@@ -47,11 +47,15 @@ Use Kit’s folder and file drawings in all three views (T1126, T1907, T2386). C
 
 After T1709, review the [choice between a temporary window and Retry](16-files-app.md#window-state) when the window database is full or busy (T2370). Check that a later launch can save again without repeating a file operation.
 
-The owner approved [Task Manager](17-first-party-apps.md#task-manager) iteration 6 (T506). The owner found both buttons permanently disabled on image 22. Connect Quit and Force Quit to the desktop actions used by the Dock (T2544, T1151, T662). Check that collapsing a group clears the selected child, the desktop rechecks the original launches, a replacement survives confirmation and Quit protects unsaved work.
+The owner approved [Task Manager](17-first-party-apps.md#task-manager) iteration 6 (T506). The owner found both buttons permanently disabled on image 22. Connect Quit and Force Quit to the desktop actions used by the Dock (T2544, T1151, T662). If the desktop cannot match a window to the selected app, say that Task Manager could not ask it to quit. An X11 window may still be open. Check that collapsing a group clears the selected child, the desktop rechecks the original launches, a replacement survives confirmation and Quit protects unsaved work.
 
 On image 22, memory readings for two installed and two bundled apps agreed with the service manager after excluding cached files (T853). Check an ordinary child and a portal helper across two launches (T1661, T2337, T2412). Verify search and sort after reopening and account separation with two people signed in.
 
 The owner approved [Software](17-first-party-apps.md#browsing-software) iteration 7 for v1 (T508). Kit 63 includes Software and its catalog reader (T2377). Image 22 tested first launch with Firefox and Chromium. Software still needs its signed package and a check that it can reach the apps service on both architectures (T2397, T515, T516, T2403). Verify that Software follows the image’s source order, currently Flatport before Flathub. Try cancelling an import and reopening the last complete catalog (T2069). Review the switch to Kit’s app icon control with images supplied by the catalog service (T2330).
+
+In Software, describe the question about letting the computer confirm it’s you when the system lists it as pending (T508, T2530, D475). Keep that question separate from granted access. Use the owner’s spelling Flatport in the hardware report (T2372).
+
+In Settings, show which installed apps can ask the computer to confirm your identity and let you change the answer (T2559, D475). Check against Kit’s permission dialog and saved answers (T2558) before the image starts asking. Keep an unanswered question distinct from a refusal and confirm each change against the current installation.
 
 Desktop 69 includes the American English date fix and matching Software test (T2510). At the next Korean catalog edit, align the 16 Files prompts with Kit’s formal style (T2519). T2544 covers the two Task Manager questions. Keep the translations marked as drafts pending review.
 
@@ -87,7 +91,7 @@ The combined image through 21 pins Files and Settings to Kit 64 and includes the
 
 Each Files window kept its own sidebar width through sign-out on desktop 64 (T875, T822). In a nested folder in Columns, focus the divider and press Return to hide the sidebar. Check that Down selects the next file in that folder (T776, T2426). The toolbar button keeps focus when pressed. Compare a document beside a folder in Large Icons (T1126).
 
-On image 23 at 680 × 360 in light appearance, Files showed the empty, no-match and permission-denied states. Retry opened the folder when access returned and Go Up selected the folder just left (T866, T951). Repeat in Dark Mode and check that Clear Search restores the listing. Cover List (T871), Large Icons and Columns (T2440).
+On image 23 at 680 × 360, Files showed the empty folder and Clear Search restored all six Home items in light and dark appearances. In light appearance, Retry opened the folder when access returned and Go Up selected the folder just left (T866, T951). Check the permission-denied folder in Dark Mode. Cover List (T871), Large Icons and Columns (T2440).
 
 Keep the live transfer window, sidebar, stopping a copy, skipped conflicts and completed warnings together in T797 and T856. Revisit interrupted transfers there (T1689). Keep shortcut menus and reordering together in T1690 with T2060. Open With stays in T644.
 

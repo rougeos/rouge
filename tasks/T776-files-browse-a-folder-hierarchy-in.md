@@ -5,8 +5,7 @@ status: in-progress
 owner: Files columns agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-29T07:24Z
-blocked: Check Down after Return on the divider and after inline Rename in a nested folder. Check an interrupted folder read on the installed desktop.
+updated: 2026-12-29T07:42Z
 parent: T775
 ---
 
@@ -81,3 +80,9 @@ Keep every column tied to the same directory and navigation model as list and ic
 - 2026-12-29T07:24Z On image 23 OS confirmed Return and Escape in Columns. After hiding the sidebar with the toolbar button, focus remained on the button and Down did not select another file.
   - The T2426 check hides the sidebar with Return on its focused divider. That control disappears, so the current column should take focus. Sent the precise steps to OS.
 - 2026-12-29T07:24Z blocked: Check Down after Return on the divider and after inline Rename in a nested folder. Check an interrupted folder read on the installed desktop.
+- 2026-12-29T07:36Z OS clarified that the pointer pressed the toolbar button in List with nothing selected. This is expected focus behavior. OS will check the focused divider in Columns when the test PC is available again.
+- 2026-12-29T07:41Z unblocked: OS reproduced a failure with Return in nested Columns twice on image 23.
+- 2026-12-29T07:41Z started: Identify why Return opened Rename while the divider appeared focused. Compare the keyboard event and focus ring with the earlier Linux trial.
+- 2026-12-29T07:41Z OS saw Return start Rename twice after Shift-Tab twice from a folder selected in Projects. The focus mark appeared by Favorites. Down moved the sidebar to Home. Check the actual target and command scopes against the combined desktop 70 code.
+- 2026-12-29T07:42Z In SplitView the focus order is divider, sidebar, then the columns. From the second column Shift-Tab twice reaches the sidebar. With Projects open it has no selected favorite, so the ring shows at its edge. Down selects Home, matching the test PC pictures.
+  - The Files toolbar registers Return for the whole window. That lets the sidebar start Rename on the selected folder. Checking the command scope and one more Shift-Tab to reach the divider.

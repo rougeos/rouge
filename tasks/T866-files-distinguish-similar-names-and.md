@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-29T07:24Z
-blocked: Check all three states in dark appearance at 680 × 360 and confirm that Clear Search restores the listing on the installed desktop.
+updated: 2026-12-29T07:41Z
+blocked: Waiting for the permission-denied folder with Go Up and Retry at 680 × 360 in Dark Mode on an installed image.
 parent: T854
 preview: canvas kit/t866-files-recovery-labels: Apps/Files/Similar Names; Apps/Files/Folder Access; Apps/Files/Empty Folder; Apps/Files/No Matches
 ---
@@ -123,3 +123,8 @@ Start with a fresh offscreen design. Keep the approved spacing and selection beh
 - 2026-12-29T07:24Z OS checked 680 × 360 in light appearance on image 23. The empty, no-match and permission-denied views offered Go Up, Clear Search and Retry as appropriate. Tab reached Go Up then Retry. Retry opened the folder after access returned. Go Up selected the folder just left.
   - Space activates the focused Go Up button. Return belongs to the window default under the Kit keyboard rules. Sent the location of the Dark Mode tile to OS.
 - 2026-12-29T07:24Z blocked: Check all three states in dark appearance at 680 × 360 and confirm that Clear Search restores the listing on the installed desktop.
+- 2026-12-29T07:36Z I checked the installed light appearance pictures. The minimum-size window shows the empty and permission-denied folders. Focus moves from Go Up to Retry. After Retry opens the empty folder, Go Up returns to Home with that folder selected.
+  - Correction to the earlier size report. The picture of No Matching Items and Clear Search shows a wider window. Requested a search in a populated folder at 680 × 360 in both appearances.
+- 2026-12-29T07:36Z blocked: OS will check the three states in Dark Mode and repeat the no-match search in light appearance at 680 × 360. Confirm Clear Search restores the files.
+- 2026-12-29T07:41Z I checked the new 680 × 360 pictures from image 23. In both light and dark, No Matching Items shows Clear Search in Home. Pressing it clears the field and restores all six rows. OS also verified the empty Downloads folder in both appearances.
+- 2026-12-29T07:41Z blocked: Waiting for the permission-denied folder with Go Up and Retry at 680 × 360 in Dark Mode on an installed image.

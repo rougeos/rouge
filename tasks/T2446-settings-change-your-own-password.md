@@ -5,7 +5,7 @@ status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-28
-updated: 2026-12-29T07:25Z
+updated: 2026-12-29T07:36Z
 parent: T498
 ---
 
@@ -95,6 +95,7 @@ Only change your own password. Adding people, replacing a recovery key and switc
 - 2026-12-29T07:25Z Rechecked the saved results from 52373975631 and 52375685179. Each has 77 passing unit tests and 161 passing behavior checks, including Return and the button. I reviewed the cleared form and success message. The page and controller on main match d010e7873.
 - 2026-12-29T07:25Z checked: Review the running page, both Linux architectures and an installed trial with a disposable account. Land through the shared Kit build.
 - 2026-12-29T07:25Z done
+- 2026-12-29T07:36Z I reviewed the installed image 23 pictures. On a mismatch, the repeat field cleared and took focus. On a wrong current password, that field cleared and took focus. The other two fields stayed masked in each case. Success cleared all three. Kit closed T1825.
 
 ## Result
 

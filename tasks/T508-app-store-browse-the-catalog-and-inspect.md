@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T06:05Z
-blocked: Waiting for the signed Software package and apps service grant (T2397, T515 and T516). Check the installed catalog on both architectures in T2069.
+updated: 2026-12-29T07:41Z
+blocked: Waiting for Kit to include 662d5c833a and for the signed Software package and service grant (T2397, T515 and T516). The installed catalog still needs T2069.
 parent: T118
 preview: canvas kit/t508-software-design: Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
 ---
@@ -459,3 +459,12 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-29T02:50Z T2510 changes the American English date in a hardware report to “Jan 1, 2026”. Checked the matching Software assertion in 9304795735 and the pending Kit 69 commit 86ae1098a6. Verify that both arrive together on main.
 - 2026-12-29T06:05Z Desktop 69 on main (74d797e860) includes both the American English date fix and the Software assertion for “Jan 1, 2026”. Both files and the date tests match the tested 9304795735.
   - I read the 66 internationalization and 263 Software results in 52429719538, all passing. The hardware report picture reads “Dec 23, 2026”. The signed package trial remains separate.
+- 2026-12-29T06:57Z The owner specified the spelling Flatport in T2372 on 28 December. The Software hardware report still shows FlatPort in its heading and rating sentence.
+  - Include both strings and the matching flatPortDetails test in the next Software change. Keep identifiers and catalog data unchanged.
+- 2026-12-29T07:39Z unblocked: OS supplied the first-launch permission word for D475. The installed package and grant still wait on T2397, T515 and T516.
+- 2026-12-29T07:39Z started: Name the reauthentication question in Software and use the owner’s Flatport spelling on the hardware report. Test both on the same Apps branch as the Task Manager correction.
+- 2026-12-29T07:40Z T2530 and D475 add a question about confirming your identity. The decoder already preserves this permission word. The first focused run failed twice as expected. Software displayed the raw word and both hardware report strings used the old spelling.
+  - Kit T2558 covers the system dialog and Settings. The Software change only describes a question that is still pending. It grants nothing.
+- 2026-12-29T07:41Z Sent 662d5c833a to Kit for the next joint build. The Software report describes letting the computer confirm it’s you only when the system says the question is pending. The Flatport heading and rating use the spelling from T2372. The catalog identifiers are unchanged.
+  - All 264 Software tests, types and the six structure checks passed locally. The production bundle built without warnings. This checks the report with generated data. Software still has no access to live permission reports.
+- 2026-12-29T07:41Z blocked: Waiting for Kit to include 662d5c833a and for the signed Software package and service grant (T2397, T515 and T516). The installed catalog still needs T2069.
