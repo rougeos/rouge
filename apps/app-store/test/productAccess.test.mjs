@@ -127,6 +127,15 @@ test("a prompt needs both a pending first start and a declared question, indepen
   }
 });
 
+test("Software describes identity checks only as a pending question for the installed app", async t => {
+  const installed = { access: empty, asks: ["files", "reauthentication"] };
+  const pending = await render(t, { installed: { ...installed, first_start: true } });
+  assert.match(pending.text(), /No access without asking.*you’ll be asked about files and letting the computer confirm it’s you\./s);
+  assert.doesNotMatch(pending.text(), /reauthentication/);
+  const answered = await render(t, { installed: { ...installed, first_start: false } });
+  assert.doesNotMatch(answered.text(), /you’ll be asked|reauthentication|confirm it’s you/);
+});
+
 test("unavailable or deferred permission reports never become an empty list", async t => {
   const selection = { id, offer };
   for (const [page, expected] of [

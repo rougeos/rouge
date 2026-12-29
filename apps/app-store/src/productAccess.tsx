@@ -186,6 +186,7 @@ export const ProductAccess: FC<ProductAccessProps> = props => {
             case "files": return t.string`files`;
             case "camera": return t.string`camera`;
             case "microphone": return t.string`microphone`;
+            case "reauthentication": return t.string`letting the computer confirm it’s you`;
             case "location": return t.string`location`;
             default: return field(word);
           }

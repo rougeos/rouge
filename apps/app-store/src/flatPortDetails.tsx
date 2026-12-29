@@ -76,11 +76,11 @@ export const FlatPortDetails: FC<FlatPortDetailsProps> = props => {
 
   return (
     <Layout>
-      <Heading role="heading"><Tr>FlatPort Report</Tr></Heading>
+      <Heading role="heading"><Tr>Flatport Report</Tr></Heading>
       {tier && version && architectures && date && (
         <Body>
           <Tr>
-            In its last hardware test ({date}), FlatPort rated version {version} <Select
+            In its last hardware test ({date}), Flatport rated version {version} <Select
               value={tier} gold="Gold" silver="Silver" other="Compatible" /> on {architectures}.
           </Tr>
         </Body>
