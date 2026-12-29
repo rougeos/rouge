@@ -699,6 +699,12 @@ To be seen with a real Windows, since I19 has none:
 
 - After a power cut in the middle of replacing our loader there: whether Windows mends the partition by itself at its next start. If not, whether the three commands above do, and whether the next start of ours then finds no damage and replaces the loader.
 
+Updates test I21 (the same part, `os/tests/both_systems.py`) is about Secure Boot on. The firmware holds another maker's certificate, a throwaway one that stands for Microsoft's, and our throwaway keys. The stand-in is signed with the maker's key and says the registers PCR 4, 7 and 11. The other system is on the same disk on one computer, on a second disk on the other.
+
+- **The installer does not bring this about by itself today.** Beside another system it writes no keys, and it keeps no maker's certificate anywhere (`--protect`). It writes no entry into the firmware's list either, on a disk of its own too. The test writes both: the keys with `rouge-enroll write --keep-db --keep-kek` on firmware in setup mode, and the entries.
+- On both computers ours starts, and the stand-in starts from our list and from the firmware's own list with the same three registers, before an update of ours, after it and after going back. Started by our loader itself, as we do not do, PCR 4 and 7 differ.
+- **A computer as it is bought, with the maker's keys alone,** starts neither our stick nor the installed system while Secure Boot is on: the firmware says "Access Denied" and goes on to the next entry of its list. Nothing of ours tells the person why. With Secure Boot off, both start.
+
 Not shown: a real Nvidia card, and the product's two images on one stick.
 
 Not shown: a cut on a real disk with a write cache; the discard on real hardware; a real TPM that another system set up; a real disk that had Windows or BitLocker.
