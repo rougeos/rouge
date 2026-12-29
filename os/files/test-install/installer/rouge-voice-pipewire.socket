@@ -8,6 +8,7 @@ StopWhenUnneeded=yes
 [Socket]
 ListenStream=/run/rouge-voice/pipewire-0
 ListenStream=/run/rouge-voice/pipewire-0-manager
+DirectoryMode=0755
 SocketUser=rouge-setup
 SocketMode=0600
 RemoveOnStop=yes

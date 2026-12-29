@@ -60,6 +60,7 @@ rouge-installer.socket
 rouge-installer.service
 rouge-setup-screen.service
 # sound and voice, only once the screen asks for a line (rouge-voice.socket)
+rouge-voice.slice
 rouge-voice.socket
 rouge-voice.service
 rouge-voice-pipewire.socket

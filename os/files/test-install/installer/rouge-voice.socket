@@ -8,8 +8,8 @@ ConditionKernelCommandLine=rouge.installer=1
 
 [Socket]
 ListenStream=/run/rouge-voice/speech-dispatcher/speechd.sock
-# The folders are rouge-setup's own, and closed to every other user.
-ExecStartPre=/usr/bin/install -d -m 0700 -o rouge-setup -g rouge-setup /run/rouge-voice /run/rouge-voice/speech-dispatcher /run/rouge-voice/pulse
+# The folders are root's, made with the socket: rouge-setup, whose the sockets are, puts nothing there.
+DirectoryMode=0755
 SocketUser=rouge-setup
 SocketMode=0600
 RemoveOnStop=yes

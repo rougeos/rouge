@@ -23,6 +23,9 @@ FOLDER = "/run/rouge-voice"
 SOCKET = f"{FOLDER}/speech-dispatcher/speechd.sock"
 SCREEN = "rouge-setup-screen.service"
 INSTALLER = "/run/rouge-installer/installer"
+MAY_RUN = "/usr/lib/rouge/installer/may-run"
+HOME = "/usr/share/rouge/voice/empty"
+SLICE = "rouge-voice.slice"
 SERVICES = ("rouge-voice.service", "rouge-voice-pipewire.service", "rouge-voice-pulse.service",
             "rouge-voice-wireplumber.service")
 UNITS = (*SERVICES, "rouge-voice-pipewire.socket", "rouge-voice-pulse.socket")
@@ -41,21 +44,24 @@ s.settimeout(60)
 s.connect(sys.argv[1])
 f = s.makefile("rb")
 
-def reply():
+def block():
+    lines = []
     while True:
         line = f.readline().decode().rstrip("\r\n")
         if not line:
             raise SystemExit("closed")
+        lines.append(line)
         if line[3:4] == " ":
-            return line
+            return lines
 
 def ask(command):
     s.sendall(command.encode() + b"\r\n")
-    said = reply()
-    while said.startswith("7"):
-        said = reply()
-    if not said.startswith("2"):
+    said = block()
+    while said[-1].startswith("7"):
+        said = block()
+    if not said[-1].startswith("2"):
         raise SystemExit(f"{command!r}: {said}")
+    return said
 
 ask("SET self CLIENT_NAME rouge:screen:main")
 print(f"answered {time.monotonic() - began:.3f}", flush=True)
@@ -63,10 +69,11 @@ ask("SET self NOTIFICATION ALL ON")
 for text in sys.stdin:
     began = time.monotonic()
     ask("SPEAK")
-    ask(text.strip() + "\r\n.")
-    while (event := reply())[:3] not in ("702", "703"):
+    message = ask(text.strip() + "\r\n.")[0][4:]
+    # The end of this line, not of an earlier one.
+    while (event := block())[-1][:3] not in ("702", "703") or event[0][4:] != message:
         pass
-    print(f"said {time.monotonic() - began:.3f} {event[:3]}", flush=True)
+    print(f"said {time.monotonic() - began:.3f} {event[-1][:3]}", flush=True)
 '''
 
 
@@ -96,6 +103,10 @@ def states(units=UNITS):
     return dict(zip(units, sh("systemctl", "is-active", *units).stdout.split()))
 
 
+def shown(unit, what):
+    return sh("systemctl", "show", "-P", what, unit).stdout.strip()
+
+
 def active(unit):
     return sh("systemctl", "is-active", "--quiet", unit).returncode == 0
 
@@ -123,7 +134,9 @@ def listening():
 
 
 def left():
-    return {"processes": processes(), "sockets": listening(), "units": sorted(u for u, s in states().items() if s == "active")}
+    """What of sound is not at rest: a unit that failed, starts or stops counts."""
+    return {"processes": processes(), "sockets": listening(),
+            "units": sorted(f"{u} {s}" for u, s in states().items() if s != "inactive")}
 
 
 def nothing():
@@ -147,7 +160,7 @@ class Client:
     def __init__(self):
         self.p = subprocess.Popen([*AS, "python3", "-I", "-c", CLIENT, SOCKET], stdin=subprocess.PIPE,
                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        self.answered = self.word("answered")
+        self.answered = float(self.word("answered")[0])
 
     def word(self, first):
         got = []
@@ -158,12 +171,19 @@ class Client:
         if not words or words[0] != first:
             self.p.kill()
             raise RuntimeError(f"the client: {got} {self.p.stderr.read()[-500:]!r}")
-        return float(words[1])
+        return words[1:]
 
-    def say(self, text):
+    def send(self, text):
         self.p.stdin.write(text + "\n")
         self.p.stdin.flush()
-        return self.word("said")
+
+    def say(self, text):
+        """Seconds until the line was over; one that was not said to its end is an error."""
+        self.send(text)
+        took, code = self.word("said")
+        if code != "702":
+            raise RuntimeError(f"{text!r} ended with {code}, not said")
+        return float(took)
 
     def end(self):
         self.p.kill()
@@ -197,6 +217,12 @@ def recorded(client, text):
     return {"sink": sink, "seconds": took, "loud": sum(abs(x) > 500 for x in a)}
 
 
+def volumes():
+    """Of every output: its levels in percent, channel by channel, and whether it is muted."""
+    out = json.loads(own("pactl", "--format=json", "list", "sinks").stdout or "[]")
+    return {s["name"]: ([int(c["value_percent"].strip().rstrip("%")) for c in s["volume"].values()], s["mute"]) for s in out}
+
+
 def call(method, **parameters):
     r = sh(*AS, "varlinkctl", "--json=short", "call", "--timeout=180", INSTALLER, f"com.rougeos.Installer.{method}",
            json.dumps(parameters), timeout=200)
@@ -207,8 +233,13 @@ def installed(client=None):
     """An installation onto the disk i9-v, watched to its end; a line is said every 10 s by CLIENT."""
     got, why = call("Probe")
     disk = {d["serial"]: d for d in (got or {}).get("disks", [])}.get("i9-v", {}).get("id")
-    got, why = call("Plan", disk=disk)
-    _, why = call("Start", plan=(got or {}).get("plan", {}).get("plan", ""))
+    got, why2 = call("Plan", disk=disk)
+    _, why3 = call("Start", plan=(got or {}).get("plan", {}).get("plan", ""))
+    refused = why or why2 or why3
+    # Its own Watch: right after a Start that was taken the run is this one. What an earlier one ended with is not.
+    first = (call("Watch")[0] or {}).get("state")
+    if refused or first != "running":
+        return {"state": "not started", "refused": refused, "first state": first, "lines said": 0}
     began, least, said, lines, state = time.monotonic(), memory(), time.monotonic(), [], {"state": "running"}
     while state.get("state") == "running" and time.monotonic() - began < 2400:
         least = min(least, memory())
@@ -217,9 +248,10 @@ def installed(client=None):
             lines.append(client.say("Installing."))
         time.sleep(0.5)
         state = call("Watch")[0] or {"state": "running"}
-    return {"state": state.get("state"), "note": state.get("note"), "refused": why, "seconds": round(time.monotonic() - began),
+    return {"state": state.get("state"), "note": state.get("note"), "seconds": round(time.monotonic() - began),
             "least MiB available": least, "lines said": len(lines), "slowest line s": max(lines, default=0),
-            "voice MiB": held() if client else {}}
+            "voice MiB": held() if client else {},
+            "slice peak MiB": int(shown(SLICE, "MemoryPeak") or 0) >> 20 if client else 0}
 
 
 def killed_for_memory():
@@ -232,15 +264,18 @@ def main():
     print(f"I9 voice: memory: {memory('MemTotal')} MiB in all, {memory()} available with the screen up", flush=True)
     say("before the ask nothing of sound runs", nothing() and active("rouge-voice.socket"), json.dumps(left()))
 
-    # Nothing may be asked of the manager by the screen's user: not for another unit, not another verb.
-    asked = [("start", "rouge-voice.service"), ("start", "rouge-voice.target"), ("stop", "rouge-voice.socket"),
-             ("start", "rouge-voice-pipewire.service"), ("restart", "rouge-installer.service"), ("start", "getty@tty1.service")]
-    answers = {f"{v} {u}": (r := own("systemctl", "--no-ask-password", v, u)).returncode != 0 and r.stderr.strip()[-90:] for v, u in asked}
-    say("the same user is refused every unit and verb", all(answers.values()) and nothing()
-        and active("rouge-voice.socket") and not active("polkit.service"), json.dumps(answers))
-    other = sh("setpriv", "--reuid=65534", "--regid=65534", "--clear-groups", "python3", "-I", "-c",
-               f"import socket; socket.socket(socket.AF_UNIX).connect({SOCKET!r})")
-    say("another user cannot reach the voice", "PermissionError" in other.stderr and nothing(), other.stderr.strip().splitlines()[-1:])
+    # Nothing may be asked of the manager by the screen's user: not for another unit, not another verb. Every
+    # unit is there, so that what comes back is a refusal.
+    asked = [("start", "rouge-voice.service"), ("stop", "rouge-voice.socket"), ("start", "rouge-voice-pipewire.service"),
+             ("start", "rouge-voice-wireplumber.service"), ("restart", "rouge-installer.service"), ("stop", SCREEN)]
+    answers = {}
+    for verb, unit in asked:
+        r = own("systemctl", "--no-ask-password", verb, unit)
+        answers[f"{verb} {unit}"] = [shown(unit, "LoadState"), r.returncode, r.stderr.strip()[-90:]]
+    say("the same user is refused every unit and verb", all(
+        load == "loaded" and code != 0 and re.search("Access denied|authentication required", text)
+        for load, code, text in answers.values()) and nothing() and active("rouge-voice.socket") and active(SCREEN)
+        and not active("polkit.service"), json.dumps(answers))
 
     before = memory()
     client = Client()
@@ -248,33 +283,98 @@ def main():
     say("the first line starts it", first < 10, f"first answer {first} s after the connection")
     ready = until(lambda: "alsa_output" in own("pactl", "list", "short", "sinks").stdout, 20)
     got = recorded(client, "Welcome. Press Return to sign in.")
-    say("a line is heard from the output", got["loud"] > RATE // 4, f"{got}; output seen after {ready} s")
-    levels = [l.strip() for l in own("pactl", "list", "sinks").stdout.splitlines() if l.strip().startswith(("Volume:", "Mute:"))]
+    say("a line is heard from a card", ready is not None and got["sink"].startswith("alsa_output") and got["loud"] > RATE // 4,
+        f"{got}; output seen after {ready} s")
+    levels = volumes()
     sources = [l.split("\t")[1] for l in own("pactl", "list", "short", "sources").stdout.splitlines() if "\t" in l]
-    say("outputs only at 60 percent", levels and all("60%" in l or l == "Mute: no" for l in levels)
-        and sources and all(s.endswith(".monitor") for s in sources), f"{levels}; sources: {sources}")
-    wp = own("wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@")
-    say("the sound server's tool reads the level", wp.stdout.strip() == "Volume: 0.60", wp.stdout + wp.stderr)
-    after = memory()
-    print(f"I9 voice: memory: available fell from {before} to {after} MiB; the units hold {held()}", flush=True)
-    running = sh("systemctl", "list-units", "--state=active", "--type=service,socket", "--plain", "--no-legend").stdout
-    with open("/usr/lib/rouge/installer/may-run") as f:
-        may = {l.strip() for l in f}
-    others = [u for l in running.splitlines() if (u := l.split()[0]) not in may and "@" not in u]
-    say("only what may run", not others and all(s == "active" for s in states().values()), f"not listed: {others}; {states()}")
+    say("outputs only at 60 percent", bool(levels) and any(n.startswith("alsa_output") for n in levels)
+        and all(channels and set(channels) == {60} and mute is False for channels, mute in levels.values())
+        and bool(sources) and all(s.endswith(".monitor") for s in sources), f"{levels}; sources: {sources}")
 
-    # The compositor killed, in the middle of a line, with the connection that dies with it.
-    pid = int(sh("systemctl", "show", "-P", "MainPID", SCREEN).stdout or 0)
-    client.p.stdin.write("This sentence is long, and nobody hears its end, because everything is killed while it is said.\n")
-    client.p.stdin.flush()
+    # The volume tool, in the environment of the screen's own unit, as its compositor would start it.
+    with open(f"/proc/{shown(SCREEN, 'MainPID')}/environ", "rb") as f:
+        screen_env = [e for e in f.read().decode(errors="replace").split("\0") if e]
+    plain = sh(*AS, "env", "-i", *screen_env, "wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@")
+    wp = sh(*AS, "env", "-i", *screen_env, f"PIPEWIRE_RUNTIME_DIR={FOLDER}", "wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@")
+    say("the volume tool reads the level from the screen's environment", wp.stdout.strip() == "Volume: 0.60",
+        f"with PIPEWIRE_RUNTIME_DIR: {wp.stdout + wp.stderr[-200:]!r}; the unit's environment alone: "
+        f"{plain.stdout + plain.stderr[-200:]!r}; names: {sorted(e.split('=')[0] for e in screen_env)}")
+
+    # The folders are root's and closed to the screen's user; the sockets are its own alone.
+    uid = int(sh("id", "-u", "rouge-setup").stdout)
+    folders = {p: (os.stat(p).st_uid, oct(os.stat(p).st_mode & 0o7777)) for p in
+               (FOLDER, f"{FOLDER}/pulse", f"{FOLDER}/speech-dispatcher")}
+    sockets = {p: (os.stat(p).st_uid, oct(os.stat(p).st_mode & 0o7777)) for p in listening()}
+    writes = [own("sh", "-c", c).returncode for c in (f"touch {FOLDER}/x", f"mv {FOLDER}/pulse {FOLDER}/y",
+                                                      f"touch {FOLDER}/pulse/x", f"touch {HOME}/x")]
+    home = (os.stat(HOME).st_uid, os.listdir(HOME))
+    say("the folders are root's and the sockets the screen's alone", set(folders.values()) == {(0, "0o755")}
+        and len(sockets) == 4 and set(sockets.values()) == {(uid, "0o600")} and all(writes) and home == (0, []),
+        f"folders {folders}; sockets {sockets}; writes refused {writes}; HOME {home}")
+    other = {}
+    for path in listening():
+        r = sh("setpriv", "--reuid=65534", "--regid=65534", "--clear-groups", "python3", "-I", "-c",
+               f"import socket; socket.socket(socket.AF_UNIX).connect({path!r})")
+        other[path] = (r.stderr.strip().splitlines() or ["connected"])[-1]
+    say("another user cannot reach the voice or the sound", len(other) == 4
+        and all(a.startswith("PermissionError") for a in other.values()), json.dumps(other))
+
+    after = memory()
+    print(f"I9 voice: memory: available fell from {before} to {after} MiB; the units hold {held()}, the slice "
+          f"{int(shown(SLICE, 'MemoryCurrent') or 0) >> 20} MiB in {shown(SLICE, 'TasksCurrent')} tasks", flush=True)
+    slices = {u: shown(u, "Slice") for u in SERVICES}
+    limits = (shown(SLICE, "MemoryMax"), shown(SLICE, "TasksMax"))
+    say("one limit holds all four together", set(slices.values()) == {SLICE} and limits == (str(192 << 20), "128"),
+        f"{slices}; MemoryMax, TasksMax: {limits}")
+    running = sh("systemctl", "list-units", "--state=active,activating,reloading",
+                 "--type=service,socket,timer,path,swap,automount", "--plain", "--no-legend").stdout
+    with open(MAY_RUN) as f:
+        may = {l.strip() for l in f if l.strip() and not l.startswith("#")}
+
+    def listed(unit):  # an instance is judged by its template's line
+        name, _, kind = unit.rpartition(".")
+        return unit in may or ("@" in name and f"{name.split('@')[0]}@.{kind}" in may)
+
+    others = [u for l in running.splitlines() if l.split() and not listed(u := l.split()[0])]
+    say("only what may run", "rouge-voice.service" in running and not others and set(states().values()) == {"active"},
+        f"not listed: {others}; {states()}")
+    client.end()
+
+    # One of the sound's programs ends: the voice ends with it, and the next line starts all of them again.
+    for part in ("wireplumber", "pulse", "pipewire"):
+        until(nothing, 30)
+        client = Client()
+        client.say("Before.")
+        was = shown("rouge-voice.service", "MainPID")
+        os.kill(int(shown(f"rouge-voice-{part}.service", "MainPID")), 9)
+        ended = until(lambda: not processes() and listening() == [SOCKET]
+                      and set(states().values()) <= {"inactive", "failed"}, 15)
+        seen = left()
+        client.end()
+        sh("systemctl", "reset-failed")
+        client = Client()
+        again = recorded(client, "And once more after that.")
+        say(f"when the {part} program dies the voice ends and comes back", ended is not None
+            and again["loud"] > RATE // 4 and shown("rouge-voice.service", "MainPID") not in ("0", was),
+            f"ended after {ended} s: {seen}; then {again}")
+        client.end()
+
+    # The compositor killed, in the middle of a line. The client stands for Kit's own connection, which the kernel
+    # closes with the compositor's process: the test closes it here.
+    until(nothing, 30)
+    client = Client()
+    client.say("Before.")
+    pid = int(shown(SCREEN, "MainPID") or 0)
+    client.send("This sentence is long, and nobody hears its end, because everything is killed while it is said.")
     time.sleep(0.5)
+    speaking = client.p.poll() is None and active("rouge-voice.service")
     if pid > 1:
         os.kill(pid, 9)
     client.end()
     gone = until(nothing, 30)
-    back = until(lambda: active(SCREEN) and int(sh("systemctl", "show", "-P", "MainPID", SCREEN).stdout or 0) not in (0, pid), 60)
-    say("when the compositor dies nothing of sound stays", pid > 1 and gone is not None and back is not None,
-        f"gone after {gone} s; the screen back after {back} s; {json.dumps(left())}")
+    back = until(lambda: active(SCREEN) and int(shown(SCREEN, "MainPID") or 0) not in (0, pid), 60)
+    say("when the compositor dies nothing of sound stays", pid > 1 and speaking and gone is not None and back is not None,
+        f"gone after {gone} s; a new compositor after {back} s; {json.dumps(left())}")
 
     cold = []
     for _ in range(3):
@@ -287,14 +387,15 @@ def main():
         client.end()
     say("from nothing with cold caches", all(a < 10 for a, _ in cold), f"(first answer, line said) s: {cold}")
 
-    # A line asked while it is ending, 5 s after the last client went.
+    # A line asked while it is ending, 5 s after the last client went. Where the edge falls is measured: an
+    # answer that does not come, or a line not said, ends the script.
     rows = []
     for pause in (4.7, 5.0, 5.05, 5.3):
         time.sleep(pause)
         client = Client()
         rows.append((pause, client.answered, client.say("Again.")))
         client.end()
-    say("a line asked while it ends is answered", True, f"(pause, first answer, line said) s: {rows}")
+    print(f"I9 voice: measured, not a check: around the five seconds (pause, first answer, line said) s: {rows}", flush=True)
     say("nothing is left once nobody speaks", until(nothing, 30) is not None, json.dumps(left()))
 
     quiet = installed()

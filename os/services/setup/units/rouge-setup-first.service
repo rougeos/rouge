@@ -62,8 +62,8 @@ ExecStart=/usr/bin/env HOME=/run/rouge-setup /usr/libexec/rouge-compositor --sta
 # What is left goes in a unit of its own, which nobody waits for.
 ExecStopPost=-+/usr/bin/systemctl start --no-block rouge-setup-over.service
 # Sound that the compositor asked for does not outlive it (T2650). 855 is this user's number.
-# A manager that does not answer holds the screen back 2 s at most.
-ExecStopPost=-/usr/bin/timeout 2 /usr/bin/env XDG_RUNTIME_DIR=/run/user/855 /usr/bin/systemctl --user --no-block stop rouge-voice.target
+# A manager that does not answer holds the screen back 2 s at most, 3 s if the call will not end.
+ExecStopPost=-/usr/bin/timeout -k 1 2 /usr/bin/env XDG_RUNTIME_DIR=/run/user/855 /usr/bin/systemctl --user --no-block stop rouge-voice.target
 Restart=always
 RestartSec=200ms
 RestartSteps=5

@@ -54,7 +54,7 @@ The target is for those two users only. A person's session has its sound already
 - **The bar.** The sound server's sockets and services, `wireplumber.service` and the voice's units start for those two users only while the target is up (`50-rouge-voice.conf`); `filter-chain` and `mpris-proxy` never do. A user is one of the two when the image has a file of its name in `/usr/share/rouge/voice/screen-users/`.
 - **Outputs only.** For those two users WirePlumber also reads `/usr/share/rouge/voice/wireplumber`: no recording side of a sound card, no camera, no Bluetooth, nothing remembered from one start to the next.
 - **Level.** Every output starts at 60 % and not muted: `device.routes.default-sink-volume` in `os/files/session/voice/90-rouge-voice.conf` (the cube of the figure that the controls show).
-- **The compositor's end.** The units of both screens stop the target when their compositor ends, however it ends. A user's manager that does not answer holds the screen back 2 s at most.
+- **The compositor's end.** The units of both screens stop the target when their compositor ends, however it ends. A user's manager that does not answer holds the screen back 2 s at most (3 s if the call itself will not end).
 - The sockets listen as soon as the target has started. The voice's first answer takes longer, as its server starts then: 0.7 to 0.8 s on a 4-processor x86_64 virtual machine, 1.6 to 1.9 s with every processor busy (G50 prints both). Not measured on arm64.
 - Stopping the target returns before its members have ended. A start that comes meanwhile wins.
 - The level is an image setting that nobody at the screen changes for good. It is for hearing the reader, and has not been listened to on real hardware.
@@ -68,9 +68,11 @@ connect to /run/rouge-voice/speech-dispatcher/speechd.sock    # starts the sound
 close it                                                       # 5 s after the last client, all of it ends
 ```
 
-- **One socket listens**, systemd's (`rouge-voice.socket`, wanted by `rouge-stick.target`); folders 0700 and sockets 0600, `rouge-setup`'s own. Everything else is up only while the voice is (`StopWhenUnneeded=`).
+- **One socket listens**, systemd's (`rouge-voice.socket`, wanted by `rouge-stick.target`). The folders are root's (0755), the sockets `rouge-setup`'s own (0600). The services have an empty HOME of root's. Everything else is up only while the voice is (`StopWhenUnneeded=`).
+- **One limit for all four** (`rouge-voice.slice`: 192 MiB of memory, no swap, 128 tasks).
+- **A program that ends takes the voice with it** (`BindsTo=`): the sound server, its Pulse half or the session manager. The next connection starts all of them again.
 - **No right is given.** `rouge-setup` may start and stop no unit, and no polkit runs on the stick. A polkit rule for this one target would have needed `polkitd` on the stick, and every action it grants by default to a session with it.
-- The same outputs-only settings and level as above. The screen's unit names the socket in `ROUGE_VOICE_SOCKET`. The volume is set with `wpctl` and `XDG_RUNTIME_DIR=/run/rouge-voice`.
+- The same outputs-only settings and level as above. The screen's unit names the socket in `ROUGE_VOICE_SOCKET`. The volume is set with `wpctl` and `PIPEWIRE_RUNTIME_DIR=/run/rouge-voice`: the screen's own runtime folder has no sound server.
 - A compositor that dies closes its connection, and that ends the voice.
 - Image test I9 runs the stick on a computer with 1 GiB of memory, with sound (`os/tests/stick-voice-guest.py`).
 

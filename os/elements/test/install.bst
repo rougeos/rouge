@@ -42,4 +42,6 @@ config:
   - install -Dm644 installer/smallest-disk "%{install-root}%{indep-libdir}/rouge/installer/smallest-disk"
   - install -Dm644 -t "%{install-root}%{unitdir}" installer/rouge-stick.target installer/rouge-installer.socket installer/rouge-installer.service installer/rouge-installer-test.service installer/rouge-setup-screen-failed.service
   # Sound and voice on the stick (task T2650).
-  - install -Dm644 -t "%{install-root}%{unitdir}" installer/rouge-voice.socket installer/rouge-voice.service installer/rouge-voice-pipewire.socket installer/rouge-voice-pipewire.service installer/rouge-voice-pulse.socket installer/rouge-voice-pulse.service installer/rouge-voice-wireplumber.service
+  - install -Dm644 -t "%{install-root}%{unitdir}" installer/rouge-voice.socket installer/rouge-voice.service installer/rouge-voice-pipewire.socket installer/rouge-voice-pipewire.service installer/rouge-voice-pulse.socket installer/rouge-voice-pulse.service installer/rouge-voice-wireplumber.service installer/rouge-voice.slice
+  # HOME of the voice's four services: empty, and root's.
+  - install -d "%{install-root}%{datadir}/rouge/voice/empty"

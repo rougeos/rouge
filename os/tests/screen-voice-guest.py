@@ -10,6 +10,7 @@ Prints one line of JSON: the checks, and what was seen. The desktop's compositor
 `systemctl --user` as the screen's user. No key is pressed.
 """
 import array
+import contextlib
 import json
 import os
 import pwd
@@ -29,7 +30,7 @@ UP = ("rouge-voice-asked.service", "pipewire.socket", "pipewire-pulse.socket", "
 ALL = (*UP, "pipewire.service", "pipewire-pulse.service", "speech-dispatcher.service")
 NEVER = ("filter-chain.service", "mpris-proxy.service")
 PROGRAMS = ("pipewire", "wireplumber", "speech-dispatcher", "sd_espeak", "filter-chain", "mpris-proxy")
-SOCKETS = tuple(f"{RUN}/{s}" for s in ("pipewire-0", "pulse/native", "speech-dispatcher/speechd.sock"))
+SOCKETS = tuple(f"{RUN}/{s}" for s in ("pipewire-0", "pulse/native", "speech-dispatcher/speechd.sock", "pipewire-0-manager"))
 RATE = 22050
 checks, seen = {}, {}
 
@@ -71,11 +72,29 @@ def listening():
 
 
 def left():
-    return {"processes": processes(), "sockets": [s for s in listening() if s in SOCKETS]}
+    """What of sound is there: anything of it that is not at rest, its sockets and the folder that opens it."""
+    return {"processes": processes(), "sockets": [s for s in listening() if s in SOCKETS],
+            "not inactive": {u: s for u, s in states((TARGET, *ALL)).items() if s != "inactive"},
+            "folder": os.path.exists(f"{RUN}/rouge-voice")}
 
 
 def nothing():
-    return left() == {"processes": [], "sockets": []}
+    return left() == {"processes": [], "sockets": [], "not inactive": {}, "folder": False}
+
+
+@contextlib.contextmanager
+def as_user():
+    """The screen's own user while a socket is connected: what it may reach, and whom the server sees."""
+    groups = os.getgroups()
+    os.initgroups(name, me.pw_gid)
+    os.setegid(me.pw_gid)
+    os.seteuid(me.pw_uid)
+    try:
+        yield
+    finally:
+        os.seteuid(0)
+        os.setegid(0)
+        os.setgroups(groups)
 
 
 def until(what, seconds):
@@ -94,7 +113,8 @@ class Speechd:
     def __init__(self):
         self.s = socket.socket(socket.AF_UNIX)
         self.s.settimeout(30)
-        self.s.connect(SOCKETS[2])
+        with as_user():
+            self.s.connect(SOCKETS[2])
         self.f = self.s.makefile("rb")
         self.ask("SET self CLIENT_NAME rouge:test:g50")
         self.ask("SET self NOTIFICATION ALL ON")
@@ -116,13 +136,15 @@ class Speechd:
             said = self.reply()
         if not said[-1].startswith("2"):
             raise OSError(f"{command!r}: {said}")
+        return said
 
     def say(self, text):
+        """The message's number."""
         self.ask("SPEAK")
-        self.ask(f"{text}\r\n.")
+        return self.ask(f"{text}\r\n.")[0][4:]
 
-    def ended(self):
-        while (said := self.reply())[-1][:3] not in ("702", "703"):
+    def ended(self, message):
+        while (said := self.reply())[-1][:3] not in ("702", "703") or said[0][4:] != message:
             pass
         return said[-1][:3] == "702"
 
@@ -141,7 +163,8 @@ class Screen:
             self.s = socket.socket(socket.AF_UNIX)
             self.s.settimeout(max(0.01, until - time.monotonic()))
             try:
-                self.s.connect(SOCKETS[2])
+                with as_user():
+                    self.s.connect(SOCKETS[2])
                 break
             except (FileNotFoundError, ConnectionRefusedError):
                 self.s.close()
@@ -161,38 +184,41 @@ class Screen:
         line, self.buffer = self.buffer.split(b"\n", 1)
         return line.decode(errors="replace").rstrip("\r")
 
+    def block(self, until):
+        """The lines of one answer or event."""
+        lines = [self.line(until)]
+        while lines[-1][3:4] != " ":
+            lines.append(self.line(until))
+        return lines
+
     def ask(self, request):
-        """The last line of the answer; events that come before it are kept."""
+        """The answer's lines; events that come before it are kept."""
         self.s.sendall(request.encode() + b"\r\n")
         until = time.monotonic() + 20
-        while True:
-            line = self.line(until)
-            if line[3:4] == " ":
-                if line.startswith("7"):
-                    self.events.append(line)
-                    continue
-                if not line.startswith("2"):
-                    raise OSError(f"{request!r}: {line}")
-                return line
+        while (got := self.block(until))[-1].startswith("7"):
+            self.events.append(got)
+        if not got[-1].startswith("2"):
+            raise OSError(f"{request!r}: {got}")
+        return got
 
     def say(self, text):
+        """The message's number."""
         for request in ("CANCEL self", "SET self LANGUAGE en", "SET self NOTIFICATION END on",
                         "SET self NOTIFICATION CANCEL on", "SPEAK"):
             self.ask(request)
-        self.ask(f"{text}\r\n.")
+        return self.ask(f"{text}\r\n.")[0][4:]
 
-    def end(self, seconds=5):
-        """The event that ends a line, `702 END` or `703 CANCELED`, or None after SECONDS."""
+    def end(self, message, seconds=5):
+        """The event that ends MESSAGE, `702 END` or `703 CANCELED`, or None after SECONDS. Those of earlier
+        messages are dropped."""
         until = time.monotonic() + seconds
         try:
             while True:
-                for event in self.events:
-                    if event[:3] in ("702", "703"):
-                        self.events.remove(event)
-                        return event
-                line = self.line(until)
-                if line[3:4] == " ":
-                    self.events.append(line)
+                while self.events:
+                    event = self.events.pop(0)
+                    if event[-1][:3] in ("702", "703") and event[0][4:] == message:
+                        return event[-1]
+                self.events.append(self.block(until))
         except TimeoutError:
             return None
 
@@ -207,9 +233,9 @@ def first_words():
     client = Screen(began + 30)
     client.ask("SET self CLIENT_NAME rouge:screen:main")
     named = time.monotonic() - began
-    client.say("Screen reader on")
+    message = client.say("Screen reader on")
     queued = time.monotonic() - began
-    end = client.end()
+    end = client.end(message)
     client.s.close()
     return {"named": round(named, 3), "queued": round(queued, 3), "end": end}
 
@@ -229,18 +255,16 @@ def ends():
     got = {}
     client = Screen(time.monotonic() + 10)
     client.ask("SET self CLIENT_NAME rouge:screen:main")
-    client.say("Press Return to sign in.")
-    got["said"] = client.end()
-    client.say("This sentence is long, and nobody hears its end, because it is cancelled while it is said.")
+    got["said"] = client.end(client.say("Press Return to sign in."))
+    message = client.say("This sentence is long, and nobody hears its end, because it is cancelled while it is said.")
     time.sleep(0.5)
     client.ask("CANCEL self")
-    got["cancelled"] = client.end()
-    client.say("Said and cancelled at once.")
+    got["cancelled"] = client.end(message)
+    message = client.say("Said and cancelled at once.")
     client.ask("CANCEL self")
-    got["cancelled at once"] = client.end()
+    got["cancelled at once"] = client.end(message)
     for label, text in (("a dot", ".."), ("brackets", "()"), ("a space of no width", "\u200b"), ("a dash", "-")):
-        client.say(text)
-        got[label] = client.end()
+        got[label] = client.end(client.say(text))
     client.s.close()
     return got
 
@@ -263,8 +287,7 @@ def sentence():
         time.sleep(0.5)
         began = time.monotonic()
         client = Speechd()
-        client.say("Welcome. Press Return to sign in.")
-        ended = client.ended()
+        ended = client.ended(client.say("Welcome. Press Return to sign in."))
         took = round(time.monotonic() - began, 3)
         client.s.close()
         time.sleep(0.6)
@@ -278,7 +301,7 @@ def sentence():
 
 
 def heard(s):
-    return s["ended"] and s["loud"] > RATE // 4
+    return s["sink"].startswith("alsa_output") and s["ended"] and s["loud"] > RATE // 4
 
 
 def volumes():
@@ -358,15 +381,18 @@ def screen(unit):
     gone = until(nothing, 20)
     client.s.close()
     seen["stop"] = {"rc": rc, "seconds": None if gone is None else round(time.monotonic() - began, 3), **left(),
-                    "units": states(ALL), "folder": os.path.exists(f"{RUN}/rouge-voice")}
+                    "units": states(ALL)}
+    if "failed" in seen["stop"]["units"].values():
+        seen["stop"]["journal"] = subprocess.run(["journalctl", "-b", "--no-pager", "-o", "cat", "-n", "30",
+                                                  f"_UID={me.pw_uid}", "+", f"USER_UNIT=speech-dispatcher.service"],
+                                                 capture_output=True, text=True).stdout[-2500:]
     checks["a stop is over within 2 s"] = gone is not None and seen["stop"]["seconds"] < 2
-    checks["after a stop nothing of sound is left"] = (
-        nothing() and "active" not in seen["stop"]["units"].values() and not seen["stop"]["folder"])
+    checks["after a stop nothing of sound is left"] = nothing()
 
     # The first sentence, from nothing: the compositor gives all of it 1 s from its call.
     seen["first words"] += [cold(f"cold {n}") for n in range(3)]
-    checks["the first sentence is taken within 1 s of the start, also with cold caches"] = all(
-        r["queued"] < 1.0 for r in seen["first words"])
+    checks["the first sentence is taken within 1 s of the start and said, also with cold caches"] = all(
+        r["queued"] < 1.0 and (r["end"] or "").startswith("702") for r in seen["first words"])
     busy = [subprocess.Popen(["python3", "-c", "while True: pass"]) for _ in range(2 * os.cpu_count())]
     try:
         seen["first words, processors busy"] = [cold(f"busy {n}") for n in range(3)]
@@ -376,8 +402,9 @@ def screen(unit):
             p.wait()
     seen["processors"] = os.cpu_count()
     seen["ends"] = ends()
+    wanted = {"said": "702", "cancelled": "703", "cancelled at once": "703"}
     checks["the voice says of each line when it is over, said, cancelled or with nothing to say"] = all(
-        e is not None for e in seen["ends"].values())
+        e is not None and e.startswith(wanted.get(k, "70")) for k, e in seen["ends"].items())
     ctl("stop", TARGET)
     until(nothing, 10)
 
@@ -399,24 +426,33 @@ def screen(unit):
     checks["a start that comes while it is stopping wins"] = won
     seen["after those"] = sentence()
     seen["after those"]["volumes"] = volumes()
-    checks["and speaks, at 60 percent and not muted again"] = heard(seen["after those"]) and all(
+    checks["and speaks, at 60 percent and not muted again"] = heard(seen["after those"]) and bool(
+        seen["after those"]["volumes"]) and all(
         v == [["60%"], False] for v in seen["after those"]["volumes"].values())
 
-    # The compositor dies.
-    pid = int(subprocess.run(["systemctl", "show", "-P", "MainPID", unit], capture_output=True, text=True).stdout or 0)
+    # The compositor dies while the voice speaks.
+    client = speaking()
+    pid = main_pid(unit)
     seen["compositor"] = {"pid": pid}
     if pid > 1:
         os.kill(pid, 9)
     gone = until(nothing, 10)
-    again = until(lambda: subprocess.run(["systemctl", "-q", "is-active", unit]).returncode == 0, 30)
+    again = until(lambda: main_pid(unit) not in (0, pid)
+                  and subprocess.run(["systemctl", "-q", "is-active", unit]).returncode == 0, 30)
     time.sleep(3)
-    seen["compositor"] |= {"gone_after": gone, "back_after": again, **left(), "units": states(ALL)}
+    seen["compositor"] |= {"gone_after": gone, "back_after": again, "left": left(),
+                           # Look only: what the screen's OnFailure= did at this one crash.
+                           "the failed run": subprocess.run(
+                               ["journalctl", "-b", "--no-pager", "-o", "short-monotonic", "-u", "rouge-screen@-failed.service"],
+                               capture_output=True, text=True).stdout[-800:]}
+    client.s.close()
     checks["when the compositor dies, nothing of sound stays"] = (
         pid > 1 and gone is not None and again is not None and nothing())
 
-    # The compositor dies while its user's manager does not answer: the screen is not held back by the stop.
-    manager_pid = int(subprocess.run(["systemctl", "show", "-P", "MainPID", f"user@{me.pw_uid}.service"],
-                                     capture_output=True, text=True).stdout or 0)
+    # The compositor dies while its user's manager does not answer, with the voice up: the screen is not held
+    # back by the stop, and the voice is ended once the manager answers again.
+    client = speaking()
+    manager_pid = main_pid(f"user@{me.pw_uid}.service")
     old = main_pid(unit)
     started = ready = None
     if manager_pid > 1 and old > 1:
@@ -438,7 +474,23 @@ def screen(unit):
         started is not None and started < 4 and ready is not None and (unit != "rouge-greeter.service" or ready < 5))
     # What comes after meets the screen as it was: its manager answers again and it has settled.
     until(lambda: ctl("show-environment")[0] == 0, 30)
+    gone = until(nothing, 15)
+    seen["manager stopped"] |= {"voice gone after it answers": gone, "left": left()}
+    checks["a manager that answers again ends the voice it was asked to end"] = gone is not None
+    client.s.close()
     time.sleep(5)
+
+
+def speaking():
+    """The voice asked for as the compositor does it, in the middle of a long line."""
+    rc, out = manager("StartUnit", TARGET)
+    if rc:
+        raise OSError(f"StartUnit: {out}")
+    client = Screen(time.monotonic() + 30)
+    client.ask("SET self CLIENT_NAME rouge:screen:main")
+    client.say("This sentence is long, and nobody hears its end, because everything is stopped while it is said.")
+    time.sleep(0.5)
+    return client
 
 
 def person():
@@ -456,11 +508,11 @@ def person():
     rc, out = manager("StartUnit", "speech-dispatcher.socket")
     client = Screen(time.monotonic() + 1)
     client.ask("SET self CLIENT_NAME rouge:screen:main")
-    client.say("Screen reader on")
-    seen["at the lock"] = {"rc": rc, "end": client.end(), "target": states((TARGET,))[TARGET]}
+    message = client.say("Screen reader on")
+    seen["at the lock"] = {"rc": rc, "end": client.end(message), "target": states((TARGET,))[TARGET]}
     client.s.close()
     checks["at a person's lock the voice's socket alone is asked for, and speaks"] = (
-        rc == 0 and seen["at the lock"]["end"] is not None and seen["at the lock"]["target"] == "inactive")
+        rc == 0 and (seen["at the lock"]["end"] or "").startswith("702") and seen["at the lock"]["target"] == "inactive")
 
 
 try:

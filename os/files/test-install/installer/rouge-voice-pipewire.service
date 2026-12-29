@@ -8,7 +8,10 @@ StopWhenUnneeded=yes
 
 [Service]
 User=rouge-setup
-Environment=HOME=/run/rouge-voice XDG_RUNTIME_DIR=/run/rouge-voice
+Slice=rouge-voice.slice
+TimeoutStopSec=2
+# HOME is empty and root's. XDG_RUNTIME_DIR says where the sockets are; nothing is written there.
+Environment=HOME=/usr/share/rouge/voice/empty XDG_RUNTIME_DIR=/run/rouge-voice
 Environment=PIPEWIRE_CONFIG_DIR=/usr/share/pipewire
 ExecStart=/usr/bin/pipewire
 DevicePolicy=closed
@@ -17,7 +20,6 @@ NoNewPrivileges=yes
 CapabilityBoundingSet=
 ProtectSystem=strict
 ReadOnlyPaths=/run
-ReadWritePaths=/run/rouge-voice
 ProtectHome=yes
 PrivateTmp=yes
 ProtectKernelTunables=yes
