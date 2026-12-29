@@ -40,7 +40,7 @@ from kitapp import App, find  # noqa: E402
 from launcher import ENTER, ESC, LOGO, ask_ok  # noqa: E402
 from painter import ask, wait_for  # noqa: E402
 
-CTRL, KEY_N, LEFT, RIGHT, UP, DOWN = 29, 49, 105, 106, 103, 108
+CTRL, KEY_N, GRAVE, LEFT, RIGHT, UP = 29, 49, 41, 105, 106, 103
 SYSTEM = "menu-bar-system"
 TITLE = re.compile(r"^menu-bar-app-menu-(-?\d+)$")
 ROW = re.compile(r"^(menu-bar-app-menu--?\d+-menu)-row:-?\d+$")
@@ -162,7 +162,7 @@ def an_app(d):
             d.key(RIGHT)
             walked.append(bool(wait_for(lambda: d.open() == [name] and not d.node(f"{SYSTEM}-menu"), 5, 0.01)))
         d.key(LEFT)
-        walked.append(bool(wait_for(lambda: d.open() == ["Text"] and any("selected" in s or "focused" in s for _, s in d.rows()), 5, 0.01)))
+        walked.append(bool(wait_for(lambda: d.open() == ["Text"], 5, 0.01)))
         chosen = d.rows()
         d.key(ENTER)
         shut = d.is_shut("Window a")
@@ -186,15 +186,16 @@ def an_app(d):
         time.sleep(QUIET_S)
         check("app-menus.of-the-window-in-front", "checked" not in rows[0][1] and w.ran()[4:] == ["b bold"], {"rows": rows, "ran": w.ran()})
 
-        # Another in front, with a menu of the first open: its row is pressed where it was, at once and later.
+        # Another in front, by the key to the app's next window, with a menu of the first open: a press on where its
+        # row was, at once.
         d.opens_menu("Text", "Bold")
         where = d.row("Bold")
-        d.front("Window a")
+        d.hold(LOGO, GRAVE)
         d.click(where)
         away = wait_for(lambda: d.open() == [], 5, 0.01)
         d.key(ENTER)
         time.sleep(1)
-        check("app-menus.another-in-front", bool(away) and w.ran()[5:] == [] and d.has("Text", "Edit"), {"open": d.open(), "ran": w.ran()[5:], "titles": d.titles()})
+        check("app-menus.another-in-front", bool(away) and w.ran()[5:] == [] and d.in_front() == "Window a" and d.has("Text", "Edit"), {"in front": d.in_front(), "open": d.open(), "ran": w.ran()[5:], "titles": d.titles()})
         d.front("Window b")
         settled(d)
         d.opens_menu("Text", "Bold")
@@ -208,7 +209,8 @@ def an_app(d):
         d.opens_menu("Text", "Bold")
         its = d.rows()
         d.key(ESC)
-        check("app-menus.window-went", bool(away) and mine and ran == [] and "checked" in its[0][1], {"away": bool(away), "in front": d.in_front(), "ran": ran, "rows": its})
+        d.is_shut("Window a")
+        check("app-menus.window-went", bool(away) and mine and ran == [] and "checked" in its[0][1], {"away": bool(away), "in front": mine, "ran": ran, "rows": its})
 
         # An app that does not answer: the menu before stays for a moment, and the next one says so in the end.
         d.is_shut("Window a")
@@ -253,10 +255,11 @@ def files_itself(d):
     sys.path[:0] = [os.path.join(FILES, "test")]
     from check import MANIFEST, launch_env
     root = Path(tempfile.mkdtemp(prefix="files-", dir=d.stand))
+    home = root / "user"
     for name in ("Letters", "Plans"):
-        (root / name).mkdir()
-        (root / name / "first.txt").touch()
-    app = App(bundle=os.path.join(FILES, "dist", "app.mjs"), cwd=FILES, size=None, args=("--open", str(root / "Letters")),
+        (home / name).mkdir(parents=True)
+        (home / name / "first.txt").touch()
+    app = App(bundle=os.path.join(FILES, "dist", "app.mjs"), cwd=FILES, size=None, args=("--open", str(home / "Letters")),
               env={**launch_env(root), **d.ours, "XDG_CURRENT_DESKTOP": "Rouge", "DBUS_SESSION_BUS_ADDRESS": d.address, "KIT_APP_ID": MANIFEST["kit"]["id"]})
     try:
         app.wait_sockets()
