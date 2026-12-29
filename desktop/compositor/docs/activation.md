@@ -191,6 +191,17 @@ The names are compared whole. The launcher names a desktop entry, and a Flatpak 
 named after it (`<app id>.<more>`): an app started from one of those gets nothing by its name. A prefix would hand one
 app the launch of another.
 
+## A service that asks about a press (T625)
+
+The portal service opens a web link for a sandboxed app only right after the person's press in it. It asks by a
+small protocol of ours, `rouge_press_v1` (`press_asked.rs`), with the app's id, and is answered with a token or not.
+It is offered to the portal service's unit alone (`rouge-portal.service` in `session.slice`).
+
+The press is judged as for a token, but by the app and not by a serial: the last press went to a client of that app
+in Flatpak's sandbox (engine `org.flatpak`, the sandbox's own id; no unit's name counts here), is at most 10 s old, has not brought a window forward, was not asked about before, and the app has a window. A locked
+screen has forgotten it. The token stands for that press, so it brings the browser's window forward, on whichever
+desktop that window is.
+
 ## The values
 
 All three are to be tuned, and are in one place in the code.

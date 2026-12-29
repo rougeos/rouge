@@ -1,6 +1,8 @@
 // What a secondary press on an app in the dock offers, and the words for how the app is (T780): its
 // windows, each brought forward by its line, the one in front checked and a minimized one named as such.
 // Move Window is for the one used last, also of an app that does not answer (T2456, D202).
+// Quit is the last line of one that runs (T2501), as far from the others as it can be. With no window there is
+// none for a part of the system: such a one goes on unseen by design (D85, D225).
 // One that is slow to open, does not answer or ended by a fault says so in its menu's first line. And
 // what a folder offers, and lists where it is shown as a menu (T774); and the dock's own menu.
 import { plural, t, type Text } from "@rouge-kit/intl";
@@ -30,22 +32,30 @@ const TITLE_MAX = 60;
 // Menus.
 //
 
-/** Its values are a window's, `move`, `open`, `dismiss`, `quit` and `keep`. */
-export function appMenu({ name, isKept, windows }: Pick<DockApp, "name" | "isKept" | "windows">, condition: DockCondition): MenuEntry[] {
+/** Its values are a window's, `move`, `open`, `dismiss`, `keep`, `quit` and `quitByForce`. */
+export function appMenu({ name, packageName, isKept, isSystem, windows }: Pick<DockApp, "name" | "packageName" | "isKept" | "isSystem" | "windows">, condition: DockCondition): MenuEntry[] {
   const kept: MenuEntry[] = [{ separator: true }, { value: "keep", label: t`Keep in Dock`, isChecked: isKept }];
   const move: MenuEntry[] = windows.some(canMove) ? [{ value: "move", label: t`Move Window` }] : [];
+  const quit: MenuEntry[] = windows.length > 0 || !isSystem ? [{ separator: true }, { value: "quit", label: t`Quit` }] : [];
   if (condition === "running" && windows.length > 0) {
     const lines = windows.map((window): MenuEntry => ({ value: `${WINDOW_VALUE}${window.window}`, label: lineOfWindow(window, name), isChecked: window.isInFront }));
-    return [...lines, ...(move.length > 0 ? [{ separator: true } as const, ...move] : []), ...kept];
+    return [...lines, ...(move.length > 0 ? [{ separator: true } as const, ...move] : []), ...kept, ...quit];
   }
   if (condition === "closed" || condition === "running") {
-    return [{ value: "open", label: t`Open` }, ...kept];
+    return [{ value: "open", label: t`Open` }, ...kept, ...(condition === "running" ? quit : [])];
   }
   if (hasEnded(condition)) {
     // Dismiss takes the mark away, and no more.
     return [{ group: lineOf(name, condition) }, { value: "open", label: t`Open` }, { value: "dismiss", label: t`Dismiss` }, ...kept];
   }
-  return [{ group: lineOf(name, condition) }, ...move, { value: "quit", label: t`Force Quit`, isDestructive: true }, ...kept];
+  return [{ group: lineOf(name, condition) }, ...move, forceQuitItem(packageName), ...kept];
+}
+
+/** Force Quit, wherever a menu offers it. It ends a whole program: of an entry of a package that has several
+ *  (LibreOffice Calc) it names the package, whose other windows go with it. */
+export function forceQuitItem(packageName: string | undefined): MenuItem {
+  const label = packageName === undefined ? t`Force Quit` : t`Force Quit ${packageName}`;
+  return { value: "quitByForce", label, isDestructive: true };
 }
 
 /** The dock's own, on the Apps button. */

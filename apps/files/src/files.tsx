@@ -8,10 +8,11 @@ import { tiwi } from "@rouge-kit/style";
 import { BROWSER_MENUS, FILES_KEYMAP } from "./commands.ts";
 import { FilesColumns } from "./filesColumns.tsx";
 import { FilesIcons } from "./filesIcons.tsx";
+import { FilesMenu } from "./filesMenu.tsx";
 import { FilesTable } from "./filesTable.tsx";
 import { FilesToolbar } from "./filesToolbar.tsx";
 import { FilesWindowTitle } from "./filesWindow.tsx";
-import { folderIndex } from "./folderRows.ts";
+import { folderIndex, renameTarget } from "./folderRows.ts";
 import { FolderStatus } from "./folderStatus.tsx";
 import { NameDialog } from "./nameDialog.tsx";
 import { extension, nameProblem, originalName, renameOptions, shownName } from "./rename.ts";
@@ -149,16 +150,18 @@ export const Files: FC<FilesProps> = props => {
   }, [isSaving, editing, problem, contentKey, state, view]);
 
   // Freeze the original field text while the listing changes behind the edit.
-  const beginRename = () => {
-    if (single && edits.beginRename()) {
+  const beginRename = (keys: readonly string[]) => {
+    const target = renameTarget(byName, keys);
+    if (target && edits.beginRename(keys)) {
       // Only List shortens unambiguous names before editing (D560).
-      const text = shownName(single, view === "list" ? snapshot : undefined);
+      const text = shownName(target, view === "list" ? snapshot : undefined);
       setInitialName(text);
       setDraft(text);
       setConfirming(false);
       setError(undefined);
     }
   };
+  const menuRename = edits.canCreate ? beginRename : undefined;
   const saveName = (name: string) => {
     if (isConfirming || editing === "newFolder") {
       pendingFocus.current = { visit: contentKey, name };
@@ -288,22 +291,24 @@ export const Files: FC<FilesProps> = props => {
         <FolderPane ref={pane} role="none" testID={`${testID}-table-pane`}>
           <CommandScope name="table" isFocusScope className="grow">
             {view === "icons" ? (
-              <FilesIcons
-                path={path}
-                contentKey={contentKey}
-                title={folder}
-                snapshot={snapshot}
-                rows={rows}
-                byName={byName}
-                selected={shown}
-                sort={sort}
-                edit={edit}
-                isBusy={holdEdit}
-                emptyContent={emptyContent}
-                testID={listingID}
-                onSelect={selectRows}
-                onOpen={open}
-              />
+              <FilesMenu byName={byName} testID={`${listingID}-context`} onRename={menuRename}>
+                <FilesIcons
+                  path={path}
+                  contentKey={contentKey}
+                  title={folder}
+                  snapshot={snapshot}
+                  rows={rows}
+                  byName={byName}
+                  selected={shown}
+                  sort={sort}
+                  edit={edit}
+                  isBusy={holdEdit}
+                  emptyContent={emptyContent}
+                  testID={listingID}
+                  onSelect={selectRows}
+                  onOpen={open}
+                />
+              </FilesMenu>
             ) : view === "columns" ? (
               <FilesColumns
                 path={path}
@@ -322,6 +327,7 @@ export const Files: FC<FilesProps> = props => {
                 testID={`${testID}-columns`}
                 onSelect={selectRows}
                 onOpen={open}
+                onRename={menuRename}
                 onVisit={(target, keys) => {
                   if (!holdEdit) {
                     go(target, keys);
@@ -329,28 +335,30 @@ export const Files: FC<FilesProps> = props => {
                 }}
               />
             ) : (
-              <FilesTable
-                path={path}
-                contentKey={contentKey}
-                title={folder}
-                snapshot={snapshot}
-                rows={rows}
-                details={details}
-                byName={byName}
-                selected={shown}
-                sort={sort}
-                edit={edit && { ...edit, row: edit.item, column: "name" }}
-                isBusy={holdEdit}
-                emptyContent={emptyContent}
-                testID={listingID}
-                onSelect={selectRows}
-                onSort={next => {
-                  if (!holdEdit) {
-                    changeSort(next);
-                  }
-                }}
-                onOpen={open}
-              />
+              <FilesMenu byName={byName} testID={`${listingID}-context`} onRename={menuRename}>
+                <FilesTable
+                  path={path}
+                  contentKey={contentKey}
+                  title={folder}
+                  snapshot={snapshot}
+                  rows={rows}
+                  details={details}
+                  byName={byName}
+                  selected={shown}
+                  sort={sort}
+                  edit={edit && { ...edit, row: edit.item, column: "name" }}
+                  isBusy={holdEdit}
+                  emptyContent={emptyContent}
+                  testID={listingID}
+                  onSelect={selectRows}
+                  onSort={next => {
+                    if (!holdEdit) {
+                      changeSort(next);
+                    }
+                  }}
+                  onOpen={open}
+                />
+              </FilesMenu>
             )}
           </CommandScope>
         </FolderPane>
@@ -382,7 +390,7 @@ export const Files: FC<FilesProps> = props => {
               onChangeView: editing || holdEdit ? undefined : changeView,
               onNewWindow: holdEdit ? undefined : onNewWindow,
               onNewFolder: edits.beginCreate,
-              onRename: beginRename,
+              onRename: () => beginRename(state.selected),
             }}
             testID={`${testID}-toolbar`}
             onStep={step}

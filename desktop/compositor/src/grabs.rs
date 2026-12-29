@@ -90,6 +90,50 @@ macro_rules! pass_through {
     };
 }
 
+pub struct QuestionGrab {
+    pub start_data: GrabStartData<Comp>,
+    /// Which question's card: another, or none that may be shown, is not moved.
+    pub number: String,
+    /// How far it had been moved already.
+    pub from: Point<i32, Logical>,
+}
+
+impl PointerGrab<Comp> for QuestionGrab {
+    fn motion(
+        &mut self,
+        data: &mut Comp,
+        handle: &mut PointerInnerHandle<'_, Comp>,
+        _focus: Option<(crate::app_scale::Under, Point<f64, Logical>)>,
+        event: &MotionEvent,
+    ) {
+        handle.motion(data, None, event);
+        data.grab_cursor = Some("default");
+        if !data.question_moves(&self.number) {
+            handle.unset_grab(self, data, event.serial, event.time, true);
+            return;
+        }
+        data.question_place(self.from + (event.location - self.start_data.location).to_i32_round());
+    }
+
+    fn button(&mut self, data: &mut Comp, handle: &mut PointerInnerHandle<'_, Comp>, event: &ButtonEvent) {
+        handle.button(data, event);
+        if !handle.current_pressed().contains(&self.start_data.button) {
+            handle.unset_grab(self, data, event.serial, event.time, true);
+        }
+    }
+
+    pass_through!();
+
+    fn start_data(&self) -> &GrabStartData<Comp> {
+        &self.start_data
+    }
+
+    fn unset(&mut self, data: &mut Comp) {
+        data.grab_cursor = None;
+        data.pointer_recheck = true;
+    }
+}
+
 pub struct MoveGrab {
     pub start_data: GrabStartData<Comp>,
     pub window: Window,

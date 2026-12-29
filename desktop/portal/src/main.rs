@@ -5,10 +5,10 @@
 //! panic in a call ends that call alone.
 #![cfg_attr(test, allow(clippy::arithmetic_side_effects, clippy::expect_used, clippy::indexing_slicing, clippy::panic))]
 
-mod appearance;
 mod awake;
 mod dialogs;
 mod disks;
+mod links;
 mod settings;
 mod store;
 mod ways;
@@ -24,7 +24,7 @@ use std::task::{Context, Poll};
 use std::time::Duration;
 
 use rouge_bus as bus;
-use rouge_portal::alive::alive;
+use rouge_portal::{alive::alive, appearance};
 use tokio::sync::{Notify, mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 use zbus::fdo::RequestNameFlags;
@@ -33,6 +33,7 @@ use zbus::object_server::SignalEmitter;
 use crate::appearance::Appearance;
 use crate::awake::Awake;
 use crate::dialogs::Dialogs;
+use crate::links::Links;
 use crate::ways::Ways;
 
 const NAME: &str = "org.freedesktop.impl.portal.desktop.rouge";
@@ -113,7 +114,12 @@ fn runtime_folder() -> Option<PathBuf> {
 
 fn start(folder: PathBuf, disks: PathBuf) -> Result<(), Failure> {
     let (send, values) = watch::channel(None);
-    std::thread::Builder::new().name("store".into()).spawn(move || store::follow(&folder, &send))?;
+    // Where `rouge-gtk-style` writes KDE's file of ours.
+    let data = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".local/share")));
+    let look = data.filter(|data| data.is_absolute()).map(|data| data.join("icons/rouge-look"));
+    let written = Arc::new(Notify::new());
+    let tell_written = written.clone();
+    std::thread::Builder::new().name("store".into()).spawn(move || store::follow(&folder, &send, look, &tell_written))?;
     let (tell_disks, of_disks) = mpsc::channel(EVENTS);
     let (tell_news, news) = mpsc::unbounded_channel();
     if let Some(watched) = disks::watch(&disks) {
@@ -121,13 +127,13 @@ fn start(folder: PathBuf, disks: PathBuf) -> Result<(), Failure> {
     }
     // One thread answers everything: no handler does blocking work.
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().thread_keep_alive(Duration::from_millis(1)).build()?;
-    runtime.block_on(serve(values, tell_disks, (of_disks, news)))
+    runtime.block_on(serve((values, written), tell_disks, (of_disks, news)))
 }
 
 /// Returns only when it could not start, the bus is gone, or a part of it has ended. Each is an error,
 /// and the service manager starts the program again.
 async fn serve(
-    mut file: watch::Receiver<Option<Appearance>>, tell_disks: mpsc::Sender<disks::Event>,
+    (mut file, written): (watch::Receiver<Option<Appearance>>, Arc<Notify>), tell_disks: mpsc::Sender<disks::Event>,
     (of_disks, news): (mpsc::Receiver<disks::Event>, mpsc::UnboundedReceiver<disks::Snapshot>),
 ) -> Result<(), Failure> {
     tokio::spawn(alive());
@@ -135,19 +141,22 @@ async fn serve(
     if matches!(tokio::time::timeout(FIRST_READ, file.wait_for(Option::is_some)).await, Ok(Err(_))) {
         return Err(settings::UNREAD.into());
     }
-    let (show, shown) = watch::channel(file.borrow().unwrap_or_default());
+    let (show, shown) = watch::channel(settings::values(file.borrow().unwrap_or_default()));
     let (tell, events) = mpsc::channel(EVENTS);
     let gate = dialogs::Gate::default();
     let (tell_awake, awake_events) = mpsc::channel(EVENTS);
     let awake_gate = awake::Gate::default();
+    let (tell_links, link_events) = mpsc::channel(EVENTS);
+    let link_gate = links::Gate::default();
     let front_end_came = Arc::new(Notify::new());
-    let ways = Ways { dialogs: (gate.clone(), tell.clone()), awake: (awake_gate.clone(), tell_awake), settings: front_end_came.clone() };
+    let ways = Ways { dialogs: (gate.clone(), tell.clone()), awake: (awake_gate.clone(), tell_awake), links: (link_gate.clone(), tell_links.clone()), settings: front_end_came.clone() };
     let connection = bus::connect(rouge_portal::LIMITS, ways).await?.serve_at(PATH, settings::Settings { shown })?.build().await?;
     let parts = async {
         // Tasks of their own, and at work before the name is asked for: what the bus answers goes past them.
         let (awake, told) = Awake::new(connection.clone(), awake_gate, awake_events, own("awake.json"));
         let (named, is_named) = oneshot::channel();
         let (awake, told) = (tokio::spawn(awake.run(is_named)), tokio::spawn(told));
+        let links = tokio::spawn(Links::new(connection.clone(), link_gate, link_events, tell_links).run());
         let dialogs = tokio::spawn(Dialogs::new(connection.clone(), gate, events, tell, tell_disks.clone()).await?.run());
         // (Another program that has it is an error of this call's.)
         connection.request_name_with_flags(NAME, RequestNameFlags::DoNotQueue.into()).await?;
@@ -157,9 +166,9 @@ async fn serve(
         let _ = named.send(());
         let keeper = disks::Keeper::new(places(), own("holds.json"), tell_disks);
         let disks = tokio::spawn(disks::run(connection.clone(), keeper, of_disks, news));
-        let mut tasks = [("the file dialogs", dialogs), ("the requests to keep the screen on", awake), ("what tells the compositor of them", told), ("the files on external disks", disks)];
+        let mut tasks = [("the file dialogs", dialogs), ("the requests to keep the screen on", awake), ("what tells the compositor of them", told), ("the files on external disks", disks), ("the opening of web links", links)];
         let emitter = SignalEmitter::new(&connection, PATH)?;
-        let mut announcer = pin!(settings::announce(&emitter, file, show, &front_end_came));
+        let mut announcer = pin!(settings::announce(&emitter, file, show, &front_end_came, &written));
         let why: String = poll_fn(|context| match first_end(&mut tasks, context) {
             Poll::Pending => announcer.as_mut().poll(context),
             ended => ended,

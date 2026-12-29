@@ -1295,6 +1295,12 @@ shares no build with the renderer.
   - *No window is lost:* when the dock goes, they wait 5 s for its next start; then all come back to their
     desktops, behind what is there, and the keyboard stays. As a session ends, those that are asked to close come
     back for their question, and are minimized again if the end is called off.
+  - *Hiding an app* (T2537): Command-H hides the app in front, Option-Command-H every other one, and the piece with
+    `app_menus = yes` says the same on its feed at a press, `{"hide":"app","window":12}`, `"others"`, or
+    `{"hide":"none"}` to show all. Its windows go the same way, one in full screen too, with no picture, and the dock
+    is not told that they are minimized. The dock, the switcher, an activation and Show All bring back what hiding
+    took and nothing that the person minimized. Who is one app is the compositor's word (apps.rs). Check:
+    `app_hide` in `test/steps/`.
   - *Its small picture* (T2393, `src/pictures.rs`): made once as the window goes, of the picture its fade has: the
     window's body without its shadow, 48 points at its screen's scale on the longer side, 144 pixels at most. 64
     windows have one, 5.3 MB in all. It is in memory alone, for as long as the window is minimized, through the
@@ -2028,8 +2034,9 @@ shares no build with the renderer.
     calls itself an entry that its own package exports, below the package's id, is shown under that entry:
     in the dock's windows, the switcher's row, the focus, attention and the orders to quit. The list has a
     row for each such entry, with `"of"`, the package's id; the package's row counts all windows as before,
-    and has `"onlyParts":true` while each of them is under an entry. A dialog that names none goes with the
-    window it is over. What the app may do (presses, screen on, clipboard, permissions, kept places) stays
+    and has `"ownWindows"`, how many of them are under the package's own id. A dialog that names none goes
+    with the nearest window over it, of the same package, that names one. A name that some program is
+    connected as already is left to that program. What the app may do (presses, screen on, clipboard, permissions, kept places) stays
     by the package's id.
   - **An app with a window that never showed** has `"waiting":8123456`: when the last of them was made, on the
     same clock. It is not among its `windows`, which are all that were shown and are there, on any desktop. So
@@ -2459,10 +2466,12 @@ What a client can and cannot do today:
     that runs now. A client cannot ask for it, and another piece's surface of that name is an ordinary
     one. The panel of a process that ends is let go with it, whatever still holds its connection.
   - Kept off the screen, it is out of the output's layer map: not drawn, not under the pointer,
-    never given the keyboard, not counted as seen. It is still told its size, the scale and that it
-    is on the output, and it gets its frame callbacks, at most one a refresh and only for what it
-    commits. So it can draw what changed before the key is pressed. Presentation feedback is answered
-    `discarded`, and a popup is dismissed at once.
+    never given the keyboard, not counted as seen. It is still told its size and the scale, and it
+    gets its frame callbacks, at most one a refresh and only for what it commits. So it can draw what
+    changed before the key is pressed. Its program is told which output that is for, by an enter and a
+    leave: a screen reader hears that what is in the panel is there and not showing (T2524), and the
+    program closes no panel as the main screen goes and another takes its place. Presentation feedback
+    is answered `discarded`, and a popup is dismissed at once.
   - It stands in the middle of the display, whatever edges it asks for and whatever the bar keeps, at
     the size it asks for, or the display's where it asks for 0.
   - It is ready when it has a buffer, asks for the keyboard exclusively and is on the top or the

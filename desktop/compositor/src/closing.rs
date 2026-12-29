@@ -39,8 +39,10 @@
 //! person's on it: every window of those apps is asked to close, by the rules
 //! above for a dialog, the window it holds, a minimized one and a paused app.
 //! Whether an app names its windows says nothing here. `by` is one of a short
-//! list, and each has one order of its own: a new one takes its place, an empty
-//! one takes it back, and a window that two orders name is asked once. A window
+//! list. A new order takes the place of one of its sender's that names one of the
+//! same apps, and stands beside the others: two apps quit one after the other in the
+//! dock both have their question brought forward. An empty one takes back all of its
+//! sender's, and a window that two orders name is asked once. A window
 //! that was asked and then has a question is brought forward once. It is the
 //! order's no longer, but for one thing: where it stands 5 s with no dialog of its
 //! own (the person said no, or it is still saving), the piece is told
@@ -91,6 +93,8 @@ pub struct Quitting {
     by: Asker,
     /// The apps it named.
     ids: Vec<String>,
+    /// Each window with the name that it was chosen by, which is told if it stays.
+    names: Vec<(Window, String)>,
     asked: Asked,
     /// Those that were asked and whose question was then brought forward: what the person does with them,
     /// and with a dialog they open later, is theirs. They are only watched for staying.
@@ -124,8 +128,8 @@ struct Asked {
 }
 
 impl Comp {
-    /// The order of `by` to quit the apps of `ids`, in the place of one of its own that stands; with none,
-    /// it takes that one back.
+    /// The order of `by` to quit the apps of `ids`, in the place of those of its own that name one of them;
+    /// with none, it takes all of its own back.
     pub fn quit_said(&mut self, i: usize, generation: u64, by: Asker, ids: &[String]) {
         if ids.is_empty() {
             return self.quit_back(|q| q.piece == i && q.by == by);
@@ -134,21 +138,27 @@ impl Comp {
         if !self.feed_is_pressed(i, "apps to quit") || self.closing.is_some() || self.lock.is_shut() {
             return self.feed_event(i, &serde_json::json!({"quit": "refused", "by": by}));
         }
-        self.quit_back(|q| q.by == by);
+        // The press may have been on a menu's row, and a dialog comes forward at once.
+        self.menu_goes();
+        self.quit_back(|q| q.by == by && q.ids.iter().any(|id| ids.contains(id)));
         let who = self.apps_who();
         // By what a window is shown as, or by its package: a part's Quit is that part's windows, and
         // a package's is all of them.
-        let is_named = |w: &Window| {
-            let its = client_id(w).and_then(|c| who.get(&c));
-            let shown = w.toplevel().zip(its).map(|(t, who)| self.shown_as(t.wl_surface(), who));
-            [its.cloned(), shown].into_iter().flatten().any(|a| matches!(a, Which::App(id) if ids.contains(&id)))
+        let name_of = |w: &Window| {
+            let its = who.get(&client_id(w)?)?;
+            let names = [self.shown_as(w, &who)?, its.clone()];
+            names.into_iter().find_map(|a| match a {
+                Which::App(id) if ids.contains(&id) => Some(id),
+                _ => None,
+            })
         };
-        let of: Vec<Window> = self.windows().filter(|w| w.alive() && is_named(w)).cloned().collect();
+        let names: Vec<(Window, String)> = self.windows().filter(|w| w.alive()).filter_map(|w| Some((w.clone(), name_of(w)?))).collect();
+        let of: Vec<Window> = names.iter().map(|(w, _)| w.clone()).collect();
         // One that another order brought back from being minimized is this one's to put back too.
         let was_minimized: Vec<Window> = of.iter().filter(|w| self.quitting.iter().any(|q| q.asked.minimized.contains(w))).cloned().collect();
         let mut asked = self.ask_from_now(of);
         asked.minimized.extend(was_minimized);
-        self.quitting.push(Quitting { piece: i, generation, by, ids: ids.to_vec(), asked, answering: Vec::new(), quiet: Vec::new() });
+        self.quitting.push(Quitting { piece: i, generation, by, ids: ids.to_vec(), names, asked, answering: Vec::new(), quiet: Vec::new() });
         self.closing_follow();
     }
 
@@ -242,22 +252,7 @@ impl Comp {
         order.asked.minimized.retain(|w| !kept.contains(w));
         // (One whose app is paused has not read its word to close: it is not to close later.)
         self.close_taken_back(&kept.iter().map(|w| (w.clone(), true)).collect::<Vec<_>>());
-        let who = self.apps_who();
-        let mut ids: Vec<String> = kept
-            .iter()
-            .filter_map(|w| {
-                let its = client_id(w).and_then(|c| who.get(&c))?;
-                // The name that the order had for it.
-                match self.shown_as(w.toplevel()?.wl_surface(), its) {
-                    Which::App(id) if order.ids.contains(&id) => Some(id),
-                    _ => match its {
-                        Which::App(id) => Some(id.clone()),
-                        Which::Program(_) => None,
-                    },
-                }
-            })
-            .collect();
-        ids.dedup();
+        let ids: std::collections::BTreeSet<&String> = order.names.iter().filter(|(w, _)| kept.contains(w)).map(|(_, id)| id).collect();
         for id in ids {
             self.feed_event(order.piece, &serde_json::json!({"quit": "kept", "by": order.by, "id": id}));
         }
@@ -280,7 +275,7 @@ impl Comp {
     fn ask_no_more(&mut self, asked: &Asked) {
         self.close_taken_back(&asked.windows);
         for w in asked.minimized.iter().filter(|w| w.alive()) {
-            self.minimize(w);
+            self.minimize_back(w);
         }
     }
 
@@ -397,7 +392,7 @@ impl Comp {
         let who = self.apps_who();
         let mut left: Vec<(Which, bool, bool)> = Vec::new();
         for (w, client) in open.iter().filter_map(|w| Some((w, client_id(w)?))).filter(|(_, c)| closing.apps.contains(c)) {
-            let Some(which) = w.toplevel().zip(who.get(&client)).map(|(t, who)| self.shown_as(t.wl_surface(), who)) else { continue };
+            let Some(which) = self.shown_as(w, &who) else { continue };
             let (answers, is_paused) = (!self.client_stuck(&client), self.client_paused(&client));
             match left.iter_mut().find(|(w, ..)| *w == which) {
                 Some((_, a, p)) => (*a, *p) = (*a && answers, *p || is_paused),

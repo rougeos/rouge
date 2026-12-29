@@ -64,7 +64,8 @@
 //   `"question":{"mayShow":true,"hidden":0}`: false while no question may be seen (the lock), and
 //   `hidden` counts how often that began, so that one that was over before the line came is heard
 //   of too. With one up it also has `"up":"7"` and `"asked"`: whether the person's own press started the app. The program
-//   says `{"question":"up","number":"7","app":"…","token":"…"}`, then `"answered"` or `"down"`.
+//   says `{"question":"up","number":"7","app":"…","token":"…"}`, then `"answered"` or `"down"`,
+//   and `"move"` at a press on an empty part of the card.
 //
 // - For the piece that asks what to end when memory runs out (`memory`, T2487), the state line also
 //   says `"memory":{"enough":true,"units":[…]}` while everything is paused, whole at each change, and
@@ -128,7 +129,7 @@
 //
 // The app id of a sandboxed app is its sandbox's (T2065). What else the feed says of a window (its
 // title, and the app id of a program in no sandbox) is that window's claim, set by its client: shown,
-// never trusted (focusedAppName.tsx). An empty app id is no app, and nothing is shown: a window mapped
+// never trusted (shell-menubar/src/appMenus.tsx). An empty app id is no app, and nothing is shown: a window mapped
 // again has it until its client sets one, and an app whose sandbox gave none has it for good.
 //
 // Without a feed (the canvas, macOS, a process the compositor did not start), there is no focused
@@ -200,6 +201,8 @@ export type QuestionLine =
   | { readonly question: "up"; readonly number: string; readonly app: string; readonly token: string | undefined }
   /** A button was pressed: does the person's press count? `press` is the piece's own number for it. */
   | { readonly question: "answered"; readonly number: string; readonly press: number }
+  /** The person pressed an empty part of the card: the compositor moves it while they hold. */
+  | { readonly question: "move"; readonly number: string }
   /** `saved`: the person's yes is kept, and the app opens. */
   | { readonly question: "down"; readonly number: string; readonly saved?: true };
 
@@ -346,8 +349,8 @@ export interface ToldApp {
   /** Of an entry of a package that has several (LibreOffice Calc), whose windows are shown under it: the
    *  package's id. Those windows are counted in the package's own row too. */
   readonly of?: string | undefined;
-  /** Every window of this package is shown under one of its entries. */
-  readonly hasOnlyParts?: boolean | undefined;
+  /** Of a package with windows shown under its entries: how many are its own. Its icon goes by these. */
+  readonly ownWindows?: number | undefined;
 }
 
 /** A program with a window that is no app the system knows. */
@@ -812,7 +815,7 @@ function appsOf({ apps, programs, focus: value }: Record<string, unknown>): Told
   return {
     apps: rows(apps).flatMap((row) =>
       typeof row?.id === "string" && typeof row.windows === "number"
-        ? [{ id: row.id, windows: row.windows, answers: row.answers !== false, opening: openingOf(row.opening), waitingSince: typeof row.waiting === "number" ? row.waiting : undefined, of: typeof row.of === "string" ? row.of : undefined, hasOnlyParts: row.onlyParts === true }]
+        ? [{ id: row.id, windows: row.windows, answers: row.answers !== false, opening: openingOf(row.opening), waitingSince: typeof row.waiting === "number" ? row.waiting : undefined, of: typeof row.of === "string" ? row.of : undefined, ownWindows: typeof row.ownWindows === "number" ? row.ownWindows : undefined }]
         : []),
     programs: rows(programs).flatMap((row) =>
       typeof row?.program === "number" && typeof row.windows === "number"
@@ -1185,11 +1188,12 @@ const HEARD_MAX = 512;
 /** The most apps that the compositor takes in one order (apps.rs, `QUIT`). */
 const QUIT_MOST = 64;
 
-/** What gives an order to quit: each has one of its own that stands. */
-export type QuitSender = "disk" | "dock";
+/** What gives an order to quit: none takes back another's. */
+export type QuitSender = "disk" | "dock" | "bar";
 
 /** Has the compositor ask every window of these apps to close, at a press of the person's on this
- *  program; with none, takes that order back. An app's unsaved question comes forward by itself.
+ *  program; with none, takes back every order of `by`. It takes the place of one of `by` for the same apps, and
+ *  stands beside the others. An app's unsaved question comes forward by itself.
  *  Returns the apps of the order: those that fit in one line, as one press is one order. */
 export function quitApps(by: QuitSender, ids: readonly string[]): readonly string[] {
   const sent = [...ids];
@@ -1198,6 +1202,17 @@ export function quitApps(by: QuitSender, ids: readonly string[]): readonly strin
   }
   sayBack("the apps could not be asked to quit", { apps: "quit", by, ids: sent });
   return sent;
+}
+
+/** Hides the app whose window `window` is (`FrontWindow.window`), or with "others" every other app, at a press
+ *  of the person's on this program: its windows leave the screen until it is chosen again. */
+export function hideApps(which: "app" | "others", window: number): void {
+  sayBack("the apps could not be hidden", { hide: which, window });
+}
+
+/** Brings back every window that hiding took, at a press of the person's on this program. */
+export function showHiddenApps(): void {
+  sayBack("the hidden apps could not be shown", { hide: "none" });
 }
 
 /** What the compositor says of an order of `by`: it was not taken, or a window of the app `appId` stays

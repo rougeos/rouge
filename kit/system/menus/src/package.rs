@@ -11,7 +11,7 @@ use rustix::io::Errno;
 use crate::declared::{self, Entry, MOST_BYTES, Menus, TOO_LARGE};
 
 /// The file's place in a package, under its files (`/app` inside).
-pub const PACKAGE_FILE: &str = "share/rouge/menus.json";
+pub const PACKAGE_FILE: &str = "share/desktop-menus/menus.json";
 /// The image's folder of files for apps that we do not package, one `<app id>.json` each.
 pub const IMAGE_FOLDER: &str = "/usr/share/rouge/menus";
 

@@ -272,6 +272,7 @@
 //!   awake-ask ID [N]                             rouge_awake_v1: N more objects (1 if not said) that say
 //!                                                this app asks
 //!   awake-ask-drop N                             the Nth of them there is, from 0, destroyed
+//!   press-ask ID                                 rouge_press_v1: "pressed TOKEN" or "not"
 //!   toplevel ... menus=SERVICE,PATH              the address of its menus, given before it is a window
 //!   app-menus give SERVICE PATH [extra]          org_kde_kwin_appmenu: one more object that gives the
 //!                                                window's surface this address (extra: the newest of the
@@ -525,6 +526,22 @@ const _MENUS_PROTOCOL: &[u8] = include_bytes!("../protocols/kde-appmenu.xml");
 
 const _AWAKE_PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-awake-v1.xml");
 
+#[allow(non_upper_case_globals, non_camel_case_types, dead_code, unused_imports, clippy::all)]
+mod press_proto {
+    use wayland_client;
+    use wayland_client::protocol::*;
+    pub mod __interfaces {
+        use wayland_client::backend as wayland_backend;
+        use wayland_client::protocol::__interfaces::*;
+        wayland_scanner::generate_interfaces!("protocols/rouge-press-v1.xml");
+    }
+    use self::__interfaces::*;
+    wayland_scanner::generate_client_code!("protocols/rouge-press-v1.xml");
+}
+use press_proto::{rouge_press_manager_v1::RougePressManagerV1, rouge_press_v1, rouge_press_v1::RougePressV1};
+
+const _PRESS_PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-press-v1.xml");
+
 const _EXIT_PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-popup-exit-v1.xml");
 
 const _MATERIAL_PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-material-v1.xml");
@@ -610,6 +627,8 @@ use wayland_protocols::{
 
 #[derive(Default)]
 struct State {
+    /// What `press-ask` was answered.
+    press_answer: Option<String>,
     /// Configure events of the toplevel's xdg_surface, and the last size.
     configures: u32,
     configured: bool,
@@ -3940,6 +3959,16 @@ fn main() {
                 }
                 Err(e) => format!("refused: {e}"),
             },
+            ["press-ask", app] => match cx.globals.bind::<RougePressManagerV1, _, _>(&cx.qh, 1..=1, ()) {
+                Ok(m) => {
+                    let one = m.ask(app.to_string(), &cx.qh, ());
+                    cx.roundtrip();
+                    one.destroy();
+                    m.destroy();
+                    cx.state.press_answer.take().unwrap_or_else(|| "no answer".into())
+                }
+                Err(e) => format!("refused: {e}"),
+            },
             ["awake-ask-drop", n] => {
                 asks.remove(n.parse().unwrap()).destroy();
                 cx.roundtrip();
@@ -5597,6 +5626,16 @@ delegate_noop!(State: RougeMaterialV1);
 delegate_noop!(State: RougePopupExitManagerV1);
 delegate_noop!(State: RougeAwakeManagerV1);
 delegate_noop!(State: RougeAwakeAskV1);
+delegate_noop!(State: RougePressManagerV1);
+
+impl Dispatch<RougePressV1, ()> for State {
+    fn event(st: &mut Self, _: &RougePressV1, ev: rouge_press_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        st.press_answer = Some(match ev {
+            rouge_press_v1::Event::Pressed { token } => format!("pressed {token}"),
+            rouge_press_v1::Event::NotPressed => "not".into(),
+        });
+    }
+}
 delegate_noop!(State: OrgKdeKwinAppmenuManager);
 delegate_noop!(State: OrgKdeKwinAppmenu);
 impl Dispatch<RougeMaterialManagerV1, ()> for State {

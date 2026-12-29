@@ -5,7 +5,7 @@ import socket
 import subprocess
 import time
 
-SECONDS = (32, 32)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (42, 42)  # pixman and gles on a hosted runner, as the check prints them
 
 DOCK, ROW = "org.rouge.Shell.dock", "org.rouge.Shell.switcher"
 MAIL, NOTES = "org.example.Mail", "org.example.Notes"
@@ -284,7 +284,7 @@ def parts(hc, renderer, target, work):
     OFFICE = "org.example.Office"
     CALC, WRITER, EXTRA = f"{OFFICE}.calc", f"{OFFICE}.writer", f"{OFFICE}.Extra"
     # (Flatpak lets a package export no name that is not below its own: the check does not rest on it.)
-    for package, names in ((OFFICE, (CALC, WRITER, MAIL)), (EXTRA, (f"{EXTRA}.view",))):
+    for package, names in ((OFFICE, (CALC, WRITER, MAIL, f"{OFFICE}.draw")), (EXTRA, (f"{EXTRA}.view",))):
         applications = os.path.join(flatpak, "app", package, "current", "active", "export", "share", "applications")
         os.makedirs(applications)
         for name in names:
@@ -315,7 +315,7 @@ def parts(hc, renderer, target, work):
         return {w["title"]: w.get("id") for w in last("windows") or []}
 
     def rows():
-        return {a["id"]: (a["windows"], a.get("of"), a.get("onlyParts", False)) for a in last("apps") or []}
+        return {a["id"]: (a["windows"], a.get("of"), a.get("ownWindows")) for a in last("apps") or []}
 
     def comes(what, wanted):
         hc.wait_for(lambda: what() == wanted, 3)
@@ -343,15 +343,15 @@ def parts(hc, renderer, target, work):
                             ("start", "one that names the package is shown under it"), ("theirs", "another package's entry is not believed"),
                             ("none", "nor a name with no entry"), ("outside", "nor a name that is not below the package's")):
             say(got.get(title) == wanted[title], f"{what}: {got.get(title)}")
-        wanted = {OFFICE: (6, None, False), CALC: (1, OFFICE, False), WRITER: (1, OFFICE, False)}
+        wanted = {OFFICE: (6, None, 4), CALC: (1, OFFICE, None), WRITER: (1, OFFICE, None)}
         got = comes(rows, wanted)
         say(got == wanted, f"the list has each part, and the package with all its windows: {got}")
         for title in ("start", "theirs", "none", "outside"):
             probes[title].close()
         probes["calc"]("d open dlg 120 80 cc2222 over=main")
-        wanted = {OFFICE: (3, None, True), CALC: (2, OFFICE, False), WRITER: (1, OFFICE, False)}
+        wanted = {OFFICE: (3, None, 0), CALC: (2, OFFICE, None), WRITER: (1, OFFICE, None)}
         got = comes(rows, wanted)
-        say(got == wanted, f"a dialog counts with the window it is over, and the package has only parts: {got}")
+        say(got == wanted, f"a dialog counts with the window it is over, and the package has none of its own: {got}")
         # (A window with a dialog is not asked: closing.rs.)
         probes["calc"]("d close dlg")
         quit_apps("dock", CALC)
@@ -366,6 +366,41 @@ def parts(hc, renderer, target, work):
         probes["writer"](f"app-id {EXTRA}.view")
         got = comes(lambda: shown().get("writer"), OFFICE)
         say(got == OFFICE, f"and back to the package's where it names another's: {got}")
+
+        def opening(app_id):
+            return any(a["id"] == app_id and "opening" in a for a in last("apps") or [])
+
+        def launch(app_id):
+            """As the shell does at a press: a token that names the entry."""
+            for state in ("press", "release"):
+                hc.told_to(ctl, {"cmd": "test_button", "x": hc.SIZE[0] // 2, "y": hc.SIZE[1] - 30, "state": state})
+            time.sleep(0.2)
+            dock(f"token last {app_id}")
+
+        # The package started while only its parts have windows.
+        probes["writer"](f"app-id {WRITER}")
+        comes(lambda: rows().get(OFFICE, (0, 0, None))[2], 0)
+        launch(OFFICE)
+        got = comes(lambda: opening(OFFICE), True)
+        say(got, f"the package started while its parts alone have windows is told as opening: {rows()}")
+        # A launch of an entry ends as a window that is there becomes it.
+        DRAW = f"{OFFICE}.draw"
+        launch(DRAW)
+        before = comes(lambda: opening(DRAW), True)
+        probes["writer"](f"app-id {DRAW}")
+        got = comes(lambda: (opening(DRAW), DRAW in rows()), (False, True))
+        say(before and got == (False, True), f"a window that becomes another part ends that part's launch: {before}, {got}")
+        # A window that is told as kept is told by the name that its order had for it.
+        probes["writer"](f"app-id {WRITER}")
+        comes(lambda: WRITER in rows(), True)
+        quit_apps("dock", CALC)
+        probes["calc"]("d open dlg 120 80 cc2222 over=main")
+        time.sleep(0.5)
+        probes["calc"](f"app-id {OFFICE}")
+        probes["calc"]("d close dlg")
+        kept = lambda: [l["id"] for l in (json.loads(x) for x in json.loads(dock("feed"))["lines"]) if l.get("quit") == "kept" and l["by"] == "dock"]
+        hc.wait_for(lambda: kept(), 9)
+        say(kept() == [CALC], f"a window that stays is told by the name it was asked by: {kept()}")
     finally:
         for x in probes.values():
             x.close()

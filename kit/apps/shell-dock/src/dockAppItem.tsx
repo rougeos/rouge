@@ -41,6 +41,7 @@ interface DockAppItemProps {
   readonly onMove: () => void;
   readonly onKeep: (isKept: boolean) => void;
   readonly onDismiss: () => void;
+  readonly onQuit: () => void;
   readonly onForceQuit: () => void;
 }
 
@@ -89,7 +90,7 @@ const FaultText = tiwi.text`
 //
 
 export const DockAppItem: FC<DockAppItemProps> = props => {
-  const { app, start, metrics, testID, onPress, onAsk, onBring, onMove, onKeep, onDismiss, onForceQuit } = props;
+  const { app, start, metrics, testID, onPress, onAsk, onBring, onMove, onKeep, onDismiss, onQuit, onForceQuit } = props;
   const { condition } = app;
   const isStarting = condition === "starting";
   const [isSaid, setIsSaid] = useState(false);
@@ -120,7 +121,9 @@ export const DockAppItem: FC<DockAppItemProps> = props => {
       onKeep(!app.isKept);
     } else if (value === "dismiss") {
       onDismiss();
-    } else {
+    } else if (value === "quit") {
+      onQuit();
+    } else if (value === "quitByForce") {
       onForceQuit();
     }
   };

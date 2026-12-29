@@ -125,8 +125,10 @@ def step(hc, renderer, target, work):
 
         makes(200, 120)
         time.sleep(0.1)
+        off = piece("output-told")
         say(not shown(), f"with a surface and nothing said drawn it is not seen: {report()}")
         seen, at = draws(), report()["at"]
+        on = piece("output-told")
         say(seen and at == [left + 40, top + 50 + 16 + GAP], f"said drawn it is seen, under the caret: {at}, the window at {left}, {top}")
         x, y = at
         say(until(lambda: color(x + 100, y + 60) == GREEN) and color(x + 100, y - 2) != GREEN and color(x - 2, y + 60) != GREEN, "and there is its picture")
@@ -162,6 +164,10 @@ def step(hc, renderer, target, work):
         until(lambda: not shown())
         r = written()
         say(r == ["NI2"] and not shown() and told() is None and a("pointer").split()[3] == buttons, f"the word that was pressed on is written, and the list goes: {r}")
+        piece(f"layer-commit {NS} damage")
+        r = off, on, piece("output-told")
+        # (It may have gone and come again between two words.)
+        say(r[:2] == ("enter 1 leave 1", "enter 2 leave 1") and len(set(r[2].split()[1::2])) == 1, f"it is told that it is on the screen while it is seen, and not before or after: {r} (T2524)")
         says(words="choose", n=now["n"] + 1, at=0)
         say(written() == [], "and once")
 

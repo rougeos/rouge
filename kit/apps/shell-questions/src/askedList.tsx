@@ -2,7 +2,7 @@
 import type { FC } from "react";
 import { Icon, Section, SectionRow, Switch } from "@rouge-kit/components";
 import { activity, bell, camera, folder, mapPin, mic, type Icon as IconData } from "@rouge-kit/icons";
-import { t, type Msg } from "@rouge-kit/intl";
+import { t, type Msg, type Text } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import type { AskedPermission } from "@rouge-kit/system";
 import { quoted } from "./plainText.ts";
@@ -19,6 +19,8 @@ const GLYPH: Readonly<Record<string, IconData>> = { files: folder, camera, micro
 //
 
 interface AskedListProps {
+  /** Over the switches; none as the product draws it. */
+  readonly title: Text | undefined;
   readonly permissions: readonly AskedPermission[];
   readonly allowed: ReadonlySet<string>;
   readonly onChange: (word: string, isAllowed: boolean) => void;
@@ -38,7 +40,7 @@ const Glyph = tiwi.view`
 //
 
 export const AskedList: FC<AskedListProps> = props => {
-  const { permissions, allowed, onChange } = props;
+  const { title, permissions, allowed, onChange } = props;
   const words: Readonly<Record<string, Msg>> = {
     files: t`See and change files in your folders`,
     camera: t`Record video with the camera`,
@@ -49,7 +51,7 @@ export const AskedList: FC<AskedListProps> = props => {
   };
 
   return (
-    <Section testID="question-list">
+    <Section title={title} testID="question-list">
       {permissions.filter(p => DRAWN_WORDS.includes(p.word)).map(({ word, reason: given }) => {
         const reason = given === undefined ? undefined : quoted(given);
         return (
