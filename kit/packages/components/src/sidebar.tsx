@@ -559,7 +559,7 @@ const Line = tiwi.view`
   shrink-0
 
   ${{
-    isProbe: "-mt-8",
+    raised: "-mt-8",
   }}
 `;
 
@@ -1001,7 +1001,7 @@ export const Sidebar: FC<SidebarProps> = props => {
                           </Line>
                         </Layer>
                         <Layer role="none">
-                          <Line role="none" $isProbe>
+                          <Line role="none" $raised>
                             <Strut role="none" />
                             <Badge aria-hidden $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.badge}</Badge>
                           </Line>
