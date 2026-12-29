@@ -75,6 +75,10 @@ FRAME_BAR, TITLE_FROM, TITLE_TO = 32, 74, 10
 # runner has 4 cores: pixman's bound is four times its measure, GLES's is
 # a frame at 60 Hz (llvmpipe spreads over every core).
 FRAME_P95_BOUND_MS = {"pixman": 5.0, "gles": 16.7}
+# Two hundred stuck windows on a machine that draws them slowly: their frames may take this many
+# times what the same windows' take while they answer, measured just before (stuck.many, T2600).
+# Hosted runners read 1.5 (arm64) and 2.5 (x86_64) times at most where the bound was far off.
+STUCK_OVER_ANSWERING = 2.0
 
 failures = []
 # How many checks were made.
@@ -18109,6 +18113,9 @@ def stuck(renderer, target, work):
         p1, i1 = new()
         r = p1("extra 199 120 90 5533aa", timeout=90)
         ws = ask(ctl, {"cmd": "windows"})["windows"]
+        time.sleep(0.3)
+        ask(ctl, {"cmd": "bench", "frames": 10}, timeout=60)
+        answering = sorted(ask(ctl, {"cmd": "bench", "frames": 100}, timeout=60)["ms"])[94]
         marked = stop_answering(ctl, p1, i1)
         ok = wait_for(lambda: all(w.get("answering") is False for w in ask(ctl, {"cmd": "windows"})["windows"]), 3)
         check(r == "extras 199" and len(ws) == 200 and marked and ok,
@@ -18126,7 +18133,10 @@ def stuck(renderer, target, work):
         a = cpu_sample(comp_pid[0])
         ms = sorted(ask(ctl, {"cmd": "bench", "frames": 100}, timeout=60)["ms"])
         b = cpu_sample(comp_pid[0])
-        judge_frames(name, FRAME_P95_BOUND_MS[renderer], "two hundred stuck windows", ms, a, b, "D202 2, S4")
+        # A slow machine slows both: the bound is the frame's, or, where the same windows drew
+        # slowly before any was stuck, what their marks may add to that.
+        bound = round(max(FRAME_P95_BOUND_MS[renderer], STUCK_OVER_ANSWERING * answering), 1)
+        judge_frames(name, bound, f"two hundred stuck windows ({answering:.2f} ms p95 while they answered)", ms, a, b, "D202 2, S4")
         p1("thaw")
         back = wait_for(lambda: all(w.get("answering") is not False for w in ask(ctl, {"cmd": "windows"})["windows"]), 3)
         check(back, f"{name}: and all two hundred unmarked at its pong (D202 2, S4)")

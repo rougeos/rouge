@@ -546,7 +546,9 @@ the bar still moves it. A rounded one: its corners darkened as the rest. Maximiz
 takes it out; fullscreen: nothing moves. With no painter, a still ring drawn in code; with
 `ROUGE_REDUCED_MOTION=1`, one phase held. Then the outside reading's points on it (S1 to S8, in
 [docs/window-frames.md](window-frames.md)), and two hundred stuck windows of one client: one
-copy of the spinner's cell a frame, and the frame time. Then the second pass's: the first press
+copy of the spinner's cell a frame, and the frame time. That time's bound is the frame's, or, on a runner that drew the same two hundred
+windows slowly while they answered, twice what they took then (p95, both), so that a slow machine
+slows both and the marks' own cost still shows (T2600). Then the second pass's: the first press
 after the timeout is the frame's (a popup grab, a drag and drop), the keyboard back on the popup's
 toplevel, a popup made while stuck dismissed, a move asked while stuck refused, a ping whose bind
 is destroyed, a client gone before its timeout, a stuck shaped window's close under its popup. Then a
