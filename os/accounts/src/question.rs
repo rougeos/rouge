@@ -8,6 +8,10 @@
 //! - **One question on the whole computer,** and none beside a change between two
 //!   people (between.rs): both stand in one state, under one lock. A change that
 //!   begins ends the question.
+//! - **An administrator's question ends one that asks whether it is them** (an
+//!   app's, reauth.rs): the desktop hears `ended` for that one before the new
+//!   `ask`, its caller hears no, and a password on its way counts for neither.
+//!   Every other second question is `busy`.
 //! - **It belongs to the connection that it was put on,** the check's, of a
 //!   compositor that has said `people` with version 2 or later. A lower one is
 //!   asked nothing, and the asker hears `screen`.
@@ -42,7 +46,7 @@ use std::io;
 use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
-use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
 const SOCKET: &str = "/run/rouge/accounts-question";
@@ -241,6 +245,9 @@ struct Voice {
     out: Arc<Out>,
     /// It has heard `ask`, and not `ended`.
     is_up: Mutex<bool>,
+    /// Set once another question has taken its place: how it ended, and whether it
+    /// was shown.
+    displaced: OnceLock<(How, bool)>,
 }
 
 impl Voice {
@@ -291,7 +298,8 @@ struct Standing {
 impl Standing {
     /// The question as it is now: over, once a limit has passed, the computer has slept,
     /// or its connection is gone or has not its place any more.
-    fn now(&mut self, is_connected: bool) -> Stage {
+    /// `is_deaf`: its connection's thread is checking a password, and reads no line.
+    fn now(&mut self, is_connected: bool, is_deaf: bool) -> Stage {
         let moment = self.world.moment();
         let now = moment.since_start;
         let has_passed = |since: Duration, limit| now >= since + limit;
@@ -299,7 +307,7 @@ impl Standing {
             Stage::Over(_) => return self.stage,
             _ if !is_connected || self.voice.out.gone() => Some(How::Failed),
             _ if moment.has_slept_since(&self.begun) => Some(How::Sleep),
-            Stage::Sent => has_passed(self.since, SHOWN).then_some(How::NotShown),
+            Stage::Sent => (!is_deaf && has_passed(self.since, SHOWN)).then_some(How::NotShown),
             // A password that came in time is in time, however long its check takes.
             Stage::Shown => (!self.is_checked && has_passed(self.since, TRY)).then_some(How::Time),
             Stage::Right(_) => has_passed(self.since, CONFIRM).then_some(How::Time),
@@ -332,6 +340,8 @@ type Turn = (u32, Option<String>);
 pub struct Asked {
     standing: Option<Standing>,
     pauses: HashMap<Turn, Pause>,
+    /// The connection whose thread is checking a password.
+    checking: Option<Arc<Out>>,
 }
 
 impl Asked {
@@ -343,9 +353,27 @@ impl Asked {
         now < pause.until
     }
 
-    /// The question of `turn` is over, and another may be asked once its pause is.
-    fn is_over(&mut self, turn: Turn, how: How, now: Duration) {
-        let was_shown = self.standing.take().is_some_and(|q| q.shown.is_some());
+    /// The question of `voice`, unless another has its place.
+    fn of(&self, voice: &Arc<Voice>) -> Option<&Standing> {
+        self.standing.as_ref().filter(|q| Arc::ptr_eq(&q.voice, voice))
+    }
+
+    fn was_shown(&self, voice: &Arc<Voice>) -> bool {
+        self.of(voice).map_or_else(|| voice.displaced.get().is_some_and(|d| d.1), |q| q.shown.is_some())
+    }
+
+    /// How far the question of `voice` is.
+    fn stage_of(&self, voice: &Arc<Voice>) -> Stage {
+        self.of(voice).map_or_else(|| Stage::Over(voice.displaced.get().map_or(How::Failed, |d| d.0)), |q| q.stage)
+    }
+
+    /// The question of `voice` and `turn` is over, and another may be asked once its
+    /// pause is.
+    fn is_over(&mut self, voice: &Arc<Voice>, turn: Turn, how: How, now: Duration) {
+        let was_shown = self.was_shown(voice);
+        if self.of(voice).is_some() {
+            self.standing = None;
+        }
         if how == How::Answered {
             self.pauses.remove(&turn);
             return;
@@ -359,8 +387,9 @@ impl Asked {
 /// The question `number`, where it stands on the connection `out`.
 fn standing<'a>(state: &'a mut State, number: u64, out: &Arc<Out>) -> Option<&'a mut Standing> {
     let is_connected = state.is_connected(out);
+    let is_deaf = state.asked.checking.as_ref().is_some_and(|c| Arc::ptr_eq(c, out));
     let q = state.asked.standing.as_mut().filter(|q| q.voice.number == number && Arc::ptr_eq(&q.voice.out, out))?;
-    (!matches!(q.now(is_connected), Stage::Over(_))).then_some(q)
+    (!matches!(q.now(is_connected, is_deaf), Stage::Over(_))).then_some(q)
 }
 
 /// A change between two people has its place: a standing question is over, and the
@@ -438,7 +467,9 @@ fn checked(sessions: &Sessions, out: &Arc<Out>, (number, place): (u64, u64), cal
         // Only one that is shown takes a password.
         let Some(by) = q.by.get(place).filter(|_| q.stage == Stage::Shown) else { return REQUEST };
         q.is_checked = secret.is_some();
-        (q.world.clone(), by.clone(), q.is_own, q.is_them, q.counted.clone())
+        let it = (q.world.clone(), by.clone(), q.is_own, q.is_them, q.counted.clone());
+        state.asked.checking = secret.is_some().then(|| out.clone());
+        it
     };
     let Some(secret) = secret else { return REQUEST };
     // The count is not told what was typed: it lets a text of a recovery key's form
@@ -453,6 +484,11 @@ fn checked(sessions: &Sessions, out: &Arc<Out>, (number, place): (u64, u64), cal
         }
     });
     let mut state = sessions.state();
+    state.asked.checking = None;
+    // One that took this one's place meanwhile could not be answered until now.
+    if let Some(q) = state.asked.standing.as_mut().filter(|q| q.stage == Stage::Sent && Arc::ptr_eq(&q.voice.out, out)) {
+        q.since = q.world.moment().since_start;
+    }
     let Some(q) = standing(&mut state, number, out) else { return OVER };
     q.is_checked = false;
     match answer {
@@ -586,7 +622,10 @@ fn is_id(id: &str) -> bool {
 
 /// The connection that a question for `uid` can be put on now, by what is known here.
 fn where_to_put(state: &mut State, session: &str, turn: &Turn, now: Duration) -> Result<Arc<Out>, &'static str> {
-    if state.is_changing() || state.asked.standing.is_some() || state.asked.must_wait(turn, now) {
+    // An administrator's question, which `turn` names no app for, takes the place of
+    // one that asks whether it is them.
+    let is_taken = state.asked.standing.as_ref().is_some_and(|q| turn.1.is_some() || !q.is_them);
+    if state.is_changing() || is_taken || state.asked.must_wait(turn, now) {
         return Err("busy");
     }
     state.takes_questions(|s| s.session == session).ok_or(SCREEN)
@@ -662,11 +701,21 @@ fn begin<'a>(sessions: &'a Sessions, world: Arc<dyn World>, ask: &Ask, is_gone: 
     let mut state = sessions.state();
     let now = world.moment().since_start;
     let out = where_to_put(&mut state, &session, &turn, now)?;
-    let voice = Arc::new(Voice { number: state.next_number(), out, is_up: Mutex::new(false) });
+    let voice = Arc::new(Voice { number: state.next_number(), out, is_up: Mutex::new(false), displaced: OnceLock::new() });
     line["question"] = json!(voice.number);
+    let before = state.asked.standing.take().map(|q| {
+        let how = if let Stage::Over(how) = q.stage { how } else { How::Behind };
+        let _ = q.voice.displaced.set((how, q.shown.is_some()));
+        (q, how)
+    });
     state.asked.standing = Some(Standing { voice: voice.clone(), begun, world: world.clone(), by: by.clone(), is_own, is_them, counted, stage: Stage::Sent, since: now,
                                            shown: None, is_checked: false, _holds: None });
     drop(state);
+    // Said here, so that it comes before the `ask` of this one.
+    if let Some((q, how)) = before {
+        sessions.news.notify_all();
+        q.voice.ended(how);
+    }
     Ok(Question { sessions, world, voice, what: ask.what, session, uid, turn, is_them, by, line: line.to_string(), written })
 }
 
@@ -674,7 +723,7 @@ impl Question<'_> {
     fn run(self, is_gone: &dyn Fn() -> bool, tell: &mut dyn FnMut(Reply) -> bool) {
         self.voice.asks(self.sessions, &self.line);
         let ended = self.until_over(is_gone);
-        let was_shown = self.sessions.state().asked.standing.as_ref().is_some_and(|q| q.shown.is_some());
+        let was_shown = self.sessions.state().asked.was_shown(&self.voice);
         let mut how = ended.err().unwrap_or(How::Answered);
         let is_told = match (ended, how) {
             (Ok(place), _) => tell(Reply::Yes(self.by[place].clone())),
@@ -694,15 +743,15 @@ impl Question<'_> {
         rouge_peer::log!("question: {:?} for uid {}{app}: {how:?}", self.what, self.uid);
         // Its place is given back only now, so that no `ask` comes before `ended`.
         let now = self.world.moment().since_start;
-        self.sessions.state().asked.is_over(self.turn, how, now);
+        self.sessions.state().asked.is_over(&self.voice, self.turn, how, now);
     }
 
     /// The question as it is, once somebody has said something of it or after `LOOK`.
     fn look(&self) -> Stage {
-        let waits = |s: &mut State| s.asked.standing.as_ref().is_some_and(|q| !matches!(q.stage, Stage::Confirmed(_) | Stage::Over(_)));
+        let waits = |s: &mut State| !matches!(s.asked.stage_of(&self.voice), Stage::Confirmed(_) | Stage::Over(_));
         let (mut state, _) = self.sessions.news.wait_timeout_while(self.sessions.state(), LOOK, waits).unwrap_or_else(|e| e.into_inner());
         standing(&mut state, self.voice.number, &self.voice.out);
-        state.asked.standing.as_ref().map_or(Stage::Over(How::Failed), |q| q.stage)
+        state.asked.stage_of(&self.voice)
     }
 
     /// Its end, unless it has ended before: then that one. Ok: the yes, with the place
@@ -713,8 +762,8 @@ impl Question<'_> {
             q.stage = Stage::Over(end.err().unwrap_or(How::Answered));
             return end;
         }
-        match state.asked.standing.as_ref().map(|q| q.stage) {
-            Some(Stage::Over(how)) => Err(how),
+        match state.asked.stage_of(&self.voice) {
+            Stage::Over(how) => Err(how),
             _ => Err(How::Failed),
         }
     }
@@ -968,6 +1017,8 @@ mod tests {
         }
         fn check_own(&self, by: &Who, _: &UnixStream, secret: &[u8]) -> Answer {
             self.checked.lock().unwrap().push((format!("own:{}", by.1), secret.to_vec()));
+            self.begun.fetch_add(1, Ordering::SeqCst);
+            drop(self.gate.lock().unwrap());
             if secret == RIGHT { Answer::Right } else { Answer::Wrong(0) }
         }
         fn check(&self, by: &Who, _: &UnixStream, secret: &[u8]) -> Answer {
@@ -1498,15 +1549,86 @@ mod tests {
         assert_eq!(puts(&desk, theirs(What::Unlock, "org.example.A", Sure::AppSays)).1.join().unwrap(), Some(Reply::NotAsked("busy")));
         // Not for another, nor for the administrator's questions.
         let (number, _, asking) = theirs_shown(&desk, &mut c, "org.example.B");
-        // One question on the computer: a second is no at once.
+        // One question on the computer: a second app is no at once.
         assert_eq!(puts(&desk, theirs(What::Unlock, "org.example.C", Sure::AppSays)).1.join().unwrap(), Some(Reply::NotAsked("busy")));
-        assert_eq!(desk.restart().hears(), not_asked("busy"));
         c.says(&json!({"op": "decline", "question": number, "why": "person"}), b"");
         asking.join().unwrap();
         assert_eq!(c.hears()["how"], "declined");
         desk.is_free();
         desk.fake.passes(PAUSE);
         let (_asker, _) = desk.shown(&mut c);
+    }
+
+    /// The desktop hears that the app's question is over, then the administrator's,
+    /// and nothing said of the first counts for the second.
+    #[test]
+    fn an_administrators_question_ends_an_apps_and_tells_the_desktop_in_that_order() {
+        for is_right in [false, true] {
+            let (desk, mut c) = Desk::new();
+            let (number, _, asking) = theirs_shown(&desk, &mut c, "org.example.A");
+            if is_right {
+                assert_eq!(c.approves(&number, 0, RIGHT)["answer"], "right");
+            }
+            desk.fake.checked();
+            let mut asker = desk.restart();
+            assert_eq!(c.hears(), json!({"say": "ended", "question": number, "how": "behind"}));
+            let line = c.hears();
+            assert_eq!((&line["say"], &line["what"]), (&json!("ask"), &json!("restart")), "{line}");
+            assert_eq!(asking.join().unwrap(), Some(Reply::Declined(How::Behind)), "the app is told no");
+            // What was typed for the first, or said of it, is nothing to the second.
+            c.says(&json!({"op": "confirm", "question": number}), b"");
+            assert_eq!(c.approves(&number, 0, RIGHT), json!({"answer": "unavailable", "reason": "over", "question": number}));
+            assert!(desk.fake.checked().is_empty());
+            assert_eq!(desk.stage(), Some(Stage::Sent), "the second stands as it was");
+            c.says(&json!({"op": "asked", "question": line["question"]}), b"");
+            assert_eq!(c.approves(&line["question"], 0, RIGHT)["answer"], "right");
+            c.says(&json!({"op": "confirm", "question": line["question"]}), b"");
+            assert_eq!(asker.hears(), json!({"parameters": {}}));
+            assert_eq!(c.hears()["how"], "answered");
+            desk.is_free();
+        }
+    }
+
+    /// The connection reads no line while it checks: the administrator's question
+    /// waits for it, and the password's answer is that the first is over.
+    #[test]
+    fn a_password_on_its_way_when_an_administrators_question_comes_counts_for_neither() {
+        let (desk, mut c) = Desk::new();
+        let (number, _, asking) = theirs_shown(&desk, &mut c, "org.example.A");
+        let gate = desk.fake.gate.lock().unwrap();
+        let begun = desk.fake.begun.load(Ordering::SeqCst);
+        c.says(&json!({"op": "approve", "question": number, "by": 0, "length": RIGHT.len()}), RIGHT);
+        until("a check", || desk.fake.begun.load(Ordering::SeqCst) > begun);
+        let _asker = desk.restart();
+        assert_eq!(c.hears(), json!({"say": "ended", "question": number, "how": "behind"}));
+        let line = c.hears();
+        assert_eq!(line["what"], "restart", "{line}");
+        assert_eq!(asking.join().unwrap(), Some(Reply::Declined(How::Behind)));
+        // Longer than a question waits to be shown: a few looks pass meanwhile.
+        desk.fake.passes(SHOWN * 3);
+        std::thread::sleep(LOOK * 3);
+        assert_eq!(desk.stage(), Some(Stage::Sent));
+        drop(gate);
+        assert_eq!(c.hears(), json!({"answer": "unavailable", "reason": "over", "question": number}));
+        c.says(&json!({"op": "asked", "question": line["question"]}), b"");
+        until("shown", || desk.stage() == Some(Stage::Shown));
+        assert_eq!(desk.fake.checked(), [("own:kim".to_string(), RIGHT.to_vec())], "one check, of the first");
+    }
+
+    /// One that is not put ends nothing.
+    #[test]
+    fn an_administrators_question_that_is_not_asked_leaves_the_apps() {
+        let (desk, mut c) = Desk::new();
+        let (mut asker, n) = desk.shown(&mut c);
+        c.says(&json!({"op": "decline", "question": n, "why": "person"}), b"");
+        desk.ends(&mut asker, &mut c, declined("declined"), "declined");
+        let (number, _, asking) = theirs_shown(&desk, &mut c, "org.example.A");
+        // Within the pause after its last.
+        assert_eq!(desk.restart().hears(), not_asked("busy"));
+        assert_eq!(c.approves(&number, 0, RIGHT)["answer"], "right");
+        c.says(&json!({"op": "confirm", "question": number}), b"");
+        assert_eq!(asking.join().unwrap(), Some(Reply::Yes((KIM, "kim".into()))));
+        assert_eq!(c.hears()["how"], "answered");
     }
 
     #[test]
