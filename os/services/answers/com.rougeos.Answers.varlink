@@ -29,7 +29,7 @@ type State (yes, no, unanswered)
 
 # What the person said about one thing an app may do.
 type Kept (
-  # One of the image's words. Today: notifications, files, microphone.
+  # One of the image's words. Today: notifications, files.
   word: string,
   state: State,
   # The question about this word alone may still be put to the person. False once

@@ -23,7 +23,7 @@ It makes one call at a time, and a notice waits its turn. A connection that clos
 
 **Flatpak** reads the answers at each start of an app (patch 0014, [os/docs/flatpak-ceiling.md](../../docs/flatpak-ceiling.md)). It counts a yes only when `asked` names the install that starts. Nothing within 5 seconds, an error or a damaged file: the app starts without what is asked about.
 
-**Settings** saves with `origin: "settings"` and the last `revision` it was given, and shows what the reply says. Without a `revision` the call is a `BadRequest`. After `Changed` it reads again and shows that. It has a switch for the microphone only where the saved answer is `yes` or `no`: an app that is `unanswered` has none.
+**Settings** saves with `origin: "settings"` and the last `revision` it was given, and shows what the reply says. Without a `revision` the call is a `BadRequest`. After `Changed` it reads again and shows that.
 
 **Whoever goes on showing the answers** watches `/run/rouge/answers`: the file `<user number>.json` there has the person's `revision` before the reply of each change. The rule for a reader is at the head of [com.rougeos.Answers.varlink](com.rougeos.Answers.varlink). No connection is held for it: a person has four.
 
