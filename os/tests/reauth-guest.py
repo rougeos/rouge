@@ -20,6 +20,7 @@ import json
 import os
 import pwd
 import shlex
+import socket
 import subprocess
 import sys
 import time
@@ -125,8 +126,6 @@ def stand(name):
 
 def answer_yes():
     """The person's yes to the app's permission, saved as the dialog at a first start saves it."""
-    import socket
-
     def call(method, **parameters):
         with socket.socket(socket.AF_UNIX) as s:
             s.settimeout(10)
@@ -214,8 +213,17 @@ def run():
     wait(lambda: sh("rouge-accounts list")[0] == 0, 30)
     sh("systemctl restart rouge-greeter")
     fact("the account service's switches", out("systemctl show -p Environment rouge-accounts"))
-    need("reauth: the account service's socket for polkit's agent is there, root's alone",
-         wait(lambda: os.path.exists("/run/rouge/accounts-reauth"), 15), out("ls -l /run/rouge/"))
+    def listens():
+        """A file may be left from before the restart: only a connection says."""
+        with socket.socket(socket.AF_UNIX) as s:
+            try:
+                s.connect("/run/rouge/accounts-reauth")
+                return True
+            except OSError:
+                return False
+
+    need("reauth: the account service listens for polkit's agent, on a socket of root's alone",
+         wait(listens, 15) and out("stat -c '%U %a' /run/rouge/accounts-reauth") == "root 600", out("ls -l /run/rouge/"))
     need("reauth: the person is signed in, with a stand-in for the desktop",
          p.sign_in(p.A) and wait(lambda: front() == a.tty(), 10) and p.running(p.A), where())
     wait(lambda: not g.active("rouge-greeter.service"), 20)
