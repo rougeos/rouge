@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-29T04:59Z
+updated: 2026-12-29T05:24Z
+blocked: Waiting for Kit to include the menu change in desktop 70 and OS to install a containing image for the final Rename check.
 ---
 
 ## Goal
@@ -18,8 +19,8 @@ Update Files:
 
 ## Done when
 
-- [ ] Toolbar Rename button is removed; renaming works via context menu and Enter
-- [ ] Inline renaming works directly in Icons, List, and Columns without switching views
+- [x] Toolbar Rename button is removed; renaming works via context menu and Enter
+- [x] Inline renaming works directly in Icons, List, and Columns without switching views
 - [ ] Verified in tests and on the running Files app
 
 ## Log
@@ -43,3 +44,14 @@ Update Files:
 - 2026-12-29T04:58Z The full Files suite found one failure on macOS and arm64 Linux. The test sent action zero for selection. The new menu now uses zero, and the row publishes separate Press and Open actions.
   - The test reads those actions from the rendered row. All 15 table tests passed locally. Rechecking both Linux architectures, including real pointer actions.
 - 2026-12-29T04:59Z Signed b9db2a3b53 fixes the test. The full local Files run passed 744, with 100 skipped. Checking menu, inline editing and restore in Linux jobs 52452858110 and 52452885009.
+- 2026-12-29T05:07Z Arm64 52452858110 passed 844 Files tests with one skip. All three views kept the edit in place and changed only the targeted file. The pictures show Rename with Enter and the current view selected.
+  - Restore was unjudged because the runner lacked libudev development files. Retrying with Kit’s compositor dependencies in 52453974343 and 52453985837.
+- 2026-12-29T05:14Z The x86_64 run 52452885009 matched arm64. All 146 Files behavior checks that ran passed on each. I compared the menus and focused editor pictures for List, Columns and Icons. The two List pictures differ in file timestamps.
+  - The x86_64 job also lacked compositor libraries. The two-window restart check remains outstanding.
+- 2026-12-29T05:14Z checked: Toolbar Rename button is removed; renaming works via context menu and Enter
+- 2026-12-29T05:14Z checked: Inline renaming works directly in Icons, List, and Columns without switching views
+- 2026-12-29T05:19Z With the compositor dependencies installed in the job, arm64 52453974343 passed all ten restore checks and the 146 other Files checks. The command took 509 seconds. Awaiting x86_64.
+- 2026-12-29T05:22Z x86_64 52453985837 passed the same 156 Files checks as arm64, including ten for restoring windows. The command took 768 seconds. I checked the menu and edit pictures for all views. Both jobs passed 844 Files unit tests and skipped the conditional icon test for a missing helper.
+  - Handed 7cdda0fc6d and b9db2a3b53 to Kit after T2539. Image 23 includes the earlier inline editor from T775. It predates this menu change.
+- 2026-12-29T05:22Z blocked: Waiting for Kit to include the menu change in desktop 70 and OS to install a containing image for the final Rename check.
+- 2026-12-29T05:24Z The one test skipped by Linux runs only on macOS. I ran the 22 picture-reader tests again at 4266e8b6f2 on macOS. All passed, including the fallback icon without a helper.

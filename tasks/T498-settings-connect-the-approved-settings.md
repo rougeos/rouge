@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T04:59Z
+updated: 2026-12-29T05:22Z
+blocked: Waiting for the Kit 70 menu and page integration, an installed check with live services and the T372 design review.
 parent: T118
 ---
 
@@ -325,3 +326,10 @@ Kit is designing the layout in T372. Start with one real setting or status, such
 - 2026-12-29T04:53Z Signed a30cd54453 on kit/t498-menu-pages adds the three pages and enables their links. All 93 Settings tests, six Kit link tests, types, structure, localization and bundling passed locally.
   - The first menu fixture assumed Settings still lacked the pages. Kit separated that case in cdfae0bed5. The combined branch with Files is at 7cdda0fc6d. Checking it on arm64 (52452020359) and x86_64 (52452041883). Neither job found prebuilt modules.
 - 2026-12-29T04:59Z Arm64 passed all 93 Settings and six link tests. The first Files failure stopped the run before the menu trials. Rechecking the combined branch at b9db2a3b53 in 52452858110 and 52452885009.
+- 2026-12-29T05:07Z Arm64 52452858110 passed 93 Settings and six link tests. Starting on Wi-Fi and routing all five links into a filtered window worked. Checked the Wi-Fi, Bluetooth and Keyboard pictures.
+  - The menu fixture found no installed Settings because this hosted job lacked kit-system. Retrying Kit’s fix 3805cc1908 at 4266e8b6f2 with the helper, in 52453974343 and 52453985837.
+- 2026-12-29T05:14Z On x86_64 52452885009 the same 97 Settings behavior checks passed as on arm64. The captures of all three new pages match. The desktop menu fixture also lacked kit-system. Both reruns include it.
+- 2026-12-29T05:19Z Arm64 52453974343 passed at 4266e8b6f2, including all seven desktop menu checks. Each menu sent the matching address and the missing-page fixture hid the corresponding actions. The Settings pictures agree with the prior run.
+- 2026-12-29T05:22Z x86_64 52453985837 passed all seven menu checks, 97 Settings checks and two Sound checks. The Wi-Fi, Bluetooth and Keyboard pictures are identical on both architectures. Each of the five addresses opened the intended page even with a search active.
+  - Handed a30cd54453 to Kit for desktop 70 after T2533. The live services, launching from the installed menus and the T372 design review remain open.
+- 2026-12-29T05:22Z blocked: Waiting for the Kit 70 menu and page integration, an installed check with live services and the T372 design review.

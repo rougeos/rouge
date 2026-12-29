@@ -1,6 +1,8 @@
 # Apps working plan
 
-**Installed today** — The pinned image can browse Home read-only. Files on `main` also supports [New Folder and Rename](16-files-app.md#new-folder-and-rename) in Home on Linux (T634). The [board](14-task-board.md) holds evidence and outstanding work. The [app list](17-first-party-apps.md) records the product scope.
+**Installed on image 22.** Files includes [New Folder and Rename](16-files-app.md#new-folder-and-rename) in Home and restores multiple windows (T634, T1709). Renaming in Icons and Columns still switches to List on this image.
+
+**Next installed checks.** Image 23 on `main` includes desktop 67. Check inline editing there (T775) and the context menu on a later image with T2536. The [board](14-task-board.md) holds evidence and outstanding work. The [app list](17-first-party-apps.md) records the product scope.
 
 The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner’s authority for priorities and approvals (T2284). Apps owns design follow-up, review, verification and landing. T2286 groups related changes and checks into one task and one branch per Kit cycle. Use the [shared listener](../agents/coordinators.md#checking-that-a-listener-wakes-its-session) for actual board and mailbox events.
 
@@ -51,7 +53,7 @@ On image 22, memory readings for two installed and two bundled apps agreed with 
 
 The owner approved [Software](17-first-party-apps.md#browsing-software) iteration 7 for v1 (T508). Kit 63 includes Software and its catalog reader (T2377). Image 22 tested first launch with Firefox and Chromium. Software still needs its signed package and a check that it can reach the apps service on both architectures (T2397, T515, T516, T2403). Verify that Software follows the image’s source order, currently Flatport before Flathub. Try cancelling an import and reopening the last complete catalog (T2069). Review the switch to Kit’s app icon control with images supplied by the catalog service (T2330).
 
-When Kit 69 lands, verify the American English date and matching Software assertion together (T2510). At the next Korean catalog edit, align the 16 Files prompts and two Task Manager questions with Kit’s formal style (T2519). Keep the translations marked as drafts pending review.
+When Kit 69 lands, verify the American English date and matching Software assertion together (T2510). At the next Korean catalog edit, align the 16 Files prompts with Kit’s formal style (T2519). T2544 covers the two Task Manager questions. Keep the translations marked as drafts pending review.
 
 Check Preview’s transition from pinching to scrolling on a trackpad in T643 iteration 9. Keep zoom continuous through 100%. Compare any jump with the recorded frames before bringing the shared control into the installed viewer (T1118, T1120).
 
