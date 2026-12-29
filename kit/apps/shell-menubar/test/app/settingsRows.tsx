@@ -1,6 +1,7 @@
 // The bar's items and the Wi-Fi tile whose menus end in a row to a page of Settings, over fakes of
-// their controllers, and the real way to Settings (test/settings_rows.py, T2533). With BUILT_TOO
-// Settings has the three pages too that it does not have yet, so that their rows can be pressed.
+// their controllers, and the real way to Settings (test/settings_rows.py, T2533). PAGES says which
+// pages Settings has: unset, the real list; `one`, a list of the check's own with the battery's page
+// alone; `all`, the real list and every page of these menus, so that each row can be pressed.
 import type { FC } from "react";
 import { BUILT_SETTINGS_PAGES } from "@rouge-kit/apps";
 import { fake, Fakes, render } from "@rouge-kit/react";
@@ -20,8 +21,11 @@ import { WifiStatus } from "../../src/wifiStatus.tsx";
 // Constants.
 //
 
-if (process.env.BUILT_TOO) {
-  (BUILT_SETTINGS_PAGES as unknown as string[]).push("wifi", "bluetooth", "keyboard");
+const built = BUILT_SETTINGS_PAGES as unknown as string[];
+if (process.env.PAGES === "one") {
+  built.splice(0, built.length, "battery");
+} else if (process.env.PAGES === "all") {
+  built.push("battery", "wifi", "bluetooth", "keyboard");
 }
 
 const WIFI: WifiController = {
