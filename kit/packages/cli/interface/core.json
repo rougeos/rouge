@@ -180,6 +180,7 @@
       {"copy":1,"req":6,"said":"noWindow","t":"quitcopies"},
       {"req":6,"said":"refused","t":"quitcopies"},
       {"copy":0,"req":6,"said":"kept","t":"quitcopies"},
+      {"answers":false,"copy":0,"req":6,"said":"kept","t":"quitcopies"},
       {"req":6,"said":"done","t":"quitcopies"}
     ],
     "quitrequest": [

@@ -448,8 +448,11 @@ still ask about what is not saved. For the system's Task Manager: the desktop ta
 and only at the person's press.
 
 ```ts
-quit<C extends Pick<AppCopy, "starts">>(copies: readonly C[], onKept?: (copy: C) => void): Promise<readonly QuitAnswer[]>
+quit<C extends Pick<AppCopy, "starts">>(
+  copies: readonly C[], onKept?: (copy: C, answering: QuitAnswering) => void,
+): Promise<readonly QuitAnswer[]>
 type QuitAnswer = "asked" | "gone" | "noWindow" | "refused";
+type QuitAnswering = "answering" | "notAnswering" | "unknown";
 ```
 
 Give the copies as `apps.copies` has them. Each is named by `starts`, the units of its launch that run; never by
@@ -463,13 +466,25 @@ Give the copies as `apps.copies` has them. Each is named by `starts`, the units 
 | `noWindow` | It runs with no window that could ask. Only `forceQuit` ends it. |
 | `refused` | No press, the screen is locked, the session is ending, or the caller is not Task Manager. |
 
-`onKept` is called for a copy whose window stays some seconds with no question up: the person said no, or the app
-is still saving. Say so, and leave Force Quit to the person. The next call takes the place of this one: nothing
-more is said of the copies of this one.
+`onKept` is called for a copy that stays open: its window stands some seconds with no question up (the person
+said no, or the app is still saving), or its app does not answer. Its second argument is about that copy alone,
+never about another copy of the app:
+
+| `answering` | What it means |
+| --- | --- |
+| `answering` | It runs as it should: it may wait for the person, or be saving. |
+| `notAnswering` | It hangs. Said within seconds, not after the wait above. Point to Force Quit; never do it for the person. |
+| `unknown` | The desktop does not say (an older one). Say only that it is still open. |
+
+It is called again when this changes, while the desktop still has the order: the app hangs after it was asked, or
+goes on. So show the last call. Do not guess it from the time that has passed. An app that is paused as memory
+runs out is not one that hangs. A hang is noticed when the desktop next asks the app: at the quit itself and at
+the person's presses on it, so one that begins later and that nobody touches is not told. A call of `quit` for
+another copy leaves this one's `onKept` as it is.
 
 ```tsx
 const quitCopies = async (chosen: readonly AppCopy[]) => {
-  const answers = await quit(chosen, copy => setStays(copy.start));
+  const answers = await quit(chosen, (copy, answering) => setStays({ start: copy.start, answering }));
   setWithoutWindow(chosen.filter((_, at) => answers[at] === "noWindow"));
 };
 ```

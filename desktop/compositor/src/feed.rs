@@ -171,7 +171,7 @@
 //!   shows a list of them: whether they answer is looked at then. And
 //!   `{"apps":"end","program":3}` for a Force Quit: that program is ended. And
 //!   `{"apps":"quit","by":"disk","ids":["…"]}`, at a press, for those apps' windows to be
-//!   asked to close (closing.rs).
+//!   asked to close (closing.rs, with what is said back).
 //! - **The apps of the last session** (T426, restore.rs): for a piece whose file
 //!   also says `restores = yes`, the state line carries
 //!   `"restore":{"on":true,"start":["org.example.Mail"],"offer":[]}`: the
