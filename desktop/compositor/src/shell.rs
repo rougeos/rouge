@@ -48,13 +48,14 @@ use smithay::reexports::{
         generic::Generic,
         timer::{TimeoutAction, Timer},
     },
-    wayland_server::{Client, backend::ClientId},
+    wayland_server::{Client, Resource, backend::ClientId},
 };
 
-use smithay::wayland::shell::wlr_layer::ExclusiveZone;
+use smithay::{desktop::Window, wayland::shell::wlr_layer::ExclusiveZone};
 
 use crate::{
     backend::Backend,
+    screens::ScreenId,
     state::{ClientState, Comp},
 };
 
@@ -764,6 +765,9 @@ pub struct ReadyWait {
     /// By shell process: the surfaces its file names (`ShellProc::zones`)
     /// whose zone is not in yet.
     zones: Vec<Vec<String>>,
+    /// Those with a window in the frame that a screen was handed last, by screen: they are in as it
+    /// is seen (T2522).
+    windows: Vec<(ScreenId, usize)>,
     timer: Option<RegistrationToken>,
     /// The sign-in screen's first finished frame is still to come (T1631): a start that ends in the
     /// early start's picture is none.
@@ -771,9 +775,10 @@ pub struct ReadyWait {
 }
 
 /// Under systemd: send READY=1 once every shell process that shows something is in (its first
-/// layer surface's first state committed, or the painter's global bound),
-/// or is left stopped, or at `READY_BOUND` from `start`, whichever comes
-/// first. Called before the shell's processes are started.
+/// layer surface's first state committed, its first window on the screen, or
+/// the painter's global bound), or is left stopped, or at `READY_BOUND` from
+/// `start`, whichever comes first. Called before the shell's processes are
+/// started.
 ///
 /// The sign-in screen waits for its first finished frame too, with no bound of its own: without one
 /// the unit's limit ends us. Where no frame can come, since another session is in front or no screen
@@ -783,7 +788,7 @@ pub fn wait_ready(state: &mut Comp, status: String, start: Instant) {
     let none = !waiting.contains(&true);
     let zones = state.shell.iter().map(|p| p.zones.clone()).collect();
     let frame = state.lock.is_greeter && matches!(&state.backend, Backend::Udev(u) if u.is_lit());
-    state.ready_wait = Some(ReadyWait { status, waiting, zones, timer: None, frame });
+    state.ready_wait = Some(ReadyWait { status, waiting, zones, windows: Vec::new(), timer: None, frame });
     if none {
         return ready_look(state, "no shell process to wait for");
     }
@@ -836,6 +841,30 @@ impl Comp {
             ready_look(self, why);
         }
     }
+
+    /// A frame is handed to `screen`: which shell processes have a window in it, as the setup's program
+    /// does, which makes no layer surface. (One that keeps space is waited for until it does.)
+    pub fn ready_queued(&mut self, screen: ScreenId) {
+        if self.ready_wait.is_none() {
+            return;
+        }
+        let of = |w: &Window| running(self, &w.toplevel()?.wl_surface().client()?).filter(|&i| !self.shell[i].reserves);
+        let shown = (!self.lock.is_shut()).then(|| self.windows_shown(screen)).into_iter().flatten();
+        let seen: Vec<_> = shown.filter_map(of).map(|i| (screen, i)).collect();
+        if let Some(w) = self.ready_wait.as_mut() {
+            w.windows.retain(|(s, _)| *s != screen);
+            w.windows.extend(seen);
+        }
+    }
+
+    /// The frame handed over last to `screen` is on it.
+    pub fn ready_on_screen(&mut self, screen: ScreenId) {
+        let Some(w) = self.ready_wait.as_ref() else { return };
+        let seen: Vec<usize> = w.windows.iter().filter(|(s, _)| *s == screen).map(|(_, i)| *i).collect();
+        for i in seen {
+            ready_in(self, i, "its first window is on the screen");
+        }
+    }
 }
 
 /// A layer surface of shell process `i`, `namespace`, committed (and the layer
@@ -881,8 +910,8 @@ pub fn layer_committed(state: &mut Comp, i: usize, namespace: &str, first: bool,
 }
 
 /// The bound: READY=1 now, with a warning naming each process still waited
-/// for (one that makes no layer surface and does not bind the painter's
-/// global holds every session start to the bound).
+/// for (one that shows nothing and does not bind the painter's global holds
+/// every session start to the bound).
 fn ready_bound(state: &mut Comp) {
     let Some(w) = state.ready_wait.as_mut() else { return };
     let given_up = vec![false; w.waiting.len()];
@@ -894,7 +923,7 @@ fn ready_bound(state: &mut Comp) {
         .map(|(i, _)| {
             let p = &state.shell[i];
             let why = match (p.reserves, w.zones[i].as_slice()) {
-                (false, _) => "no layer surface and no painter's global yet".to_string(),
+                (false, _) => "no layer surface, no window on the screen and no painter's global yet".to_string(),
                 (true, []) => "it reserves space, and no exclusive zone yet".to_string(),
                 (true, left) => format!("it reserves space, and no exclusive zone yet of `{}`", left.join("`, `")),
             };
