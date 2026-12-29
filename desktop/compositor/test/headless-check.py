@@ -31219,8 +31219,11 @@ def material_shared(renderer, target, work):
         # 7. The shared steps fail: each on its own in the same frame, told once.
         clean = shot(True)
         counted(False)
+        # Counted from rest: a frame still on its way would be shared, and counted with those that fail.
+        told("set_material", on=True, reblur=False, alone=False)
+        assert wait_for(lambda: (f0 := frames(ctl), time.sleep(0.2)) and frames(ctl) == f0, 5), "no rest before the failure"
         s0 = stats()
-        told("set_material", on=True, alone=False, fail_share=True)
+        told("set_material", on=True, reblur=True, alone=False, fail_share=True)
         frames_of(3)
         st = stats()
         made = {k: st[k] - s0[k] for k in ("blurs", "pieces", "failed")}
