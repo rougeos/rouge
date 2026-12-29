@@ -130,7 +130,16 @@ pub async fn run(group_of: GroupOf) {
     loop {
         let failure = match connect().await {
             Ok((conn, mut owners)) => match on_bus(&conn, &mut owners, &mut input, &mut said, &mut tries, group_of).await {
-                Some(failure) => failure,
+                Some(failure) => {
+                    said.state(failure.state);
+                    // A step also fails because the bus has gone, before that was read anywhere else. It
+                    // ends the helper here too: trying again is for a bus that stays.
+                    let pause = tokio::time::sleep(tries.failed(failure));
+                    if without_a_manager(is_bus_ended(&mut owners, pause), &mut input).await {
+                        return;
+                    }
+                    continue;
+                }
                 None => return,
             },
             Err(failure) => failure,
@@ -163,6 +172,20 @@ async fn on_bus(
             }
         }
     }
+}
+
+/// Waits for `pause`, and says at once when the bus ends meanwhile.
+async fn is_bus_ended(owners: &mut MessageStream, pause: impl Future<Output = ()>) -> bool {
+    let ended = async {
+        // An error is the connection's last word.
+        while let Some(Ok(_)) = owners.next().await {}
+        true
+    };
+    future::or(ended, async {
+        pause.await;
+        false
+    })
+    .await
 }
 
 /// Does `work`, and answers the app meanwhile: with no manager, nothing can be ended. The process
