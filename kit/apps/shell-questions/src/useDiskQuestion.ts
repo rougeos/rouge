@@ -20,7 +20,7 @@ import { diskUsers, type DiskApp, type DiskUsers } from "./diskHolders.ts";
 export interface DiskQuestionController {
   /** The dialog; undefined while there is none. */
   /** `openCount`: how many of the apps have a window, and so can be asked to quit. */
-  readonly question: { readonly disk: Text; readonly users: DiskUsers; readonly openCount: number; readonly isStillOpen: boolean } | undefined;
+  readonly question: { readonly disk: Text; readonly users: DiskUsers; readonly openCount: number; readonly isStillOpen: boolean; readonly hasLetGo: boolean } | undefined;
   /** The notice while apps quit, with the names of those waited for. */
   readonly waiting: { readonly disk: Text; readonly apps: readonly string[] } | undefined;
   readonly drawing: number | undefined;
@@ -85,7 +85,7 @@ export const useDiskQuestion = controller(function useDiskQuestion(): DiskQuesti
 
   return {
     question: view && stage && stage.kind !== "waiting"
-      ? { disk: disk!, users: diskUsers(stage.holders, view.item.heldBy.map(personOf), appOf), openCount: stage.openIds.length, isStillOpen: stage.kind === "stillOpen" }
+      ? { disk: disk!, users: diskUsers(stage.holders, view.item.heldBy.map(personOf), appOf), openCount: stage.openIds.length, isStillOpen: stage.kind === "stillOpen", hasLetGo: stage.hasLetGo }
       : undefined,
     waiting: stage?.kind === "waiting" ? { disk: disk!, apps: stage.appIds.map((id) => appOf(id).name ?? id) } : undefined,
     drawing: view?.drawing,

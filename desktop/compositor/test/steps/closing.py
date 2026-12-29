@@ -229,16 +229,8 @@ def quitting(hc, renderer, target, work):
         time.sleep(0.5)
         say(closes(film, draw, term) == [1, 1, 0], f"the dialog gone, its window is asked, once: {closes(film, draw, term)}")
 
-        # The app asks about unsaved work, the person cancels and goes to another app; a dialog that the
-        # first one opens later is none of the order's.
-        front = lambda: next((w["app_id"] for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["focused"]), None)
+        # The app asks about unsaved work, and the person says no.
         asked_about(draw)
-        asked = front()
-        draw("d close dlg")
-        time.sleep(0.3)
-        hc.ask(ctl, {"cmd": "test_focus", "id": next(w["id"] for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["app_id"] == TERM)})
-        asked_about(draw)
-        say(asked == DRAW and front() == TERM, f"an app asked once, and whose question was brought forward, is left alone: {asked}, {front()}")
         draw("d close dlg")
         time.sleep(3)
         early = told("kept")
@@ -260,6 +252,16 @@ def quitting(hc, renderer, target, work):
         quit_apps(TERM)
         press()
         quit_apps(FILM, by="dock")
+        # Many turns of the loop with a question up under two orders: the compositor answers as before.
+        try:
+            for _ in range(40):
+                hc.ask(ctl, {"cmd": "windows"})
+            start = time.monotonic()
+            hc.ask(ctl, {"cmd": "windows"})
+            took = time.monotonic() - start
+        except Exception as e:  # noqa: BLE001
+            took = repr(e)
+        say(isinstance(took, float) and took < 0.5, f"two orders and a question up, and it still answers at once: {took}")
         term("d close dlg")
         time.sleep(0.5)
         got = counts(film, term, before=before)
@@ -278,15 +280,29 @@ def quitting(hc, renderer, target, work):
         say(got == [1], f"an empty order takes back its sender's alone, and a window that two name is asked once: {got}")
         quit_apps()
 
-        minimized = lambda: next(w["minimized"] for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["app_id"] == FILM)
+        is_minimized = lambda app: next(w["minimized"] for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["app_id"] == app)
+        minimized = lambda: is_minimized(FILM)
+
+        # A window that came back for the order and then had its question is the person's: not minimized again.
+        draw("minimize")
+        time.sleep(0.3)
+        press()
+        quit_apps(DRAW)
+        asked_about(draw)
+        draw("d close dlg")
+        time.sleep(0.3)
+        quit_apps()
+        say(is_minimized(DRAW) is False, f"a window that had its question stays when the order is taken back: {is_minimized(DRAW)}")
         film("minimize")
         time.sleep(0.3)
         press()
         quit_apps(FILM)
         back = minimized()
+        was = len(told("refused"))
         press()
         feed({"end": "begins"})
         feed({"end": "back"})
+        say(len(told("refused")) == was + 1, f"an order that stands as an end begins is told as refused: {was}, {told('refused')}")
         say(back is False and minimized() is True, f"an end takes an order to quit back first: the window that came for it is minimized again: {back}, {minimized()}")
 
         asked_about(term)

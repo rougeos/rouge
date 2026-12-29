@@ -36,7 +36,8 @@ export interface DiskItem {
 
 export type DiskStage =
   /** `openIds`: the holding apps that have a window, which can be asked to quit. */
-  | { readonly kind: "asking" | "stillOpen"; readonly holders: DiskHolders; readonly openIds: readonly string[] }
+  /** `hasLetGo`: all that held it was seen to, and a whole look finds nobody any more. */
+  | { readonly kind: "asking" | "stillOpen"; readonly holders: DiskHolders; readonly openIds: readonly string[]; readonly hasLetGo: boolean }
   /** `appIds`: those that still have a window. */
   | { readonly kind: "waiting"; readonly appIds: readonly string[] };
 
@@ -107,6 +108,7 @@ export function diskFlow(system: DiskSurroundings): DiskFlow {
   let asked: readonly string[] = [];
   /** Whether something was seen to hold it at the last look, and the one eject by itself was done. */
   let wasHeld = false;
+  let wasEverHeld = false;
   let hasEjectedByItself = false;
   /** After a press on Quit and Eject nothing is ejected by itself but at the end of that order. */
   let hasPressedQuit = false;
@@ -143,7 +145,7 @@ export function diskFlow(system: DiskSurroundings): DiskFlow {
     item = undefined;
     isEjecting = false;
     asked = [];
-    wasHeld = hasEjectedByItself = hasPressedQuit = isStillOpen = false;
+    wasHeld = wasEverHeld = hasEjectedByItself = hasPressedQuit = isStillOpen = false;
     goneAt = undefined;
     show(undefined);
     take();
@@ -160,7 +162,10 @@ export function diskFlow(system: DiskSurroundings): DiskFlow {
     [...new Set(holders.holders.flatMap(({ who }) => ("app" in who && (windows === undefined || (windows.get(who.app) ?? 0) > 0) ? [who.app] : [])))];
 
   const standing = (holders: DiskHolders) => {
-    show({ kind: isStillOpen ? "stillOpen" : "asking", holders, openIds: openOf(holders) });
+    const isHeld = holders.holders.length > 0 || item!.heldBy.length > 0;
+    wasEverHeld ||= isHeld;
+    const hasLetGo = wasEverHeld && !isHeld && !holders.isNotWhole;
+    show({ kind: isStillOpen ? "stillOpen" : "asking", holders, openIds: openOf(holders), hasLetGo });
     later(LOOK_AGAIN, () => void look());
   };
 
@@ -334,6 +339,7 @@ export function diskFlow(system: DiskSurroundings): DiskFlow {
       if (stage?.kind !== "asking" || !counts(input)) return;
       const open = openOf(stage.holders);
       if (open.length === 0) return;
+      wasEverHeld = true;
       stopTimer?.();
       turn++;
       // The order first: it is good only with the press that was just made. Those that did not fit in
@@ -342,6 +348,8 @@ export function diskFlow(system: DiskSurroundings): DiskFlow {
       hasPressedQuit = true;
       isStillOpen = false;
       goneAt = undefined;
+      // Nothing went out: there is nothing to wait for.
+      if (asked.length === 0) return back();
       show({ kind: "waiting", appIds: asked });
       follow();
     },

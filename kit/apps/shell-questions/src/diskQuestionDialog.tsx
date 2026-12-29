@@ -20,6 +20,8 @@ interface DiskQuestionDialogProps {
   readonly openCount: number;
   /** The apps were asked to quit, or their windows have gone, and the disk is still held. */
   readonly isStillOpen: boolean;
+  /** Nothing holds it any more: a press ejects it. */
+  readonly hasLetGo: boolean;
   readonly onShow: (app: DiskApp) => void;
   readonly onQuitAndEject: () => void;
   readonly onTryAgain: () => void;
@@ -45,7 +47,7 @@ const More = tiwi.text`
 //
 
 export const DiskQuestionDialog: FC<DiskQuestionDialogProps> = props => {
-  const { disk, users, openCount, isStillOpen, onShow, onQuitAndEject, onTryAgain, onCancel } = props;
+  const { disk, users, openCount, isStillOpen, hasLetGo, onShow, onQuitAndEject, onTryAgain, onCancel } = props;
   const { apps, programs, hasEnvironment, hasMore, people } = users;
   const others = programs.length + (hasEnvironment ? 1 : 0);
   const isOneApp = apps.length === 1 && others === 0;
@@ -59,7 +61,9 @@ export const DiskQuestionDialog: FC<DiskQuestionDialogProps> = props => {
 
   let description: Text;
   // "Still" is said of apps that were asked to quit: what else holds it is named as it is.
-  if (isStillOpen && isOneApp && !isListed) {
+  if (hasLetGo) {
+    description = t`Nothing is using “${disk}” any more.`;
+  } else if (isStillOpen && isOneApp && !isListed) {
     description = t`“${disk}” can’t be ejected yet. ${app} is still open.`;
   } else if (isStillOpen && apps.length > 0) {
     description = t`“${disk}” can’t be ejected yet. It is still in use.`;
@@ -77,7 +81,7 @@ export const DiskQuestionDialog: FC<DiskQuestionDialogProps> = props => {
     description = t`“${disk}” can’t be ejected yet. Something is using it, and it can’t be told what. Close what may be using it, then try again.`;
   }
 
-  let confirmLabel: Text = t`Try Again`;
+  let confirmLabel: Text = hasLetGo ? t`Eject` : t`Try Again`;
   if (canQuit && isOneApp) {
     confirmLabel = t`Quit and Eject`;
   } else if (canQuit) {

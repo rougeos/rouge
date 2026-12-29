@@ -108,7 +108,7 @@ const Desk: FC<{ readonly kind: Case }> = props => {
   } else if (kind === "given") {
     question = <DiskGivenDialog disk="Atlas" apps={["Editor"]} onEject={close} onCancel={close} />;
   } else {
-    question = <DiskQuestionDialog disk="Atlas" users={USERS[kind]} openCount={USERS[kind].apps.length} isStillOpen={kind === "stillOpen"} onShow={close} onQuitAndEject={close} onTryAgain={close} onCancel={close} />;
+    question = <DiskQuestionDialog disk="Atlas" users={USERS[kind]} openCount={USERS[kind].apps.length} isStillOpen={kind === "stillOpen"} hasLetGo={false} onShow={close} onQuitAndEject={close} onTryAgain={close} onCancel={close} />;
   }
 
   return (

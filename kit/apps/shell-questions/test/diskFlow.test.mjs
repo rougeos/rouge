@@ -325,3 +325,26 @@ test("a window that goes while the dialog is on its way back ejects nothing", as
   await d.pass(60_000);
   assert.deepEqual(d.asked("eject"), []);
 });
+
+test("after Cancel in the app and its window closed by hand, the dialog says that nothing uses it", async () => {
+  const d = await quitting();
+  await d.tell("quit", ["kept", PHOTOS]);
+  assert.equal(d.flow.view().stage.hasLetGo, false);
+  d.held.a = [];
+  await d.pass(LOOK_AGAIN);
+  assert.equal(d.flow.view().stage.hasLetGo, true);
+  assert.deepEqual(d.asked("eject"), []);
+});
+
+test("a look that never saw anybody does not say that nothing uses it", async () => {
+  const d = await asking([]);
+  await d.pass(LOOK_AGAIN);
+  assert.equal(d.flow.view().stage.hasLetGo, false);
+});
+
+test("an order of which nothing went out is not waited for", async () => {
+  const d = await asking([app(PHOTOS)]);
+  d.fits = 0;
+  await d.press("quitAndEject");
+  assert.equal(d.kind(), "asking");
+});

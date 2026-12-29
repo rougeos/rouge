@@ -46,10 +46,11 @@
 //! own (the person said no, or it is still saving), the piece is told
 //! `{"quit":"kept","by":"disk","id":"org.example.Draw"}`, and after 30 s one that
 //! was asked and never had a dialog. An order that is not taken (no press, an end
-//! stands, the lock) is answered `{"quit":"refused","by":"disk"}`. The lock, an
-//! end that begins and the feed going take every order back.
+//! stands, the lock) is answered `{"quit":"refused","by":"disk"}`, and so is one
+//! that stands as an end begins. The lock, such an end and the feed going take
+//! every order back.
 
-use std::{collections::HashSet, sync::atomic::Ordering};
+use std::{collections::HashSet, sync::atomic::Ordering, time::Duration};
 
 use smithay::{
     desktop::Window,
@@ -135,7 +136,10 @@ impl Comp {
         let who = self.apps_who();
         let is_named = |w: &Window| matches!(client_id(w).and_then(|c| who.get(&c).cloned()), Some(Which::App(id)) if ids.contains(&id));
         let of: Vec<Window> = self.windows().filter(|w| w.alive() && is_named(w)).cloned().collect();
-        let asked = self.ask_from_now(of);
+        // One that another order brought back from being minimized is this one's to put back too.
+        let was_minimized: Vec<Window> = of.iter().filter(|w| self.quitting.iter().any(|q| q.asked.minimized.contains(w))).cloned().collect();
+        let mut asked = self.ask_from_now(of);
+        asked.minimized.extend(was_minimized);
         self.quitting.push(Quitting { piece: i, generation, by, asked, answering: Vec::new(), quiet: Vec::new() });
         self.closing_follow();
     }
@@ -169,13 +173,20 @@ impl Comp {
         for k in 0..orders.len() {
             // A window that two orders name is asked once, and its question brought forward once.
             let others = || orders.iter().enumerate().filter(move |(j, _)| *j != k).map(|(_, q)| q);
-            let sent: Vec<Window> = others().flat_map(|q| q.asked.windows.iter().filter(|(_, is_asked)| *is_asked).map(|(w, _)| w).chain(&q.answering)).cloned().collect();
+            // (One whose question is over is asked anew: the press of this order is a new one.)
+            let has_dialog = |w: &&Window| open.iter().any(|d| parent_of(d).as_ref() == Some(*w));
+            let sent: Vec<Window> = others().flat_map(|q| q.asked.windows.iter().filter(|(_, is_asked)| *is_asked).map(|(w, _)| w).chain(q.answering.iter().filter(has_dialog))).cloned().collect();
             let brought: Vec<Window> = others().flat_map(|q| &q.asked.shown).cloned().collect();
             let order = &mut orders[k];
             for (w, is_asked) in &mut order.asked.windows {
                 *is_asked |= sent.contains(w);
             }
-            order.asked.shown.extend(brought);
+            // (Only what is not there: two lists that take each other whole grow with each turn.)
+            for d in brought {
+                if !order.asked.shown.contains(&d) {
+                    order.asked.shown.push(d);
+                }
+            }
             self.ask_to_close(&mut order.asked, &open);
             let Asked { windows, shown, minimized } = &mut order.asked;
             let answering = &mut order.answering;
@@ -219,6 +230,8 @@ impl Comp {
         }
         order.asked.windows.retain(|(w, _)| !kept.contains(w));
         order.answering.retain(|w| !kept.contains(w));
+        // (The person may be answering inside it: it is not minimized under their hands later.)
+        order.asked.minimized.retain(|w| !kept.contains(w));
         // (One whose app is paused has not read its word to close: it is not to close later.)
         self.close_taken_back(&kept.iter().map(|w| (w.clone(), true)).collect::<Vec<_>>());
         let who = self.apps_who();
@@ -319,7 +332,11 @@ impl Comp {
         self.end_told("the desktop's program", false, std::time::Duration::ZERO, Box::new(|| {}));
         self.restore.stands |= began;
         // An order to quit is taken back first: what it brought up or left waiting is put back, and the
-        // end asks for itself.
+        // end asks for itself. Its piece is told, as the end may be taken back and the order is not.
+        let told: Vec<(usize, Asker)> = self.quitting.iter().map(|q| (q.piece, q.by)).collect();
+        for (piece, by) in told {
+            self.feed_event(piece, &serde_json::json!({"quit": "refused", "by": by}));
+        }
         self.quit_back(|_| true);
         let of: Vec<Window> = self.windows().filter(|w| w.alive() && !names_its_windows(w)).cloned().collect();
         let apps = of.iter().filter_map(client_id).collect();

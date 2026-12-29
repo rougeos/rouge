@@ -131,10 +131,18 @@
       "state": "draft",
       "translation": "Mit Tab dorthin gehen, dann die Leertaste drücken."
     },
+    "U_uFds2M": {
+      "source": "Nothing is using “{$disk}” any more.",
+      "where": [
+        "src/diskQuestionDialog.tsx:65"
+      ],
+      "state": "draft",
+      "translation": "„{$disk}“ wird von nichts mehr verwendet."
+    },
     "kLwOkAxU": {
       "source": "“{$disk}” can’t be ejected yet. {$app} is still open.",
       "where": [
-        "src/diskQuestionDialog.tsx:63"
+        "src/diskQuestionDialog.tsx:67"
       ],
       "state": "draft",
       "translation": "„{$disk}“ kann noch nicht ausgeworfen werden. {$app} ist noch geöffnet."
@@ -142,7 +150,7 @@
     "r6-yXyYV": {
       "source": "“{$disk}” can’t be ejected yet. It is still in use.",
       "where": [
-        "src/diskQuestionDialog.tsx:65"
+        "src/diskQuestionDialog.tsx:69"
       ],
       "state": "draft",
       "translation": "„{$disk}“ kann noch nicht ausgeworfen werden. Es wird noch verwendet."
@@ -150,7 +158,7 @@
     "DkD3DWsF": {
       "source": "“{$disk}” can’t be ejected yet. It is in use by:",
       "where": [
-        "src/diskQuestionDialog.tsx:67"
+        "src/diskQuestionDialog.tsx:71"
       ],
       "state": "draft",
       "translation": "„{$disk}“ kann noch nicht ausgeworfen werden. Es wird verwendet von:"
@@ -158,7 +166,7 @@
     "6ubckmfC": {
       "source": "“{$disk}” can’t be ejected yet. {$person} is using it.",
       "where": [
-        "src/diskQuestionDialog.tsx:69"
+        "src/diskQuestionDialog.tsx:73"
       ],
       "state": "draft",
       "translation": "„{$disk}“ kann noch nicht ausgeworfen werden. {$person} verwendet es."
@@ -166,7 +174,7 @@
     "l9V-1Z4_": {
       "source": "“{$disk}” can’t be ejected yet. {$app} is using it.",
       "where": [
-        "src/diskQuestionDialog.tsx:71"
+        "src/diskQuestionDialog.tsx:75"
       ],
       "state": "draft",
       "translation": "„{$disk}“ kann noch nicht ausgeworfen werden. {$app} verwendet es."
@@ -174,7 +182,7 @@
     "rX78VIg2": {
       "source": "“{$disk}” can’t be ejected yet. A program that calls itself “{$program}” is using it.",
       "where": [
-        "src/diskQuestionDialog.tsx:73"
+        "src/diskQuestionDialog.tsx:77"
       ],
       "state": "draft",
       "translation": "„{$disk}“ kann noch nicht ausgeworfen werden. Ein Programm, das sich „{$program}“ nennt, verwendet es."
@@ -182,7 +190,7 @@
     "YY2nETNB": {
       "source": "“{$disk}” can’t be ejected yet. A development environment is using it.",
       "where": [
-        "src/diskQuestionDialog.tsx:75"
+        "src/diskQuestionDialog.tsx:79"
       ],
       "state": "draft",
       "translation": "„{$disk}“ kann noch nicht ausgeworfen werden. Eine Entwicklungsumgebung verwendet es."
@@ -190,15 +198,23 @@
     "nuTiFt1M": {
       "source": "“{$disk}” can’t be ejected yet. Something is using it, and it can’t be told what. Close what may be using it, then try again.",
       "where": [
-        "src/diskQuestionDialog.tsx:77"
+        "src/diskQuestionDialog.tsx:81"
       ],
       "state": "draft",
       "translation": "„{$disk}“ kann noch nicht ausgeworfen werden. Etwas verwendet es, und was, lässt sich nicht feststellen. Schließe, was es verwenden könnte, und versuche es dann erneut."
     },
+    "GqT6g1oN": {
+      "source": "Eject",
+      "where": [
+        "src/diskQuestionDialog.tsx:84"
+      ],
+      "state": "draft",
+      "translation": "Auswerfen"
+    },
     "qJb6G2Jg": {
       "source": "Try Again",
       "where": [
-        "src/diskQuestionDialog.tsx:80"
+        "src/diskQuestionDialog.tsx:84"
       ],
       "state": "draft",
       "translation": "Erneut versuchen"
@@ -206,7 +222,7 @@
     "LCs9xQxc": {
       "source": "Quit and Eject",
       "where": [
-        "src/diskQuestionDialog.tsx:82"
+        "src/diskQuestionDialog.tsx:86"
       ],
       "state": "draft",
       "translation": "Beenden und auswerfen"
@@ -214,7 +230,7 @@
     "u7YIwb2o": {
       "source": "Quit All and Eject",
       "where": [
-        "src/diskQuestionDialog.tsx:84"
+        "src/diskQuestionDialog.tsx:88"
       ],
       "state": "draft",
       "translation": "Alle beenden und auswerfen"
@@ -222,7 +238,7 @@
     "ocYQctFH": {
       "source": "Quit Apps and Eject",
       "where": [
-        "src/diskQuestionDialog.tsx:84"
+        "src/diskQuestionDialog.tsx:88"
       ],
       "state": "draft",
       "translation": "Apps beenden und auswerfen"
@@ -230,7 +246,7 @@
     "edCqJmq7": {
       "source": "Disk Not Ejected",
       "where": [
-        "src/diskQuestionDialog.tsx:89"
+        "src/diskQuestionDialog.tsx:93"
       ],
       "state": "draft",
       "translation": "Volume nicht ausgeworfen"
@@ -238,7 +254,7 @@
     "pHgyxHhK": {
       "source": "Show {$app}",
       "where": [
-        "src/diskQuestionDialog.tsx:92"
+        "src/diskQuestionDialog.tsx:96"
       ],
       "state": "draft",
       "translation": "{$app} zeigen"
@@ -246,7 +262,7 @@
     "DHGNsPKp": {
       "source": "There may be more than what is shown here.",
       "where": [
-        "src/diskQuestionDialog.tsx:107"
+        "src/diskQuestionDialog.tsx:111"
       ],
       "state": "draft",
       "translation": "Es kann mehr sein, als hier angezeigt wird."
