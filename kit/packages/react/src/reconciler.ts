@@ -10,6 +10,7 @@ import type { AccessibleAction, FocusPlace, Glyph, ScrollPlace, TextCaret, Zoom,
 import { answerCopy, askCopy } from "./copyText.ts";
 import { answerCutText, askCutText } from "./cutText.ts";
 import { answerHeldWindows, knowWindow } from "./forgottenWindows.ts";
+import { answerQuitCopies } from "./quitCopies.ts";
 import { answerLaunchEnvironment, dropWaitingShows, holdLaunches, readLaunch, releaseLaunches, runLaunch, sentPaths, waitingShows, type SentLaunch } from "./launch.ts";
 import { runClosing } from "./closing.ts";
 import { endRun, noteWindows } from "./runs.ts";
@@ -1365,6 +1366,7 @@ function handle(m: any, traced = false) {
   // Before the trace below: what it carries is never written to a log (launch.ts).
   if (m.t === "activationtoken") return answerLaunchEnvironment(m.req, m.environment);
   if (m.t === "heldwindows") return answerHeldWindows(m.req, m.windows);
+  if (m.t === "quitcopies") return answerQuitCopies(m.req, m.said, m.copy);
   if (m.t === "copied") return answerCopy(m.req, m.taken);
   if (m.t === "cuttext") return answerCutText(m.req, m.text === undefined ? undefined : { text: m.text, rect: m.rect });
   if (m.t === "displayscale") return setDisplayScale(m.scale, m.root);

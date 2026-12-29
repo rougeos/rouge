@@ -81,6 +81,7 @@ mod popup_exit;
 mod popups;
 mod platform;
 mod present;
+mod quit;
 mod pointer;
 mod probe_log;
 mod range;
@@ -128,7 +129,7 @@ use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use kit_core::backend::{Backend, EventSink, WindowSpec};
-use kit_core::protocol::{Batch, Event, Request};
+use kit_core::protocol::{Batch, Event, QuitWord, Request};
 use rune::{App, AppHandle, AppSpec, Tx};
 use serde_json::{Value, json};
 
@@ -922,6 +923,13 @@ impl Backend for RuneBackend {
             }
             Request::ActivationToken { req, can_open_nothing } => {
                 launches::give_token(req, can_open_nothing);
+                json!(true)
+            }
+            Request::QuitCopies { req, copies, within } => {
+                let tell = move |(said, copy)| emit(Event::QuitCopies { req, said, copy });
+                if !quit::ask(copies, std::time::Duration::from_millis(within), tell) {
+                    tell((QuitWord::Done, None));
+                }
                 json!(true)
             }
             Request::HeldWindows { req } => {

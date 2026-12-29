@@ -90,6 +90,7 @@ mod password;
 mod pieces;
 mod placed;
 mod places;
+mod quit_orders;
 mod ready;
 mod recognize;
 mod record;
