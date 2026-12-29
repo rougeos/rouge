@@ -377,7 +377,7 @@ def an_open_menu(desk, a, b, twin):
     desk.ask(50, open=2)
     got = desk.until(lambda l: l.get("menu") == 2)
     calls = a.calls()
-    report(titles(got) == ["SecretOne", "More"] and calls == ["AboutToShow 2", "Event 2 opened", "GetLayout 2 5"], "a-menu-opens", f"{got}, {calls}")
+    report(titles(got) == ["SecretOne", "More"] and calls == ["AboutToShow 2", "Event 2 opened", "GetLayout 2 5", "AboutToShow 8", "GetLayout 2 5"], "a-menu-opens", f"{got}, {calls}")
     desk.ask(50, open=1)
     got = desk.until(lambda l: l.get("menu") == 1)
     report(titles(got) == ["SecretOpen", "Save"] and got["items"][1].get("shortcut") == ["Control", "S"], "a-shortcut", got)
@@ -450,6 +450,67 @@ def an_open_menu(desk, a, b, twin):
     report(calls == ["Event 1 closed"] and got == [], "open-as-its-window-leaves", f"{calls}, {got}")
     a.tell({"menu": MENU})
     desk.front(50, is_process(a), a.name)
+
+
+def filled_as_it_opens(desk, a):
+    """A menu in the one that the person opens, which the app fills only once it hears that it opens (Electron)."""
+    def with_more(*rows):
+        return {"menu": [item(1, "File", [item(5, "New"), item(20, "More", list(rows), isLazy=True)]), MENU[1]], "isSaid": True}
+
+    def opened():
+        """What is told of the menu as it opens."""
+        desk.rest(), a.calls()
+        desk.ask(50, open=1)
+        return [desk.until(lambda l: l.get("menu") == 1), *(l for l in desk.rest(0.6) if l.get("menu") == 1)]
+
+    deep, deeper = item(9, "Deep"), item(10, "Deeper", [item(11, "Deepest")], isLazy=True)
+    # (On a busy machine it may take longer than it is waited for: then it is told twice, and tried again.)
+    for _ in range(4):
+        a.tell(with_more(deep, deeper))
+        told, calls = opened(), a.calls()
+        if len(told) == 1:
+            break
+        desk.ask(50, close=1)
+    more = told[-1]["items"][1]
+    report(len(told) == 1 and titles(more) == ["Deep", "Deeper"] and titles(more["items"][1]) == ["Deepest"]
+           and calls == ["AboutToShow 1", "Event 1 opened", "GetLayout 1 5", "AboutToShow 20", "GetLayout 1 5", "AboutToShow 10", "GetLayout 1 5"],
+           "the-menus-in-it-are-filled", f"{told}, {calls}")
+    # Its app changes it while it is open, and the menu in it is empty again.
+    a.tell(with_more(deep, item(12, "Newer")))
+    got, calls = desk.until(lambda l: titles((l.get("items") or [{}, {}])[1]) == ["Deep", "Newer"], 3), a.calls()
+    report(got is not None and calls.count("AboutToShow 20") == 1 and "AboutToShow 1" not in calls, "emptied-and-filled-again", f"{got}, {calls}")
+    # One that stays empty.
+    a.tell(with_more())
+    desk.rest()
+    a.tell({"signals": 1})
+    desk.rest()
+    a.tell({"signals": 1})
+    desk.rest()
+    calls = a.calls()
+    report(calls.count("AboutToShow 20") == 1 and calls.count("GetLayout 1 5") >= 3, "one-that-stays-empty-is-asked-for-once", calls)
+    desk.ask(50, close=1)
+    # An app that takes long for it: the menu itself is there, and what the person opens next does not wait.
+    a.tell({**with_more(deep), "lateToShow": [20, 400]})
+    desk.rest(), a.calls()
+    at = time.monotonic()
+    desk.ask(50, open=1)
+    first = desk.until(lambda l: l.get("menu") == 1)
+    took = time.monotonic() - at
+    then = desk.until(lambda l: l.get("menu") == 1)
+    desk.ask(50, close=1)
+    a.tell({**with_more(deep), "lateToShow": [20, 900]})
+    desk.rest(), a.calls()
+    desk.ask(50, open=1)
+    desk.until(lambda l: l.get("menu") == 1)
+    at = time.monotonic()
+    desk.ask(50, close=1), desk.ask(50, open=2)
+    other = desk.until(lambda l: l.get("menu") == 2)
+    waited = time.monotonic() - at
+    report(titles(first) == ["New", "More"] and "items" not in first["items"][1] and took < 0.3 and titles(then["items"][1]) == ["Deep"]
+           and titles(other)[0] == "SecretOne" and waited < 0.3, "one-that-is-slow-to-fill-holds-up-nothing", f"{first} after {took:.3f} s, {then}, {other} after {waited:.3f} s")
+    desk.ask(50, close=2)
+    a.tell({"menu": MENU, "isSaid": True})
+    desk.rest(1), a.calls()
 
 
 def the_least_between(at):
@@ -533,9 +594,10 @@ def an_app_that_is_slow(desk, a):
     desk.ask(50, close=1), desk.ask(50, open=2)
     at = time.monotonic()
     got = desk.until(lambda l: "menu" in l)
-    took, calls = time.monotonic() - at, a.calls()
+    # (Then the menu in it is filled.)
+    took, calls = time.monotonic() - at, a.calls(0.7)
     report(got["menu"] == 2 and state_of(got) == "ready" and took < 0.85
-           and calls == ["AboutToShow 1", "Event 1 opened", "GetLayout 1 5", "Event 1 closed", "AboutToShow 2", "Event 2 opened", "GetLayout 2 5"],
+           and calls[:7] == ["AboutToShow 1", "Event 1 opened", "GetLayout 1 5", "Event 1 closed", "AboutToShow 2", "Event 2 opened", "GetLayout 2 5"],
            "closed-before-it-is-read", f"{got} after {took:.2f} s, {calls}")
     # What is closed again before the app has answered is asked for once at the most, and the app is not told of it.
     for _ in range(50):
@@ -1021,6 +1083,7 @@ try:
     a_press(desk, a)
     an_open_menu(desk, a, b, twin)
     how_often_and_how_much(desk, a)
+    filled_as_it_opens(desk, a)
     the_whole_menu(desk, a)
     an_app_that_is_slow(desk, a)
     too_much(desk, a, twin)

@@ -35,7 +35,7 @@ old reading therefore runs the same command or nothing.
 | When | The desktop asks | The app sends |
 | --- | --- | --- |
 | A window comes to the front | `GetLayout(0, 1, …)` | the top titles only |
-| The person opens a menu | `AboutToShow(id)`, `Event(id, "opened")`, `GetLayout(id, …)` | that menu's items, with the menus in it. In this order, since an app may fill it at either word and say no more of it |
+| The person opens a menu | `AboutToShow(id)`, `Event(id, "opened")`, `GetLayout(id, …)` | that menu's items, with the menus in it. In this order, since an app may fill it at either word and say no more of it. A menu in it that is still empty gets `AboutToShow` too, once an opening, and the menu is read again |
 | It changes while open | `GetLayout(id, …)`, four times a second at the most | `ItemsPropertiesUpdated` (gray, tick, title), `LayoutUpdated` (added, removed), once a commit |
 | It closes | `Event(id, "closed")` | nothing more for it |
 | The launcher opens | `AboutToShow` on each top menu, `GetLayout(0, 5, …)`, then the same for menus still empty | the whole menu, once. Electron fills a menu only at `AboutToShow` (measured) |
@@ -165,6 +165,7 @@ is no menu gets an error from the app's own object, and nobody else's.
 | An answer | 1 s | see below |
 | Signals from one app | 20 a second | not listened to for a second, then one reading |
 | Reading the whole menu | 3 s, and 64 menus that are filled as they open | what was read by then |
+| Filling the menus in one that opens | 1 s, and 64 menus | what was filled by then. The menu itself is there after 50 ms, with the others gray |
 | Registered by one program | 32 on a connection, 8 connections; 256 connections in all | refused |
 
 An app that does not answer: the bar shows its name, and the launcher shows everything else at once. An open menu
@@ -235,8 +236,9 @@ side.
 7. **Bar:** menus that open and follow changes (D80, T2369). Written, for our own apps. What is chosen goes the launcher's
    way. The titles of the window before stay for a moment, up to 100 ms, while those of the next one are on their way, so that
    the bar is not empty for a frame; nothing opens in them. A menu that takes longer than that says "Loading…", and
-   "Not Answering" after a second. Before the registrar's name is taken it needs two things more: a place for the titles that
-   have no room, and menus in a menu that an app fills only as they open (Electron), which are gray now.
+   "Not Answering" after a second. A menu in a menu that an app fills only as it opens (Electron) is filled as the one
+   around it opens, so that its rows are there before the person gets to them (T2516). Before the registrar's name is taken it
+   needs one thing more: a place for the titles that have no room.
 8. Menus in Preview and our other apps (apps). Files has its own.
 9. Later: apps that register several windows' menus, X11 windows, GTK menus, `xdg-dbus-annotation`, icons.
 

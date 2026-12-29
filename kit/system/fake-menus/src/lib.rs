@@ -7,7 +7,8 @@
 //!   `"isSaid":true` beside `menu`: it says `LayoutUpdated` after it.
 //! - `{"slow":300}`: each answer about its menu comes so many milliseconds late. `{"fails":2}`: so many
 //!   `GetLayout` are refused. `{"root":7}`: each is answered as the menu 7's. `{"late":[1,300]}`: the next one of the menu 1
-//!   is so many milliseconds late. `{"isWhole":true}`: each has all there is, however few levels were asked for.
+//!   is so many milliseconds late, and `"lateToShow"` is the same for the next `AboutToShow`. `{"isWhole":true}`: each has all
+//!   there is, however few levels were asked for.
 //! - `{"atOpened":[…]}`: its menu is this one from the next `Event … opened` on, and it does not say so.
 //! - `{"signals":N}`: says `LayoutUpdated` N times, with nothing changed; `"isPaced":true`: one each millisecond or two.
 use std::collections::{HashMap, HashSet};
@@ -26,6 +27,7 @@ struct State {
     fails: u64,
     root: Option<i32>,
     late: Option<(i64, u64)>,
+    late_to_show: Option<(i64, u64)>,
     is_whole: bool,
     at_opened: Option<Vec<Json>>,
 }
@@ -53,9 +55,9 @@ impl Menu {
             if let Some(root) = line.get("root") {
                 state.root = root.as_i64().map(|root| root as i32);
             }
-            if let Some(late) = line["late"].as_array() {
-                state.late = late[0].as_i64().zip(late[1].as_u64());
-            }
+            let pair = |of: &Json| of.as_array().and_then(|of| of[0].as_i64().zip(of[1].as_u64()));
+            state.late = pair(&line["late"]).or(state.late);
+            state.late_to_show = pair(&line["lateToShow"]).or(state.late_to_show);
             if let Some(is_whole) = line["isWhole"].as_bool() {
                 state.is_whole = is_whole;
             }
@@ -170,6 +172,10 @@ impl Menu {
     async fn about_to_show(&self, id: i32) -> bool {
         println!("AboutToShow {id}");
         self.wait().await;
+        let late = self.0.lock().unwrap().late_to_show.take_if(|late| late.0 == i64::from(id));
+        if let Some((_, late)) = late {
+            tokio::time::sleep(std::time::Duration::from_millis(late)).await;
+        }
         self.0.lock().unwrap().shown.insert(id.into())
     }
 
