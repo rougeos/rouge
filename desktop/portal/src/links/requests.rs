@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use tokio::task::AbortHandle;
 use zbus::Message;
-use zbus::message::Type;
+use zbus::message::{Builder, Type};
 use zbus::zvariant::ObjectPath;
 
 use super::{CHOOSER, Event};
@@ -84,8 +84,10 @@ impl Drop for Task {
 pub struct Open {
     pub serial: u64,
     pub app: String,
-    /// The call that is still to be answered.
-    pub call: Message,
+    /// The link is of an app's own kind.
+    pub is_own_kind: bool,
+    /// The reply to the call that is still to be answered. The call itself, with the link, is not kept.
+    pub reply: Builder<'static>,
     /// Held for its end.
     pub _task: Task,
 }
@@ -104,8 +106,9 @@ impl Requests {
         Self { gate, open: HashMap::new(), seen: 0 }
     }
 
-    pub fn len(&self) -> usize {
-        self.open.len()
+    /// The open requests for web links, or those for apps' own.
+    pub fn count(&self, is_own_kind: bool) -> usize {
+        self.open.values().filter(|open| open.is_own_kind == is_own_kind).count()
     }
 
     pub fn contains(&self, path: &str) -> bool {
@@ -186,7 +189,8 @@ mod tests {
     /// Takes the request as `links.rs` does, and says how its task is.
     fn open(requests: &mut Requests, asked: &Asked) -> AbortHandle {
         let task = tokio::spawn(std::future::pending::<()>()).abort_handle();
-        let open = Open { serial: asked.serial, app: "a.b".into(), call: call(CHOOSER, "ChooseApplication", "/desktop"), _task: Task(task.clone()) };
+        let reply = Message::method_return(&call(CHOOSER, "ChooseApplication", "/desktop").header()).expect("a reply");
+        let open = Open { serial: asked.serial, app: "a.b".into(), is_own_kind: false, reply, _task: Task(task.clone()) };
         requests.insert(asked.path.clone(), open);
         requests.dealt_with(asked);
         task
