@@ -5,7 +5,7 @@ status: in-progress
 owner: t878-question
 area: os
 created: 2026-12-23
-updated: 2026-12-29T11:15Z
+updated: 2026-12-29T12:15Z
 ---
 
 ## Goal
@@ -303,3 +303,4 @@ A firmware update being written always holds a restart, whatever you choose here
 - 2026-12-29T08:23Z In the twenty-fifth image, which gets its full run once the twenty-fourth is on main.
 - 2026-12-29T10:03Z In the twenty-fifth image, whose full run (52484854570) is building its images; no agent is at work on it until that run is read.
 - 2026-12-29T11:15Z In image 25. Its first full run was right but for one row of a test, which was older than the rule it checks; the test is corrected and runs again now.
+- 2026-12-29T12:15Z AC12 was not run here: the tool for the Mac's virtual machine has no accounts test.

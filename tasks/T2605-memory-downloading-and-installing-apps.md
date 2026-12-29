@@ -1,11 +1,11 @@
 ---
 id: T2605
 title: Memory: downloading and installing apps in the background neither slows the desktop nor escapes the memory guard
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T11:41Z
+updated: 2026-12-29T12:20Z
 ---
 
 ## Goal
@@ -21,3 +21,7 @@ A place of its own, between the two, is one way: normal weight, a limit on memor
 - [ ] Measured on an image: what an install of a large app does to the app in front, and how much memory it takes, before and after
 - [ ] Such work has normal weight or less, and a limit; the memory guard may pause it first and never offers it to the person
 - [ ] A row on an image holds both
+
+## Log
+
+- 2026-12-29T12:20Z started

@@ -5,7 +5,7 @@ status: in-progress
 owner: first-start-label
 area: os
 created: 2026-12-29
-updated: 2026-12-29T11:24Z
+updated: 2026-12-29T12:10Z
 ---
 
 ## Goal
@@ -18,10 +18,16 @@ The dialog is the desktop's (T2598). The base has to tell it which of the two an
 
 ## Done when
 
-- [ ] For an app of a store that the image confirms as a whole, the word is true without the maker's own mark in the store's list, and false with it; the maker's address comes with the mark
-- [ ] It is left out where the list could not be read, and for apps of other stores
-- [ ] Who counts as confirmed, and where the switches start, is as before
+- [x] For an app of a store that the image confirms as a whole, the word is true without the maker's own mark in the store's list, and false with it; the maker's address comes with the mark
+- [x] It is left out where the list could not be read, and for apps of other stores
+- [x] Who counts as confirmed, and where the switches start, is as before
 
 ## Log
 
 - 2026-12-29T11:24Z started
+- 2026-12-29T12:09Z Both services give the new word, with unit tests for each case; local commit, waiting for the coordinator to read it.
+- 2026-12-29T12:09Z checked: For an app of a store that the image confirms as a whole, the word is true without the maker's own mark in the store's list, and false with it; the maker's address comes with the mark
+- 2026-12-29T12:09Z checked: It is left out where the list could not be read, and for apps of other stores
+- 2026-12-29T12:09Z checked: Who counts as confirmed, and where the switches start, is as before
+- 2026-12-29T12:10Z Read, and right. The apps service and the question at an app's first start now say whether the store made the package itself or the app's maker verified it. No switch starts differently for it.
+  - It waits for a word from the store's coordinator about its list; then it goes with the next image.
