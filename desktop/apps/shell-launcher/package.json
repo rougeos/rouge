@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "license": "MIT",
+  "license": "GPL-3.0-only",
   "description": "The launcher (T972): the installed apps under one large search field, shown at Command-Space, a part of the desktop's one program (desktop/apps/shell)",
   "exports": {
     ".": "./src/launcher.tsx",

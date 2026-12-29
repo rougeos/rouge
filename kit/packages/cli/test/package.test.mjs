@@ -93,7 +93,7 @@ needs=${INTERFACE}
   const { summary, description } = readDeclaration(SAMPLE);
   assert.equal(read(PACKAGE, "export/share/applications/com.rougeos.Sample.desktop"), `[Desktop Entry]\nType=Application\nName=Sample\nComment=${summary}\nIcon=com.rougeos.Sample\nExec=start\n`);
   assert.match(read(PACKAGE, "export/share/metainfo/com.rougeos.Sample.metainfo.xml"), new RegExp(`<summary>${summary}</summary>\n  <description>\n    <p>${description}</p>\n  </description>`));
-  assert.deepEqual(readdirSync(join(PACKAGE, "files/share/licenses/com.rougeos.Sample")).sort(), ["icons", "react", "react-reconciler", "rouge", "scheduler", "tiwi"]);
+  assert.deepEqual(readdirSync(join(PACKAGE, "files/share/licenses/com.rougeos.Sample")).sort(), ["icons", "kit", "react", "react-reconciler", "scheduler", "tiwi"]);
 });
 
 test("the same input gives the same bytes, whatever the umask and the folder, and the architecture changes metadata alone", async () => {

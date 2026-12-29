@@ -104,6 +104,8 @@ pub enum Effect {
     ClearPassword(NodeId),
     /// Bring the node with this key into view, by the smallest move on each axis.
     Reveal(String),
+    /// Say these words to assistive technology, in the window of this node.
+    Say(NodeId, String),
     /// Focus this node or the first thing in it that can take the focus, bring the node into
     /// view, and answer the ask with whether there was one ([`Tree::first_focusable`]).
     FocusFirst(NodeId, u64),
@@ -699,6 +701,12 @@ impl Tree {
             Op::Reveal { id } => {
                 if let Some(n) = self.nodes.get(&id) {
                     self.effects.push((About::Node(id), Effect::Reveal(n.key.clone())))
+                }
+                Ok(false)
+            }
+            Op::Say { id, words } => {
+                if self.nodes.contains_key(&id) {
+                    self.effects.push((About::Node(id), Effect::Say(id, words)))
                 }
                 Ok(false)
             }

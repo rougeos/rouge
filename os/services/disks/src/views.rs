@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! Asks the small program for a second person's folder on a volume that is open, and for its end
 //! (os/disk-views/README.md), and to have what is written to a volume written out every few
 //! seconds. It is told numbers, looks for itself whether that can be, and says no if not. The

@@ -13,8 +13,8 @@ APP = "org.rouge.Test.Wayland"
 A, B = "org.example.BrowserA", "org.example.BrowserB"
 LINK = "https://example.invalid/t2055/{}?a=1&b=%20x#part"
 REFUSED = "error org.freedesktop.portal.Error.NotAllowed"
-NO_WEB = [["OpenURI", "mailto:someone@example.invalid"], ["OpenURI", "file:///usr/lib/os-release"], ["OpenURI", "t2055-unknown://x"],
-          ["OpenURI", "HTTPS://example.invalid/upper"], ["OpenFile", "/usr/lib/os-release"], ["OpenDirectory", "/usr/lib/os-release"]]
+NO_WEB = [["OpenURI", "mailto:someone@example.invalid"], ["OpenURI", "file:///.flatpak-info"], ["OpenURI", "t2055-unknown://x"],
+          ["OpenURI", "HTTPS://example.invalid/upper"], ["OpenFile", "/.flatpak-info"], ["OpenDirectory", "/.flatpak-info"]]
 
 title46 = "A sandboxed app opens a web link in the person's browser, only right after a press in it"
 crit46 = ("os/tests/integrity_links.py and links-guest.py, in the signed-in user's second session: the tests' Flatpak app asks "

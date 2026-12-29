@@ -1,7 +1,7 @@
 # TEST IMAGE ONLY (task T2512): a stand-in for the installer's screens, at the
 # path where Kit's program will be (os/docs/install.md). It goes when that
 # program is in the image.
-# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
+# License texts: none. Only our own files (GPL-3.0-only): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

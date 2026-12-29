@@ -198,14 +198,14 @@ def with_services():
         level = c.power.level["display"]
         c.d.key(TAB)  # back round to the tiles
         x = c.d.node("control-center-brightness")
-        check("column.the-brightness-bar-says-the-services-level", bool(x) and abs(float(x.get("value", -1)) - level / 10000) < 0.01,
+        check("column.the-brightness-bar-says-the-services-level", bool(x) and abs(float(x.get("value", "-1").rstrip("%")) / 100 - level / 10000) < 0.01,
               {"node": x, "service": level})
         c.press("control-center-brightness")
         set_ = wait_for(lambda: next((a for m, a in c.power.calls if m == "SetBrightness"), None), 5)
         check("column.the-brightness-bar-sets-it", bool(set_) and set_.get("target") == "display" and abs(set_.get("level_bps", 0) - 5000) < 800,
               {"asked": set_, "calls": [m for m, _ in c.power.calls]})
         c.power.set("display", 2000)
-        followed = wait_for(lambda: abs(float((c.d.node("control-center-brightness") or {}).get("value", -1)) - 0.2) < 0.01, 5)
+        followed = wait_for(lambda: abs(float((c.d.node("control-center-brightness") or {}).get("value", "-1").rstrip("%")) / 100 - 0.2) < 0.01, 5)
         check("column.the-brightness-bar-follows-it", bool(followed), {"node": c.d.node("control-center-brightness")})
         c.press("control-center-volume")
         told = wait_for(lambda: [l for l in writes(c.sound) if l.startswith("set-volume")], 5)
@@ -215,7 +215,7 @@ def with_services():
         dark = wait_for(lambda: c.appearance() == {"colorScheme": "dark"}, 5)
         check("column.dark-mode-is-written", bool(dark), {"file": c.appearance()})
         # The tile is no control: it is there as its two texts (Dark Mode's says that texts are found).
-        is_drawn = wait_for(lambda: c.says("Dark Mode, On"), 5, 0.05)
+        is_drawn = wait_for(lambda: c.says("Dark Mode"), 5, 0.05)
         check("column.no-battery-tile-without-upower", bool(is_drawn) and not c.says("Battery"), {"tiles_drawn": bool(is_drawn), "says_battery": c.says("Battery")})
 
         c.d.key(ESC)
@@ -381,7 +381,7 @@ def keep_awake():
         if ready:
             c.press_clock()
         is_in = ready and c.is_in()
-        ok, r = says("Keep Awake, Off", False)
+        ok, r = says("Keep Awake", False)
         check("column.keep-awake-is-there-and-off", bool(is_in) and ok and chevron() is None, {"in": is_in, "tile": r, "chevron": chevron()})
 
         t0 = time.monotonic()
@@ -392,13 +392,13 @@ def keep_awake():
         said = re.fullmatch(r".*Until (\d{1,2}):(\d\d) (AM|PM)", words or "")
         near_end = bool(said) and abs((int(said[1]) % 12 + (12 if said[3] == "PM" else 0)) * 60 + int(said[2]) - (now.tm_hour * 60 + now.tm_min)) <= 1
         check("column.keep-awake-a-press-is-the-hour-with-its-end", bool(until) and near_end, {"tile": words, "wanted": (now.tm_hour, now.tm_min), "kept": kept()})
-        ok, r = says("Keep Awake, Off", False, HOLD_MS / 1000 + 5)
+        ok, r = says("Keep Awake", False, HOLD_MS / 1000 + 5)
         t = time.monotonic() - t0
         check("column.keep-awake-the-hour-ends", ok and t >= HOLD_MS / 1000 - 0.5, {"tile": r, "after": round(t, 1)})
         c.press(AWAKE)
         on = bool(wait_for(lambda: "Until" in (label() or "") and kept(), 8, 0.05))
         c.press(AWAKE)
-        ok, r = says("Keep Awake, Off", False, 3)
+        ok, r = says("Keep Awake", False, 3)
         check("column.keep-awake-a-second-press-ends-the-hour", on and ok, {"was_on": on, "tile": r})
 
         # A window that asks. (It opens in front, and the column is over the desktop's end only.)
@@ -407,7 +407,7 @@ def keep_awake():
         ok, r = says("Keep Awake, Film", True)
         check("column.keep-awake-names-the-app", ok and chevron() == "Keep Awake Options for Film", {"tile": r, "chevron": chevron()})
         c.press(AWAKE)
-        ok, r = says("Keep Awake, Off", False)
+        ok, r = says("Keep Awake", False)
         stopped = ask(c.d.ctl, {"cmd": "test_idle"})["stops"]
         check("column.keep-awake-a-press-stops-it", ok and stopped == 1 and chevron() == "Keep Awake Options for Film", {"tile": r, "stops": stopped, "chevron": chevron()})
         c.press(AWAKE)
@@ -439,7 +439,7 @@ def keep_awake():
         ok, r = says("Keep Awake, Film", True)
         check("column.keep-awake-the-menu-stops-one", bool(rows) and ok, {"rows": bool(rows), "tile": r})
         c.press(AWAKE)
-        ok, r = says("Keep Awake, Off", False)
+        ok, r = says("Keep Awake", False)
         c.press(AWAKE)
         ok2, r2 = says("Keep Awake, 2 apps", True)
         check("column.keep-awake-a-press-stops-all-and-allows-all", ok and ok2, {"stopped": r, "allowed": r2})
@@ -452,7 +452,7 @@ def keep_awake():
         front = bool(wait_for(lambda: not kept(), 5, 0.05))
         c.press_clock()
         c.is_in()
-        ok, r = says("Keep Awake, Off", False)
+        ok, r = says("Keep Awake", False)
         check("column.keep-awake-a-covered-window-is-not-named", front and ok and chevron() is None, {"covered": front, "tile": r, "chevron": chevron()})
         film.quit()
         slides.quit()
@@ -460,7 +460,7 @@ def keep_awake():
         apps.append(third)
         ok, r = says("Keep Awake, Film", True)
         third.quit()
-        ok2, r2 = says("Keep Awake, Off", False)
+        ok2, r2 = says("Keep Awake", False)
         check("column.keep-awake-an-app-that-has-quit-is-not-named", ok and ok2 and chevron() is None, {"asked": r, "quit": r2, "chevron": chevron()})
         named = [l for l in c.d.text().splitlines() if ("keep the screen" in l or "keeping the screen" in l) and "org.example" in l]
         stopped_said = "an app is stopped from keeping the screen on" in c.d.text()

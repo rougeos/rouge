@@ -248,7 +248,7 @@ fn the_owners_words() {
     }
 }
 
-/// Our own prose: the repository's specs and decisions, English, under the MIT licence.
+/// Our own prose: the repository's specs and decisions, English.
 #[test]
 #[ignore = "needs the dictionaries: tests/fetch-dictionaries.sh"]
 fn our_docs() {

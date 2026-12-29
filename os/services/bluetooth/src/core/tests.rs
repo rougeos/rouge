@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! The one thread against a BlueZ and a login service of the tests' own.
 
 use std::collections::{BTreeMap, HashMap};

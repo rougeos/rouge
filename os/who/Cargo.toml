@@ -2,7 +2,7 @@
 name = "rouge-who"
 version = "0.1.0"
 edition = "2021"
-license = "MIT"
+license = "GPL-3.0-only"
 description = "Which of a person's own apps holds a folder or a disk (os/who/README.md)"
 publish = false
 

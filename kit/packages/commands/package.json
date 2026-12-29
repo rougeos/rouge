@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "sideEffects": false,
-  "license": "MIT",
+  "license": "MIT OR Apache-2.0",
   "description": "Commands declared once, with their shortcuts, the scopes that handle them, and the menus built from them (kit/docs/commands.md)",
   "exports": {
     ".": "./src/index.ts"

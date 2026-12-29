@@ -21,6 +21,8 @@ export interface BarKeysController {
   readonly keys: LockBarKeys;
   /** The item whose menu is open. */
   readonly menu: string | undefined;
+  /** The value of the entry that is marked in it. */
+  readonly highlight: string | undefined;
 }
 
 //
@@ -39,6 +41,7 @@ export const useBarKeys = controller(function useBarKeys(stops: readonly BarStop
   const [stop, setStop] = useState<string>();
   const [request, setRequest] = useState<LockBarKeys["request"]>();
   const [menu, setMenu] = useState<string>();
+  const [highlight, setHighlight] = useState<string>();
   const menuKeys: LockBarKeys["menuKeys"] = useRef(null);
   // The menu that is open. Return closes it by itself, with something chosen or not, and once it has blinked.
   const open = useRef<{ readonly id: string; hadReturn: boolean }>(undefined);
@@ -98,6 +101,10 @@ export const useBarKeys = controller(function useBarKeys(stops: readonly BarStop
     open.current = isOpen ? { id, hadReturn: false } : undefined;
     setMenu(isOpen ? id : undefined);
     sayMenu(isOpen);
+    // (The one that opens has marked its entry before this is told.)
+    if (!isOpen) {
+      setHighlight(undefined);
+    }
   };
 
   // An item that goes takes its open menu with it, which says so itself, and the keys that were on it are the
@@ -110,5 +117,5 @@ export const useBarKeys = controller(function useBarKeys(stops: readonly BarStop
     }
   }, [isStopGone]);
 
-  return { keys: { stop, request, menuKeys, room, onOpenChange }, menu };
+  return { keys: { stop, request, menuKeys, room, onOpenChange, onHighlight: setHighlight }, menu, highlight };
 });

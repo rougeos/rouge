@@ -778,6 +778,31 @@ def g32_portal_connections(v, user, checks, ev):
         ev.append(f"no result from the guest:\n{o[-3000:]}")
 
 
+def g47_voice(v, user, checks, ev):
+    """G47: os/tests/voice-guest.py, in G3's machine after G36."""
+    t0 = time.time()
+    push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "voice-guest.py"), "/run/g3/voice-guest.py")
+    _, o = v.run(f"python3 -I /run/g3/voice-guest.py {user} 2>&1 | tail -1", timeout=300)
+    try:
+        r = json.loads(o.strip().splitlines()[-1])
+        checks.update({str(k): x is True for k, x in r["checks"].items()})
+        ev.append(f"in {round(time.time() - t0, 1)} s\n" + json.dumps(r["seen"])[:6000])
+    except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+        ev.append(f"no result from the guest:\n{o[-3000:]}")
+
+
+def g48_reader(v, user, checks, ev):
+    """G48: os/tests/reader-guest.py, in G3's machine after G47."""
+    push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "reader-guest.py"), "/run/g3/reader-guest.py")
+    _, o = v.run(f"python3 -I /run/g3/reader-guest.py {user} 2>&1 | tail -1", timeout=300)
+    try:
+        r = json.loads(o.strip().splitlines()[-1])
+        checks.update({str(k): x is True for k, x in r["checks"].items()})
+        ev.append(json.dumps(r["seen"])[:8000])
+    except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+        ev.append(f"no result from the guest:\n{o[-3000:]}")
+
+
 def g36_menu_reach(v, user, checks, ev):
     """G36: os/tests/menu-reach-guest.py, in G3's machine after G32."""
     t0 = time.time()
@@ -987,6 +1012,25 @@ except (ValueError, KeyError, TypeError):
               "and both apps, one without an answer and one with a no, must hear the tone: else this test shows nothing. The "
               "sound servers run as the image has them again.")
     ev39, checks39 = [], {}
+    title47 = "The voice speaks with no network and without the person's folder"
+    crit47 = ("os/tests/voice-guest.py, as root beside the person's sound servers (task T2423). Nothing of speech-dispatcher "
+              "runs until its socket unit is started. A client of its protocol then has the same digits said in English, "
+              "German and Korean, and the recording of the default output's monitor is not silence; the German and the Korean are "
+              "each with more than 0.1 s more or less sound than the English; twelve short lines in a row are each "
+              "spoken to the end. The server is in session.slice, its network namespace holds the loopback alone, the person's "
+              "folder is empty for it, and its only modules are the image's eSpeak NG. With the units stopped, spd-say "
+              "starts no server of its own")
+    ev47, checks47 = [], {}
+    title48 = "The screen reader speaks a window through the speech service, again after the speech service or the reader was restarted, and the reader ends whole when killed"
+    crit48 = ("os/tests/reader-guest.py, as root in the person's session (task T2423). The reader's unit is started: its "
+              "main process is Orca, in session.slice, and its unit file and drop-ins are under /usr. A GTK 3 window of the test is opened; "
+              "speech-dispatcher's log (turned on by a drop-in of the test, on the speech service alone) holds the window's "
+              "title, a button's name, a check box's name and state, and the new state once it is changed. The speech "
+              "service is killed: another one is started and is given words again. The reader's unit is restarted "
+              "while it runs: one reader is left, and it speaks. Its main process is "
+              "killed: within two seconds nothing of the unit is left and nothing starts it again (the compositor alone "
+              "does, T2603); a new start speaks again. No key is pressed. The time to ready and the memory of both are recorded, not judged")
+    ev48, checks48 = [], {}
     title24 = "An app gets from the sound server what it needs to play and to record"
     crit24 = ("From inside a Flatpak app with the sound permission alone (org.rouge.Test.Sound): the server answers; "
               "a silent stream plays; a yes to the microphone given before the app's first start is gone after it; with "
@@ -1398,6 +1442,8 @@ except (ValueError, KeyError, TypeError):
         # G32, beside the same sound servers.
         g32_portal_connections(v, user, checks32, ev32)
         g36_menu_reach(v, user, checks36, ev36)
+        g47_voice(v, user, checks47, ev47)
+        g48_reader(v, user, checks48, ev48)
         # G39, the same: the microphone and the person's answers.
         g39_microphone(v, user, checks39, ev39)
         # READY=1 is sent once the shell's pieces that show something are in
@@ -1967,6 +2013,10 @@ except (ValueError, KeyError, TypeError):
     record("G36", title36, crit36, ok36, f"checks: {checks36}\n" + "\n".join(ev36))
     ok39 = verdict(checks39, lost and len(checks39) < 36) if lost else all(checks39.values()) and len(checks39) == 36
     record("G39", title39, crit39, ok39, f"checks: {checks39}\n" + "\n".join(ev39))
+    ok47 = verdict(checks47, lost and len(checks47) < 12) if lost else all(checks47.values()) and len(checks47) == 12
+    record("G47", title47, crit47, ok47, f"checks: {checks47}\n" + "\n".join(ev47))
+    ok48 = verdict(checks48, lost and len(checks48) < 12) if lost else all(checks48.values()) and len(checks48) == 12
+    record("G48", title48, crit48, ok48, f"checks: {checks48}\n" + "\n".join(ev48))
     ok24 = verdict(checks24, lost and len(checks24) < 19) if lost else all(checks24.values()) and len(checks24) == 19
     record("G24", title24, crit24, ok24, f"checks: {checks24}\n" + "\n".join(ev24))
     ok31 = verdict(checks31, lost and len(checks31) < 13) if lost else all(checks31.values()) and len(checks31) == 13

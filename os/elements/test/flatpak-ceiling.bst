@@ -8,7 +8,7 @@
 # (task T1733; os/docs/apps-service.md, "About(id)"), read by rouge-apps: an
 # app that nobody confirmed is a question at its first start. No product image
 # may have it (os/files/product-absent).
-# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
+# License texts: none. Only our own files (GPL-3.0-only): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

@@ -2,7 +2,7 @@
 name = "picture-helper"
 version = "0.1.0"
 edition = "2021"
-license = "MIT"
+license = "GPL-3.0-only"
 description = "Gives the pixels of a picture or a PDF page that is not trusted, decoded in a sandbox made for that one file (os/docs/picture-helper.md)"
 publish = false
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! The one thread that joins and leaves networks and says how things are.
 //!
 //! At every change it reads the whole state again (manager.rs), carries on

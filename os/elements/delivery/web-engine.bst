@@ -27,10 +27,10 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 5d1470103d7a255cf7abd7db182aa51be6c6d170
+  ref: 038043d043ee87da3c63aa0a8211c6caf2e69241
 - kind: cargo-vendor
   manifest: kit/Cargo.toml
-  ref: 670274eaa8b4e7e9f1e7b671f3ccd324d5b29903794fbfe5a9271c5e5c4e1b1c
+  ref: 76817513e34932ce81260de133c1749ee2e0e9ecd7b8e6e55e0292ce72ad1a84
 - kind: local
   path: files/web-engine
   directory: os-web
@@ -126,7 +126,7 @@ config:
     out="%{out}/share/licenses"
     install -d "$out"
     cp -R "/cef%{datadir}/licenses/rouge-cef" "$out/cef"
-    install -Dm644 LICENSE "$out/rouge-kit/LICENSE"
+    install -Dm644 -t "$out/rouge-kit" kit/LICENSE kit/LICENSE-MIT kit/LICENSE-APACHE
     v=.cargo-home/vendor
     (cd kit && cargo tree --frozen --offline -p kit-web-cef -e normal,build --prefix none --format '{p}|{l}') > compiled.raw
     sort -u compiled.raw > compiled.txt
@@ -137,7 +137,7 @@ config:
       c="$1-${2#v}"
       d="$v/$c"
       if [ ! -d "$d" ]; then
-        # Our own crates: the repository's LICENSE.
+        # Our own crates: kit/'s LICENSE files.
         case "$p" in *"(/"*) continue ;; esac
         echo "licences: $c is compiled but not vendored"; exit 1
       fi

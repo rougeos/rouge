@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! `rouge-idle-guard`: orders the idle sleep (spec 22 section 12, D166, D430).
 //! logind's own idle action is off; where this program is not running, nobody
 //! orders a sleep.

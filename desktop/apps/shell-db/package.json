@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "license": "MIT",
+  "license": "GPL-3.0-only",
   "description": "The desktop's one database (D258, T1864): in memory, read by the parts of the desktop's one program with live queries, and written to the files behind it",
   "exports": {
     ".": "./src/index.ts",

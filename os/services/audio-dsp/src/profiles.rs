@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! Strict Stage 1 signal-path speaker protection profile schema, compiled-in
 //! per-model safety bounds, validation, and discovery (`T600`).
 //!

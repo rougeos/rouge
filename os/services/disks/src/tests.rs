@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! The rules against a computer of the tests' own, whose clock turns by itself.
 //! What was done and what the files said is one list, so that the order is seen.
 

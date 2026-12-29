@@ -8,6 +8,10 @@
 //! call that comes while the engine ends waits in the socket's queue for the
 //! next one. Nothing here wakes by itself but one deadline, armed only while
 //! no container runs.
+//!
+//! Told to end (a `stop`, a sign-out, a shutdown: SIGTERM), it asks what runs
+//! in the containers to end, waits a moment, and only then kills. The unit's
+//! `KillMode=mixed` leaves the asking to us.
 
 use crate::record::{Person, Res, dev_mode_of};
 use crate::view;
@@ -18,6 +22,8 @@ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicI32, Ordering};
 use std::time::{Duration, Instant};
 
 /// How long no container runs before the engine ends.
@@ -26,6 +32,14 @@ const IDLE: Duration = Duration::from_secs(300);
 const BUSY: Duration = Duration::from_secs(3600);
 /// The socket of the service manager.
 const SOCKET: i32 = 3;
+/// How long what runs in the containers has to end when asked, all of it
+/// together: under the unit's `TimeoutStopSec=`. A sign-out gives less, the
+/// account service's own 5 s (os/accounts/src/procs.rs).
+pub const GRACE: Duration = Duration::from_secs(10);
+/// What the main container runs, to stay. It takes no SIGTERM: a sign-out
+/// sends one to every process at once, and the container ending at it would
+/// kill the programs that were run in it while they still save.
+pub const KEEP: &str = "trap '' TERM; exec sleep infinity";
 
 /// Why an engine may not go on, as `rouge-env list` says it.
 const OFF: &str = "dev mode is off for this account";
@@ -114,8 +128,8 @@ fn must_not_begin(person: &Person) -> Option<&'static str> {
     }
 }
 
-/// The processes of the unit that are called `name`.
-fn processes(name: &str) -> Vec<libc::pid_t> {
+/// The unit's cgroups, each with its processes.
+fn groups() -> Vec<(std::path::PathBuf, Vec<libc::pid_t>)> {
     let mut found = Vec::new();
     let mut groups = vec![std::path::PathBuf::from("/sys/fs/cgroup")];
     while let Some(group) = groups.pop() {
@@ -126,14 +140,19 @@ fn processes(name: &str) -> Vec<libc::pid_t> {
                 .map(|e| e.path()),
         );
         let listed = std::fs::read_to_string(group.join("cgroup.procs")).unwrap_or_default();
-        for pid in listed.lines().filter_map(|l| l.parse().ok()) {
-            let comm = std::fs::read_to_string(format!("/proc/{pid}/comm"));
-            if comm.is_ok_and(|c| c.trim_end() == name) {
-                found.push(pid);
-            }
-        }
+        let pids = listed.lines().filter_map(|l| l.parse().ok()).collect();
+        found.push((group, pids));
     }
     found
+}
+
+/// The processes of the unit that are called `name`.
+fn processes(name: &str) -> Vec<libc::pid_t> {
+    let called = |pid: &libc::pid_t| {
+        std::fs::read_to_string(format!("/proc/{pid}/comm")).is_ok_and(|c| c.trim_end() == name)
+    };
+    let all = groups().into_iter().flat_map(|(_, pids)| pids);
+    all.filter(called).collect()
 }
 
 /// A container runs as long as its monitor does. A command run in one has a
@@ -194,6 +213,140 @@ fn end(engine: libc::pid_t) {
     view::wait(engine, None);
 }
 
+/// The words that a process was started with.
+fn words(pid: libc::pid_t) -> Vec<u8> {
+    std::fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default()
+}
+
+/// The fields of /proc/PID/stat after the name: state, parent, group,
+/// session, terminal.
+fn stat(pid: libc::pid_t) -> Vec<String> {
+    let text = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
+    let fields = text.rsplit_once(") ").map(|(_, rest)| rest);
+    fields
+        .unwrap_or_default()
+        .split(' ')
+        .map(str::to_owned)
+        .collect()
+}
+
+/// What still runs in containers, but for what only holds the main one: the
+/// processes in the main container, and those in the others.
+fn in_containers() -> (Vec<libc::pid_t>, Vec<libc::pid_t>) {
+    let (mut main, mut others) = (Vec::new(), Vec::new());
+    for (group, pids) in groups() {
+        // A container's cgroup, and what it makes below it, is named by its
+        // ID; the engine's own and its monitors' are not.
+        let container = group.components().any(|c| {
+            let c = c.as_os_str().as_bytes();
+            c.len() == 64 && c.iter().all(u8::is_ascii_hexdigit)
+        });
+        if !container {
+            continue;
+        }
+        let keeps = |pid: libc::pid_t| words(pid).split(|&b| b == 0).any(|w| w == KEEP.as_bytes());
+        // Its first process names what it runs.
+        let init = pids.iter().copied().find(|&p| keeps(p));
+        match init {
+            Some(init) => main.extend(pids.into_iter().filter(|&p| {
+                let held =
+                    stat(p).get(1) == Some(&init.to_string()) && words(p) == b"sleep\0infinity\0";
+                p != init && !held
+            })),
+            None => others.extend(pids),
+        }
+    }
+    (main, others)
+}
+
+/// A client of the engine, to ask it to stop containers. Not waited for: a
+/// Podman that was told to end itself, at a sign-out, answers nobody.
+fn podman(socket: &Path, args: &[&str]) -> Option<Child> {
+    Command::new("/usr/bin/podman")
+        .arg("--url")
+        .arg(format!("unix://{}", socket.display()))
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()
+}
+
+/// Asks everything in the containers to end, and gives it `GRACE` at most.
+/// First what was run in the main container, then every other container with
+/// its own stop signal: the main one, which holds nothing by then, goes with
+/// the engine.
+fn ask_to_end(person: &Person, socket: &Path) {
+    let began = Instant::now();
+    let mut asked = Vec::new();
+    for pid in in_containers().0 {
+        // A shell at a terminal takes no SIGTERM, but goes when its terminal
+        // hangs up.
+        if stat(pid).get(4).is_some_and(|tty| tty != "0") {
+            signal(pid, libc::SIGHUP);
+        }
+        signal(pid, libc::SIGTERM);
+    }
+    let mut list = None;
+    let mut listed = false;
+    while began.elapsed() < GRACE && dev_mode_of(person.uid) != Some(false) {
+        let (main, others) = in_containers();
+        if main.is_empty() && others.is_empty() {
+            break;
+        }
+        // What was run in the main container may need the others, a database
+        // say: they are asked once it has ended, or at half the time.
+        if !listed && (main.is_empty() || began.elapsed() >= GRACE / 2) && !others.is_empty() {
+            list = podman(socket, &["ps", "-q", "--filter", "status=running"]);
+            listed = true;
+        }
+        if list
+            .as_mut()
+            .is_some_and(|l| l.try_wait().is_ok_and(|s| s.is_some()))
+            && let Some(done) = list.take().and_then(|l| l.wait_with_output().ok())
+        {
+            let left = GRACE.saturating_sub(began.elapsed()).as_secs().max(1);
+            // One each, so that a slow one does not hold up the rest.
+            for id in String::from_utf8_lossy(&done.stdout).lines() {
+                asked.extend(podman(socket, &["stop", "--time", &left.to_string(), id]));
+            }
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    for mut client in asked.into_iter().chain(list) {
+        let _ = client.kill();
+        let _ = client.wait();
+    }
+}
+
+/// The pipe that a SIGTERM writes to.
+static TOLD: AtomicI32 = AtomicI32::new(-1);
+
+extern "C" fn told(_: libc::c_int) {
+    // SAFETY: one byte that lives through the call; a full pipe says it already.
+    unsafe { libc::write(TOLD.load(Ordering::Relaxed), b"t".as_ptr().cast(), 1) };
+}
+
+/// Takes SIGTERM from here on: the file given can be read once it has come.
+fn listen_for_the_end() -> Res<OwnedFd> {
+    let mut ends = [0; 2];
+    // SAFETY: room for the two descriptors.
+    if unsafe { libc::pipe2(ends.as_mut_ptr(), libc::O_CLOEXEC | libc::O_NONBLOCK) } < 0 {
+        return Err(format!("pipe: {}", Error::last_os_error()));
+    }
+    TOLD.store(ends[1], Ordering::Relaxed);
+    // SAFETY: the handler makes one call that a handler may make.
+    unsafe {
+        let handler: extern "C" fn(libc::c_int) = told;
+        let mut action: libc::sigaction = std::mem::zeroed();
+        action.sa_sigaction = handler as usize;
+        action.sa_flags = libc::SA_RESTART;
+        libc::sigaction(libc::SIGTERM, &action, std::ptr::null_mut());
+        Ok(OwnedFd::from_raw_fd(ends[0]))
+    }
+}
+
 /// Ends the engine if nobody uses it. Podman is held still while we look, so
 /// that it takes no call in between: what comes now waits for the next engine.
 /// `mark` is made before it ends, so that `list` does not ask it, and so start
@@ -207,8 +360,11 @@ fn end_if_unused(engine: libc::pid_t, socket: &Path, mark: &Path) -> bool {
     while !podman.iter().all(|&p| stopped(p)) && Instant::now() < still {
         std::thread::sleep(Duration::from_millis(1));
     }
+    // Not every one of them held still: it may take a call meanwhile. None at
+    // all: it is still starting.
+    let held = !podman.is_empty() && podman.iter().all(|&p| stopped(p));
     let unused =
-        !containers_run() && connected(socket) == Some(false) && File::create(mark).is_ok();
+        held && !containers_run() && connected(socket) == Some(false) && File::create(mark).is_ok();
     if unused {
         end(engine);
     } else {
@@ -243,10 +399,12 @@ pub fn live(person: &Person, id: &str) -> Res<i32> {
     let idle = std::env::var("ROUGE_ENV_IDLE_SECONDS")
         .ok()
         .and_then(|s| s.parse().ok())
-        .map_or(IDLE, Duration::from_secs);
+        // Nothing would be a loop, and too much no time at all.
+        .map_or(IDLE, |s: u64| Duration::from_secs(s.clamp(1, 86400)));
     let mark = person.idle_of(id);
     // Watched before it is looked at: no change falls in between.
     let mut watch = Watch::new(person)?;
+    let stop = listen_for_the_end()?;
     let ended = |why: &str| {
         std::fs::write(person.why_of(id), why).map_err(|e| format!("why: {e}"))?;
         Ok(0)
@@ -260,8 +418,19 @@ pub fn live(person: &Person, id: &str) -> Res<i32> {
         let mut patience = idle;
         let mut deadline = Some(Instant::now() + idle);
         loop {
-            let [from_engine, changed] =
-                poll([reaped.as_raw_fd(), watch.events.as_raw_fd()], deadline)?;
+            let [from_engine, changed, stopped] = poll(
+                [
+                    reaped.as_raw_fd(),
+                    watch.events.as_raw_fd(),
+                    stop.as_raw_fd(),
+                ],
+                deadline,
+            )?;
+            if stopped {
+                ask_to_end(person, &person.socket_of(id));
+                end(engine);
+                return Ok(0);
+            }
             if changed {
                 watch.heard()?;
                 if let Some(why) = must_end(person) {
@@ -274,7 +443,13 @@ pub fn live(person: &Person, id: &str) -> Res<i32> {
             if from_engine {
                 // The end of the pipe is the end of the engine.
                 if !reaped.read(&mut [0; 256]).is_ok_and(|n| n > 0) {
-                    return Ok(view::wait(engine, None));
+                    let code = view::wait(engine, None);
+                    // Ended without a word of its own: by a signal, say.
+                    let why = person.why_of(id);
+                    if code != 0 && std::fs::metadata(&why).is_ok_and(|m| m.len() == 0) {
+                        let _ = std::fs::write(why, format!("the engine ended with {code}"));
+                    }
+                    return Ok(code);
                 }
                 // Something of it ended, a container's monitor perhaps.
                 patience = idle;
@@ -291,7 +466,11 @@ pub fn live(person: &Person, id: &str) -> Res<i32> {
             }
         }
         loop {
-            let [call, changed] = poll([SOCKET, watch.events.as_raw_fd()], None)?;
+            let [call, changed, stopped] =
+                poll([SOCKET, watch.events.as_raw_fd(), stop.as_raw_fd()], None)?;
+            if stopped {
+                return Ok(0);
+            }
             if changed {
                 watch.heard()?;
                 if let Some(why) = must_end(person) {

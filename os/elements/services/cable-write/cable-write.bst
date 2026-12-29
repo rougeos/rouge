@@ -1,7 +1,7 @@
 # rouge-cable-write (T2345): writes a wired card's place into networkd's
 # settings for rouge-network (os/services/cable-write/README.md). What its
 # user may do beyond nothing is the base's (rouge/networkd.bst).
-# License texts: none but our own (MIT).
+# License texts: none but our own (GPL-3.0-only).
 kind: manual
 
 sources:

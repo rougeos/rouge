@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-only
 """G1 dual-snd-aloop end-to-end verification harness for rouge-audio-dsp (T600).
 
 Runs the real compiled `rouge-audio-dsp` binary against two real kernel `snd-aloop`

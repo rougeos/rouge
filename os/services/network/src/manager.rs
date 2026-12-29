@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! NetworkManager on the system bus: how things are, read whole; what is
 //! heard; and the few changes that are asked of it. Its words end in this
 //! file, so that something else can take its place one day (D411).

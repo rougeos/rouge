@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! What can be asked, and what is answered: one line each way.
 
 use std::fmt;

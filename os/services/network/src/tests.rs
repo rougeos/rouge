@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! The calls against a hub whose one thread is the test, and every line of
 //! examples.jsonl, which the desktop's tests read as well.
 

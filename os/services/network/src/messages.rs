@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! The words of com.rougeos.Network.varlink as types. A call is parsed
 //! straight into them, so that nothing a caller nests is walked and nothing
 //! it sends comes back. The tests hold them to examples.jsonl.

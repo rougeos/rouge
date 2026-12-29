@@ -17,8 +17,8 @@
 
 [[notice]]
 name = "Rouge's own code"
-license = "MIT"
-used = "everything we ship"
+license = "GPL-3.0-only"
+used = "everything we ship but the app framework"
 keeper = "kit"
 text = [
     "LICENSE",
@@ -47,7 +47,28 @@ text = [
     "os/services/x11/LICENSE",
     "os/system-programs/LICENSE",
     "os/translate-32/LICENSE",
-    "os/video-translator/LICENSE",
+]
+decision = "D477"
+
+[[notice]]
+name = "The app framework"
+license = "MIT OR Apache-2.0"
+used = "the framework, on the image and in every app built on it"
+keeper = "kit"
+text = [
+    "kit/LICENSE",
+    "kit/LICENSE-MIT",
+    "kit/LICENSE-APACHE",
+]
+
+# Folders that have not switched to D477 yet: each area takes its own off here as it does.
+
+[[notice]]
+name = "Rouge's own code under hardware/, not yet switched"
+license = "MIT"
+used = "the Apple Silicon image"
+keeper = "mac"
+text = [
     "hardware/apple/biometrics/LICENSE",
     "hardware/apple/fwextract/LICENSE",
     "hardware/apple/hil/LICENSE",
@@ -55,11 +76,23 @@ text = [
 ]
 
 [[notice]]
+name = "The video translator, which players load into their own processes"
+license = "MIT OR Apache-2.0"
+used = "video decoding through VA-API"
+keeper = "os"
+text = [
+    "os/video-translator/LICENSE",
+    "os/video-translator/LICENSE-MIT",
+    "os/video-translator/LICENSE-APACHE",
+]
+decision = "D477"
+
+[[notice]]
 name = "Rouge's rule on programs from outside the system, its one file in the kernel"
 license = "MIT OR GPL-2.0-only"
 used = "every image"
 keeper = "os"
-text = ["os/system-programs/NOTICE", "os/system-programs/COPYING"]
+text = ["os/system-programs/NOTICE", "os/system-programs/COPYING", "os/system-programs/LICENSE-MIT"]
 files = ["os/system-programs/rule.bpf.c"]
 decision = "D438"
 
@@ -329,6 +362,23 @@ elsewhere = "/usr/share/licenses/rouge/xdg-desktop-portal on the image"
 decision = "D423"
 
 [[notice]]
+name = "Orca, with our patches"
+license = "LGPL-2.1-or-later"
+used = "the screen reader (test images only so far)"
+keeper = "os"
+text = ["os/patches/orca/NOTICE", "os/patches/orca/COPYING"]
+elsewhere = "/usr/share/licenses/rouge-screen-reader/orca on the image"
+decision = "D423"
+
+[[notice]]
+name = "dasbus, under the screen reader"
+license = "LGPL-2.1-or-later"
+used = "the screen reader (test images only so far)"
+keeper = "os"
+elsewhere = "/usr/share/licenses/rouge-screen-reader/dasbus on the image"
+decision = "D478"
+
+[[notice]]
 name = "systemd-boot, with our patch"
 license = "LGPL-2.1-or-later"
 used = "starting the computer"
@@ -336,6 +386,16 @@ keeper = "os"
 text = ["os/patches/systemd/NOTICE"]
 elsewhere = "/usr/share/licenses/rouge/start-up-loader on the image"
 decision = "D423"
+
+[[notice]]
+name = "speech-dispatcher, with our patch"
+license = "LGPL-2.1-or-later"
+used = "the test image: the screen reader's voice"
+keeper = "os"
+text = ["os/patches/speech-dispatcher/NOTICE", "os/patches/speech-dispatcher/COPYING"]
+elsewhere = "/usr/share/licenses/rouge-reader/speech-dispatcher on the image"
+decision = "D423"
+ships = false
 
 [[notice]]
 name = "Noto 3D, the emoji font, changed by us"

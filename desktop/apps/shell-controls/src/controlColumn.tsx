@@ -103,13 +103,15 @@ export const ControlColumn: FC<ControlColumnProps> = props => {
     }
   };
 
+  const place = row?.place;
+
   return (
     <Scroller>
       <Layout
         ref={own}
         role="dialog"
-        aria-label={t`Controls and Notifications`}
-        aria-description={row?.place}
+        // The place among the bar's menus is part of the name: of a dialog a reader says the description twice.
+        aria-label={place === undefined ? t`Controls and Notifications` : t`Controls and Notifications, ${place}`}
         focusable={row !== undefined}
         keys={row ? KEYS_OUTSIDE : KEYS}
         testID={testID}

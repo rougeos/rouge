@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "license": "MIT",
+  "license": "GPL-3.0-only",
   "description": "Marketing canvas entries rendering real apps and components for the public website",
   "kit": {
     "isListedInCanvas": false

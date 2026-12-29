@@ -1,17 +1,26 @@
 ---
 id: T2370
 title: Files — Offer a temporary window or Retry when window storage fails
-status: queued
+status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-28
-updated: 2026-12-29T11:17Z
+updated: 2026-12-29T14:18Z
+blocked: Waiting for feedback on the two dialogs in iteration 1. Check that a temporary window explains what Files forgets and that file changes still count.
+waiting: the owner
 parent: T1207
+preview: canvas kit/t2370-temporary-window: Apps/Files/No space to save a window; Apps/Files/Window storage is busy
 ---
 
 ## Goal
 
 After the T1709 launcher change, cover an unavailable window database at first use and when opening another window. Follow D554 and the answer in T1207. Verify that saved visits and transfer records remain intact. Keep an incompatible version and a failed Restore distinct.
+
+## Thread
+
+- 2026-12-29T14:18Z agent, iteration 1: You can read the folder, but Files can’t save where the window was or how you arranged it. Is it clear what you’ll keep if you choose Open Temporary Window?
+  - Try Retry in both examples. The disk stays full for Downloads, so you can still choose a temporary window. The busy period ends for Documents and Retry opens it. Cancel leaves the folder selected in Home.
+  - In either example, Open Temporary Window opens the folder without a banner. Changes to files would still count. These examples use sample folders and leave your files alone.
 
 ## Done when
 
@@ -26,3 +35,11 @@ After the T1709 launcher change, cover an unavailable window database at first u
   - Check that the person learns which later edits are absent before choosing the earlier copy. Keep the newer database intact and never merge the two or replay transfers.
 - 2026-12-29T11:13Z The T2554 Files change explains an upgrade that cannot keep a copy and a newer version that cannot be read. Kit asked us to withhold the earlier copy until work saved in it can survive the next upgrade. Retry and temporary browsing still need review for a failed window save. The installed checks remain open.
 - 2026-12-29T11:17Z Next Files change after the desktop 72 startup work at 65d2a9cf16. A person with a full disk may need Files itself to make room. Review both choices from D561 on a readable folder. Keep the temporary window quiet and retry only opening a window. Transfers must still have a durable record.
+- 2026-12-29T14:10Z started: Desktop 72 is on main. Start the owner review with a readable folder and a window that cannot be saved. Keep a full disk and a busy database separate from an incompatible database or a failed restore.
+- 2026-12-29T14:12Z The existing Files canvas already has sample Downloads and Documents folders. Use them for two window requests so a failed Retry can be compared with a successful one without touching saved visits.
+- 2026-12-29T14:14Z Drafted “No space to save a window” and “Window storage is busy” in the Files canvas. Cancel leaves the selected folder in Home.
+  - Retry simulates a full disk that stays full or storage becoming available. Open Temporary Window goes straight to the requested sample folder.
+  - The launch and transfer code is unchanged. The coordinator will check the views before posting the iteration.
+- 2026-12-29T14:17Z The preview renders a full disk with Downloads selected and a busy store with Documents selected. Checked the first frames and wording in light and dark at normal size. The canvas uses sample folders. There are no changes to launching or saving.
+- 2026-12-29T14:18Z preview: canvas kit/t2370-temporary-window: Apps/Files/No space to save a window; Apps/Files/Window storage is busy
+- 2026-12-29T14:18Z blocked: Waiting for feedback on the two dialogs in iteration 1. Check that a temporary window explains what Files forgets and that file changes still count.

@@ -29,6 +29,9 @@ const { useAppPermissions, render } = await import(pathToFileURL(bundle).href);
 const word = "reauthentication";
 const value = value => ({ kind: "value", value });
 const done = value => ({ kind: "done", value });
+const closed = { kind: "unknown", reason: "closed" };
+const disconnected = { kind: "notSent", reason: "noConnection" };
+const refused = { kind: "failed", error: "NotAllowed", parameters: {} };
 const missing = { kind: "missing", reason: "not-known" };
 const installed = id => ({
   id, place: "account", commit: "build", installation: value("first"), source: "example", name: missing,
@@ -44,7 +47,7 @@ const saved = (id, state, microphone) => ({
 const id = "app.example.One";
 
 async function fixture(t, options = {}, socket) {
-  const calls = { lists: 0, reads: [], saves: [], access: [], watches: [] };
+  const calls = { refreshes: 0, lists: 0, reads: [], saves: [], access: [], watches: [] };
   const state = {
     apps: [installed(id)], answers: [saved(id, "yes")], revision: 7, isCurrent: true,
     ...options,
@@ -53,12 +56,14 @@ async function fixture(t, options = {}, socket) {
     answers: {
       list: {
         family: "permissions-test", name: "answers.list",
-        observe(onValue, onNoService) {
-          state.publish = () => state.noService ? onNoService() : onValue({ apps: state.answers, revision: state.revision });
+        observe(onValue, onNoService, onUnknown) {
+          state.publish = () => state.isUnknown ? onUnknown()
+            : state.noService ? onNoService() : onValue({ apps: state.answers, revision: state.revision });
           return () => { state.publish = undefined; };
         },
       },
       async refresh() {
+        calls.refreshes++;
         if (state.isCurrent) state.publish();
         return { isCurrent: state.isCurrent };
       },
@@ -73,13 +78,15 @@ async function fixture(t, options = {}, socket) {
     },
     async read(id, { signal }) {
       calls.reads.push(id);
+      if (state.read) return state.read(id, signal);
       return { kind: "read", apps: [saved(id, "unanswered")], revision: state.revision };
     },
     follow(signal, update) {
       const { promise, resolve } = Promise.withResolvers();
       signal.addEventListener("abort", resolve, { once: true });
-      calls.watches.push({ signal, update, end: resolve });
-      update({ jobs: [] });
+      calls.watches.push({ signal, update, end: (result = done({ jobs: [] })) => resolve(result) });
+      if (state.watchFailure) resolve(state.watchFailure);
+      else update({ jobs: [] });
       return promise;
     },
   };
@@ -101,6 +108,23 @@ async function fixture(t, options = {}, socket) {
   t.after(close);
   await act(async () => render(createElement(Page)));
   return { state, calls, close, source };
+}
+
+function clock(t) {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  return ms => act(async () => { t.mock.timers.tick(ms); });
+}
+
+async function outage(advance, attempts) {
+  assert.equal(attempts(), 1);
+  await advance(999);
+  assert.equal(attempts(), 1);
+  await advance(1);
+  assert.equal(attempts(), 2);
+  await advance(2_000);
+  assert.equal(attempts(), 3);
+  await advance(2_000);
+  assert.equal(attempts(), 3);
 }
 
 test("Kit’s socket keeps one account revision across both controls and leaves notifications alone", async t => {
@@ -382,6 +406,226 @@ test("a lost reply leaves no editable state until a fresh read, with no repeated
   await act(async () => state.page.refresh());
   assert.equal(state.page.identity[0].state, "no");
   assert.equal(calls.saves.length, 1);
+});
+
+test("a closed Watch comes back after five seconds with the current answers and retires the old visit", async t => {
+  const advance = clock(t);
+  const { state, calls } = await fixture(t);
+  const original = state.page;
+  const first = calls.watches[0];
+  state.watchFailure = disconnected;
+  await act(async () => first.end(closed));
+  assert.equal(state.page.status, "unavailable");
+  await outage(advance, () => calls.watches.length);
+  state.watchFailure = undefined;
+  state.answers = [saved(id, "no", "yes")];
+  state.revision++;
+  await act(async () => state.publish());
+  assert.equal(state.page.status, "unavailable");
+  await advance(2_000);
+  assert.equal(state.page.identity[0].state, "no");
+  assert.equal(state.page.microphone[0].state, "yes");
+  await act(async () => {
+    original.set(id, word, false);
+    first.update({ jobs: [{ job: "old", step: "done", hasChanged: true }] });
+  });
+  assert.equal(calls.watches.length, 4);
+  assert.equal(calls.refreshes, 1);
+  assert.equal(calls.lists, 2);
+  assert.deepEqual(calls.saves, []);
+});
+
+test("a closed List before saving retries only the read, including after reinstalling the same build", async t => {
+  const advance = clock(t);
+  const { state, calls } = await fixture(t, { answers: [saved(id, "yes", "no")] });
+  const original = state.page;
+  state.list = () => closed;
+  await act(async () => original.set(id, "microphone", true));
+  assert.equal(state.page.status, "unavailable");
+  await outage(advance, () => calls.lists - 1);
+  state.list = undefined;
+  state.apps = [{ ...installed(id), installation: value("second") }];
+  state.access = app => done({ ...access(app), isFirstStart: value(true) });
+  await advance(2_000);
+  assert.equal(state.page.identity[0].state, "pending");
+  assert.deepEqual(state.page.microphone, []);
+  await act(async () => original.set(id, "microphone", true));
+  await advance(60_000);
+  assert.equal(calls.lists, 5);
+  assert.equal(calls.refreshes, 1);
+  assert.deepEqual(calls.saves, []);
+});
+
+test("one closed Access recovers without disabling a verified app or retrying an explicit refusal", async t => {
+  const advance = clock(t);
+  const { state, calls } = await fixture(t, {
+    apps: [id, "other", "denied"].map(installed),
+    answers: [saved(id, "yes", "yes"), saved("other", "no", "no"), saved("denied", "no")],
+    access: app => app === id ? disconnected : app === "denied" ? refused : done(access(app)),
+  });
+  assert.equal(state.page.status, "ready");
+  assert.equal(state.page.isIncomplete, true);
+  assert.deepEqual(state.page.microphone.map(row => row.id), ["other"]);
+  await outage(advance, () => calls.access.filter(app => app === id).length);
+  const reply = Promise.withResolvers();
+  state.access = app => app === id ? reply.promise : done(access(app));
+  await advance(2_000);
+  assert.deepEqual(calls.access, [id, "other", "denied", id, id, id]);
+  assert.equal(state.page.identity[1].state, "no");
+  await act(async () => reply.resolve(done(access(id))));
+  assert.deepEqual(state.page.microphone.map(row => row.id), [id, "other"]);
+  assert.deepEqual(state.page.identity.map(row => row.state), ["yes", "no", "unavailable"]);
+  await advance(60_000);
+  assert.equal(calls.access.length, 6);
+  assert.equal(calls.refreshes, 1);
+});
+
+test("a fresh press on a verified row cancels a pending Access retry and keeps the refusal", async t => {
+  const advance = clock(t);
+  const reply = Promise.withResolvers();
+  const { state, calls } = await fixture(t, {
+    apps: [id, "other"].map(installed),
+    answers: [saved(id, "yes"), saved("other", "no", "yes")],
+    access: app => app === id ? closed : done(access(app)),
+    save: () => reply.promise,
+  });
+  await act(async () => state.page.set("other", "microphone", false));
+  await advance(60_000);
+  assert.deepEqual(calls.access, [id, "other"]);
+  assert.equal(state.page.saving.id, "other");
+  await act(async () => reply.resolve({ kind: "refused", reason: "full" }));
+  assert.equal(state.page.problem, "refused");
+  state.access = undefined;
+  await advance(1_000);
+  assert.equal(state.page.problem, "refused");
+  assert.equal(state.page.isIncomplete, false);
+  assert.deepEqual(calls.saves, [{ app: "other", changes: [{ word: "microphone", yes: false }], revision: 7 }]);
+});
+
+test("reinstalling during a retry discards its late Access result and cancels further reads", async t => {
+  const advance = clock(t);
+  const { state, calls } = await fixture(t, { answers: [saved(id, "yes", "no")], access: () => closed });
+  const reply = Promise.withResolvers();
+  state.access = () => reply.promise;
+  await advance(1_000);
+  assert.equal(calls.access.length, 2);
+  state.apps = [{ ...installed(id), installation: value("second") }];
+  state.access = app => done({ ...access(app), isFirstStart: value(true) });
+  await act(async () => calls.watches[0].update({ jobs: [{ job: "new", step: "done", hasChanged: true }] }));
+  await act(async () => reply.resolve(done(access(id))));
+  await advance(60_000);
+  assert.equal(state.page.identity[0].state, "pending");
+  assert.deepEqual(state.page.microphone, []);
+  assert.equal(calls.access.length, 3);
+});
+
+test("an interrupted single-app Read recovers after five seconds and checks the revision", async t => {
+  const advance = clock(t);
+  const { state, calls } = await fixture(t, {
+    answers: [],
+    read: () => ({ kind: "notRead", reason: "closed" }),
+  });
+  assert.equal(state.page.identity[0].state, "unavailable");
+  state.read = () => ({ kind: "notRead", reason: "noConnection" });
+  await outage(advance, () => calls.reads.length);
+  state.read = undefined;
+  await advance(2_000);
+  assert.equal(state.page.identity[0].state, "unanswered");
+  assert.equal(state.page.isIncomplete, false);
+  assert.equal(calls.refreshes, 1);
+  state.read = () => ({ kind: "read", apps: [saved(id, "yes")], revision: 6 });
+  await act(async () => state.page.refresh());
+  await advance(60_000);
+  assert.equal(state.page.identity[0].state, "unavailable");
+  assert.equal(calls.reads.length, 5);
+});
+
+test("Kit can restore an unknown answers list while the page stays open, without a second polling loop", async t => {
+  const advance = clock(t);
+  const { state, calls } = await fixture(t, { isUnknown: true });
+  assert.equal(state.page.status, "unavailable");
+  await advance(5_000);
+  state.isUnknown = false;
+  await act(async () => state.publish());
+  assert.equal(state.page.identity[0].state, "yes");
+  const original = state.page;
+  state.isUnknown = true;
+  await act(async () => state.publish());
+  assert.equal(state.page.status, "unavailable");
+  await advance(5_000);
+  state.answers = [saved(id, "no", "yes")];
+  state.revision++;
+  state.isUnknown = false;
+  await act(async () => {
+    state.publish();
+    original.set(id, word, false);
+  });
+  assert.equal(state.page.microphone[0].state, "yes");
+  assert.equal(state.page.identity[0].state, "no");
+  assert.equal(calls.refreshes, 1);
+  assert.equal(calls.watches.length, 1);
+  assert.equal(calls.lists, 2);
+  assert.deepEqual(calls.saves, []);
+});
+
+test("a Watch lost mid-save retires the write and its late reply cannot undo the recovery", async t => {
+  const advance = clock(t);
+  const reply = Promise.withResolvers();
+  const { state, calls } = await fixture(t, { save: () => reply.promise });
+  await act(async () => state.page.set(id, word, false));
+  await act(async () => calls.watches[0].end(closed));
+  assert.equal(state.page.problem, "unknown");
+  await advance(1_000);
+  assert.equal(state.page.status, "ready");
+  assert.equal(state.page.problem, "unknown");
+  await act(async () => reply.resolve({ kind: "kept", revision: 8, app: saved(id, "no") }));
+  assert.equal(state.page.identity[0].state, "yes");
+  assert.equal(calls.saves.length, 1);
+});
+
+test("a lost save and unknown answers wait for Kit and never repeat the press", async t => {
+  const advance = clock(t);
+  const { state, calls } = await fixture(t);
+  state.save = () => {
+    state.isUnknown = true;
+    state.publish();
+    return { kind: "notKnown" };
+  };
+  await act(async () => state.page.set(id, word, false));
+  assert.equal(state.page.status, "unavailable");
+  assert.equal(state.page.problem, "unknown");
+  await advance(5_000);
+  state.isUnknown = false;
+  state.answers = [saved(id, "no")];
+  state.revision++;
+  await act(async () => state.publish());
+  assert.equal(state.page.identity[0].state, "no");
+  assert.equal(state.page.problem, "unknown");
+  assert.equal(calls.refreshes, 1);
+  assert.equal(calls.saves.length, 1);
+});
+
+test("a manual check, a permanent failure and leaving the page all stop retries", async t => {
+  const advance = clock(t);
+  const { state, calls, close } = await fixture(t, { list: () => disconnected });
+  state.list = () => refused;
+  await act(async () => state.page.refresh());
+  await advance(60_000);
+  assert.equal(state.page.status, "unavailable");
+  assert.equal(calls.lists, 2);
+  state.list = undefined;
+  await act(async () => state.page.refresh());
+  await act(async () => calls.watches.at(-1).end(refused));
+  const count = calls.watches.length;
+  await advance(60_000);
+  assert.equal(calls.watches.length, count);
+  assert.equal(state.page.status, "unavailable");
+  state.watchFailure = closed;
+  await act(async () => state.page.refresh());
+  await close();
+  await advance(60_000);
+  assert.equal(calls.watches.length, count + 1);
+  assert.equal(calls.lists, 3);
 });
 
 test("missing services, a missing word and an ended watch disable changes", async t => {

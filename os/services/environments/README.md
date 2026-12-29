@@ -48,13 +48,15 @@ The first piece of [spec 43](../../../specs/43-dev-environments.md) (T2353): nam
 | `create --name N --image IMAGE --folder DIR...` | Writes the record and prints the id. Which image an environment starts from is not decided: there is no default |
 | `run ID [--] COMMAND...` | Starts the engine and the main container where they do not run, and runs the command in the first folder. Its exit code is the command's |
 | `socket ID` | Starts the engine and prints its socket's address, for a Podman or Docker client |
-| `stop ID` | Ends the engine and every container of it |
+| `stop ID` | Ends the engine and every container of it; what runs in them is [asked first](#asked-before-it-is-ended) |
 | `list` | JSON: `id`, `name`, `image`, `folders`, `engine` (`running`, `stopped`, `failed`), `why` where it was ended or did not start, and `containers` (`name`, `image`, `state`). Starts nothing |
 | `remove ID` | Stops it and deletes the store and the record. The folders stay |
 | `rename ID NAME` | Another name |
 | `folders ID --folder DIR...` | Other folders, from the engine's next start; says so where one runs |
 
 `create`, `rename`, `folders`, `run` and `socket` need dev mode on (the own row of the account's file). A folder of an environment is a directory at or under `~/user`, with no symbolic link, colon or line break in its path.
+
+Starting, changing and removing one environment wait for each other. A command does not stop an engine that was running before it and does not answer it; `stop` does.
 
 **What is kept.** `~/config/environments/<id>/environment.json` and `store/`, the engine's. Its state while it runs is under `$XDG_RUNTIME_DIR/rouge-environments/run-<id>/` and is emptied at each start.
 
@@ -72,7 +74,7 @@ The engine has a user namespace of its own, below the one that owns the person's
 
 The main container uses the engine's network as its own (`--network=host`), so a port it listens on is on the `localhost` of the person's apps.
 
-**Other folders.** A running engine keeps the view it has. At the next start the view has the new ones. A container cannot be given other folders, so `run` keeps a main container that was made with others as an image (`localhost/rouge-env-main`) and makes it anew from that: what was installed in it stays.
+**Other folders.** A running engine keeps the view it has. At the next start the view has the new ones. A container cannot be given other folders, so `run` keeps a main container that was made with others as an image (`localhost/rouge-env-main`) and makes it anew from that: what was installed in it stays. The image is tagged until the new container is there, so a change that was cut off is taken up at the next `run`.
 
 ### When an engine ends
 
@@ -89,6 +91,18 @@ While there is no engine the unit is still active, `list` says `stopped`, and th
 **Another network of the person's.** The holder writes which network it has to `$XDG_RUNTIME_DIR/rouge-person-net/network`. An engine in another one ends; `why` says so, and the next call starts one in the new network. A holder that comes back with the same network changes nothing.
 
 In these two cases the unit ends, so the calls that wait are closed.
+
+### Asked before it is ended
+
+A `stop` (and `remove`), a sign-out, a restart and a shutdown send SIGTERM to the engine's process (`KillMode=mixed`). It asks what runs in the containers to end, and kills what is left after 10 s. Dev mode going off and another network wait for nothing. An engine that ends because nobody uses it has no container that runs, so nobody to ask.
+
+1. What was run in the main container (`run`, `exec`) gets SIGTERM, and SIGHUP where it has a terminal. A container's stop signal does not reach these.
+2. Once that has ended, or after 5 s, every other container is stopped with its own stop signal.
+3. The main container holds only `sleep`, so it goes with the engine.
+
+**At a sign-out** the account service sends SIGTERM to every process of the person at once and kills after 5 s ([procs.rs](../../accounts/src/procs.rs)). That is all the time there is, and a container gets SIGTERM, not its own stop signal. The main container's `sleep` ignores SIGTERM: were it to end, everything run there would be killed with it. The sign-out goes on as soon as the programs have ended.
+
+A main container that was made before this does not ignore it, and what was run in it is killed at once.
 
 **Not yet:** the graphics card (its description is not in the view); the Varlink interface.
 

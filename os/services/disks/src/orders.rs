@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! Every order of the few things that can happen to a disk, up to a length, against a small
 //! computer that knows what was lost, and whom the files have told. Its rules:
 //!

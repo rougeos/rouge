@@ -1090,6 +1090,23 @@ def heard():
         turns = {path: [int(m[1]) for l in e.lines if l.startswith(path + ":") and (m := re.search(r"StateChanged \('showing', (\d)", l))] for path in seen}
         check("launcher.heard.showing-while-it-is-open-alone", bool(panel) and made == [] and len(seen) > len(names) and went and all(t == [1, 0] for t in turns.values()),
               {"before_its_first_opening": len(made), "open": len(seen), "none_after": went, "told": sorted(map(str, turns.values()))[:3]})
+
+        def rows(node):
+            yield node
+            for child in node.get("children") or []:
+                yield from rows(child)
+
+        # The list of shortcuts, at Command-?: what is told of a key is the name the desktop calls it by.
+        d.chord()
+        wait_for(showing, 5)
+        for code, state in ((125, "press"), (42, "press"), (53, "press"), (53, "release"), (42, "release"), (125, "release")):
+            d.key(code, state)
+        keys_told = lambda: [n.get("description") for n in rows(d.tree()) if str(n.get("id")).startswith("shortcuts-command-") and n.get("label") == "Launcher"]
+        wait_for(keys_told, 5)
+        told_of = keys_told()
+        check("launcher.heard.the-key-is-command", told_of == ["Command+Space"], {"told": told_of})
+        d.key(ESC)
+        d.key(ESC)
     except (LookupError, RuntimeError) as e:
         check("launcher.heard.run", False, {"error": str(e)})
     finally:

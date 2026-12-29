@@ -8,7 +8,7 @@
 #
 # Only with the service: without it, these files leave nobody but root who can
 # open a disk.
-# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
+# License texts: none. Only our own files (GPL-3.0-only): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

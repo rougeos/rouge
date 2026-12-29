@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! What the program looks at before it does anything: the kernel's files, and udev's record.
 
 use std::fs::{self, File};

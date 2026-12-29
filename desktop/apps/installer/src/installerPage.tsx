@@ -45,6 +45,14 @@ const Buttons = tiwi(Row)`
   gap-2
 `;
 
+// Read by assistive technology alone: a status is announced as it is added or renamed, so a new page
+// says its title.
+const Said = tiwi.view`
+  absolute
+  w-px
+  h-px
+`;
+
 //
 // Component.
 //
@@ -54,6 +62,7 @@ export const InstallerPage: FC<InstallerPageProps> = props => {
   return (
     <Page role="group" testID={testID}>
       <Title role="heading">{title}</Title>
+      <Said role="status" aria-label={title} />
       <Body>{children}</Body>
       <Buttons>{buttons}</Buttons>
     </Page>

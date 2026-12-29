@@ -7,6 +7,7 @@ import { t, type Text as Label } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import { calledName } from "./calledName.ts";
 import type { LockLeave as Leave } from "./lockLine.ts";
+import { asButton, useHeard } from "./useHeard.ts";
 import { useLeaveKeys } from "./useLeaveKeys.ts";
 
 //
@@ -94,28 +95,38 @@ export const LockLeave: FC<LockLeaveProps> = props => {
   const { choice, answer } = useLeaveKeys(isAsking);
 
   const top = inset + UNDER_BAR;
+  const isRestart = leave?.what === "restart";
+  const question = isRestart ? t`Restart?` : t`Shut Down?`;
+  const yes = isRestart ? t`Restart` : t`Shut Down`;
+  const signedIn = leave?.signedIn;
+  const others = !signedIn || signedIn.others === 0 ? undefined : signedIn.others === 1 ? t`Somebody else` : t`Other people`;
+  const isFailed = leave !== undefined && !isAsking && leave.is !== "goes" && leave.is !== "begun";
+  useHeard(...(isAsking ? [question, isSignIn ? undefined : t`Open apps will be closed.`]
+    : isFailed ? [sentence(leave), signedIn ? t`Still signed in:` : undefined, ...(signedIn?.people.map(calledName) ?? []), others, leave.hasClosed ? t`Some apps may have been closed.` : undefined]
+    : leave?.is === "goes" && leave.what !== "sleep" ? [isRestart ? t`Restarting…` : t`Shutting down…`]
+    : hasJoinFailed ? [t`The network could not be joined.`] : []));
+  // The button that Return presses: the one the keys have gone to, else yes.
+  useHeard(isAsking ? asButton(choice === "no" ? t`Cancel` : yes) : undefined);
   // `abs`: start, top, end, bottom.
   if (leave === undefined || (leave.is === "goes" && leave.what === "sleep")) {
     return hasJoinFailed ? (
-      <Card takesPointer role="alert" testID="lock-join" style={{ abs: [null, top, inset, null] }}>
+      <Card takesPointer role="group" testID="lock-join" style={{ abs: [null, top, inset, null] }}>
         <Sentence>{t`The network could not be joined.`}</Sentence>
       </Card>
     ) : undefined;
   }
-  const { signedIn } = leave;
-  const isRestart = leave.what === "restart";
   return (
-    <Card takesPointer role={isAsking ? "dialog" : "alert"} aria-label={isAsking ? (isRestart ? t`Restart?` : t`Shut Down?`) : undefined} testID="lock-leave" style={{ abs: [null, top, inset, null] }}>
+    <Card takesPointer role={isAsking ? "dialog" : "group"} aria-label={isAsking ? question : undefined} testID="lock-leave" style={{ abs: [null, top, inset, null] }}>
       {isAsking ? (
         <>
-          <Title>{isRestart ? t`Restart?` : t`Shut Down?`}</Title>
+          <Title>{question}</Title>
           {isSignIn ? undefined : <Sentence>{t`Open apps will be closed.`}</Sentence>}
           <Buttons role="none">
             <PressableContext.Provider value={{ hasKeys: choice === "no" }}>
               <Button testID="lock-leave-no" onPress={() => answer(false)}>{t`Cancel`}</Button>
             </PressableContext.Provider>
             <PressableContext.Provider value={{ hasKeys: choice === "yes" }}>
-              <Button variant="primary" testID="lock-leave-yes" onPress={() => answer(true)}>{isRestart ? t`Restart` : t`Shut Down`}</Button>
+              <Button variant="primary" testID="lock-leave-yes" onPress={() => answer(true)}>{yes}</Button>
             </PressableContext.Provider>
           </Buttons>
         </>
@@ -126,7 +137,7 @@ export const LockLeave: FC<LockLeaveProps> = props => {
           <Sentence>{sentence(leave)}</Sentence>
           {signedIn ? <Sentence>{t`Still signed in:`}</Sentence> : undefined}
           {signedIn?.people.map(person => <Name key={person.user}>{calledName(person)}</Name>)}
-          {signedIn && signedIn.others > 0 ? <Name>{signedIn.others === 1 ? t`Somebody else` : t`Other people`}</Name> : undefined}
+          {others ? <Name>{others}</Name> : undefined}
           {leave.hasClosed ? <Sentence>{t`Some apps may have been closed.`}</Sentence> : undefined}
         </>
       )}
