@@ -266,10 +266,10 @@ if (process.argv[2] === "program") {
     await reads({ bar: null });
     front(6, "/menus");
     await reads(bar(6, "File"));
+    // (It has none at once, not in a moment: also where another window with menus follows right after it.)
     front(7);
-    await reads({ bar: null });
     front(8, "/menus");
-    await reads(bar(8, "File"));
+    await reads({ bar: null }, bar(8, "File"));
     feed({ focus: null });
     await reads({ bar: null });
   }));

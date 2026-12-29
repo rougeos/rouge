@@ -121,7 +121,7 @@ export function openInAppMenu(menu: AppMenu, item: number, listener: Opening["li
     queueMicrotask(() => endOpening(opening));
   }
   return () => {
-    if (openings.delete(opening) && isPresent(menu)) {
+    if (openings.delete(opening)) {
       reader?.say({ window: menu.window, binding: menu.binding, close: item });
     }
   };
@@ -197,10 +197,8 @@ function setPresent(menu: AppMenu | undefined, areOthersComing = false): void {
 function setBar(next: AppMenuBar | undefined): void {
   clearTimeout(barEnds);
   barEnds = undefined;
-  if (next !== bar) {
-    bar = next;
-    barListeners.forEach((listener) => listener(next));
-  }
+  bar = next;
+  barListeners.forEach((listener) => listener(next));
 }
 
 function endOpening(opening: Opening): void {
