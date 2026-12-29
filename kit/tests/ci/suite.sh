@@ -45,6 +45,8 @@ unit_first() {
   stage waits "python3 tests/ci/unittest-lines.py ci.waits tests/ci/waits_test.py" || failed=1
   # Importing the checks' library makes no folder on the machine (tests/lib/kitapp.py, T1171).
   stage run-folder "python3 tests/ci/unittest-lines.py ci.run-folder tests/ci/run_folder_test.py" || failed=1
+  # What the judged job names (T2600).
+  stage judged "python3 tests/ci/unittest-lines.py ci.judged tests/ci/judged_test.py" || failed=1
   # What starts the workflow is what its plan job counts as its own (.github/workflows/kit.yml).
   stage plan "python3 tests/ci/unittest-lines.py ci.plan tests/ci/plan_test.py" || failed=1
   # The image's own package resolver accepts this commit's workspace (T257): npm skips a folder

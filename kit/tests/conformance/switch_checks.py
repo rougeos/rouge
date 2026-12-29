@@ -1,10 +1,10 @@
 """The conformance groups that time the canvas's switches (run.py): switch, and assistive."""
-import json, os, subprocess, sys, time
+import json, os, statistics, subprocess, sys, time
 
 from kitapp import NODE, RESULTS, RUN, Others, loadavg  # noqa: E402
 from verdicts import check, not_judged, report
 from helpers import set_assistive
-from speed import runner_speed, too_slow
+from speed import runner_speed
 from demo_checks import t_accessibility, t_accessibility_tree
 
 
@@ -83,6 +83,26 @@ def switch_measure(rounds=2, name="switch", health=False):
         p.wait(10)
 
 
+def slower_than_reference(before):
+    """How many times slower than the reference machine this one is, for frames to be divided by:
+    the smaller of the gauge's ratio before the switches and again now, after them, so that one
+    reading that something held up excuses nothing; never under 1, a faster machine is held to the
+    same figures."""
+    ratios = [r for r in (before.get("ratio"), runner_speed(again=True).get("ratio")) if r]
+    return max(1.0, min(ratios, default=1.0)), ratios
+
+
+def within(lines, slower):
+    """Whether every switch and the median are within their budgets with the frames divided by
+    `slower`, and what was so judged."""
+    got = [l for l in lines if l.get("event") == "switch"]
+    frames = {(l["entry"], l["round"]): l["toPresentedFrames"] / slower for l in got if "toPresentedFrames" in l}
+    late = [{"entry": e, "round": r, "scaled": round(f, 2)} for (e, r), f in frames.items() if f > OWN_BUDGET_FRAMES.get(e.rsplit("#", 1)[-1], SWITCH_BUDGET_FRAMES)]
+    median = statistics.median(frames.values()) if frames else None
+    ok = len(frames) == len(got) and not late and median is not None and median <= SWITCH_MEDIAN_FRAMES
+    return ok, {"scaled_median_frames": median and round(median, 3), "scaled_worst_frames": frames and round(max(frames.values()), 2), "scaled_late": late[:8]}
+
+
 def t_switch():
     switch_run()
 
@@ -93,6 +113,10 @@ def switch_run(suffix=""):
     JavaScript to the frame that shows the new entry, within SWITCH_BUDGET_FRAMES frames of 60 Hz
     (an entry of OWN_BUDGET_FRAMES within its own, its two visits printed as `own_budgets`), and
     the median within SWITCH_MEDIAN_FRAMES (tests/bench/switch.py).
+
+    A result over a limit is judged again with each switch's frames divided by how many times slower
+    than its reference the machine runs the speed gauge (`slower_than_reference`; T2600): a hosted
+    runner is up to 2 times slower, and until then the check there was seldom judged.
 
     The times are wall times, so they hold only on a machine with cores to spare. What decides is
     how many cores everything else used while the switches were timed (kitapp.Others: busy CPU
@@ -155,16 +179,18 @@ def switch_run(suffix=""):
         report(f"canvas.switch{suffix}", seen)
     else:
         # Judged first: a pass is a pass, on any machine (a slow or loaded one only makes it a
-        # stronger one). Only a result that would fail is left unjudged when the machine could
-        # not be trusted to time it (loaded by others, or slower than its reference).
+        # stronger one). A result that would fail is judged again allowing for a slow machine, and
+        # is left unjudged only when other work on the machine could have made it.
         ok = m["code"] == 0 and whole and (s.get("median_frames") or 99) <= SWITCH_MEDIAN_FRAMES
+        if not ok and whole:
+            slower, ratios = slower_than_reference(speed)
+            ok, scaled = within(m["lines"], slower)
+            seen = {"slower": slower, "gauge_ratios": ratios, **scaled, **seen}
         why = None
         if not ok and whole and free is not None and free < SWITCH_MIN_FREE_CORES:
             why = f"others used {o.cores} of {o.cpus} cores, leaving {free}, under {SWITCH_MIN_FREE_CORES}"
         elif not ok and whole and wait is not None and wait > SWITCH_MAX_WAIT_MS:
             why = f"the canvas waited {wait} ms a switch for a core, over {SWITCH_MAX_WAIT_MS}"
-        elif not ok and whole:
-            why = too_slow(speed)
         if why:
             not_judged("canvas.switch", f"would fail, but {why}", seen)
         else:

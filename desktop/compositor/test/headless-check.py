@@ -75,6 +75,10 @@ FRAME_BAR, TITLE_FROM, TITLE_TO = 32, 74, 10
 # runner has 4 cores: pixman's bound is four times its measure, GLES's is
 # a frame at 60 Hz (llvmpipe spreads over every core).
 FRAME_P95_BOUND_MS = {"pixman": 5.0, "gles": 16.7}
+# Two hundred stuck windows on a machine that draws them slowly: their frames may take this many
+# times what the same windows' take while they answer, measured just before (stuck.many, T2600).
+# Hosted runners read 1.6 (arm64) and 2.5 (x86_64) times at most, with nothing wrong.
+STUCK_OVER_ANSWERING = 3.0
 
 failures = []
 # How many checks were made.
@@ -18109,6 +18113,9 @@ def stuck(renderer, target, work):
         p1, i1 = new()
         r = p1("extra 199 120 90 5533aa", timeout=90)
         ws = ask(ctl, {"cmd": "windows"})["windows"]
+        time.sleep(0.3)
+        ask(ctl, {"cmd": "bench", "frames": 10}, timeout=60)
+        answering = sorted(ask(ctl, {"cmd": "bench", "frames": 100}, timeout=60)["ms"])[94]
         marked = stop_answering(ctl, p1, i1)
         ok = wait_for(lambda: all(w.get("answering") is False for w in ask(ctl, {"cmd": "windows"})["windows"]), 3)
         check(r == "extras 199" and len(ws) == 200 and marked and ok,
@@ -18126,7 +18133,10 @@ def stuck(renderer, target, work):
         a = cpu_sample(comp_pid[0])
         ms = sorted(ask(ctl, {"cmd": "bench", "frames": 100}, timeout=60)["ms"])
         b = cpu_sample(comp_pid[0])
-        judge_frames(name, FRAME_P95_BOUND_MS[renderer], "two hundred stuck windows", ms, a, b, "D202 2, S4")
+        # A slow machine slows both: the bound is the frame's, or, where the same windows drew
+        # slowly before any was stuck, what their marks may add to that.
+        bound = round(max(FRAME_P95_BOUND_MS[renderer], STUCK_OVER_ANSWERING * answering), 1)
+        judge_frames(name, bound, f"two hundred stuck windows ({answering:.2f} ms p95 while they answered)", ms, a, b, "D202 2, S4")
         p1("thaw")
         back = wait_for(lambda: all(w.get("answering") is not False for w in ask(ctl, {"cmd": "windows"})["windows"]), 3)
         check(back, f"{name}: and all two hundred unmarked at its pong (D202 2, S4)")
@@ -31209,8 +31219,11 @@ def material_shared(renderer, target, work):
         # 7. The shared steps fail: each on its own in the same frame, told once.
         clean = shot(True)
         counted(False)
+        # Counted from rest: a frame still on its way would be shared, and counted with those that fail.
+        told("set_material", on=True, reblur=False, alone=False)
+        assert wait_for(lambda: (f0 := frames(ctl), time.sleep(0.2)) and frames(ctl) == f0, 5), "no rest before the failure"
         s0 = stats()
-        told("set_material", on=True, alone=False, fail_share=True)
+        told("set_material", on=True, reblur=True, alone=False, fail_share=True)
         frames_of(3)
         st = stats()
         made = {k: st[k] - s0[k] for k in ("blurs", "pieces", "failed")}
@@ -31246,38 +31259,46 @@ def material_shared(renderer, target, work):
         # A blur that reads one that waited and got no picture: it reads it without, in that
         # very frame. Two apart and one over the first, against the two with no material. The
         # two have the one even color behind them that a material with no blur has (fill.rs).
-        over = opened(200, 160)
-        place(over[1], 160, 160)
-        for pr, _ in wins:
-            pr("material win destroy")
-            pr("material win commit")
-        assert wait_for(lambda: stats()["materials"] == 1, 3), stats()
-        inside = lambda png, x, y: [r[x * 4:(x + 200) * 4] for r in png_rgba(png)[2][y:y + 160]]
-        want = inside(shot(True)[0], 160, 160)
-        for pr, _ in wins:
-            pr("material win rects 0 0 200 160 0")
-            pr("material win commit")
-        assert wait_for(lambda: stats()["materials"] == 3, 3), stats()
-        same("one over one of two that wait")
-        s0, f0 = stats(), frames(ctl)
-        told("set_material", on=True, reblur=True, alone=False, fail_share=True, fail_waiting=True)
-        # (Taken at once: half a second on, a working picture is let go and another frame drawn.)
-        assert wait_for(lambda: frames(ctl) > f0, 5, 0.005), "no frame drawn"
-        got = told("picture")["png"]
-        drawn, st = frames(ctl) - f0, stats()
-        is_same = inside(got, 160, 160) == want
-        # (Of the second, which nothing is over: but for its edge.)
-        colors = {bytes(r[x * 4:x * 4 + 3]) for r in inside(got, 540, 90)[10:150] for x in range(10, 190)}
-        even = tuple(16 + v * 239 / 255 for v in EVEN)
-        say(is_same and st["failed"] - s0["failed"] == 2 and st["sharing_off"] and drawn == 1 and len(colors) == 1 and close(tuple(*colors), even, 2),
-            f"the two that waited got no picture, and the one over the first reads it without: {st['failed'] - s0['failed']} lost, "
-            f"{drawn} frame, the same picture {is_same}, one of the two {sorted(map(tuple, colors))[:3]}, want {even}")
-        told("set_material", on=True, fail_share=False, fail_waiting=False)
-        closed([over[0]] + [pr for pr, _ in wins])
-        assert wait_for(lambda: stats()["materials"] == 0, 3), stats()
-        wins = [opened(200, 160), opened(200, 160)]
-        for (_, wid), at in zip(wins, ((60, 90), (540, 90))):
-            place(wid, *at)
+        # (Only a picture of that frame can say so: in a later one the blurs may have been tried again.
+        # On a slow machine another is drawn before it is taken: then the scene is set again, twice at most.)
+        for left in (2, 1, 0):
+            over = opened(200, 160)
+            place(over[1], 160, 160)
+            for pr, _ in wins:
+                pr("material win destroy")
+                pr("material win commit")
+            assert wait_for(lambda: stats()["materials"] == 1, 3), stats()
+            inside = lambda png, x, y: [r[x * 4:(x + 200) * 4] for r in png_rgba(png)[2][y:y + 160]]
+            want = inside(shot(True)[0], 160, 160)
+            for pr, _ in wins:
+                pr("material win rects 0 0 200 160 0")
+                pr("material win commit")
+            assert wait_for(lambda: stats()["materials"] == 3, 3), stats()
+            same("one over one of two that wait")
+            s0, f0 = stats(), frames(ctl)
+            told("set_material", on=True, reblur=True, alone=False, fail_share=True, fail_waiting=True)
+            # (Taken at once: half a second on, a working picture is let go and another frame drawn.)
+            assert wait_for(lambda: frames(ctl) > f0, 5, 0.005), "no frame drawn"
+            got = told("picture")["png"]
+            drawn, st = frames(ctl) - f0, stats()
+            is_same = inside(got, 160, 160) == want
+            # (Of the second, which nothing is over: but for its edge.)
+            colors = {bytes(r[x * 4:x * 4 + 3]) for r in inside(got, 540, 90)[10:150] for x in range(10, 190)}
+            even = tuple(16 + v * 239 / 255 for v in EVEN)
+            is_right = is_same and st["failed"] - s0["failed"] == 2 and st["sharing_off"] and len(colors) == 1 and close(tuple(*colors), even, 2)
+            is_told = drawn == 1 or left == 0
+            if is_told:
+                say(is_right and drawn == 1,
+                    f"the two that waited got no picture, and the one over the first reads it without: {st['failed'] - s0['failed']} lost, "
+                    f"{drawn} frame, the same picture {is_same}, one of the two {sorted(map(tuple, colors))[:3]}, want {even}")
+            told("set_material", on=True, fail_share=False, fail_waiting=False)
+            closed([over[0]] + [pr for pr, _ in wins])
+            assert wait_for(lambda: stats()["materials"] == 0, 3), stats()
+            wins = [opened(200, 160), opened(200, 160)]
+            for (_, wid), at in zip(wins, ((60, 90), (540, 90))):
+                place(wid, *at)
+            if is_told:
+                break
 
         # 9. Two screens at two scales, each with its own.
         told("test_screen_add", width=1600, height=1200, scale=2)
