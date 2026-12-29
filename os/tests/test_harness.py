@@ -19,6 +19,7 @@ import pwd
 import re
 import shutil
 import signal
+import struct
 import subprocess
 import sys
 import tempfile
@@ -871,6 +872,47 @@ class KernelFaults(unittest.TestCase):
         self.assertEqual(faults([other, fault, other, code, "Code: not after a fault", trap, code, other]),
                          [fault, code, trap, code])
         self.assertEqual(faults([other, code]), [])
+
+
+class CrashEvidence(unittest.TestCase):
+    """crash-guest.py's journal lines and its word on a missing stack (T2617)."""
+
+    guest = load("crash_guest", "crash-guest.py")
+
+    def test_the_last_lines_are_those_since_the_process_started(self):
+        def entry(at, words):
+            return {"__MONOTONIC_TIMESTAMP": str(at), "_PID": "7", "SYSLOG_IDENTIFIER": "rouge-compositor", "MESSAGE": words}
+        said = [entry(1, "the one before it"), *[entry(1_000_000 + n, f"line {n}") for n in range(250)],
+                entry(9_000_000, "long after")]
+        lines = self.guest.window(said, 1_000_000, 2_000_000)
+        self.assertEqual(len(lines), 200)
+        self.assertTrue(lines[0].endswith("rouge-compositor[7]: line 50"), lines[0])
+        self.assertTrue(lines[-1].endswith(": line 249"), lines[-1])
+
+    def test_a_stack_of_the_main_thread_that_says_nothing_is_none(self):
+        other = "Stack trace of thread 9:\n#0  0x1 poll (libc.so.6 + 0x1)\n"
+        empty = "Stack trace of thread 7:\n#0  0x2 n/a (n/a + 0x0)\nELF object binary architecture: AMD x86-64"
+        self.assertFalse(self.guest.has_stack(empty + "\n" + other, "7"))
+        self.assertFalse(self.guest.has_stack(other, "7"))
+        self.assertTrue(self.guest.has_stack(other, "9"))
+
+    def test_a_cut_core_is_told_with_who_cut_it(self):
+        # An ELF core of one segment of 3 MiB at 4096, and only 1 MiB of it written.
+        head = b"\x7fELF\x02\x01".ljust(32, b"\0") + struct.pack("<Q", 64)
+        head = head.ljust(54, b"\0") + struct.pack("<HH", 56, 1)
+        head = head.ljust(64, b"\0") + struct.pack("<IIQQQQQQ", 1, 6, 4096, 0, 0, 3 << 20, 3 << 20, 4096)
+        with tempfile.NamedTemporaryFile() as core:
+            core.write(head.ljust(1 << 20, b"\0"))
+            core.flush()
+            e = {"COREDUMP_PID": "7", "COREDUMP_FILENAME": core.name}
+            why = self.guest.why_no_stack(e, [])
+            self.assertIn("is cut, 1 of 3 MiB", why)
+            self.assertIn("SIGKILL", why)
+            self.assertIn("systemd-coredump cut it", self.guest.why_no_stack(e, ["Core of 7 was truncated to 1 bytes."]))
+            core.truncate(4096 + (3 << 20))
+            self.assertIn("is whole", self.guest.why_no_stack(e, []))
+        self.assertIn("no core of it is kept. Resource limits disable it for process 7",
+                      self.guest.why_no_stack({"COREDUMP_PID": "7"}, ["Resource limits disable it for process 7."]))
 
 
 if __name__ == "__main__":
