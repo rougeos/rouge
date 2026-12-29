@@ -77,7 +77,6 @@ use smithay::{
 use zbus::{Connection, MatchRule, Message, MessageStream, export::futures_core::Stream, message::Type, zvariant::OwnedValue};
 
 use crate::state::Comp;
-use crate::test_hooks::{self, Hook};
 
 /// How long the bus and the service have for an answer.
 const LIMIT: Duration = Duration::from_secs(10);
@@ -142,7 +141,7 @@ pub struct Layouts {
     has: Keymap,
     said: Vec<&'static str>,
     /// The check's: while this file is there, the seat takes no keymap.
-    refuse: Option<PathBuf>,
+    pub refuse: Option<PathBuf>,
 }
 
 impl Layouts {
@@ -243,7 +242,6 @@ pub fn begins(state: &mut Comp) {
 
 /// `folder`: instead of the base system's (the check's).
 pub fn start(state: &mut Comp, folder: Option<OsString>) -> Result<(), String> {
-    state.layouts.refuse = test_hooks::var_os(Hook::KeyboardRefuse).filter(|_| state.test_input).map(PathBuf::from);
     if let Err(e) = person_start(state, folder.map_or_else(|| FOLDER.into(), PathBuf::from)) {
         tracing::warn!("the folder of the person's keyboard layout is not watched: {e}");
     }
