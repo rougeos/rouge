@@ -8,7 +8,8 @@
       after the person's press in it: the portal service, which opens a web
       link for a sandboxed app. The compositor alone knows where the presses go.
 
-      It is offered to every client but an app in a sandbox.
+      It is offered to the portal service alone: a client in no sandbox that runs
+      in the unit rouge-portal.service of the person's session.slice.
     </description>
     <request name="destroy" type="destructor">
       <description summary="the manager goes; what was asked is still answered"/>
@@ -20,10 +21,11 @@
         of an activation token (docs/activation.md): the person's last key or
         button press went to a window client of that app, it is recent, it has
         not brought a window forward yet, the screen is not locked, the app has
-        a window, and no earlier ask was answered pressed for this press.
+        a window, and no earlier ask was answered pressed for this press. The
+        app's clients are those in Flatpak's sandbox with that id.
       </description>
       <arg name="id" type="new_id" interface="rouge_press_v1"/>
-      <arg name="app" type="string" summary="the app's id, as its sandbox or its unit names it"/>
+      <arg name="app" type="string" summary="the app's id, as Flatpak's sandbox names it"/>
     </request>
   </interface>
 

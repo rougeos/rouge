@@ -3,6 +3,7 @@
 //!
 //! - **Only right after the person's press in that app** (D234, D255): the compositor is asked
 //!   (`links/press.rs`). There is no window of ours and no question to anyone.
+//!   An app that asked without one is not asked about again for a moment.
 //! - **The address is not read.** The front end has it and hands it to the browser; nothing here
 //!   looks at it, logs it or keeps it.
 //! - **Everything else is answered "cancelled"**: files, folders, other schemes, no press.
@@ -44,10 +45,17 @@ const MAX_REQUESTS: usize = 8;
 /// The most apps the front end may offer, and the longest name of one.
 const MAX_CHOICES: usize = 1024;
 const MAX_CHOICE: usize = 255;
-/// How long finding the browser may take, the wait for its turn included, and then the compositor's
-/// answer. The person's press counts for some seconds, and the browser's window has to come within them.
+/// How long finding the browser may take, the wait for its turn included, and before that the
+/// compositor's answer. The person's press counts for some seconds, and the browser's window has to come within them.
 const BROWSER_WITHIN: Duration = Duration::from_secs(3);
 const PRESS_WITHIN: Duration = Duration::from_secs(2);
+/// An app that asked without a press is refused at once for this long, with no question to the
+/// compositor: a `Close` and a new request cost it nothing otherwise.
+const UNPRESSED_FOR: Duration = Duration::from_millis(500);
+/// The most apps that are remembered so; the oldest goes first.
+const MAX_UNPRESSED: usize = 64;
+/// The reason of an answer where the person pressed nothing: there is nothing to say of it.
+const NO_PRESS: &str = "";
 /// The same trouble is said once in this time.
 const SAID_ONCE_IN: Duration = Duration::from_secs(60);
 
@@ -79,7 +87,9 @@ impl Gate {
     /// `front_end`: who that is, as of the message before.
     pub fn admit(&self, message: &Message, front_end: Option<&str>) -> Option<Event> {
         let header = message.header();
-        if message.message_type() != Type::MethodCall || header.sender().map(|sender| sender.as_str()) != front_end {
+        // (With no front end there is nobody to answer, also not a message that names no sender.)
+        let front_end = front_end?;
+        if message.message_type() != Type::MethodCall || header.sender().is_none_or(|sender| sender.as_str() != front_end) {
             return None;
         }
         let interface = header.interface()?.as_str();
@@ -94,6 +104,12 @@ impl Gate {
             REQUEST if header.member()? == "Close" && self.lock().contains(path) => Some(Event::Called(message.clone())),
             _ => None,
         }
+    }
+
+    /// The front end has changed: what was open is none of the next one's. To be called where that
+    /// is read, before any message of the new one is.
+    pub fn clear(&self) {
+        self.lock().clear();
     }
 
     fn lock(&self) -> MutexGuard<'_, HashSet<String>> {
@@ -116,6 +132,8 @@ pub struct Links {
     tell: mpsc::Sender<Event>,
     /// By the request's path.
     open: HashMap<String, Open>,
+    /// The apps whose last question found no press, or was not waited for, and when.
+    unpressed: HashMap<String, Instant>,
     disks: Arc<Disks>,
     /// One look for the browser at a time: its disk may never answer.
     turn: Arc<Semaphore>,
@@ -125,7 +143,7 @@ pub struct Links {
 
 impl Links {
     pub fn new(bus: Connection, gate: Gate, events: mpsc::Receiver<Event>, tell: mpsc::Sender<Event>) -> Self {
-        Self { bus, gate, events, tell, open: HashMap::new(), disks: Arc::default(), turn: Arc::new(Semaphore::new(1)), out: Vec::new(), said: HashMap::new() }
+        Self { bus, gate, events, tell, open: HashMap::new(), unpressed: HashMap::new(), disks: Arc::default(), turn: Arc::new(Semaphore::new(1)), out: Vec::new(), said: HashMap::new() }
     }
 
     /// Returns only when it cannot go on, and says why.
@@ -149,11 +167,15 @@ impl Links {
             // Nobody waits for the answers any more.
             Event::FrontEnd => {
                 self.open.drain().for_each(|(_, open)| open.task.abort());
-                self.gate.lock().clear();
                 Ok(())
             }
             Event::Done(path, answer) => {
                 let Some(open) = self.end(&path) else { return Ok(()) };
+                if matches!(answer.result, Err(NO_PRESS)) {
+                    self.keep_out(&open.app);
+                } else {
+                    self.unpressed.remove(&open.app);
+                }
                 if let Some(note) = answer.note {
                     self.log(note);
                 }
@@ -172,6 +194,17 @@ impl Links {
         let open = self.open.remove(path)?;
         self.gate.lock().remove(path);
         Some(open)
+    }
+
+    /// `app` is refused from now on, for `UNPRESSED_FOR`.
+    fn keep_out(&mut self, app: &str) {
+        let now = Instant::now();
+        self.unpressed.retain(|_, since| now.saturating_duration_since(*since) < UNPRESSED_FOR);
+        if self.unpressed.len() >= MAX_UNPRESSED && !self.unpressed.contains_key(app) {
+            let oldest = self.unpressed.iter().min_by_key(|(_, since)| **since).map(|(app, _)| app.clone());
+            oldest.and_then(|app| self.unpressed.remove(&app));
+        }
+        self.unpressed.insert(app.to_owned(), now);
     }
 
     fn called(&mut self, call: &Message) -> zbus::Result<()> {
@@ -214,7 +247,8 @@ impl Links {
             && choices.iter().all(|choice| choice.len() <= MAX_CHOICE)
             && !self.open.contains_key(&path)
             && self.open.len() < MAX_REQUESTS
-            && self.open.values().all(|open| open.app != app);
+            && self.open.values().all(|open| open.app != app)
+            && self.unpressed.get(app).is_none_or(|since| since.elapsed() >= UNPRESSED_FOR);
         if !is_taken {
             if !self.open.contains_key(&path) {
                 self.gate.lock().remove(&path);
@@ -227,6 +261,8 @@ impl Links {
         let task = tokio::spawn(async move {
             let _ = tell.send(Event::Done(done, work.await)).await;
         });
+        // Until it is known that the person pressed: a `Close` may come first.
+        self.keep_out(app);
         self.open.insert(path, Open { app: app.to_owned(), call: call.clone(), task: task.abort_handle() });
         Ok(())
     }
@@ -251,9 +287,15 @@ impl Links {
     }
 }
 
-/// The browser and a token for it, or why not; the reason is empty where there is nothing to say (no
-/// press). The browser is looked for first, so that a press is spent only on a link that can be opened.
+/// The browser and a token for it, or why not. The compositor is asked first, at once: the press
+/// that is meant is the last one as the request comes. With no browser nothing opens, so nothing is
+/// lost with the press.
 async fn answer(bus: Connection, app: String, choices: Vec<String>, disks: Arc<Disks>, turn: Arc<Semaphore>) -> Answer {
+    let token = match tokio::time::timeout(PRESS_WITHIN, press::ask(&bus, &app)).await {
+        Ok(Ok(Some(token))) => token,
+        Ok(Ok(None)) => return Answer { result: Err(NO_PRESS), note: None },
+        _ => return Answer { result: Err("the compositor does not say whether the person pressed anything"), note: None },
+    };
     let look = async {
         let turn = turn.acquire_owned().await.ok()?;
         let (found, is_found) = oneshot::channel();
@@ -266,15 +308,7 @@ async fn answer(bus: Connection, app: String, choices: Vec<String>, disks: Arc<D
     };
     let unread = (Err("the installed apps could not be read"), None);
     let (browser, note) = tokio::time::timeout(BROWSER_WITHIN, look).await.ok().flatten().unwrap_or(unread);
-    let result = match browser {
-        Err(why) => Err(why),
-        Ok(browser) => match tokio::time::timeout(PRESS_WITHIN, press::ask(&bus, &app)).await {
-            Ok(Ok(Some(token))) => Ok((browser, token)),
-            Ok(Ok(None)) => Err(""),
-            _ => Err("the compositor does not say whether the person pressed anything"),
-        },
-    };
-    Answer { result, note }
+    Answer { result: browser.map(|browser| (browser, token)), note }
 }
 
 /// The web browser that opens a link, among the apps that the front end `offered`, or why there is none;

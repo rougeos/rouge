@@ -421,6 +421,12 @@ pub fn id_of(client: &ClientState) -> Option<&str> {
     }
 }
 
+/// Whether the client is in Flatpak's sandbox and `id` is the one the sandbox gave. A unit's name
+/// says nothing here: a program in no sandbox may run in a unit of any name.
+pub fn is_flatpak_app(client: &ClientState, id: &str) -> bool {
+    client.app.as_ref().is_some_and(|app| app.engine.as_deref() == Some(crate::translate::FLATPAK) && app.id.as_deref() == Some(id))
+}
+
 impl Comp {
     /// None: nobody the person could be told of.
     fn who_asks(&self, surface: &WlSurface) -> Option<Who> {

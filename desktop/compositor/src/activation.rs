@@ -788,7 +788,7 @@ impl Comp {
         let dh = self.dh.clone();
         let is_apps = |client: &ClientId| {
             let data = dh.backend_handle().get_client_data(client.clone()).ok();
-            data.is_some_and(|d| d.downcast_ref::<ClientState>().and_then(crate::awake::id_of) == Some(app))
+            data.is_some_and(|d| d.downcast_ref::<ClientState>().is_some_and(|c| crate::awake::is_flatpak_app(c, app)))
         };
         let has_window = self.windows().filter_map(client_id).any(|c| is_apps(&c));
         let now = Instant::now();

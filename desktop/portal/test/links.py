@@ -159,6 +159,11 @@ class Desk:
 
 
 # ---------------------------------------------------------------- the steps
+def quiet():
+    """Past the time for which an app that asked without a press is refused at once."""
+    until(lambda: False, 0.6)
+
+
 def opens(desk):
     """The press, the default browser, and what is refused."""
     desk.press(token="t-1")
@@ -166,9 +171,11 @@ def opens(desk):
     check("after a press: the browser and the compositor's token, for the app that asks", answer == (DONE, {"choice": BROWSER, "activation_token": "t-1"}) and desk.compositor.asked == [FILM], (answer, desk.compositor.asked))
     answer = desk.choose()
     check("without another press: canceled", answer == (CANCELED, {}), answer)
+    quiet()
     desk.press(TALK)
     answer = desk.choose()
     check("another app's press does not count", answer == (CANCELED, {}) and TALK in desk.compositor.pressed, answer)
+    quiet()
     desk.press()
     answer = desk.choose(kind=WEB)
     check("an http link as an https one", answer[0] == DONE, answer)
@@ -199,7 +206,7 @@ def opens(desk):
         desk.compositor.asked.clear()
         desk.press()
         answer = desk.choose(choices=offered)
-        check(f"{what}: canceled, and the press is not spent", answer == (CANCELED, {}) and not desk.compositor.asked, (answer, desk.compositor.asked))
+        check(f"{what}: canceled, once the compositor was asked", answer == (CANCELED, {}) and desk.compositor.asked == [FILM], (answer, desk.compositor.asked))
     # (Which of the two, the computer's own browsers decide; the program's unit tests hold the words.)
     said = [desk.log().count(why) for why in ("there is no web browser", "the front end offers no web browser")]
     check("the log says once why no browser is used", max(said) == 1, said)
@@ -232,11 +239,16 @@ def limits(desk):
     check("a compositor that does not answer ends in canceled", until(lambda: first, 8) and first[0] == (CANCELED, {}), first)
     until(lambda: all(answer for _, answer in open_ones), 10)
 
+    quiet()
     path, closed = desk.begin()
     until(lambda: False, 0.2)
     reply = desk.front.call_sync(NAME, path, REQUEST, "Close", None, None, 0, 5000, None).unpack()
     check("a request that the front end closes is ended", reply == () and until(lambda: closed, 2) and closed[0] == (ENDED, {}), (reply, closed))
 
+    desk.compositor.asked.clear()
+    answer = desk.choose()
+    check("closed before its answer, the app is refused at once, and the compositor is not asked", answer == (CANCELED, {}) and not desk.compositor.asked, (answer, desk.compositor.asked))
+    quiet()
     path, gone = desk.begin()
     until(lambda: False, 0.2)
     desk.front.call_sync(*BUS, "ReleaseName", GLib.Variant("(s)", (FRONT,)), None, 0, 5000, None)
@@ -253,6 +265,20 @@ def limits(desk):
     except GLib.Error as error:
         bad = Gio.DBusError.get_remote_error(error)
     check("arguments that do not fit are refused", bad == "org.freedesktop.DBus.Error.InvalidArgs", bad)
+
+    quiet()
+    desk.compositor.asked.clear()
+    began = GLib.get_monotonic_time()
+    answers = [desk.choose(TALK) for _ in range(50)]
+    # (One question for each half second that the loop took, and the first.)
+    most = 2 + (GLib.get_monotonic_time() - began) // 500_000
+    desk.press()
+    other_one = []
+    took = timed(lambda: other_one.append(desk.choose()))
+    asked = desk.compositor.asked.count(TALK)
+    check("an app that asks without a press over and over is mostly not asked about, and another app's link opens",
+          all(answer == (CANCELED, {}) for answer in answers) and asked <= most < 50 and other_one[0][0] == DONE and took < 1,
+          (asked, most, other_one, f"{took:.3f} s"))
 
 
 # An app in a sandbox: `open URI` through the portal, and its answer's code.
@@ -346,10 +372,11 @@ def whole(desk, target):
             unit = "/user.slice/user-1000.slice/user@1000.service/session.slice/rouge-portal.service"
             assert hc.ask(ctl, {"cmd": "test_units", "entries": "/usr/share/applications", "group": unit}).get("ok")
             browser, b = opened(cenv, "3355aa", 500)
-            box = hc.Sandbox(rt, f"box-{renderer}", f"{rt}/wayland-t", engine="org.example.Sandbox", app=FILM, instance="1")
+            box = hc.Sandbox(rt, f"box-{renderer}", f"{rt}/wayland-t", engine="org.flatpak", app=FILM, instance="1")
             app, a = opened(dict(cenv, WAYLAND_DISPLAY=box.path), "aa3355", 300)
             code = asks(film, ADDRESS)
             check(f"{renderer}: before the person presses anything: canceled", code == str(CANCELED), code)
+            quiet()
             w = next(w for w in windows() if w["id"] == a)
             r = hc.ask(ctl, {"cmd": "test_click", "x": w["x"] + w["width"] // 2, "y": w["y"] + w["height"] // 2})
             assert r.get("ok") and hc.wait_for(lambda: int(app("pointer").split()[3]) > 0, 3), f"the click did not arrive: {r}"
