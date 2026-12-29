@@ -644,10 +644,18 @@
       "state": "draft",
       "translation": "Anmeldung erforderlich"
     },
+    "2yKMkY34": {
+      "source": "Open Sign-In Page…",
+      "where": [
+        "src/wifiMenu.ts:45"
+      ],
+      "state": "draft",
+      "translation": "Anmeldeseite öffnen…"
+    },
     "Z1Sf1UJI": {
       "source": "Wi-Fi",
       "where": [
-        "src/wifiMenu.ts:45",
+        "src/wifiMenu.ts:48",
         "src/wifiTile.tsx:51"
       ],
       "state": "draft",

@@ -643,10 +643,18 @@
       "state": "draft",
       "translation": "로그인 필요"
     },
+    "2yKMkY34": {
+      "source": "Open Sign-In Page…",
+      "where": [
+        "src/wifiMenu.ts:45"
+      ],
+      "state": "draft",
+      "translation": "로그인 페이지 열기…"
+    },
     "Z1Sf1UJI": {
       "source": "Wi-Fi",
       "where": [
-        "src/wifiMenu.ts:45",
+        "src/wifiMenu.ts:48",
         "src/wifiTile.tsx:51"
       ],
       "state": "draft",
