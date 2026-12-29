@@ -29,6 +29,7 @@ declare -A node_sha=(
 # GStreamer, for the video player's check (crates/video): the plugins of the formats that play, of
 # those it refuses, and gst-launch-1.0, which makes its clips. PulseAudio with pactl, for the check of a
 # video in a window (packages/components/test/video.py): the sound server that it plays into.
+# openh264 is for the player's check alone: a decoder of H.264 that it takes as a video chip's.
 # `file` is what xdg-open asks for a file's kind; without it, it ends with status 3.
 # python3-gobject-base is GLib for Python, for the desktop's file dialogs' check (part portal-dialogs).
 pkgs=(sway wtype grim at-spi2-core dbus-daemon xdg-dbus-proxy glib2 xdg-utils file mesa-dri-drivers mesa-vulkan-drivers vulkan-loader
@@ -36,7 +37,7 @@ pkgs=(sway wtype grim at-spi2-core dbus-daemon xdg-dbus-proxy glib2 xdg-utils fi
   google-noto-sans-cjk-fonts google-noto-sans-arabic-fonts google-noto-sans-hebrew-fonts
   git jq procps-ng util-linux-core findutils coreutils gawk sed diffutils xz tar gzip zstd which time
   rsync curl ca-certificates shadow-utils libatomic libstdc++
-  gstreamer1 gstreamer1-plugins-base gstreamer1-plugins-good gstreamer1-plugins-bad-free gstreamer1-plugin-libav pulseaudio pulseaudio-utils)
+  gstreamer1 gstreamer1-plugins-base gstreamer1-plugins-good gstreamer1-plugins-bad-free gstreamer1-plugin-libav gstreamer1-plugin-openh264 pulseaudio pulseaudio-utils)
 # What the renderer's build needs (the same -devel packages as the build machine).
 [ -n "$rust" ] && pkgs+=(gcc gcc-c++ clang make perl rustup fontconfig-devel freetype-devel
   libxkbcommon-devel wayland-devel openssl-devel)
