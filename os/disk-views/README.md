@@ -52,9 +52,9 @@ If Ann closes hers and opens the volume again while Bob goes on, Ann's new one i
 
 ## Writing one out
 
-`write-out` is the one call that lasts. The program answers `begun`, and then every 5 s looks again and calls `syncfs` on the volume, until the caller says that it has said everything (it shuts its side of the connection), and then answers `done`. It goes on only while a disk with that number is there, udev's record calls it external, and the partition is FAT or exFAT and mounted in some person's folder under this disk's name; otherwise it ends with `refused` and the word. Who is at the screen does not matter: nothing is shown or opened for anybody.
+`write-out` is the one call that lasts. The program answers `begun`, and does nothing if that cannot be said. Then, round after round, the first at once: it looks again, opens the top folder, says `round` and waits for an empty line (the caller has on record that a round is under way), calls `syncfs` on the volume, and says `ok`. Then it waits 5 s. When the caller says that it has said everything (it shuts its side of the connection), the program answers `done`. It goes on only while a disk with that number is there, udev's record calls it external, and the partition is FAT or exFAT and mounted for writing in some person's folder under this disk's name; otherwise it ends with `refused` and the word. Who is at the screen does not matter: nothing is shown or opened for anybody.
 
-It opens the top folder of the volume for each round and closes it after, so between rounds it holds nothing. FAT and exFAT let nobody but the owner into that folder, and the program has no right to pass that by: it opens it with the file-system user of that person (`setfsuid`), and reads nothing. `failed` says that the writing out itself failed. A round in which nothing is waiting writes nothing. A disk that hangs holds up this one process and nothing else.
+It opens the top folder of the volume for each round and closes it after, so between rounds it holds nothing. It takes the first mount through which the folder can be reached and opened. FAT and exFAT let nobody but the owner into that folder, and the program has no right to pass that by: it opens it with the file-system user of that person (`setfsuid`), and reads nothing. `failed` says that the writing out itself failed. A round in which nothing is waiting writes nothing. A disk that hangs holds up this one process and nothing else.
 
 ## Taking one away
 
@@ -85,7 +85,7 @@ A plain `umount`, never a forced one, and then the folder. If something holds it
 - **Who gets into a view.** The folder `/run/media/<person>` is root's, and that one person may go through it. The first person's is the same, so neither gets into the other's.
 - **What is not kept from anybody.** Whoever has a view can read what any person has put on a FAT, exFAT or NTFS volume. That is what using a disk together means (D456).
 - **A view that is kept alive.** A program can hold a view in mounts of its own, where nobody else sees it. `umount` says it is done, and the volume lives on. rouge-disks finds that when it opens the disk for itself alone, and does not call it `done`.
-- **Many calls.** 48 at once, each with 16 MB at most; rouge-disks keeps 16 volumes written at once at most.
+- **Many calls.** 64 at once, each with 16 MB at most; rouge-disks keeps 16 volumes written at once at most.
 
 ## Tests
 

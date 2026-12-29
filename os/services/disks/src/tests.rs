@@ -285,14 +285,20 @@ impl Base for Rc<Fake> {
         assert!(self.world.borrow_mut().written_out.insert((of, seq, place)), "it is written out once at a time");
         self.world.borrow_mut().done_written.push((seq, place));
         let (ends, is_in_round) = (self.world.borrow().write_out_ends.clone(), self.world.borrow().is_in_round);
-        if is_in_round {
+        // As the program: nothing is written before this is on record for a next process.
+        let begins = || {
             round(true);
+            let kept = self.world.borrow().kept.clone().expect("kept");
+            assert_eq!(kept.taken_over().get(seq), Account::Lost, "a round before it is on record");
+        };
+        if is_in_round {
+            begins();
         }
         let end = match ends {
             Some((after, how)) => {
                 // (A round that fails was told of before it began.)
                 if matches!(how, Fault::Lost(_)) {
-                    round(true);
+                    begins();
                 }
                 sleep(after).await;
                 Err(how)

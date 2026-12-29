@@ -132,9 +132,12 @@ Whether a disk can be taken out as it is, without an eject, is in every file tha
 
 - The service cannot do that itself: it needs a descriptor of something on the volume, and it gets into nobody's folder (and is to have no way in). Nothing else that needs no right writes out one file system. So it asks [rouge-disk-views](../../disk-views/README.md) (`write-out`), with one call that lasts for as long as the volume stays open. That program holds the volume only while a round is under way.
 - Nothing shows from outside that something waits to be written, so no round waits for a sign. With nothing written, a round writes nothing and asks the disk nothing. It costs a wake-up of that one process every 5 s for each such volume; the service wakes every second for an open volume anyway. A volume that rests has no rounds.
-- Before a volume is closed (an eject, a rest, a sign-out) the call is ended and its end is waited for, so a round never makes a volume `busy`. A disk that does not answer keeps that one disk's closing waiting, as the closing itself would, and nothing else.
-- A round that could not write makes the disk `lost`: the kernel says that once, and this can be when it did.
-- A call that ends by itself is made again 30 s later. No more than 16 volumes at once.
+- Before each round the program says so and waits, and the service puts on record that a round of this volume is under way (in the file of the errors). After the round the record is taken back. A service that takes over and finds it takes the disk for `lost`: the round may have heard of a failed writing, which the kernel says once, and nobody else has. Between rounds there is no such record, so a restart with an idle stick says nothing, unless it falls into the moment of a round.
+- A round that did not end well makes the disk `lost`, whether the program said so or the call ended. What happens before a round begins loses nothing.
+- Before a volume is closed, its writing out is told to end and its end is waited for, so a round never makes a volume `busy`. An eject tells all of the disk at once, also of a volume that is not listed as open any more, and each volume waits for its own alone. When nothing has moved on that volume for 60 s, the eject ends `failed`: it has not finished. Never `done`, and no other disk or volume waits for it. A rest or a sign-out waits for a second and tries again later; the last look (quiet, asleep, signed in) comes after the end. The call stays on the books until the program really ends.
+- After a sign-out that has to try again, the rounds go on between the tries.
+- A call that ends by itself is made again 30 s later. No more than 16 are running at once.
+- A volume that is mounted read-only is not written out.
 - The other kinds are as the kernel has them.
 
 A rest closes a volume that nobody uses, so that its disk is `safe` without an eject. It is only for an opening whose every caller agreed (`rests`):
