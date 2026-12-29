@@ -363,20 +363,20 @@ def unplaced(a):
     click(a, "sb-home")
     c = Client(a.p.pid)
     time.sleep(1.0)
-    objects = {n["path"]: n for n in c.walk()}
     a.inspect.act("do-none")
     forget(a)
     key("shift+Tab")
     with c.events() as events:
         key("Tab")
         a.inspect.idle(5)
-    heard = [objects.get(line.split(":")[0].strip()) for line in events.lines if "StateChanged ('focused', 1" in line]
+    heard = [line.split(":")[0].strip() for line in events.lines if "StateChanged ('focused', 1" in line]
     rows = places(a)
     rings, around = ringed(a, rows), ringed_edges(a, rest)
     check("row-menu-sidebar.unplaced.ring-on-the-first-row", rings == ["home"] and state(a) == {"selected": "", "told": ""}, {"rings": rings, **state(a)})
     check("row-menu-sidebar.unplaced.no-ring-around", around == [], around)
     # AT-SPI's state 23 is "selected".
-    row = heard[-1] if heard else None
+    # Read again: its states as they are now, with nothing selected.
+    row = c.node(heard[-1]) if heard else None
     check("row-menu-sidebar.unplaced.reader-hears-the-row", bool(row) and row["name"] == "Home" and 23 not in row["states"], row)
     for name, press in (("down", "Down"), ("return", "Return"), ("space", "space")):
         arrive()

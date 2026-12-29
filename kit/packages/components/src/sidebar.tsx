@@ -631,9 +631,10 @@ export const Sidebar: FC<SidebarProps> = props => {
   // The row that may be about to move (below).
   const moving = useRef<string | null>(null);
   const menu = useRowMenu({
-    order, disabled, cursor: spot,
-    // What the menu key is about: the row the ring is on.
-    selected: new Set(spot === null || disabled.has(spot) ? [] : [spot]),
+    order, disabled, cursor,
+    // What the menu key is about: the row the ring is on. A ring on the first row for want of a
+    // selection is not one: the menu is then about no row (T2060).
+    selected: new Set(cursor === null || disabled.has(cursor) ? [] : [cursor]),
     elementOf: (row) => `${testID}-${row}`,
     isFocused: isFocusedOwn,
     holder: wrapRef,
@@ -788,7 +789,7 @@ export const Sidebar: FC<SidebarProps> = props => {
   const typed = useRef({ text: "", at: 0 });
   const onKey = (e: KeyDownEvent) => {
     if (menu && e.key === MENU_KEY) {
-      moving.current = spot;
+      moving.current = cursor;
       menu.openForSelection();
       return;
     }
@@ -847,7 +848,7 @@ export const Sidebar: FC<SidebarProps> = props => {
       focusable
       forceState={forced.forceState}
       // Return is the window's, but while there is a row here for it to choose.
-      keys={["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft", "Home", "End", "*", ...(isUnplaced && first !== null ? ["Enter"] : []), ...(menu ? [MENU_KEY] : [])]}
+      keys={["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft", "Home", "End", "*", ...(isUnplaced && first !== null ? ["Enter", " "] : []), ...(menu ? [MENU_KEY] : [])]}
       onKeyDown={onKey}
       onFocus={() => {
         setIsFocused(true);
