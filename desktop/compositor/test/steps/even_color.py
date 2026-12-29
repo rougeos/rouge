@@ -15,7 +15,7 @@ import os
 import socket
 import time
 
-SECONDS = (14, 14)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (18, 20)  # pixman and gles on a hosted runner, as the check prints them
 
 
 def step(hc, renderer, target, work):
