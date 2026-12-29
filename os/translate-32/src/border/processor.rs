@@ -126,6 +126,10 @@ impl Default for StateBuffer {
 
 static OUR_PARTS: AtomicU32 = AtomicU32::new(0);
 static OUR_SIZE: AtomicU32 = AtomicU32::new(0);
+/// Every part that the kernel has switched on, and how long the state with all of them is: its own
+/// frames are so.
+static ALL_PARTS: AtomicU32 = AtomicU32::new(0);
+static ALL_SIZE: AtomicU32 = AtomicU32::new(0);
 /// Where each part ends.
 static PART_ENDS: [AtomicU32; 8] = [const { AtomicU32::new(0) }; 8];
 
@@ -138,7 +142,10 @@ pub fn learn() {
         return;
     }
     // SAFETY: the processor has the instruction, as it just said.
-    let switched_on = unsafe { read_switched_on() } as u32 & PARTS;
+    let all = unsafe { read_switched_on() } as u32;
+    ALL_PARTS.store(all, Ordering::Relaxed);
+    ALL_SIZE.store(__cpuid_count(0xd, 0).ebx, Ordering::Relaxed);
+    let switched_on = all & PARTS;
     let (mut parts, mut size) = (0b11, FIRST_PART + HEADER);
     for part in 2..8 {
         if switched_on & 1 << part != 0 {
@@ -260,7 +267,7 @@ pub fn load_state(thread: &Thread, read: impl Fn(usize, &mut [u8]) -> bool) -> b
     let length = number(&buffer.bytes, WORDS_AT + 16) as usize;
     let mut is_long = ours != 0
         && number(&buffer.bytes, WORDS_AT) == LONG_STATE
-        && (FIRST_PART + HEADER..=room).contains(&length)
+        && (FIRST_PART + HEADER..=ALL_SIZE.load(Ordering::Relaxed) as usize).contains(&length)
         && number(&buffer.bytes, WORDS_AT + 4) as usize >= length + 4;
     if is_long {
         let mut end = [0; 4];
@@ -271,14 +278,17 @@ pub fn load_state(thread: &Thread, read: impl Fn(usize, &mut [u8]) -> bool) -> b
     }
     let present = if is_long {
         let parts = number(&buffer.bytes, WORDS_AT + 8) & ours;
-        if length < length_with(parts) || !read(OLD_PART + FIRST_PART, &mut buffer.bytes[FIRST_PART..length])
-        {
+        // What lies past our room are parts that we do not give back.
+        let used = length.min(room);
+        if length < length_with(parts) || !read(OLD_PART + FIRST_PART, &mut buffer.bytes[FIRST_PART..used]) {
             return false;
         }
-        buffer.bytes[length..].fill(0);
+        buffer.bytes[used..].fill(0);
         // A header that the processor would refuse.
         let header = &buffer.bytes[FIRST_PART..FIRST_PART + HEADER];
-        if number(header, 0) & !ours != 0 || header[4..].iter().any(|&byte| byte != 0) {
+        if number(header, 0) & !ALL_PARTS.load(Ordering::Relaxed) != 0
+            || header[4..].iter().any(|&byte| byte != 0)
+        {
             return false;
         }
         number(header, 0) & parts

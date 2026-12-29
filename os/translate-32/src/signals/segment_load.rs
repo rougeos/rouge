@@ -182,6 +182,8 @@ pub(super) fn lost_segment(thread: &Thread) -> bool {
     let differs = |register, now: u64| segments.base(register).is_some_and(|base| base as u64 != now);
     let is_lost = differs(Register::Gs, processor::gs_base()) || differs(Register::Fs, processor::fs_base());
     if is_lost {
+        // What the registers hold now says which of the three.
+        thread.segments.set(segments);
         load_registers(thread);
     }
     is_lost
