@@ -266,6 +266,8 @@ def run(work, built):
         second = told(cmd="test_screen_add", width=800, height=600)["output"]
         # (Less than the compositor waits before it ends a program that does not answer.)
         both = bool(wait_for(lambda: program()["shown"] == 2 and is_composed() and is_composed(second), 4, 0.01))
+        # (Where the program has only just started its time is still coming in, for 0.3 s.)
+        wait_for(lambda: time_in(png_rows(picture())) > 300, 2, 0.02)
         first, other = png_rows(picture(f"{name}-first")), png_rows(picture(name, output=second))
         # The background is lighter in its middle than the cover, or a surface with nothing in it.
         saw = {"both": both, "the time on the first": time_in(first), "white on the other": white(other, 0, 600, 0, 800), "the other's middle": pixel(other, 400, 300)}
