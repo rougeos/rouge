@@ -456,8 +456,11 @@ def otherwise(hc, d, say):
     d.ask(cmd="test_motion", x=x + 20, y=y + 20)
     d.ask(cmd="test_button", x=x + 20, y=y + 20, state="press")
     p("move")
-    d.ask(cmd="test_motion", x=d.screen[0] + 200, y=200)
-    d.ask(cmd="test_button", x=d.screen[0] + 200, y=200, state="release")
+    # (In steps, as a hand does it: a frame has it on the second screen before the last one.)
+    for by in (200, 210, 220):
+        d.ask(cmd="test_motion", x=d.screen[0] + by, y=200)
+        d.frame()
+    d.ask(cmd="test_button", x=d.screen[0] + 220, y=200, state="release")
     assert hc.wait_for(lambda: d.place(i)[0] >= d.screen[0], 3), f"it is not on the second screen: {d.place(i)}"
     d.frame()
     fades("from another screen than the dock's")
