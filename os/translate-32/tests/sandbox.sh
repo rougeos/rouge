@@ -34,8 +34,8 @@ if [ -n "$COMPAT32" ]; then
     # Where the extension is mounted in an app.
     there=/app/lib/i386-linux-gnu
     gcc -m32 -O1 -Wall -Wno-unused-parameter -I"$all/window" -o "$all/window/window" "$here/window.c" \
-        "$all/window/xdg-shell.c" "$COMPAT32/lib/libwayland-client.so.0" \
-        -Wl,--dynamic-linker=$there/ld-linux.so.2 -Wl,-rpath=$there -Wl,--disable-new-dtags -Wl,-rpath-link="$COMPAT32/lib"
+        "$all/window/xdg-shell.c" "$COMPAT32/libwayland-client.so.0" \
+        -Wl,--dynamic-linker=$there/ld-linux.so.2 -Wl,-rpath=$there -Wl,--disable-new-dtags -Wl,-rpath-link="$COMPAT32"
     # What it needs, and what that needs, from the extension alone.
     needed="ld-linux.so.2"
     look_at="$all/window/window"
@@ -45,13 +45,13 @@ if [ -n "$COMPAT32" ]; then
             for library in $(readelf -d "$file" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p'); do
                 case " $needed " in *" $library "*) continue ;; esac
                 needed="$needed $library"
-                next="$next $COMPAT32/lib/$library"
+                next="$next $COMPAT32/$library"
             done
         done
         look_at=$next
     done
     for library in $needed; do
-        cp -L "$COMPAT32/lib/$library" "$all/window/lib/"
+        cp -L "$COMPAT32/$library" "$all/window/lib/"
     done
     echo "from the extension: $needed"
     parts="$parts window"

@@ -88,6 +88,8 @@ sudo REGISTER=1 tests/compare.sh FOLDER TRANSLATOR
 sudo tests/refused.sh FOLDER TRANSLATOR
 ```
 
+`runs` is also run with `personality` refused, as a Flatpak sandbox refuses it.
+
 In an app's sandbox: the accounts test's part T32 runs one 32-bit program in a Flatpak app on a TEST
 disk, with the switch off and on (TS1). `tests/sandbox.sh FOLDER` makes a tar with which the same part
 also runs the test programs there, to be read and not judged (`TRANSLATE_32_TRIAL`).
@@ -142,8 +144,10 @@ four are the ones worth knowing.
 - **Another error** may be told first when several things are wrong at once.
 - **A program started from an open file** that is marked to close then finds that file open.
 - **The highest 16 MB** of the 4 GB stay free, and a stack grows to 64 MB at most.
-- **In a Flatpak sandbox** its filter refuses `personality` and `modify_ldt`. So an old program whose
-  file says nothing of its stack cannot run code in its data or its heap there, which the kernel alone
-  would let it, and a program that asks for segments of its own with `modify_ldt` gets `EPERM`.
+- **In a Flatpak sandbox** its filter refuses `personality` and `modify_ldt`. A program that asks for
+  segments of its own with `modify_ldt` gets `EPERM`.
+- **Old programs whose file says nothing of its stack** may run code from whatever they may read, as on
+  the kernel alone. Where the kernel may not be told so (a sandbox), the translator adds the permission
+  itself, to what the program maps, protects, attaches and grows its heap by.
 - **It needs** a kernel with Syscall User Dispatch, and a processor that lets programs set the base of
   a segment (FSGSBASE). Without them it says so and ends.
