@@ -1,6 +1,30 @@
 {
   "language": "es",
   "messages": {
+    "Pwqkdw1v": {
+      "source": "Loading…",
+      "where": [
+        "src/appMenus.tsx:62"
+      ],
+      "state": "draft",
+      "translation": "Cargando…"
+    },
+    "CSzi3mag": {
+      "source": "No Items",
+      "where": [
+        "src/appMenus.tsx:65"
+      ],
+      "state": "draft",
+      "translation": "Ningún ítem"
+    },
+    "n6PpTGCj": {
+      "source": "Not Answering",
+      "where": [
+        "src/appMenus.tsx:68"
+      ],
+      "state": "draft",
+      "translation": "No responde"
+    },
     "BkLXeJvV": {
       "source": "{$title}, wants attention",
       "where": [
@@ -905,7 +929,7 @@
     "H09FjAtE": {
       "source": "Menu bar",
       "where": [
-        "src/topBar.tsx:111"
+        "src/topBar.tsx:113"
       ],
       "state": "draft",
       "translation": "Barra de menús"
@@ -913,7 +937,7 @@
     "uAQUqIoZ": {
       "source": "Status",
       "where": [
-        "src/topBar.tsx:120"
+        "src/topBar.tsx:123"
       ],
       "state": "draft",
       "translation": "Estado"

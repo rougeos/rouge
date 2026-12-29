@@ -263,6 +263,43 @@ test("a menu bar's titles are ordinary pressable controls, each opening its own 
   act(() => r.unmount());
 });
 
+test("a menu bar whose menus are asked for as they open: the one before stays until the next is here, and takes no choice", () => {
+  const [told, chosen] = [[], []];
+  const row = (value) => [{ label: value, value }];
+  const bar = (file, edit, more = {}) => h(m.MenuBar, {
+    menus: [{ id: "1", title: "File", entries: file }, ...(edit === null ? [] : [{ id: "2", title: "File", entries: edit }])],
+    testID: "bar", title: (menu) => h(m.Button, null, menu.title), onAction: (value) => chosen.push(value), onOpenChange: (id) => told.push(id), ...more,
+  });
+  const r = render(bar(undefined, undefined));
+  const list = () => r.root.findAll((n) => typeof n.type !== "string" && n.props.onPick !== undefined);
+  const drawn = () => ["1", "2"].filter((id) => byTestID(r, `bar-${id}-menu`).length === 1);
+  const lit = () => ["1", "2"].filter((id) => byTestID(r, `bar-${id}`)[0]?.props["aria-expanded"]);
+  const press = (id) => act(() => byTestID(r, `bar-${id}`)[0].props.onPress());
+  assert.deepEqual(told, []);
+  press("1");
+  assert.deepEqual([told, lit(), drawn()], [["1"], ["1"], []]);
+  act(() => r.update(bar(row("new"), undefined)));
+  assert.deepEqual(drawn(), ["1"]);
+  // The second, of the same title: the app has closed the first by now, and has nothing of the second.
+  press("2");
+  act(() => r.update(bar(undefined, undefined)));
+  assert.deepEqual([told, lit(), drawn()], [["1", "2"], ["2"], ["1"]]);
+  act(() => list()[0].props.onPick("new"));
+  assert.deepEqual([chosen, lit()], [[], ["2"]]);
+  act(() => r.update(bar(undefined, row("cut"))));
+  assert.deepEqual(drawn(), ["2"]);
+  act(() => list()[0].props.onPick("cut"));
+  assert.deepEqual([chosen, told, drawn()], [["cut"], ["1", "2", undefined], []]);
+  // One that goes from the bar while it is open is closed, and stays so when it is back.
+  press("2");
+  act(() => r.update(bar(undefined, null)));
+  act(() => r.update(bar(undefined, row("cut"))));
+  assert.deepEqual([told.slice(3), lit(), drawn()], [["2", undefined], [], []]);
+  press("1");
+  act(() => r.unmount());
+  assert.deepEqual(told.slice(5), ["1", undefined]);
+});
+
 test("a group of options is not one control: none of its options takes what a parent gives", () => {
   const given = { isOpen: true, popup: "menu", testID: "given", onPress: () => { throw new Error("the parent's press ran"); } };
   const options = [{ value: "a", label: "A" }, { value: "b", label: "B" }];

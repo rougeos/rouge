@@ -1,6 +1,6 @@
 # App menus on the desktop: the bar and the launcher (T741, T2300)
 
-**Status: a proposal. The compositor's part, `rouge-menus`, our apps' export and the launcher's commands are written ("Build order").** The direction is the owner's (2026-12-28): no protocol of our own.
+**Status: a proposal. The compositor's part, `rouge-menus`, our apps' export, the launcher's commands and the bar's menus are written ("Build order").** The direction is the owner's (2026-12-28): no protocol of our own.
 Our apps export their menus by `com.canonical.dbusmenu`, as Qt apps do, and the desktop has one path for both.
 No app may read or press another's menu. An app that declares its commands (D220) does nothing more.
 
@@ -35,8 +35,8 @@ old reading therefore runs the same command or nothing.
 | When | The desktop asks | The app sends |
 | --- | --- | --- |
 | A window comes to the front | `GetLayout(0, 1, …)` | the top titles only |
-| The person opens a menu | `AboutToShow(id)`, `Event(id, "opened")`, `GetLayout(id, 1, …)` | that menu's items. In this order, since an app may fill it at either word and say no more of it |
-| It changes while open | nothing | `ItemsPropertiesUpdated` (gray, tick, title), `LayoutUpdated` (added, removed), once a commit |
+| The person opens a menu | `AboutToShow(id)`, `Event(id, "opened")`, `GetLayout(id, …)` | that menu's items, with the menus in it. In this order, since an app may fill it at either word and say no more of it |
+| It changes while open | `GetLayout(id, …)`, four times a second at the most | `ItemsPropertiesUpdated` (gray, tick, title), `LayoutUpdated` (added, removed), once a commit |
 | It closes | `Event(id, "closed")` | nothing more for it |
 | The launcher opens | `AboutToShow` on each top menu, `GetLayout(0, 5, …)`, then the same for menus still empty | the whole menu, once. Electron fills a menu only at `AboutToShow` (measured) |
 
@@ -232,8 +232,12 @@ side.
    no more, as another window is in front or the app has other menus, go at once: they are the last rows.
    The list of shortcuts, in the same panel at Command-?: written. It has the shortcuts of the app in front and those of
    the desktop that it can run.
-7. **Bar:** menus that open and follow changes (D80).
-8. Menus in Files and Preview (apps).
+7. **Bar:** menus that open and follow changes (D80, T2369). Written, for our own apps. What is chosen goes the launcher's
+   way. The titles of the window before stay for a moment, up to 100 ms, while those of the next one are on their way, so that
+   the bar is not empty for a frame; nothing opens in them. A menu that takes longer than that says "Loading…", and
+   "Not Answering" after a second. Before the registrar's name is taken it needs two things more: a place for the titles that
+   have no room, and menus in a menu that an app fills only as they open (Electron), which are gray now.
+8. Menus in Preview and our other apps (apps). Files has its own.
 9. Later: apps that register several windows' menus, X11 windows, GTK menus, `xdg-dbus-annotation`, icons.
 
 The registrar's name is taken only once the bar shows menus too, since it takes Qt's and Electron's out of their windows.
