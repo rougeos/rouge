@@ -174,7 +174,7 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
   const isUpdate = kind === "update";
   const [name, source] = [plain(givenName), plain(givenSource)];
   // A package that the source made: one line names it, and no maker is called confirmed.
-  const isPackaged = isPackagedBySource === true && givenSource !== "";
+  const isPackaged = isPackagedBySource === true;
   const publisher = givenPublisher === undefined || isPackagedBySource === true ? undefined : plain(givenPublisher);
   const hasNote = isRunning && allowed.has("files");
   const appId = plain(id);
