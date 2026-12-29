@@ -707,6 +707,8 @@ shares no build with the renderer.
       (step file `lock_leave`).
       - A network is named by its id, whose form alone is looked at (`{"join":"<id>","n":5}`, `{"joins":"done","n":5}`),
         and 5 s lie between two (step file `lock_join`).
+      - The keyboard layout is changed from there too (`{"layout":1}`, by its place), and by Control-Space, for a person
+        who has several (T2485; step file `lock_layouts`). It is no order to the desktop's program: `src/typing.rs`.
       - Each order says by when it has to have begun, `"by":81234567`, 5 s from the press, in milliseconds of the
         monotonic clock (Node's `process.hrtime`). The desktop's program begins none that it reads later.
       - **What the list does not hold:** the lock's program runs as the person, and the services answer it without the
@@ -2487,7 +2489,11 @@ What a client can and cannot do today:
   - **Keyboard layouts stand in the same list** (T2485; step `layouts`): `{"layout": "ch", "variant": "fr"}`.
     - A switch gives every app another keymap, with the layout in force. So no app is told which others the person
       has. It is one for the whole desktop, and not one for each window.
-    - With a method on, and on a locked screen, the account's own holds. After the way in, the one before is on again.
+    - With a method on the account's own holds. So it does as a screen locks, until the person goes to another
+      there: the locked screen says which one the keys have, and has the layouts alone. After a sleep or another
+      session, and with the cover on the main screen, which cannot say it, the account's own holds again. Control-Space
+      counts there while a password can be typed, on a screen that is lit; the key 한/영 does nothing. After the way
+      in, the one before is on again (step `lock_layouts`).
     - They are compiled as the file is read, on that thread. One that is no layout is passed over, with a line in
       the log, and the account's own is not there a second time.
     - With layouts alone in the list no method runs, and no app is offered text input for it.

@@ -31,6 +31,7 @@ const LINE = `
   export const leaveBar = () => said.push("bar is left");
   export const askToStart = what => said.push("start " + what);
   export const askToJoin = network => said.push("join " + network);
+  export const askToType = place => said.push("type with " + place);
   export const answer = isYes => said.push(isYes ? "yes" : "no");`;
 await build({
   stdin: {
@@ -39,6 +40,7 @@ await build({
       export { useBattery } from "./src/useBattery.ts";
       export { useNetwork } from "./src/useNetwork.ts";
       export { useKnownNetworks } from "./src/useKnownNetworks.ts";
+      export { useLayoutNames } from "./src/useLayoutNames.ts";
       export { usePerson } from "./src/usePerson.ts";
       export { fake, Fakes, native } from "@rouge-kit/react";
       export { said, key } from "./src/lockLine.ts";`,
@@ -53,7 +55,7 @@ await build({
 });
 const m = await import(pathToFileURL(join(dir, "lock.mjs")).href);
 
-const LOCKED = { number: 1, stage: "locked", isResting: false, hasMoves: false, screens: ["eDP-1"], typed: 0, typings: 0, isCapsLockOn: false, layout: "German", check: "ready", until: undefined, leave: undefined, join: undefined, signIn: undefined, between: undefined };
+const LOCKED = { number: 1, stage: "locked", isResting: false, hasMoves: false, screens: ["eDP-1"], typed: 0, typings: 0, isCapsLockOn: false, layout: "German", layouts: undefined, check: "ready", until: undefined, leave: undefined, join: undefined, signIn: undefined, between: undefined };
 const row = (name, savedId, more) => ({ key: name, name: { text: name, bytes: name }, security: "password", bars: 2, savedId, hasWrongPassword: false, isJoined: false, isGone: false, ...more });
 
 /** What is done as a picture is drawn, once: no later work of the program's has run by then. */
@@ -78,7 +80,7 @@ function screen(t, { state = {}, connection = { kind: "cable" }, networks = { ro
   t.mock.method(m.native, "afterDrawn", (_, then) => waiting.push(then));
   m.said.length = 0;
   const fakes = [m.fake(m.usePerson, () => ({ person: { name: "Ada", color: "#3b82c4" } })), m.fake(m.useBattery, () => ({ battery: { level: 82, state: "discharging" } })), m.fake(m.useNetwork, () => ({ connection: network })),
-    m.fake(m.useKnownNetworks, isOpen => (isOpen ? networks : { rows: [], look: "looking" }))];
+    m.fake(m.useKnownNetworks, isOpen => (isOpen ? networks : { rows: [], look: "looking" })), m.fake(m.useLayoutNames, layouts => ({ names: layouts?.names.map(name => `${name}, translated`) ?? [] }))];
   let network = connection;
   const page = next => h(m.Fakes, { fakes }, h(Drawn, {}, h(m.LockScreen, { w: 1440, h: 900, state: { ...LOCKED, ...next }, isMain: true, onSubmit() {}, onChoose: user => m.said.push(`choose ${user ?? "somebody else"}`) })));
   let r;
@@ -111,17 +113,18 @@ function screen(t, { state = {}, connection = { kind: "cable" }, networks = { ro
     pointer: () => all(p => p.takesPointer && p.testID).map(n => n.props.testID),
     /** Which of these have the ring. */
     ringed: () => all(p => p.role === "button" && p.forceState?.includes("focus")).map(n => n.props.testID),
-    entries: () => all(p => p.role === "menuitem").map(n => text(n)),
-    lit: () => all(p => p.role === "menuitem" && p.highlighted).map(n => text(n)),
+    entries: () => all(p => p.role?.startsWith("menuitem")).map(n => text(n)),
+    lit: () => all(p => p.role?.startsWith("menuitem") && p.highlighted).map(n => text(n)),
+    checked: () => all(p => p.role?.startsWith("menuitem") && String(p["aria-checked"]) === "true").map(n => text(n)),
     /** Everything that is drawn or read aloud, as one text. */
     words: () => all(() => true).flatMap(n => [String(n.props["aria-label"] ?? ""), ...n.children]).filter(c => typeof c === "string" && c !== "").join(" | "),
   };
 }
 
-test("the bar says the battery, that there is a network and what the keyboard types with", t => {
+test("the bar says the battery and that there is a network", t => {
   const words = screen(t, { connection: { kind: "wifi", bars: 3 } }).words().split(" | ");
   // The names that are read aloud, and what is drawn beside a sign.
-  for (const want of ["Battery 82%", "82%", "Wi-Fi: Connected", "Keyboard Layout: German", "German"]) {
+  for (const want of ["Battery 82%", "82%", "Wi-Fi: Connected"]) {
     assert.ok(words.includes(want), `${want} in ${words}`);
   }
 });
@@ -322,6 +325,36 @@ test("the network's sign opens the networks that the computer has saved, and a p
   assert.deepEqual(s.said().toSorted(), ["menu closes", "menu opens"]);
   s.key("tab", "tab");
   assert.deepEqual(s.ringed(), ["lock-power"]);
+});
+
+test("with several keyboard layouts the bar always says which is on, and its menu goes to another", t => {
+  const layouts = { names: ["English (US)", "French", "German"], on: 1 };
+  const s = screen(t, { state: { layout: "French", layouts } });
+  assert.ok(s.named("Keyboard Layout: French, translated") && s.words().split(" | ").includes("French, translated"), s.words());
+  s.key("tab");
+  assert.deepEqual([s.ringed(), s.said()], [["lock-layout"], []]);
+  s.key("return");
+  assert.deepEqual([s.entries(), s.checked(), s.said()], [layouts.names.map(name => `${name}, translated`), ["French, translated"], ["menu opens"]]);
+  while (s.lit()[0] !== "German, translated") s.key("down");
+  s.key("return", "menuClosed", "barClosed");
+  s.drawn();
+  assert.deepEqual([s.said().toSorted(), s.entries()], [["menu closes", "type with 2"], []]);
+  // Nothing is changed here before the compositor says so, by its key too.
+  assert.ok(s.named("Keyboard Layout: French, translated"));
+  s.now({ layout: "German", layouts: { ...layouts, on: 2 } });
+  assert.ok(s.named("Keyboard Layout: German, translated"));
+  s.key("tab", "tab");
+  assert.deepEqual(s.ringed(), ["lock-power"]);
+  // One alone, which the person knows.
+  s.now({ layout: "German", layouts: undefined });
+  assert.deepEqual([s.host("lock-layout") === undefined, s.words().includes("German")], [true, false]);
+});
+
+test("the sign-in screen says what the computer's keyboard types with", t => {
+  const s = screen(t, { state: { signIn: { people: [], chosen: undefined, hasField: false, canContinue: false, isStarting: false, why: undefined } } });
+  assert.deepEqual([String(s.host("lock-layout")["aria-label"]), s.words().split(" | ").includes("German")], ["Keyboard Layout: German", true]);
+  s.key("tab");
+  assert.deepEqual(s.ringed(), []);
 });
 
 test("one that is not to be joined any more as Return comes is not asked for, and stays where it was", t => {
