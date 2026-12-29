@@ -2,10 +2,10 @@
 id: T2327
 title: Renderer: the right button's press keeps its order with the window's activation
 status: queued
-owner: none
+owner: t614-notch-title
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T07:54Z
+updated: 2026-12-29T00:19Z
 parent: T2239
 ---
 
@@ -20,3 +20,7 @@ The same change for the right button, as a patch of ours. It goes with the next 
 ## Done when
 
 - [ ] A right press and its release sent at once to a window behind are taken as the press that brings it forward, in 20 of 20 rounds with a busy app; seen red without the patch
+
+## Log
+
+- 2026-12-29T00:19Z assigned: t614-notch-title

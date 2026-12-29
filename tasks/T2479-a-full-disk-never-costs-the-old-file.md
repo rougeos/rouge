@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T23:52Z
+updated: 2026-12-29T00:05Z
 parent: T178
 ---
 
@@ -71,3 +71,4 @@ Nothing that is in use today is known to have lost a file.
   - Where the copy goes on, about as many were hurt with the room (440 to 517) as without it (448 to 502).
   - So it is built for the first case, and the second item now says what it does not cover.
 - 2026-12-28T23:52Z The last room of 96 MiB is being built: set aside for each signed-in person, handed over once when their folder is full. First the design of when it is set aside again, and how soon the service notices.
+- 2026-12-29T00:05Z The rule for the last room is read by both outside readers in its second form. It no longer goes to and fro. Review points are being repaired; the room kept back is built on top of it.

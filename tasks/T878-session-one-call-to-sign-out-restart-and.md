@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-28T22:33Z
+updated: 2026-12-29T00:07Z
 ---
 
 ## Goal
@@ -260,3 +260,5 @@ A firmware update being written always holds a restart, whatever you choose here
 - 2026-12-28T13:01Z The desktop's half is T2380.
 - 2026-12-28T22:33Z The desktop has begun to plan its half of the administrator's question (T2380), against the agreed lines and a stand-in.
   - Our half begins when the change between two people is on main.
+- 2026-12-29T00:07Z The change between two people is on main since the twenty-second joint branch (463cddb27f), so our half of the administrator's question begins: first the account service's part, then the leave service's.
+  - The base's part of Restart and Shut Down on the sign-in screen (T2455) goes with it: the words for the desktop first.

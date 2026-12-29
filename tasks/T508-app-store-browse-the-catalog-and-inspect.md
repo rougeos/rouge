@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T19:16Z
+updated: 2026-12-29T00:03Z
 blocked: Waiting for the signed Software package and apps service grant (T2397, T515 and T516). Check the installed catalog on both architectures in T2069.
 parent: T118
 preview: canvas kit/t508-software-design: Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
@@ -448,3 +448,10 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
   - An empty list rules out permission questions only. A publisher that has yet to be confirmed may still prompt the person. Keep the report hidden until Software has permission to call Look.
 - 2026-12-28T19:16Z The read-only apps service landed on main at c679471ad. The F31 check used a stand-in. The signed Software package still needs T515 and T2397.
   - Read source names and order from the service. Verify Flatport before Flathub and check the installed sandbox gets the catalogue connection under T2403. Keep installation and removal off.
+- 2026-12-28T20:10Z The file access check in T2410 waits for the image trial. OS reports the x86_64 image took 45 minutes to build. Its tests started at 20:03 UTC. Wait for the result before considering any change to the app.
+- 2026-12-28T20:21Z Reviewed image 22’s About and first-launch tests for T515 and T1733. A bundled app reports maker ours even without a source title. That alone triggers no warning. A copy running from the account uses its own source. Keep permission requests separate from source warnings.
+  - Software’s current read-only catalog does not call About. No change to the running catalog is needed.
+- 2026-12-28T20:26Z OS tested a bundled app on the x86_64 test image from 52366986088 (T2410). Both folder queries returned hidden with exit code 0. I checked the portal reader. It recognizes this as no direct write access. No app change is needed for this case.
+  - A writable folder, arm64 and the Save dialog itself were outside the trial. Image 22 includes T2441 and T1733 for first-launch questions. Software still lacks permission to request that report.
+- 2026-12-29T00:03Z Image 22 landed at 463cddb27f with both the service and the Kit reader for first-launch questions (T1733, T2441). Confirmed the two commits are on main. The read-only Software app still uses List, Watch, Text and Art. It cannot call Look or Access and keeps the permission report hidden.
+  - When Look is authorized, show the questions beside the matching requests and keep unrelated refusals visible. A missing list leaves the questions unknown. An empty list still permits a publisher check. T515 adds the image’s own installation, but the signed Software package and grant still need T2397.

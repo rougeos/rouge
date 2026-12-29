@@ -25,6 +25,7 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | `elements/variants/<name>/` | A hardware variant's own elements ([docs/hardware-variant.md](docs/hardware-variant.md)); its files are under `files/variants/<name>/`. |
 | `services/<name>/` | The source and units of the services that are ours: Rust crates, or units only. A service's source may also live elsewhere (the portal's is in `desktop/portal/`). |
 | `peer/` | The crate `rouge-peer`: who is on the other end of a service's socket ([docs/service.md](docs/service.md)). |
+| `who/` | The crate `rouge-who`: which of a person's own apps holds a folder or a disk, for the desktop's dialog ([its page](who/README.md)). |
 | `patches/<name>/` | Changes we carry on someone else's source that no one element's `files/` folder holds (Flatpak's); listed in [docs/upstream.md](docs/upstream.md). |
 | `files/<name>/` | Files that an element installs, in a folder named after the element or its area (see the exceptions below). |
 | `files/splash/` | The picture of start-up: the script that writes the placeholder, installed by `bootc-config.bst` ([docs/sealing.md](docs/sealing.md) section 2.7). |

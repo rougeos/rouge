@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T23:16Z
+updated: 2026-12-29T00:07Z
 blocked: Waiting for Kit 68 and an installed image with T2477 to compare real outputs. T372 design approval and a live change on a clean install are still open.
 parent: T118
 ---
@@ -286,3 +286,4 @@ Kit is designing the layout in T372. Start with one real setting or status, such
 - 2026-12-28T23:16Z The x86_64 run 52405096557 also passed all five name tests, 77 Settings tests and 73 behavior checks. All four pictures and four UI trees match arm64 byte for byte.
   - The command took 460 seconds, including 345 building the native module and 61 running Settings. Sent both results to Kit for desktop 68. The simulated output does not verify a live change on a real device.
 - 2026-12-28T23:16Z blocked: Waiting for Kit 68 and an installed image with T2477 to compare real outputs. T372 design approval and a live change on a clean install are still open.
+- 2026-12-29T00:07Z Desktop 67 landed in d3b0f05777. For a network indicator without a name, Kit provides network.connection (T2219). Use keyboardLayouts and layoutName for the computer and account layouts (T2481). A saved layout that is unavailable needs fallback wording. T2492 sound names remain in desktop 68.

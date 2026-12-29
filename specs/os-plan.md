@@ -335,7 +335,7 @@ Beside it, small pieces that need nobody's answer, started on 2026-12-25 while t
   - Korean, and Chinese by pinyin, in the development image, for the desktop to start (T2308);
   - a desktop that hangs is ended, started again and locked (T2442);
   - Task Manager is in the development image (T853).
-- **The twenty-third joint branch,** with the desktop's sixty-sixth version. First what is a fault of today:
+- **The twenty-third joint branch,** with the desktop's sixty-seventh version. First what is a fault of today:
   - names of files on NTFS sticks are right, and each person can change what another saved there (T2459);
   - a disk on which a Windows sleeps is opened only to be read, and the person is told why (T2467);
   - a version that fails at every start is counted also where it has no tries left, and only on the disk it came from (T2436);
@@ -347,8 +347,10 @@ Beside it, small pieces that need nobody's answer, started on 2026-12-25 while t
   - the microphone stays shut until the person says yes to that app (T2299);
   - an app finds printers and players on the home network (T2333);
   - an administrator's switch for dev mode (T2352);
-  - after it, or in it if they are ready: the first stage of installing beside a system that is there (T1619) and the boot loader built by us (T2351).
-- **Next, since it loses data:** on a disk that is full to its end, one of the usual ways of saving leaves an empty file (T2479). Some room is kept back in a person's folder, and the person is warned before.
+- **The twenty-fourth joint branch:**
+  - the first stage of installing beside a system that is there (T1619) and the boot loader built by us (T2351). A Windows on another disk in the start list is a piece of its own, later (T2493);
+  - the kernel's options for routes on the PC, as the Mac has them already (T1917).
+- **Next, since it loses data:** on a disk that is full to its end, one of the usual ways of saving leaves an empty file (T2479). Some room is kept back in a person's folder, and the person is warned before. A folder filled with very many tiny files is a case of its own (T2494).
 - **Small, beside them:**
   - a word on the screen when no desktop has come after 25 seconds (T2452);
   - sound comes out where something is connected, and outputs have names that people know (T2477);

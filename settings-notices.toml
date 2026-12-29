@@ -640,3 +640,8 @@ keeper = "kit"
 lock = "web/dev/preview-app/package-lock.json"
 ships = false
 keeper = "kit"
+
+[[packages]]
+lock = "os/who/Cargo.lock"
+ships = true
+keeper = "os"
