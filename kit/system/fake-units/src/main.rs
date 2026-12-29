@@ -7,7 +7,7 @@
 //! the real one, it says a change only to those who subscribed: what is of a service first, and then
 //! what is of any unit. It refuses who subscribes twice, and lists the units that are over first.
 //! A start asked of it (`StartTransientUnit`) is answered as begun, and it runs nothing: how the unit
-//! then is, is a step.
+//! then is, is a step. A unit that has a file (`StartUnit`, `StopUnit`) is active and gone at once, by its name.
 //!
 //! Its standard input takes one line of JSON a step:
 //! - `{"unit":"app-org.example.A@1.service","active":"active","sub":"running","start":"<32 digits>","job":0,
@@ -26,7 +26,7 @@
 //!
 //! It prints `fake-units: ready` once it holds the name, `fake-units: set` after each step, and each
 //! word it is told about a start: `{"called":"Stop","start":"…","with":["replace"]}`. Of a start asked of
-//! it, the unit: `{"called":"StartTransientUnit","unit":"app-…"}`.
+//! it, or of a stop by name, the unit: `{"called":"StartTransientUnit","unit":"app-…"}`.
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, Write};
 
@@ -69,6 +69,11 @@ fn path_of_start(start: &str) -> OwnedObjectPath {
     let first = start.as_bytes()[0];
     let first = if first.is_ascii_digit() { format!("_{first:02x}") } else { (first as char).to_string() };
     OwnedObjectPath::try_from(format!("{ROOT}/unit/{first}{}", &start[1..])).expect("a path")
+}
+
+/// As the manager's patterns, of which only `*` is known, once.
+fn is_like(unit: &str, pattern: &str) -> bool {
+    pattern.split_once('*').map_or(unit == pattern, |(start, end)| unit.starts_with(start) && unit.ends_with(end))
 }
 
 fn text<'a>(step: &'a Json, key: &str) -> &'a str {
@@ -195,7 +200,11 @@ impl Units {
                 }
             }
             "ListUnitsByPatterns" => {
-                let mut rows: Vec<Row> = self.all.iter().map(|(unit, step)| {
+                let (states, patterns): (Vec<String>, Vec<String>) = call.body().deserialize()?;
+                let is_asked = |unit: &str, step: &Json| {
+                    (states.is_empty() || states.iter().any(|state| state == text(step, "active"))) && patterns.iter().any(|pattern| is_like(unit, pattern))
+                };
+                let mut rows: Vec<Row> = self.all.iter().filter(|(unit, step)| is_asked(unit, step)).map(|(unit, step)| {
                     let none = OwnedObjectPath::try_from("/").expect("a path");
                     (unit.as_str(), "", "loaded", text(step, "active"), text(step, "sub"), "", path_of(unit), 0, "", none)
                 }).collect();
@@ -212,6 +221,29 @@ impl Units {
                     conn.reply_error(&header, name, &words).await?;
                 }
             },
+            "LoadUnit" => conn.reply(&header, &path_of(&call.body().deserialize::<String>()?)).await?,
+            "StartUnit" | "StopUnit" => {
+                let (unit, _): (String, String) = call.body().deserialize()?;
+                say(&json!({ "called": member, "unit": unit }).to_string());
+                conn.reply(&header, &OwnedObjectPath::try_from(format!("{ROOT}/job/10"))?).await?;
+                let (active, sub) = if member == "StartUnit" { ("active", "running") } else { ("inactive", "dead") };
+                let step = json!({ "unit": unit, "active": active, "sub": sub });
+                self.is_now(step.clone())?;
+                if !self.told.is_empty() {
+                    say_changed(conn, &step).await?;
+                }
+            }
+            "Get" if self.all.keys().any(|unit| path_of(unit).as_str() == path) => {
+                let (_, name): (String, String) = call.body().deserialize()?;
+                let step = self.all.iter().find(|(unit, _)| path_of(unit).as_str() == path).map(|(_, step)| step);
+                match step.and_then(|step| of_a_unit(step).remove(name.as_str())) {
+                    Some(value) => conn.reply(&header, &value).await?,
+                    None => {
+                        let (name, words) = refusal("DBus.Error.UnknownProperty", "no such property");
+                        conn.reply_error(&header, name, &words).await?;
+                    }
+                }
+            }
             "Get" => match self.all.iter().find(|(_, step)| !text(step, "start").is_empty() && path_of_start(text(step, "start")).as_str() == path) {
                 Some((unit, _)) => conn.reply(&header, &Value::from(unit.as_str())).await?,
                 None => {

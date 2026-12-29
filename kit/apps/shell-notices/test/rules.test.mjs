@@ -620,6 +620,114 @@ test("a join that failed is a banner that is kept nowhere, and waits for an open
   assert.deepEqual(rows(), []);
 });
 
+// While a game has game mode (T1961).
+
+/** Four apps' notices, one after the other; what their banners say. */
+async function inGame(at) {
+  const made = await make(at);
+  const from = (app, id, changed) => {
+    made.clock.now += 1000;
+    made.notices.fromApps([said(id, { app, posted: made.clock.now, ...changed })], LAST, anyApp);
+  };
+  const titles = () => made.notices.banners().map(id => made.rows().find(row => row.id === id)?.title);
+  return { ...made, from, titles, four: () => ["a", "b", "c", "d"].forEach(id => from(`org.example.${id}`, id)) };
+}
+
+test("while a game has game mode only the critical have a banner; as it ends the newest three come, each once", async () => {
+  const { notices, rows, kinds, banners, from, titles, four } = await inGame();
+  notices.setLocked(false);
+  notices.setGameMode(true);
+  four();
+  notices.runs([fault("org.example.Editor")], anyApp);
+  assert.deepEqual(banners(), []);
+  assert.equal(rows().filter(row => row.isSeen === 0).length, 5, "all in the list, and new there");
+  notices.battery(battery());
+  assert.deepEqual(banners(), ["battery"], "a critical one comes over the game");
+  notices.battery(battery({ state: "charging" }));
+  from("org.example.d", "d", { title: "d again" });
+
+  notices.setGameMode(false);
+  assert.deepEqual(banners(), ["appQuit", null, null]);
+  assert.deepEqual(titles(), [null, "d again", "title c"]);
+  assert.deepEqual(kinds(), [null, null, null, null, "appQuit"].sort());
+  notices.banners().forEach(notices.expire);
+  notices.setGameMode(true);
+  notices.setGameMode(false);
+  assert.deepEqual(banners(), [], "none comes a second time");
+});
+
+test("a program that starts again during a game or as it ended neither loses nor repeats a banner", async () => {
+  const first = await inGame();
+  first.notices.setLocked(false);
+  first.notices.setGameMode(true);
+  first.four();
+
+  // The game is there still: that is said before the lock is.
+  const second = await inGame(first.at);
+  second.notices.setLocked(true);
+  second.notices.setGameMode(true);
+  second.notices.setLocked(false);
+  assert.deepEqual(second.titles(), []);
+
+  // It has ended meanwhile.
+  const third = await inGame(first.at);
+  third.notices.setLocked(true);
+  assert.deepEqual(third.titles(), [], "not before the lock is known");
+  third.notices.setLocked(false);
+  assert.deepEqual(third.titles(), ["title d", "title c", "title b"]);
+
+  const fourth = await inGame(first.at);
+  fourth.notices.setLocked(false);
+  assert.deepEqual(fourth.titles(), []);
+});
+
+test("after a game no banner comes of a notice that was cleared, seen or behind the lock, nor with Do Not Disturb", async () => {
+  const { notices, rows, clock, titles, four } = await inGame();
+  const again = () => {
+    notices.clear(rows().map(row => row.id));
+    clock.now += 60_000;
+    notices.setGameMode(true);
+    four();
+  };
+  notices.setLocked(false);
+  again();
+  notices.clear([rows().find(row => row.title === "title d").id]);
+  notices.fromApps([takenBack("c", "org.example.c")], LAST, anyApp);
+  notices.setGameMode(false);
+  assert.deepEqual(titles(), ["title b", "title a"]);
+
+  again();
+  notices.setColumnOpen(true);
+  notices.setColumnOpen(false);
+  notices.setGameMode(false);
+  assert.deepEqual(titles(), []);
+
+  again();
+  notices.setLocked(true);
+  notices.setGameMode(false);
+  notices.setLocked(false);
+  assert.deepEqual(titles(), []);
+  assert.equal(rows().filter(row => row.isSeen === 0).length, 4, "they are in the list, and new");
+
+  again();
+  notices.setDoNotDisturb(true);
+  notices.setGameMode(false);
+  notices.setDoNotDisturb(false);
+  assert.deepEqual(titles(), []);
+});
+
+test("during a game one that is to be kept nowhere is dropped, and a join that failed is told after it", async () => {
+  const { notices, rows, banners, from } = await inGame();
+  notices.setLocked(false);
+  notices.setGameMode(true);
+  from("org.example.a", "a", { isTransient: true });
+  assert.deepEqual(rows(), []);
+  notices.joinFailed("Studio");
+  assert.deepEqual(rows(), []);
+  notices.setGameMode(false);
+  assert.deepEqual(banners(), ["joinFailed"]);
+});
+
 // The offer of the apps the person had open (T1806).
 
 const here = id => id !== "removed";

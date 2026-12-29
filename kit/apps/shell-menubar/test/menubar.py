@@ -43,6 +43,9 @@ window, test/app/shell.tsx in the components' tests):
   while a window of its app has the focus changes the id into the name (T613);
 - the system menu (T2200): it holds Sleep, and Lock Screen once the feed says the screen can be
   locked, and a press on that row orders it;
+- the sign of game mode (T1961), from the same feed: none before a game has had the mode; its menu has the
+  game by its name, checked; a press on that says so of the app, and nothing changes before the feed
+  says it; turned off, the sign stays with the check gone, until the game has quit;
 - the desktops (T629), from the same feed: no dot while there is one, a dot for each of several with
   the one shown marked, and a press on a dot asks the compositor for it by its number;
 - the clock follows the session's zone (TZ): the clock of a bar in a zone 5:30 east of UTC and
@@ -647,6 +650,56 @@ def main():
                     asked += ours.recv(4096)
         said = [line for line in asked.decode().split("\n") if '"lock"' in line]
         check("menubar.system-menu-locks", said == ['{"lock":"now"}'], {"said": said})
+        send(ours, {"focus": None})
+
+        # Game mode's sign (T1961).
+        def game(on, stopped):
+            return {"focus": None, "awake": [], "game": {"id": "org.example.Editor", "on": on, "stopped": stopped}}
+
+        def game_rows():
+            found = []
+
+            def walk(node):
+                if (node.get("role") or "").startswith("menuitem"):
+                    found.append((node.get("label"), "checked" in (node.get("states") or []), node["id"]))
+                for child in node.get("children", []):
+                    walk(child)
+
+            walk(find(bar.tree(), "menu-bar-game-menu") or {})
+            return found
+
+        def game_row_once(want, timeout=5):
+            end = time.monotonic() + timeout
+            while [r[:2] for r in game_rows()] != want and time.monotonic() < end:
+                time.sleep(0.1)
+            return [r[:2] for r in game_rows()]
+
+        send(ours, {"focus": None, "awake": []})
+        time.sleep(0.3)
+        without = label(bar, "menu-bar-game")
+        send(ours, game(True, False))
+        shown = label_once(bar, "menu-bar-game", "Game Mode is on")
+        at = find(bar.tree(), "menu-bar-game")["bounds"]  # the bar is at the screen's corner
+        pointer("move", int(at[0] + at[2] / 2), int(at[1] + at[3] / 2))
+        pointer("click")
+        rows_on = game_row_once([("Editor", True)])
+        asked, end = b"", time.monotonic() + 5
+        if rows_on:
+            bar.inspect.act(game_rows()[0][2], surface="menu-bar")
+            while b'"game"' not in asked and time.monotonic() < end:
+                if select.select([ours], [], [], 0.2)[0]:
+                    asked += ours.recv(4096)
+        said = [line for line in asked.decode().split("\n") if '"game"' in line]
+        held = label(bar, "menu-bar-game")
+        send(ours, game(False, True))
+        off = label_once(bar, "menu-bar-game", "Game Mode is off")
+        pointer("click")
+        rows_off = game_row_once([("Editor", False)])
+        send(ours, {"focus": None, "awake": []})
+        over = label_once(bar, "menu-bar-game", None)
+        check("menubar.game-mode", (without, shown, held, off, over) == (None, "Game Mode is on", "Game Mode is on", "Game Mode is off", None)
+              and rows_on == [("Editor", True)] and rows_off == [("Editor", False)] and said == ['{"game":"stop","id":"org.example.Editor"}'],
+              {"no game": without, "on": shown, "its row": rows_on, "pressed": said, "before it is told": held, "turned off": off, "its row then": rows_off, "quit": over})
         send(ours, {"focus": None})
 
         # Only the bar takes the pointer: the window's button is under the surface's clear part.

@@ -502,6 +502,7 @@ impl Comp {
         self.let_go_of_the_gone();
         if self.peers.left.swap(false, Ordering::Relaxed) {
             self.awake_left();
+            self.game_left();
             self.apps_left();
         }
     }

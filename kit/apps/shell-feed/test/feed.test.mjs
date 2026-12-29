@@ -126,6 +126,19 @@ if (process.argv[2] === "area") {
   }).now ?? null);
   // Before any line: nothing is known of the compositor, so nothing is said to it.
   askToStayAwake(3600);
+} else if (process.argv[2] === "game") {
+  globalThis.__kitShellFeed = 3;
+  const { sayOfGameMode, watchGameMode } = await import("../src/index.ts");
+  const say = (...what) => process.stdout.write(`SAW ${JSON.stringify(what)}\n`);
+  say("at first", watchGameMode((game) => {
+    say(game ?? null);
+    if (game?.isOn) {
+      sayOfGameMode("stop", game.id);
+      sayOfGameMode("allow", game.id);
+    }
+  }).now ?? null);
+  // Before any line: nothing is said.
+  sayOfGameMode("stop", "org.example.Chess");
 } else if (process.argv[2] === "launcher") {
   globalThis.__kitShellFeed = 3;
   const { openLauncher, watchCapsLock } = await import("../src/index.ts");
@@ -348,6 +361,15 @@ if (process.argv[2] === "area") {
       ["awake", null],
     ]);
     assert.equal(back, '{"awake":"stop","id":"org.example.Film"}\n{"awake":"allow","id":"org.example.Film"}\n{"awake":"hold","seconds":3600}\n{"awake":"hold","seconds":0}\n');
+  });
+
+  test("the game with game mode is told as the compositor says it, and it is turned off and on by its app's id (T1961)", async () => {
+    const chess = (on, stopped) => ({ focus: null, awake: [], game: { id: "org.example.Chess", on, stopped } });
+    const lines = [{ feed: 1 }, { focus: null, awake: [] }, chess(true, false), { ...chess(true, false), capsLock: true }, chess(false, true), { focus: null, awake: [] }].map((l) => `${JSON.stringify(l)}\n`);
+    const { saw, back } = await seen(lines, "game");
+    const id = "org.example.Chess";
+    assert.deepEqual(saw, [["at first", null], [{ id, isOn: true, isStopped: false }], [{ id, isOn: false, isStopped: true }], [null]]);
+    assert.equal(back, `{"game":"stop","id":"${id}"}\n{"game":"allow","id":"${id}"}\n`);
   });
 
   test("the screen is ordered locked only while the compositor says it can be (T2200)", async () => {

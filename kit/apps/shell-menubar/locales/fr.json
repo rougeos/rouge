@@ -279,6 +279,30 @@
       "state": "draft",
       "translation": "Bureau {$number}"
     },
+    "dCEcob-q": {
+      "source": "Game Mode is on",
+      "where": [
+        "src/gameStatus.tsx:30"
+      ],
+      "state": "draft",
+      "translation": "Le mode Jeu est activé"
+    },
+    "Z_v2W-RK": {
+      "source": "Game Mode is off",
+      "where": [
+        "src/gameStatus.tsx:30"
+      ],
+      "state": "draft",
+      "translation": "Le mode Jeu est désactivé"
+    },
+    "J6qa-xyJ": {
+      "source": "Game Mode",
+      "where": [
+        "src/gameStatus.tsx:35"
+      ],
+      "state": "draft",
+      "translation": "Mode Jeu"
+    },
     "FvwIfE9k": {
       "source": "Now Playing: {$title}",
       "where": [
