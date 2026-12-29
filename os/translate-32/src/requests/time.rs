@@ -277,7 +277,8 @@ pub fn make_timer(thread: &'static Thread, [clock, notice, id, ..]: Args) -> Ans
 /// Sets a timer, or one behind a file; answers how it was set until now.
 fn set_any(thread: &Thread, number: u16, [timer, flags, new, old, ..]: Args, form: Form) -> Answer {
     if new == 0 {
-        return Err(EINVAL);
+        // A file's timer is given the address as it is, a program's is asked about first.
+        return Err(if number == n::TIMERFD_SETTIME { EFAULT } else { EINVAL });
     }
     let new = form.read_two(new)?;
     let mut before = [Timespec64::zero(); 2];
