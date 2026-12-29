@@ -72,6 +72,7 @@ class Accounts:
     def __init__(self, path):
         self.asked = []
         self.wait = 0  # the seconds a wrong one brings
+        self.beside = {}  # what else is said of a wrong one
         self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.listener.bind(path)
         self.listener.listen(4)
@@ -88,7 +89,8 @@ class Accounts:
             s.sendall(b'{"answer":"ready"}\n')
             for line in iter(told.readline, b""):
                 self.asked.append(told.read(json.loads(line)["length"]).decode())
-                s.sendall(b'{"answer":"right"}\n' if self.asked[-1] == PASSWORD else b'{"answer":"wrong","seconds":%d}\n' % self.wait)
+                answer = {"answer": "right"} if self.asked[-1] == PASSWORD else {"answer": "wrong", "seconds": self.wait, **self.beside}
+                s.sendall(json.dumps(answer).encode() + b"\n")
 
 
 class Networks:
@@ -626,6 +628,16 @@ def run(work, built):
         message = message_in(png_rows(picture("wrong")))
         check("lock.the-button-asks-once", beside == [] and accounts.asked == [PASSWORD[:6]], {"after presses beside it": len(beside), "after one on it": len(accounts.asked)})
         check("lock.says-that-it-was-wrong", quiet < 20 and bool(wrong) and message > 60, {"before": quiet, "white in the line under the field": message})
+
+        # A wrong one where another was set (T2499): who did that is said in its place. (The base's service says it here with T2500.)
+        accounts.beside = {"password_set": {"what": "password_by_administrator", "time": 4102444800, "by": {"name": "eve", "display_name": "Eve Quillfeather"}}}
+        typed(PASSWORD[:2])
+        told(cmd="test_key", code=ENTER)
+        changed = wait_for(lambda: message_in(png_rows(picture("changed"))) > message * 1.2, 5)
+        accounts.beside = {}
+        told(cmd="test_key", code=ESCAPE)
+        cleared = once(message_in, lambda n: n < 20)
+        check("lock.says-who-changed-the-password", bool(changed) and cleared is not None, {"a longer line": bool(changed), "white in it with the next key": cleared})
 
         # A wrong one that brings a wait: its time is said in place of "Try again", and it ends by itself.
         accounts.wait = 6

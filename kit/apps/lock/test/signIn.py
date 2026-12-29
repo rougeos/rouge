@@ -10,7 +10,7 @@ account service and that a choice of the program's counts only after a press; th
 - with several: a picture each, in order, the chosen one ringed; and beyond five, four of them, the chosen one
   among them, and how many more there are;
 - each step of a sign-in and each reason for one that came to nothing has its sentence, also a reason that
-  is not known here;
+  is not known here, and a wrong password that an administrator has changed (T2499);
 - while everybody is being signed out there is no field;
 - the longest name there can be, of characters that take two units of a text, stays on its line; two people of
   one name have their sign-in names beside it;
@@ -631,7 +631,7 @@ def run(work):
         files = {os.path.relpath(os.path.join(d, n), home): open(os.path.join(d, n), "rb").read().lower() for d, _, fs in os.walk(home) for n in fs}
         others = [n for n in files if not n.startswith(".cache/")]
         said = open(log_path, "rb").read().lower()
-        told_of = lambda text: [w for w in (ANN, MEI, TOM, "ordinary", "person-", PASSWORD, PASSWORD[:6]) if w.encode() in text]
+        told_of = lambda text: [w for w in (ANN, MEI, TOM, "ordinary", "person-", "quillfeather", PASSWORD, PASSWORD[:6]) if w.encode() in text]
         check("sign-in.leaves-nothing-of-anybody", not others and not any(map(told_of, files.values())) and not told_of(said),
               {"files that are no cache": others, "caches": len(files), "their bytes": sum(map(len, files.values())), "names in the log": len(told_of(said)), "its lines": said.count(b"\n")})
 
