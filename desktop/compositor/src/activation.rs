@@ -324,6 +324,11 @@ impl<C: PartialEq> Presses<C> {
         self.count
     }
 
+    /// Who the last press was sent to: none where the compositor took it itself.
+    pub fn to(&self) -> Option<&C> {
+        self.last.as_ref().and_then(|p| p.to.as_ref())
+    }
+
     /// When that press was made, if it is the last one.
     pub fn made(&self, press: u64) -> Option<Instant> {
         self.last.as_ref().filter(|p| p.number == press).map(|p| p.at)
