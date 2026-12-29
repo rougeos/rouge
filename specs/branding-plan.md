@@ -45,7 +45,7 @@ For Cosmos, try keeping the same page in view as the visitor moves tabs from the
 
 - T2122 keeps page copy with its route, avoids extra font downloads on the home, guide and decision pages and generates decision modules once per build.
 - T1643 and T1644 provide the isolated `web/` workspace, its own lockfile and workflow, and the Cloudflare Workers build. The site uses TanStack Start, Vite, React, Tailwind, Tiwi and Base UI. The brand config and localized strings keep the working name replaceable while Q79 is open.
-- T1650, T1651 and T2350 connect the Tasks app to the local web preview and design thread. T2375 and T2388 cover page previews and slow website starts. T1653 supplies reproducible light and dark captures of Files and Preview.
+- T1650, T1651 and T2350 connect the Tasks app to the local web preview and design thread. T2375 and T2388 cover page previews and slow website starts. Hovering a link shows its destination in the lower left (T2547). T1653 supplies reproducible light and dark captures of Files and Preview.
 - T1646 reads the decision records from git. The raw archive still needs editorial review before publication. T1712 serves phone recovery instructions without JavaScript.
 
 ## After the first review
