@@ -1,0 +1,222 @@
+#!/usr/bin/env python3
+"""The installer's pages against the service's stand-in (os/tests/installer-standin.py, T2445), the program
+started as it ships and driven by real keys and presses. Between the two stands a relay that notes every
+call, can say of the disks what the stand-in does not, and can end.
+
+- only the stick's own start draws anything;
+- the first page, then the disks with what is on each; a disk that cannot be used has no button;
+- the last question names the disk, and Return alone starts nothing;
+- a disk that comes or goes asks the choice again, before the question is answered and as it is;
+- Start is sent once; a program that was killed and started again shows the run and sends none;
+- every ending says what became of the disk, and a lost service says that it is not known.
+
+Linux, after the app's build, inside a session: python3 test/check.py"""
+import json, os, socket, subprocess, sys, tempfile, threading, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+APP = os.path.dirname(HERE)
+KIT = os.path.dirname(os.path.dirname(APP))
+STANDIN = os.path.join(os.path.dirname(KIT), "os", "tests", "installer-standin.py")
+sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+from kitapp import App, find  # noqa: E402
+from checks import check, failures  # noqa: E402
+from driving import click, key, wait_for  # noqa: E402
+from reading import walk  # noqa: E402
+
+BUNDLE = os.path.join(APP, "dist", "app.mjs")
+
+
+class Relay:
+    """The service's socket as the program has it. `calls` are the methods asked, `hides` the disks left
+    out of Probe's answers."""
+
+    def __init__(self, path, upstream):
+        self.path, self.upstream = path, upstream
+        self.calls, self.hides, self.open = [], set(), []
+        self.listener = socket.socket(socket.AF_UNIX)
+        self.listener.bind(path)
+        self.listener.listen(8)
+        threading.Thread(target=self.accept, daemon=True).start()
+
+    def accept(self):
+        while True:
+            try:
+                caller, _ = self.listener.accept()
+            except OSError:
+                return
+            threading.Thread(target=self.carry, args=(caller,), daemon=True).start()
+
+    def carry(self, caller):
+        said = b""
+        while not said.endswith(b"\0"):
+            piece = caller.recv(4096)
+            if not piece:
+                return
+            said += piece
+        method = json.loads(said[:-1])["method"].rsplit(".", 1)[1]
+        self.calls.append(method)
+        service = socket.socket(socket.AF_UNIX)
+        service.connect(self.upstream)
+        service.sendall(said)
+        self.open += [caller, service]
+        rest = b""
+        try:
+            while piece := service.recv(65536):
+                rest += piece
+                *whole, rest = rest.split(b"\0")
+                for message in whole:
+                    answer = json.loads(message)
+                    disks = answer.get("parameters", {}).get("disks")
+                    if method == "Probe" and disks is not None:
+                        answer["parameters"]["disks"] = [d for d in disks if d["id"] not in self.hides]
+                    caller.sendall(json.dumps(answer).encode() + b"\0")
+        except OSError:
+            pass
+        caller.close()
+        service.close()
+
+    def stop(self):
+        self.listener.shutdown(socket.SHUT_RDWR)
+        self.listener.close()
+        for one in self.open:
+            try:
+                one.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+
+class Stick:
+    """One start of the stick: the stand-in, the relay and the program."""
+
+    def __init__(self, ending="installed", seconds=4, n=0):
+        self.work = tempfile.mkdtemp(prefix="installer-")
+        real = os.path.join(self.work, "service")
+        self.service = subprocess.Popen([sys.executable, STANDIN, real, ending, "--seconds", str(seconds)],
+                                        stdout=subprocess.DEVNULL, stderr=open(os.path.join(self.work, "service.log"), "w"))
+        assert wait_for(lambda: os.path.exists(real), 100), "the stand-in did not start"
+        self.relay = Relay(os.path.join(self.work, "relay"), real)
+        self.n, self.a = n, None
+        self.run()
+
+    def run(self):
+        self.a = App(bundle=BUNDLE, size=None, cwd=APP, n=self.n,
+                     env={"ROUGE_SETUP": "stick", "ROUGE_INSTALLER_SOCKET": self.relay.path})
+        self.a.wait_first_frame()
+        self.a.wait_sockets()
+
+    def has(self, id):
+        return find(self.a.tree(), id) is not None
+
+    def comes(self, id, tries=60):
+        return bool(wait_for(lambda: self.has(id), tries))
+
+    def says(self):
+        return " / ".join(str(n.get("label")) for n in walk(self.a.tree()) if n.get("label"))
+
+    def press(self, id):
+        assert self.comes(id), f"no {id}: {self.says()}"
+        click(self.a, id)
+
+    def to_the_question(self, disk=11):
+        self.press("installer-continue")
+        self.press(f"installer-choose-{disk}")
+        return self.comes("installer-confirm")
+
+    def starts(self):
+        return self.relay.calls.count("Start")
+
+    def stop(self):
+        self.a.stop()
+        self.relay.stop()
+        self.service.kill()
+        self.service.wait()
+
+
+def not_the_stick():
+    env = dict(os.environ, ROUGE_SETUP="computer")
+    out = subprocess.run(["node", os.path.join(KIT, "packages", "cli", "node", "cli.mjs"), "start", "--bundle", BUNDLE],
+                         cwd=APP, env=env, capture_output=True, text=True, timeout=60)
+    check("installer.only-the-stick-draws", out.returncode != 0 and "not started from the installer's stick" in out.stderr and "first-frame" not in out.stderr,
+          {"status": out.returncode, "said": out.stderr[-300:]})
+
+
+def the_way():
+    s = Stick(seconds=8)
+    try:
+        s.press("installer-continue")
+        listed = s.comes("installer-disks") and s.comes("installer-disk-11")
+        buttons = [s.has(f"installer-choose-{d}") for d in (11, 12, 13, 14)]
+        check("installer.the-disks-with-what-is-on-them", listed and buttons == [True, True, False, False] and "Has Windows on it" in s.says() and "too small" in s.says(),
+              {"buttons": buttons, "says": s.says()})
+        s.press("installer-choose-12")
+        asked = s.comes("installer-confirm")
+        for _ in range(3):
+            key("Return")
+        time.sleep(1)
+        check("installer.return-alone-starts-nothing", asked and s.starts() == 0 and s.has("installer-confirm") and "Disk with other systems" in s.says(),
+              {"asked": asked, "starts": s.starts(), "says": s.says()})
+        # A disk goes while the question stands.
+        s.relay.hides = {13}
+        again = s.comes("installer-disks")
+        check("installer.a-changed-disk-asks-again", again and not s.has("installer-confirm") and "not as they were" in s.says() and s.starts() == 0,
+              {"again": again, "says": s.says()})
+        # One goes between two looks, just before the answer.
+        s.press("installer-choose-11")
+        s.comes("installer-confirm")
+        s.relay.hides = set()
+        s.press("installer-erase")
+        again = s.comes("installer-disks")
+        check("installer.no-start-on-disks-that-changed", again and s.starts() == 0, {"again": again, "starts": s.starts(), "says": s.says()})
+        s.press("installer-choose-11")
+        s.press("installer-erase")
+        running = s.comes("installer-progress")
+        s.a.p.kill()
+        s.a.p.wait()
+        s.a.stop()
+        s.run()
+        joined = s.comes("installer-progress") or s.has("installer-installed")
+        done = s.comes("installer-installed", 200)
+        check("installer.started-again-joins-and-starts-nothing", running and joined and done and s.starts() == 1,
+              {"running": running, "joined": joined, "done": done, "starts": s.starts()})
+    finally:
+        s.stop()
+
+
+def ending(name, ending, words):
+    s = Stick(ending=ending, seconds=3)
+    try:
+        s.to_the_question()
+        s.press("installer-erase")
+        done = s.comes("installer-failed", 200)
+        check(name, done and all(w in s.says() for w in words) and s.starts() == 1, {"done": done, "starts": s.starts(), "says": s.says()})
+    finally:
+        s.stop()
+
+
+def lost():
+    s = Stick(seconds=30)
+    try:
+        s.to_the_question()
+        s.press("installer-erase")
+        s.comes("installer-progress")
+        s.relay.stop()
+        gone = s.comes("installer-lost")
+        said = s.says()
+        check("installer.a-lost-service-is-not-an-ending", gone and "is not known" in said and "not installed" not in said and "Nothing" not in said,
+              {"gone": gone, "says": said})
+    finally:
+        s.stop()
+
+
+def main():
+    not_the_stick()
+    the_way()
+    ending("installer.failed-before-anything-was-written", "failed_early", ["failed before anything was changed", "Nothing on the disk was changed"])
+    ending("installer.failed-after", "failed_late", ["could not be copied", "may be lost"])
+    lost()
+    print(f"{len(failures)} failures", flush=True)
+    sys.exit(len(failures))
+
+
+if __name__ == "__main__":
+    main()
