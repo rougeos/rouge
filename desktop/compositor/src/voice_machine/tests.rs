@@ -20,7 +20,7 @@ impl Walk {
 
     fn order(&mut self, said: Option<&str>, is_on: bool, leaves: bool) -> Vec<Act> {
         let said = said.map(|text| Said { text: text.into(), lang: "en".into() });
-        let order = Order { said, leaves, is_on, changed: false, was_on: is_on, at: self.now };
+        let order = Order { number: 0, said, leaves, is_on, changed: false, was_on: is_on, at: self.now };
         self.machine.step(Input::Order { order, unsent: false }, self.now)
     }
 
@@ -47,17 +47,17 @@ impl Walk {
 }
 
 fn line(text: &str) -> Act {
-    Act::Send { bytes: format!("{text}\r\n").into_bytes(), is_text: false }
+    Act::Send { bytes: format!("{text}\r\n").into_bytes(), text_of: None }
 }
 
 fn text(text: &str) -> Act {
-    Act::Send { bytes: format!("{text}\r\n.\r\n").into_bytes(), is_text: true }
+    Act::Send { bytes: format!("{text}\r\n.\r\n").into_bytes(), text_of: Some(0) }
 }
 
 #[test]
 fn a_sentence_goes_request_by_request() {
     let mut walk = Walk::new(false);
-    assert_eq!(walk.say("one"), [Act::Connect]);
+    assert_eq!(walk.say("one"), [Act::Socket, Act::Connect]);
     assert_eq!(walk.step(Input::Connected), [line("SET self CLIENT_NAME rouge:screen:main")]);
     assert_eq!(walk.reply(208), [line("CANCEL self")]);
     assert_eq!(walk.reply(213), [line("SET self LANGUAGE en")]);
@@ -84,7 +84,7 @@ fn what_no_longer_counts_never_leaves() {
     // And with its text on the way to being written: the connection goes.
     let mut walk = Walk::new(false);
     walk.up_to("old", true, 225);
-    let order = Order { said: None, leaves: false, is_on: true, changed: false, was_on: true, at: walk.now };
+    let order = Order { number: 0, said: None, leaves: false, is_on: true, changed: false, was_on: true, at: walk.now };
     assert_eq!(walk.step(Input::Order { order, unsent: true }), [Act::Drop]);
 }
 
@@ -116,11 +116,11 @@ fn the_screen_left_is_not_spoken_to_again() {
     let mut walk = Walk::new(false);
     walk.up_to("one", true, 0);
     let at = walk.now;
-    let leaves = Order { said: None, leaves: true, is_on: true, changed: false, was_on: true, at };
-    let said = Order { said: Some(Said { text: "two".into(), lang: "en".into() }), leaves: false, is_on: true, changed: false, was_on: true, at };
+    let leaves = Order { number: 0, said: None, leaves: true, is_on: true, changed: false, was_on: true, at };
+    let said = Order { number: 0, said: Some(Said { text: "two".into(), lang: "en".into() }), leaves: false, is_on: true, changed: false, was_on: true, at };
     // Both before the thread took either.
     let acts = walk.step(Input::Order { order: said.after(leaves), unsent: false });
-    assert_eq!(acts, [line("CANCEL self"), Act::Drop, Act::Connect]);
+    assert_eq!(acts, [line("CANCEL self"), Act::Drop, Act::Socket, Act::Connect]);
 }
 
 #[test]
@@ -129,7 +129,7 @@ fn sent_again_only_where_it_was_certainly_not_taken() {
     let mut walk = Walk::new(false);
     walk.up_to("one", true, 0);
     walk.say("two");
-    assert_eq!(walk.step(Input::Broken(ErrorKind::UnexpectedEof)), [Act::Drop, Act::Connect]);
+    assert_eq!(walk.step(Input::Broken(ErrorKind::UnexpectedEof)), [Act::Drop, Act::Socket, Act::Connect]);
     // And only once.
     walk.step(Input::Connected);
     assert_eq!(walk.step(Input::Broken(ErrorKind::UnexpectedEof)), [Act::Drop, Act::Failed(ErrorKind::UnexpectedEof)]);
@@ -151,7 +151,7 @@ fn sent_again_only_where_it_was_certainly_not_taken() {
 fn every_limit_counts_from_the_order() {
     let mut walk = Walk::new(false);
     // Taken late: what is left of its second.
-    let order = Order { said: Some(Said { text: "one".into(), lang: "en".into() }), leaves: false, is_on: true, changed: false, was_on: true, at: walk.now };
+    let order = Order { number: 0, said: Some(Said { text: "one".into(), lang: "en".into() }), leaves: false, is_on: true, changed: false, was_on: true, at: walk.now };
     walk.at(600);
     walk.step(Input::Order { order: order.clone(), unsent: false });
     assert_eq!(walk.machine.wake(), Some(walk.began + LIMIT));
@@ -187,7 +187,7 @@ fn a_voice_that_was_just_started_has_longer() {
 fn off_the_target_and_the_connection_go_after_ten_seconds() {
     let off = |walk: &mut Walk| {
         let said = Some(Said { text: "off".into(), lang: "en".into() });
-        let order = Order { said, leaves: false, is_on: false, changed: true, was_on: true, at: walk.now };
+        let order = Order { number: 0, said, leaves: false, is_on: false, changed: true, was_on: true, at: walk.now };
         walk.step(Input::Order { order, unsent: false })
     };
     let mut walk = Walk::new(true);
@@ -248,7 +248,7 @@ fn only_a_reply_of_the_protocol_is_read() {
 fn on_and_off_at_once_is_nothing() {
     let at = Instant::now();
     let said = |text: &str| Some(Said { text: text.into(), lang: "en".into() });
-    let change = |is_on: bool, text: &str| Order { said: said(text), leaves: false, is_on, changed: true, was_on: !is_on, at };
+    let change = |is_on: bool, text: &str| Order { number: 0, said: said(text), leaves: false, is_on, changed: true, was_on: !is_on, at };
     let both = change(false, "off").after(change(true, "on"));
     assert_eq!(both.said, None);
     let mut walk = Walk::new(true);
@@ -269,4 +269,19 @@ fn an_event_is_no_answer() {
     assert_eq!(walk.reply(225), [Act::Heard]);
     // With nothing asked, what comes by itself ends the connection, and is no failure.
     assert_eq!(walk.reply(702), [Act::Drop]);
+}
+
+/// However long it tries to connect, the socket's unit is ordered once for a sentence.
+#[test]
+fn the_socket_unit_is_asked_for_once_a_sentence() {
+    let mut walk = Walk::new(false);
+    let mut acts = walk.say("one");
+    for n in 1..60 {
+        walk.step(Input::NotConnected(ErrorKind::NotFound));
+        acts.extend(walk.at(n * 20));
+    }
+    assert_eq!(acts.iter().filter(|act| **act == Act::Socket).count(), 1);
+    assert!(acts.iter().filter(|act| **act == Act::Connect).count() > 40);
+    // And none where nobody is signed in: the target has it.
+    assert!(!Walk::new(true).say("one").contains(&Act::Socket));
 }

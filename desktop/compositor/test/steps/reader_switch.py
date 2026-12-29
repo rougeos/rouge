@@ -544,6 +544,16 @@ def step(hc, renderer, target, work):
             say(hc.wait_for(lambda: len(runs.texts()) > n, 3), f"a voice that runs already is spoken to where the order for its unit {what}")
             bus.release()
             bus.does = "active"
+        # With no socket it tries for a second, and the unit is ordered once for the sentence all the same.
+        os.rename(runs.path, runs.path + ".gone")
+        runs.drop()
+        time.sleep(1.2)
+        for _ in range(2):
+            n = bus.orders.count(voice)
+            f5()
+            time.sleep(1.5)
+            say(bus.orders.count(voice) == n + 1, f"the voice's socket unit is ordered once for a sentence: {bus.orders.count(voice) - n}")
+        os.rename(runs.path + ".gone", runs.path)
         say(named.conns == [] and not any(unit == TARGET for _, unit, _ in bus.orders),
             f"in a person's session no target of nobody's, and no socket that the environment names: {len(named.conns)}")
         hc.told_to(ctl, {"cmd": "unlock"})

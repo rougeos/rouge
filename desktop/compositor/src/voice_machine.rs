@@ -18,6 +18,10 @@
 //! **The requests**, each with the one code that takes it: the client's name 208, `CANCEL self` 213, the language
 //! 201, `SPEAK` 230, the text 225. Anything else ends the connection.
 //!
+//! **A sentence's text carries its order's number**, and leaves only while that is the last order given
+//! (voice.rs). In a person's session the voice's socket unit is asked for once a sentence, at its first try to
+//! connect.
+//!
 //! **A sentence is sent again** once, on a new connection, only where the old one was there from before and
 //! failed before the text left.
 
@@ -48,6 +52,8 @@ pub struct Said {
 /// left and that the reader changed are kept (`after`).
 #[derive(Clone, Debug)]
 pub struct Order {
+    /// How many orders had been given with this one: the newer has the larger.
+    pub number: u64,
     /// None: stop what is said.
     pub said: Option<Said>,
     /// The screen that spoke was left: nothing more goes to its connection.
@@ -94,8 +100,10 @@ pub enum Input {
 #[derive(Debug, PartialEq)]
 pub enum Act {
     Connect,
-    /// `is_text`: the sentence, which leaves only while no newer order was given.
-    Send { bytes: Vec<u8>, is_text: bool },
+    /// The voice's socket unit, in a person's session.
+    Socket,
+    /// `text_of`: this is a sentence's text, of the order with that number.
+    Send { bytes: Vec<u8>, text_of: Option<u64> },
     Drop,
     /// Whether the voice's target is wanted, where nobody is signed in.
     Target(bool),
@@ -139,6 +147,10 @@ enum Step {
 
 struct Job {
     said: Said,
+    /// Of the order that asked for it.
+    number: u64,
+    /// The socket's unit was asked for.
+    has_asked: bool,
     step: Step,
     /// The connection was there before it, and it was not tried anew.
     may_retry: bool,
@@ -221,6 +233,8 @@ impl Machine {
         self.time(now, &mut acts);
         self.advance(now, &mut acts);
         let target = self.is_nobodys && (self.is_on || (self.target && self.stop_at.is_some()));
+        // (Nothing is waiting for a voice whose target goes.)
+        self.is_cold &= target;
         if changed || target != self.target {
             self.target = target;
             // (Before anything that waits for it.)
@@ -239,7 +253,8 @@ impl Machine {
         }
         self.until = order.at + if self.is_cold { COLD } else { LIMIT };
         self.is_on = order.is_on;
-        self.job = order.said.map(|said| Job { said, step: Step::Cancel, may_retry: false });
+        let number = order.number;
+        self.job = order.said.map(|said| Job { said, number, has_asked: false, step: Step::Cancel, may_retry: false });
         match &mut self.conn {
             Conn::None => {}
             Conn::Connecting(_) => self.drop_link(acts),
@@ -310,6 +325,9 @@ impl Machine {
             Conn::None => {
                 job.step = Step::Cancel;
                 self.conn = Conn::Connecting(None);
+                if !self.is_nobodys && !std::mem::replace(&mut job.has_asked, true) {
+                    acts.push(Act::Socket);
+                }
                 return acts.push(Act::Connect);
             }
             Conn::Up(link) if link.due.is_empty() => link,
@@ -322,7 +340,7 @@ impl Machine {
             Step::Text | Step::Queued => {
                 job.step = Step::Queued;
                 link.due.push_back(Due::Text);
-                return acts.push(Act::Send { bytes: format!("{}\r\n.\r\n", job.said.text).into_bytes(), is_text: true });
+                return acts.push(Act::Send { bytes: format!("{}\r\n.\r\n", job.said.text).into_bytes(), text_of: Some(job.number) });
             }
         };
         job.step = next;
@@ -355,7 +373,7 @@ impl Machine {
 
 fn send(link: &mut Link, due: Due, line: &str, acts: &mut Vec<Act>) {
     link.due.push_back(due);
-    acts.push(Act::Send { bytes: format!("{line}\r\n").into_bytes(), is_text: false });
+    acts.push(Act::Send { bytes: format!("{line}\r\n").into_bytes(), text_of: None });
 }
 
 /// The first whole reply in `bytes`: its code and its length. A reply is lines of one code, `-` after it on each

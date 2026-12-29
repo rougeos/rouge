@@ -7,8 +7,9 @@
 //!   farewell, whose connection stays `GRACE` at most, for it to be cancelled over.
 //! - **Nothing waits for it.** The compositor leaves an order and goes on. Its thread never blocks on the
 //!   socket, so a newer order is taken at once, whatever the voice does.
-//! - **A sentence's text leaves only while its order is the newest**: it is written under the lock that the
-//!   orders are given under.
+//! - **A sentence's text leaves only while its order is the newest**: it carries the order's number, which is
+//!   looked at as it is written, under the lock that the orders are given under. A connection that is dropped
+//!   takes its requests and no text: of a sentence a part of which has left, the rest and its closing dot stay.
 //! - **What a person hears at worst:** a sentence starts within a second of the key, or within five where the
 //!   voice had to be started first, or not at all (`LIMIT`, `COLD`). A newer order stops it, as fast as the voice
 //!   falls silent; a voice that keeps talking after `CANCEL` cannot be stopped from here.
@@ -41,7 +42,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+use tokio::sync::watch;
 use zbus::Connection;
 
 use crate::{
@@ -81,6 +82,7 @@ impl Post {
     fn give(&self, order: Order) {
         let mut mail = self.mail();
         mail.given += 1;
+        let order = Order { number: mail.given, ..order };
         mail.order = Some(match mail.order.take() {
             Some(older) => order.after(older),
             None => order,
@@ -126,7 +128,8 @@ impl Comp {
 
     fn voice_order(&mut self, said: Option<Said>, leaves: bool, changed: bool) {
         let is_on = self.reader_switch.is_on();
-        let order = Order { said, leaves, is_on, changed, was_on: is_on != changed, at: Instant::now() };
+        // (Its number is given as it is left for the thread.)
+        let order = Order { number: 0, said, leaves, is_on, changed, was_on: is_on != changed, at: Instant::now() };
         self.voice.give(order, self.reader_switch.is_nobodys());
     }
 
@@ -199,7 +202,7 @@ fn start(is_nobodys: bool, stick: Option<PathBuf>) -> Option<Arc<Post>> {
         let post = Arc::new(Post { mail: Mutex::default(), wake });
         // Whether the target's orders fail: that has its line, and the voice that is then missing needs no other.
         let is_unit_failing = Arc::new(AtomicBool::new(false));
-        let (units, wanted) = unbounded_channel();
+        let (units, wanted) = watch::channel(Wanted::default());
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
         let failing = is_unit_failing.clone();
         let units_run = move || {
@@ -213,7 +216,6 @@ fn start(is_nobodys: bool, stick: Option<PathBuf>) -> Option<Arc<Post>> {
             post: post.clone(),
             woken,
             socket,
-            is_persons: !is_nobodys,
             units,
             is_unit_failing,
             is_told: false,
@@ -221,7 +223,6 @@ fn start(is_nobodys: bool, stick: Option<PathBuf>) -> Option<Arc<Post>> {
             stream: None,
             read: Vec::new(),
             unsent: VecDeque::new(),
-            taken: 0,
         };
         thread::Builder::new().name("voice".into()).spawn(move || speaker.serve())?;
         Ok(post)
@@ -229,12 +230,15 @@ fn start(is_nobodys: bool, stick: Option<PathBuf>) -> Option<Arc<Post>> {
     started().inspect_err(|e| tracing::warn!("nothing is said aloud: no thread ({e})")).ok()
 }
 
-/// What the units' thread is asked.
-enum Unit {
-    /// Whether `TARGET` is to run.
-    Target(bool),
-    /// The voice's socket, in a person's session.
-    Socket,
+/// What the units' thread is asked. It is a state and no queue: however much is asked while an order waits for
+/// its answer, there is one of each to give after it.
+#[derive(Clone, Copy, Default)]
+struct Wanted {
+    /// Whether `TARGET` is to run, and how often that was said.
+    target: bool,
+    said: u64,
+    /// How often the voice's socket was asked for, in a person's session.
+    sockets: u64,
 }
 
 async fn order(bus: &mut Option<Connection>, is_systems: bool, member: &str, unit: &str) -> Result<(), String> {
@@ -260,22 +264,30 @@ async fn order(bus: &mut Option<Connection>, is_systems: bool, member: &str, uni
 }
 
 /// The one thread that gives the manager orders: what is wanted and what it took are two things.
-async fn orders_units(mut wanted: UnboundedReceiver<Unit>, is_systems: bool, is_failing: &AtomicBool) {
+async fn orders_units(mut wanted: watch::Receiver<Wanted>, is_systems: bool, is_failing: &AtomicBool) {
     let mut bus = None;
     // None: an order failed, and nothing is known.
     let (mut target, mut took, mut tries) = (false, Some(false), 0);
     let mut not_before = tokio::time::Instant::now();
+    let (mut said, mut sockets) = (0, 0);
     loop {
         let pause = (took != Some(target) && tries < TRIES).then(|| not_before.saturating_duration_since(tokio::time::Instant::now()));
         let asked = match pause {
-            None => Ok(wanted.recv().await),
-            Some(pause) => tokio::time::timeout(pause, wanted.recv()).await,
+            None => Ok(wanted.changed().await),
+            Some(pause) => tokio::time::timeout(pause, wanted.changed()).await,
         };
         match asked {
-            Ok(Some(Unit::Target(is_wanted))) => (target, tries) = (is_wanted, 0),
-            // (Its failure says nothing: the voice may run already, and if not, that has its line.)
-            Ok(Some(Unit::Socket)) => _ = order(&mut bus, is_systems, "StartUnit", UNIT).await,
-            Ok(None) => return,
+            Ok(Ok(())) => {
+                let now = *wanted.borrow_and_update();
+                if std::mem::replace(&mut said, now.said) != now.said {
+                    (target, tries) = (now.target, 0);
+                }
+                // (Its failure says nothing: the voice may run already, and if not, that has its line.)
+                if std::mem::replace(&mut sockets, now.sockets) != now.sockets {
+                    _ = order(&mut bus, is_systems, "StartUnit", UNIT).await;
+                }
+            }
+            Ok(Err(_)) => return,
             Err(_) => {
                 let member = if target { "StartUnit" } else { "StopUnit" };
                 match order(&mut bus, is_systems, member, TARGET).await {
@@ -302,8 +314,7 @@ struct Speaker {
     post: Arc<Post>,
     woken: UnixStream,
     socket: PathBuf,
-    is_persons: bool,
-    units: UnboundedSender<Unit>,
+    units: watch::Sender<Wanted>,
     is_unit_failing: Arc<AtomicBool>,
     /// The log has the line for the failure that goes on.
     is_told: bool,
@@ -311,10 +322,8 @@ struct Speaker {
     stream: Option<UnixStream>,
     /// Of a reply that is not whole yet.
     read: Vec<u8>,
-    /// What has not left, and whether it is a sentence's text.
-    unsent: VecDeque<(Vec<u8>, bool)>,
-    /// How many orders were given when the last was taken.
-    taken: u64,
+    /// What has not left, and of a sentence's text the number of its order.
+    unsent: VecDeque<(Vec<u8>, Option<u64>)>,
 }
 
 impl Speaker {
@@ -326,27 +335,38 @@ impl Speaker {
             let mut polls = [libc::pollfd { fd: self.woken.as_raw_fd(), events: libc::POLLIN, revents: 0 }, libc::pollfd { fd: stream, events: libc::POLLIN | writes, revents: 0 }];
             // SAFETY: two entries of a local array; a descriptor below 0 is passed over.
             unsafe { libc::poll(polls.as_mut_ptr(), 2, wait) };
-            // What the voice has said goes before what is asked next.
-            if polls[1].revents & (libc::POLLIN | libc::POLLHUP | libc::POLLERR) != 0 {
-                self.reads();
-            }
-            let mut wakes = [0; 64];
-            // The compositor is gone.
-            if matches!((&self.woken).read(&mut wakes), Ok(0)) {
+            if !self.turn(polls[1].revents & (libc::POLLIN | libc::POLLHUP | libc::POLLERR) != 0) {
                 return;
             }
-            let order = {
-                let mut mail = self.post.mail();
-                self.taken = mail.given;
-                mail.order.take()
-            };
-            if let Some(order) = order {
-                let unsent = !self.unsent.is_empty();
-                self.run(Input::Order { order, unsent });
-            }
-            self.run(Input::Tick);
-            self.writes();
         }
+    }
+
+    /// Once it has woken. `has_read`: the voice has something. False: the compositor is gone.
+    fn turn(&mut self, has_read: bool) -> bool {
+        // What the voice has said goes before what is asked next.
+        if has_read {
+            self.reads();
+        }
+        let mut wakes = [0; 64];
+        if matches!((&self.woken).read(&mut wakes), Ok(0)) {
+            return false;
+        }
+        let order = self.post.mail().order.take();
+        if let Some(order) = order {
+            let unsent = !self.unsent.is_empty();
+            self.run(Input::Order { order, unsent });
+        }
+        self.run(Input::Tick);
+        self.writes(false);
+        true
+    }
+
+    /// The connection goes: what was still to be asked of it leaves, a `CANCEL` above all, and no sentence.
+    fn drops(&mut self) {
+        self.writes(true);
+        self.stream = None;
+        self.read.clear();
+        self.unsent.clear();
     }
 
     fn run(&mut self, input: Input) {
@@ -354,26 +374,17 @@ impl Speaker {
         while let Some(input) = inputs.pop_front() {
             for act in self.machine.step(input, Instant::now()) {
                 match act {
-                    Act::Connect => {
-                        if self.is_persons {
-                            _ = self.units.send(Unit::Socket);
+                    Act::Socket => self.units.send_modify(|wanted| wanted.sockets += 1),
+                    Act::Connect => match connect(&self.socket) {
+                        Ok(stream) => {
+                            self.stream = Some(stream);
+                            inputs.push_back(Input::Connected);
                         }
-                        match connect(&self.socket) {
-                            Ok(stream) => {
-                                self.stream = Some(stream);
-                                inputs.push_back(Input::Connected);
-                            }
-                            Err(e) => inputs.push_back(Input::NotConnected(e.kind())),
-                        }
-                    }
-                    Act::Send { bytes, is_text } => self.unsent.push_back((bytes, is_text)),
-                    Act::Drop => {
-                        self.writes();
-                        self.stream = None;
-                        self.read.clear();
-                        self.unsent.clear();
-                    }
-                    Act::Target(is_wanted) => _ = self.units.send(Unit::Target(is_wanted)),
+                        Err(e) => inputs.push_back(Input::NotConnected(e.kind())),
+                    },
+                    Act::Send { bytes, text_of } => self.unsent.push_back((bytes, text_of)),
+                    Act::Drop => self.drops(),
+                    Act::Target(is_wanted) => self.units.send_modify(|wanted| (wanted.target, wanted.said) = (is_wanted, wanted.said + 1)),
                     Act::Heard => self.is_told = false,
                     Act::Failed(kind) => {
                         if !self.is_unit_failing.load(Ordering::Relaxed) && !std::mem::replace(&mut self.is_told, true) {
@@ -385,11 +396,12 @@ impl Speaker {
         }
     }
 
-    /// Writes what it can without waiting. A sentence's text only while no newer order was given.
-    fn writes(&mut self) {
-        while let (Some(stream), Some((bytes, is_text))) = (&mut self.stream, self.unsent.front_mut()) {
+    /// Writes what it can without waiting, in order. A sentence's text only while its order is the last given,
+    /// and not at all where the connection goes (`is_leaving`); nothing after a text that stays.
+    fn writes(&mut self, is_leaving: bool) {
+        while let (Some(stream), Some((bytes, text_of))) = (&mut self.stream, self.unsent.front_mut()) {
             let mail = self.post.mail();
-            if *is_text && mail.given != self.taken {
+            if text_of.is_some_and(|number| is_leaving || number != mail.given) {
                 return;
             }
             let written = stream.write(bytes);
@@ -456,7 +468,112 @@ fn connect(path: &Path) -> io::Result<UnixStream> {
 
 #[cfg(test)]
 mod tests {
+    use std::os::unix::net::UnixListener;
+
     use super::*;
+
+    /// The thread's side with a voice at the other end of a real socket, turned by the test.
+    struct Desk {
+        speaker: Speaker,
+        voice: UnixStream,
+        heard: Vec<u8>,
+        folder: PathBuf,
+        _wanted: watch::Receiver<Wanted>,
+    }
+
+    impl Drop for Desk {
+        fn drop(&mut self) {
+            _ = std::fs::remove_dir_all(&self.folder);
+        }
+    }
+
+    impl Desk {
+        /// A sentence "old" asked for `ago`, and the requests answered up to `SPEAK`, whose answer is not given.
+        fn at_speak(name: &str, ago: Duration) -> Desk {
+            let folder = std::env::temp_dir().join(format!("voice-{name}-{}", std::process::id()));
+            std::fs::create_dir(&folder).unwrap();
+            let socket = folder.join("voice.sock");
+            let listener = UnixListener::bind(&socket).unwrap();
+            let (wake, woken) = UnixStream::pair().unwrap();
+            wake.set_nonblocking(true).unwrap();
+            woken.set_nonblocking(true).unwrap();
+            let post = Arc::new(Post { mail: Mutex::default(), wake });
+            let (units, wanted) = watch::channel(Wanted::default());
+            let mut speaker = Speaker {
+                post,
+                woken,
+                socket,
+                units,
+                is_unit_failing: Arc::default(),
+                is_told: false,
+                machine: Machine::new(false, Instant::now()),
+                stream: None,
+                read: Vec::new(),
+                unsent: VecDeque::new(),
+            };
+            speaker.post.give(order(Some("old"), false, Instant::now() - ago));
+            speaker.turn(false);
+            let voice = listener.accept().unwrap().0;
+            voice.set_nonblocking(true).unwrap();
+            let mut desk = Desk { speaker, voice, heard: Vec::new(), folder, _wanted: wanted };
+            for code in ["208", "213", "201"] {
+                desk.answer(code);
+                desk.speaker.turn(true);
+            }
+            desk.hears();
+            assert!(desk.heard.ends_with(b"SPEAK\r\n"));
+            desk
+        }
+
+        fn answer(&mut self, code: &str) {
+            (&self.voice).write_all(format!("{code} OK\r\n").as_bytes()).unwrap();
+        }
+
+        fn hears(&mut self) {
+            let mut part = [0; 512];
+            while let Ok(n @ 1..) = (&self.voice).read(&mut part) {
+                self.heard.extend_from_slice(&part[..n]);
+            }
+        }
+
+        fn has_heard(&mut self, word: &str) -> bool {
+            self.hears();
+            self.heard.windows(word.len()).any(|w| w == word.as_bytes())
+        }
+    }
+
+    fn order(text: Option<&str>, leaves: bool, at: Instant) -> Order {
+        let said = text.map(|text| Said { text: text.into(), lang: "en".into() });
+        Order { number: 0, said, leaves, is_on: true, changed: false, was_on: true, at }
+    }
+
+    /// The answer to `SPEAK` and a newer order in one turn: the old sentence does not leave.
+    #[test]
+    fn a_sentence_replaced_in_the_turn_that_queued_it_does_not_leave() {
+        for (name, said, leaves) in [("cancel", None, false), ("newer", Some("newer"), false), ("leave", None, true)] {
+            let mut desk = Desk::at_speak(name, Duration::ZERO);
+            desk.answer("230");
+            desk.speaker.post.give(order(said, leaves, Instant::now()));
+            desk.speaker.turn(true);
+            assert!(!desk.has_heard("old"), "{name}: {:?}", String::from_utf8_lossy(&desk.heard));
+        }
+        // (Without the newer order it does.)
+        let mut desk = Desk::at_speak("kept", Duration::ZERO);
+        desk.answer("230");
+        desk.speaker.turn(true);
+        assert!(desk.has_heard("old\r\n.\r\n"));
+    }
+
+    /// A connection that is dropped, a sentence given up with it among what it takes, lets no text go.
+    #[test]
+    fn a_connection_that_goes_takes_requests_and_no_text() {
+        let mut desk = Desk::at_speak("given-up", Duration::ZERO);
+        let number = Some(desk.speaker.post.mail().given);
+        desk.speaker.unsent.extend([(b"CANCEL self\r\n".to_vec(), None), (b"old\r\n.\r\n".to_vec(), number), (b"after\r\n".to_vec(), None)]);
+        desk.speaker.drops();
+        assert!(desk.has_heard("CANCEL self") && !desk.has_heard("old") && !desk.has_heard("after"));
+        assert!(desk.speaker.stream.is_none() && desk.speaker.unsent.is_empty());
+    }
 
     #[test]
     fn a_name_that_is_no_file_is_refused() {
