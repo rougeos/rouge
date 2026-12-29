@@ -312,6 +312,9 @@ def copies(hc, renderer, target, work):
         time.sleep(22)  # (30 s after the dock's order, and not after Task Manager's.)
         guard.tell()
         time.sleep(1)
+        # (The dock's order was taken, and has given the window up: without that nothing is shown here.)
+        dock = [(v["quit"], v.get("id")) for v in map(json.loads, json.loads(desk("feed"))["lines"]) if "quit" in v]
+        say(dock == [("kept", PAINT)], f"the dock's order has given the window up: {dock}")
         say(said == "asked0" and held == [0] and closes(paint) == [1], f"what another order holds is still asked as its program goes on: {said!r}, {held}, {closes(paint)}")
         paint.close()
 
