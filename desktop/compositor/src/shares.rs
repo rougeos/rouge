@@ -29,7 +29,7 @@ use std::{
 
 use smithay::{
     backend::renderer::utils::with_renderer_surface_state,
-    reexports::wayland_server::{Client, Resource, backend::{ClientId, ObjectId}, protocol::wl_surface::WlSurface},
+    reexports::wayland_server::{Client, Resource, backend::ObjectId, protocol::wl_surface::WlSurface},
     wayland::{
         compositor::with_states,
         shm::with_buffer_contents,
@@ -297,12 +297,10 @@ impl Comp {
         }
     }
 
-    /// Ends every connection of an app that has gone past a limit. (Asked again before the library has
-    /// cleared them away, as by a commit that brings many surfaces', it says nothing more.)
+    /// Ends every connection of an app that has gone past a limit. Asked again in the same request, as by a
+    /// commit that brings many surfaces', there is none any more, and nothing more is said.
     fn end_app(&mut self, peer: &Arc<Peer>, why: &str) {
-        let handle = self.dh.backend_handle();
-        let is_first = |id: &ClientId| handle.get_client_data(id.clone()).is_ok_and(|d| d.downcast_ref::<ClientState>().is_some_and(|c| !c.is_over.swap(true, Relaxed)));
-        let ids: Vec<ClientId> = self.connections_of(peer).into_iter().filter(is_first).collect();
+        let ids = self.connections_of(peer);
         if ids.is_empty() {
             return;
         }

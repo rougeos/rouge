@@ -3346,8 +3346,6 @@ pub struct ClientState {
     /// The log says that it has as many windows' handles as it may
     /// (foreign.rs).
     pub foreign_told: AtomicBool,
-    /// It was ended for what its app has (shares.rs).
-    pub is_over: AtomicBool,
     /// The log says that many commits of its wait for unfinished pictures
     /// (ready.rs).
     pub holding_told: AtomicBool,
