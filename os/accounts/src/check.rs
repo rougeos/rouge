@@ -8,7 +8,8 @@
 //! (rouge-session@.service) holds it.
 //!
 //! The compositor's words of a change between people also come here
-//! (between.rs).
+//! (between.rs), and those of the question for an administrator's password
+//! (question.rs).
 //!
 //! On the connection, any number of times: one line `{"op":"check","length":N}`,
 //! then the N bytes of the password; one line of answer. The bytes go into one
@@ -25,6 +26,7 @@
 
 use crate::between::{Out, Sessions, Word, WRITE};
 use crate::form;
+use crate::question;
 use crate::tries::{self, Refused, Said};
 use serde_json::{json, Value};
 use std::io::{self, Read, Write};
@@ -71,15 +73,18 @@ pub enum Answer {
 }
 
 impl Answer {
-    pub fn line(&self) -> String {
-        let v = match self {
+    pub fn said(&self) -> Value {
+        match self {
             Answer::Right => json!({"answer": "right"}),
             Answer::Wrong(s) => json!({"answer": "wrong", "seconds": s}),
             Answer::Early(s) => json!({"answer": "early", "seconds": s}),
             Answer::Busy => json!({"answer": "busy"}),
             Answer::Unavailable(why) => json!({"answer": "unavailable", "reason": why}),
-        };
-        format!("{v}\n")
+        }
+    }
+
+    pub fn line(&self) -> String {
+        format!("{}\n", self.said())
     }
 }
 
@@ -230,17 +235,27 @@ enum Request {
     Change(Option<String>),
     /// An answer to a word, with the change's number.
     Said(Word, u64),
+    /// The bytes of an administrator's password follow, this many: for the question
+    /// of this number, the one at this place in its list.
+    Approve((u64, u64), usize),
+    /// A word about the question of this number.
+    Question(u64, question::Word),
 }
 
 impl Request {
     /// A field that is not known is passed over.
     fn of(line: &[u8]) -> Option<Request> {
         let v: Value = serde_json::from_slice(line).ok()?;
+        let length = || v["length"].as_u64().filter(|l| (1..=form::MAX as u64).contains(l)).map(|l| l as usize);
         match v["op"].as_str()? {
-            "check" => v["length"].as_u64().filter(|l| (1..=form::MAX as u64).contains(l)).map(|l| Request::Check(l as usize)),
+            "check" => length().map(Request::Check),
+            "approve" => Some(Request::Approve((v["question"].as_u64()?, v["by"].as_u64()?), length()?)),
             "people" => v["version"].as_u64().filter(|n| *n >= 1 && v["shown"].is_boolean()).map(Request::People),
             "change" => (v["user"].is_null() || v["user"].is_string()).then(|| Request::Change(v["user"].as_str().map(String::from))),
-            op => Some(Request::Said(Word::of(op)?, v["change"].as_u64()?)),
+            op => match question::Word::of(&v) {
+                Some((number, word)) => Some(Request::Question(number, word)),
+                None => Some(Request::Said(Word::of(op)?, v["change"].as_u64()?)),
+            },
         }
     }
 }
@@ -302,15 +317,16 @@ fn requests(s: &mut UnixStream, leader: RawFd, block: &mut Block, arrive: Durati
     // connection says that there is such a thing.
     let makes_changes = sessions.makes_changes();
     let (first_line, most) = match makes_changes {
-        true => (r#"{"answer":"ready","people":1,"others":true}"#, WORDS_MAX),
+        true => (r#"{"answer":"ready","people":2,"others":true}"#, WORDS_MAX),
         false => (r#"{"answer":"ready"}"#, LINE_MAX),
     };
     if !out.say(first_line) {
         return;
     }
     // Words of a change are taken only from one that has said `people`, which
-    // is the first thing said on a connection.
-    let (mut is_people, mut is_first) = (false, true);
+    // is the first thing said on a connection, and those of a question only from
+    // its version 2 on.
+    let (mut people, mut is_first) = (0, true);
     loop {
         let (request, end) = match read_line(s, leader, arrive, most) {
             Ok(l) => l,
@@ -325,25 +341,30 @@ fn requests(s: &mut UnixStream, leader: RawFd, block: &mut Block, arrive: Durati
             return;
         }
         let first = std::mem::replace(&mut is_first, false);
-        let length = match request {
-            Request::Check(length) => length,
-            Request::People(version) if first && makes_changes => {
-                is_people = true;
-                // What both know: ours is the first.
-                sessions.spoke(session, name, version.min(1), out);
+        let (length, asked) = match request {
+            Request::Check(length) => (length, None),
+            Request::Approve(asked, length) if people >= question::VERSION => (length, Some(asked)),
+            Request::Question(number, word) if people >= question::VERSION => {
+                question::heard(sessions, out, number, word);
                 continue;
             }
-            Request::Change(user) if is_people => {
+            Request::People(version) if first && makes_changes => {
+                // What both know: ours is the second.
+                people = version.min(question::VERSION);
+                sessions.spoke(session, name, people, out);
+                continue;
+            }
+            Request::Change(user) if people > 0 => {
                 // Not for one whose place another connection has taken.
                 let Some(from) = sessions.own(session, out) else { return };
                 sessions.change(from, user.as_deref());
                 continue;
             }
-            Request::Said(word, change) if is_people => {
+            Request::Said(word, change) if people > 0 => {
                 sessions.heard(session, change, word);
                 continue;
             }
-            Request::People(_) | Request::Change(_) | Request::Said(..) => {
+            _ => {
                 say(&Answer::Unavailable("request"));
                 return;
             }
@@ -354,15 +375,16 @@ fn requests(s: &mut UnixStream, leader: RawFd, block: &mut Block, arrive: Durati
             // A stop of the service waits for this answer (own.rs, `Requests`),
             // from when its bytes are here: not for a caller that sends none.
             answering = Some(crate::own::under_way());
-            match std::str::from_utf8(&raw[..length]).ok().and_then(|t| form::write(t, form)) {
-                Some(n) => check(s, &form[..n]),
-                None => Answer::Unavailable("request"),
+            let secret = std::str::from_utf8(&raw[..length]).ok().and_then(|t| form::write(t, form)).map(|n| &form[..n]);
+            match asked {
+                Some(asked) => question::approve(sessions, out, asked, s, secret),
+                None => secret.map_or(Answer::Unavailable("request"), |secret| check(s, secret)).said().to_string(),
             }
         });
         block.wipe();
         let Some(answer) = answer else { return };
         // Nothing is said once the leader has ended.
-        if !say(&answer) {
+        if !out.say(&answer) {
             return;
         }
         drop(answering);
@@ -401,7 +423,7 @@ pub(crate) fn listen(path: &str, open: Open) -> io::Result<UnixListener> {
 }
 
 /// The number of the group `name`, as the system knows it.
-fn gid_of(name: &std::ffi::CStr) -> Option<u32> {
+pub(crate) fn gid_of(name: &std::ffi::CStr) -> Option<u32> {
     let mut entry = std::mem::MaybeUninit::<libc::group>::uninit();
     let mut found = std::ptr::null_mut();
     // The entry's texts: a group of the image's own, with no member.
@@ -420,7 +442,7 @@ pub fn start(account: impl Fn(u32) -> Option<String> + Send + 'static,
     // Without the group there is no socket: never one that is open to all.
     let gid = gid_of(GROUP).ok_or_else(|| io::Error::other("no group rouge-lock"))?;
     let listener = listen(SOCKET, Open::Group(gid))?;
-    let sessions = Arc::new(Sessions::of_the_image());
+    let sessions = Sessions::shared().clone();
     std::thread::Builder::new().name("check".into()).spawn(move || {
         let admit = |peer: &Real| caller(peer, &account).map(|(name, s)| ((name, s.id.clone()), s));
         accept(&listener, "password check", 1, &admit, Arc::new(move |(name, session): (String, String), stream, leader: OwnedFd| {
@@ -716,7 +738,7 @@ mod tests {
     }
 
     const READY: &[u8] = b"{\"answer\":\"ready\"}\n";
-    const READY_FOR_WORDS: &[u8] = b"{\"answer\":\"ready\",\"people\":1,\"others\":true}\n";
+    const READY_FOR_WORDS: &[u8] = b"{\"answer\":\"ready\",\"people\":2,\"others\":true}\n";
 
     /// The first line of an admitted connection, and nothing beyond it.
     fn told_ready(s: &UnixStream) {
@@ -887,7 +909,7 @@ mod tests {
 
     #[test]
     fn the_version_both_know_is_kept_with_the_connection() {
-        for (said, kept) in [(1, 1), (7, 1)] {
+        for (said, kept) in [(1, 1), (2, 2), (7, 2)] {
             let ((s, sessions), _seen, t) = served_with_words();
             (&s).write_all(format!("{{\"op\":\"people\",\"version\":{said},\"shown\":false}}\n").as_bytes()).unwrap();
             let end = Instant::now() + Duration::from_secs(5);

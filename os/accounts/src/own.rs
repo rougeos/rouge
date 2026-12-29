@@ -18,6 +18,7 @@ use crate::memory_guard;
 use crate::mounts;
 use crate::pair::{self, Pair};
 use crate::procs;
+use crate::question;
 use crate::signin;
 use crate::slow;
 use crate::answer;
@@ -116,7 +117,8 @@ fn ctx() -> Ctx<'static> {
 /// `Ctx::ended`: the wrong tries were at a password that is gone.
 fn ended(name: &str, what: Ended) {
     tries::forget(name);
-    if let Ended::Gone(uid) = what {
+    if let Ended::Gone(uid, id) = what {
+        question::forget(&id);
         // Not of the account's existence: a name made again starts without it.
         if let Err(e) = svc().area.remove_note(name) {
             rouge_peer::log!("{name}: the note: {e}");
@@ -937,6 +939,18 @@ pub(crate) fn account(uid: u32) -> Option<String> {
 
 pub(crate) fn is_administrator(uid: u32, name: &str) -> Res<bool> {
     ask::is_administrator(&svc().area, uid, name)
+}
+
+/// Every account, for the desktop's question.
+pub(crate) fn accounts_to_be() -> Res<Vec<Record>> {
+    ask::accounts_to_be(&svc().area, |e| rouge_peer::log!("{e}"))
+}
+
+/// The password of the administrator `by`, typed into the desktop's question: the
+/// lock's check, and a look at their right before it and after it.
+pub(crate) fn check_administrator(by: (u32, &str), caller: &UnixStream, secret: &[u8]) -> Answer {
+    serving(caller);
+    check_password(by.1, caller, secret, Instant::now() + CHECK_WAIT, || still_administrator(by), |_, _| still_administrator(by))
 }
 
 /// A change that a person's program asks for, of the account `name`: their own, or
@@ -2651,6 +2665,9 @@ pub fn run() {
     }
     if let Err(e) = ask::start() {
         rouge_peer::log!("accounts-ask: {e}");
+    }
+    if let Err(e) = question::start() {
+        rouge_peer::log!("question: {e}");
     }
     if let Err(e) = greet::start() {
         rouge_peer::log!("greet: {e}");

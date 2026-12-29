@@ -866,6 +866,7 @@ The service has a socket for each kind of caller, and none does another's work.
 | `/run/rouge/first-account` | the setup of a new computer | section 6.9 |
 | `/run/rouge/accounts-check` | the program that leads a person's session | "The lock's check", below |
 | `/run/rouge/accounts-ask` | a person's programs outside a sandbox | "What a person's program may ask", next |
+| `/run/rouge/accounts-question` | three services of ours, each by its unit and its user | "The desktop's question for an administrator", below |
 
 #### What a person's program may ask (T1813)
 
@@ -1109,7 +1110,7 @@ P is the password, R the recovery key, T the third key; 2 is the new one.
 
 Mei is in front and her screen is locked. She picks Tom, who is signed in behind. The account service alone changes who is in front, one change at a time. It brings Tom's locked screen forward, and his own password opens it.
 
-- **The switch** is `ROUGE_BETWEEN_PEOPLE=on` in the service's unit. Without it nothing below is said or taken, and a connection for the lock's check is to the byte what it is without this. With it, the first line is `{"answer":"ready","people":1,"others":true}`: the version of these words that the service knows, and that it makes changes.
+- **The switch** is `ROUGE_BETWEEN_PEOPLE=on` in the service's unit. Without it nothing below is said or taken, and a connection for the lock's check is to the byte what it is without this. With it, the first line is `{"answer":"ready","people":2,"others":true}`: the version of these words that the service knows, and that it makes changes. Version 1 is the words below; version 2 has them and those of the question for an administrator, next.
 - **Before an image switches it on** there have to be the change to the greeter (`others` makes the locked screen show a sign for it), `open` at the sign-in of one who is signed in already (else they give their password twice), and the end of the permission file on both sides.
 - **Not made yet:** the greeter as one of the two, a person who is not signed in, `open`, a change that ends for a sleep, and a sign-out in between. Their words are agreed, and marked below.
 
@@ -1159,6 +1160,40 @@ A word that waits lifts none of these.
 - Until the screen rules ask the service (T1940, piece 4d): where the other is signed out in the seconds after the switch, the sign-in screen comes in place of the locked screen of the one who asked. Nothing is lost: their desktop stays open and locked behind it, and comes back when they pick themselves there and give their password. Where the other's session only ends or crashes, the one who asked is brought back at once.
 - A sign-in screen that is brought forward in the first moments after a sign-in is closed together with the one that was signed in at, and has to be brought again.
 - Where this service ends in the seconds after a switch and the other's desktop hangs before its first frame, the screen stays black: nobody brings back the one who asked. That takes two faults at once.
+
+#### The desktop's question for an administrator (T878)
+
+**Decided by the owner** ([D422](../decisions/D422-a-restart-with-someone-else-signed-in.md)): what reaches another person, as a restart while they are signed in, takes an administrator's password, asked for by the desktop. Built on the account service's side (`os/accounts/src/question.rs`); the desktop's half is Kit's. **No image has it before the change between two people is switched on,** since both have their words on one connection.
+
+**The words are in two places:** [com.rougeos.Question.varlink](../os/accounts/com.rougeos.Question.varlink) has what a service of ours asks and hears, and [question-examples.jsonl](../os/accounts/question-examples.jsonl) every line of both sides, with whole conversations. The desktop's own check reads the same file.
+
+Kim is in front and wants to restart. Marie is signed in too. Kim's program calls the leave service, and that service asks here. Kim's compositor puts the question, Paul types his password there, and the leave service hears yes.
+
+- **Nobody gets a right by it.** The service that asks had the right before, and holds it back until the yes. The yes says nothing of who gave it.
+- **Who may ask** is a table in the code, of a unit and its user, both. Root is not in it, and nothing is read of anybody else. A person's own "on" of the app data switch is asked by this service itself.
+- **It goes to the compositor of the person in front,** on the connection for the lock's check, and only to one that has said `people` with version 2. **With version 1 nothing is said to it,** the asker hears `NotAsked`, `screen`, and all else is as it was. The same with a locked screen, with somebody else in front, and where the switch is off.
+- **One question on the whole computer.** None begins beside a change between two people, and a change that begins ends it.
+- **The yes is made at `confirm`, once.** Before it everything is looked at anew: the person is in front, their screen is open, the computer has not slept, and the account whose password it was is an administrator still.
+- **It ends** at a lock, a sleep, somebody else in front, a lost or replaced connection, an asker that has gone, or a limit. The limits run on while the computer sleeps, and none of them is the compositor's.
+
+| From, to | Limit |
+| --- | --- |
+| `ask`, to `asked` | 2 s |
+| `asked` or a wrong password, to the next try | 2 minutes. No other answer starts it anew |
+| `asked`, to the end | 10 minutes |
+| `right`, to `confirm` | 2 s |
+| The end, to the next question for the same person | 5 s; none after a yes |
+| The third in a row that they said no to, or that was taken back once shown, to the next one | 1 minute |
+
+- **Whose password.** An administrator in front gives their own, on the count of their own lock. Anybody else has a count of their own here (`accounts/tries-question/ID.json`, by the account's ID), whichever administrator's password they try, with the steps of "Waits after wrong passwords". So nobody can use up an administrator's tries at their own lock. A right one sets it back. A new password of the asking person does not, since whoever sits there could give themselves one; it goes with the account.
+- **A recovery key is a wrong password here,** and counts: it opens a folder and is no sign of who is there.
+- **Names** come from the records, never from the asker, which gives user IDs. The network's or the device's name is somebody's text. Both are cleaned and cut to 64 characters, and none stands in a log.
+- **A stop of the service** waits for a password that is being checked, and from a right one to the end. It does not wait for a question that only stands.
+
+**Known limits:**
+
+- Any program of the person in front, outside a sandbox, can call the services that ask, so it can bring the question up. The pauses bound how often. What the question says is the system's, and names no program.
+- Until the desktop's half is in an image, `NotAsked`, `screen` is the only answer.
 
 ## 19. The reviews of 2026-12-15
 

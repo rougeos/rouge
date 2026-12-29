@@ -518,8 +518,13 @@ pub fn as_seen(area: &Area, uid: u32, name: &str, revision: u64) -> Res<Record> 
 /// takes away does not, nor one whose record cannot be read, of which `said` is
 /// told.
 fn administrators(area: &Area, said: impl Fn(String)) -> Res<Vec<Record>> {
+    Ok(accounts_to_be(area, said)?.into_iter().filter(|r| r.admin).collect())
+}
+
+/// The accounts, administrators and others, by the same rule.
+pub fn accounts_to_be(area: &Area, said: impl Fn(String)) -> Res<Vec<Record>> {
     let one = |name: String| match area.record_to_be(&name) {
-        Ok(r) => r.filter(|r| r.admin),
+        Ok(r) => r,
         Err(e) => {
             said(format!("whether {name:?} is an administrator: {e}"));
             None

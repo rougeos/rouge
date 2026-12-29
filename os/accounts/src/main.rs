@@ -15,6 +15,7 @@ mod check;
 mod client;
 mod mounts;
 mod procs;
+mod question;
 mod slow;
 mod util;
 
