@@ -678,7 +678,8 @@ try:
     mute = App("Mute")
     mute.icon(Title="Mute")
     mute.do(register="/a")
-    # (Where the machine stood still meanwhile, its answer came too late, and it is asked again two seconds later.)
+    # (Not given up as early as others are: the app would go silent in the middle of its first read, and an icon
+    # with no name is what that leaves. A machine that stands still for a moment is enough.)
     shown = helper.until(shows(mute, "Mute"), 10)
     mute.do(error="org.freedesktop.DBus.Error.NoReply")
     mute.do(signal="NewTitle", icon="/a")
