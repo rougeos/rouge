@@ -415,3 +415,11 @@ test("a network that is being joined is said by the sign, and one that was not i
   s.now({ join: "failed", leave: { what: "restart", is: "asks", hasClosed: false } });
   assert.deepEqual([s.host("lock-join"), s.words().includes("Open apps will be closed.")], [undefined, true]);
 });
+
+test("the figures of the time roll where the screen has moves, and change at once where it has none", t => {
+  const figures = hasMoves => screen(t, { state: { hasMoves } }).host("lock-time-number");
+  // Cells either way, so that the time lies at the same pixels; only the moving ones are told to roll.
+  const said = row => JSON.stringify(row, (key, value) => (key === "_owner" || key === "_store" ? undefined : value));
+  assert.doesNotMatch(said(figures(false)), /roll|spring/i);
+  assert.match(said(figures(true)), /roll/i);
+});
