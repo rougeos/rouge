@@ -119,11 +119,26 @@ fn ctx() -> Ctx<'static> {
 
 /// `Ctx::ended`: the wrong tries were at a password that is gone.
 fn ended(name: &str, what: Ended) {
+    ended_at(&way(), &svc().area, name, what);
+}
+
+/// The same, on the area's image and records given: what a test can hand it.
+fn ended_at(way: &area_key::Way, area: &Area, name: &str, what: Ended) {
+    // The area's key slot goes with the right to one, and with the account: by
+    // the account's ID, whatever record cannot be read.
+    if let Ended::NoAreaKey(account) | Ended::Gone(_, account) = &what {
+        if let Err(e) = way.drop_account(account) {
+            rouge_peer::log!("{name}: their key slot in the machine area was not removed: {e}");
+        }
+    }
+    if let Ended::NoAreaKey(_) = what {
+        return;
+    }
     tries::forget(name);
     if let Ended::Gone(uid, id) = what {
         question::forget(&id);
         // Not of the account's existence: a name made again starts without it.
-        if let Err(e) = svc().area.remove_note(name) {
+        if let Err(e) = area.remove_note(name) {
             rouge_peer::log!("{name}: the note: {e}");
         }
         uid.into_iter().for_each(|uid| forget_notice(name, uid));
@@ -256,14 +271,18 @@ fn refresh_now() {
         Err(e) => rouge_peer::log!("records: {e}"),
     }
     // The slots of accounts that are gone or no administrator any more.
-    // Nobody's slot goes while a record cannot be read: it may be theirs.
-    let holders = || Ok(svc().area.all_records()?.into_iter().filter(area_key::holds_a_key).map(|r| r.luks_uuid).collect());
-    match way().sweep(holders) {
+    match way().sweep(|| key_holders(&svc().area)) {
         Ok(0) => {}
         Ok(n) => rouge_peer::log!("the machine area: {n} key slot(s) that were no administrator's are gone"),
         Err(e) => rouge_peer::log!("the machine area's key slots: {e}"),
     }
     tell_people();
+}
+
+/// Whose the area's key slots may be, from one reading of the records. An error
+/// where one of them cannot be read, so that no slot goes: it may be theirs.
+fn key_holders(area: &Area) -> Res<Vec<String>> {
+    Ok(area.all_records()?.into_iter().filter(area_key::holds_a_key).map(|r| r.luks_uuid).collect())
 }
 
 /// What each signed-in account is told of the accounts (people.rs): nothing
@@ -1371,11 +1390,6 @@ pub(crate) fn set_administrator(caller: &UnixStream, by: (u32, &str), password: 
     give_copies(caller, end, pair.as_ref());
     let said = asked_change(op, caller, end, &name, |begin| {
         let said = ask::set_administrator(&ctx(), by, &name, target, administrator, pair.as_ref(), begin);
-        if let Ok(rec) = record(&name) {
-            if !area_key::holds_a_key(&rec) {
-                drop_area_slot(&name, &rec.luks_uuid);
-            }
-        }
         area_key_in_open_folder(&name);
         said
     });
@@ -1726,14 +1740,6 @@ fn keep_area_key(top: &Path, name: &str) {
     };
     if let Err(e) = svc().area.change_note(name, |n| n.area_key = wrong.map(String::from)) {
         rouge_peer::log!("{name}: the note: {e}");
-    }
-}
-
-/// The slot of an account that is demoted or erased, gone with that change. What
-/// fails is said; the sweep tries again.
-fn drop_area_slot(name: &str, account: &str) {
-    if let Err(e) = way().drop_account(account) {
-        rouge_peer::log!("{name}: their key slot in the machine area was not removed: {e}");
     }
 }
 
@@ -2172,11 +2178,7 @@ fn op_admin(req: &Value) -> R {
         let t0 = Instant::now();
         let mut after = rec;
         pair::set_right(&mut after, on, None)?;
-        let account = after.luks_uuid.clone();
         steps::update(&ctx(), name, |r| *r = after)?;
-        if !on {
-            drop_area_slot(name, &account);
-        }
         area_key_in_open_folder(name);
         Ok(json!({"changed": true, "admin": on, "seconds": t0.elapsed().as_secs_f64()}))
     })
@@ -2234,12 +2236,7 @@ fn wipe_locked(name: &str, asked: bool) -> R {
     }
     // Signed out, and nothing written down of the removal.
     HOOK.at("wipe", name, 0)?;
-    // Read while there is a record to read it from.
-    let account = svc().area.read_record(name).ok().flatten().map(|r| r.luks_uuid);
     let erased = slow::timed("removing the folder", || steps::wipe(&ctx(), name))?;
-    if let Some(account) = account {
-        drop_area_slot(name, &account);
-    }
     let left = left_of(name);
     if !left.is_empty() {
         return Err(format!("{name}: still present after removal: {left:?}"));
@@ -2882,6 +2879,97 @@ pub(crate) mod tests {
         steps::passwd_proven(&ctx, "ben", key.as_bytes(), b"another", || Ok(())).unwrap();
         assert_eq!(said(), Some((json!("password_by_recovery_key"), Value::Null, true)));
         assert_eq!(password_set(&b.area, "nobody"), None);
+    }
+
+    /// ann and ben, administrators, with their slots in a real area, and `ended`
+    /// as the service has it, on that area.
+    fn with_area_keys(tag: &str, then: impl FnOnce(&crate::steps::tests::Bed, &crate::area_key::tests::Bed, &dyn Fn(&str, Ended))) {
+        use crate::area_key::tests as area;
+        let b = crate::steps::tests::Bed::new(tag);
+        crate::steps::tests::ann_and_ben(&b);
+        let Some(a) = area::bed(&format!("{tag}-area")) else { return };
+        for name in ["ann", "ben"] {
+            let mut rec = b.area.read_record(name).unwrap().unwrap();
+            rec.admin = true;
+            b.area.write_record(&rec).unwrap();
+            assert_eq!(a.upkeep(&a.folder(name), &rec), area_key::Found::Added);
+        }
+        let ended = |name: &str, what: Ended| {
+            let way = area_key::Way { image: &a.image, keeper: &area::keeper };
+            ended_at(&way, &b.area, name, what);
+        };
+        then(&b, &a, &ended);
+    }
+
+    fn whose(a: &crate::area_key::tests::Bed) -> Vec<String> {
+        a.slots().into_iter().map(|s| s.1).collect()
+    }
+
+    // The folders are shut here: nothing is mounted, and no sweep runs.
+    #[test]
+    fn a_demotion_takes_the_accounts_slot_with_it() {
+        use crate::steps::tests::Imgs;
+        for broken in [false, true] {
+            with_area_keys(&format!("own-demote-{broken}"), |b, a, ended| {
+                if broken {
+                    std::fs::write(b.dir.join("accounts/users/other.json"), "{").unwrap();
+                    assert!(b.area.all_records().is_err());
+                }
+                let images = Imgs(b.disk.clone());
+                let ctx = Ctx { ended, ..b.ctx(&images, &steps::NoHook) };
+                let ann = b.area.read_record("ann").unwrap().unwrap().luks_uuid;
+                steps::update(&ctx, "ben", |r| r.admin = false).unwrap();
+                assert_eq!(whose(a), [ann]);
+            });
+        }
+    }
+
+    // A demotion cut before the record was written, finished by the recovery.
+    #[test]
+    fn a_demotion_that_was_cut_takes_the_slot_when_it_is_finished() {
+        use crate::steps::tests::Imgs;
+        with_area_keys("own-demote-cut", |b, a, ended| {
+            let images = Imgs(b.disk.clone());
+            let ctx = Ctx { ended, ..b.ctx(&images, &steps::NoHook) };
+            let mut after = b.area.read_record("ben").unwrap().unwrap();
+            (after.admin, after.generation) = (false, after.generation + 1);
+            b.area.write_intent("ben", &crate::store::Intent::Update { record: after, sweep: vec![], entry: None }).unwrap();
+            steps::recover(&ctx, "ben").unwrap();
+            assert_eq!(a.slots().len(), 1);
+        });
+    }
+
+    #[test]
+    fn an_erasure_takes_the_accounts_slot_with_it() {
+        use crate::steps::tests::Imgs;
+        for broken in ["", "other", "ben"] {
+            with_area_keys(&format!("own-erase-{broken}"), |b, a, ended| {
+                let ann = b.area.read_record("ann").unwrap().unwrap().luks_uuid;
+                if !broken.is_empty() {
+                    std::fs::write(b.dir.join(format!("accounts/users/{broken}.json")), "{").unwrap();
+                }
+                let images = Imgs(b.disk.clone());
+                let ctx = Ctx { ended, ..b.ctx(&images, &steps::NoHook) };
+                steps::wipe(&ctx, "ben").unwrap();
+                assert_eq!(whose(a), [ann], "{broken}");
+            });
+        }
+    }
+
+    #[test]
+    fn the_sweep_hears_of_administrators_or_nothing() {
+        use crate::steps::tests::{ann_and_ben, Bed};
+        let b = Bed::new("own-holders");
+        ann_and_ben(&b);
+        let mut ben = b.area.read_record("ben").unwrap().unwrap();
+        ben.admin = false;
+        b.area.write_record(&ben).unwrap();
+        let mut ann = b.area.read_record("ann").unwrap().unwrap();
+        ann.admin = true;
+        b.area.write_record(&ann).unwrap();
+        assert_eq!(key_holders(&b.area), Ok(vec![ann.luks_uuid]));
+        std::fs::write(b.dir.join("accounts/users/ben.json"), "{").unwrap();
+        assert!(key_holders(&b.area).is_err());
     }
 
     #[test]

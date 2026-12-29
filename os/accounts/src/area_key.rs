@@ -569,7 +569,7 @@ pub fn main(args: &[OsString]) -> i32 {
 /// On a real LUKS2 header, made as os/files/machine-area makes the area's. No
 /// privileges; skipped where there is no cryptsetup unless ROUGE_NEED_CRYPTSETUP.
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::record::sample;
     use std::path::PathBuf;
@@ -577,19 +577,19 @@ mod tests {
     const KEEPERS: [u8; LEN] = [9; LEN];
     const AREA_KEY: [u8; LEN] = [5; LEN];
 
-    struct Bed {
+    pub(crate) struct Bed {
         dir: PathBuf,
-        image: PathBuf,
+        pub(crate) image: PathBuf,
     }
 
-    fn keeper() -> Res<SecretMemory> {
+    pub(crate) fn keeper() -> Res<SecretMemory> {
         let mut k = memory(LEN)?;
         k.copy_from_slice(&KEEPERS);
         Ok(k)
     }
 
     /// An area as the unit's script makes it, or None without cryptsetup.
-    fn bed(tag: &str) -> Option<Bed> {
+    pub(crate) fn bed(tag: &str) -> Option<Bed> {
         bed_with(tag, "64k")
     }
 
@@ -617,13 +617,13 @@ mod tests {
 
     impl Bed {
         /// The top level of a person's folder.
-        fn folder(&self, name: &str) -> PathBuf {
+        pub(crate) fn folder(&self, name: &str) -> PathBuf {
             let top = self.dir.join(name);
             std::fs::create_dir_all(&top).unwrap();
             top
         }
 
-        fn upkeep(&self, top: &Path, rec: &Record) -> Found {
+        pub(crate) fn upkeep(&self, top: &Path, rec: &Record) -> Found {
             Way { image: &self.image, keeper: &keeper }.upkeep(top, rec, &AREA_KEY).unwrap()
         }
 
@@ -636,7 +636,7 @@ mod tests {
         }
 
         /// Our slots in use and whose each is.
-        fn slots(&self) -> Vec<(u32, String)> {
+        pub(crate) fn slots(&self) -> Vec<(u32, String)> {
             let dev = self.dev();
             let all = tokens(&dev.header().unwrap());
             dev.active_slots().unwrap().into_iter().filter(|s| SLOTS.contains(s))
