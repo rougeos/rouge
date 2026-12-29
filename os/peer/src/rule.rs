@@ -81,6 +81,23 @@ pub fn has_flatpak_mark(list: &[u8]) -> Option<bool> {
     Some(found)
 }
 
+/// The mount's number in a descriptor's `/proc/self/fdinfo`.
+pub fn mount_of(fdinfo: &[u8]) -> Option<&[u8]> {
+    fdinfo.split(|b| *b == b'\n').find_map(|l| l.strip_prefix(b"mnt_id:\t"))
+}
+
+/// The filesystem's type in the line of the mount `id` of a mount list.
+pub fn mount_type<'a>(list: &'a [u8], id: &[u8]) -> Option<&'a [u8]> {
+    list.split(|b| *b == b'\n').find_map(|line| {
+        let mut fields = line.split(|b| *b == b' ');
+        if fields.next()? != id {
+            return None;
+        }
+        fields.find(|f| *f == b"-")?;
+        fields.next()
+    })
+}
+
 /// A mount list's `\ooo` escapes (a space, a tab, a newline, a backslash)
 /// decoded; None for a malformed one.
 fn unescape_octal(field: &[u8]) -> Option<Vec<u8>> {

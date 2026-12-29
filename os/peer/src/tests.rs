@@ -1643,3 +1643,231 @@ mod user_unit {
         assert!(!is(me, &unit), "ended");
     }
 }
+
+#[test]
+fn the_type_of_the_mount_is_that_of_its_own_line() {
+    assert_eq!(crate::rule::mount_of(b"pos:\t0\nflags:\t012000000\nmnt_id:\t611\nino:\t2\n"), Some(&b"611"[..]));
+    let of = |id: &str| crate::rule::mount_type(BOXED_MOUNTS.as_bytes(), id.as_bytes());
+    assert_eq!((of("600"), of("61"), of("512")), (Some(&b"tmpfs"[..]), None, None));
+    assert_eq!(crate::rule::mount_type(HOST_MOUNTS.as_bytes(), b"28"), Some(&b"overlay"[..]));
+}
+
+/// The mark of an app's bus proxy, read from the root of a real process in
+/// namespaces of its own, as the person who runs the test.
+mod a_root_of_its_own {
+    use crate::{sys::Real, Kernel};
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+    use std::path::{Path, PathBuf};
+    use std::time::{Duration, Instant};
+
+    const MARK: &[u8] = b"[Application]\nname=org.example.Editor\n";
+
+    /// One thing that the process does to its root before it goes into it.
+    enum Step {
+        Mount(CString, CString, &'static std::ffi::CStr, libc::c_ulong, CString),
+        File(CString, &'static [u8]),
+        Link(CString, CString),
+        Fifo(CString),
+    }
+
+    fn c(p: impl AsRef<Path>) -> CString {
+        CString::new(p.as_ref().as_os_str().as_bytes()).unwrap()
+    }
+
+    /// Ends the process and takes the folder away.
+    struct Boxed(libc::pid_t, PathBuf);
+
+    impl Drop for Boxed {
+        fn drop(&mut self) {
+            // SAFETY: our own child, not yet waited for.
+            unsafe {
+                libc::kill(self.0, libc::SIGKILL);
+                libc::waitpid(self.0, std::ptr::null_mut(), 0);
+            }
+            let _ = std::fs::remove_dir_all(&self.1);
+        }
+    }
+
+    /// Writes one of the process's own files of `/proc`; only calls that a child
+    /// of a fork may make.
+    unsafe fn put(path: &std::ffi::CStr, text: &[u8]) -> bool {
+        let fd = libc::open(path.as_ptr(), libc::O_WRONLY | libc::O_CREAT, 0o644 as libc::c_uint);
+        let is_written = fd >= 0 && libc::write(fd, text.as_ptr().cast(), text.len()) == text.len() as isize;
+        libc::close(fd);
+        is_written
+    }
+
+    /// A process whose root is `DIR/root`, made by `steps`. None: this computer
+    /// makes no user namespace for us (a build's sandbox).
+    fn boxed(dir: PathBuf, steps: &[Step]) -> Option<Boxed> {
+        // SAFETY: two numbers.
+        let (uid, gid) = unsafe { (libc::getuid(), libc::getgid()) };
+        let (uids, gids) = (format!("0 {uid} 1"), format!("0 {gid} 1"));
+        let root = c(dir.join("root"));
+        let mut pipe = [0; 2];
+        // SAFETY: room for two descriptors.
+        assert_eq!(unsafe { libc::pipe2(pipe.as_mut_ptr(), libc::O_CLOEXEC) }, 0);
+        // SAFETY: the child makes system calls alone, on what was made before, and
+        // ends without returning.
+        let pid = unsafe { libc::fork() };
+        assert!(pid >= 0);
+        if pid == 0 {
+            // SAFETY: as above.
+            unsafe {
+                let say = |what: u8| libc::write(pipe[1], [what].as_ptr().cast(), 1);
+                let ours = libc::unshare(libc::CLONE_NEWUSER | libc::CLONE_NEWNS) == 0
+                    && put(c"/proc/self/setgroups", b"deny")
+                    && put(c"/proc/self/uid_map", uids.as_bytes())
+                    && put(c"/proc/self/gid_map", gids.as_bytes())
+                    && libc::mount(c"none".as_ptr(), c"/".as_ptr(), std::ptr::null(), libc::MS_REC | libc::MS_PRIVATE, std::ptr::null()) == 0;
+                if !ours {
+                    say(b'n');
+                    libc::_exit(0);
+                }
+                for step in steps {
+                    let is_done = match step {
+                        Step::Mount(from, to, kind, flags, data) => libc::mount(from.as_ptr(), to.as_ptr(), kind.as_ptr(), *flags, data.as_ptr().cast()) == 0,
+                        Step::File(path, text) => put(path, text),
+                        Step::Link(to, path) => libc::symlink(to.as_ptr(), path.as_ptr()) == 0,
+                        Step::Fifo(path) => libc::mkfifo(path.as_ptr(), 0o644) == 0,
+                    };
+                    if !is_done {
+                        say(b'f');
+                        libc::_exit(1);
+                    }
+                }
+                if libc::chroot(root.as_ptr()) != 0 {
+                    say(b'f');
+                    libc::_exit(1);
+                }
+                say(b'y');
+                loop {
+                    libc::pause();
+                }
+            }
+        }
+        let mut said = [0u8];
+        // SAFETY: one byte of room; our own descriptors.
+        unsafe {
+            libc::close(pipe[1]);
+            libc::read(pipe[0], said.as_mut_ptr().cast(), 1);
+            libc::close(pipe[0]);
+        }
+        let it = Boxed(pid, dir);
+        match said[0] {
+            b'y' => Some(it),
+            b'n' => None,
+            _ => panic!("the process's root could not be made"),
+        }
+    }
+
+    /// Whether anything has been opened at `path` since this was made.
+    struct Opens(libc::c_int);
+
+    impl Opens {
+        fn of(path: &Path) -> Opens {
+            // SAFETY: a new descriptor, and a valid path.
+            unsafe {
+                let fd = libc::inotify_init1(libc::IN_NONBLOCK | libc::IN_CLOEXEC);
+                assert!(fd >= 0 && libc::inotify_add_watch(fd, c(path).as_ptr(), libc::IN_OPEN) >= 0);
+                Opens(fd)
+            }
+        }
+        fn any(&self) -> bool {
+            let mut buf = [0u8; 256];
+            // SAFETY: room for the size given.
+            unsafe { libc::read(self.0, buf.as_mut_ptr().cast(), buf.len()) > 0 }
+        }
+    }
+
+    fn folder(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("rouge-peer-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        for d in ["root", "lower", "empty"] {
+            std::fs::create_dir_all(dir.join(d)).unwrap();
+        }
+        dir
+    }
+
+    fn in_memory(dir: &Path) -> Step {
+        Step::Mount(c("t"), c(dir.join("root")), c"tmpfs", 0, c(""))
+    }
+
+    fn over(from: &Path, dir: &Path) -> Step {
+        Step::Mount(c(from), c(dir.join("root/.flatpak-info")), c"none", libc::MS_BIND, c(""))
+    }
+
+    fn mark(dir: &Path) -> Step {
+        Step::File(c(dir.join("root/.flatpak-info")), MARK)
+    }
+
+    fn read(it: &Boxed) -> std::io::Result<Vec<u8>> {
+        Real.read_info(it.0, 4096)
+    }
+
+    macro_rules! boxed_or_skip {
+        ($dir:expr, $steps:expr) => {
+            match boxed($dir.clone(), &$steps) {
+                Some(it) => it,
+                None => return crate::log!("not run: no user namespace here"),
+            }
+        };
+    }
+
+    #[test]
+    fn a_plain_file_of_a_root_in_memory_is_read() {
+        let dir = folder("plain");
+        let it = boxed_or_skip!(dir, [in_memory(&dir), mark(&dir)]);
+        assert_eq!(read(&it).unwrap(), MARK);
+    }
+
+    #[test]
+    fn what_is_mounted_over_the_name_is_not_opened() {
+        for is_fifo in [true, false] {
+            let dir = folder(if is_fifo { "over-fifo" } else { "over-file" });
+            let other = dir.join("other");
+            if is_fifo {
+                // SAFETY: a valid path.
+                assert_eq!(unsafe { libc::mkfifo(c(&other).as_ptr(), 0o644) }, 0);
+            } else {
+                std::fs::write(&other, MARK).unwrap();
+            }
+            let opens = Opens::of(&other);
+            let it = boxed_or_skip!(dir, [in_memory(&dir), mark(&dir), over(&other, &dir)]);
+            let said = read(&it);
+            assert!(!opens.any(), "it was opened");
+            assert_eq!(said.map_err(|e| e.raw_os_error()), Err(Some(libc::EXDEV)));
+        }
+    }
+
+    #[test]
+    fn a_link_and_a_fifo_are_refused_at_once() {
+        for is_link in [true, false] {
+            let dir = folder(if is_link { "link" } else { "fifo" });
+            let name = c(dir.join("root/.flatpak-info"));
+            let steps = if is_link {
+                vec![in_memory(&dir), Step::File(c(dir.join("root/other")), MARK), Step::Link(c("other"), name)]
+            } else {
+                vec![in_memory(&dir), Step::Fifo(name)]
+            };
+            let it = boxed_or_skip!(dir, steps);
+            let began = Instant::now();
+            assert!(read(&it).is_err());
+            assert!(began.elapsed() < Duration::from_secs(1));
+        }
+    }
+
+    /// An overlay stands for every filesystem that is not in memory.
+    #[test]
+    fn a_root_that_is_not_in_memory_is_not_read() {
+        let dir = folder("overlay");
+        std::fs::write(dir.join("lower/.flatpak-info"), MARK).unwrap();
+        let opens = Opens::of(&dir.join("lower/.flatpak-info"));
+        let layers = format!("lowerdir={}:{}", dir.join("lower").display(), dir.join("empty").display());
+        let it = boxed_or_skip!(dir, [Step::Mount(c("o"), c(dir.join("root")), c"overlay", 0, c(layers))]);
+        let said = read(&it);
+        assert!(!opens.any(), "it was opened");
+        assert!(said.is_err());
+    }
+}

@@ -31,7 +31,9 @@
 //!   make nor remove one. A caller with one sign and not the other is
 //!   refused. The file itself is not read: `/proc/PID/root` is closed to a
 //!   service with a user of its own, and to a user unit hardened as the
-//!   skeleton's (measured, T807); the mount list is open to both.
+//!   skeleton's (measured, T807); the mount list is open to both. One
+//!   exception: [`process`] reads it, for an app's bus proxy, from a root in
+//!   memory and only where nothing is mounted over it.
 //! - Whether that person is an administrator at this moment
 //!   ([`Caller::is_administrator`]), from the user database and not from the
 //!   groups of the process, which are those of its sign-in.
@@ -300,7 +302,8 @@ pub(crate) trait Kernel {
     fn read_cgroup(&self, pid: i32, max: usize) -> io::Result<Vec<u8>>;
     /// `/proc/PID/mountinfo`, at most `max` bytes (an error if longer).
     fn read_mounts(&self, pid: i32, max: usize) -> io::Result<Vec<u8>>;
-    /// `/proc/PID/root/.flatpak-info`, a file and no link, at most `max` bytes.
+    /// `/proc/PID/root/.flatpak-info`, at most `max` bytes: a file and no link or
+    /// mount, in a root held in memory.
     fn read_info(&self, _pid: i32, _max: usize) -> io::Result<Vec<u8>> {
         Err(io::ErrorKind::Unsupported.into())
     }

@@ -1,7 +1,8 @@
-//! The kernel calls behind the check. Every read is bounded; nothing is
-//! opened under the caller's own root or from a path the caller names.
+//! The kernel calls behind the check. Every read is bounded, and nothing is
+//! opened from a path that the caller names. One exception to leaving its root
+//! alone: the mark of an app's bus proxy (`read_info`).
 
-use crate::{Cred, Info, Kernel};
+use crate::{rule, Cred, Info, Kernel, CGROUP_MAX, MOUNTS_MAX};
 use std::io::{self, Read};
 use std::os::fd::{AsRawFd, BorrowedFd, FromRawFd, OwnedFd};
 
@@ -108,20 +109,26 @@ impl Kernel for Real {
 
     fn read_info(&self, pid: i32, max: usize) -> io::Result<Vec<u8>> {
         use std::os::unix::fs::OpenOptionsExt;
-        // `root` is the kernel's link to the process's own root; the file under
-        // it is taken only where it is one itself, so that nothing there can
-        // point out of that root or hold this thread.
-        let f = std::fs::OpenOptions::new()
-            .read(true)
-            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-            .open(format!("/proc/{pid}/root/.flatpak-info"))?;
+        let no = |why| Err(io::Error::new(io::ErrorKind::InvalidData, why));
+        // `root` is the kernel's link to the process's own root. O_PATH: nothing
+        // is asked of the filesystem there.
+        let root = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_PATH | libc::O_DIRECTORY).open(format!("/proc/{pid}/root"))?;
+        // Only a root in memory, as the proxy has it, where an open and a read end
+        // at once. Told by the mount's number, which stays its own while `root` is
+        // open, so that nothing is asked of the filesystem.
+        let fdinfo = read_bounded(&format!("/proc/self/fdinfo/{}", root.as_raw_fd()), CGROUP_MAX)?;
+        let mounts = self.read_mounts(pid, MOUNTS_MAX)?;
+        if rule::mount_of(&fdinfo).and_then(|id| rule::mount_type(&mounts, id)) != Some(b"tmpfs") {
+            return no("its root is not held in memory");
+        }
+        let f = open_in(&root, c".flatpak-info")?;
         if !f.metadata()?.is_file() {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "not a file"));
+            return no("not a file");
         }
         let mut buf = Vec::with_capacity(512);
         f.take((max as u64).saturating_add(1)).read_to_end(&mut buf)?;
         if buf.len() > max {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "longer than the bound"));
+            return no("longer than the bound");
         }
         Ok(buf)
     }
@@ -137,6 +144,23 @@ impl Kernel for Real {
         }
         Ok(m.ino())
     }
+}
+
+/// Opens `name` in `dir` to read, without waiting: no link followed, nothing
+/// outside `dir`, and nothing that is mounted there, which is refused before it
+/// is opened.
+fn open_in(dir: &std::fs::File, name: &std::ffi::CStr) -> io::Result<std::fs::File> {
+    // SAFETY: an open_how of zeroes is one that asks for nothing.
+    let mut how: libc::open_how = unsafe { std::mem::zeroed() };
+    how.flags = (libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC) as u64;
+    how.resolve = libc::RESOLVE_NO_XDEV | libc::RESOLVE_NO_SYMLINKS | libc::RESOLVE_NO_MAGICLINKS | libc::RESOLVE_BENEATH;
+    // SAFETY: openat2 with a valid name and an open_how of the size given.
+    let fd = unsafe { libc::syscall(libc::SYS_openat2, dir.as_raw_fd(), name.as_ptr(), &how, std::mem::size_of::<libc::open_how>()) };
+    if fd < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: a new descriptor that we own.
+    Ok(unsafe { std::fs::File::from_raw_fd(fd as libc::c_int) })
 }
 
 fn read_bounded(path: &str, max: usize) -> io::Result<Vec<u8>> {
