@@ -379,7 +379,7 @@ impl Known {
 /// What is sent to it is the wish for the unit.
 fn serve(handle: &LoopHandle<'static, Comp>) -> Result<UnboundedSender<Wish>, String> {
     let (tell, told) = channel::<(u64, String)>();
-    let heard = |event, _: &mut (), state: &mut Comp| {
+    let heard = |event: Event<(u64, String)>, _: &mut (), state: &mut Comp| {
         if let Event::Msg((wish, why)) = event {
             state.reader_switch_given_up(wish, &why);
         }
