@@ -519,6 +519,9 @@ take parts from the longest.
 It takes the median of the runs, and moves one file's parts at a time from the longest shard to the
 shortest for as long as that helps, so that few parts move. `tasks` and `worker` count and stay.
 
+It is done at each joint tree (`kit/joint-*`), by the kit coordinator, with `shards.py even` and the
+times of that tree's newest whole run, as its last commit: after it no new part changes its shard.
+
 Last done on 2026-12-24 (T1127), with the times of runs 51480052907 and 51486420154, when the fifth
 shard was made and the unit tests left the pictures' job. Nine moves: `prototypes`, `lists`,
 `lifetime`, `launches` and `scroll-place` to shard 5, `compositor-gone` and `radio-tab` to 1,
@@ -545,6 +548,10 @@ once, and every run takes them from everyone else.
 Nine and ten followed, on the eight's first warm run on `main` (52166184257): there the build and
 then the longest shard bound the verdict, at 20 minutes. The parts' seconds went from 742 to 764 in
 each of eight to 597 to 609 in each of ten; a job adds one to two minutes of set-up.
+
+The ten were made even again on 2026-12-29 (T1394), with the times of run 52412193045: from 733 to
+1368 seconds a shard to 928 or 929 in each. Two days had put 53 new parts in (2403 s) and made the
+others 864 s longer, so ten even shards now take half as long again as when they were made.
 
 In the record below the numbers of shards are those of the day each was written; a part's shard is
 the one its file names.
