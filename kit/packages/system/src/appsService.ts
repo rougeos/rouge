@@ -55,6 +55,31 @@ export interface InstalledApp {
   readonly openBuilds: Given<readonly OpenBuild[], never>;
   /** An open build is not the installed one: the next start uses the new one. */
   readonly needsRestart: Given<boolean, never>;
+  /** Whether the app's own folder has data. `undefined`: it cannot be told, which is shown as that
+   *  and never as "it has none". */
+  readonly hasData: boolean | undefined;
+}
+
+/** An app that was removed and whose data is kept. */
+export interface KeptApp {
+  readonly id: string;
+  /** As the app's own files said: a stranger's text. */
+  readonly name: Given<string, "not-given">;
+  /** The file of the picture it had, in its folder. */
+  readonly icon: Given<string, "not-given">;
+  /** When it was removed: seconds since 1970. */
+  readonly removedAt: number;
+  /** Every branch it had. */
+  readonly branches: readonly KeptBranch[];
+  /** As `InstalledApp.hasData`. */
+  readonly hasData: boolean | undefined;
+}
+
+/** A branch of a removed app, as it was. */
+export interface KeptBranch {
+  readonly branch: string;
+  readonly source: string;
+  readonly installation: string;
 }
 
 /** Another branch of an installed app, in the account. */
@@ -117,6 +142,11 @@ export interface AppSource {
 export interface InstalledApps {
   /** One for each id. */
   readonly apps: readonly InstalledApp[];
+  /** Removed apps whose data is kept, none of them in `apps`. Missing: the service does not tell,
+   *  which is never "there are none". */
+  readonly kept: Given<readonly KeptApp[], never>;
+  /** How many more are kept than `kept` has. */
+  readonly keptLeftOut: Given<number, never>;
   /** Whether the apps that come with the system could be read. With `not-known`, `apps` may lack some
    *  of them, and a copy in the account may hide one. A system that comes with none is `known`. */
   readonly imageApps: "known" | "not-known";
@@ -418,6 +448,8 @@ function readInstalled(answer: unknown): InstalledApps {
   return {
     apps: firstOfEach(listOf(o.apps, (item) => readApp(item, imageApps === "known"))),
     imageApps,
+    kept: told(o.kept, (v) => listOf(v, readKept)),
+    keptLeftOut: told(o.kept_left_out, countOf),
     sharedDisk: given(o, "shared_disk", countOf, ["not-measured"]),
     sources: listOf(o.sources, readSource),
     openMark: givenText(o, "open_mark", []),
@@ -471,7 +503,31 @@ function readApp(item: unknown, isImageKnown: boolean): InstalledApp {
     otherBranches: told(o.others, (v) => listOf(v, readBranch)),
     openBuilds: told(o.open, (v) => listOf(v, readOpenBuild)),
     needsRestart: given(o, "restart", truthOf, []),
+    hasData: hasDataOf(o.has_data),
   };
+}
+
+/** `yes`, `no`, or a word that is neither: `not-known`, as is a service that does not say. */
+function hasDataOf(v: unknown): boolean | undefined {
+  const word = v === undefined ? "not-known" : oneOf(v, ["yes", "no"]);
+  return word === "not-known" ? undefined : word === "yes";
+}
+
+function readKept(item: unknown): KeptApp {
+  const o = fieldsOf(item);
+  return {
+    id: textOf(o.id),
+    name: givenText(o, "name", ["not-given"]),
+    icon: givenText(o, "icon", ["not-given"]),
+    removedAt: countOf(o.removed),
+    branches: listOf(o.branches, readKeptBranch),
+    hasData: hasDataOf(o.has_data),
+  };
+}
+
+function readKeptBranch(item: unknown): KeptBranch {
+  const o = fieldsOf(item);
+  return { branch: textOf(o.branch), source: textOf(o.source), installation: textOf(o.installation) };
 }
 
 function readBranch(item: unknown): AppBranch {
