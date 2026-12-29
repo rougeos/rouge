@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-29T09:59Z
+updated: 2026-12-29T10:16Z
+blocked: Waiting for OS image 26 and Kit’s joint build. Check the installed sidebar, removal while writing, a second account and reconnect. The chooser and NTFS Save trials also need T659, T2035 and the T2305 handoffs.
 parent: T117
 ---
 
@@ -345,3 +346,18 @@ Start with a focused design round and the interface with the system. Check the i
 - 2026-12-29T09:57Z The disk controller compiles. Files now shares pending requests across windows so a second sidebar can withdraw removal advice even before the disk watch catches up. Each window keeps its own volume reader.
 - 2026-12-29T09:58Z OS confirmed image 26 has desktop 70 and plans T2321. Requested a trial with disposable media. Filed Kit T2580 for the warning when a drive vanishes and its sidebar row is gone. Keep numbered busy eject with the desktop’s T111 dialog.
 - 2026-12-29T09:59Z OS agreed to stage this branch on a disposable image 26 VM when its test images exist. Include two partitions, two people, reconnect, a busy eject, eject just after opening and eject during a write. A physical drive’s power-off is a separate test.
+- 2026-12-29T10:00Z Kit confirmed it will watch for failed writes and unexpected removal on the desktop in T2580, once across Files windows. The earliest build for those warnings is desktop 72. Files does not send a second notice.
+- 2026-12-29T10:02Z The first 15 controller tests pass. A queue refusal and a lost eject reply both keep the live reader until Kit reports a change.
+  - A rejected safety check withdraws an earlier confirmation in both simulated Files windows. The held Kit watch test also saw the new file state before the watch caught up.
+- 2026-12-29T10:03Z Handed the external disk controller and its tests to Apps for integration. TypeScript and all 17 targeted tests pass, including blur and refocus, stale clicks, and late replies during a switch or close.
+  - The checks used controlled replies and Kit’s simulated disk service. They did not mount external media or run on the installed desktop.
+- 2026-12-29T10:05Z The signed Files branch c18b94bdd1 passed 66 focused checks, type and component checks, production bundling and German and Korean catalog validation. Both translations are drafts.
+  - The Linux trials in T2032 also open Photos on a test partition, eject from its sibling and open Photos in Home. Only the Home file should remain there.
+- 2026-12-29T10:07Z The sidebar ignores a click on its current selection. While a slow disk opens, keeping Home selected can prevent a return to Home from cancelling the request. I’m checking cancellation and consecutive keyboard selections across volume changes.
+- 2026-12-29T10:09Z A new Files UI test held three Open replies. Returning Home, starting a search and beginning a New Folder draft each cancelled the pending request. Delivering all three replies afterwards left Home and the draft intact.
+- 2026-12-29T10:10Z One local Retry check read the cache as a new visitor during a refresh and failed twice. The existing browser still had its error snapshot. The check now uses the mounted reader’s view and verifies the same failure after Retry. Both this and the slow drive case passed 12 consecutive runs.
+- 2026-12-29T10:11Z Both first Linux trials passed including the return from Studio to Home after eject from Archive. Following up on df51840afd with a connected card and the keyboard focus fix in T2032. The ordinary Files app and the scenes share these controls.
+- 2026-12-29T10:12Z Clarified the Files spec against OS and Kit. The system can confirm a newly connected drive before anyone opens it. Files checks the current interval each time the sidebar is shown. An old eject result alone cannot give that assurance. T2580 warnings stay with the desktop.
+- 2026-12-29T10:16Z Sent OS the tested Files revision df51840afd for a disposable image 26 VM with two accounts. Sent Kit both signed commits for integration after desktop 71.
+  - The branch adds browsing and whole-drive eject. The chooser, volume edits, transfers and automatic closing stay outside this change. Verify immediate eject, a busy writer, cancelling Save and reconnecting a different drive with the same name. Test actual power-off separately.
+- 2026-12-29T10:16Z blocked: Waiting for OS image 26 and Kit’s joint build. Check the installed sidebar, removal while writing, a second account and reconnect. The chooser and NTFS Save trials also need T659, T2035 and the T2305 handoffs.
