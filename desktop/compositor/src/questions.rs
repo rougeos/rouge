@@ -23,6 +23,11 @@
 //!   start's token is then as good as one made for that press, for a window of that app alone,
 //!   and the app is told as opening again.
 //! - `{"question":"down","number":"7"}`: it is taken down with nothing said.
+//! - `{"question":"move","number":"7"}`: the person pressed an empty part of the card, and it goes
+//!   where the pointer goes while the button is held. The compositor moves the whole surface, by
+//!   margins of its own that no commit of the program's undoes, and keeps the card (the surface's
+//!   input region) whole in the screen's room, clear of the menu bar. That press answers nothing.
+//!   The next question is in the middle again. Nobody is told where it stands.
 //!
 //! Everything it said is dropped when its feed ends.
 
@@ -30,11 +35,20 @@ use std::time::{Duration, Instant};
 
 use smithay::{
     desktop::{LayerSurface, WindowSurfaceType, layer_map_for_output},
+    input::pointer::{Focus, GrabStartData},
     reexports::wayland_server::protocol::wl_surface::WlSurface,
-    wayland::{compositor::get_parent, xdg_activation::XdgActivationToken},
+    utils::{Logical, Point, Rectangle, SERIAL_COUNTER},
+    wayland::{
+        compositor::{RectangleKind, SurfaceAttributes, get_parent, with_states},
+        shell::wlr_layer::{LayerSurfaceCachedState, Margins},
+        xdg_activation::XdgActivationToken,
+    },
 };
 
-use crate::state::Comp;
+use crate::{grabs::QuestionGrab, screens::ScreenId, state::Comp};
+
+/// The left button.
+const BTN_LEFT: u32 = 0x110;
 
 /// The longest number and token taken, as the base's service has them at most.
 const NUMBER_MAX: usize = 64;
@@ -45,6 +59,7 @@ const TOKEN_MAX: usize = 256;
 pub enum Say {
     Up { number: String, app: String, token: Option<String> },
     Answered { number: String, press: u32 },
+    Move { number: String },
     Down {
         number: String,
         /// The person's yes is saved: the app opens.
@@ -82,6 +97,8 @@ pub struct Questions {
     /// hears of each time, also of one that was over before it was told.
     was_shown: bool,
     hidden: u32,
+    /// How far the person has moved the card from where its program has it.
+    moved: Point<i32, Logical>,
 }
 
 impl Comp {
@@ -194,6 +211,7 @@ impl Comp {
         match say {
             Say::Up { number, app, token } => self.question_up(number, app, token),
             Say::Answered { number, press } => self.question_answered(i, &number, press),
+            Say::Move { number } => self.question_move(&number),
             Say::Down { number, saved } => {
                 if self.questions.up.as_ref().is_some_and(|up| up.number == number) {
                     if saved {
@@ -220,6 +238,10 @@ impl Comp {
         }
         // One piece speaks, and its last word counts.
         self.question_over();
+        // Each question begins in the middle.
+        if self.questions.moved != (0, 0).into() {
+            self.question_place((0, 0).into());
+        }
         // Held whether or not it may be shown now: a start from behind the lock keeps its token.
         let (press, is_asking) = token.as_ref().map_or((None, false), |t| self.activation.hold(t, Instant::now()));
         // Another app that opens meanwhile keeps its wait.
@@ -273,6 +295,86 @@ impl Comp {
         }
     }
 
+    /// Whether the question of that number can be moved now.
+    pub fn question_moves(&self, number: &str) -> bool {
+        self.questions.up.as_ref().is_some_and(|up| up.number == number) && self.question_may_show()
+    }
+
+    /// The person holds the button on an empty part of the card: from here it is the compositor's,
+    /// which has the pointer until the button is let go. No program hears of the rest of the press.
+    fn question_move(&mut self, number: &str) {
+        let pointer = self.seat.get_pointer().unwrap();
+        // (A press that was let go before the word of it came moves nothing.)
+        let Some(start) = pointer.grab_start_data().filter(|d| d.button == BTN_LEFT) else { return };
+        let Some(surface) = start.focus.as_ref().map(|(under, _)| under.0.clone()) else { return };
+        if !self.question_moves(number) || !self.is_question(&surface) {
+            return;
+        }
+        // Its press answers nothing, whatever is said of it later.
+        self.questions.press = None;
+        let at = pointer.current_location();
+        let start_data = GrabStartData { focus: None, button: BTN_LEFT, location: at };
+        let grab = QuestionGrab { start_data, number: number.to_owned(), from: self.questions.moved };
+        // As every grab of ours (T449).
+        self.cancel_hold();
+        pointer.set_grab(self, grab, SERIAL_COUNTER.next_serial(), Focus::Clear);
+    }
+
+    /// The question's surface and the screen it is on.
+    fn question_layer(&self) -> Option<(ScreenId, LayerSurface)> {
+        let i = self.shell.iter().position(|p| p.questions.is_some())?;
+        self.screens.ids().find_map(|screen| {
+            layer_map_for_output(&self.screens[screen].output)
+                .layers()
+                .find(|l| crate::launcher::is_of(self, l, i, self.shell[i].questions.as_deref()) == Some(true))
+                .map(|l| (screen, l.clone()))
+        })
+    }
+
+    /// Puts the card `to` from where its program has it, or as near as it can be: whole in the
+    /// screen's room.
+    pub fn question_place(&mut self, to: Point<i32, Logical>) {
+        let Some((screen, layer)) = self.question_layer() else {
+            self.questions.moved = (0, 0).into();
+            return;
+        };
+        let surface = layer.wl_surface().clone();
+        let output = self.screens[screen].output.clone();
+        let Some(geo) = layer_map_for_output(&output).layer_geometry(&layer) else { return };
+        let mut room: Rectangle<i32, Logical> = self.usable_rect(screen);
+        room.loc -= self.output_rect(screen).loc;
+        let card = with_states(&surface, |states| {
+            let region = states.cached_state.get::<SurfaceAttributes>().current().input_region.clone();
+            let added = region.into_iter().flat_map(|r| r.rects).filter(|(kind, _)| *kind == RectangleKind::Add);
+            added.map(|(_, r)| r).reduce(|a, b| a.merge(b))
+        });
+        let had = self.questions.moved;
+        // (A surface that takes the pointer everywhere, or nowhere yet, has no card to keep in.)
+        let to = match card {
+            Some(card) if to != (0, 0).into() => within(to, Rectangle::new(card.loc + geo.loc - had, card.size), room),
+            _ => to,
+        };
+        self.questions.moved = to;
+        if to == (0, 0).into() && had == to {
+            return;
+        }
+        with_states(&surface, |states| {
+            let mut state = states.cached_state.get::<LayerSurfaceCachedState>();
+            state.current().margin = Margins { top: to.y, left: to.x, bottom: -to.y, right: -to.x };
+        });
+        layer_map_for_output(&output).arrange();
+        self.pointer_recheck = true;
+        self.schedule_redraw();
+    }
+
+    /// A commit of the question's surface brought its own margins back.
+    pub fn question_place_commit(&mut self, surface: &WlSurface) {
+        let moved = self.questions.moved;
+        if moved != (0, 0).into() && self.questions.up.is_some() && self.is_question(surface) {
+            self.question_place(moved);
+        }
+    }
+
     /// It is down, or its piece is gone: the token is not kept any more.
     pub fn question_over(&mut self) {
         let Some(up) = self.questions.up.take() else { return };
@@ -280,5 +382,32 @@ impl Comp {
             self.activation.let_go(token);
         }
         self.feed_area();
+    }
+}
+
+/// The nearest move to `to` that has all of `card` in `room`. One that is larger than the room
+/// begins where the room does, so that its top stays in sight.
+fn within(to: Point<i32, Logical>, card: Rectangle<i32, Logical>, room: Rectangle<i32, Logical>) -> Point<i32, Logical> {
+    let one = |to: i32, at: i32, size: i32, from: i32, all: i32| {
+        let lo = from - at;
+        to.clamp(lo, lo.max(from + all - at - size))
+    };
+    (one(to.x, card.loc.x, card.size.w, room.loc.x, room.size.w), one(to.y, card.loc.y, card.size.h, room.loc.y, room.size.h)).into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_card_stays_whole_in_the_room() {
+        let room = Rectangle::new((0, 28).into(), (1000, 700).into());
+        let card = Rectangle::new((300, 200).into(), (400, 300).into());
+        let to = |x, y| within((x, y).into(), card, room);
+        assert_eq!(to(10, -20), (10, -20).into());
+        assert_eq!(to(-900, -900), (-300, -172).into());
+        assert_eq!(to(900, 900), (300, 228).into());
+        let tall = Rectangle::new((300, 0).into(), (400, 900).into());
+        assert_eq!(within((0, 50).into(), tall, room), (0, 28).into());
     }
 }

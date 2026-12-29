@@ -38,6 +38,8 @@ interface QuestionCardProps {
   readonly onAnswer: () => void;
   readonly onRefuse: () => void;
   readonly onClose: () => void;
+  /** A press on a part of the card that is no control: it can be dragged by it. */
+  readonly onMove: () => void;
 }
 
 //
@@ -179,7 +181,7 @@ const Stop = tiwi.view`
 //
 
 export const QuestionCard: FC<QuestionCardProps> = props => {
-  const { view, words, onChange, onAnswer, onRefuse, onClose } = props;
+  const { view, words, onChange, onAnswer, onRefuse, onClose, onMove } = props;
   const { question, isAsked, reached, isDefault, allowed, isFailed } = view;
   const { id, name: givenName, nameFrom, source: givenSource, maker, publisher: givenPublisher, risks, kind, isRunning, permissions } = question;
   const { icon } = useQuestionIcon(id);
@@ -216,7 +218,9 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
   const title = words?.title ?? (isUpdate ? t`This App Asks for More` : t`Open This App?`);
 
   return (
-    <Panel isWindowMaterial role="dialog" aria-label={title} aria-description={heard} testID="question-card" takesPointer keys={["Escape"]} onKeyDown={onClose}>
+    <Panel isWindowMaterial role="dialog" aria-label={title} aria-description={heard} testID="question-card" takesPointer keys={["Escape"]} onKeyDown={onClose}
+      // The library gives a press to the innermost that listens: a control keeps its own.
+      onTrack={e => e.phase === "down" ? onMove() : undefined}>
       {isTakingFocus ? <Stop role="none" focusable onFocus={() => void (last.current && native.focusFirst(last.current))} /> : undefined}
       <Inside ref={inside} role="none">
         <Title role="heading">{title}</Title>

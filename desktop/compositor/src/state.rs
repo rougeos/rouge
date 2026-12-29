@@ -3584,6 +3584,8 @@ impl CompositorHandler for Comp {
         // After an unmap the client commits again to ask for its initial
         // configure; it is not sent with the unmap.
         let hides = had_buffer && !has_buffer(surface);
+        // Before the arranging: a question the person moved stays where they put it.
+        self.question_place_commit(surface);
         if !unmapped && !self.lock_program_commit(surface, &root, hides) && !self.launcher_commit(surface) && !self.kept_commit(surface) {
             ensure_initial_configure(self, surface, hides);
         }

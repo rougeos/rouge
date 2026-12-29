@@ -117,7 +117,7 @@ const Desk: FC<DeskProps> = props => {
     <Screen role="none" $bright={behind === "bright"} $dark={behind === "dark"}>
       <Fakes fakes={[...approvedIconFakes(), fake(useQuestionIcon, () => ({ icon: approvedIconFile("Photos") }))]}>
         {isAsking
-          ? <QuestionCard view={{ ...VIEW, allowed }} words={WORDS[words]} onChange={change} onAnswer={end} onRefuse={end} onClose={end} />
+          ? <QuestionCard view={{ ...VIEW, allowed }} words={WORDS[words]} onChange={change} onAnswer={end} onRefuse={end} onClose={end} onMove={() => {}} />
           : <Button onPress={() => setIsAsking(true)}>Ask Again</Button>}
       </Fakes>
     </Screen>

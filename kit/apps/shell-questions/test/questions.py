@@ -23,6 +23,8 @@ for com.rougeos.Permissions:
 - a Shown that is refused leaves the card to the next word of the watch; an answer with no reply says
   that nothing was saved;
 - when the desktop's program ends while a question stands, the next one draws it and takes the answer;
+- the card is dragged by a part that is no control, stays whole on the screen under the menu bar, and a drag
+  is no answer; the desktop shows blurred behind it;
 - with long texts on a screen of 360 x 480, the card, its warnings and both buttons are in sight.
 
 The desktop is the launcher's check's (apps/shell-launcher/test/launcher.py).
@@ -773,6 +775,101 @@ def heard():
         assistive(False)
 
 
+def moved():
+    """The card is dragged by a part that is no control (T2540). A program is told nothing of where it
+    stands, so its place is read by what a click there does."""
+    q = Questions("rouge-flatpak-ceiling 1\nask files\nask notifications\n")
+    try:
+        up = bool(wait_for(lambda: q.d.node("menu-bar-clock"), 30)) and bool(wait_for(lambda: q.service.watcher, 10))
+        q.opened.append(Window(q.d, "behind", (WIDTH, 700), "02000000"))
+        there = wait_for(lambda: next((w for w in q.windows() if w["app_id"] == "behind" and w["mapped"]), None), 10)
+        q.service.ask(question("20"))
+        came, shown = q.comes(), q.shown("20")
+        card = lambda: q.d.node("question-card")["bounds"]
+        x, y, w, h = place = card()
+        is_blurred, how = launcher.blur_behind(q.d, "question", [x, y, w, h, 20], (x, y), round(h) - 6)
+        check("questions.card-has-the-desktop-blurred-behind", up and bool(there) and came and shown and is_blurred, how)
+
+        def middle(id):
+            bx, by, bw, bh = q.d.node(id)["bounds"]
+            return round(bx + bw / 2), round(by + bh / 2)
+
+        ux, uy, uw, uh = ask(q.d.ctl, {"cmd": "scale"})["outputs"][0]["usable"]
+        # How far the card can be from the middle: left, top, right, bottom.
+        left, top, right, bottom = round(ux - x), round(uy - y), round(ux + uw - x - w), round(uy + uh - y - h)
+        # An empty part of the card, right of its title, as it stands `off` from the middle.
+        title = lambda off=(0, 0): (round(x + w / 2) + off[0], round(y + 30) + off[1])
+
+        def at(point, state):
+            ask_ok(q.d.ctl, {"cmd": "test_button", "x": point[0], "y": point[1], "state": state})
+
+        def drag(start, to):
+            ask_ok(q.d.ctl, {"cmd": "test_motion", "x": start[0], "y": start[1]})
+            at(start, "press")
+            # As long as a hand takes: the program says that the press was on an empty part.
+            time.sleep(0.4)
+            ask_ok(q.d.ctl, {"cmd": "test_motion", "x": to[0], "y": to[1]})
+            at(to, "release")
+            time.sleep(0.3)
+
+        def switched(off):
+            """Whether a click where the notifications' switch is, `off` from the middle, turns it. Turns it back."""
+            sx, sy = middle("question-notifications-switch")
+            was = "checked" in q.states("question-notifications-switch")
+            q.click(sx + off[0], sy + off[1])
+            turned = bool(wait_for(lambda: ("checked" in q.states("question-notifications-switch")) != was, 2))
+            if turned:
+                q.click(sx + off[0], sy + off[1])
+                wait_for(lambda: ("checked" in q.states("question-notifications-switch")) == was, 2)
+            return turned
+
+        drag(title(), title((-300, 90)))
+        check("questions.moves-by-an-empty-part", switched((-300, 90)) and not switched((0, 0)) and card() == place,
+              {"there": switched((-300, 90)), "in the middle": switched((0, 0)), "card as the program has it": [place, card()]})
+
+        drag(title((-300, 90)), (0, 0))
+        first = switched((left, top))
+        drag(title((left, top)), (WIDTH - 1, HEIGHT - 1))
+        second = switched((right, bottom))
+        check("questions.stays-whole-and-under-the-bar", first and second, {"top left": first, "bottom right": second, "off": [left, top, right, bottom]})
+
+        # From the middle again, past the bottom right corner, to where Open is then: the card stops and
+        # the pointer goes on, onto the button.
+        drag(title((right, bottom)), title())
+        ax, ay = middle("question-answer")
+        drag(title(), (ax + right, ay + bottom))
+        time.sleep(1.0)
+        check("questions.a-drag-that-ends-on-a-button-answers-nothing", switched((right, bottom)) and not q.service.of("Answer", "20") and not q.service.of("Close", "20"),
+              {"calls": [c[:2] for c in q.service.calls]})
+
+        # With a menu of the bar open.
+        drag(title((right, bottom)), title())
+        q.click(*middle("menu-bar-clock"))
+        time.sleep(0.8)
+        drag(title(), title((-200, 0)))
+        went = switched((-200, 0))
+        now = (-200, 0) if went else (0, 0)
+        drag(title(now), title((-250, -500)))
+        check("questions.moves-with-a-menu-of-the-bar-open", switched((-250, top)) and not q.service.of("Answer", "20") and not q.service.of("Close", "20"),
+              {"the first drag moved it": went, "calls": [c[:2] for c in q.service.calls]})
+
+        q.service.ask(None)
+        q.goes()
+        q.service.ask(question("21"))
+        came, shown = q.comes(), q.shown("21")
+        check("questions.the-next-one-is-in-the-middle", came and shown and switched((0, 0)), {"came": came, "shown": shown})
+        time.sleep(0.8)
+        # Moved and then answered, at its new place.
+        x, y, w, h = card()
+        drag(title(), title((120, 60)))
+        ax, ay = middle("question-answer")
+        q.click(ax + 120, ay + 60)
+        answered = bool(wait_for(lambda: q.service.of("Answer", "21"), 5))
+        check("questions.answers-where-it-was-moved-to", answered, {"calls": [c[:2] for c in q.service.calls[-3:]]})
+    finally:
+        q.stop("questions-moved")
+
+
 def long_texts():
     """A screen of 360 x 480, and texts far longer than any that would be written."""
     screen, launcher.SCREEN = launcher.SCREEN, (360, 480)
@@ -788,6 +885,15 @@ def long_texts():
             seen = {id: (q.d.node(id) or {}).get("bounds") for id in ("question-card", "question-warning-maker", "question-warning-source", "question-warning-other", "question-close", "question-answer")}
             inside = all(b and b[0] >= 0 and b[1] >= 0 and b[0] + b[2] <= 360 and b[1] + b[3] <= 480 for b in seen.values())
             check("questions.long-texts-leave-the-warnings-and-buttons-in-sight-" + number, up and came and shown and inside, seen)
+            if number == "1":
+                # The list still scrolls under a card that can be dragged (T2540).
+                x, y, w, h = q.d.node("question-middle")["bounds"]
+                row = lambda: (q.d.node("question-files-switch") or {}).get("bounds")
+                before = row()
+                ask_ok(q.d.ctl, {"cmd": "test_motion", "x": round(x + w / 2), "y": round(y + h / 2)})
+                ask_ok(q.d.ctl, {"cmd": "test_scroll", "source": "wheel", "dy": 60.0, "v120_y": 480.0})
+                scrolled = bool(wait_for(lambda: row() != before, 5))
+                check("questions.the-list-still-scrolls", scrolled, {"before": before, "after": row()})
             q.service.ask(None)
             q.goes()
     finally:
@@ -810,6 +916,7 @@ def main():
         without_the_keyboard()
         by_the_key()
         heard()
+        moved()
         long_texts()
     print(f"{len(failures)} failures", flush=True)
     return len(failures)

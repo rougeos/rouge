@@ -182,6 +182,7 @@ const Asked: FC = () => (
             onAnswer={nothing}
             onRefuse={nothing}
             onClose={nothing}
+            onMove={nothing}
           />
         ))}
       </Grid>

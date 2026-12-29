@@ -343,6 +343,78 @@ def step(hc, renderer, target, work):
         hc.check(behind is False and stands == "10" and over == {"mayShow": False} and APP not in opening(),
                  f"{renderer}: behind the lock no press counts, and a yes with no press that counted opens no app: {behind} {stands} {over} {opening()} (T1734)")
 
+        # T2540: the card can be moved. As the shell's: a surface over the whole screen that takes
+        # the pointer on its card alone, which is in the middle here.
+        desk("layer-destroy question")
+        desk("layer question overlay 0 0 993366 anchor=tblr exclusive=-1")
+        desk("layer-input question 300 250 200 100")
+
+        def button(x, y, state):
+            hc.check(hc.ask(ctl, {"cmd": "test_button", "x": x, "y": y, "state": state}).get("ok"), f"{renderer}: a {state} at {x},{y} (set-up) (T2540)")
+
+        def motion(x, y):
+            hc.check(hc.ask(ctl, {"cmd": "test_motion", "x": x, "y": y}).get("ok"), f"{renderer}: the pointer to {x},{y} (set-up) (T2540)")
+
+        def origin(x, y):
+            """Where the question's surface begins, read by the pointer at that point of the screen, which
+            is to be on its card."""
+            motion(x, y)
+            at = desk("pointer").split()
+            return [x - int(at[5]), y - int(at[6])]
+
+        def drag(number, start, to):
+            """A press on the card, the piece's word that it was on an empty part, and the pointer to `to`."""
+            motion(*start)
+            before, left = int(desk("pointer").split()[3]), desk("leaves")
+            button(*start, "press")
+            hc.check(bool(hc.wait_for(lambda: int(desk("pointer").split()[3]) > before, 5)), f"{renderer}: the card has the press (set-up) (T2540)")
+            say(question="move", number=number)
+            hc.check(bool(hc.wait_for(lambda: desk("leaves") != left, 5)), f"{renderer}: the compositor takes the pointer for the move: {left} {desk('leaves')} (T2540)")
+            motion(*to)
+
+        say(question="up", number="20", app=APP)
+        becomes({"mayShow": True, "up": "20", "asked": False}, question)
+        time.sleep(0.6)
+        drag("20", (400, 300), (500, 340))
+        button(500, 340, "release")
+        went = origin(450, 340)
+        hc.check(went == [100, 40], f"{renderer}: a press that the piece calls a move takes the card along: {went} (T2540)")
+        dragged = counts("20")
+        hc.check(dragged is False, f"{renderer}: the press of a move answers nothing: {dragged} (T2540)")
+        click(500, 340)
+        yes = counts("20")
+        hc.check(yes is True, f"{renderer}: a press on the card where it is now counts, as soon as before: {yes} (T2540)")
+        desk("layer-input question 300 250 200 100")
+        kept = origin(450, 340)
+        hc.check(kept == [100, 40], f"{renderer}: a commit of the surface leaves it where the person put it: {kept} (T2540)")
+
+        drag("20", (500, 340), (0, 0))
+        button(0, 0, "release")
+        first = origin(100, 78)
+        drag("20", (100, 78), (799, 599))
+        button(799, 599, "release")
+        second = origin(700, 550)
+        hc.check(first == [-300, -222] and second == [300, 250],
+                 f"{renderer}: past each edge the card stays whole on the screen, under the bar: {first} {second} (T2540)")
+
+        say(question="up", number="21", app=APP)
+        becomes({"mayShow": True, "up": "21", "asked": False}, question)
+        middle = origin(400, 300)
+        hc.check(middle == [0, 0], f"{renderer}: the next question is in the middle again: {middle} (T2540)")
+        # A word that comes when the button is up again, and one of another question, move nothing.
+        click(400, 300)
+        say(question="move", number="21")
+        motion(450, 320)
+        button(400, 300, "press")
+        say(question="move", number="20")
+        time.sleep(0.3)
+        motion(450, 320)
+        button(450, 320, "release")
+        stayed = origin(400, 300)
+        hc.check(stayed == [0, 0], f"{renderer}: no move without the button held on this question's card: {stayed} (T2540)")
+        say(question="down", number="21")
+        becomes({"mayShow": True}, question)
+
         say(question="up", number="12", app=APP)
         stands = becomes({"mayShow": True, "up": "12", "asked": False}, question)
         desk("feed-write 780a")

@@ -5,4 +5,4 @@ part questions 2
 build() {
   (cd "$kit/apps/shell" && timeout 120 node "$cli" build --entry src/main.tsx --css src/app.css --out dist/app.mjs)
 }
-run() { timeout 200 python3 apps/shell-questions/test/questions.py; }
+run() { timeout 300 python3 apps/shell-questions/test/questions.py; }
