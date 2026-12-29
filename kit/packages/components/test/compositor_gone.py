@@ -20,7 +20,7 @@ window, whose compositor is ended as it makes its first surface, before any fram
     python3 packages/components/test/compositor_gone.py     # after building test/app/appWindow.tsx
                                                              # and test/app/windowNames.tsx
 
-COMPOSITOR_GONE_ROUNDS sets the rounds (20); COMPOSITOR_GONE_VARIANTS the windows
+COMPOSITOR_GONE_ROUNDS sets the rounds (20, or fewer on a branch: tests/lib/rounds.py); COMPOSITOR_GONE_VARIANTS the windows
 (shaped,plain,named,early,starting); COMPOSITOR_GONE_PAINTERS the painters (gpu,cpu). The compositor's binary as for
 the painter's check (painter.py): KIT_COMPOSITOR, or target/compositor/rouge-compositor; without
 one an UNJUDGED line, except on arm64 in the workflow, where a missing one is a FAIL.
@@ -35,6 +35,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from checks import check, failures  # noqa: E402
 from kitapp import App  # noqa: E402
 from compositor import COMPOSITOR, wait_for  # noqa: E402
+from rounds import Rounds  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "appWindow.mjs")
 ROUNDS = int(os.environ.get("COMPOSITOR_GONE_ROUNDS", "20"))
@@ -182,8 +183,9 @@ def main():
                 if variant == "early" and sig != signal.SIGKILL:
                     continue  # a stopped compositor woken for SIGTERM may answer first
                 counts, worst, said, slowest = collections.Counter(), None, 0, 0.0
-                rounds = max(1, ROUNDS // 4) if variant in AT_START else ROUNDS
-                for _ in range(rounds):
+                part = 4 if variant in AT_START else 1
+                rounds = Rounds(max(1, ROUNDS // part), 10 // part)
+                for _ in range(rounds.n):
                     n += 1
                     how, tail, took = one_round(n, variant, painter, sig)
                     label = f"{how[0]} {how[1]}" if how[1] is not None else how[0]
@@ -195,8 +197,8 @@ def main():
                         said += 1
                 clean = counts["status 1"]
                 check(f"compositor-gone.{painter}.{variant}.{sname}",
-                      clean == rounds and said == rounds,
-                      {"rounds": rounds, "ended": dict(counts), "said why": said, "slowest s": round(slowest, 2),
+                      clean == rounds.n and said == rounds.n,
+                      {"rounds": rounds.said, "ended": dict(counts), "said why": said, "slowest s": round(slowest, 2),
                        **({"first fault": worst} if worst else {})})
     return len(failures)
 
