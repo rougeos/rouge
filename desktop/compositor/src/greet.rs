@@ -45,7 +45,7 @@ use smithay::{
 use crate::{
     accounts_line::{AccountsLine, Holder, TURN},
     between::{TOLD, WORDS},
-    check,
+    check::{self, PasswordSet},
     lock::Sign,
     state::Comp,
 };
@@ -58,7 +58,11 @@ pub const SOCKET: &str = "/run/rouge/greet";
 /// characters, record.rs), 31 of the other, and the words around them.
 const LONGEST: usize = 1024 * 1200;
 const LIST: Holder = Holder { line: |state| &mut state.check.greet.list, longest: LONGEST, said: Comp::greet_listed, lost: Comp::greet_list_lost };
-const SIGN_IN: Holder = Holder { line: |state| &mut state.check.greet.sign_in, longest: 256, said: Comp::greet_said, lost: Comp::greet_lost };
+/// The longest answer to a sign-in is a wrong password's, with who set the one that counts: a full name (256
+/// characters of 4 bytes; the two that JSON writes longer than they are have 2, and no control character is
+/// in one), a sign-in name, and 512 for the words and the numbers around them.
+const LONGEST_ANSWER: usize = 1024 + 31 + 512;
+const SIGN_IN: Holder = Holder { line: |state| &mut state.check.greet.sign_in, longest: LONGEST_ANSWER, said: Comp::greet_said, lost: Comp::greet_lost };
 
 /// What the service says of a sign-in, one line each.
 #[derive(Debug, PartialEq, serde::Deserialize)]
@@ -107,7 +111,11 @@ enum Answer {
     /// The session has shown a frame.
     Done,
     /// `seconds`: until the next try.
-    Wrong { seconds: u64 },
+    Wrong {
+        seconds: u64,
+        #[serde(default, deserialize_with = "check::readable")]
+        password_set: Option<PasswordSet>,
+    },
     /// Nothing was checked: there are so many seconds left.
     Early { seconds: u64 },
     /// It has another's try, or still the one that was given up.
@@ -504,7 +512,11 @@ impl Comp {
         // It answers one request on each.
         self.check.greet.sign_in.leave();
         self.lock.until = match answer {
-            Answer::Wrong { seconds } | Answer::Early { seconds } => check::until(seconds),
+            Answer::Wrong { seconds, .. } | Answer::Early { seconds } => check::until(seconds),
+            _ => None,
+        };
+        self.check.password_set = match &answer {
+            Answer::Wrong { password_set, .. } => password_set.clone(),
             _ => None,
         };
         self.check.greet.why = match &answer {
@@ -746,7 +758,7 @@ mod tests {
         for (line, is) in [
             ("{\"answer\":\"ready\"}\n", Answer::Ready),
             ("{\"answer\":\"done\"}\n", Answer::Done),
-            ("{\"answer\":\"wrong\",\"seconds\":0}\n", Answer::Wrong { seconds: 0 }),
+            ("{\"answer\":\"wrong\",\"seconds\":0}\n", Answer::Wrong { seconds: 0, password_set: None }),
             ("{\"answer\":\"early\",\"seconds\":30}\n", Answer::Early { seconds: 30 }),
             ("{\"answer\":\"busy\"}\n", Answer::Busy),
             ("{\"answer\":\"unavailable\",\"reason\":\"space\"}\n", Answer::Unavailable { reason: "space".into() }),
@@ -761,6 +773,18 @@ mod tests {
         let list: List = serde_json::from_str("{\"accounts\":[{\"user\":\"tom\",\"name\":\"Tom B\",\"state\":\"active\",\"unsaved\":true}],\"last\":null}\n").unwrap();
         assert_eq!(list.last, None);
         assert_eq!(list.accounts, [Account { user: "tom".into(), name: Some("Tom B".into()), state: "active".into(), unsaved: true }]);
+    }
+
+    /// As the service writes it (its record.rs has the names' limits), also at the lock.
+    #[test]
+    fn the_longest_answer_there_can_be_is_read() {
+        for letter in ["\u{10ffff}", "\\", "\""] {
+            let by = json!({"name": "a".repeat(31), "display_name": letter.repeat(256)});
+            let line = json!({"answer": "wrong", "seconds": u64::MAX, "password_set": {"what": "password_by_administrator", "time": u64::MAX, "by": by}}).to_string();
+            assert!(line.len() <= SIGN_IN.longest && line.len() <= check::LONGEST, "{letter}: {}", line.len());
+            let said = serde_json::from_str(&line).unwrap();
+            assert!(matches!(said, Said::Answer(Answer::Wrong { seconds: u64::MAX, password_set: Some(_) })), "{letter}: {said:?}");
+        }
     }
 
     #[test]

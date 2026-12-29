@@ -914,7 +914,7 @@ mod tests {
         assert_eq!(change(true, None).ends(no()), Some((Some(Sign::Cannot), Some("memory".into()))));
         let closing = Answer::Unavailable { reason: "closing".into() };
         assert_eq!(change(true, None).ends(closing), Some((Some(Sign::Wait), Some("closing".into()))));
-        for answer in [back(41), Answer::Done { change: 41 }, Answer::Right, Answer::Wrong { seconds: 0 }] {
+        for answer in [back(41), Answer::Done { change: 41 }, Answer::Right, Answer::Wrong { seconds: 0, password_set: None }] {
             assert_eq!(change(true, None).ends(answer), None);
         }
         // Taken.

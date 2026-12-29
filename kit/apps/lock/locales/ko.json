@@ -19,6 +19,102 @@
       "state": "draft",
       "translation": "({$user})"
     },
+    "1FksXBXQ": {
+      "source": "Your password was changed by {$name}.",
+      "where": [
+        "src/changedPassword.ts:37"
+      ],
+      "state": "draft",
+      "translation": "{$name}님이 암호를 변경했습니다."
+    },
+    "b-fiHUyZ": {
+      "source": "Your password was changed with the recovery key.",
+      "where": [
+        "src/changedPassword.ts:38"
+      ],
+      "state": "draft",
+      "translation": "복구 키로 암호가 변경되었습니다."
+    },
+    "_Tx6UBtb": {
+      "source": "Your password was changed in a repair of the account.",
+      "where": [
+        "src/changedPassword.ts:39"
+      ],
+      "state": "draft",
+      "translation": "계정을 복구하면서 암호가 변경되었습니다."
+    },
+    "uEppsOSf": {
+      "source": "A new password was set.",
+      "where": [
+        "src/changedPassword.ts:40"
+      ],
+      "state": "draft",
+      "translation": "새 암호가 설정되었습니다."
+    },
+    "TKHccjfX": {
+      "source": "Your password was changed by {$name} on {$day} at {$hour}.",
+      "where": [
+        "src/changedPassword.ts:47"
+      ],
+      "state": "draft",
+      "translation": "{$name}님이 {$day} {$hour}에 암호를 변경했습니다."
+    },
+    "i9TrZDbo": {
+      "source": "Your password was changed with the recovery key on {$day} at {$hour}.",
+      "where": [
+        "src/changedPassword.ts:48"
+      ],
+      "state": "draft",
+      "translation": "{$day} {$hour}에 복구 키로 암호가 변경되었습니다."
+    },
+    "DMUW5UGa": {
+      "source": "Your password was changed in a repair of the account on {$day} at {$hour}.",
+      "where": [
+        "src/changedPassword.ts:49"
+      ],
+      "state": "draft",
+      "translation": "{$day} {$hour}에 계정을 복구하면서 암호가 변경되었습니다."
+    },
+    "OrhY1zg1": {
+      "source": "A new password was set on {$day} at {$hour}.",
+      "where": [
+        "src/changedPassword.ts:50"
+      ],
+      "state": "draft",
+      "translation": "{$day} {$hour}에 새 암호가 설정되었습니다."
+    },
+    "qu_HqXS1": {
+      "source": "Your password was changed by {$name} on {$date}.",
+      "where": [
+        "src/changedPassword.ts:56"
+      ],
+      "state": "draft",
+      "translation": "{$name}님이 {$date}에 암호를 변경했습니다."
+    },
+    "gK-wqBno": {
+      "source": "Your password was changed with the recovery key on {$date}.",
+      "where": [
+        "src/changedPassword.ts:57"
+      ],
+      "state": "draft",
+      "translation": "{$date}에 복구 키로 암호가 변경되었습니다."
+    },
+    "d_t9m-Wl": {
+      "source": "Your password was changed in a repair of the account on {$date}.",
+      "where": [
+        "src/changedPassword.ts:58"
+      ],
+      "state": "draft",
+      "translation": "{$date}에 계정을 복구하면서 암호가 변경되었습니다."
+    },
+    "EnEMV8RF": {
+      "source": "A new password was set on {$date}.",
+      "where": [
+        "src/changedPassword.ts:59"
+      ],
+      "state": "draft",
+      "translation": "{$date}에 새 암호가 설정되었습니다."
+    },
     "kqX_TGv3": {
       "source": "Some apps are still open. Unlock the screen first.",
       "where": [
@@ -152,7 +248,7 @@
         "other": "Too many attempts. Try again in {$seconds} seconds."
       },
       "where": [
-        "src/lockPassword.tsx:24"
+        "src/lockPassword.tsx:25"
       ],
       "state": "draft",
       "translation": {
@@ -171,7 +267,7 @@
         "other": "Too many attempts. Try again in {$minutes} minutes."
       },
       "where": [
-        "src/lockPassword.tsx:30"
+        "src/lockPassword.tsx:31"
       ],
       "state": "draft",
       "translation": {
@@ -190,7 +286,7 @@
         "other": "Too many attempts. Try again in {$hours} hours."
       },
       "where": [
-        "src/lockPassword.tsx:33"
+        "src/lockPassword.tsx:34"
       ],
       "state": "draft",
       "translation": {
@@ -212,7 +308,7 @@
         "other other": "Too many attempts. Try again in {$hours} hours {$minutes} minutes."
       },
       "where": [
-        "src/lockPassword.tsx:34"
+        "src/lockPassword.tsx:35"
       ],
       "state": "draft",
       "translation": {
@@ -226,7 +322,7 @@
     "ZT0hPz5Y": {
       "source": "The password cannot be checked now.",
       "where": [
-        "src/lockPassword.tsx:43"
+        "src/lockPassword.tsx:44"
       ],
       "state": "draft",
       "translation": "지금은 암호를 확인할 수 없습니다."
@@ -234,7 +330,7 @@
     "HSOo7vSn": {
       "source": "{$name}’s desktop does not answer.",
       "where": [
-        "src/lockPassword.tsx:45"
+        "src/lockPassword.tsx:46"
       ],
       "state": "draft",
       "translation": "{$name}님의 데스크탑이 응답하지 않습니다."
@@ -242,7 +338,7 @@
     "gspNGf6N": {
       "source": "The sign-in screen does not answer.",
       "where": [
-        "src/lockPassword.tsx:45"
+        "src/lockPassword.tsx:46"
       ],
       "state": "draft",
       "translation": "로그인 화면이 응답하지 않습니다."
@@ -250,7 +346,7 @@
     "52fokL0o": {
       "source": "There is not enough memory to open the desktop.",
       "where": [
-        "src/lockPassword.tsx:47"
+        "src/lockPassword.tsx:48"
       ],
       "state": "draft",
       "translation": "데스크탑을 열기에 메모리가 부족합니다."
@@ -258,7 +354,7 @@
     "1-nV0gvL": {
       "source": "There is not enough memory to open another desktop.",
       "where": [
-        "src/lockPassword.tsx:47"
+        "src/lockPassword.tsx:48"
       ],
       "state": "draft",
       "translation": "다른 데스크탑을 열기에 메모리가 부족합니다."
@@ -266,7 +362,7 @@
     "YpD3_tUF": {
       "source": "There is not enough room to open this account.",
       "where": [
-        "src/lockPassword.tsx:48"
+        "src/lockPassword.tsx:49"
       ],
       "state": "draft",
       "translation": "이 계정을 열기에 공간이 부족합니다."
@@ -274,7 +370,7 @@
     "x7d_RaIV": {
       "source": "This account cannot be opened ({$why}).",
       "where": [
-        "src/lockPassword.tsx:52"
+        "src/lockPassword.tsx:53"
       ],
       "state": "draft",
       "translation": "이 계정을 열 수 없습니다({$why})."
@@ -282,7 +378,7 @@
     "ahxZPaXV": {
       "source": "The desktop did not start.",
       "where": [
-        "src/lockPassword.tsx:53"
+        "src/lockPassword.tsx:54"
       ],
       "state": "draft",
       "translation": "데스크탑이 시작되지 않았습니다."
@@ -290,7 +386,7 @@
     "mVmvIafM": {
       "source": "Signing in did not work.",
       "where": [
-        "src/lockPassword.tsx:54"
+        "src/lockPassword.tsx:55"
       ],
       "state": "draft",
       "translation": "로그인하지 못했습니다."
@@ -298,7 +394,7 @@
     "m_AbJBkx": {
       "source": "Cannot change now.",
       "where": [
-        "src/lockPassword.tsx:54"
+        "src/lockPassword.tsx:55"
       ],
       "state": "draft",
       "translation": "지금은 전환할 수 없습니다."
@@ -306,7 +402,7 @@
     "tFI3Lphi": {
       "source": "Signing out…",
       "where": [
-        "src/lockPassword.tsx:60"
+        "src/lockPassword.tsx:61"
       ],
       "state": "draft",
       "translation": "로그아웃 중…"
@@ -314,7 +410,7 @@
     "7ZDgr9U3": {
       "source": "Not everything was saved at the last sign-out.",
       "where": [
-        "src/lockPassword.tsx:61"
+        "src/lockPassword.tsx:62"
       ],
       "state": "draft",
       "translation": "마지막 로그아웃 때 일부가 저장되지 않았습니다."
@@ -322,7 +418,7 @@
     "q2v4sGiH": {
       "source": "Signed in",
       "where": [
-        "src/lockPassword.tsx:62"
+        "src/lockPassword.tsx:63"
       ],
       "state": "draft",
       "translation": "로그인됨"
@@ -330,7 +426,7 @@
     "mRv0caRZ": {
       "source": "Signing in…",
       "where": [
-        "src/lockPassword.tsx:113"
+        "src/lockPassword.tsx:115"
       ],
       "state": "draft",
       "translation": "로그인 중…"
@@ -338,7 +434,7 @@
     "J-8Selsv": {
       "source": "Still checking. This takes longer than usual.",
       "where": [
-        "src/lockPassword.tsx:114"
+        "src/lockPassword.tsx:116"
       ],
       "state": "draft",
       "translation": "아직 확인 중입니다. 평소보다 오래 걸립니다."
@@ -346,7 +442,7 @@
     "RLe7VkF6": {
       "source": "Checking…",
       "where": [
-        "src/lockPassword.tsx:114"
+        "src/lockPassword.tsx:116"
       ],
       "state": "draft",
       "translation": "확인 중…"
@@ -354,7 +450,7 @@
     "WjpNYxlG": {
       "source": "One moment…",
       "where": [
-        "src/lockPassword.tsx:115"
+        "src/lockPassword.tsx:117"
       ],
       "state": "draft",
       "translation": "잠시만요…"
@@ -362,7 +458,7 @@
     "7QjEsVrl": {
       "source": "Too many attempts. Try again later.",
       "where": [
-        "src/lockPassword.tsx:118"
+        "src/lockPassword.tsx:120"
       ],
       "state": "draft",
       "translation": "시도 횟수가 너무 많습니다. 나중에 다시 시도하세요."
@@ -370,7 +466,7 @@
     "WuBkjp8i": {
       "source": "Caps Lock is on",
       "where": [
-        "src/lockPassword.tsx:119"
+        "src/lockPassword.tsx:121"
       ],
       "state": "draft",
       "translation": "Caps Lock이 켜져 있음"
@@ -378,7 +474,7 @@
     "cJRvVHHV": {
       "source": "Incorrect password. Try again.",
       "where": [
-        "src/lockPassword.tsx:120"
+        "src/lockPassword.tsx:122"
       ],
       "state": "draft",
       "translation": "암호가 틀렸습니다. 다시 시도하세요."
@@ -386,7 +482,7 @@
     "yaKYxzT9": {
       "source": "Still signing out. Try again in a moment.",
       "where": [
-        "src/lockPassword.tsx:121"
+        "src/lockPassword.tsx:123"
       ],
       "state": "draft",
       "translation": "아직 로그아웃 중입니다. 잠시 후 다시 시도하세요."
@@ -394,7 +490,7 @@
     "u62wQ4gZ": {
       "source": "Try again in a moment.",
       "where": [
-        "src/lockPassword.tsx:123"
+        "src/lockPassword.tsx:125"
       ],
       "state": "draft",
       "translation": "잠시 후 다시 시도하세요."
@@ -402,7 +498,7 @@
     "Fk8kqqt0": {
       "source": "Another check is going on. Try again in a moment.",
       "where": [
-        "src/lockPassword.tsx:123"
+        "src/lockPassword.tsx:125"
       ],
       "state": "draft",
       "translation": "다른 확인이 진행 중입니다. 잠시 후 다시 시도하세요."
@@ -410,7 +506,7 @@
     "8rslA8Ol": {
       "source": "Click or press Escape to enter your password.",
       "where": [
-        "src/lockPassword.tsx:124"
+        "src/lockPassword.tsx:126"
       ],
       "state": "draft",
       "translation": "클릭하거나 Esc를 눌러 암호를 입력하세요."
@@ -418,7 +514,7 @@
     "bvvLORw0": {
       "source": "Continue as {$name}",
       "where": [
-        "src/lockPassword.tsx:140"
+        "src/lockPassword.tsx:142"
       ],
       "state": "draft",
       "translation": "{$name}(으)로 계속"
@@ -426,7 +522,7 @@
     "NKoWUdA0": {
       "source": "Password for {$name}",
       "where": [
-        "src/lockPassword.tsx:144"
+        "src/lockPassword.tsx:146"
       ],
       "state": "draft",
       "translation": "{$name}의 암호"
@@ -434,7 +530,7 @@
     "8ZsakTZc": {
       "source": "Password",
       "where": [
-        "src/lockPassword.tsx:145"
+        "src/lockPassword.tsx:147"
       ],
       "state": "draft",
       "translation": "암호"
@@ -442,8 +538,8 @@
     "n1ekoWaL": {
       "source": "Sign In",
       "where": [
-        "src/lockPassword.tsx:146",
-        "src/lockScreen.tsx:68"
+        "src/lockPassword.tsx:148",
+        "src/lockScreen.tsx:74"
       ],
       "state": "draft",
       "translation": "로그인"
@@ -451,7 +547,7 @@
     "TVjQaWt2": {
       "source": "Lock Screen",
       "where": [
-        "src/lockScreen.tsx:68"
+        "src/lockScreen.tsx:74"
       ],
       "state": "draft",
       "translation": "잠금 화면"
@@ -459,7 +555,7 @@
     "YQsxQBYC": {
       "source": "{$time}, {$date}",
       "where": [
-        "src/lockScreen.tsx:74"
+        "src/lockScreen.tsx:79"
       ],
       "state": "draft",
       "translation": "{$time}, {$date}"

@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { Socket } from "node:net";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const MANY = 50_000;
@@ -144,6 +145,42 @@ if (process.argv[2] === "program") {
   test("what became of a network that was chosen here is told, and no other word of it (T2219)", async () => {
     const { saw } = await run([line({ lock: 1 }), ...[{}, { join: "goes" }, { join: "failed" }, { join: "Harbor" }, { join: null }].map((more, i) => line({ ...STATE, n: i + 1, ...more }))]);
     assert.deepEqual(saw.map(s => s.join), [undefined, "goes", "failed", undefined, undefined]);
+  });
+
+  /** What is told of the password that counts, beside each of these. */
+  const passwordSets = async (...states) => {
+    const { saw } = await run([line({ lock: 1 }), ...states.map((more, i) => line({ ...STATE, n: i + 1, ...more }))]);
+    assert.equal(saw.length, states.length);
+    return saw.map(s => s.passwordSet);
+  };
+
+  test("how the password that counts was set is told as the account service's own example says it, beside a wrong one alone (T2499)", async () => {
+    const lines = readFileSync(new URL("../../../../os/accounts/first-account.jsonl", import.meta.url), "utf8").split("\n").filter(l => l !== "").map(l => JSON.parse(l));
+    const said = lines.map(l => l.answer).filter(a => a?.password_set !== undefined);
+    assert.ok(said.length > 0 && said.every(a => a.answer === "wrong"));
+    const [{ password_set }] = said;
+    assert.deepEqual(await passwordSets({ check: "wrong", password_set }), [{ how: "administrator", time: 1798459200, by: "Eve" }]);
+    for (const check of ["ready", "checking", "wait", "cannot"]) {
+      assert.deepEqual(await passwordSets({ check, password_set }), [undefined], check);
+    }
+  });
+
+  test("of a password that was set another way, or by somebody without a name, only what is known is told (T2499)", async () => {
+    const [time, eve] = [1798459200, { name: "eve", display_name: "Eve" }];
+    const cases = [
+      [{ what: "password_by_recovery_key", time }, { how: "recoveryKey", time }],
+      [{ what: "password_by_repair", time, by: eve }, { how: "repair", time }],
+      [{ what: "password_by_the_moon", time, by: eve }, { how: "unknown", time }],
+      [{ what: "constructor", time }, { how: "unknown", time }],
+      [{ what: "password_by_administrator", time }, { how: "unknown", time }],
+      [{ what: "password_by_administrator", time, by: { name: 7 } }, { how: "unknown", time }],
+      [{ what: "password_by_administrator", time, by: { name: "eve" } }, { how: "administrator", time, by: "eve" }],
+      [{ what: "password_by_administrator", time, by: { name: "eve", display_name: " \u200B\u3164" } }, { how: "administrator", time, by: "eve" }],
+      [{ what: "password_by_administrator", time, by: { name: "eve", display_name: "\u202Eev\nE\u2069" } }, { how: "administrator", time, by: "ev E" }],
+      ...[-1, 0.5, "soon", null, undefined, 2 ** 64].map(t => [{ what: "password_by_repair", time: t }, { how: "repair" }]),
+      ...[undefined, null, 7, "eve", [], {}, { time }, { what: 7, time }].map(set => [set, undefined]),
+    ];
+    assert.deepEqual(await passwordSets(...cases.map(([password_set]) => ({ check: "wrong", password_set }))), cases.map(([, want]) => want));
   });
 
   test("of another version nothing is read, and it is said once", async () => {

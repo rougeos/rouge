@@ -8,11 +8,13 @@ import { SIGN_IN } from "@rouge-kit/lock-look";
 import { fake, Fakes } from "@rouge-kit/react";
 import type { WifiRow } from "@rouge-kit/shell-controls/wifiModel";
 import type { SystemChange } from "@rouge-kit/shell-menubar/overlay";
-import type { Between, LockState } from "./lockLine.ts";
+import { changedPasswordMessage } from "./changedPassword.ts";
+import type { Between, LockState, PasswordSet } from "./lockLine.ts";
 import { LockScreen } from "./lockScreen.tsx";
 import { lockTimeAt } from "./lockTimeAt.ts";
 import { SCREEN, useBarKeys, type BarKeysController } from "./useBarKeys.ts";
 import { useBattery } from "./useBattery.ts";
+import { useChangedPassword } from "./useChangedPassword.ts";
 import { useFieldHint } from "./useFieldHint.ts";
 import { useKnownNetworks, type KnownNetworksController } from "./useKnownNetworks.ts";
 import { useLockMove } from "./useLockMove.ts";
@@ -33,10 +35,13 @@ const W = 1440;
 const H = 900;
 
 const LOCKED: LockState = {
-  number: 1, stage: "locked", isResting: false, hasMoves: false, screens: ["eDP-1"], typed: 0, typings: 0, isCapsLockOn: false, layout: "English (US)", check: "ready", until: undefined,
+  number: 1, stage: "locked", isResting: false, hasMoves: false, screens: ["eDP-1"], typed: 0, typings: 0, isCapsLockOn: false, layout: "English (US)", check: "ready", until: undefined, passwordSet: undefined,
   leave: undefined, join: undefined, signIn: undefined, between: undefined,
 };
 const BETWEEN: Between = { hasField: true, hasOthers: true, isChanging: false, why: undefined };
+
+const NOW = new Date(2026, 2, 3, 10, 24);
+const YESTERDAY: PasswordSet = { how: "administrator", time: new Date(2026, 2, 2, 14, 5).getTime() / 1000, by: "Eve" };
 
 const noop = () => undefined;
 
@@ -58,7 +63,8 @@ const fakes = [
   fake(usePerson, () => ({ person: { user: "ada", name: "Ada Brennan", color: "#3b82c4", isNameShared: false, isSignedIn: true, isSigningOut: false, hasUnsaved: false } })),
   fake(useBattery, () => ({ battery: { level: 82, state: "discharging" as const } })),
   fake(useNetwork, () => ({ connection: { kind: "wifi" as const, bars: 3 as const } })),
-  fake(useLockTime, (isShown: boolean) => (isShown ? lockTimeAt(new Date(2026, 2, 3, 10, 24)) : undefined)),
+  fake(useLockTime, (isShown: boolean) => (isShown ? lockTimeAt(NOW) : undefined)),
+  fake(useChangedPassword, (set: PasswordSet | undefined) => ({ changed: set && changedPasswordMessage(set, NOW) })),
   fake(useSceneMotion, () => ({ isMoving: !isSnapshot() })),
   fake(useWait, (until: number | undefined) => ({ left: until, isUnknown: false })),
   fake(useSlowCheck, () => ({ isSlow: false })),
@@ -110,6 +116,10 @@ export const Locked = entry("Locked", () => <Screen />, OPTIONS);
 export const Typed = entry("Typed, with Caps Lock", () => <Screen state={{ typed: 7, isCapsLockOn: true }} />, OPTIONS);
 export const Checking = entry("Checking", () => <Screen state={{ typed: 13, check: "checking" }} />, OPTIONS);
 export const Incorrect = entry("Incorrect password", () => <Screen state={{ check: "wrong" }} />, OPTIONS);
+export const Changed = entry("Incorrect: an administrator changed it", () => <Screen state={{ check: "wrong", passwordSet: YESTERDAY }} />, OPTIONS);
+export const ChangedByKey = entry("Incorrect: changed with the recovery key", () => <Screen state={{ check: "wrong", passwordSet: { ...YESTERDAY, how: "recoveryKey" } }} />, OPTIONS);
+export const ChangedByRepair = entry("Incorrect: changed in a repair", () => <Screen state={{ check: "wrong", passwordSet: { ...YESTERDAY, how: "repair" } }} />, OPTIONS);
+export const ChangedSomehow = entry("Incorrect: changed in a way that is not known", () => <Screen state={{ check: "wrong", passwordSet: { ...YESTERDAY, how: "unknown" } }} />, OPTIONS);
 export const WaitHours = entry("Too many attempts, hours left", () => <Screen state={{ check: "wait", until: 9600 }} />, OPTIONS);
 export const WaitMinutes = entry("Too many attempts, minutes left", () => <Screen state={{ check: "wait", until: 290 }} />, OPTIONS);
 export const WaitSeconds = entry("Too many attempts, seconds left", () => <Screen state={{ check: "wait", until: 42 }} />, OPTIONS);

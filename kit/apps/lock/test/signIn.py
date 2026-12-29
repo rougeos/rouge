@@ -532,7 +532,10 @@ def run(work):
 
         # Each reason for one that came to nothing.
         refused = lambda reason: {"answer": "unavailable", "reason": reason}
+        # (An hour that is to come is not said, so the sentence is the same on each day; test/changedPassword.test.mjs has the days.)
+        was_set = {"what": "password_by_administrator", "time": 4102444800, "by": {"name": "eve", "display_name": "Eve Quillfeather"}}
         reasons = [
+            ({"answer": "wrong", "seconds": 0, "password_set": was_set}, "Your password was changed by Eve Quillfeather."),
             ({"answer": "wrong", "seconds": 0}, "Incorrect password. Try again."), ({"answer": "busy"}, "Another check is going on. Try again in a moment."),
             (refused("closing"), "Still signing out. Try again in a moment."),
             (refused("memory"), "There is not enough memory to open another desktop."), (refused("space"), "There is not enough room to open this account."),
@@ -543,7 +546,7 @@ def run(work):
         for says_what, sentence in reasons:
             tries("c", says_what)
             ok, saw = says(line=sentence)
-            name = says_what.get("reason", says_what["answer"])
+            name = "changed" if "password_set" in says_what else says_what.get("reason", says_what["answer"])
             picture(f"refused-{name}")
             if not ok:
                 wrong[name] = saw.get("line", saw)
