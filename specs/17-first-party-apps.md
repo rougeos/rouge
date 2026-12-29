@@ -134,6 +134,8 @@ Try a small edit, save, then reopen the result in both the new editor and the or
 
 **Proposed by the owner on 26 December 2026 (T1685).** Connect to a Plex or Jellyfin server, choose a library and browse its contents in the video player. For example, someone could open a movie’s details or pick a season and find an episode. Show when the server is unavailable so a connection problem never looks like an empty library.
 
+For the library trial, test a known server address separately from automatic discovery. Under [D454](../decisions/D454-each-persons-apps-share-a-network-of-their-own.md), `localhost` reaches the same person’s networked apps and containers. Image 22 does not forward discovery traffic. Check discovery again with the relay in T2333.
+
 Where to connect an account (Q208), what the two integrations can share (Q209), playback from the server and syncing watch progress remain open.
 
 ## Bootable USB
@@ -185,6 +187,8 @@ When Terminal reconnects, check which sessions are still running before attachin
 
 Under [D457](../decisions/D457-a-linked-app-opens-in-its-environment.md), the app’s own icon opens the environment linked first. Explain that a linked app can also read and type in that environment’s terminals.
 
+Image 22 answers requests for host commands but refuses `HostCommand` (T2355). Test the link flow once the service supports it (T2356).
+
 In the proposed link dialog (T826, T2357), tell the person to retry the command that prompted the link. Reopening the app gives it the linked folders and container engine. If the app was already running when the person turned on developer mode, it needs to reopen before retrying the command too.
 
 When removing a link in Settings, explain what stops immediately and what stays available. Under the proposal, commands and the engine connection stop immediately. The running app can still access the linked folders, including files already open in them, until it closes. Leave closing the app, reopening it and retrying commands to the person.
@@ -228,6 +232,10 @@ The image sets the order once. When T1600 delivers that order in `List.sources`,
 If Flatport is off, Flathub can be the default for LibreOffice. If Flatport is on but its source mark or catalog is missing, leave the default unset. Explain that Flatport is temporarily unavailable and let the person choose Flathub explicitly. This also covers a first sign-in before the catalog arrives.
 
 Keep an explicit choice through a catalog refresh. Pass the chosen source to both `Look` and `Install`. If that offer disappears, require a new choice before installing from another source.
+
+**Before installation (T508, T2441).** Software’s browse mode has no permission to call [`Look`](../os/docs/apps-service.md#software-in-its-sandbox). Once the service permits that call, use the selected build’s `asks` in order. For example, if the app will ask about files on first launch, show that question beside the matching folder requests in `permissions.refused`. Keep unrelated refusals visible. Installation grants no extra access by itself.
+
+An empty list rules out permission questions. The system may still ask about the publisher. If the list is missing or unreadable, retain the permission report and leave the first-launch questions unknown.
 
 **Cached catalogs (T851).** Display a saved listing, its details and its icon only while `List` reports an enabled source and the matching catalog. Match both the catalog’s own mark and its supplier’s mark. Replacing the signing keys can leave the source mark unchanged while removing the catalog. When `List` reports `never-fetched`, hide the saved entries until a matching catalog is available again.
 

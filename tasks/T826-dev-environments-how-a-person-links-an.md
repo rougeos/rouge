@@ -5,7 +5,7 @@ status: done
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-28T19:14Z
+updated: 2026-12-28T23:43Z
 ---
 
 ## Goal
@@ -172,6 +172,7 @@ Lean: 1
 - 2026-12-28T16:04Z assigned: os-coordinator
 - 2026-12-28T17:45Z blocked: The design is finished; its page goes into the repository with the twentieth joint branch, whose tests run now. Then this task is closed.
 - 2026-12-28T19:14Z done
+- 2026-12-28T23:43Z For whoever builds the grant of specs/43 section 3 (found while T2352 was tested): when the right of an administrator is taken, the account service takes the grant away in the same change. The helper does not go by the person's file alone, which follows a moment later.
 
 ## Result
 

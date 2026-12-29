@@ -1,11 +1,11 @@
 ---
 id: T2470
 title: Dock: one that hides comes at once after the screen's scale changed
-status: in-progress
+status: done
 owner: t061-frost
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T21:47Z
+updated: 2026-12-29T00:03Z
 parent: T780
 ---
 
@@ -37,3 +37,9 @@ It is rare, since a scale is changed in Settings. A way that seems right: normal
 - 2026-12-28T21:30Z Proved at 28b611ec30 (kit/t2469-strip). Called right after a change of the scale while it was away, the dock is seen after 0.26 s three times out of three on arm64 (gh-52387327302) and after 0.21 s on x86_64 (gh-52387347484). With the fault put back it takes 1.6 to 1.9 s, and the line is red.
   - The dock's part: 61 passed on arm64; with the folders 81 on x86_64, types green.
 - 2026-12-28T21:47Z On the tree of the 67th build (28b611ec30), read by the coordinator. Called right after another scale the dock is there after 0.21 to 0.26 s; before, 1.6 to 1.9 s.
+- 2026-12-28T23:27Z In the 67th's joint tree with the strip under the dock (T2469); closed once it is on main.
+- 2026-12-29T00:03Z done
+
+## Result
+
+On main with the sixty-seventh build (d3b0f05777). A dock that hides comes at once after the screen's scale has changed.

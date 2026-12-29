@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T21:09Z
+updated: 2026-12-28T23:50Z
 parent: T1619
 ---
 
@@ -20,7 +20,7 @@ The list is there at every start, whichever system is chosen. It shows the other
 ## Done when
 
 - [ ] An administrator's call sets the system that starts and the seconds, and a restart keeps to both
-- [ ] The list shows a Windows on the same disk and one on another disk, and each starts from it
+- [ ] The list shows a Windows on the same disk, and it starts from there (one on another disk is a task of its own)
 - [ ] The words of the call are with Apps and Kit before it is built
 
 ## Log
@@ -53,3 +53,11 @@ The list is there at every start, whichever system is chosen. It shows the other
 - 2026-12-28T21:08Z Update run 52381458159 on the branch's own image: I19 passes with its four new rows (Windows by default: going back, an update, a restart; Windows on two disks), and B1 to B7, G1 to G7 and TS1 to TS4 pass.
   - One result is red, the look at the times of part IW: the test had not said that one restart is to end in the other system. Repaired in the test (f35bee081); that part has to run once more.
 - 2026-12-28T21:09Z The repair of the test is read and pushed (f35bee081); part IW runs once more on the same image (run 52385995610).
+- 2026-12-28T21:15Z The last outside reading found points to repair before it lands.
+- 2026-12-28T22:55Z Part IW passes on the branch's own image with its test repaired (update run 52385995610).
+  - The points of the last reading are being repaired together with those of the installer beside another system (T1619), by the same agent. Both land together, after the twenty-third joint branch at the earliest.
+- 2026-12-28T23:33Z Review points repaired, on the branch and not pushed yet: the coordinator reads them first.
+  - Each repair has a check that was seen red without it. The updater's own test and the source checks pass on the Mac and on Linux.
+  - Our loader on the shared partition was replaced with a power cut before and after every step: it was there whole after all 175 cuts and 468 partial writes, and the other system's files were as before.
+  - Next: read, then the parts IW, IG and I on a new image.
+- 2026-12-28T23:50Z reworded item 2 of 'Done when'; it was: The list shows a Windows on the same disk and one on another disk, and each starts from it

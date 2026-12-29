@@ -1,11 +1,11 @@
 ---
 id: T2469
 title: Dock: the strip under an item belongs to that item
-status: in-progress
+status: done
 owner: t061-frost
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T21:47Z
+updated: 2026-12-29T00:03Z
 parent: T780
 ---
 
@@ -46,3 +46,9 @@ Decided by the kit coordinator on 2026-12-28; the owner can say otherwise when t
   - Proved with this: arm64 and x86_64 green (gh-52382576589, gh-52383027706, 80 each).
   - (Both fault jobs end as failed: the first by a step of the check that is repaired since, the second by T2470's line, repaired at 28b611ec30.)
 - 2026-12-28T21:47Z On the tree of the 67th build (28b611ec30), read by the coordinator. 80 checks on each processor, its faults seen red.
+- 2026-12-28T23:09Z In the 67th's joint tree (kit/joint-67), whose whole runs are going; closed once it is on main.
+- 2026-12-29T00:03Z done
+
+## Result
+
+On main with the sixty-seventh build (d3b0f05777). The strip under an item in the dock belongs to that item, at the very edge of the screen too.

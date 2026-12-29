@@ -5,7 +5,7 @@ status: in-progress
 owner: t1528-wallpaper
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T22:36Z
+updated: 2026-12-28T23:48Z
 parent: T1276
 ---
 
@@ -17,9 +17,9 @@ It needs the lock program first.
 
 ## Done when
 
-- [ ] Locking, waking and unlocking move as in the approved look, over the real desktop
+- [x] Locking, waking and unlocking move as in the approved look, over the real desktop
 - [ ] Pictures at fixed moments; the times of the frames read on both real machines
-- [ ] With Reduce Motion they fade
+- [x] With Reduce Motion they fade
 
 ## Log
 
@@ -71,3 +71,14 @@ It needs the lock program first.
   - The whole kit run and the whole desktop run of the branch are started.
 - 2026-12-28T22:36Z gh-52398619689 at ce10dea019: `lock_moves` 109 PASS on both renderers, and the last two faults are caught, so all of them now are.
   - With `isOpaque` a whole frame of the locked screen at rest, 3840x2160, takes 46.5 ms and not 67.3 on a hosted machine's software painter.
+- 2026-12-28T23:07Z The whole runs of ce10dea019 (kit 52398624350, desktop 52398628551) are read. Two red lines were this piece's, both in checks: two motions were not on the list of those that are not the standard's, and a check of the blur took a lock that comes as one opens to be whole at once. Repaired in 9e62450dc3.
+  - Not this piece's: the reader's bus and the network question's paste in shard 6, repaired with the 66th, and one part whose checkout ran out of time.
+  - The branch has the 67th's joint tree in it now (eb57e0eccd), and both whole runs go again on that.
+- 2026-12-28T23:14Z Read whole by the coordinator and joined to the 68th's tree (kit/joint-68). Its own runs' last lines and the faults' table are still to come.
+- 2026-12-28T23:25Z gh-52405236638 on the merged tree (eb57e0eccd, arm64) passed: lint, 638 unit tests, nine steps of the lock and of the moving blur with 455 PASS lines and none red, and the last fault caught. With it every fault that was put back was caught at the line named for it.
+  - The piece is in the 68th's tree (kit/joint-68). Both whole runs of the branch are still going.
+- 2026-12-28T23:48Z checked: Locking, waking and unlocking move as in the approved look, over the real desktop
+- 2026-12-28T23:48Z checked: With Reduce Motion they fade
+- 2026-12-28T23:48Z The whole runs of eb57e0eccd are read. Desktop 52405246391: green, 8 of 8 parts on arm64 and on x86_64. Kit 52405241384: all of arm64 and macOS green but one line that is not this piece's, the window's report in `unit` (T2393), repaired in the 68th's tree. For that line the kit's x86_64 jobs did not run on this branch.
+  - Ticked with them: the moves over the real desktop, and the fades with Reduce Motion. Both outside readings received, judged.
+  - Open: the times of the frames on both real machines. The pack for that is with the OS coordinator.

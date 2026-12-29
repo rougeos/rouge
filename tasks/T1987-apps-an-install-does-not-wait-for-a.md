@@ -5,7 +5,7 @@ status: in-progress
 owner: t1138-app-names
 area: os
 created: 2026-12-27
-updated: 2026-12-28T21:07Z
+updated: 2026-12-28T22:36Z
 parent: T516
 ---
 
@@ -44,3 +44,4 @@ First it is tried with the apps service itself, which people's installs go throu
 - 2026-12-28T20:13Z Pushed base/silent-source (e507b00f7f), base run 52376500371 with the image and accounts jobs. F14's rows are still to be read.
 - 2026-12-28T21:06Z Run 52376500371: all 85 F14 checks held; F14 is red only for its count (83). The new check also proved nothing: the later source was known to have the runtime and was asked first. Both repaired in the test, local commit; to be read, then F14 by hand.
 - 2026-12-28T21:07Z Test repair read and pushed (8dcbc15ab3). F14 started by hand: accounts run 52385757777, part FP, on run 52376500371's image. Its result is still to be read.
+- 2026-12-28T22:36Z Finished, and green on an image. It lands with the twenty-third joint branch, and is closed then. Nobody works on it until then.

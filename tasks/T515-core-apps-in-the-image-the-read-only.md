@@ -5,7 +5,7 @@ status: in-progress
 owner: t-settings-image
 area: os
 created: 2026-12-22
-updated: 2026-12-28T20:52Z
+updated: 2026-12-29T00:02Z
 ---
 
 ## Goal
@@ -26,7 +26,7 @@ It waits for a first app of ours that exists as a Flatpak, and for where apps ar
 - [ ] A real update between two images whose app versions differ: the newer runs after sign-in, and the app's data is there
 - [ ] Going back to the older image: the older copy runs, nothing fails
 - [ ] The sign-in step's time measured with ten apps in the account; a test that it never removes data
-- [ ] The apps and desktop coordinators told what the store must keep to
+- [x] The apps and desktop coordinators told what the store must keep to
 
 ## Log
 
@@ -71,3 +71,14 @@ It waits for a first app of ours that exists as a Flatpak, and for where apps ar
 - 2026-12-28T20:23Z In the twenty-second joint branch, whose full run is 52378108775 since 20:22Z. Its rows are read when that run's tests have ended.
 - 2026-12-28T20:27Z On the first image with the core apps in it, all rows of G34 are right but one, and that one is the test's own fault: it ran the app with a home folder that nobody can write to. The repair is on the branch and runs again on the same image.
 - 2026-12-28T20:52Z Stage 2 green on the image: base/core-apps 7c211ffd0a. Images of run 52366986088 green; G7 by hand (52378960584) 20 results, none failed, G34 whole; DL1 to DL5 by hand (52377302880) green. Not yet: merged to main (it goes through the twenty-second), x86_64 lint, the launcher check with the sample's icon and its picture.
+- 2026-12-28T22:20Z Written, not run: G34 also opens the sample app by its name typed in the launcher, with a picture to look at its icon. Local, for the twenty-third. Not yet seen red.
+- 2026-12-28T22:20Z Growth of the TEST image's download against an earlier main build: 68 MiB on x86_64, 63 MiB on arm64. No 'Done when' item is fully shown yet.
+- 2026-12-28T22:26Z What the Done when items still miss, all shown on x86_64 only so far:
+  - 1: installer size; an app start on arm64; a start with the network cut
+  - 2: an update between two app versions, the whole test
+  - 3: going back to the older image, the whole test
+  - 4: the sign-in step is not built (stage 3); no time and no never-removes-data test
+  - 5: Apps and desktop not yet told what the store keeps to
+- 2026-12-28T22:51Z Stage 2 green in the full run 52393649404: G34, and DL1 to DL5, on x86_64. The TEST image's download is 104 MiB over an earlier main build on x86_64 and 99 MiB on arm64, with all else the twenty-second holds. By hand (52398988542) the launcher lists the sample app with an icon and opens it by name. Items 1 to 5 stay open.
+- 2026-12-29T00:02Z checked: The apps and desktop coordinators told what the store must keep to
+- 2026-12-29T00:02Z On main (463cddb27f, full run 52404729987). The image has a read-only installation of apps of its own, with one sample app, in the development image. Kit and Apps know what it asks of them.

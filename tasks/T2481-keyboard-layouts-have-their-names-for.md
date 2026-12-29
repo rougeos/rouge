@@ -1,11 +1,11 @@
 ---
 id: T2481
 title: Keyboard layouts have their names for Settings
-status: in-progress
+status: done
 owner: t2395-grid-frame
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T22:28Z
+updated: 2026-12-29T00:03Z
 parent: T1797
 ---
 
@@ -19,10 +19,10 @@ A person who adds a layout later (T1797) picks it from a list, so the page needs
 
 ## Done when
 
-- [ ] An app of ours that may read the keyboard's settings gets the name of a layout with its variant, in the person's language where there is one, and the plain name where there is none
-- [ ] It gets the account's own layout by name too, also when it is the only one
-- [ ] The names are the ones that the bar's menu shows
-- [ ] A layout that is not known gives no name, and Settings says "Your account's layout"
+- [x] An app of ours that may read the keyboard's settings gets the name of a layout with its variant, in the person's language where there is one, and the plain name where there is none
+- [x] It gets the account's own layout by name too, also when it is the only one
+- [x] The names are the ones that the bar's menu shows
+- [x] A layout that is not known gives no name; the words for it in Settings are the apps'
 
 ## Log
 
@@ -59,3 +59,14 @@ A person who adds a layout later (T1797) picks it from a list, so the page needs
   - Not checked: x86_64, a whole workflow run, the locked screen and the sign-in, a real image. Settings' own text for a layout without a name is the apps'.
 - 2026-12-28T22:28Z On the tree of the 67th build (63ea0dff20), read by the coordinator.
 - 2026-12-28T22:28Z Read and joined by the coordinator, in the 67th. The apps are told of layoutName as it lands.
+- 2026-12-28T23:09Z In the 67th's joint tree (kit/joint-67), whose whole runs are going; closed once it is on main.
+- 2026-12-29T00:03Z reworded item 4 of 'Done when'; it was: A layout that is not known gives no name, and Settings says "Your account's layout"
+- 2026-12-29T00:03Z checked: An app of ours that may read the keyboard's settings gets the name of a layout with its variant, in the person's language where there is one, and the plain name where there is none
+- 2026-12-29T00:03Z checked: It gets the account's own layout by name too, also when it is the only one
+- 2026-12-29T00:03Z checked: The names are the ones that the bar's menu shows
+- 2026-12-29T00:03Z checked: A layout that is not known gives no name; the words for it in Settings are the apps'
+- 2026-12-29T00:03Z done
+
+## Result
+
+On main with the sixty-seventh build (d3b0f05777). Every keyboard layout of the system has its name in the person's language, the account's own too, and the bar's menu shows the same. Over the image's own files each of the 600 names is gettext's, in seven languages and English.

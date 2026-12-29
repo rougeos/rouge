@@ -1,11 +1,11 @@
 ---
 id: T2483
 title: A person's initials are letters, not brackets
-status: in-progress
+status: done
 owner: t2330-app-icon
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T22:01Z
+updated: 2026-12-29T00:03Z
 ---
 
 ## Goal
@@ -30,3 +30,9 @@ A person whose name is written with a bracket or a quote, such as Maria (Mia) Ro
 - 2026-12-28T22:00Z checked: Every place that draws a person's letters uses the one rule
 - 2026-12-28T22:01Z On the tree of the 67th build (4fd02c488f). The picture was looked at: letters for each name, an emoji for a name of emoji only, a person's outline for a name with nothing to draw.
   - The empty boxes for a Hindi name are the test machine's: the image has the Noto fonts for that script.
+- 2026-12-28T23:09Z In the 67th's joint tree (kit/joint-67), whose whole runs are going; closed once it is on main.
+- 2026-12-29T00:03Z done
+
+## Result
+
+On main with the sixty-seventh build (d3b0f05777). One rule for a person's initials, for names with brackets, quotes and other alphabets.

@@ -1,11 +1,11 @@
 ---
 id: T2341
 title: Accounts: an administrator gives a new password to somebody who forgot theirs
-status: in-progress
+status: done
 owner: t1813-accounts
 area: os
 created: 2026-12-28
-updated: 2026-12-28T21:00Z
+updated: 2026-12-29T00:02Z
 parent: T1813
 ---
 
@@ -59,8 +59,8 @@ Lean: 1
 ## Done when
 
 - [x] The owner has said for whom it works
-- [ ] The design says where the second key lies and what somebody with the computer in hand gains by it, read by both outside readers
-- [ ] A reset with an administrator's password keeps all files, the old password opens nothing, and the person is told at their next sign-in, each shown by a test
+- [x] The design says where the second key lies and what somebody with the computer in hand gains by it, read by both outside readers
+- [x] A reset with an administrator's password keeps all files, the old password opens nothing, and the person is told at their next sign-in, each shown by a test
 
 ## Log
 
@@ -153,3 +153,20 @@ Lean: 1
   - Two rows are red by the tests' own fault: LK1 did not expect the note that an unlock with the recovery key leaves, and AC18 did not start the service again.
   - The repair is a commit of the tests alone, with the measured times; it waits for the coordinator's reading.
 - 2026-12-28T21:00Z The tests' repair is approved and pushed (fa8490ba8). Run by hand 52384335511 judges it: parts AC and HC alone, on the image that is there.
+- 2026-12-28T21:18Z Run by hand 52384335511 on fa8490ba8: all 20 rows of part AC and all 18 of part HC are green, LK1, AC17 and AC18 with them.
+  - Switching advanced protection on took 0.07 s after the confirmation; the limit is 3 s.
+- 2026-12-28T21:59Z The root tests' workflow (accounts-root) was red on every branch with this work, in one test: the hosted runner's OpenSSL was older than a function that the service uses; our image has it.
+  - Its jobs run on the newer runner image now (6ae55ed58). Run 52394335637 shows whether all root tests are green there.
+- 2026-12-28T22:24Z The root tests' run 52394335637 on the newer runner was red in two other tests. The cause is in the tests' own stand-in script, which the newer runner's basic tools do not run as the older one's do; the service does not use them.
+  - Now only the one test that needs the newer OpenSSL runs there (1cf65df394, run 52397775626); all others are back on the runner where they passed.
+- 2026-12-28T22:37Z The root tests are green on 1cf65df394 in all five jobs (run 52397775626). The branch lands with the twenty-second joint branch.
+- 2026-12-28T23:06Z The account service's root tests run on one kind of hosted machine again, the newer one (branch base/root-tests-2604, one commit from 1cf65df394, tests only, not pushed: the coordinator reads it first).
+  - The two tests that had failed there did so for tools of that machine, not for the service. The six tests that lean most on the repaired part pass on the build machine; the proof on the hosted one is the run after the push.
+- 2026-12-28T23:10Z The branch base/root-tests-2604 is read and pushed (21a5f38819).
+- 2026-12-29T00:02Z checked: The design says where the second key lies and what somebody with the computer in hand gains by it, read by both outside readers
+- 2026-12-29T00:02Z checked: A reset with an administrator's password keeps all files, the old password opens nothing, and the person is told at their next sign-in, each shown by a test
+- 2026-12-29T00:02Z done
+
+## Result
+
+On main (463cddb27f, full run 52404729987). An administrator gives a new password, the files are kept, the old one opens nothing, and the person is told (AC16 to AC18). Advanced protection switches it off for oneself. The pages in Settings and the lock's words are Kit's and Apps' next.

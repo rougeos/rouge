@@ -1,11 +1,11 @@
 ---
 id: T2488
 title: Checks: two steps of the unit job need the prepared image, and are red without one
-status: in-progress
+status: done
 owner: t061-frost
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T22:48Z
+updated: 2026-12-29T00:03Z
 ---
 
 ## Goal
@@ -41,3 +41,18 @@ Seen on x86_64 on 2026-12-28 (run 52393886715), after the set-up had changed.
   - The copy takes 18 to 20 s, once a job.
   - Beside it: on arm64 state-room took 418 s of the 480 s its step may take, where a prepared run took 103 s. The check itself took 84 s and the copy 18 s; the rest can only be the packages it installs first, whose download has no limit of its own.
 - 2026-12-28T22:48Z state-room.sh installs its tools within limits now, as the coordinator asked: the options of setup-fedora.sh, 150 s an attempt and two at most, so that the check has its time within the step's 480 s. Its log says how long it took. e7a89619c5; tried in gh-52402336495 (arm64) and gh-52402343802 (x86_64), with an attempt that is stopped too.
+- 2026-12-28T22:56Z Everything asked is on kit/t2488-image, head e7a89619c5, and handed in.
+  - The bounded install: 9 s on arm64 (gh-52402336495) and 10 s on x86_64 (gh-52402343802), 34 PASS each; with a first attempt that is stopped the second one does it, and with both stopped the step ends red and says why.
+  - The guard: on a real compositor a run whose one step makes no check ends with FAIL and exit 1, and a part of 46 steps is green with the new line in it (gh-52401584053, arm64).
+- 2026-12-28T23:00Z Joined to the desktop's sixty-seventh (87720ddd09).
+  - Left for the sixty-eighth, by the coordinator's word: disks-mounts.sh gets the same limits for its install (dosfstools).
+- 2026-12-28T23:07Z For the 68th: the step of the disks installs its tool within limits too, as the coordinator asked.
+  - Both steps now share one script, kit/tests/ci/install-tools.sh: 150 s an attempt for small state, 80 s for the disks, one more attempt, and the seconds said in the log.
+  - Tried with no prepared image on arm64 (gh-52404619542) and x86_64 (gh-52404629379): disks 10 checks, small state 34; the installs took 6 to 11 s.
+  - A first attempt that is stopped: the second one installs and the step is green. Both stopped: both steps are red and name what could not be installed.
+- 2026-12-28T23:09Z In the 67th's joint tree (kit/joint-67), whose whole runs are going; closed once it is on main.
+- 2026-12-29T00:03Z done
+
+## Result
+
+On main with the sixty-seventh build (d3b0f05777). Both steps run without a prepared image, and a run that judged nothing is no pass.

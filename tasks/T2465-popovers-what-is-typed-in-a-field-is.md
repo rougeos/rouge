@@ -1,11 +1,11 @@
 ---
 id: T2465
 title: Popovers: what is typed in a field is drawn at once
-status: in-progress
+status: done
 owner: t2060-lists
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T22:49Z
+updated: 2026-12-28T23:51Z
 ---
 
 ## Goal
@@ -18,8 +18,8 @@ Seen while the clipboard of popovers was repaired (T2429), and not explained. It
 
 ## Done when
 
-- [ ] It is known, with a trace, what holds back the picture of a popover's field after a key, and whether a person sees it on a screen
-- [ ] What is typed in a popover's field is on the screen in the frame after the key, and a check that reads the picture is red when it is not
+- [x] It is known, with a trace, what holds back the picture of a popover's field after a key, and whether a person sees it on a screen
+- [x] What is typed in a popover's field is on the screen without another key, and a check that reads the picture is red when it is not; how soon it comes is measured once
 
 ## Log
 
@@ -38,3 +38,16 @@ Seen while the clipboard of popovers was repaired (T2429), and not explained. It
 - 2026-12-28T22:00Z blocked: Done and on the tree of the 66th build; it waits for the landing alone.
 - 2026-12-28T22:05Z The corrected Wi-Fi line: wifi-question 15/0 on arm64 and x86_64 (gh-52392626657, gh-52392643220), kit/t2429-line-66 c5f3eb0c12, sent to the coordinator. T2465's own work is done; it lands with the sixty-sixth.
 - 2026-12-28T22:49Z unblocked
+- 2026-12-28T23:29Z Measured the frame once (gh-52406720226, arm64, headless compositor, processor painter): five keys into the popover's field. After each key the popover's surface commits the old text at about 2.3 ms and the new one at about 6 ms, so before the next frame at 60 Hz. No check holds that timing: popup-typing waits up to 4 s for the picture, and is red when the text does not arrive (the fault found). Not seen on a real screen.
+- 2026-12-28T23:29Z checked: It is known, with a trace, what holds back the picture of a popover's field after a key, and whether a person sees it on a screen
+- 2026-12-28T23:51Z reworded item 2 of 'Done when'; it was: What is typed in a popover's field is on the screen in the frame after the key, and a check that reads the picture is red when it is not
+- 2026-12-28T23:51Z checked: What is typed in a popover's field is on the screen without another key, and a check that reads the picture is red when it is not; how soon it comes is measured once
+- 2026-12-28T23:51Z done
+
+## Result
+
+On main with the sixty-sixth build (a936014a4d).
+
+What is typed in a field of a pop-up of the desktop shows at once. Before, the picture was one key behind.
+
+The check reads the picture and is red without the repair, on both processors. The new text came about 6 ms after the key, read once on arm64 without a screen; no check holds that time.

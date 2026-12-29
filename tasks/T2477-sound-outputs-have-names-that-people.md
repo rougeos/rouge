@@ -5,7 +5,7 @@ status: in-progress
 owner: t2299-microphone
 area: os
 created: 2026-12-28
-updated: 2026-12-28T21:07Z
+updated: 2026-12-29T00:02Z
 parent: T498
 ---
 
@@ -35,3 +35,12 @@ Both are done once, in the base, so that every app shows the same. Agreed with t
   - Names come from the active socket or the screen. They have to follow when headphones are plugged in, which needs a small module in the sound server beside the script.
 - 2026-12-28T21:07Z The rule for the choice is agreed: a digital output of which nobody knows whether anything is connected comes after a connected screen, and the choice of a person always wins.
   - Names are given when an output is made, without a piece of C. The choice is built first, then the names.
+- 2026-12-28T21:14Z The choice is built and tried with made-up sound cards: a connected screen is taken before a digital output, unplugging and plugging in follow, a chosen output stays, and speakers come before a screen. Without the rule two of the seven checks are red, as on the test PC.
+  - On the machine only, not in an image yet. Next are the names, and the test in the image.
+- 2026-12-28T21:36Z The names are written: a small library, and a changed copy of the session manager's script that asks it when an output is made. By itself the library is right in 18 of 18 made-up cases, the built-in microphones of a Mac among them.
+  - Not tried yet inside the sound server or in an image.
+- 2026-12-28T22:14Z A new agent goes on. First the row for the choice in the test image, with a made-up sound card as a test program.
+- 2026-12-28T22:22Z The choice of the output has its row in G24, with a made-up sound card as a test element (in no product image). The element builds; on the build machine the check is green with the rule and red in two of five without it. Not run in an image yet.
+- 2026-12-28T22:47Z The names are a commit of their own, not pushed. Inside the session manager, with the build machine's sound card, the output reads Built-in Audio with the change and Built-in Audio Stereo without it. The test machine gets a card with a line out for that row of G24. The element builds; not run in an image yet.
+- 2026-12-28T22:48Z Known: an input whose socket is of no known kind reads Built-in Audio, not Microphone. It is true of it, and left so.
+- 2026-12-29T00:02Z The first run of the choice in an image is red in G24: the check compared the answer with pactl's error line joined to it. The reading is being repaired.

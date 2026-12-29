@@ -5,7 +5,7 @@ status: in-progress
 owner: t2200-system-menu
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T22:48Z
+updated: 2026-12-28T23:55Z
 parent: T1485
 ---
 
@@ -71,3 +71,25 @@ First a canvas entry over made-up apps, in light and dark: two apps, twelve apps
   - The picture is shared with the compositor and Pss counts only the program's part of it, so the whole session pays more than these figures, by at most the same again.
   - Not measured: a computer with a graphics card, where the driver keeps the pictures.
   - Running: the check with its faults (gh-52401796213) and the trial with T1485's compositor (gh-52402378750).
+- 2026-12-28T23:13Z The program's own check ran for the first time (gh-52401796213, 6adda2ccf9): the question behaves, and seven of its lines were red because of the check itself.
+  - Seen right: the surface is there before it is needed; the focus is at Resume; Space, Return and Escape go on; nothing behind the lock; the keyboard goes back; the next program draws the question again and orders nothing.
+  - Red by my own fault: the check looked for rows and buttons by ids and names that they do not have, and its job had not built the helper that lists the apps, so they stood there by their ids. Repaired in a9617bfb02, runs again as gh-52406179179 with seven faults.
+  - The joint trial with the compositor's branch (gh-52402378750): the compositor's own 634 tests pass, but the desktop was not up within its time in three of three starts where the surface is named to the compositor. What is missing is being measured (gh-52406031963).
+- 2026-12-28T23:20Z The compositor will end a question that no longer draws (t2411-drag-stop, T1485's follow-up: 20 s without an answer). The program's half is in afc17f15ba: it says that the picture of each numbered state is there, also of one that the next has overtaken, so that a slow program is not taken for a hanging one. The feed's test was seen red with the number not read; not run with a compositor that asks yet.
+  - Open, for later on the test PC with the guard's own trial (kit-coordinator): how long one draw takes on a computer that is really short of memory.
+- 2026-12-28T23:29Z Why the desktop did not come up with the compositor's branch (gh-52406031963): the menu bar and the dock came, the launcher never did. It is made once the program's first commit is on the screen on every surface that it changed; the question's surface was one of them, and the compositor shows nothing of it before there is a question.
+  - Repaired in 9f1cddffb1: the surface is made after the program's first frame, as the launcher's is. Being run with the compositor's branch as gh-52408635401, with this fault put back among others.
+- 2026-12-28T23:29Z The cause of the start that failed is found: the launcher waited for the first picture of every surface, and the question's surface was left out of the picture until there is a question. Repaired in the program; a green start on both processors is still to come.
+- 2026-12-28T23:32Z Correction: the launcher was not lost by that fault, it was not made beforehand. At its key the program makes it then, as the code reads (not tried): a slow first opening.
+  - kit-coordinator asked that no other surface can do the same: the launcher waits now until the compositor has the program's first pictures, shown or not (47ffacb8e0), with a check of its own on the switch-on branch (24108bcf70). Neither has run yet.
+- 2026-12-28T23:39Z The program's own check with seven faults (gh-52406179179, x86_64, a9617bfb02): 16 of 18 lines pass, the apps stand there by their names, and the pictures of the running question are right (two apps, and twelve that scroll).
+  - Two lines were red:
+  - Force Quit by the pointer: the check pressed 28 points too high, as it did not count the menu bar. Repaired in the check.
+  - What a screen reader itself asks of a button ended nothing, as it should, but the sentence that says which key does it was never spoken. A real fault, of the framework: a dialog is drawn in a layer of its own, and the request did not reach the element around it. Repaired in 0d9a897edd.
+  - Five of the seven faults were seen red for their reason. The other two (an order for the first unit only, a second press on one that ends) could not show, as the press missed: they run again.
+  - Now running: gh-52410129870 (arm64, 0d9a897edd), with the launcher's own part and the time until it is ready, before and after.
+- 2026-12-28T23:55Z The whole way with the compositor's branch, x86_64 (gh-52408635401, 3c67fb2851): all nine lines of the guarded check pass, so the desktop comes up, nothing is dimmed without the question, a press at once orders nothing, Force Quit ends both units of the app, the lock and a new program are right, and a question that only stands is not ended by the rule for hanging programs. With the program silent about its pictures it is ended, as the rule wants.
+  - Not settled yet:
+  - The fault 'keyboard before the picture' was not seen: the check read one picture before it took the next, too slow for a short bare frame. Repaired, and with it the time until the question is seen, whose 1.25 s are mostly the check's own reading.
+  - In the run with 'an order for the first unit only' the compositor's connection to the stand-in guard broke before that fault could matter. The cause is not known; the next job runs the check six times as it is and keeps the compositor's log.
+  - The program's own check there has the same two red lines as before, both repaired since.

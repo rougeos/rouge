@@ -5,7 +5,7 @@ status: in-progress
 owner: t2398-sign-in
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T22:17Z
+updated: 2026-12-28T23:40Z
 parent: T1276
 ---
 
@@ -26,7 +26,7 @@ Found by the base system's work on joint branch 19 (T2391).
 
 - [x] At the sign-in screen the program shows the people, who is chosen, the step of a sign-in and why the last one came to nothing
 - [x] With no such program, or while it is gone, the compositor's own cover does the same, as today
-- [ ] The base's coordinator is told, and the sign-in screen's unit loses --no-shell-folders
+- [x] The base's coordinator is told, and the sign-in screen's unit loses --no-shell-folders
 
 ## Log
 
@@ -145,3 +145,12 @@ Found by the base system's work on joint branch 19 (T2391).
 - 2026-12-28T22:17Z Corrected: the 6 to 26 % of one processor (21:49Z) are not the moving background. In a virtual machine that background is not drawn at all: without a graphics card the screen has one plain color, and the pictures show it.
   - Four runs measured the same 10 s after the start: 0.1 %, 5.6 %, 19.5 % and 26.3 %. In the last two the clock went to the next minute meanwhile, and its figures roll. At 5.6 % the first picture was still fading in. That fits, and is not shown by a trial of its own.
   - So what the moving background costs is not measured anywhere yet. It takes a real graphics card.
+- 2026-12-28T23:40Z The base's half is green on x86_64, with the unit as committed: run 52393855792 on d83a9acd49, ten jobs, both lints among them. G44: 46 rows, 129 s. G20: 79 rows, 295 s. It is in the twenty-third joint branch and not on main yet.
+  - From the machine's start: the plain cover after 20.3 s, the look after 25.1 s. At a later start of the screen: 0.17 s and 4.3 s. On the aarch64 machine the look took 1.7 to 2.5 s.
+  - A password begun on the cover counts. With the program killed, stopped, or ending at each start the cover is there; killed, the next one is seen after 1.1 s.
+  - A sign-out: 1.9 s to the sign-in screen, 2.2 s with the program stopped before.
+  - The program takes 320 MiB beside 67 MiB for the compositor, and 0.0 % of one processor over 10 s. Software drawing, no graphics card.
+  - On the firmware's framebuffer alone (800 x 600) the look comes too. Nobody has an account on that machine, so its picture has the clock and the bar only: a person with a field at that size is not shown yet.
+  - Left, on the test PC: the seconds from the cover to the look with a real card, and the look at the real size of its screen.
+  - Left with Kit, for a later version: READY=1. The screen says it 0.1 s after its start and does not wait for the program.
+- 2026-12-28T23:40Z checked: The base's coordinator is told, and the sign-in screen's unit loses --no-shell-folders

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2414-reader-press
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T22:49Z
+updated: 2026-12-28T23:18Z
 parent: T1733
 ---
 
@@ -22,7 +22,7 @@ It holds up an image for people, not tonight's development image.
 ## Done when
 
 - [ ] With the screen reader on, a person hears the dialog, changes a switch, and opens or does not open the app
-- [ ] A program that is not the person's aid cannot answer the dialog, shown by a check that is red with the rule taken out
+- [x] A program that is not the person's aid cannot answer the dialog, shown by a check that is red with the rule taken out
 - [ ] The base's coordinator has agreed to what the image needs for it
 
 ## Log
@@ -62,3 +62,9 @@ It holds up an image for people, not tonight's development image.
   - Questions 40, shell-menus 30 and description 11 passed on arm64 (gh-52369381039) and x86_64 (gh-52369408202); types, node tests and catalogs in gh-52369437883. The faults ran on the branch before the merge, not again on it.
 - 2026-12-28T21:32Z On the 66th's joint tree (kit/joint-66) since 19:52Z, accepted by the coordinator. Nothing is left to do here from my side until it is on main. The way to the question by a key is T2431, whose final round is running.
 - 2026-12-28T22:49Z On main with the desktop's sixty-sixth build (a936014a4), 2026-12-28. What is left is what an image shows.
+- 2026-12-28T22:53Z Nothing is ticked yet.
+  - Hearing the dialog and answering it is shown with Orca 50.3 on a hosted runner (gh-52333391931, gh-52359105294), with a stand-in for the start: a person on an image is still to come.
+  - That a press of an aid answers nothing is checked (questions.what-an-aid-asks-answers-nothing), but I have no run where that line is red with the rule out. It goes with the key's next faults.
+  - What the image needs is with the base's coordinator; I know of no agreement yet.
+- 2026-12-28T23:18Z checked: A program that is not the person's aid cannot answer the dialog, shown by a check that is red with the rule taken out
+- 2026-12-28T23:18Z The second item is ticked: questions.what-an-aid-asks-answers-nothing passes on both processors and is red with its rule out, on the private machine (20261228-230103-366c: 49 passed, the named line red with five others of an aid's, 49 again).

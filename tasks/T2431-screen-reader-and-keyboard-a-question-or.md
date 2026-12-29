@@ -5,7 +5,7 @@ status: in-progress
 owner: t2414-reader-press
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T22:49Z
+updated: 2026-12-28T23:33Z
 parent: T2414
 ---
 
@@ -20,7 +20,7 @@ It is a design for the owner, for later: no new round while the inbox is as full
 ## Done when
 
 - [ ] A design put to the owner: what is said as such a question or notification comes, and the key that goes to it
-- [ ] Built and checked over the accessibility bus and by the keyboard alone
+- [x] Built and checked over the accessibility bus and by the keyboard alone
 
 ## Log
 
@@ -64,3 +64,13 @@ It is a design for the owner, for later: no new round while the inbox is as full
 - 2026-12-28T21:56Z The notices check with a screen reader took the accessibility bus from the parts after it in the same shard. The check's own buses have their files in a folder of their own now: kit/t2431-own-bus aab01c0363, a check alone. Proof runs: gh-52393938802 (arm64), gh-52393952686 (x86_64).
 - 2026-12-28T22:16Z The first two proof runs of kit/t2431-own-bus tested nothing: my script stopped at its first step. Started again: gh-52396877366 (arm64), gh-52396886453 (x86_64).
 - 2026-12-28T22:49Z On main with the desktop's sixty-sixth build (a936014a4), 2026-12-28.
+- 2026-12-28T22:53Z The notices check's bus is proven on both processors: gh-52396877366 (arm64), gh-52396886453 (x86_64). The parts notices, dock, questions and section, after one another in one session.
+  - With the check as it was: three red, the dock's, the questions' and the section's, as in the workflow. With the repair, twice: 164 passed, none red.
+  - It is on main with the 66th.
+- 2026-12-28T23:22Z The key Control-Command-N is in the 68th's joint tree (kit/t2431-key 83e154eb3e).
+  - It gives the keyboard to the system's question or to the newest banner, opens the column where neither is there, and gives the keyboard back when pressed again.
+  - Passed on it: types and node tests gh-52405578011, the compositor gh-52405604753 (arm64) and gh-52405628868 (x86_64). The desktop's eight parts run on the head before the last merge (gh-52403591016, gh-52403616858).
+  - The words that name the key, and whether a question shows it in small text, are with the coordinator for the owner.
+- 2026-12-28T23:24Z Read by the coordinator and in the 68th's joint tree (kit/joint-68).
+- 2026-12-28T23:33Z checked: Built and checked over the accessibility bus and by the keyboard alone
+- 2026-12-28T23:33Z The second item is ticked: the desktop's eight parts pass with the key on both processors, 325 checks each (gh-52403591016 arm64, gh-52403616858 x86_64, on 941a3fa7b2, the head before the last merge). Not tried on an image, nor on macOS.

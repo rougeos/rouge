@@ -17,6 +17,8 @@ depends:
 - test/install.bst
 - test/sleep-evidence.bst
 - test/memory-tests.bst
+# A made-up sound card, for integrity G24 (task T2477).
+- test/sound-card.bst
 # Virtual Bluetooth controllers, to pair with (task T896).
 - test/btvirt.bst
 # Graphics test tools: anvil, the test clients, kmscube (task T069).

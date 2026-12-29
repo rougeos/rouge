@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-28T20:23Z
+updated: 2026-12-29T00:02Z
 blocked: The base's half is done. It is switched on together with the desktop version that has the dialog (T1734).
 parent: T277
 ---
@@ -95,7 +95,7 @@ Lean: 1
 - [x] A design that answers Q141, (a) to (f), and says how the answers of two people on one computer stay apart; the owner's questions in it are few and plain
 - [x] The interface is agreed with Kit (the dialog) and Apps (Settings) before it is built
 - [ ] The service writes the answers; Flatpak and the portals keep to them; tried in a VM with three real apps
-- [ ] Read by both outside readers before it merges
+- [x] Read by both outside readers before it merges
 
 ## Log
 
@@ -321,3 +321,5 @@ Lean: 1
   - Kit's test of the interface file is red until T2441's reader is beside it, and green with it. It is not in Kit's sixty-fifth as pushed.
   - Not run on an image yet: that is the twenty-second's run.
 - 2026-12-28T20:23Z In the twenty-second joint branch, whose full run is 52378108775 since 20:22Z. Its rows are read when that run's tests have ended.
+- 2026-12-29T00:02Z checked: Read by both outside readers before it merges
+- 2026-12-29T00:02Z On main (463cddb27f, full run 52404729987). The question at an app's first start is switched on in the development image. Read by both outside readers, twice. Left: three real apps in a VM.

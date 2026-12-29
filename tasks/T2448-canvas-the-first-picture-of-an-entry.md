@@ -1,11 +1,11 @@
 ---
 id: T2448
 title: Canvas: the first picture of an entry with an open popover catches its entrance
-status: in-progress
+status: done
 owner: t2413-popup-check
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T22:07Z
+updated: 2026-12-29T00:03Z
 ---
 
 ## Goal
@@ -58,3 +58,9 @@ What I read in the code, not proven: `settle` in `kit/packages/canvas/node/snaps
 - 2026-12-28T22:05Z checked: The fault is put back and a check goes red
 - 2026-12-28T22:06Z For landing: the net change is d6bdb97705..e5f709ec19 (9 files in kit/), which applies cleanly to kit/joint-66.
 - 2026-12-28T22:07Z On the tree of the 67th build (e5f709ec19), read by the coordinator. Its x86_64 run is that build's own.
+- 2026-12-28T23:09Z In the 67th's joint tree (kit/joint-67), whose whole runs are going; closed once it is on main.
+- 2026-12-29T00:03Z done
+
+## Result
+
+On main with the sixty-seventh build (d3b0f05777). A first picture holds what is drawn to a measured size.

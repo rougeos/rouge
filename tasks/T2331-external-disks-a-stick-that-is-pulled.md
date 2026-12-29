@@ -1,11 +1,11 @@
 ---
 id: T2331
 title: External disks: a stick that is pulled out keeps its name in the notice
-status: queued
+status: done
 owner: t2034-external-disks
 area: os
 created: 2026-12-28
-updated: 2026-12-28T11:29Z
+updated: 2026-12-29T00:02Z
 parent: T2034
 ---
 
@@ -33,3 +33,9 @@ Sometimes the entry has lost the volume's name, and a person would read of a vol
 - 2026-12-28T09:49Z checked: What takes the name away is known, from a trial that shows it
 - 2026-12-28T11:27Z In the image: G29 passes on base/disks-rest-words (run 52272058346), with its case for the lost label
 - 2026-12-28T11:29Z checked: 50 pulls in a row each name the volume; the case is in the image test
+- 2026-12-29T00:02Z started
+- 2026-12-29T00:02Z done
+
+## Result
+
+On main (463cddb27f, full run 52404729987). A stick that is pulled out keeps its name in the notice.

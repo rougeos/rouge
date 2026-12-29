@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-28T22:57Z
-blocked: Waiting for Kit build 67 with the Save refusals and the installed chooser trial on disposable NTFS media. The sidebar needs the T2032 review. Device removal and handoff still need T2035 and T2305.
+updated: 2026-12-29T00:07Z
+blocked: Waiting for T2032 review, Kit’s fresh disk check (T2497) and an installed image with desktop 67 for Save on disposable NTFS media. Verify removal and chooser handoff with T2035 and T2305.
 parent: T117
 ---
 
@@ -302,3 +302,11 @@ Start with a focused design round and the interface with the system. Check the i
 - 2026-12-28T22:19Z Kit accepted the Files change into build 67. Compared the Files tree of kit/joint-67 at 69585ac61c with 1e7616ad3b and found it identical. Wait for the combined checks and then an installed image containing build 67 before testing the actual NTFS write.
 - 2026-12-28T22:57Z Kit 66 on main at a936014a4d reads hibernated as a distinct reason for read-only access. Checked the reader and test against T2467. OS demonstrated read and copy with a refused save on the test volume in a VM. The service is due on image 23.
   - The Files trial still needs the installed service, desktop 67’s Save changes and disposable NTFS media. T659 access iteration 8 stays separate and production stays disabled.
+- 2026-12-29T00:03Z Image 22 landed at 463cddb27f. For a connected drive, read the state file again before showing Safe to unplug. Match the current attachment, takingOut.now safe and the same since number. A closed volume alone proves nothing. Keep canRest off.
+  - Kit exposes changes through disks.state.observe. The explicit reader used inside Kit is not on the public disk interface. Check the supported way to refresh with Kit before wiring the sidebar. A completed eject has its own numbered result.
+  - The system can leave 16 MiB waiting to reach a slow drive and exempts some disks (T2323). Wait for fsync to succeed before calling a copy complete.
+- 2026-12-29T00:05Z Asked Kit and OS in T2035 whether a fresh subscription is sufficient when the sidebar first appears with a queued removal notice. The Files spec now distinguishes the connected drive’s latest safety reading from the result of an explicit eject.
+- 2026-12-29T00:07Z Kit confirmed that a second subscription cannot establish current safety. T2497 will check the attachment and since number against the file at display time. Until then, withhold the label for a connected disk without a confirmed eject. Keep explicit eject results separate.
+- 2026-12-29T00:07Z The Save refusals landed in 6010eb28d5 with desktop 67. The Files tree on main at d3b0f05777 exactly matches the reviewed 1e7616ad3b.
+  - Build 52405068224 passed the behavior and picture jobs on both architectures. Both unit jobs failed on the missing windowPictures entry in Kit’s report test. The entry is present on main and all four tests of the report passed there locally. Main run 52413410528 is separate.
+- 2026-12-29T00:07Z blocked: Waiting for T2032 review, Kit’s fresh disk check (T2497) and an installed image with desktop 67 for Save on disposable NTFS media. Verify removal and chooser handoff with T2035 and T2305.

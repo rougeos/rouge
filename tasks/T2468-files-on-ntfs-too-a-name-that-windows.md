@@ -1,11 +1,11 @@
 ---
 id: T2468
 title: Files: on NTFS too, a name that Windows does not allow is refused with its reason
-status: in-progress
+status: done
 owner: t2424-accounts-reset
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T21:51Z
+updated: 2026-12-29T00:03Z
 parent: T2459
 ---
 
@@ -47,3 +47,9 @@ Small, and nothing waits for it.
 - 2026-12-28T21:50Z checked: The names of old devices are among them on NTFS (CON, con.txt, COM1 to COM9, LPT1 to LPT9, NUL, AUX, PRN); COM0 and console are not
 - 2026-12-28T21:50Z checked: A file that already has such a name can still be opened, renamed to a good one and deleted
 - 2026-12-28T21:51Z On the tree of the 67th build (be6e5e483f), read by the coordinator. Files needs words for three new answers of a save: a name that is refused, no room, and room that is not known.
+- 2026-12-28T23:09Z In the 67th's joint tree (kit/joint-67), whose whole runs are going; closed once it is on main.
+- 2026-12-29T00:03Z done
+
+## Result
+
+On main with the sixty-seventh build (d3b0f05777). On an NTFS disk too, a name that Windows does not allow is refused with its reason.

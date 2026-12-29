@@ -1,11 +1,11 @@
 ---
 id: T2466
 title: Spinner: the arc was in two pieces for one picture
-status: in-progress
+status: done
 owner: t2386-drawn-icons
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T21:32Z
+updated: 2026-12-29T00:03Z
 ---
 
 ## Goal
@@ -50,3 +50,9 @@ Every earlier run that was looked at is green, on both processors. So it is rare
   - Final head: a486707a3 on kit/t2466-spinner, one commit on 396172a9c, spinner.py alone. It merges with kit/joint-66 at dbd8ac108 without a conflict. No run of the whole suite was made.
 - 2026-12-28T21:32Z checked: The picture with two pieces has been seen again and is explained, or a stated number of tries did not bring it back
 - 2026-12-28T21:32Z checked: A fault of the ring is repaired and a check shows it; a fault of the check is repaired without a wider limit
+- 2026-12-28T23:09Z In the 67th's joint tree (kit/joint-67), whose whole runs are going; closed once it is on main.
+- 2026-12-29T00:03Z done
+
+## Result
+
+On main with the sixty-seventh build (d3b0f05777). The ring was right; its check read the arc wrongly at some angles, and reads it right at every one now.

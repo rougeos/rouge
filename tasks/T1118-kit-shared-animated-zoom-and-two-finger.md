@@ -5,7 +5,7 @@ status: in-progress
 owner: t1118-zoom
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T22:09Z
+updated: 2026-12-28T23:59Z
 parent: T643
 preview: canvas kit/t1118-zoom-view: Zoom view: a large picture; Zoom view: a page; Zoom view: a small picture
 ---
@@ -307,3 +307,9 @@ Give apps a shared Kit primitive using T1025 and T134. Keep zoom about the gestu
   - The joint tree's run on arm64 and macOS (52387375717) shows nothing red that is the renderer's.
 - 2026-12-28T21:59Z The 67th's renderer pin (pin-2026-12-28g) builds and T1797's checks are green on it on both processors: gh-52389852369 (x86_64) and gh-52389870728 (arm64, with 12 neighboring parts). A whole run of it is still to come.
 - 2026-12-28T22:09Z The renderer's pins from here: the 66th's is in the joint tree, whose deciding run the coordinator reads. The 67th's has T1797, and T1603 if it is proved by 07:00Z. The 68th's has T2195.
+- 2026-12-28T23:01Z The 66th is on main with the renderer at pin-2026-12-28f. The fork's branch `patched` moved to it, 6dc0e9b9 to f69051a1, a plain fast-forward of three commits, at the coordinator's word.
+- 2026-12-28T23:06Z The 68th's pin, with T1603 alone: tag pin-2026-12-28h = 59caf08a (the accepted commit itself, on 91a69c6a), pushed. Kit's three files: kit/t1118-pin-68 e6ffa8dd77 on joint-67 3307f01894; T1603's half on it, its README line filled in: kit/t1603-68 08e358b011. Proof on both processors: gh-52405085011 (arm64, with the backend's tests) and gh-52405108547 (x86_64).
+- 2026-12-28T23:31Z The last pin of the 68th has two candidates, T2195 and T2346, each its own commit on top of pin-2026-12-28h. The coordinator names its contents at 07:00Z, and the tag is made then.
+- 2026-12-28T23:44Z The proof of pin-2026-12-28h ran the wrong parts: gh-52405085011 and gh-52405108547 are green, but on the list of the 67th, as a line of the old script overrode the new one. They show that the pin builds and that those nine parts hold, nothing about T1603, and the backend's tests did not run.
+  - The right parts and those tests run now: gh-52410761618 (arm64), gh-52410785553 (x86_64). The coordinator is told.
+- 2026-12-28T23:59Z The 68th's last pin: pin-2026-12-28i (04443baa), on h: T2195's four commits and T2346's one. kit/pin-68 13d70901fc, on kit/joint-68 942c0086d9, with both framework halves. Runs: gh-52412940524 (arm64), gh-52412957952 (x86_64).

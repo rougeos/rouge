@@ -5,7 +5,7 @@ status: in-progress
 owner: t2395-grid-frame
 area: kit
 created: 2026-12-26
-updated: 2026-12-28T22:00Z
+updated: 2026-12-29T00:03Z
 ---
 
 ## Goal
@@ -17,8 +17,8 @@ With such a layout alone, a shortcut that names a Latin letter finds none. Contr
 ## Done when
 
 - [ ] A person can have several layouts and change between them by a key and in the menu bar, which shows the one in force; the locked screen and the sign-in screen offer it too
-- [ ] With a layout without Latin letters, the desktop's own shortcuts and those of our apps work by the key's place, Control-Command-Q included
-- [ ] Seen with a Russian and a Greek layout under our compositor
+- [x] With a layout without Latin letters, the desktop's own shortcuts and those of our apps work by the key's place, Control-Command-Q included
+- [x] Seen with a Russian and a Greek layout under our compositor
 
 ## Log
 
@@ -59,3 +59,7 @@ With such a layout alone, a shortcut that names a Latin letter finds none. Contr
 - 2026-12-28T21:31Z Accepted by the coordinator. One commit on the 67th's pin: e8e7aad471 on kit/t1797-67, with the patch's note as in the pin (91a69c6a, tag pin-2026-12-28g). Two jobs build that pin: gh-52389852369 on x86_64, gh-52389870728 on arm64.
 - 2026-12-28T21:59Z The 67th's pin is green with this commit on both processors: on x86_64 the new part and the compositor's two steps, 39 lines each (gh-52389852369); on arm64 the same and 12 neighboring parts, 606 lines (gh-52389870728). None red or unjudged. Ready to be joined.
 - 2026-12-28T22:00Z The shortcuts' half is on the tree of the 67th build (e8e7aad471) with the renderer's new pin: 39 lines on each processor, 606 of the neighbors on arm64.
+- 2026-12-28T23:09Z In the 67th's joint tree (kit/joint-67), whose whole runs are going; closed once it is on main.
+- 2026-12-29T00:03Z checked: With a layout without Latin letters, the desktop's own shortcuts and those of our apps work by the key's place, Control-Command-Q included
+- 2026-12-29T00:03Z checked: Seen with a Russian and a Greek layout under our compositor
+- 2026-12-29T00:03Z Shortcuts by the key's place are on main with the sixty-seventh build (d3b0f05777). The first item, several layouts and the key between them, comes with the sixty-eighth (T2485).

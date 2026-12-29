@@ -1,11 +1,11 @@
 ---
 id: T2463
 title: Screen reader: an item that cannot be used says so
-status: queued
+status: in-progress
 owner: t2060-lists
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T22:07Z
+updated: 2026-12-28T23:51Z
 ---
 
 ## Goal
@@ -26,3 +26,5 @@ Heard in the trial of the icon grid (T2395) on 28 December. It waits until the r
 ## Log
 
 - 2026-12-28T22:07Z assigned: t2060-lists
+- 2026-12-28T23:51Z started
+- 2026-12-28T23:51Z Begun: reading what the renderer's two adapters say of a disabled node, then hearing it.

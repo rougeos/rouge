@@ -1,11 +1,11 @@
 ---
 id: T2433
 title: Updates: a new version's start entry is whole after a power cut right after it was marked good
-status: in-progress
+status: done
 owner: t2361-enroll
 area: os
 created: 2026-12-28
-updated: 2026-12-28T20:23Z
+updated: 2026-12-29T00:02Z
 ---
 
 ## Goal
@@ -50,3 +50,10 @@ It is rare: the cut has to come within moments of the first start of a new versi
 - 2026-12-28T20:21Z Updates part G on the image of d7d4261e9 (image run 52365113229, updates run 52375005190): all rows pass, G1, G8, TS1 to TS4 and PT-G. In the merge of updates.yml both new tests, I10 and G8, were kept.
 - 2026-12-28T20:21Z checked: G1 of the updates tests is green on an image with the repair
 - 2026-12-28T20:23Z In the twenty-second joint branch, whose full run is 52378108775 since 20:22Z. Its rows are read when that run's tests have ended.
+- 2026-12-28T22:03Z Finished on its branch and part of the twenty-second joint version, whose final run is under way (base run 52393649404).
+- 2026-12-28T23:43Z In the twenty-second joint branch, whose second full run is going (52404729987). It is on main when that lands.
+- 2026-12-29T00:02Z done
+
+## Result
+
+On main (463cddb27f, full run 52404729987). A new version's start entry is whole after a power cut right after it was marked good.

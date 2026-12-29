@@ -1,11 +1,11 @@
 ---
 id: T2409
 title: Accounts: a slow request names all of its parts
-status: in-progress
+status: done
 owner: t1813-accounts
 area: os
 created: 2026-12-28
-updated: 2026-12-28T20:56Z
+updated: 2026-12-29T00:02Z
 parent: T1813
 ---
 
@@ -42,3 +42,9 @@ The next slow request explains itself: every wait that can be long has a name in
 - 2026-12-28T20:56Z checked: In a slow sign-in on the image, what is still called other is under 0.3 s
 - 2026-12-28T20:56Z checked: A unit test holds the names of a sign-in's steps, and a wait inside another is counted once
 - 2026-12-28T20:56Z checked: Part GB of the accounts test prints the steps of its slowest sign-in
+- 2026-12-28T22:36Z Finished. It lands with the twenty-second joint branch (whole run 52393649404), and is closed then. Nobody works on it until then.
+- 2026-12-29T00:02Z done
+
+## Result
+
+On main (463cddb27f, full run 52404729987). A slow sign-in names all of its parts in the service's log.
