@@ -68,6 +68,7 @@ test("what is read of an opening goes to it alone, and none of it after its clos
 });
 
 test("one that another is opened over has nothing more", async () => {
+  const before = written().length;
   const first = open(3, "first");
   await until(() => reads.length === 1);
   const second = open(1, "second");
@@ -75,6 +76,8 @@ test("one that another is opened over has nothing more", async () => {
   first.close();
   second.close();
   assert.deepEqual(reads.splice(0), [["first", "ready", "One"], ["first", "none"], ["second", "ready", "One"], ["second", "ready", "Two"]]);
+  // (The next test counts what is written from its start on.)
+  await until(() => written().length === before + 4);
 });
 
 test("a token that is late or fails holds up nothing for long", async () => {
