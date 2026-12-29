@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T18:01Z
+updated: 2026-12-29T18:35Z
 parent: T1749
 ---
 
@@ -53,3 +53,8 @@ It begins with a page: how an app reaches it, what one app can use up, how the p
 - 2026-12-29T17:34Z Piece 3 taken up; first the protocol changes from the desktop's reading.
 - 2026-12-29T17:41Z Protocol changes from the desktop's reading pushed on base/media-decoder as 9984cdbfc4; piece 3 goes on.
 - 2026-12-29T18:01Z Piece 3 code pushed (closing and shares, tests red first); trial under systemd next.
+- 2026-12-29T18:34Z Piece 3 tried on an arm64 image under systemd: shut in, shares and limits behave as planned; x86_64 element built on a hosted runner. Prompt for the outside readings is ready, not sent.
+- 2026-12-29T18:35Z Read whole by the coordinator: the decoder closes itself before it reads a byte, and each app has its own share of the streams.
+  - One repair before the outside readings: a connection that has not yet said what it wants counts in the share too.
+  - Then both outside readings and the first image with it. The protocol is with the desktop, for the player.
+- 2026-12-29T18:35Z Next: places for openings, a clean branch base/video-decoder, the two outside readings.

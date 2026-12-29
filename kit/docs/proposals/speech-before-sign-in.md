@@ -112,7 +112,8 @@ the open desktop, and in setup if it runs there.
 the name of the app that asks. The step puts it there with the reader on, locks where the row says so, and then reads all
 that the stand-in voice was told and all of the compositor's log. No marker may be there, no letter of one by itself, and
 no number of characters. At the lock the marks are counted too: two, however long the password. The rows of the reader are
-checked the same way on the accessibility bus. A new field for a secret, or a new question, gets its row in the change that
+checked the same way on the accessibility bus, but for the number in rows 4 to 6: a field there has a dot for each
+character, as on the screen. A new field for a secret, or a new question, gets its row in the change that
 adds it.
 
 ## 5. When the voice is missing, hangs or crashes

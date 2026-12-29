@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T07:25Z
-blocked: Waiting for T2544 and T1151 in an installed image for the T853 checks with child processes, helpers and two accounts. Also verify reopening, search and sorting.
+updated: 2026-12-29T19:27Z
 parent: T118
 preview: canvas kit/t506-disclosure: Apps/Task Manager/Running apps
 ---
@@ -288,3 +287,10 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
 - 2026-12-29T05:25Z blocked: Waiting for T2544 and T1151 in an installed image for the T853 checks with child processes, helpers and two accounts. Also verify reopening, search and sorting.
 - 2026-12-29T07:24Z Image 23 cannot sign in two people at once. The account separation check in T853 stays open for a supporting image. Quit and Force Quit require T1151 and T2544.
 - 2026-12-29T07:25Z OS T1940 reports switching between two desktops in run 52461192748. Check that each person sees only their own apps with T853 on an installed image carrying that change, planned for image 25.
+- 2026-12-29T19:23Z T853 finished on image 28. The two accounts saw separate lists. A helper contributed to the total without an extra launch. The last of 340 short-lived units disappeared. Force Quit worked, but Quit failed (T2648).
+  - OS observed CPU sorting move rows during selection. A first-start permission prompt also appeared as a running app. Checking the trial and what the desktop can distinguish.
+- 2026-12-29T19:24Z unblocked: Reviewing the two new observations in the image 28 logs and checking the row order before acting.
+- 2026-12-29T19:25Z On image 28 in run 52588356026, the scripted pointer waited 300 ms before pressing. Three attempts at Calculator selected Demo, Demo and Tasks. The last warning visibly named Tasks. The script confirmed anyway and Tasks exited, while Calculator stayed open. This was a test VM.
+  - Run 52592534972 used name order and correctly ended Calculator and its helper. Asked OS to check the selected identity in the trial. Check how to keep CPU and memory changes from moving a target during selection.
+- 2026-12-29T19:25Z Kit T2649 tracks the first-start prompt. Task Manager uses apps.running for membership and apps.copies for actions. Neither reports a starting state on main. Asked Kit to include both in the contract. Do not infer the state from memory use.
+- 2026-12-29T19:27Z The five displayed 0.0% rows in the image trial changed order at 620 to 632 seconds and back at 701 to 712 seconds. The comparator uses unrounded CPU. Checking stable ties at displayed precision for CPU and memory and a short pause in automatic reordering while aiming. Readings and launch checks must stay live.

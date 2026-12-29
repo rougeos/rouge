@@ -5,8 +5,7 @@ status: in-progress
 owner: t919-x11
 area: os
 created: 2026-12-23
-updated: 2026-12-29T18:21Z
-blocked: On main, in the test images. Left: memory and start time on the test PC with the new image, and the folder of its sockets on the list of what no app is ever given, which waits for T527.
+updated: 2026-12-29T18:52Z
 parent: T346
 ---
 
@@ -71,3 +70,5 @@ It starts once the ids kept for our own apps are on main (T527), since both chan
 - 2026-12-29T18:20Z What the last part waited for (T527) has been on main for days; it goes on today. Without it an app that only knows X11, such as VLC from Flathub, opens no window: seen on the test image, and the Flatpak coordinator confirms that VLC asks for nothing else.
 - 2026-12-29T18:20Z started
 - 2026-12-29T18:21Z Flatpak's part (item 3) started on base/x11-flatpak.
+- 2026-12-29T18:35Z Flatpak patch 0020 written and building in a hosted trial; it gives each start its own X server and never the caller's. Test F34/F35 written.
+- 2026-12-29T18:52Z unblocked

@@ -1,11 +1,11 @@
 ---
 id: T2403
 title: Apps: the folder where a person's services listen, given by name only
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T19:14Z
+updated: 2026-12-29T19:09Z
 parent: T2143
 ---
 
@@ -20,7 +20,7 @@ The list starts with one name, the apps service's, which Software needs (T516, T
 ## Done when
 
 - [x] The lint and Flatpak's own check refuse every name under the folder that is not on the list, in a ceiling and in a grant file, seen red with the old code
-- [ ] Software still reaches the apps service on an image
+- [x] Software still reaches the apps service on an image
 - [x] os/docs/flatpak-ceiling.md says the same as the code
 
 ## Log
@@ -43,3 +43,6 @@ The list starts with one name, the apps service's, which Software needs (T516, T
 - 2026-12-28T19:14Z checked: The lint and Flatpak's own check refuse every name under the folder that is not on the list, in a ceiling and in a grant file, seen red with the old code
 - 2026-12-28T19:14Z checked: os/docs/flatpak-ceiling.md says the same as the code
 - 2026-12-28T19:14Z On main (c679471ad, run 52346729081): of the folder where a person's services listen, an app is given only what a short list names, by grant and by override. Left: Software is looked at on a real computer with this image.
+- 2026-12-29T19:09Z checked: Software still reaches the apps service on an image
+- 2026-12-29T19:09Z Closed: an app of Software's id reaches the apps service on an image whose list names only what may be reached (row F31). The real Software is looked at on the test computer.
+- 2026-12-29T19:09Z done

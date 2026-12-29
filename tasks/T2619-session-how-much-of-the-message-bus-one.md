@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T18:19Z
+updated: 2026-12-29T19:13Z
 ---
 
 ## Goal
@@ -29,3 +29,9 @@ First a page: where such a limit belongs, what the usual apps need, and the smal
 - 2026-12-29T18:19Z checked: It is decided where the limit is kept, with figures from ten common apps
 - 2026-12-29T18:19Z To the ticked point: the figures come from seven common apps, not ten. The coordinator takes that as enough, because every limit is at least five times the highest figure. A game, a KDE app and one more are measured when the limit is tried on an image.
 - 2026-12-29T18:19Z started
+- 2026-12-29T18:50Z The limit for each app is built on branch base/proxy-limits: an element of ours for the proxy, with its tests run in the build.
+  - A row for an image is added (F34); not yet run on an image.
+- 2026-12-29T18:50Z Waits for the coordinator's reading of the diff, the two outside readings and an image run.
+- 2026-12-29T18:50Z The limits are built and read by the coordinator; below them nothing changes for an app. The two outside readings and the first image with them come next. Meant for image 31.
+- 2026-12-29T18:54Z Pushed with main's next joint branch merged in; an image run with the accounts tests is on base run 52590505482.
+- 2026-12-29T19:13Z Both outside readings are in; review points are repaired and pushed without a run. Waiting on base run 52590505482 for F34.

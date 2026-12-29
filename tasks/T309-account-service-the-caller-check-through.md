@@ -1,11 +1,11 @@
 ---
 id: T309
 title: Account service: the caller check through the shared crate
-status: queued
+status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T07:20Z
+updated: 2026-12-29T19:01Z
 ---
 
 ## Goal
@@ -20,3 +20,8 @@ It changes a service that holds every person's keys, so it lands with the accoun
 
 - [ ] The account service's caller checks go through os/peer; its own copy is deleted
 - [ ] The accounts suite and the stress test pass unchanged; both outside readings of the diff ruled on
+
+## Log
+
+- 2026-12-29T19:01Z started
+- 2026-12-29T19:01Z Started: reading the last two caller reads of the account service against os/peer.

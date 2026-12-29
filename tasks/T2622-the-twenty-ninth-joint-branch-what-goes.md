@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T17:25Z
+updated: 2026-12-29T18:34Z
 ---
 
 ## Goal
@@ -25,3 +25,4 @@ Expected in it: the desktop's 73rd version with the licences (D477), the choice 
 - 2026-12-29T17:00Z Image 29 is whole on the coordinator's side: 28 with its repaired tests, the desktop with the installer's words, the screen reader after its outside readings, dev environments that end gently, and the storage change. All source checks pass and both architectures resolve. The full run starts when the first build has been saved.
 - 2026-12-29T17:25Z started
 - 2026-12-29T17:25Z The first build is still making its three images; the full run starts when they are saved.
+- 2026-12-29T18:34Z The first build is green on both processors. Image 29 is complete and its full run has started, tests included.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1922-typing-build
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T18:47Z
+updated: 2026-12-29T19:28Z
 parent: T878
 ---
 
@@ -104,3 +104,4 @@ It is built after the change between two people (T2315), on the same connection.
 - 2026-12-29T18:47Z The last piece is green on both processors, joined in the 75th (gh-52585174064, gh-52585204843).
   - 747 unit tests; the parts question, between, sign-in and lock (103 lines); the six steps it touches.
   - Left: the owner's word on the look, and a trial on an image with the real account service (os takes it with T1607).
+- 2026-12-29T19:28Z On main (cbceefe867). Left: the owner's word on the look, and the trial on image 30 with the real account service.

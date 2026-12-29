@@ -145,6 +145,7 @@ fn described(frame: &Frame<'_>) -> (String, Option<u64>) {
     match frame.handle {
         ks::FrameHandle::IoSurface(_) => (format!("IOSurface {size}"), None),
         ks::FrameHandle::Bgra { .. } => (format!("memory (drawn by the processor or read back) {size}"), None),
+        ks::FrameHandle::Nv12 { .. } => (format!("memory, a video's {size}"), None),
         ks::FrameHandle::Dmabuf { fourcc, modifier, planes } => {
             let name: String = fourcc.to_le_bytes().iter().map(|b| *b as char).collect();
             let file = planes.first().and_then(|p| std::fs::metadata(format!("/proc/self/fd/{}", p.fd)).ok());

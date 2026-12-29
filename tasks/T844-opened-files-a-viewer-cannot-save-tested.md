@@ -5,7 +5,8 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T16:58Z
+updated: 2026-12-29T19:01Z
+blocked: Waits for T625 and T935
 ---
 
 ## Goal
@@ -30,3 +31,4 @@ Waits for Kit's opener (T625) or the file dialog in the portal service (T340), w
 - 2026-12-23T15:14Z checked: The check of installed entries knows the declaration
 - 2026-12-23T16:58Z OS coordinator: the framework can now write the line for a viewer (T920): package.json, kit: "opensReadOnly": true. Head to try: 8f3993c91 on kit/t920-read-only-viewer, 69 of 69 tests of the package.
   - Not tried yet: an installed package on the image. That is the image test still open here; it waits for the pin that carries it.
+- 2026-12-29T19:01Z blocked: Waits for T625 and T935
