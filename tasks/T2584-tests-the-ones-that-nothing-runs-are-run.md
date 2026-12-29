@@ -5,7 +5,7 @@ status: in-progress
 owner: unrun-tests
 area: os
 created: 2026-12-29
-updated: 2026-12-29T12:55Z
+updated: 2026-12-29T13:59Z
 ---
 
 ## Goal
@@ -29,3 +29,5 @@ This takes over what is left of T428.
 - 2026-12-29T11:12Z T428 leftover done: one script prepares the test machine for the three workflows; not yet run on a hosted runner.
 - 2026-12-29T11:15Z Written and read: the tests that nothing ran now run in the hosted runs, and the three test workflows prepare their machine with one script. It goes with image 27.
 - 2026-12-29T12:55Z Its work is in image 27, whose full run is building now. No agent is at work on it until that run is read.
+- 2026-12-29T13:52Z started
+- 2026-12-29T13:59Z service-check sources now reads the services' install and link lines, so a path missing from a list shows in seconds; committed locally, not pushed.

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T12:20Z
+updated: 2026-12-29T14:03Z
 ---
 
 ## Goal
@@ -25,3 +25,5 @@ A place of its own, between the two, is one way: normal weight, a limit on memor
 ## Log
 
 - 2026-12-29T12:20Z started
+- 2026-12-29T14:03Z Downloading and installing now have a slice of their own, rougeinstall.slice, on branch base/install-slice; the service that answers the desktop stays where it was.
+- 2026-12-29T14:03Z Trial on a hosted VM with a 1.4 GiB install: its memory peak went from about 1.45 GiB to 0.78 GiB and the install was no slower; the slowest app openings during it were shorter, the middle ones about the same.
