@@ -1230,8 +1230,9 @@ shares no build with the renderer.
   tint of the wallpaper and the same blur, drawn by the code that draws a material of theirs
   (`src/fill.rs`, `src/blur.rs`), dark on a window that says it is dark, with the painter or without
   it. An app that says nothing is judged by the first rows of its picture (T1534, `src/top_edge.rs`;
-  [docs/window-frames.md](docs/window-frames.md)). It is the opaque color in any frame with no blur there, and its blur is given out after every
-  app's own. In front of it are the painter's pieces: three buttons on the left in the classic order
+  [docs/window-frames.md](docs/window-frames.md)). In a frame with no blur there it has the wallpaper's even color
+  under it, as every material (below, "The material's fill"), and the opaque color while the blur is off. Its blur is
+  given out after every app's own. In front of it are the painter's pieces: three buttons on the left in the classic order
   (close, minimize, zoom), and the title, each for the active or inactive state; a held button
   shows its pressed piece. Until a button comes a gray disc made in code is drawn (paler on an
   inactive window, so that the window with the keyboard shows even with no painter), so a frame is
@@ -1340,7 +1341,8 @@ shares no build with the renderer.
   or strength. The manager's `state` event tells whether the blur is offered, so that a client can
   paint the material's opaque form when it is not (`set_material` on the control socket turns it
   off, and a renderer that cannot make the blur's programs turns it off itself). Offered is not
-  drawn in every frame: past the caps below, a part is the tint over what is behind while they are full.
+  drawn in every frame: past the caps below, a part has one even color behind it while they are full
+  ("The material's fill").
   - Where several parts or the window's outline meet, each pixel is covered once: its share is
     o·(1 − Π(1 − cᵢ)), the parts' coverages cᵢ joined and then cut by the outline's o, on both
     painters (on OpenGL ES, every part at once in one pass at the edges, at most 16). The
@@ -1419,9 +1421,21 @@ shares no build with the renderer.
     wallpaper, and no client is told its color. A client's own picture of its surface does not
     have the fill in it.
   - It is drawn in every frame its surface is, whatever the blur does: off, failing, past its caps,
-    or none (fullscreen, where the fill is over black). The client painted nothing there, so a
+    or none (fullscreen). The client painted nothing there, so a
     fill left out would be a hole. It is kept with the surface's state: a client that is slow or
     stopped keeps its fill, in the new tint too.
+  - **Where nothing is blurred behind it** (T1608), a fill that is not opaque is made so. Under it is
+    one even color, as near as one is to the blur: the mean of the wallpaper there, mixed as a blur
+    mixes it, its saturation raised the same. So a window past the caps is close to its neighbors and
+    never shows the desktop sharp. A client that paints its own color has the same under it, but for
+    the shell's surfaces whose blur follows their own pixels (`set_tint`): an even color would be seen
+    where they paint nothing.
+    - It is the mean over the material's place and 30 points around it, as far as a blur reaches, from a
+      grid of 16 by 16 means made once with the wallpaper's picture. A window that moves a little
+      changes a little: no fade is needed, and no frame but those it moves in.
+    - It is the wallpaper's, not that of a window behind. No picture is read back for it.
+    - While the blur is off for the whole desktop its clients know, and give the opaque form
+      themselves. That is left as it is, and the frames' bars follow it.
   - A new tint is in the next frame, on every window, with no fade.
   - On OpenGL ES the corners are cut by the blur's program. On pixman they are small pictures,
     made when the color or the shape changes. Where they are not cut (no program, a picture that

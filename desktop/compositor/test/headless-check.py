@@ -16734,7 +16734,11 @@ def bar_ground(behind=BG, dark=False):
     return over("d91b1b1b" if dark else "d6f2f2f2", saturate(behind))
 
 
-# The same where nothing is blurred: the material's opaque tone.
+# What is under a see-through color where nothing is blurred behind it: the blur of the wallpaper as
+# one color (T1608), here of the plain color that is there with no wallpaper.
+EVEN = saturate(BG)
+
+# A bar's where clients are told that nothing is blurred: the material's opaque tone.
 BAR_OPAQUE, BAR_OPAQUE_DARK = (0xe5,) * 3, (0x18,) * 3
 
 
@@ -30899,14 +30903,16 @@ def material_shared(renderer, target, work):
         say(back and shot(False) == clean, f"and drawn again as before: {back}")
 
         # A blur that reads one that waited and got no picture: it reads it without, in that
-        # very frame. Two apart and one over the first, against the two with no material.
+        # very frame. Two apart and one over the first, against the two with no material. The
+        # two have the one even color behind them that a material with no blur has (fill.rs).
         over = opened(200, 160)
         place(over[1], 160, 160)
         for pr, _ in wins:
             pr("material win destroy")
             pr("material win commit")
         assert wait_for(lambda: stats()["materials"] == 1, 3), stats()
-        want = shot(True)
+        inside = lambda png, x, y: [r[x * 4:(x + 200) * 4] for r in png_rgba(png)[2][y:y + 160]]
+        want = inside(shot(True)[0], 160, 160)
         for pr, _ in wins:
             pr("material win rects 0 0 200 160 0")
             pr("material win commit")
@@ -30918,9 +30924,13 @@ def material_shared(renderer, target, work):
         assert wait_for(lambda: frames(ctl) > f0, 5, 0.005), "no frame drawn"
         got = told("picture")["png"]
         drawn, st = frames(ctl) - f0, stats()
-        say([got] == want and st["failed"] - s0["failed"] == 2 and st["sharing_off"] and drawn == 1,
+        is_same = inside(got, 160, 160) == want
+        # (Of the second, which nothing is over: but for its edge.)
+        colors = {bytes(r[x * 4:x * 4 + 3]) for r in inside(got, 540, 90)[10:150] for x in range(10, 190)}
+        even = tuple(16 + v * 239 / 255 for v in EVEN)
+        say(is_same and st["failed"] - s0["failed"] == 2 and st["sharing_off"] and drawn == 1 and len(colors) == 1 and close(tuple(*colors), even, 2),
             f"the two that waited got no picture, and the one over the first reads it without: {st['failed'] - s0['failed']} lost, "
-            f"{drawn} frame, the same picture {[got] == want}")
+            f"{drawn} frame, the same picture {is_same}, one of the two {sorted(map(tuple, colors))[:3]}, want {even}")
         told("set_material", on=True, fail_share=False, fail_waiting=False)
         closed([over[0]] + [pr for pr, _ in wins])
         assert wait_for(lambda: stats()["materials"] == 0, 3), stats()
@@ -32777,8 +32787,8 @@ def fills(renderer, target, work):
     wallpaper's color. Over a background of one color, so that each picture is known: the fill
     over the blur, light and dark, with no tint and with two, the tones the design's own code
     gives (kit/apps/prototypes/materials/wallpaper-tint.ts). The fill is the same picture as a
-    client painting that color itself, the corners included. Never a hole: with the blur off,
-    failing, and past its caps, fullscreen and maximized, on a client that has stopped, on a
+    client painting that color itself, the corners included. Never a hole, nor a sharp desktop through
+    it (T1608, `even_color`'s own): with the blur off, failing, and past its caps, fullscreen and maximized, on a client that has stopped, on a
     popup and on a layer surface. A new tint reaches a stopped client's window: no client is
     asked for anything. Pending until the commit; a fill taken back; a fill on a surface that is
     gone; the idle line; many fills. A client that binds version 1 is the step `materials`."""
@@ -32884,9 +32894,9 @@ def fills(renderer, target, work):
                 # Outside the window's curve, the fill is cut away.
                 got = px(w["x"], w["y"])
                 check(not close(got, over(tones[-1], alpha, sat), 24), f"{name}: {look}: the window's corner is cut: {got} (corner)")
-                # The blur off: the fill over the background itself, and never the background alone.
+                # The blur off: the fill over the wallpaper's even color, and never the background alone.
                 ask(ctl, {"cmd": "set_material", "on": False})
-                want = over(tones[-1], alpha, BG)
+                want = over(tones[-1], alpha, EVEN)
                 ok, got = becomes(cx, cy, want)
                 check(ok, f"{name}: {look}: the blur off, the fill stays: {got}, want {want} (off)")
                 # The opaque form a client then asks for, tinted the same.
@@ -32995,8 +33005,8 @@ def fills(renderer, target, work):
             time.sleep(1.0)
             check(frames(ctl) == f0, f"{name}: a second at rest, the same tint told again: {frames(ctl) - f0} frames (idle)")
             tint(None)
-            # Maximized, then fullscreen (no blur, over black): the fill is there.
-            for cmd, want in (("maximize", over("ffffff", "cc", sat)), ("fullscreen on", over("ffffff", "cc", (0, 0, 0)))):
+            # Maximized, then fullscreen (no blur): the fill is there.
+            for cmd, want in (("maximize", over("ffffff", "cc", sat)), ("fullscreen on", over("ffffff", "cc", EVEN))):
                 p(cmd)
                 w1, h1 = (int(v) for v in p("states").split()[-2:])
                 p(f"buffer {w1} {h1}")
@@ -33126,7 +33136,7 @@ def fills(renderer, target, work):
             ask(ctl, {"cmd": "test_motion", "x": 1, "y": 1})
             ask(ctl, {"cmd": "set_material", "on": True, "fail": True, "retry_ms": 300})
             ask(ctl, {"cmd": "bench", "frames": 3, "reblur": True}, timeout=120)
-            want = over("ffffff", "cc", BG)
+            want = over("ffffff", "cc", EVEN)
             ok, got = becomes(cx, cy, want)
             check(ok, f"{name}: every blur failing, the fill stays: {got}, want {want} (failing)")
             ask(ctl, {"cmd": "set_material", "on": True, "fail": False})
@@ -33152,7 +33162,7 @@ def fills(renderer, target, work):
                 if at is None:
                     continue
                 looked.append(k)
-                if not close(pixel(r, *at), over(rgb, "fe", BG), 4):
+                if not close(pixel(r, *at), over(rgb, "fe", EVEN), 4):
                     holes.append((k, at, pixel(r, *at), rgb))
             st = told()["stats"]
             check(looked[:2] == [0, 1] and len(looked) > 4 and not holes and st["materials"] == 34 and st["admitted"] == 32,
@@ -33161,13 +33171,13 @@ def fills(renderer, target, work):
                 gone(p)
             # Round parts one over the other, past the usual cut's bound (fill.rs, `pieces`): each
             # pixel of them is filled once (the color is translucent: twice, it is another), and
-            # none beside them. The blur off: the fill over the background.
+            # none beside them. The blur off: the fill over the wallpaper's even color.
             many = [(0, 0, 191, 199, 4), (4, 30, 120, 148, 12), (11, 27, 184, 74, 12), (179, 24, 19, 67, 12), (137, 1, 48, 197, 12), (28, 4, 46, 173, 12),
                     (69, 34, 24, 21, 0), (117, 5, 67, 190, 32), (1, 20, 199, 144, 4), (29, 6, 166, 167, 32), (24, 88, 85, 75, 12)]
             ask(ctl, {"cmd": "set_material", "on": False})
             p, wid = new(f"toplevel 200 200 {CLEAR}", "material win rects " + " ".join(str(v) for m in many for v in m), "material win fill ffffff80", "material win commit")
             w = byid(wid)
-            want = over("ffffff", "80", BG)
+            want = over("ffffff", "80", EVEN)
             becomes(w["x"] + 100, w["y"] + 100, want)
             time.sleep(0.2)
             r, wrong, judged = rows(), [], {"in": 0, "out": 0}
