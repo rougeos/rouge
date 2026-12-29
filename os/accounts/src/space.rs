@@ -559,7 +559,7 @@ fn take_back_shrink(u: &str, id: u64, to: u64, keep: u64, budget: &dyn Fn() -> D
 pub fn shrink_error_kind(e: &str) -> &'static str {
     if e.contains("ended by a signal") {
         "Failed"
-    } else if e.contains("stopped: ") || e.contains("no answer after") || e.contains("is under way on the folder")
+    } else if e.contains("stopped: ") || e.contains("no answer after") || e.contains(UNDER_WAY)
         || e.contains("cancelled") || e.contains("not ended")
     {
         "Busy"
@@ -1404,6 +1404,10 @@ fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
+/// What is said of a folder that another exclusive operation holds. Who reads an
+/// error for "busy" looks for this.
+pub const UNDER_WAY: &str = "is under way on the folder's file system";
+
 /// Nothing exclusive under way on the file system of `dir`, or an error
 /// that says what is.
 pub fn quiet(dir: &File) -> Res<()> {
@@ -1416,12 +1420,12 @@ pub fn quiet(dir: &File) -> Res<()> {
 fn quiet_at(dir: &File, point: &str) -> Res<()> {
     #[cfg(test)]
     if FAKE_OP.lock().unwrap_or_else(|e| e.into_inner()).as_deref() == Some(point) {
-        return Err("an exclusive operation (balance) is under way on the folder's file system (made by the test)".into());
+        return Err(format!("an exclusive operation (balance) {UNDER_WAY} (made by the test)"));
     }
     let _ = point;
     match exclusive_op(dir)?.as_str() {
         "none" => Ok(()),
-        op => Err(format!("an exclusive operation ({op}) is under way on the folder's file system")),
+        op => Err(format!("an exclusive operation ({op}) {UNDER_WAY}")),
     }
 }
 
@@ -3136,7 +3140,8 @@ fn look(open: &[(String, u64)], p: Res<(u64, u64)>) -> Option<Look> {
 /// One folder's growth in a pass, by what `by` says of its size (`grow_by`).
 /// Its line for the journal; none if it is busy or did not grow. One that
 /// failed, or found no room for its first piece with `free` on the partition,
-/// is put off (`PutOff`); not one that was stopped, or is busy.
+/// is put off (`PutOff`); not one that was stopped, or is busy. One that was
+/// stopped for a request which is gone by now counts as failed: ten seconds.
 fn grow_in_pass(u: &str, id: u64, free: u64, by: &dyn Fn(&Open, u64) -> Res<u64>) -> Option<String> {
     with_folder(u, id, |o| {
         let r = grow_by(u, o, &|size| by(o, size), Duration::from_secs(60), &somebody_waits);
@@ -3147,7 +3152,7 @@ fn grow_in_pass(u: &str, id: u64, free: u64, by: &dyn Fn(&Open, u64) -> Res<u64>
         match &r {
             Ok((was, now)) if now > was => return Some(format!("{u}: {} -> {} MiB", was >> 20, now >> 20)),
             _ if somebody_waits() || o.is_leaving() => {}
-            Err(e) if e == EARLIER || e.contains("is under way on the folder") => {}
+            Err(e) if e == EARLIER || e.contains(UNDER_WAY) => {}
             _ => o.put_off().failed(Instant::now(), r.is_ok().then_some(free)),
         }
         r.err().map(|e| format!("{u}: grow failed: {e}"))
@@ -5052,7 +5057,7 @@ mod tests {
                 w.reads.fill(Reads::Now);
             }
         }
-        println!("passes until nothing is asked for: {rests:?}");
+        rouge_peer::log!("passes until nothing is asked for: {rests:?}");
     }
 
     /// The most passes that ask for something, with nobody writing.
