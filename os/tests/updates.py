@@ -1736,7 +1736,7 @@ def t_signers():
             person_times.cut(v, "the firmware is asked to refuse a start file")
             v.send("\nsystemctl reboot\n")
             p, _ = v.wait([r"Access [Dd]enied|Security Violation", vmtest.LOGIN], 300, since=mk)
-            said = " ".join(v.text()[mk:][-400:].split())
+            said = " ".join(v.text(mk)[-400:].split())
             V.note("K3", "refused by the firmware",
                    who.get("EFI/Linux/rouge-old-test.efi") == first and p is not None and p != vmtest.LOGIN,
                    f"by hand: {who.get('EFI/Linux/rouge-old-test.efi')} of generation 1 asked once: {said}")
@@ -2679,9 +2679,13 @@ sys.exit(E.main(sys.argv[1:], firmware=Cut()))
         rc, out = v.run(write, timeout=300)
         note(rc == 0 and '"wrote": ["PK"]' in out and '"setup_mode": false' in out,
              f"write: what was already as wanted is left, the platform key is written: {out[:600]}")
-        # ops.log is the account service's own record, written as it pleases.
+        # ops.log is the account service's own record, written as it pleases;
+        # the start screen's marks are empty files; the audit record passes
+        # where no private key is in it.
         rc, out = v.run("find /var /run /tmp /etc /boot /dev/shm -xdev -type f -newer /var/tmp/mark "
-                        "! -path '*/journal/*' ! -path /run/rouge/accounts/ops.log 2>/dev/null; true")
+                        "! -path '*/journal/*' ! -path /run/rouge/accounts/ops.log "
+                        "! \\( -path '/run/rouge-*' -empty \\) ! -path /var/log/audit/audit.log 2>/dev/null; "
+                        "grep -l 'PRIVATE KEY' /var/log/audit/audit.log 2>/dev/null; true")
         note(not out.strip(), f"no file but the system's records was written meanwhile: {out.strip()[:600] or 'none'}")
         v.poweroff()
         m.stop()
@@ -4273,7 +4277,7 @@ def t_install_windows():
         p, _ = v.wait([OTHER_SAYS, vmtest.LOGIN], 300, since=mark)
         if p == OTHER_SAYS:
             person_times.cut(v, "this restart is to end in the other system")
-        text = re.sub(r"\x1b\[[0-9;=]*[A-Za-z]", " ", v.text()[mark:])
+        text = re.sub(r"\x1b\[[0-9;=]*[A-Za-z]", " ", v.text(mark))
         shown, begun = "Boot in 3s" in text, re.findall(r"BdsDxe: starting (Boot[0-9A-F]{4})", text)
         note("Windows by default: a restart", p == OTHER_SAYS and shown and begun[:2] == ["Boot0077", "Boot0078"],
              f"the firmware starts {begun}, ours first and then the other system by its own entry; our list was shown before: {shown}; it says: {p}")
@@ -4397,7 +4401,7 @@ def reboot_until_login(v, timeout=600):
         return False, 0
     v.login(60)
     v.run(INSECURE)
-    return True, v.text()[mk:].count("BdsDxe: starting")
+    return True, v.text(mk).count("BdsDxe: starting")
 
 
 def first_version(v, ev):
@@ -4848,7 +4852,7 @@ def t_trial_panic():
         person_times.cut(v, "the version that starts panics")
         v.send("\nsystemctl reboot\n")
         ok &= went_back(v, a, mk, 600)
-        tries = v.text()[mk:].count("Kernel panic - not syncing")
+        tries = v.text(mk).count("Kernel panic - not syncing")
         ev.append(f"back after {time.time() - t0:.0f} s and {tries} panics")
         ok &= tries == 3 and trial_end(v, a, x, ev, "after going back")
         rc, out = v.run("rouge-update --auto 2>&1", timeout=600)
@@ -4964,7 +4968,7 @@ def t_trial_never():
         person_times.cut(v, "the version that starts never gets good")
         v.send("\nsystemctl reboot\n")
         ok &= went_back(v, a, mk, 900)
-        restarts = v.text()[mk:].count("the start is not good in time")
+        restarts = v.text(mk).count("the start is not good in time")
         ev.append(f"back after {time.time() - t0:.0f} s and {restarts} restarts at the deadline")
         ok &= restarts == 3 and trial_end(v, a, x, ev, "after going back")
         # On a later try: `back` while on trial.

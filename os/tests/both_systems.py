@@ -325,7 +325,7 @@ def t_both_systems(U):
                 v.send("\nsystemctl reboot\n")
                 v.wait(["STAND-IN-END", vmtest.LOGIN], 240, since=mark)
                 person_times.cut(v, "this restart is to end in the other system")
-                text = v.text()[mark:]
+                text = v.text(mark)
                 listed = stand_in_said(text)
                 m.stop()
             else:
@@ -360,7 +360,7 @@ def t_both_systems(U):
         v.send("\nsystemctl reboot\n")
         v.wait(["STAND-IN-END", vmtest.LOGIN], 240, since=mark)
         person_times.cut(v, "this restart is to end in the other system")
-        chained = stand_in_said(v.text()[mark:])
+        chained = stand_in_said(v.text(mark))
         m.stop()
         differs = [n for n in ("04", "07", "11") if chained and direct and chained.get(f"PCR{n}") != direct.get(f"PCR{n}")]
         note(f"{c}: a direct start would differ", "04" in differs,
