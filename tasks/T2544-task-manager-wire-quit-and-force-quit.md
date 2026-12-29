@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-29T19:50Z
+updated: 2026-12-29T20:11Z
 blocked: Waiting for Kit T2648 and an installed retry with OS. Check a built-in app, one of two copies, a helper and a document with unsaved changes. Try Cancel, then Save. A visible X11 window needs T919.
 ---
 
@@ -85,3 +85,4 @@ Coordinate with kit-coordinator (which is wiring Quit / Force Quit for running a
 - 2026-12-29T19:47Z Desktop 76 includes the sorting and Quit repairs together. Kit reports 82 checks passing with the session manager’s launch link on both architectures, with 12 failing when the compositor looked for the wrong name. The OS trial on an installed image remains open.
 - 2026-12-29T19:50Z OS saw VLC play a clip in a window on the T919 branch at f727c68883. Both outside reviews and the full run are pending. This trial covered opening the window only.
   - Asked OS to check the selected copy, delivery of Quit and Task Manager’s message when an image has both T919 and T2648. The other Quit checks can proceed as soon as T2648 is on an image.
+- 2026-12-29T20:11Z OS will retry Quit together with T506 and T2649 on the first image with desktop 76. The earliest is image 31. The VLC case joins that trial if T919 is in the image.
