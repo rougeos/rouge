@@ -170,6 +170,19 @@ static void counters(void)
 /* A number of files far above what the table of them holds, with sets that end where the memory does. */
 static void more_than_there_are(void)
 {
+    /* A table of files is as large as the highest file needed when it was made: a copy of a copy that has
+       only low ones is the smallest there is. */
+    fflush(stdout);
+    for (int copy = 0; copy < 2; copy++) {
+        pid_t child = fork();
+        if (child) {
+            waitpid(child, 0, 0);
+            if (copy)
+                _exit(0);
+            return;
+        }
+        syscall(SYS_close_range, 16, ~0u, 0);
+    }
     char *pages = mmap(0, 8192, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     mprotect(pages + 4096, 4096, PROT_NONE);
     unsigned *set = (unsigned *)(pages + 4096) - 32;
@@ -190,6 +203,8 @@ static void more_than_there_are(void)
     /* Of an operation that there is not, the rest is not looked at. */
     unsigned word = 0;
     SHOW(syscall(SYS_futex, &word, 0x200, 0, (void *)1, 0, 0));
+    fflush(stdout);
+    _exit(0);
 }
 
 int main(void)
