@@ -789,7 +789,7 @@ def heard():
                 time.sleep(1.0)
                 with open(os.path.join(saved, f"question-maker-{case}.png"), "wb") as f:
                     f.write(ask(q.d.ctl, {"cmd": "picture"})["png"])
-            said_of_it = [t for t in seen if t.startswith(("From ", "Packaged by ", "Published by ")) or "confirmed" in t.lower()]
+            said_of_it = [t for t in seen if (t.startswith(("From ", "Packaged by ", "Published by ")) or "confirmed" in t.lower()) and not t.startswith("Open New App\\n")]
             check(f"questions.maker.{case}-is-shown", came and said_of_it == lines, {"lines": said_of_it, "texts": seen})
             heard_as = " ".join([*(f"{line}." for line in lines), "The app calls itself Mail."])
             check(f"questions.maker.{case}-is-heard", came and about == heard_as, {"description": about})
