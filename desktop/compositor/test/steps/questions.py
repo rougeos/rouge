@@ -6,7 +6,7 @@ import os
 import socket
 import time
 
-SECONDS = (15, 20)
+SECONDS = (39, 39)
 
 APP = "org.example.Mail"
 OTHER = "org.example.Other"
