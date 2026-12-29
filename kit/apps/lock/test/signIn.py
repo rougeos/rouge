@@ -435,7 +435,7 @@ def run(work):
         check("sign-in.says-that-not-everything-was-saved", *unsaved)
 
         # The microphone's sign (T2588). This screen's user has nothing that says who records, so it is "not known"
-        # wherever somebody is signed in, or may be; with nobody signed in there is no sign. (Not known is said once
+        # wherever somebody is signed in, or may be; with nobody signed in that is left out. (Not known is said once
         # it has lasted 5 s, so the sign with somebody signed in comes first: the time is over from there on.)
         mic = lambda: find(inspect.tree(), "lock-recording") is not None
         signed_out = [someone(ANN), someone(MEI), EVERYONE[2]]
@@ -449,17 +449,19 @@ def run(work):
             wait_for(lambda: is_seen() and not mic(), 8)
             accounts.people = [signed_out[0], someone(MEI, state), signed_out[2]]
             other[state] = bool(wait_for(lambda: is_seen() and mic(), 8))
-        # Nor where the service does answer, that a program records: with somebody signed in that is said.
+        # Where the service does answer that a program records, that is said, with nobody signed in as well.
         records = lambda: (find(inspect.tree(), "lock-recording") or {}).get("label") == "Microphone in use"
         uses.tell([{"word": "microphone", "state": "open", "app": "org.example.Recorder", "name": "", "since": 5}])
         accounts.people = EVERYONE
         # (The program asks again after a pause, which has grown to 30 s by now: followAlways.ts.)
         arrived = bool(wait_for(lambda: is_seen() and records(), 45))
         accounts.people = signed_out
-        gone_recording = bool(wait_for(lambda: is_seen() and not mic(), 8))
+        time.sleep(2)  # as long as the sign of "not known" may take to go, and more
+        says(row=[row[0], "Meifang Ordinary", TOM])
+        kept_recording = bool(is_seen() and records())
         uses.tell(None)
-        check("sign-in.no-microphone-sign-with-nobody-signed-in", gone and arrived and gone_recording,
-              {"not known: gone": gone, "a recording arrived": arrived, "recording: gone": gone_recording})
+        check("sign-in.no-microphone-sign-with-nobody-signed-in", gone, {"not known: gone": gone})
+        check("sign-in.a-recording-is-said-with-nobody-signed-in", arrived and kept_recording, {"with somebody": arrived, "with nobody": kept_recording})
         check("sign-in.the-microphone-is-not-known-with-somebody-signed-in", stays and all(other.values()), {"as it began": stays, "with one of them": other})
         accounts.people = EVERYONE
         says(row=row)
