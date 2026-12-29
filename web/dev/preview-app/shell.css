@@ -373,6 +373,31 @@ body {
   background: var(--window-content);
 }
 
+/* Stay in the visible corner even when a viewport preset scrolls. */
+#link-target {
+  position: fixed;
+  left: 8px;
+  bottom: 8px;
+  z-index: 10;
+  max-width: min(50vw, 800px);
+  padding: 3px 9px;
+  border: 1px solid var(--line-1);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text-primary);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.14);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  user-select: none;
+}
+
+#link-target:empty {
+  display: none;
+}
+
 /* Right-hand thread pane (360px, collapsible) */
 
 .thread-pane {
