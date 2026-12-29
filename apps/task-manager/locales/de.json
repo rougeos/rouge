@@ -299,13 +299,13 @@
       "state": "draft",
       "translation": "„{$name}“ ist noch geöffnet. Möglicherweise wird deine Arbeit gerade gesichert."
     },
-    "AFIuajaj": {
-      "source": "“{$name}” has no open window. Use Force Quit to stop it.",
+    "wl10ZUkz": {
+      "source": "Couldn’t ask “{$name}” to quit.",
       "where": [
         "src/taskManager.tsx:240"
       ],
       "state": "draft",
-      "translation": "„{$name}“ hat kein offenes Fenster. Wähle „Sofort beenden“."
+      "translation": "„{$name}“ konnte nicht zum Beenden aufgefordert werden."
     },
     "r7MmTGVN": {
       "source": "The selected processes of “{$name}” are no longer running.",
