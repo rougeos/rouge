@@ -163,7 +163,7 @@ config:
   # a bundle of ours: nothing else from outside our tree is there), and the
   # desktop program's bundle holds Lucide's icons (kit/packages/icons; also
   # the play set's, kit/play.bst, which installs no copy of its own).
-  # Our own LICENSE is kit/node-host.bst's, in the same folder.
+  # Our own LICENSE files are kit/node-host.bst's, in the same folder.
   - |
     set -eu
     install -Dm644 kit/packages/style/vendor/tiwi/LICENSE "%{install-root}%{licensedir}/tiwi/LICENSE"

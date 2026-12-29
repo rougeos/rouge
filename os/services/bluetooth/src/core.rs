@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! The one thread that drives BlueZ: what is under way, what is told, and what
 //! happens in the middle of it.
 

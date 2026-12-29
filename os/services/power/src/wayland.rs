@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! Pure-Rust Wayland client for `ext_idle_notifier_v1` v2
 //! (`get_input_idle_notification`).
 //!

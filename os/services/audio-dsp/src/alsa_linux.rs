@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! Minimal Linux LP64 syscall, clock, signal, and ioctl helpers (included by `src/alsa.rs`).
 
 use std::ffi::{c_int, c_short, c_uint, c_ulong, c_void};

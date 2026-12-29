@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! Non-blocking `net.hadess.SensorProxy` ambient light client.
 //!
 //! - Reads `HasAmbientLight` read-only (NO `ClaimLight`!) once per owner of

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! Offline worst-case Phase 2 DSP block benchmarks (`T600`).
 //!
 //! Run with:

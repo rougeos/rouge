@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! HTTPS against a server of the tests' own, with a root of their own. The
 //! certificates are made on the spot, by the `openssl` command.
 

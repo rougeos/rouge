@@ -4,7 +4,7 @@
 # every image has and which only watches: apps are paused only in an image that
 # has the desktop, which asks what to end. TEST and dev images for now
 # (os/files/product-absent), as the desktop is.
-# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
+# License texts: none. Only our own files (GPL-3.0-only): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

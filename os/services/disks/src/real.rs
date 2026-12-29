@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! The computer: udisks and the login service (bus.rs), the kernel (device.rs)
 //! and the files (file.rs), as the rules ask for them.
 

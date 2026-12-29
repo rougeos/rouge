@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-only
 # /usr/lib/systemd/system/rouge-apple-biometrics.socket
 #
 # Root-only socket for the Apple Silicon Touch ID Varlink service

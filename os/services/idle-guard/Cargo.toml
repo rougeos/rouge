@@ -2,7 +2,7 @@
 name = "rouge-idle-guard"
 version = "0.1.0"
 edition = "2024"
-license = "MIT"
+license = "GPL-3.0-only"
 description = "When an idle computer may sleep: the sleep's order, the compositor's file and the times (os/services/idle-guard)"
 publish = false
 

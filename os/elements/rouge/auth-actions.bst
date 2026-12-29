@@ -2,7 +2,7 @@
 # os/docs/apps.md): the list, and the polkit actions made from it, each
 # answered only by the person's own password. Nothing answers the question
 # yet: polkit says no to every caller of these names but root.
-# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
+# License texts: none. Only our own files (GPL-3.0-only): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

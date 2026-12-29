@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! Strict declarative hardware profile schema (pure whole-number JSON),
 //! validation, machine discovery, and generic linear fallback.
 //!
