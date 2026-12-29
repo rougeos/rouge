@@ -2,7 +2,7 @@
 // the keys, type-select, keeping the cursor's row in view, and the focus flag that picks the
 // selection's look. The rows are a template list's (the core builds them); this is the part
 // that runs on a press or a key, never per row while scrolling.
-import { native, passKey, type HostNode, type KeyDownEvent, type ScrollPlace } from "@rouge-kit/react";
+import { native, passKey, type FocusEvent, type HostNode, type KeyDownEvent, type ScrollPlace } from "@rouge-kit/react";
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { EMPTY, hold, isSame, key, press, prune, take, tell, typeSelect, type Mods, type Rows, type SelectionMode, type SelectionState } from "./selection.ts";
 
@@ -10,9 +10,6 @@ const TYPEAHEAD_MS = 1000;
 
 /** What type-select starts from, and goes back to when an arrow or a press moves the selection. */
 const NOTHING_TYPED = { text: "", at: 0 };
-
-/** Whether the focus that `onFocus` tells of is the keyboard's, the one a ring is drawn for. */
-export const isFromKeyboard = (e: unknown): boolean => !!(e as { isFromKeyboard?: boolean } | undefined)?.isFromKeyboard;
 
 export interface SelectableOptions {
   /** Every row's key in display order. */
@@ -99,8 +96,8 @@ export function useSelectable(o: SelectableOptions) {
 
   // With nothing chosen and no cursor, the keyboard is on the first row that can be chosen.
   const first = o.hasFirstSpot && st.cursor === null && st.selected.size === 0 ? o.order.find((k) => !o.disabled.has(k)) ?? null : null;
-  const arrive = (e: unknown) => {
-    if (first !== null && isFromKeyboard(e)) keep(first);
+  const arrive = (e: FocusEvent) => {
+    if (first !== null && e.isFromKeyboard) keep(first);
   };
 
   const commit = (next: SelectionState) => {

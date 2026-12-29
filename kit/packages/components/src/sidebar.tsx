@@ -43,7 +43,7 @@ import { tiwi } from "@rouge-kit/style";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type FC } from "react";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { MENU_KEY, useRowMenu } from "./row-menu.ts";
-import { isFromKeyboard, useKeepInView } from "./selectable.ts";
+import { useKeepInView } from "./selectable.ts";
 import { useOnMaterial } from "./material-context.ts";
 import { ROW_INKS, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 import { useSidebarEnds } from "./sidebar-ends.ts";
@@ -854,7 +854,7 @@ export const Sidebar: FC<SidebarProps> = props => {
         setIsFocused(true);
         // The row the keyboard comes to may be scrolled out of sight (T2571). Above the first of all
         // is its section's title, which comes with the list's start.
-        if (isUnplaced && first !== null && isFromKeyboard(e)) {
+        if (isUnplaced && first !== null && e.isFromKeyboard) {
           keep(first, first === flat.find((f) => f.item)?.key ? "start" : undefined);
         }
         if (isLeft.current) {
