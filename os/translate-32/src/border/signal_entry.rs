@@ -77,9 +77,13 @@ pub fn catch(signal: i32, flags: u64, mask: u64) -> Answer {
     const WITH_INFO: u64 = 4;
     const RESTORER: u64 = 0x0400_0000;
     const ON_OWN_STACK: u64 = 0x0800_0000;
+    const MAY_NEST: u64 = 0x4000_0000;
+    // The entry touches the program's memory, and a fault there must reach it again, or the kernel ends
+    // the program in place of going on where the copy gives up.
+    let nests = if signal == signals::SEGV || signal == signals::BUS { MAY_NEST } else { 0 };
     let action = crate::layouts::signals::Action64 {
         handler: crossing::signal() as u64,
-        flags: flags | WITH_INFO | RESTORER | ON_OWN_STACK,
+        flags: flags | nests | WITH_INFO | RESTORER | ON_OWN_STACK,
         restorer: crossing::signal_return() as u64,
         mask,
     };

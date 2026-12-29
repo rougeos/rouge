@@ -27,12 +27,16 @@ pub fn segments(thread: &Thread) -> Segments {
 pub(super) fn load_segment(thread: &Thread, context: &mut Context64) -> bool {
     let mut code = [0u8; 12];
     let at = context.registers.rip as u32;
-    if guest::read_bytes(at, &mut code).is_err() && guest::read_bytes(at, &mut code[..3]).is_err() {
-        return false;
+    // A byte at a time: the instruction may be the last thing that is there.
+    let mut there = 0;
+    while there < code.len()
+        && guest::read_bytes(at.wrapping_add(there as u32), &mut code[there..=there]).is_ok()
+    {
+        there += 1;
     }
     let r = &context.registers;
     let registers = [r.rax, r.rcx, r.rdx, r.rbx, r.rsp, r.rbp, r.rsi, r.rdi].map(|it| it as u32);
-    let Some(load) = decode_segment_load(&code, &registers) else {
+    let Some(load) = decode_segment_load(&code, &registers).filter(|load| load.length <= there) else {
         return false;
     };
     let value = match load.from {
@@ -49,9 +53,7 @@ pub(super) fn load_segment(thread: &Thread, context: &mut Context64) -> bool {
     thread.segments.set(segments);
     load_registers(thread);
     context.registers.rip += load.length as u64;
-    if load.is_pop {
-        context.registers.rsp += 4;
-    }
+    context.registers.rsp += load.popped as u64;
     true
 }
 
@@ -65,7 +67,8 @@ pub(super) enum From {
 pub(super) struct SegmentLoad {
     pub(super) from: From,
     pub(super) into: Register,
-    pub(super) is_pop: bool,
+    /// How far the stack pointer moves.
+    pub(super) popped: u32,
     pub(super) length: usize,
 }
 
@@ -75,7 +78,10 @@ pub(super) fn decode_segment_load(code: &[u8; 12], registers: &[u32; 8]) -> Opti
     const EBP: usize = 5;
     const FS: u8 = 4;
     const GS: u8 = 5;
-    let prefixes = code.iter().take(4).take_while(|it| matches!(it, 0x66 | 0x2e | 0x3e | 0x26)).count();
+    let prefixes =
+        code.iter().take(4).take_while(|it| matches!(it, 0x66 | 0x2e | 0x36 | 0x3e | 0x26)).count();
+    // With this prefix a `pop` takes two bytes from the stack.
+    let popped = if code[..prefixes].contains(&0x66) { 2 } else { 4 };
     let mut at = prefixes;
     let mut byte = || {
         let byte = code.get(at).copied();
@@ -89,7 +95,7 @@ pub(super) fn decode_segment_load(code: &[u8; 12], registers: &[u32; 8]) -> Opti
                 0xa9 => Register::Gs,
                 _ => return None,
             };
-            Some(SegmentLoad { from: From::Memory(registers[ESP]), into, is_pop: true, length: at })
+            Some(SegmentLoad { from: From::Memory(registers[ESP]), into, popped, length: at })
         }
         0x8e => {
             let form = byte()?;
@@ -130,7 +136,7 @@ pub(super) fn decode_segment_load(code: &[u8; 12], registers: &[u32; 8]) -> Opti
                 };
                 From::Memory(address)
             };
-            Some(SegmentLoad { from, into, is_pop: false, length: at })
+            Some(SegmentLoad { from, into, popped: 0, length: at })
         }
         _ => None,
     }

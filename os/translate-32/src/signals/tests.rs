@@ -8,39 +8,33 @@ use crate::segments::Register;
 
 const REGISTERS: [u32; 8] = [0x10, 0x20, 0x30, 0x40, 0x50, 0x60, 0x70, 0x80];
 
-fn decoded(code: &[u8]) -> Option<(From, Register, bool, usize)> {
+fn decoded(code: &[u8]) -> Option<(From, Register, u32, usize)> {
     let mut bytes = [0x90; 12];
     bytes[..code.len()].copy_from_slice(code);
-    decode_segment_load(&bytes, &REGISTERS).map(|it| (it.from, it.into, it.is_pop, it.length))
+    decode_segment_load(&bytes, &REGISTERS).map(|it| (it.from, it.into, it.popped, it.length))
 }
 
 #[test]
 fn decodes_each_way_to_load_a_segment() {
     // mov %eax, %gs
-    assert_eq!(decoded(&[0x8e, 0xe8]), Some((From::Value(0x10), Register::Gs, false, 2)));
+    assert_eq!(decoded(&[0x8e, 0xe8]), Some((From::Value(0x10), Register::Gs, 0, 2)));
     // mov %bx, %fs, with the prefix for 16 bits
-    assert_eq!(decoded(&[0x66, 0x8e, 0xe3]), Some((From::Value(0x40), Register::Fs, false, 3)));
+    assert_eq!(decoded(&[0x66, 0x8e, 0xe3]), Some((From::Value(0x40), Register::Fs, 0, 3)));
     // mov (%ecx), %gs
-    assert_eq!(decoded(&[0x8e, 0x29]), Some((From::Memory(0x20), Register::Gs, false, 2)));
+    assert_eq!(decoded(&[0x8e, 0x29]), Some((From::Memory(0x20), Register::Gs, 0, 2)));
     // mov -4(%ebp), %fs
-    assert_eq!(decoded(&[0x8e, 0x65, 0xfc]), Some((From::Memory(0x5c), Register::Fs, false, 3)));
+    assert_eq!(decoded(&[0x8e, 0x65, 0xfc]), Some((From::Memory(0x5c), Register::Fs, 0, 3)));
     // mov 0x100(%esp), %gs
-    assert_eq!(decoded(&[0x8e, 0xac, 0x24, 0, 1, 0, 0]), Some((From::Memory(0x150), Register::Gs, false, 7)));
+    assert_eq!(decoded(&[0x8e, 0xac, 0x24, 0, 1, 0, 0]), Some((From::Memory(0x150), Register::Gs, 0, 7)));
     // mov 8(%eax,%ecx,4), %gs
-    assert_eq!(decoded(&[0x8e, 0x6c, 0x88, 8]), Some((From::Memory(0x98), Register::Gs, false, 4)));
+    assert_eq!(decoded(&[0x8e, 0x6c, 0x88, 8]), Some((From::Memory(0x98), Register::Gs, 0, 4)));
     // mov 0x1234, %gs
-    assert_eq!(
-        decoded(&[0x8e, 0x2d, 0x34, 0x12, 0, 0]),
-        Some((From::Memory(0x1234), Register::Gs, false, 6))
-    );
+    assert_eq!(decoded(&[0x8e, 0x2d, 0x34, 0x12, 0, 0]), Some((From::Memory(0x1234), Register::Gs, 0, 6)));
     // mov 0x10(,%edx,2), %fs
-    assert_eq!(
-        decoded(&[0x8e, 0x24, 0x55, 0x10, 0, 0, 0]),
-        Some((From::Memory(0x70), Register::Fs, false, 7))
-    );
+    assert_eq!(decoded(&[0x8e, 0x24, 0x55, 0x10, 0, 0, 0]), Some((From::Memory(0x70), Register::Fs, 0, 7)));
     // pop %gs, pop %fs
-    assert_eq!(decoded(&[0x0f, 0xa9]), Some((From::Memory(0x50), Register::Gs, true, 2)));
-    assert_eq!(decoded(&[0x0f, 0xa1]), Some((From::Memory(0x50), Register::Fs, true, 2)));
+    assert_eq!(decoded(&[0x0f, 0xa9]), Some((From::Memory(0x50), Register::Gs, 4, 2)));
+    assert_eq!(decoded(&[0x0f, 0xa1]), Some((From::Memory(0x50), Register::Fs, 4, 2)));
 }
 
 #[test]
