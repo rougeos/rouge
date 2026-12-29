@@ -139,7 +139,7 @@ fn is_id(id: &str) -> bool {
 const IMAGE_APPS: &str = "/usr/share/rouge/flatpak/core";
 
 /// Flatpak's installations, the image's, then the person's before the system's (as app_folders.rs has them).
-fn installations(variable: impl Fn(&str) -> Option<OsString>) -> Vec<PathBuf> {
+pub(crate) fn installations(variable: impl Fn(&str) -> Option<OsString>) -> Vec<PathBuf> {
     let path = |name: &str| variable(name).map(PathBuf::from).filter(|p| p.is_absolute());
     let home = path("HOME");
     let persons = match path("FLATPAK_USER_DIR") {
