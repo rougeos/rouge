@@ -9,7 +9,7 @@ import { accountsAt, accountsService, keyboard, networkAt, sound } from "@rouge-
 import { bluetoothAt } from "@rouge-kit/system/bluetooth";
 import { Settings } from "../src/settings.tsx";
 import { useChangePassword } from "../src/useChangePassword.ts";
-import { useIdentityChecks } from "../src/useIdentityChecks.ts";
+import { useAppPermissions } from "../src/useAppPermissions.ts";
 import { openWindowState } from "../src/useSettingsWindow.ts";
 
 const home = process.env.HOME;
@@ -28,32 +28,40 @@ const observe = fake(useChangePassword, (...args) => {
 
 // Never read installed apps or write an answer. The test releases the reply
 // after inspecting the controls while the change is still in flight.
-const reply = join(home, "identity-reply");
-const identity = fake(useIdentityChecks, () => {
-  const [rows, setRows] = useState<ReturnType<typeof useIdentityChecks>["rows"]>([
+const permissions = fake(useAppPermissions, () => {
+  const [identity, setIdentity] = useState<ReturnType<typeof useAppPermissions>["identity"]>([
     { id: "org.example.Browser", name: "Browser", state: "yes" },
     { id: "org.example.Calendar", name: "Calendar", state: "no" },
     { id: "org.example.Files", name: "Files", state: "pending" },
     { id: "org.example.Mail", name: "Mail", state: "unanswered" },
     { id: "org.example.Notes", name: "Notes", state: "unavailable" },
   ]);
-  const [saving, setSaving] = useState<string>();
+  const [microphone, setMicrophone] = useState<ReturnType<typeof useAppPermissions>["microphone"]>([
+    { id: "org.example.Browser", name: "Browser", state: "yes" },
+    { id: "org.example.Recorder", name: "Recorder", state: "no" },
+  ]);
+  const [saving, setSaving] = useState<ReturnType<typeof useAppPermissions>["saving"]>();
   return {
-    status: "ready", rows, saving, problem: undefined, refresh: () => {},
-    set: (id, isAllowed) => {
-      const watcher = watch(reply, () => {
+    status: "ready", identity, microphone, saving, isIncomplete: true, problem: undefined, refresh: () => {},
+    set: (id, word, isAllowed) => {
+      const watcher = watch(join(home, word), () => {
         watcher.close();
-        setRows(current => current.map(row => row.id === id ? { ...row, state: isAllowed ? "yes" : "no" } : row));
+        const next = isAllowed ? "yes" : "no";
+        if (word === "microphone") {
+          setMicrophone(current => current.map(row => row.id === id ? { ...row, state: next } : row));
+        } else {
+          setIdentity(current => current.map(row => row.id === id ? { ...row, state: next } : row));
+        }
         setSaving(undefined);
       });
-      setSaving(id);
+      setSaving({ id, word });
     },
   };
 });
 const answersService = { save: async () => { throw new Error("Unexpected permission write in Settings test"); } };
 const sleep = { interface: "com.rougeos.Sleep", socket: { path: join(home, "no-sleep-service") } };
 render(
-  <Fakes fakes={[observe, identity]}>
+  <Fakes fakes={[observe, permissions]}>
     <Settings saved={await openWindowState()} output={sound.output} sleep={sleep}
       accounts={accountsAt(join(home, "accounts.json"))} accountsService={accountsService}
       answersService={answersService}
