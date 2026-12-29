@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-29T09:44Z
+updated: 2026-12-29T11:24Z
 ---
 
 ## Goal
@@ -301,3 +301,4 @@ Nothing stays on the laptop.
   - Cleaned up remote/local mac/t600-phase2-dsp, build/worktrees/t600-phase2, build/t600/g1-lab, and branch caches.
   - Remaining for the manual hardware batch (each gated on its own owner question): J313 acoustic tuning profile values (dsp block), any ceiling raise above -30.00 dB, headphone jack testing, and additional Apple Silicon models.
 - 2026-12-29T09:44Z Pushed mac/t600-phase2 (de1f732368fe) enabling the audited Phase 2 limiter.dsp acoustic shaping in os/files/variants/apple/audio-dsp/j313.json (150 Hz 4th-order LR excursion HP, 4-band EQ, stereo-linked envelope; ceiling_db strictly unchanged at -30.00 dB) plus rouge-hil.py detection and full tests (55/55 cargo test debug+release, clippy -D warnings, dsp_bench, 27/27 HIL tests, 25/25 variant_check). Accepted by os-coordinator (#18415) into base/joint-26 (image 26); live bare-metal listening check (level, no pumping, silence after stop) queued once image 26 publishes.
+- 2026-12-29T11:24Z Waits for the twenty-sixth image, whose first builds are running. Nothing is open on this task until then.

@@ -32,6 +32,9 @@ def check(name, *commands, linux=None, timed=False):
 
 
 CHECKS = [
+    # AGENTS.md is read whole by every harness (T2585).
+    check("AGENTS.md is short enough to be read whole",
+          PY + ["os/tools/agents-size", "self-test"], PY + ["os/tools/agents-size"]),
     # The services checker against its planted faults (T213), as a user (an
     # unreadable folder) and as root (a device node, a file capability).
     check("self-test of the services checker, as a user", PY + ["os/tools/service-check-test"]),
@@ -135,6 +138,8 @@ CHECKS = [
     # A wait takes the attempt asked for, and says when a rerun was never
     # queued (T2110), over recorded answers.
     check("self-test of os/tools/ci-wait", PY + ["os/tools/ci-wait", "self-test"]),
+    # What an agent's own hosted job refuses and may reach (T2606).
+    check("self-test of os/tools/hosted and os-job.yml", PY + ["os/tools/hosted", "self-test"]),
     # What the computer itself remembers (T863): which files are refused.
     check("self-test of the computer's memory (test_computer.py)", PY + ["os/tests/test_computer.py"],
           linux="needs Linux (O_PATH)"),

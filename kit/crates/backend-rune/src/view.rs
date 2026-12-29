@@ -434,6 +434,11 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         None if n.kind == Kind::Image => e = crate::image::paint(e, &st, dark),
         None => e = paint::apply(e, &st, dark),
     }
+    // `select-text` on an element that holds texts: its selectable texts are one selection, as the
+    // paragraphs of a page are (T2575). On a text it makes that text selectable (paint::apply_text).
+    if n.kind == Kind::View && st.select == Some(true) {
+        e = e.selection_group(true)
+    }
     // What a surface shows has a focus of its own (a web page its caret and links), so it draws no
     // ring that the app did not give it: the renderer's default went around the whole page.
     if n.kind == Kind::Surface && st.focus.is_none() && st.focus_visible.is_none() {

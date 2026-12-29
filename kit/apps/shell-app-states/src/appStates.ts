@@ -86,7 +86,10 @@ export async function endApp({ appId, program }: AppState): Promise<boolean> {
     endProgram(program);
     return true;
   }
-  const starts = (runsNow()?.runs ?? []).filter((run) => run.id === appId);
+  // A package is one program, whichever of its entries is shown or was started (LibreOffice Calc): its
+  // Force Quit ends every start of its sandbox.
+  const box = told?.apps.find((app) => app.id === appId)?.of ?? appId;
+  const starts = (runsNow()?.runs ?? []).filter((run) => run.id === appId || (box !== undefined && run.sandbox === box));
   const results = await Promise.all(starts.map((run) => forceQuit(run.start)));
   return results.length > 0 && results.every((result) => result.kind === "done");
 }

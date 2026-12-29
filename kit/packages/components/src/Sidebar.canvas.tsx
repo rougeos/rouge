@@ -9,6 +9,7 @@ import {
 } from "@rouge-kit/icons";
 import { Sidebar, type SidebarAction, type SidebarItem, type SidebarProps, type SidebarSection } from "./sidebar.tsx";
 import { Preview } from "./preview.tsx";
+import { SplitView } from "./splitView.tsx";
 import { Row } from "./row.tsx";
 import { ContextMenu } from "./contextMenu.tsx";
 import type { MenuEntry } from "./menu-entry.ts";
@@ -339,6 +340,26 @@ export const SidebarStates = entry("Sidebar: states", () => (
     </Panes>
   </Preview>
 ), { group: "Components/Sidebar", size: [960, 500] });
+
+// No row matches what is shown (T2560): the ring is on the first row, never around the sidebar, where
+// it read as the focused divider beside it. Tab goes on to that divider.
+export const SidebarBesideDivider = entry("Sidebar: focus beside a divider", () => (
+  <Preview>
+    <Panes>
+      {(["fill", "accent"] as const).map(look => (
+        <Labeled key={look}>
+          <Caption>{look === "fill" ? "Fill (Tab: the divider)" : "Accent"}</Caption>
+          <StatePane>
+            <SplitView testID={`split-${look}`} panes={[
+              { id: "places", label: "Places", width: 180, minWidth: 140, isSidebar: true, content: <Sidebar label="Places" sections={FAVORITES} selected="elsewhere" look={look} forceState={["focus"]} testID={`sb-beside-${look}`} /> },
+              { id: "files", label: "Files", minWidth: 140, content: <Note>No row of the sidebar is this folder.</Note> },
+            ]} />
+          </StatePane>
+        </Labeled>
+      ))}
+    </Panes>
+  </Preview>
+), { group: "Components/Sidebar", size: [760, 500] });
 
 export const SidebarLooks = entry("Sidebar: selection look (compare)", () => (
   <Preview>

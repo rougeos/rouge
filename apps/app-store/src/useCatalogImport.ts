@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { getDb } from "@rouge-kit/live-query";
 import { controller } from "@rouge-kit/react";
-import { CatalogChanged, readCatalog } from "./readCatalog.ts";
+import type { AppSource } from "@rouge-kit/system";
+import { CatalogChanged, CatalogInterrupted, catalogRetry, readCatalog } from "./readCatalog.ts";
 import { catalogEditions, catalogKey, publishCatalog } from "./useStoreIndex.ts";
 import type { StoreInventoryController } from "./useStoreInventory.ts";
 import type { StoreActionsController } from "./useStoreActions.ts";
@@ -30,8 +31,13 @@ export const useCatalogImport = controller(function useCatalogImport(
     const request = new AbortController();
     const { signal } = request;
     const { rereadLocal } = store;
-    async function load(sources: NonNullable<typeof inventory>["sources"]) {
-      let hasMissing = false;
+    const retry = catalogRetry(signal);
+    let hasMissing = false;
+    function enqueue(sources: readonly AppSource[]) {
+      previous = previous.then(() => load(sources));
+    }
+    async function load(sources: readonly AppSource[]) {
+      const interrupted: AppSource[] = [];
       for (const source of sources) {
         if (signal.aborted || !check.current()) return;
         if (!source.isOn) continue;
@@ -51,6 +57,10 @@ export const useCatalogImport = controller(function useCatalogImport(
           } else hasMissing = true;
         } catch (error) {
           if (signal.aborted || !check.current()) return;
+          if (error instanceof CatalogInterrupted) {
+            interrupted.push(source);
+            continue;
+          }
           // A changed answer invalidates every part. Recheck once. Repeated
           // disagreement must not cause a List / Text loop.
           if (error instanceof CatalogChanged && !changed.current.has(source.name)) {
@@ -61,9 +71,15 @@ export const useCatalogImport = controller(function useCatalogImport(
           hasMissing = true;
         }
       }
-      if (!signal.aborted && check.current()) setResult({ inventory, hasMissing });
+      if (signal.aborted || !check.current()) return;
+      // Keep the same marks, and repeat only the interrupted transfers.
+      // Another window can finish importing them while this one waits.
+      if (interrupted.length && retry(() => enqueue(interrupted))) {
+        return;
+      }
+      setResult({ inventory, hasMissing: hasMissing || interrupted.length > 0 });
     }
-    previous = previous.then(() => load(inventory.sources));
+    enqueue(inventory.sources);
     return () => request.abort();
   }, [inventory, architecture, locale, read]);
   return {

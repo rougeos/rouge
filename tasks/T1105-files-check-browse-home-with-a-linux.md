@@ -2,11 +2,11 @@
 id: T1105
 title: Files — Check Browse Home with a Linux assistive client
 status: in-progress
-owner: Apps delivery agent
+owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-24T07:00Z
-blocked: T1224 covers the available hosted reader. Installed image and braille checks remain separate.
+updated: 2026-12-29T11:51Z
+blocked: Waiting for the first image with D478 speech and the T2607 grid review. Listen for the selected item and folder count, compare Alt+Left with the primary Back shortcut and check focus on the installed desktop. Hosted transcripts cover neither voice output nor devices.
 parent: T118
 ---
 
@@ -51,3 +51,31 @@ Use an isolated Linux desktop, a private session bus and generated Home. Leave t
 - 2026-12-24T06:46Z Kit confirmed the remaining issue and is testing whether Orca gives focus priority over changed attributes. This is still a hypothesis.
 - 2026-12-24T06:56Z Kit traced the remaining case to Orca 50.3. Focus runs at higher priority than a changed attribute and can read a cached row count. Reordering signals in T1285 did not help. Kit withdrew that reorder and retained the separate count corrections for review. Preserve the failing example.
 - 2026-12-24T07:00Z Kit accepted the two table corrections and documented the remaining Orca focus issue. T1285 remains the failing test. Keep the table identity stable and avoid delaying focus. The installed check remains open.
+- 2026-12-29T11:35Z assigned: apps-coordinator
+- 2026-12-29T11:35Z T2423 makes the built-in reader a launch goal. Files and desktop menus go first. Kit landed the table corrections in 1106105a0. Repeat T1285 on the installed image and compare speech with the visible rows, including focus and selection on Back. Time the audit so the lead can estimate the remaining apps.
+- 2026-12-29T11:35Z blocked: Waiting for the first image with the T2423 built-in reader and voice. T1224 and T1285 used hosted transcripts. The actual speech, installed workflow and device checks remain open.
+- 2026-12-29T11:38Z unblocked
+- 2026-12-29T11:38Z The first phase can run in parallel with Kit T2602 on a hosted machine. Delegating the hosted audit with current Files to estimate repair work. Keep T1285 intact and keep the installed check for the image with T2423. No product changes in this pass.
+- 2026-12-29T11:39Z started: Repeating the Files trip with current Kit and generated folders. Comparing what Orca writes with focus, row counts and selection after each action.
+- 2026-12-29T11:40Z Found a pushed checkout with the same Files and Kit trees as desktop 71. The hosted test will compare four columns and shortened names, then repeat the older assistive Open sequence after the keyboard trip.
+- 2026-12-29T11:42Z Started hosted arm64 trial gh-52513066519 on 0d008627b1 at 11:42 UTC. Kit and Files match desktop 71, with built modules found from run 52506046860.
+  - The keyboard trip and a separate replay of T1285 use private generated Home folders. Check by 11:56 UTC if pending.
+- 2026-12-29T11:44Z The hosted wait has run about three minutes while I checked the earlier result. T1226 found that Orca 50.3 could reuse a stale count even after the bus data changed.
+  - The current Files toolbar already shows the item count and changes to selection count on Back. The new trial separates the opening moment from the next key.
+- 2026-12-29T11:45Z gh-52513066519 used Kit run 52506046860. Orca 50.3 still said three rows in both the one-file and five-file folder after toolbar Back. AT-SPI was correct. All four toolbar returns named the restored folder.
+  - Alt+Left left the keyboard trip in Study and gave no words. A shorter keyboard-only follow-up will try Ctrl+[ and continue to Rename and the view switch even if Back fails.
+- 2026-12-29T11:46Z Started keyboard follow-up gh-52513761448 on the same sources at 11:46 UTC. Check by 11:59 UTC.
+  - The first run compared sorted names with an unsorted expected list. Its final directory comparison is inconclusive. This run compares both sorted lists.
+- 2026-12-29T11:48Z About three minutes into the keyboard follow-up. All 23 first-run observations now checked against the current four-column table.
+  - Row counts, positions and selected children agreed with the generated listing. The two stale counts remained uncorrected on the next selection.
+- 2026-12-29T11:49Z gh-52513761448 recorded 34 keyboard stops in 92 seconds. Ctrl+O named both folders. The first Down gave one or five rows and each arrow named the right item. Ctrl+[ returned Home with Study or Change named and focused the list.
+  - Alt+Left did nothing in both sessions despite being listed. Shift+F10 named File Actions and Rename. Menu and direct Rename both read the selected draft. Escape restored Readme and the Home names were unchanged.
+  - Large Icons was silent on Space. Entering the grid gave its shape without the selected Study. Right moved to Readme.txt in Files and on AT-SPI but Orca said nothing.
+- 2026-12-29T11:51Z Compared both transcripts with their original logs. In 57 intervals the two jobs recorded 154 Orca phrases and 46 public accessibility snapshots. Each hosted job took about three minutes to return.
+  - Highest impact is silent icon selection, estimated 2–4 hours in Kit. T1122 covered table rows and left selected grid cells out. Allow 4–8 hours for stale counts only if reproduced with the shipping reader.
+  - Allow 1–3 hours for view confirmation, 0.5–1.5 to isolate Alt+Left and 0.5–1 for repeated Home labels. This sample totals about 8–18 hours, counting shared work once. It falls to 4–10 if counts are fixed.
+  - This covers Orca 50.3 text on Linux arm64 with generated folders. The installed T2423 speech, devices and additional workflows remain open.
+- 2026-12-29T11:51Z Reviewed the two hosted transcripts against the reported focus and selection. Sent results to Kit and the lead. T2607 asks Kit to check view confirmation and grid selection together. Kit T2602 has the earlier T1226 finding and our new stale counts.
+  - The sampled routes are an estimated 8–18 active engineering hours with focused retests. Allow 2–4 for the silent grid, 1–3 for view confirmation, 4–8 for stale counts, and 1–2.5 for the shortcut and repeated names. Count shared changes once.
+  - If the shipping reader handles counts, the estimate falls to about 4–10 hours. This excludes other workflows, full build waits and installed speech.
+- 2026-12-29T11:51Z blocked: Waiting for the first image with D478 speech and the T2607 grid review. Listen for the selected item and folder count, compare Alt+Left with the primary Back shortcut and check focus on the installed desktop. Hosted transcripts cover neither voice output nor devices.

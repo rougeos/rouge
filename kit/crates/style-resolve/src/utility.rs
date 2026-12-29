@@ -272,7 +272,8 @@ impl Resolver {
             "flex-wrap-reverse" => Some(no("flex-wrap wrap-reverse")),
             "grow" => Some(ok(vec![Set("grow", json!(1.0))])),
             "shrink" => Some(ok(vec![Set("shrink", json!(1.0))])),
-            "flex-1" | "flex-auto" => Some(ok(vec![Set("grow", json!(1.0)), Set("shrink", json!(1.0))])),
+            "flex-1" => Some(ok(vec![Set("grow", json!(1.0)), Set("shrink", json!(1.0)), Set("basisAuto", json!(false))])),
+            "flex-auto" => Some(ok(vec![Set("grow", json!(1.0)), Set("shrink", json!(1.0)), Set("basisAuto", json!(true))])),
             "flex-initial" => Some(ok(vec![Set("grow", json!(0.0)), Set("shrink", json!(1.0))])),
             "flex-none" => Some(ok(vec![Set("grow", json!(0.0)), Set("shrink", json!(0.0))])),
             "border" => Some(ok(vec![Width(&[0, 1, 2, 3], 1.0)])),
@@ -352,7 +353,7 @@ impl Resolver {
             return match v { "auto" | "start" | "center" | "end" | "stretch" | "baseline" => ok(vec![Set("self", json!(v))]), _ => unknown() };
         }
         if let Some(v) = after("flex-") && let Ok(g) = v.parse::<f64>() {
-            return ok(vec![Set("grow", json!(g)), Set("shrink", json!(1.0))]);
+            return ok(vec![Set("grow", json!(g)), Set("shrink", json!(1.0)), Set("basisAuto", json!(false))]);
         }
         if let Some(v) = after("grow-") { return v.parse::<f64>().map(|g| vec![Set("grow", json!(g))]).map_err(|_| bad()); }
         if let Some(v) = after("shrink-") { return v.parse::<f64>().map(|g| vec![Set("shrink", json!(g))]).map_err(|_| bad()); }

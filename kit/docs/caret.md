@@ -210,6 +210,8 @@ Selectable text that is not a field (`select-text`) always highlighted its line 
 A text with `select-text` is selected as a field's text is: a drag from letter to letter, a double
 click for the word, over wrapped lines and across the runs in a sentence. Its highlight is a field's,
 the line box tall in `--color-selection`; `selection:bg-*` on the text gives it a color of its own.
+`select-text` on an element that holds such texts makes them one selection, as a page's paragraphs
+are (T2575): `select.across-*` of the Tasks app's check on Linux, `select-across.mac` on macOS.
 
 Until 2026-12-23 that color was the renderer's own, white at 20%: gray on a dark surface, and not to be
 seen on a light one, though the text was selected and copied. So T181 took it that a label does not

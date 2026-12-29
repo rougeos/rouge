@@ -91,7 +91,7 @@ Measured on 2026-12-28 over 15.5 hours: 70.4% of total Claude spend came from 41
 - **Strict Sonnet 5.6 default for subagents:** Spawn all OS and Kit subagents on `sonnet` by default. Use `opus` only by rare explicit exception when Sonnet is genuinely stuck on a hard compositor/kernel/security bug or for a final privileged security review.
 - **No long-lived ("forever") subagents:** Assign one bounded piece/PR per subagent; when that piece is handed off, retire the subagent and start a fresh one for the next piece. Do not keep a subagent running past ~3–4 compactions.
 - **Effort (no cap on subagent count):** Run Claude coordinators at `high` effort (not `xhigh`). Do **not** cap the number of parallel subagents (owner, 2026-12-28: "I don't want to limit number of subagents, we need to keep our momentum") — save tokens through Sonnet-by-default, single-piece lifetimes, Haiku triage, and `high` effort instead of throttling parallelism.
-- **Haiku and shell scripts for read-only triage & polling:** Use `haiku` for CI failure log triage, read-only searches, and cold-reader passes on owner questions. Never poll CI loops inside an Opus or Sonnet subagent; use blocking shell scripts (`gh run watch` / waiter scripts).
+- **Haiku and shell scripts for read-only triage & polling:** Use `haiku` for CI failure log triage, read-only searches, and cold-reader passes on owner questions. Never poll CI loops inside an Opus or Sonnet subagent; use blocking shell scripts that ask at most every two minutes (never `gh run watch`: [ci](ci.md)).
 
 ## Reusing the reference app
 
