@@ -1,10 +1,10 @@
-"""The closing of what cannot say it is unsaved, before an end (T933, closing.rs)."""
+"""Asking windows to close (closing.rs): before an end (T933), and those of apps that are to quit (T111)."""
 import json
 import os
 import socket
 import time
 
-SECONDS = (21, 21)  # pixman and gles on a hosted runner
+SECONDS = (29, 29)  # pixman and gles on a hosted runner
 
 BAR = "org.rouge.Shell.menu-bar"
 
@@ -149,7 +149,95 @@ def step(hc, renderer, target, work):
             p.close()
         listener.close()
         hc.stop(comp, log)
+    quitting(hc, renderer, target, work)
     locked(hc, renderer, target, work)
+
+
+def quitting(hc, renderer, target, work):
+    """An order to quit apps (T111) asks the windows of those apps and no other, by the same rules."""
+    rt = os.path.join(work, f"{renderer}-quitting")
+    folder, entries = os.path.join(rt, "shell.d"), os.path.join(rt, "entries")
+    for d in (rt, folder, entries):
+        os.mkdir(d, 0o700)
+    FILM, DRAW, TERM = ("org.example." + n for n in ("Film", "Draw", "Term"))
+    for app in (FILM, DRAW, TERM):
+        open(os.path.join(entries, app + ".desktop"), "w").close()
+    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    path = os.path.join(rt, "desk.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(path)
+    listener.listen(4)
+    with open(os.path.join(folder, "desk.shell"), "w") as f:
+        f.write(f"command = {probe} --connect {path}\nfeed = yes\napps = yes\n")
+    comp, ctl, cenv, log = hc.start(renderer, target, rt, f"wayland-quitting-{renderer}", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}, ("--shell-folders", folder))
+    probes, desk = [], None
+    say = lambda ok, what: hc.check(ok, f"{renderer}: {what} (T111)")
+
+    def press():
+        for state in ("press", "release"):
+            hc.told_to(ctl, {"cmd": "test_button", "x": 10, "y": 10, "state": state})
+        time.sleep(0.2)
+
+    def quit_apps(*ids):
+        desk("feed-write " + (json.dumps({"apps": "quit", "ids": list(ids)}) + "\n").encode().hex())
+        time.sleep(0.5)
+
+    def closes(*windows):
+        return [int(p("pings").split()[3]) for p in windows]
+
+    def window(app):
+        group = f"/user.slice/user-1000.slice/user@1000.service/app.slice/app-{app}.service"
+        hc.ask(ctl, {"cmd": "test_units", "entries": entries, "group": group})
+        p = hc.Probe(target, cenv)
+        probes.append(p)
+        p("toplevel 300 200 3355aa")
+        return p
+
+    def asked_about(p):
+        p("d open dlg 120 80 cc2222 over=main")
+        time.sleep(0.3)
+
+    try:
+        desk = hc.ShellProbe(listener)
+        desk(f"layer {BAR} top 0 28 222222 anchor=tlr exclusive=28 keyboard=none")
+        film, draw, term = window(FILM), window(DRAW), window(TERM)
+        asked_about(draw)
+        time.sleep(0.3)
+        say(len(hc.ask(ctl, {"cmd": "windows"})["windows"]) == 4, "three apps have a window open, one a dialog too")
+
+        quit_apps(FILM, DRAW)
+        say(closes(film, draw, term) == [0, 0, 0], f"an order to quit with no press on the piece does nothing: {closes(film, draw, term)}")
+
+        press()
+        quit_apps(FILM, DRAW)
+        say(closes(film, draw, term) == [1, 0, 0],
+            f"with a press, the named apps' windows are asked, but not one that a dialog holds, and no other app: {closes(film, draw, term)}")
+
+        draw("d close dlg")
+        time.sleep(0.5)
+        say(closes(film, draw, term) == [1, 1, 0], f"the dialog gone, its window is asked, once: {closes(film, draw, term)}")
+
+        asked_about(term)
+        press()
+        quit_apps(TERM)
+        quit_apps()
+        term("d close dlg")
+        time.sleep(0.5)
+        say(closes(term) == [0], f"an order taken back asks no more, though the dialog has gone: {closes(term)}")
+
+        asked_about(term)
+        press()
+        quit_apps(TERM)
+        desk("feed-close")
+        time.sleep(0.5)
+        term("d close dlg")
+        time.sleep(0.5)
+        say(closes(term) == [0], f"the piece's feed gone, its order is over: {closes(term)}")
+    finally:
+        for p in probes + ([desk] if desk else []):
+            p.close()
+        listener.close()
+        hc.stop(comp, log)
 
 
 def locked(hc, renderer, target, work):

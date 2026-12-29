@@ -391,6 +391,8 @@ pub struct Comp {
     pub menu_key: crate::menu_key::MenuKey,
     /// The order to close before an end (closing.rs).
     pub closing: Option<crate::closing::Closing>,
+    /// The order to quit apps (closing.rs).
+    pub quitting: Option<crate::closing::Quitting>,
     /// A press taken for an end that is ordered later: whose, and on which feed.
     pub end_permit: Option<(usize, u64)>,
     /// What was started at the locked screen (leave.rs).
@@ -713,6 +715,7 @@ impl Comp {
             key_fates: Default::default(),
             launcher: Default::default(),
             closing: None,
+            quitting: None,
             end_permit: None,
             leave: None,
             join: Default::default(),
