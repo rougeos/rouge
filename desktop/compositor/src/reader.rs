@@ -152,6 +152,8 @@ pub struct Reader {
     tapped: Option<(u32, u64)>,
     /// The keys that are down, and who was told the press of each.
     told: HashMap<u32, Vec<String>>,
+    /// The reader is off, or stopped behind the lock: its unit may still run for a moment.
+    is_shut: bool,
 }
 
 impl Reader {
@@ -267,7 +269,7 @@ impl Reader {
     }
 
     /// The registration of `name` is over, or of everyone.
-    pub(crate) fn ends(&mut self, name: Option<&str>) {
+    fn ends(&mut self, name: Option<&str>) {
         let ended = self.ended.clone();
         self.clients.retain(|n, c| {
             let stays = name.is_some_and(|name| name != n.as_str());
@@ -294,8 +296,19 @@ impl Reader {
         }
     }
 
+    /// The switch (reader_switch.rs). Shut, every registration ends and none is taken.
+    pub fn shuts(&mut self, is_shut: bool) {
+        self.is_shut = is_shut;
+        if is_shut {
+            self.ends(None);
+        }
+    }
+
     fn told_of(&mut self, Told(name, change): Told) {
         match change {
+            // (The service has let it in by now, and forgets it by this.)
+            Change::Of(of) if self.is_shut => _ = self.ended.as_ref().map(|ended| ended.send((name, of))),
+            Change::GrabAll(_) | Change::Watch(_) | Change::Grabs(..) if self.is_shut => {}
             Change::Gone => self.ends(Some(&name)),
             Change::AllGone => self.ends(None),
             Change::Of(of) => self.clients.entry(name).or_default().of = of,
@@ -704,6 +717,22 @@ mod tests {
             // Its release alone is still swallowed (a keyboard that goes says it too).
             assert!(up(&mut r, 1) && r.held.is_empty());
         }
+    }
+
+    #[test]
+    fn shut_it_takes_nobody_in() {
+        let (mut r, _keys) = reader(8);
+        let (ended, mut ends) = mpsc::unbounded_channel();
+        r.shuts(true);
+        r.ended = Some(ended);
+        for change in [Change::Of(3), Change::GrabAll(true), Change::Watch(true), Change::Grabs(vec![CAPS], vec![(A, 0)])] {
+            r.told_of(Told(":1".into(), change));
+        }
+        assert!(r.clients.is_empty(), "a reader on its way out has the keys again");
+        assert_eq!(ends.try_recv().unwrap(), (":1".into(), 3));
+        r.shuts(false);
+        r.told_of(Told(":2".into(), Change::Grabs(vec![CAPS], vec![])));
+        assert!(down(&mut r, 1, CAPS, 0));
     }
 
     #[test]

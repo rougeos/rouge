@@ -9,7 +9,8 @@
 //!   manager (StartUnit and StopUnit, mode `replace`), on a thread of its own, one order at a time,
 //!   the newest wish last. A wish of off that came between two orders is still given: off and on
 //!   again starts the reader anew.
-//! - **Off** forgets at once all that the reader asked for, without the bus, and then stops the unit.
+//! - **Off** forgets at once all that the reader asked for, without the bus, takes nothing more from
+//!   it, and then stops the unit.
 //! - **Locked**, the unit is stopped, and started again once the screen is open if the reader is on.
 //!   At the locked screen the keys change the wish alone.
 //! - **Kept** as `~/config/desktop/screen-reader.json`, `{"isOn": true}`, written and followed by one
@@ -184,10 +185,8 @@ impl Comp {
     pub fn reader_switch_settle(&mut self) {
         let is_locked = self.lock.is_shut();
         let Some(wish) = self.reader_switch.moves(is_locked) else { return };
-        if !wish.0 {
-            // At once, whatever the unit does.
-            self.reader.ends(None);
-        }
+        // At once, whatever the unit does.
+        self.reader.shuts(!wish.0);
         if self.reader_switch.service.is_none() {
             match serve(&self.handle) {
                 Ok(service) => self.reader_switch.service = Some(service),
