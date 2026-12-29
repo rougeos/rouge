@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-28T07:06Z
+updated: 2026-12-29T10:34Z
 ---
 
 ## Goal
@@ -38,3 +38,7 @@ It brings small releases of systemd (261.6), the portal's front end (1.22.2, whi
 - 2026-12-28T04:47Z systemd 261.6, which comes with the next base version, makes /run read-only for a service with ProtectSystem=strict (upstream pull request 44736). A service that relied on writing there fails from then on.
 - 2026-12-28T04:47Z To read in that full run: every service's log for a refused write under /run, ours and others'. G22 judges our own units.
 - 2026-12-28T07:06Z The microphone's rule (T2299) goes into an image for people only once this move has brought the sound server's next version. The base's project has tagged about once a month, last on 2 December.
+- 2026-12-29T10:34Z OpenSSH 10.7 came out on 2026-12-28 with many security fixes (10.6 today). The base's 26.08 branch has it already, so it comes with the next tag; no element of our own is made for it.
+  - Why it can wait for that tag: images for people start no SSH server, and the client's one serious fault needs a way of use that is off unless it is asked for.
+  - To look at with the move: the names of the client's connection sockets change, and host and user names with * or ? are refused on the command line.
+  - The base has tagged once or twice a month, last on 2 December. If no tag has come by 12 January, this is looked at again.

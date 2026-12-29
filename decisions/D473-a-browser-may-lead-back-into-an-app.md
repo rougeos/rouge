@@ -50,6 +50,17 @@ What was not taken:
 - **A mark in our signed source of apps.** Somebody would have to look at each app, and a browser from another source could never have it.
 - **A question at the app's first start.** Any app could raise it by declaring that it opens web links, and people tend to say yes.
 
+## What counts as a press, and two apps with one kind of link
+
+**Added on 29 December 2026.** The owner had read the decision and answered: "If user press also means keyboard then sure. Can we enforce inbound URI schemes at the flatpak level? Just like Apple does in the Store. That helps prevent other apps from trying to "steal" the scheme." The lead coordinator decided the points below on that answer.
+
+- **A key counts like a click or a touch:** Enter, Space on a button, a shortcut. A letter that somebody types does not count, since an app could otherwise open a link while a person writes in it.
+- **Our own store of apps refuses or marks an app that declares a kind of link which another app has already.**
+- **The computer never lets an app take a kind of link silently.** When two installed apps declare the same kind, nothing is handed over before the person has chosen one of them. The choice stays, and an app that comes later does not change it.
+- **Later:** web links that lead into an app because the owner of the website says so, in a file on that website.
+
+The computer holds the rule too, and not the store alone, because apps also come from other sources. The link that ends a sign-in can carry a secret, and the wrong app must not get it.
+
 ## Costs and consequences accepted
 
 - One question more at the first sign-in of each app.
@@ -67,4 +78,4 @@ What was not taken:
 - [D255](D255-web-pages-inside-apps.md): web links from apps, and signing in through the browser
 - [D234](D234-an-app-invites-to-a-page-of-settings.md): the same rule of a press, for pages of Settings
 - [specs/13-app-framework.md](../specs/13-app-framework.md), section 14
-- Tasks T2055 (the base) and T625 (the desktop)
+- Tasks T2055 (the base), T625 (the desktop) and T2596 (two apps with one kind of link)

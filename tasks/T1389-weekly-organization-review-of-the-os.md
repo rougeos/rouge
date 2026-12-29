@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-29T03:27Z
+updated: 2026-12-29T10:39Z
 blocked: Five of the nine stages are on main. T1503 goes out with the clean-up after the sixteenth joint branch; T1499 and T1501 are queued and hold nothing up. The next weekly review is due by 2026-12-31.
 ---
 
@@ -49,3 +49,6 @@ It covers os/, lab/ and the OS pages in specs/ and agents/. Apps, the desktop an
   - With the twenty-fourth: os/tools/own-elements has one element a line. It had 15 conflicts in five days.
   - After it: the services' shared questions, the updater's tests, and T1501.
   - No dead test, tool, element or workflow input was found.
+- 2026-12-29T10:38Z A further reading of the OS part: where the earlier points stand, and new ones (the rules file is near its size limit, tests that no run starts, the updates test's parts written many times). Nothing tracked changed by the reading.
+- 2026-12-29T10:38Z Eight follow-up tasks are proposed to the coordinator; none is created or started.
+- 2026-12-29T10:39Z The review of this week is read and its findings are placed: five new tasks (the updates test's table, the tests that nothing ran, room in AGENTS.md, the storage code's tests, one way to wait). Moving the installation tests out of updates.py comes after the table. Two small duplicates go to T2528.

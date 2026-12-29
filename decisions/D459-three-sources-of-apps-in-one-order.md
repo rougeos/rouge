@@ -36,6 +36,7 @@ A source that is built in is trusted by every computer: its keys are how a compu
 - **An installed app stays with its source.** The order counts when an app is installed, not when it is updated. The app's page says where the app comes from and still offers the other copy.
 - **Its keys stay apart from ours.** They can never sign one of Rouge's own apps, and Flatport can offer nothing under our own names.
 - **A key can be replaced or withdrawn by a system update,** also in accounts that exist already.
+- **Flathub's entry is the person's, its key is the system's** (added on 29 December 2026 by the base system's coordinator, task T2343; not on `main` yet). A system update puts the key right in every account and changes nothing else. A mirror that a person has set stays, and so does a source that they switched off. A mirror that signs with a key of its own needs another name than `flathub`.
 
 ## Options considered
 
