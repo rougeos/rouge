@@ -150,7 +150,8 @@ local function world (answers)
     if app then w.answers [app] = state end
     w.revision = w.revision + 1
     say ("files changed", w.own_file, nil, "changed")
-    if w.talks then w.reply () end
+    -- One that was under way is stale then, and is asked again.
+    if w.talks then while w.reply () do end end
   end
   function w.connect (client, is_again)
     local data = {}
@@ -382,6 +383,41 @@ case ("where a recording goes that asks for what is played, or for a microphone 
   w.change ("a.b.C", "yes")
   w.pass (0)
   is ("the usual one, a yes", w.choose (si, w.items_of.speaker), "rouge-microphone-silence")
+end)
+
+case ("a yes that no word came of counts at the app's next recording, read at most once a second", function ()
+  local w = world { ["a.b.C"] = "unanswered" }
+  w.client (APP, "a.b.C")
+  local first, second = w.item (w.node (31, IN, APP)), w.item (w.node (32, IN, APP))
+  local before = #w.calls
+  local function reads () return #w.calls - before end
+  w.answers ["a.b.C"] = "yes"  -- and nothing says so
+  is ("before the read it goes to", w.choose (first, w.items_of.mic), "rouge-microphone-stand-in")
+  is ("reads", reads (), 1)
+  w.reply ()
+  w.pass (0)
+  is ("after it, to", w.choose (first, w.items_of.mic), "node-" .. MIC)
+  is ("an app with its yes costs no read", reads (), 1)
+  w.answers ["a.b.C"] = "no"
+  w.change ()
+  w.pass (0)
+  before = #w.calls
+  w.choose (second, w.items_of.mic)
+  is ("within the same second", reads (), 0)
+  w.pass (1000)
+  is ("after it", reads (), 1)
+end)
+
+case ("a read for a recording alone that fails changes nothing for the others", function ()
+  local w = world { ["a.b.C"] = "yes" }
+  w.client (APP, "a.b.C")
+  w.client (OUTSIDE, "a.b.D")
+  w.node (31, IN, APP)
+  local l = w.link (41, MIC, 31)
+  w.choose (w.item (w.node (32, IN, OUTSIDE)), w.items_of.mic)
+  is ("there was a read", w.reply ('{"error":"com.rougeos.Answers.Failed","parameters":{}}'), true)
+  w.pass (70000)
+  is ("the link of the app with a yes is taken down", l.is_asked_to_go, nil)
 end)
 
 case ("what is no reply is a no", function ()

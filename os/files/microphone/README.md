@@ -66,6 +66,7 @@ The plugin is small, and knows nothing of answers or microphones. It opens a con
 | It announced a change (the person's file is another one, or gone, as when the service starts again), and does not say which within 2 seconds | no app has the microphone, until it is read. The 2 seconds count from the first change, also when another one comes meanwhile |
 | It answers with an error, or with something that cannot be understood | the same. Nothing that it says ends the session manager |
 | Its changes cannot be seen: the folder is not there | the same, from the start. Tried again after 1 second, then 2, 4, and so on up to a minute |
+| A change is kept, and no word of it comes | a new recording of an app without a yes has the answers read once more, at most once a second: a yes that was missed counts then, without a new sign-in. An app with its yes costs no read, so a no that was missed counts only once another change or such a recording comes |
 | `rouge-permissions` is gone | nobody is asked, and the sign knows nothing. An app with a yes records. It is called again in the same way, and told of everything |
 
 Playing goes on in every case, and so does every program outside a sandbox.
