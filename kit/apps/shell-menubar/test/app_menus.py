@@ -13,7 +13,7 @@ ours whose windows say what has run in them (packages/components/test/app/export
   row that is chosen. `.escape`: the window has the keyboard again, and nothing ran.
 - `.of-the-window-in-front`: with two windows the menus are of the one in front, and run in it.
 - `.another-in-front`: another window comes to the front while a menu is open: it closes, and nothing runs.
-  `.window-went`: so too where the window itself goes.
+  `.where-its-row-was`: nor by a press on that place at once. `.window-went`: so too where the window itself goes.
 - `.none`: a window without menus has its app's name alone.
 - `.slow`: the app does not answer: the menu that was open stays for a moment, then the next one says so, and it is
   whole at its next opening.
@@ -190,17 +190,20 @@ def an_app(d):
         d.opens_menu("Text", "Bold")
         d.hold(LOGO, GRAVE)
         away = d.is_shut("Window a") and d.has("Text", "Edit")
+        time.sleep(QUIET_S)
+        check("app-menus.another-in-front", bool(away) and w.ran()[5:] == [], {"away": bool(away), "ran": w.ran()[5:], "in front": d.in_front(), "open": d.open()})
         # The same, and a press at once where its row was. (It is on the desktop by then, and leaves no window in front.)
         d.front("Window b")
         settled(d)
         d.opens_menu("Text", "Bold")
         where = d.row("Bold")
         d.hold(LOGO, GRAVE)
-        d.click(where)
+        if where:
+            d.click(where)
         gone = wait_for(lambda: d.open() == [], 5, 0.01)
         d.key(ENTER)
         time.sleep(1)
-        check("app-menus.another-in-front", bool(away) and bool(gone) and w.ran()[5:] == [], {"away": bool(away), "gone": bool(gone), "ran": w.ran()[5:], "in front": d.in_front()})
+        check("app-menus.where-its-row-was", bool(where) and bool(gone) and w.ran()[5:] == [], {"row": where, "gone": bool(gone), "ran": w.ran()[5:], "in front": d.in_front()})
         d.front("Window b")
         settled(d)
         d.opens_menu("Text", "Bold")
@@ -215,7 +218,7 @@ def an_app(d):
         its = d.rows()
         d.key(ESC)
         d.is_shut("Window a")
-        check("app-menus.window-went", bool(away) and mine and ran == [] and "checked" in its[0][1], {"away": bool(away), "in front": mine, "ran": ran, "rows": its})
+        check("app-menus.window-went", bool(away) and mine and ran == [] and bool(its) and "checked" in its[0][1], {"away": bool(away), "in front": mine, "ran": ran, "rows": its})
 
         # An app that does not answer: the menu before stays for a moment, and the next one says so in the end.
         d.is_shut("Window a")
