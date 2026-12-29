@@ -1179,7 +1179,7 @@ Kim is in front and wants to restart. Marie is signed in too. Kim's program call
 | From, to | Limit |
 | --- | --- |
 | `ask`, to `asked` | 2 s |
-| `asked` or a wrong password, to the next try | 2 minutes. No other answer starts it anew |
+| `asked` or a wrong password, to the next try | 2 minutes. No other answer starts it anew. A password sent in time is in time, however long its check takes |
 | `asked`, to the end | 10 minutes |
 | `right`, to `confirm` | 2 s |
 | The end, to the next question for the same person | 5 s; none after a yes |
@@ -1193,6 +1193,7 @@ Kim is in front and wants to restart. Marie is signed in too. Kim's program call
 **Known limits:**
 
 - Any program of the person in front, outside a sandbox, can call the services that ask, so it can bring the question up. The pauses bound how often. What the question says is the system's, and names no program.
+- A program of that person's can also draw a picture that looks like the question. The real one will be marked by a key that no program can take, as at the lock. Kit builds that with the question's look (T2380); until then nothing marks it.
 - Until the desktop's half is in an image, `NotAsked`, `screen` is the only answer.
 
 ## 19. The reviews of 2026-12-15

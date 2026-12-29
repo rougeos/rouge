@@ -215,6 +215,8 @@ struct Standing {
     since: Duration,
     /// Since when it is shown.
     shown: Option<Duration>,
+    /// A password for it is being checked.
+    is_checked: bool,
     /// From a right password on a stop of the service waits.
     _holds: Option<UnderWay<'static>>,
 }
@@ -229,7 +231,8 @@ impl Standing {
             Stage::Over(_) => return self.stage,
             _ if !is_connected => Some(How::Failed),
             Stage::Sent => has_passed(self.since, SHOWN).then_some(How::NotShown),
-            Stage::Shown => has_passed(self.since, TRY).then_some(How::Time),
+            // A password that came in time is in time, however long its check takes.
+            Stage::Shown => (!self.is_checked && has_passed(self.since, TRY)).then_some(How::Time),
             Stage::Right(_) => has_passed(self.since, CONFIRM).then_some(How::Time),
             Stage::Confirmed(_) => None,
         };
@@ -357,6 +360,7 @@ fn checked(sessions: &Sessions, out: &Arc<Out>, (number, place): (u64, u64), cal
         let Some(q) = standing(&mut state, number, out) else { return OVER };
         // Only one that is shown takes a password.
         let Some(by) = q.by.get(place).filter(|_| q.stage == Stage::Shown) else { return REQUEST };
+        q.is_checked = secret.is_some();
         (q.world.clone(), by.clone(), q.is_own, q.counted.clone())
     };
     let Some(secret) = secret else { return REQUEST };
@@ -367,6 +371,7 @@ fn checked(sessions: &Sessions, out: &Arc<Out>, (number, place): (u64, u64), cal
     });
     let mut state = sessions.state();
     let Some(q) = standing(&mut state, number, out) else { return OVER };
+    q.is_checked = false;
     match answer {
         Answer::Right => {
             q._holds = Some(own::under_way());
@@ -542,7 +547,7 @@ fn begin<'a>(sessions: &'a Sessions, world: Arc<dyn World>, ask: &Ask) -> Result
     let number = state.next_number();
     line["question"] = json!(number);
     state.asked.standing = Some(Standing { number, out: out.clone(), world: world.clone(), by: by.clone(), is_own, counted, stage: Stage::Sent, since: now,
-                                           shown: None, _holds: None });
+                                           shown: None, is_checked: false, _holds: None });
     drop(state);
     Ok(Question { sessions, world, out, number, what: ask.what, session, uid, by, line: line.to_string(), written, begun })
 }
@@ -1107,7 +1112,8 @@ mod tests {
             } else if let Some(want) = step.get("to_asker") {
                 match (name, want["parameters"]["how"].as_str()) {
                     ("right-and-no-confirm-within-2-seconds", _) => fake.passes(CONFIRM),
-                    (_, Some("time")) => fake.passes(TRY),
+                    // While a password is checked only the ten minutes end it.
+                    (_, Some("time")) => fake.passes(if gate.is_some() { ALL } else { TRY }),
                     ("not-shown-within-2-seconds", _) => fake.passes(SHOWN),
                     ("the-service-sees-the-lock-first", _) => fake.locks(),
                     (_, Some("behind")) => {
@@ -1366,6 +1372,44 @@ mod tests {
         let making = desk.sessions.begin("2").unwrap();
         assert!(making.change > first.as_u64().unwrap());
         assert_eq!(c.hears()["how"], "behind");
+    }
+
+    #[test]
+    fn the_two_minutes_stand_still_while_a_password_is_checked() {
+        let begins = || {
+            let (desk, mut c) = Desk::new();
+            let (asker, n) = desk.shown(&mut c);
+            (desk, c, asker, n)
+        };
+        let sent = |desk: &Desk, c: &Compositor, n: &Value, time: Duration| {
+            c.says(&json!({"op": "approve", "question": n, "by": 0, "length": RIGHT.len()}), RIGHT);
+            until("checked", || desk.fake.begun.load(Ordering::SeqCst) == 1);
+            desk.fake.passes(time);
+        };
+        let (desk, mut c, mut asker, n) = begins();
+        let gate = desk.fake.gate.lock().unwrap();
+        sent(&desk, &c, &n, TRY);
+        drop(gate);
+        assert_eq!(c.hears(), json!({"answer": "right", "question": n}));
+        c.says(&json!({"op": "confirm", "question": n}), b"");
+        desk.ends(&mut asker, &mut c, json!({"parameters": {}}), "answered");
+
+        // Any answer but right and wrong leaves the two minutes where they were.
+        let (desk, mut c, mut asker, n) = begins();
+        let gate = desk.fake.gate.lock().unwrap();
+        *desk.fake.says.lock().unwrap() = Some(Answer::Busy);
+        sent(&desk, &c, &n, TRY);
+        drop(gate);
+        assert_eq!(c.hears(), json!({"answer": "busy", "question": n}));
+        desk.ends(&mut asker, &mut c, declined("time"), "time");
+
+        // The ten minutes run on.
+        let (desk, mut c, mut asker, n) = begins();
+        let gate = desk.fake.gate.lock().unwrap();
+        sent(&desk, &c, &n, ALL);
+        desk.ends(&mut asker, &mut c, declined("time"), "time");
+        drop(gate);
+        assert_eq!(c.hears(), json!({"answer": "unavailable", "question": n, "reason": "over"}));
     }
 
     /// The minute comes after three in a row that were seen and got no yes: not where
