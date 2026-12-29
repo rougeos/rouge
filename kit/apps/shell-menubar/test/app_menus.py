@@ -186,16 +186,21 @@ def an_app(d):
         time.sleep(QUIET_S)
         check("app-menus.of-the-window-in-front", "checked" not in rows[0][1] and w.ran()[4:] == ["b bold"], {"rows": rows, "ran": w.ran()})
 
-        # Another in front, by the key to the app's next window, with a menu of the first open: a press on where its
-        # row was, at once.
+        # Another in front, by the key to the app's next window, with a menu of the first open.
+        d.opens_menu("Text", "Bold")
+        d.hold(LOGO, GRAVE)
+        away = d.is_shut("Window a") and d.has("Text", "Edit")
+        # The same, and a press at once where its row was. (It is on the desktop by then, and leaves no window in front.)
+        d.front("Window b")
+        settled(d)
         d.opens_menu("Text", "Bold")
         where = d.row("Bold")
         d.hold(LOGO, GRAVE)
         d.click(where)
-        away = wait_for(lambda: d.open() == [], 5, 0.01)
+        gone = wait_for(lambda: d.open() == [], 5, 0.01)
         d.key(ENTER)
         time.sleep(1)
-        check("app-menus.another-in-front", bool(away) and w.ran()[5:] == [] and d.in_front() == "Window a" and d.has("Text", "Edit"), {"in front": d.in_front(), "open": d.open(), "ran": w.ran()[5:], "titles": d.titles()})
+        check("app-menus.another-in-front", bool(away) and bool(gone) and w.ran()[5:] == [], {"away": bool(away), "gone": bool(gone), "ran": w.ran()[5:], "in front": d.in_front()})
         d.front("Window b")
         settled(d)
         d.opens_menu("Text", "Bold")
