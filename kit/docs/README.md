@@ -39,6 +39,7 @@ A new document goes under the heading of its kind (records in `records/`, propos
 | [scrolling.md](scrolling.md) | Our scrolling against AppKit: the physics, the scroll bar, the checks | `crates/backend-rune/src/platform.rs`, `scroll_bar.rs`, `scroll_record.rs` |
 | [zoom.md](zoom.md) | A view that zooms and pans what is in it (`ZoomView`): using it, what moves how, why each drawn frame is within the edges, its check | `crates/core/src/zoom_view.rs`, `crates/backend-rune/src/zoom_view.rs` |
 | [caret.md](caret.md) | The text caret as measured on macOS, and ours | `crates/core/src/theme.rs` (caret tokens), `design/theme.css` |
+| [video.md](video.md) | `useVideo` and `<Video>`: what an app is told, how the picture is fitted, what plays (T2632) | `packages/components/src/useVideo.ts`, `video.tsx`, `crates/node-host/src/video.rs`, `crates/video` |
 | [web-view.md](web-view.md) | The web view prototype: surfaces, the engine interface, the stand-in engine | `crates/core/src/surface.rs`, `crates/web`, `crates/web-cef`, `crates/node-host/src/web.rs` |
 | [canvas-control.md](canvas-control.md) | The canvas's control API, the protocol under the agents' guide | `packages/canvas/node/control`, `packages/inspect` |
 | [environment.md](environment.md) | Every environment variable, by group | the whole tree |

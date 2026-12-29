@@ -206,7 +206,7 @@
     "q4VEJjOs": {
       "source": "{$name}, {$at} of {$of}",
       "where": [
-        "src/sidebar.tsx:663"
+        "src/sidebar.tsx:713"
       ],
       "state": "draft",
       "translation": "{$name}, {$of}개 중 {$at}번째"
@@ -214,7 +214,7 @@
     "9KhsGCcg": {
       "source": "Collapse {$name}",
       "where": [
-        "src/sidebar.tsx:716",
+        "src/sidebar.tsx:769",
         "src/table.tsx:1232"
       ],
       "state": "draft",
@@ -223,7 +223,7 @@
     "D8kJDDim": {
       "source": "Expand {$name}",
       "where": [
-        "src/sidebar.tsx:716",
+        "src/sidebar.tsx:769",
         "src/table.tsx:1232"
       ],
       "state": "draft",
@@ -253,6 +253,14 @@
       ],
       "state": "draft",
       "translation": "지우기"
+    },
+    "vSJd18Xk": {
+      "source": "Video",
+      "where": [
+        "src/video.tsx:41"
+      ],
+      "state": "draft",
+      "translation": "비디오"
     },
     "yz7wBucq": {
       "source": "Close",

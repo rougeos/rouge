@@ -18,6 +18,9 @@
 //!   Embedded Framework) may write into it while we still read (docs/proposals/web-view-frames.md).
 //! - Anywhere: pixels in memory are uploaded.
 //!
+//! A producer of pictures alone ([`SurfaceClient::is_picture_only`], a video): each frame is scaled
+//! whole into the element's box, in its proportions and in the middle. Every other producer:
+//!
 //! Resizing: the element draws the frame at one texel per device pixel from its top-left
 //! corner, never scaled. While the producer catches up with a new size, a frame smaller than
 //! the element leaves the element's background showing at the right and bottom, and a larger
@@ -45,6 +48,8 @@ use crate::view::Host;
 #[derive(Default)]
 struct State {
     client: Option<Arc<dyn SurfaceClient>>,
+    /// [`SurfaceClient::is_picture_only`] of the last producer that had the surface: its picture stays.
+    is_picture_only: bool,
     popup: Option<[f32; 4]>,
     cursor: ks::Cursor,
     caret: Option<Caret>,
@@ -336,9 +341,12 @@ impl RuneSurface {
     fn pass_to(&self, mut holder: MutexGuard<'_, u64>, number: u64, client: Option<Arc<dyn SurfaceClient>>) {
         *holder = number;
         self.popup.clear();
+        // Asked with no lock of the state's: the client may own anything.
+        let is_picture_only = client.as_ref().map(|c| c.is_picture_only());
         let before = {
             let mut st = self.state.lock().unwrap();
             (st.popup, st.cursor, st.caret, st.is_composing, st.has_given_up) = Default::default();
+            st.is_picture_only = is_picture_only.unwrap_or(st.is_picture_only);
             std::mem::replace(&mut st.client, client)
         };
         drop(holder);
@@ -983,6 +991,10 @@ pub(crate) fn composed(h: &mut Host, ime: &Ime, tx: &mut Tx) -> bool {
 pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, left]: [f32; 4]) -> El {
     let s = get(source);
     let st = s.state.lock().unwrap();
+    if st.is_picture_only {
+        // The renderer scales it into the box (`object-fit: contain`): its own pictures are not made for one.
+        return el().native_surface(&s.main, SurfaceFit::Fit);
+    }
     let (popup, cur, size) = (st.popup, st.cursor, st.size.unwrap_or_default());
     // The renderer turns the input method on wherever this is drawn. For a password it says so to the desktop, which
     // asks none; on macOS it has nobody to say it to, and there is no input method, as in our own password field.
