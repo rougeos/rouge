@@ -5,7 +5,7 @@ status: in-progress
 owner: t1622-guard
 area: os
 created: 2026-12-26
-updated: 2026-12-29T07:52Z
+updated: 2026-12-29T09:32Z
 parent: T1308
 ---
 
@@ -69,3 +69,4 @@ The desktop's dialog (T1485) and this come before the switch. The switch itself 
 - 2026-12-29T07:47Z Review points are repaired on a local commit: unit tests pass and the memory test's parts pass on a test machine. It waits for the coordinator's reading; nothing is pushed.
 - 2026-12-29T07:52Z The review points are repaired and read. Apps are paused only while a desktop is there that can ask.
   - In image 25; two last readings are under way.
+- 2026-12-29T09:32Z Review points repaired, and it is in the twenty-fifth image, whose full run is under way (run 52484854570). Its own tests (MG1, MG2) run there on an image for the first time.

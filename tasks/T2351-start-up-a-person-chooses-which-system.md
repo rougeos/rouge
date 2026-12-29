@@ -5,7 +5,7 @@ status: in-progress
 owner: t1619-beside
 area: os
 created: 2026-12-28
-updated: 2026-12-29T07:55Z
+updated: 2026-12-29T09:35Z
 parent: T1619
 ---
 
@@ -76,3 +76,4 @@ The list is there at every start, whichever system is chosen. It shows the other
 - 2026-12-29T06:05Z main (with the twenty-third) is merged into base/start-up-loader as a commit of its own, both sides kept; unit tests, source checks on Mac and Linux and the cut trials pass. Not pushed.
 - 2026-12-29T06:15Z Brought up to date with the image of today and in the branch of the twenty-fifth image. The first image that carries our own start-up loader comes from it.
 - 2026-12-29T07:55Z Its work is in image 25, which waits for image 24 to land and then for its own full run. No agent is at work on it until then.
+- 2026-12-29T09:35Z In the twenty-fifth image; the start-up list's test I20 runs in that image's full run (52484854570), which is building.

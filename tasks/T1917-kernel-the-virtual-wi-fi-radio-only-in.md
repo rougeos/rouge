@@ -1,11 +1,11 @@
 ---
 id: T1917
 title: Kernel: the virtual Wi-Fi radio only in the test images
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-29T00:01Z
+updated: 2026-12-29T09:02Z
 parent: T898
 ---
 
@@ -19,8 +19,8 @@ It goes with the next change of the kernel, because a change of that element reb
 
 ## Done when
 
-- [ ] The module is in the kernel element's part for tests, and the test images still load it
-- [ ] A check on the product images says that it is not there
+- [x] The module is in the kernel element's part for tests, and the test images still load it
+- [x] A check on the product images says that it is not there
 
 ## Log
 
@@ -38,3 +38,7 @@ It goes with the next change of the kernel, because a change of that element reb
   - Tried: the recipe's configure steps on Linux 7.4 for both processors, before and after. Only the intended settings change. The match by control group and the rules by person for IPv6 were on already.
   - Size: about 0.35 MB smaller in modules, unpacked, by another kernel's module sizes; the route tables add a little on aarch64.
 - 2026-12-29T00:01Z The Mac's and the 16 KiB page kernels' configure steps with the change: every option is there, and the radio's module is built at the same place. On a branch on top (base/kernel-options-nc10b), NC10b judges where the running kernel has the router preference.
+- 2026-12-29T09:02Z checked: The module is in the kernel element's part for tests, and the test images still load it
+- 2026-12-29T09:02Z checked: A check on the product images says that it is not there
+- 2026-12-29T09:02Z On main (95a99f198c, run 52464569007): the virtual Wi-Fi radio is in the test images alone. The check of the product images says so on both processors, and the Wi-Fi tests still load it.
+- 2026-12-29T09:02Z done

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T07:02Z
+updated: 2026-12-29T09:04Z
 parent: T1558
 ---
 
@@ -29,10 +29,10 @@ It blocks the first installation that a person can do with our own pages. Nothin
 
 ## Done when
 
-- [ ] The stick starts the desktop's compositor with one program full screen, as the user rouge-setup, under Secure Boot; seen on an image in a virtual machine
-- [ ] That program talks to the installer's service without a sign-in, and no other user can
-- [ ] If the program or the compositor ends, it comes again and joins the installation that is running; if it cannot come at all, the person reads why on the screen
-- [ ] The list of what may run on the stick names what this needs and nothing more; the test that compares the two is green
+- [x] The stick starts the desktop's compositor with one program full screen, as the user rouge-setup, under Secure Boot; seen on an image in a virtual machine
+- [x] That program talks to the installer's service without a sign-in, and no other user can
+- [x] If the program or the compositor ends, it comes again and joins the installation that is running; if it cannot come at all, the person reads why on the screen
+- [x] The list of what may run on the stick names what this needs and nothing more; the test that compares the two is green
 - [ ] The least memory for an installation is measured again with the screen on
 
 ## Log
@@ -52,3 +52,9 @@ It blocks the first installation that a person can do with our own pages. Nothin
 - 2026-12-29T03:01Z Two small repairs in the new checks, committed. The branch waits for the desktop's next version; the new checks run on the joint image.
 - 2026-12-29T06:41Z Looking at the two text rows that are red on the joint image. Reproducing in a small virtual machine.
 - 2026-12-29T07:02Z The two red text rows are explained and repaired on a work branch, shown red and then green in a small virtual machine. One was the test reading a terminal that shows a picture. The other was the text program ending early when the installer's service goes away; now it goes on. Not yet run on an image.
+- 2026-12-29T08:51Z checked: The stick starts the desktop's compositor with one program full screen, as the user rouge-setup, under Secure Boot; seen on an image in a virtual machine
+- 2026-12-29T08:51Z checked: That program talks to the installer's service without a sign-in, and no other user can
+- 2026-12-29T08:51Z checked: If the program or the compositor ends, it comes again and joins the installation that is running; if it cannot come at all, the person reads why on the screen
+- 2026-12-29T08:51Z checked: The list of what may run on the stick names what this needs and nothing more; the test that compares the two is green
+- 2026-12-29T08:51Z On main with image 24. Its test passes under Secure Boot (I9, run 52469718764). Left: the least memory for an installation, measured with the screen on.
+- 2026-12-29T09:04Z The least memory is measured once, with the desktop's own installer screens. They come with the seventy-first desktop build, in image 27. With today's stand-in the figure would decide nothing.
