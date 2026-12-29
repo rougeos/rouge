@@ -122,11 +122,12 @@ Said is Orca's text, shortened.
 What the first round and the later listening left, heard with Orca 50.3 **with its keys** through our
 compositor on hosted machines, and repaired in the library and the desktop's programs. Said is what Orca gave
 to speech, on arm64 before the repairs (hosted jobs 52593492210 and 52596686007) and after (52598688425 and
-52602151094; the control center again on x86_64, 52604344638).
+52602151094; the question card and the control center as they are now, 52606405018 on arm64 and 52606532639 on
+x86_64).
 
 | Place | Said before | Needed | Said now | Left |
 | --- | --- | --- | --- | --- |
-| An app's first start with warnings, come to by Control-Command-N (row 14) | "Open New App", "dialog", then the warnings and "The app calls itself Mail." twice in one breath. Asked for by a press: once | once | once, the same words | The card's drawn words are no longer told one by one: all are in one text. The note about files is announced by itself as its switch is turned on |
+| An app's first start with warnings, come to by Control-Command-N (row 14) | "Open New App", "dialog", then the warnings and "The app calls itself Mail." twice in one breath. Asked for by a press: once | once | once, the same sentences, then "dialog". The note about files, where the card comes with it, is said once as the card's own text | They are the card's name now, not its description. The note is also announced by itself when its switch brings it back |
 | Control center, battery, as the column opens (row 15) | "Battery, 57%, 1 h 30 min left", then "Quick Controls Battery, 57%, 1 h 30 min left"; again on the way back from the sliders | once | "Battery, 57%, 1 h 30 min left" as it opens, and no more | The tiles' group has no name any more: "Quick Controls, panel" is not said |
 | List or table, nothing chosen: Tab in, then the first arrow | "Alpha" at Tab; nothing at the arrow, though Alpha is chosen from then on | to hear that it is chosen | "1 chosen" | A grid says the name at the arrow, and nothing was changed there. Type-select to the first row was not tried |
 | Coming to a list, table or grid with several chosen | the control and one row | how many | "2 chosen" ("5 chosen") with the control and the row, before or after them | Only when the keyboard comes to it: a control that has the keyboard from its first frame does not say how many |
@@ -140,7 +141,7 @@ to speech, on arm64 before the repairs (hosted jobs 52593492210 and 52596686007)
 - Orca says a dialog's description twice where the dialog itself is what it comes to: it keeps the
   description it used for the dialog's text and says it again after. The same code is in Orca 50.3 and 51.2.
   The card no longer has a description; the notice for one thing asked alone and the notice of a waiting disk
-  have one (the first was heard once). A one-line repair in the reader would end it for every program.
+  have one (the first was heard once). A repair in the reader would end it for every program.
 - A folder's card in the dock: the arrows say nothing while the keyboard is on "Open Folder"; only Tab goes
   to the items.
 - Layout boxes are still said as a menu opens: "popup, frame", "Desktop, frame".
