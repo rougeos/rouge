@@ -672,30 +672,26 @@ export const AppMenus = entry("Menu bar: the app's menus", () => (
   </Page>
 ), { group: GROUP, size: [SCREEN[0] + 48, 1080], padding: 24, background: "sunken" });
 
-/** The menu under the app's name: an app without menus, one with, and a name too long for its place. */
-const NAME_CASES: readonly (readonly [label: string, appId: string, name: string, menus: readonly string[]])[] = [
-  ["An app without menus", "org.example.Writer", "Writer", []],
-  ["An app with menus", "org.example.Files", "Files", ["File"]],
-  ["A long name", "org.example.ReallyQuiteLongApplicationNameThatKeepsGoingOnAndOnForTheSakeOfIt", "org.example.ReallyQuiteLongApplicationNameThatKeepsGoingOnAndOnForTheSakeOfIt", WRITER_MENUS],
-];
+/** The menu under the app's name, open. An entry each: in one, the menus of all screens would hang from one title. */
+const nameMenu = (label: string, appId: string, name: string, menus: readonly string[]) =>
+  entry(`Menu bar: the menu under the app's name, ${label}`, () => (
+    <Page>
+      <Screen
+        state={{ label, app: { appId, title: "" }, battery: CASES.tasks.battery, menus, openMenu: { title: name, state: "ready" } }}
+        wallpaper="dark"
+        height={180}
+        hasExtras={false}
+        center="rest"
+        playing="none"
+      />
+    </Page>
+  ), { group: GROUP, size: [SCREEN[0] + 48, 228], padding: 24, background: "sunken" });
 
-export const AppNameMenus = entry("Menu bar: the menu under the app's name", () => (
-  <Page>
-    {NAME_CASES.map(([label, appId, name, menus], i) => (
-      <Preview key={label}>
-        <Label>{label}</Label>
-        <Screen
-          state={{ label, app: { appId, title: "" }, battery: CASES.tasks.battery, menus, firstMenu: 100 * i + 1, openMenu: { title: name, state: "ready" } }}
-          wallpaper="dark"
-          height={180}
-          hasExtras={false}
-          center="rest"
-          playing="none"
-        />
-      </Preview>
-    ))}
-  </Page>
-), { group: GROUP, size: [SCREEN[0] + 48, 720], padding: 24, background: "sunken" });
+const LONG_NAME = "org.example.ReallyQuiteLongApplicationNameThatKeepsGoingOnAndOnForTheSakeOfIt";
+
+export const NameMenuAlone = nameMenu("an app without menus", "org.example.Writer", "Writer", []);
+export const NameMenuBeside = nameMenu("an app with menus", "org.example.Files", "Files", ["File"]);
+export const NameMenuLong = nameMenu("a long name", LONG_NAME, LONG_NAME, WRITER_MENUS);
 
 /** One desktop, which shows nothing; then the first, a middle one and the last of several. */
 const ROWS: readonly (readonly [desktops: number, inSight: number])[] = [[1, 1], [2, 1], [3, 2], [8, 8]];

@@ -4,7 +4,7 @@
     "Pwqkdw1v": {
       "source": "Loading…",
       "where": [
-        "src/appMenus.tsx:85"
+        "src/appMenus.tsx:87"
       ],
       "state": "draft",
       "translation": "Laden …"
@@ -12,7 +12,7 @@
     "CSzi3mag": {
       "source": "No Items",
       "where": [
-        "src/appMenus.tsx:88"
+        "src/appMenus.tsx:90"
       ],
       "state": "draft",
       "translation": "Keine Objekte"
@@ -20,7 +20,7 @@
     "n6PpTGCj": {
       "source": "Not Answering",
       "where": [
-        "src/appMenus.tsx:91"
+        "src/appMenus.tsx:93"
       ],
       "state": "draft",
       "translation": "Antwortet nicht"
@@ -28,7 +28,7 @@
     "k4uk1nf5": {
       "source": "Hide {$name}",
       "where": [
-        "src/appMenus.tsx:98"
+        "src/appMenus.tsx:104"
       ],
       "state": "draft",
       "translation": "„{$name}“ ausblenden"
@@ -36,7 +36,7 @@
     "vO2v-0tZ": {
       "source": "Hide Others",
       "where": [
-        "src/appMenus.tsx:99"
+        "src/appMenus.tsx:105"
       ],
       "state": "draft",
       "translation": "Andere ausblenden"
@@ -44,7 +44,7 @@
     "MWB7fVW6": {
       "source": "Show All",
       "where": [
-        "src/appMenus.tsx:100"
+        "src/appMenus.tsx:106"
       ],
       "state": "draft",
       "translation": "Alle einblenden"
@@ -52,7 +52,7 @@
     "YhDVQU2t": {
       "source": "Quit {$name}",
       "where": [
-        "src/appMenus.tsx:101"
+        "src/appMenus.tsx:107"
       ],
       "state": "draft",
       "translation": "„{$name}“ beenden"

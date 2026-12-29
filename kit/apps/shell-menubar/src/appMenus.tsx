@@ -71,6 +71,8 @@ const Name = tiwi(Title)`
 
 /** The id of the menu under the app's name: the app's own are numbers. */
 const NAME = "name";
+/** As many letters of the app's name as a row of its menu shows. */
+const NAME_MOST = 32;
 
 //
 // Entries.
@@ -94,12 +96,17 @@ const entriesOf = ({ state, rows }: OpenAppMenu): MenuEntry[] | undefined => {
 
 /** The rows of the menu under the app's name. Command-Q is not shown beside Quit: whether that key quits is the
  *  app's own matter, which the desktop does not know. */
-const nameEntriesOf = (name: string, canQuit: boolean): MenuEntry[] => [
-  { value: "hide", label: t`Hide ${name}`, shortcut: "Meta+H" },
-  { value: "hideOthers", label: t`Hide Others`, shortcut: "Alt+Meta+H" },
-  { value: "showAll", label: t`Show All` },
-  ...(canQuit ? [{ separator: true } as const, { value: "quit", label: t`Quit ${name}` }] : []),
-];
+const nameEntriesOf = (full: string, canQuit: boolean): MenuEntry[] => {
+  // A menu is as wide as its longest row: a long name is cut.
+  const letters = [...full];
+  const name = letters.length > NAME_MOST ? `${letters.slice(0, NAME_MOST).join("")}…` : full;
+  return [
+    { value: "hide", label: t`Hide ${name}`, shortcut: "Meta+H" },
+    { value: "hideOthers", label: t`Hide Others`, shortcut: "Alt+Meta+H" },
+    { value: "showAll", label: t`Show All` },
+    ...(canQuit ? [{ separator: true } as const, { value: "quit", label: t`Quit ${name}` }] : []),
+  ];
+};
 
 /** What a row of that menu does. */
 const nameActionOf = (menu: AppNameMenuController, value: string): (() => void) | undefined =>
