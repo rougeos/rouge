@@ -276,6 +276,8 @@ that plays them says so in its `kit` section:
   (`filesystems=xdg-run/rouge-media/decode:ro`). Nothing else: the field takes no path.
 - **The declaration alone gives nothing.** The image grants it by the app's id, for now to
   `com.rougeos.Videos` alone. In an app without the grant such a video is `unsupported`, and the app goes on.
+- **Another app of ours that wants `decodesVideo` asks the OS team first.** The image takes the right away
+  otherwise, and the app then sees no decoder.
 - **Only our own apps** (an id under `com.rougeos`) with a window may declare it. A trial build (below) drops it.
 - **An app in the image** may declare it; `service-files` writes nothing from it.
 

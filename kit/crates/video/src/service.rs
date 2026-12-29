@@ -31,6 +31,8 @@ const SLOT_MAX: u64 = 32 << 20;
 const POOL_BYTES_MAX: u64 = protocol::POOL_SLOTS as u64 * SLOT_MAX;
 /// `NeedPool`s with no picture between them: the first, and twice again for memory that is in swap.
 const ASKS_MAX: u32 = 3;
+/// The pause before a connection that was closed with no answer is made once more.
+const AGAIN: Duration = Duration::from_millis(500);
 /// `memfd_create`'s flag for memory that nothing is run from.
 const MFD_NOEXEC_SEAL: libc::c_uint = 8;
 /// The longest answer of the opening.
@@ -41,8 +43,11 @@ const ANSWER_MAX: usize = 64 << 10;
 pub enum Fail {
     /// No decoder on this computer.
     Absent,
-    /// The app's share of streams is used up, or the decoder takes no more callers.
+    /// The app's share of streams is used up: the decoder's own word.
     Busy,
+    /// The connection closed before any answer: too many streams of the person's are open, or the decoder
+    /// could not start. [`Stream::open`] tries once more and then gives [`Fail::Absent`].
+    Closed,
     /// The machine has no room for the pictures' memory.
     NoMemory,
     /// The decoder does not decode this stream: its format, profile or size.
@@ -56,26 +61,25 @@ pub enum Fail {
 /// Ends the waits of a stream, from any thread.
 pub struct Wake {
     event: OwnedFd,
+    /// Rung by a stop alone: what an opening waits on, which a seek does not end.
+    end: OwnedFd,
     is_flushing: AtomicBool,
     is_stopped: AtomicBool,
 }
 
 impl Wake {
     pub fn new() -> io::Result<Arc<Wake>> {
-        // SAFETY: a new descriptor, ours.
-        let event = unsafe { libc::eventfd(0, libc::EFD_CLOEXEC | libc::EFD_NONBLOCK) };
-        if event < 0 {
-            return Err(io::Error::last_os_error());
-        }
-        // SAFETY: as above.
-        let event = unsafe { OwnedFd::from_raw_fd(event) };
-        Ok(Arc::new(Wake { event, is_flushing: AtomicBool::new(false), is_stopped: AtomicBool::new(false) }))
+        let new = || {
+            // SAFETY: a new descriptor, ours.
+            let event = unsafe { libc::eventfd(0, libc::EFD_CLOEXEC | libc::EFD_NONBLOCK) };
+            // SAFETY: as above.
+            if event < 0 { Err(io::Error::last_os_error()) } else { Ok(unsafe { OwnedFd::from_raw_fd(event) }) }
+        };
+        Ok(Arc::new(Wake { event: new()?, end: new()?, is_flushing: AtomicBool::new(false), is_stopped: AtomicBool::new(false) }))
     }
 
     fn ring(&self) {
-        let one = 1u64;
-        // SAFETY: eight bytes into an eventfd.
-        unsafe { libc::write(self.event.as_raw_fd(), (&raw const one).cast(), 8) };
+        ring(&self.event);
     }
 
     /// A seek has begun (`true`), or its flush is over.
@@ -97,11 +101,26 @@ impl Wake {
     pub fn stop(&self) {
         self.is_stopped.store(true, Ordering::SeqCst);
         self.ring();
+        ring(&self.end);
+    }
+
+    /// Waits for `time`, or until a stop. False: stopped.
+    fn pause(&self, time: Duration) -> bool {
+        let mut polled = libc::pollfd { fd: self.end.as_raw_fd(), events: libc::POLLIN, revents: 0 };
+        // SAFETY: one pollfd of our own.
+        unsafe { libc::poll(&mut polled, 1, time.as_millis() as i32) };
+        !self.is_stopped.load(Ordering::SeqCst)
     }
 
     pub fn is_woken(&self) -> bool {
         self.is_flushing.load(Ordering::SeqCst) || self.is_stopped.load(Ordering::SeqCst)
     }
+}
+
+fn ring(event: &OwnedFd) {
+    let one = 1u64;
+    // SAFETY: eight bytes into an eventfd.
+    unsafe { libc::write(event.as_raw_fd(), (&raw const one).cast(), 8) };
 }
 
 /// The memory of pictures: the app's own, which the decoder writes into and this program only reads.
@@ -262,11 +281,26 @@ impl Stream {
         if config.len() > protocol::CONFIG_MAX {
             return Err(Fail::Unsupported("size".to_string()));
         }
-        let socket = UnixStream::connect(path).map_err(|e| match e.kind() {
-            io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused | io::ErrorKind::PermissionDenied => Fail::Absent,
-            _ => Fail::Busy,
-        })?;
-        Stream::over(socket, wake, codec, config, width, height)
+        let attempt = || {
+            let socket = UnixStream::connect(path).map_err(|e| match e.kind() {
+                io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused | io::ErrorKind::PermissionDenied => Fail::Absent,
+                _ => Fail::Closed,
+            })?;
+            Stream::over(socket, wake.clone(), codec, config, width, height)
+        };
+        match attempt() {
+            // Once more, after a moment. Then it is as with no decoder at all.
+            Err(Fail::Closed) => {
+                if !wake.pause(AGAIN) {
+                    return Err(Fail::Woken);
+                }
+                match attempt() {
+                    Err(Fail::Closed) => Err(Fail::Absent),
+                    other => other,
+                }
+            }
+            other => other,
+        }
     }
 
     pub(crate) fn over(socket: UnixStream, wake: Arc<Wake>, codec: &str, config: &[u8], width: u32, height: u32) -> Result<Stream, Fail> {
@@ -312,9 +346,8 @@ impl Stream {
             if self.input.len() > ANSWER_MAX {
                 return Err(Fail::Broken("an answer with no end"));
             }
-            // A connection past the socket's limit is closed with no reply.
             if let Some(Fail::Broken(_)) = self.failed {
-                return Err(if self.input.is_empty() { Fail::Busy } else { Fail::Broken("half an answer") });
+                return Err(if self.input.is_empty() { Fail::Closed } else { Fail::Broken("half an answer") });
             }
             if Instant::now() > until {
                 return Err(Fail::Broken("no answer"));
@@ -422,7 +455,12 @@ impl Stream {
 
     /// Writes what it can and reads what is there, waiting at most `wait` for either.
     fn exchange(&mut self, wait: Option<Duration>) -> Result<(), Fail> {
-        if self.wake.is_woken() {
+        // An opening is ended by a stop only: a seek that comes during it must not leave the file with no
+        // stream.
+        let (event, is_open) = (if self.is_open { &self.wake.event } else { &self.wake.end }, self.is_open);
+        let is_woken = |wake: &Wake| if is_open { wake.is_woken() } else { wake.is_stopped.load(Ordering::SeqCst) };
+        let event = event.as_raw_fd();
+        if is_woken(&self.wake) {
             return Err(Fail::Woken);
         }
         if let Some(Fail::Broken(why)) = self.failed {
@@ -432,12 +470,12 @@ impl Stream {
         let writes = if self.output.is_empty() { 0 } else { libc::POLLOUT };
         let mut polled = [
             libc::pollfd { fd: self.socket.as_raw_fd(), events: libc::POLLIN | writes, revents: 0 },
-            libc::pollfd { fd: self.wake.event.as_raw_fd(), events: libc::POLLIN, revents: 0 },
+            libc::pollfd { fd: event, events: libc::POLLIN, revents: 0 },
         ];
         let millis = wait.map_or(0, |w| w.as_millis().min(60_000) as i32);
         // SAFETY: two pollfds of our own.
         let count = unsafe { libc::poll(polled.as_mut_ptr(), 2, millis) };
-        if self.wake.is_woken() {
+        if is_woken(&self.wake) {
             return Err(Fail::Woken);
         }
         if count == 0 && wait.is_some() {
@@ -1010,6 +1048,65 @@ mod tests {
         stream.read(&held, |_| {}).unwrap();
         assert_eq!(stream.pools.iter().map(|p| p.number).collect::<Vec<_>>(), [2]);
         drop(go);
+        thread.join().unwrap();
+    }
+
+    /// A socket where the first `closed` connections are dropped unanswered and the rest are granted. The
+    /// count is of the connections made.
+    fn closing(name: &str, closed: usize) -> (std::path::PathBuf, Arc<std::sync::atomic::AtomicUsize>) {
+        let path = std::env::temp_dir().join(format!("kit-video-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        let made = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let count = made.clone();
+        std::thread::spawn(move || {
+            for mut socket in listener.incoming().flatten() {
+                if count.fetch_add(1, Ordering::SeqCst) >= closed {
+                    grant(&mut socket);
+                }
+            }
+        });
+        (path, made)
+    }
+
+    #[test]
+    fn closed_with_no_answer_is_tried_once_more() {
+        let (path, made) = closing("once", 1);
+        let wake = Wake::new().unwrap();
+        // A seek that comes during the opening does not end it.
+        wake.flushing(true);
+        let start = Instant::now();
+        let opened = Stream::open(&path, wake, "h264", &[1], 64, 64);
+        assert!(opened.is_ok(), "{:?}", opened.err());
+        assert_eq!(made.load(Ordering::SeqCst), 2);
+        assert!(start.elapsed() >= Duration::from_millis(500));
+    }
+
+    #[test]
+    fn closed_twice_is_no_decoder() {
+        let (path, made) = closing("twice", usize::MAX);
+        let opened = Stream::open(&path, Wake::new().unwrap(), "h264", &[1], 64, 64);
+        assert_eq!(opened.err(), Some(Fail::Absent));
+        std::thread::sleep(Duration::from_millis(700));
+        assert_eq!(made.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn a_stop_ends_the_pause_at_once() {
+        let (path, made) = closing("stop", usize::MAX);
+        let wake = Wake::new().unwrap();
+        let stopper = wake.clone();
+        let thread = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(100));
+            stopper.stop();
+        });
+        let start = Instant::now();
+        let opened = Stream::open(&path, wake, "h264", &[1], 64, 64);
+        let took = start.elapsed();
+        assert_eq!(opened.err(), Some(Fail::Woken));
+        assert!(took < Duration::from_millis(400), "{took:?}");
+        std::thread::sleep(Duration::from_millis(700));
+        assert_eq!(made.load(Ordering::SeqCst), 1);
         thread.join().unwrap();
     }
 }

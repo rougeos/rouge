@@ -108,6 +108,9 @@ mod linux {
         shape: Mutex<(u32, u32)>,
         /// Memory that a client gave.
         given_pools: AtomicUsize,
+        /// Connections still to be closed with no answer, and those closed so.
+        to_close: AtomicUsize,
+        closed: AtomicUsize,
     }
 
     fn serve(stand: Arc<Stand>, listener: UnixListener, real: Option<PathBuf>) {
@@ -117,6 +120,10 @@ mod linux {
                 if let Some(program) = &real {
                     let mut child = Command::new(program).stdin(OwnedFd::from(socket)).spawn().expect("rouge-media");
                     std::thread::spawn(move || child.wait());
+                    continue;
+                }
+                if stand.to_close.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1)).is_ok() {
+                    stand.closed.fetch_add(1, Ordering::SeqCst);
                     continue;
                 }
                 std::thread::spawn(move || {
@@ -916,6 +923,50 @@ mod linux {
         *stand.mode.lock().unwrap() = Mode::Good;
     }
 
+    /// A connection closed before any answer: tried once more, then as with no decoder.
+    fn closed_unanswered(stand: &Stand, clip: &Path) {
+        let close = |count: usize| {
+            stand.to_close.store(count, Ordering::SeqCst);
+            stand.closed.store(0, Ordering::SeqCst);
+        };
+        let closed = || stand.closed.load(Ordering::SeqCst);
+
+        close(1);
+        let screen = Screen::default();
+        let player = screen.open(clip);
+        let is_ready = screen.wait(State::Ready);
+        player.play();
+        sleep(Duration::from_millis(1000));
+        check(is_ready && closed() == 1 && screen.count() > 10 && screen.state() == State::Ready, format!("closed once with no answer, then answered: it plays ({:?}, {} closed)", screen.state(), closed()));
+        drop(player);
+
+        close(usize::MAX);
+        let screen = Screen::default();
+        let player = screen.open(clip);
+        let is_told = screen.wait(State::Unsupported);
+        sleep(Duration::from_millis(1200));
+        // Each of its two streams twice at the most, and the pictures' or the sound's twice at the least.
+        check(is_told && (2..=4).contains(&closed()) && screen.count() == 0, format!("closed twice: as with no decoder ({:?}, {} connections)", screen.state(), closed()));
+        drop(player);
+
+        close(usize::MAX);
+        let threads = || std::fs::read_dir("/proc/self/task").expect("threads").count();
+        sleep(Duration::from_millis(500));
+        let before = threads();
+        let screen = Screen::default();
+        let player = screen.open(clip);
+        let is_asked = within(5, || closed() >= 1);
+        sleep(Duration::from_millis(50));
+        let asked = closed();
+        let start = Instant::now();
+        drop(player);
+        let took = start.elapsed().as_secs_f64();
+        sleep(Duration::from_millis(1500));
+        let left = threads().saturating_sub(before);
+        check(is_asked && took < 0.3 && closed() == asked && left == 0, format!("closed while it waits to try again: nothing is left running ({took:.2} s, {asked} then {} connections, {left} threads)", closed()));
+        close(0);
+    }
+
     /// The chip's decoder comes first: another element that decodes H.264 here is taken as one.
     fn chips(stand: &Stand, clip: &Path) {
         // One that no chip has, but that takes H.264 where this machine has it.
@@ -1021,6 +1072,7 @@ mod linux {
             leaves_the_chip(&data.join("h264-aac.mp4"));
             faults(&stand, &data.join("h264-aac.mp4"));
             memory(&stand, &data.join("h264-aac.mp4"));
+            closed_unanswered(&stand, &data.join("h264-aac.mp4"));
             let wrongs = stand.wrongs.lock().unwrap().clone();
             check(wrongs.is_empty(), format!("the client broke no rule of the protocol ({wrongs:?})"));
         }

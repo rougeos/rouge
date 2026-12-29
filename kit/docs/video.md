@@ -46,6 +46,10 @@ An app has a share of the system's decoder: four videos at once. A video past it
 does nothing to it. Once another video is closed it plays, when it is opened anew: another file, or what
 calls `useVideo` mounted again (a new `key`). Nothing in the library tries again by itself.
 
+A connection that the decoder closes before it answers says something else: more than 32 streams of the
+person's are open, or the decoder could not start. The player tries once more after half a second, and then
+goes on as with no decoder at all: the video is `unsupported`.
+
 An app says that too many videos are open and offers to try again, with a button that mounts the player
 anew. It makes no loop of its own.
 
