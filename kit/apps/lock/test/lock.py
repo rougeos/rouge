@@ -54,6 +54,8 @@ MESSAGE = "Caps Lock is on"
 CLI = os.path.join(KIT, "packages", "cli", "node", "cli.mjs")
 W, H = 1200, 800
 PASSWORD = "zaymaxqw"
+# The program's own memory at rest, open, where software draws.
+OWN_MEMORY_MB = 1000
 KEYS = dict(zip("qwertyuiopasdfghjklzxcvbnm", (*range(16, 26), *range(30, 39), *range(44, 51))))
 ESCAPE, ENTER, CAPS = 1, 28, 58
 COVER = (15, 15, 18)  # desktop/compositor/src/lock.rs, COLOR
@@ -341,6 +343,11 @@ def run(work, built):
         # What it took for its start and no longer uses goes back to the system a few seconds after its last frame.
         said = Inspect(os.path.join(work, "inspect")).call("memory")["malloc"]
         check("lock.gives-memory-back-at-rest", said["last_release_ms"] is not None, said)
+        # What the program holds that is its own (not the files it shares), so that it does not grow unseen. The status
+        # file is read: the program lets nobody read its maps.
+        own = sum(int(line.split()[1]) for line in open(f"/proc/{pid_of_program()}/status") if line.startswith(("RssAnon:", "RssShmem:"))) // 1024
+        print(f"FIGURE lock.own-memory: {own} MB", flush=True)
+        check("lock.keeps-within-memory", own < OWN_MEMORY_MB, {"MB of its own": own, "limit": OWN_MEMORY_MB})
 
         # Locked: each picture from the first locked one on is the program's.
         told(cmd="lock")
