@@ -27,6 +27,7 @@ The tests and what they share are in integrity_*.py beside this file, which keep
   integrity_session.py: a person's session: graphics, the setup, two people,
     external disks.
   integrity_play.py: the play set and the sign-in screen.
+  integrity_links.py: a web link from a sandboxed app.
   integrity_questions.py: the question at an app's first start.
   integrity_dev.py: the development door.
   integrity_memory.py: the memory guarantees, Node, fonts and the app
@@ -54,6 +55,7 @@ import integrity_sleep  # noqa: E402
 import integrity_machine  # noqa: E402
 import integrity_network  # noqa: E402
 import integrity_session  # noqa: E402
+import integrity_links  # noqa: E402
 import integrity_play  # noqa: E402
 import integrity_questions  # noqa: E402
 import integrity_dev  # noqa: E402
@@ -75,7 +77,7 @@ from integrity_lib import _login_and_check  # noqa: E402
 # The files that share() reaches.
 MODULES = (
     integrity_lib, integrity_boot, integrity_sleep, integrity_machine, integrity_network,
-    integrity_session, integrity_play, integrity_questions, integrity_dev, integrity_memory, integrity_credentials)
+    integrity_session, integrity_links, integrity_play, integrity_questions, integrity_dev, integrity_memory, integrity_credentials)
 
 
 def share(name, value):
@@ -115,7 +117,7 @@ TESTS["G38"] = t_first_question  # the question at an app's first start, on the 
 TESTS["G37"] = t_typing  # what the image holds of fcitx5, and Korean typed with it (task T2308)
 TESTS["G43"] = t_system_menu  # the system menu, by the keys and by the pointer (task T2200)
 TESTS["IW1"] = t_idle_wakes  # services that look for a missing folder every 4 s (task T2279)
-TESTS["G7"] = t_play  # the play set and the painter in a session with ours (task T299); records G7, G8 (Files, T519), G9 (kit-system, T571) G10 (a sandboxed caller, T591), G11 (the picture helper, T675), G12 (what an app of the image starts, T657), G14 (the picture of the song that plays, T882) G21 (what the compositor offers, T611) G22 (our services' locks, T1692) and G34 (the image's own apps, T515)
+TESTS["G7"] = t_play  # the play set and the painter in a session with ours (task T299); records G7, G8 (Files, T519), G9 (kit-system, T571) G10 (a sandboxed caller, T591), G11 (the picture helper, T675), G12 (what an app of the image starts, T657), G14 (the picture of the song that plays, T882) G21 (what the compositor offers, T611) G22 (our services' locks, T1692) G34 (the image's own apps, T515) and G46 (a web link from a sandboxed app, T2055)
 TESTS["D1"] = t_dev  # the development door (task T216); records D1 and D2
 TESTS["D3"] = t_no_tpm  # the dev image with no TPM: the machine ID and the waits (task T260)
 TESTS["CK1"] = t_clock_stop  # the clock service does not hold a shutdown (task T1193)
