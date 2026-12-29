@@ -235,6 +235,29 @@ static void two_in_a_stream(void)
     printf("still arrive: %d %d, held %d %d\n", runs[SIGUSR1] > before, runs[SIGBUS] > other, held(SIGUSR1), held(SIGBUS));
 }
 
+/* One of the three, sent over and over without a pause, by several senders. The kernel holds the next one
+   back while a handler runs; a translator that does not can be entered again and again, until its stack for
+   signals is over. */
+static void *many(void *signal)
+{
+    for (int i = 0; i < 20000; i++)
+        syscall(SYS_tgkill, getpid(), main_thread, (int)(long)signal);
+    return 0;
+}
+
+static void flood(void)
+{
+    pthread_t thread[4];
+    set(SIGBUS, count, SA_RESTART);
+    set(SIGSEGV, count, SA_RESTART);
+    main_thread = syscall(SYS_gettid);
+    for (int i = 0; i < 4; i++)
+        pthread_create(&thread[i], 0, many, (void *)(long)(i < 3 ? SIGBUS : SIGSEGV));
+    for (int i = 0; i < 4; i++)
+        pthread_join(thread[i], 0);
+    printf("arrived: %d %d, held %d %d\n", runs[SIGBUS] > 0, runs[SIGSEGV] > 0, held(SIGBUS), held(SIGSEGV));
+}
+
 /* --- Segments ------------------------------------------------------------------------------------- */
 
 static unsigned first_data[4] = { 0x11111111 }, second_data[4] = { 0x22222222 };
@@ -446,6 +469,7 @@ int main(void)
     ONE(held_fault);
     ONE(two_at_once);
     ONE(two_in_a_stream);
+    ONE(flood);
     ONE(saved_and_restored);
     ONE(selectors_on_return);
     ONE(load_at_the_end);
