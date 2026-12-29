@@ -276,6 +276,7 @@
 //!   material version N                           bind the manager up to version N from here on (1 if not said)
 //!   material win|popup|layer:NAME fill RRGGBBAA  set_fill (version 2; nothing committed)
 //!   material win|popup|layer:NAME fill-flood N   N set_fill of as many colors, no commit
+//!   material win|popup|layer:NAME tint N         set_tint (version 3, the shell's alone; nothing committed)
 //!   material win|popup rects X Y W H R [...]     set_rects on the surface's material object (made on first
 //!                                                use; nothing committed): "ok" or "dead ..."
 //!   pictures LAYER places N...                   rouge_window_pictures_v1's set_places on that layer surface, with
@@ -2450,6 +2451,7 @@ fn main() {
                     }
                     ["none"] => m.unwrap().set_rects(Vec::new()),
                     ["fill", rgba] => m.unwrap().set_fill(u32::from_str_radix(rgba, 16).unwrap()),
+                    ["tint", n] => m.unwrap().set_tint(n.parse().unwrap()),
                     ["fill-flood", n] => {
                         let o = m.unwrap();
                         for i in 0..n.parse::<u32>().unwrap() {
@@ -4807,6 +4809,15 @@ impl Ctx {
             for y in 0..h {
                 for x in 0..w {
                     data.extend_from_slice(&blocks(x, y).to_le_bytes());
+                }
+            }
+        } else if a == 4 {
+            // 04RRGGBB: d6RRGGBB painted at a strength from none, at the first corner, to whole.
+            for y in 0..h {
+                for x in 0..w {
+                    let at = 0xd6 * (x + y) as u32 / (w + h - 2).max(1) as u32;
+                    let pm = |shift: u32| (((rgb >> shift) & 0xff) * at / 255) << shift;
+                    data.extend_from_slice(&((at << 24) | pm(16) | pm(8) | pm(0)).to_le_bytes());
                 }
             }
         } else if a == 1 {

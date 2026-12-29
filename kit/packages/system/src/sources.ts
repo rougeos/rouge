@@ -4,6 +4,7 @@
 // a general binding to the bus.
 import type { WriteResult } from "./family.ts";
 import { automaticBrightness, displayBrightness } from "./powerService.ts";
+import { readAppMenuRows, type AppMenuRow } from "./appMenuRows.ts";
 import { isScope, observeCopies, ownPlaces, type AppCopies, type StartedRun } from "./appCopies.ts";
 import { current as valueNow, watch } from "./family.ts";
 import { observeRunningApps, type RunningApp } from "./runningApps.ts";
@@ -465,10 +466,33 @@ function readStatusIcons(json: unknown): StatusIcons {
 
 const items: HelperSource<StatusIcons> = { family: "statusIcons", name: "statusIcons.items", read: readStatusIcons, isAbsentWithoutHelper: true };
 
+/** What an app's icon has in its own menu, while that is open (`openStatusMenu`). */
+export interface StatusMenu {
+  /** Which opening it is of. */
+  readonly opening: number;
+  /** `none`: the app has no menu there, or none any more. `silent`: it did not answer in time. */
+  readonly state: "ready" | "none" | "silent";
+  /** The app's own words, bounded: at most 60 rows a menu and 300 in all. */
+  readonly rows: readonly AppMenuRow[];
+}
+
+type StatusMenuWrite = { readonly opening: number } & ({ readonly open: number } | { readonly press: number; readonly token?: string } | { readonly close: true });
+
+function readStatusMenu(json: unknown): StatusMenu | undefined {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  const opening = numberOf(o.opening);
+  return opening === undefined ? undefined : { opening, state: o.state === "ready" || o.state === "silent" ? o.state : "none", rows: readAppMenuRows(o.items) };
+}
+
+const menu: WritableHelperSource<StatusMenu | undefined, StatusMenuWrite> = {
+  family: "statusIcons", name: "statusIcons.menu", read: readStatusMenu, write: (value) => value, isAbsentWithoutHelper: true,
+};
+
 /** The statusIcons family: the icons of the apps that ask for one. For the desktop's
  *  bar alone: while it is watched, this session tells its apps that there is a place for them.
- *  `unknown` while another program has that name. */
-export const statusIcons = { items } as const;
+ *  `unknown` while another program has that name. `menu` is that of the one icon whose menu is open:
+ *  `openStatusMenu` opens it. */
+export const statusIcons = { items, menu } as const;
 
 const standard: OwnSource<StandardFolders> = { family: "folders", name: "folders.standard", observe: observeStandardFolders };
 
