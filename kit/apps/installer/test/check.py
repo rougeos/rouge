@@ -126,6 +126,12 @@ class Stick:
         self.press(f"installer-choose-{disk}")
         return self.comes("installer-confirm")
 
+    def logged(self):
+        """The program's own lines, and the stand-in's last ones."""
+        ours = [l.strip() for l in open(self.a.err_path, errors="replace") if "[installer]" in l]
+        theirs = open(os.path.join(self.work, "service.log"), errors="replace").read().splitlines()
+        return {"program": ours[-5:], "service": theirs[-8:]}
+
     def starts(self):
         return self.relay.calls.count("Start")
 
@@ -175,6 +181,7 @@ def the_way():
         s.press("installer-choose-11")
         s.press("installer-erase")
         running = s.comes("installer-progress")
+        before = {"says": s.says(), "log": s.logged(), "calls": s.relay.calls[-8:]}
         s.a.p.kill()
         s.a.p.wait()
         s.a.stop()
@@ -182,7 +189,7 @@ def the_way():
         joined = s.comes("installer-progress") or s.has("installer-installed")
         done = s.comes("installer-installed", 200)
         check("installer.started-again-joins-and-starts-nothing", running and joined and done and s.starts() == 1,
-              {"running": running, "joined": joined, "done": done, "starts": s.starts(), "says": s.says()})
+              {"running": running, "joined": joined, "done": done, "starts": s.starts(), "says": s.says(), "before": before})
     finally:
         s.stop()
 
