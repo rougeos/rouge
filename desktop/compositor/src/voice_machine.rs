@@ -5,8 +5,9 @@
 //! left does not leave, and the connection is dropped if it was in the middle of being set up. A connection that
 //! may hold a sentence is told `CANCEL self` itself, the farewell's too.
 //!
-//! **The limit** of what an order asks is `LIMIT` from the order, and `COLD` where the voice's target was just
-//! started and the voice has not answered yet: its server starts only then.
+//! **The limit** of what an order asks is `LIMIT` from the order, and `COLD` where the voice may have to start
+//! first and has not answered: after the voice's target was started, and on the installer's stick on every new
+//! connection, as connecting is what starts it there.
 //!
 //! **Reader off:** the farewell is a sentence like any other. The target and the connection, over which the
 //! farewell can still be cancelled, go `GRACE` after the keys, not if the reader is on again by then. So no
@@ -46,6 +47,17 @@ pub const REPLY_MOST: usize = 4096;
 pub struct Said {
     pub text: String,
     pub lang: String,
+}
+
+/// Where the voice is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Place {
+    /// In a person's session (their lock): the socket's unit is asked for.
+    Person,
+    /// The sign-in screen and first setup: the voice's target follows the reader.
+    Screen,
+    /// The installer's stick: nothing is ordered; a connection starts the voice, and its end ends it.
+    Stick,
 }
 
 /// What the compositor asks. Of two that the thread has not taken, the newer one stands, but that the screen was
@@ -147,8 +159,9 @@ enum Step {
 
 struct Job {
     said: Said,
-    /// Of the order that asked for it.
+    /// Of the order that asked for it, and when that was.
     number: u64,
+    at: Instant,
     /// The socket's unit was asked for.
     has_asked: bool,
     step: Step,
@@ -160,6 +173,7 @@ struct Job {
 struct Link {
     /// The replies that are still to come, in order.
     due: VecDeque<Due>,
+    has_answered: bool,
 }
 
 #[derive(Default)]
@@ -172,8 +186,7 @@ enum Conn {
 }
 
 pub struct Machine {
-    /// Where nobody is signed in the target follows the reader.
-    is_nobodys: bool,
+    place: Place,
     conn: Conn,
     job: Option<Job>,
     /// By when what the last order asked has to be answered.
@@ -187,8 +200,8 @@ pub struct Machine {
 }
 
 impl Machine {
-    pub fn new(is_nobodys: bool, now: Instant) -> Self {
-        Machine { is_nobodys, conn: Conn::None, job: None, until: now, is_on: false, target: false, stop_at: None, is_cold: false }
+    pub fn new(place: Place, now: Instant) -> Self {
+        Machine { place, conn: Conn::None, job: None, until: now, is_on: false, target: false, stop_at: None, is_cold: false }
     }
 
     /// When it wants a `Tick`, if nothing else happens.
@@ -232,10 +245,11 @@ impl Machine {
         }
         self.time(now, &mut acts);
         self.advance(now, &mut acts);
-        let target = self.is_nobodys && (self.is_on || (self.target && self.stop_at.is_some()));
+        let is_screen = self.place == Place::Screen;
+        let target = is_screen && (self.is_on || (self.target && self.stop_at.is_some()));
         // (Nothing is waiting for a voice whose target goes.)
         self.is_cold &= target;
-        if changed || target != self.target {
+        if is_screen && (changed || target != self.target) {
             self.target = target;
             // (Before anything that waits for it.)
             acts.insert(0, Act::Target(target));
@@ -246,7 +260,7 @@ impl Machine {
     fn order(&mut self, order: Order, unsent: bool, acts: &mut Vec<Act>) {
         if order.is_on {
             // (A target that is not up is started by this order.)
-            self.is_cold |= self.is_nobodys && !self.target;
+            self.is_cold |= self.place == Place::Screen && !self.target;
             self.stop_at = None;
         } else if order.changed {
             self.stop_at = Some(order.at + GRACE);
@@ -254,7 +268,7 @@ impl Machine {
         self.until = order.at + if self.is_cold { COLD } else { LIMIT };
         self.is_on = order.is_on;
         let number = order.number;
-        self.job = order.said.map(|said| Job { said, number, has_asked: false, step: Step::Cancel, may_retry: false });
+        self.job = order.said.map(|said| Job { said, number, at: order.at, has_asked: false, step: Step::Cancel, may_retry: false });
         match &mut self.conn {
             Conn::None => {}
             Conn::Connecting(_) => self.drop_link(acts),
@@ -276,6 +290,10 @@ impl Machine {
                 }
             }
         }
+        // (A connection that has not answered may still be starting the voice; `advance` sees to a new one.)
+        if self.place == Place::Stick && matches!(&self.conn, Conn::Up(link) if !link.has_answered) {
+            self.until = order.at + COLD;
+        }
     }
 
     fn reply(&mut self, code: u16, acts: &mut Vec<Act>) {
@@ -290,6 +308,7 @@ impl Machine {
         // (A refused request is still due as it fails: something was asked, so it is said.)
         let Some(&due) = link.due.front().filter(|due| due.code() == code) else { return self.fail(ErrorKind::InvalidData, acts) };
         link.due.pop_front();
+        link.has_answered = true;
         self.is_cold = false;
         if due == Due::Text && self.job.as_ref().is_some_and(|job| job.step == Step::Queued) {
             self.job = None;
@@ -325,7 +344,10 @@ impl Machine {
             Conn::None => {
                 job.step = Step::Cancel;
                 self.conn = Conn::Connecting(None);
-                if !self.is_nobodys && !std::mem::replace(&mut job.has_asked, true) {
+                if self.place == Place::Stick {
+                    self.until = job.at + COLD;
+                }
+                if self.place == Place::Person && !std::mem::replace(&mut job.has_asked, true) {
                     acts.push(Act::Socket);
                 }
                 return acts.push(Act::Connect);

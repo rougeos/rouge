@@ -23,8 +23,9 @@
 //! reader is on and `GRACE` after. An order that fails or is not answered within a second is given again, `TRIES`
 //! times in all and `PAUSE` apart, and anew at each change of the reader, never sooner than that: the manager
 //! takes no more than five starts in ten seconds. If the compositor ends, the base's units stop the target.
-//! The installer's stick has no person's service manager: `STICK` in the environment of the setup's session, and
-//! of no other, names the voice's socket, and `TARGET` is then the system's.
+//! On the installer's stick nothing is ordered of any service manager: `STICK` in the environment of the setup's
+//! session, and of no other, names the voice's socket. Connecting there starts the sound server and the voice,
+//! and they end a few seconds after the connection does.
 
 use std::{
     collections::VecDeque,
@@ -47,7 +48,7 @@ use zbus::Connection;
 
 use crate::{
     state::Comp,
-    voice_machine::{Act, Input, LIMIT, Machine, Order, REPLY_MOST, Said, reply},
+    voice_machine::{Act, Input, LIMIT, Machine, Order, Place, REPLY_MOST, Said, reply},
 };
 
 /// The longest sentence that is said.
@@ -193,7 +194,11 @@ fn language(lang: &str) -> &str {
 }
 
 fn start(is_nobodys: bool, stick: Option<PathBuf>) -> Option<Arc<Post>> {
-    let is_systems = stick.is_some();
+    let place = match (&stick, is_nobodys) {
+        (Some(_), _) => Place::Stick,
+        (None, true) => Place::Screen,
+        (None, false) => Place::Person,
+    };
     let socket = stick.or_else(|| std::env::var_os("XDG_RUNTIME_DIR").map(|dir| PathBuf::from(dir).join(SOCKET)))?;
     let started = || -> io::Result<Arc<Post>> {
         let (wake, woken) = UnixStream::pair()?;
@@ -203,14 +208,17 @@ fn start(is_nobodys: bool, stick: Option<PathBuf>) -> Option<Arc<Post>> {
         // Whether the target's orders fail: that has its line, and the voice that is then missing needs no other.
         let is_unit_failing = Arc::new(AtomicBool::new(false));
         let (units, wanted) = watch::channel(Wanted::default());
-        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
-        let failing = is_unit_failing.clone();
-        let units_run = move || {
-            runtime.block_on(orders_units(wanted, is_systems, &failing));
-            // (Not waiting for what a bus that hangs still has under way.)
-            runtime.shutdown_background();
-        };
-        thread::Builder::new().name("voice-unit".into()).spawn(units_run)?;
+        // (On the stick there is nothing to order, and no thread that would.)
+        if place != Place::Stick {
+            let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+            let failing = is_unit_failing.clone();
+            let units_run = move || {
+                runtime.block_on(orders_units(wanted, &failing));
+                // (Not waiting for what a bus that hangs still has under way.)
+                runtime.shutdown_background();
+            };
+            thread::Builder::new().name("voice-unit".into()).spawn(units_run)?;
+        }
         let now = Instant::now();
         let speaker = Speaker {
             post: post.clone(),
@@ -219,7 +227,7 @@ fn start(is_nobodys: bool, stick: Option<PathBuf>) -> Option<Arc<Post>> {
             units,
             is_unit_failing,
             is_told: false,
-            machine: Machine::new(is_nobodys, now),
+            machine: Machine::new(place, now),
             stream: None,
             read: Vec::new(),
             unsent: VecDeque::new(),
@@ -241,11 +249,10 @@ struct Wanted {
     sockets: u64,
 }
 
-async fn order(bus: &mut Option<Connection>, is_systems: bool, member: &str, unit: &str) -> Result<(), String> {
+async fn order(bus: &mut Option<Connection>, member: &str, unit: &str) -> Result<(), String> {
     let asks = async {
         if bus.is_none() {
-            let new = if is_systems { Connection::system().await } else { Connection::session().await };
-            *bus = Some(new.map_err(|_| "no bus".to_owned())?);
+            *bus = Some(Connection::session().await.map_err(|_| "no bus".to_owned())?);
         }
         let Some(bus) = bus else { return Err("no bus".into()) };
         let systemd = "org.freedesktop.systemd1";
@@ -264,7 +271,7 @@ async fn order(bus: &mut Option<Connection>, is_systems: bool, member: &str, uni
 }
 
 /// The one thread that gives the manager orders: what is wanted and what it took are two things.
-async fn orders_units(mut wanted: watch::Receiver<Wanted>, is_systems: bool, is_failing: &AtomicBool) {
+async fn orders_units(mut wanted: watch::Receiver<Wanted>, is_failing: &AtomicBool) {
     let mut bus = None;
     // None: an order failed, and nothing is known.
     let (mut target, mut took, mut tries) = (false, Some(false), 0);
@@ -284,13 +291,13 @@ async fn orders_units(mut wanted: watch::Receiver<Wanted>, is_systems: bool, is_
                 }
                 // (Its failure says nothing: the voice may run already, and if not, that has its line.)
                 if std::mem::replace(&mut sockets, now.sockets) != now.sockets {
-                    _ = order(&mut bus, is_systems, "StartUnit", UNIT).await;
+                    _ = order(&mut bus, "StartUnit", UNIT).await;
                 }
             }
             Ok(Err(_)) => return,
             Err(_) => {
                 let member = if target { "StartUnit" } else { "StopUnit" };
-                match order(&mut bus, is_systems, member, TARGET).await {
+                match order(&mut bus, member, TARGET).await {
                     Ok(()) => {
                         (took, tries) = (Some(target), 0);
                         is_failing.store(false, Ordering::Relaxed);
@@ -506,7 +513,7 @@ mod tests {
                 units,
                 is_unit_failing: Arc::default(),
                 is_told: false,
-                machine: Machine::new(false, Instant::now()),
+                machine: Machine::new(Place::Person, Instant::now()),
                 stream: None,
                 read: Vec::new(),
                 unsent: VecDeque::new(),

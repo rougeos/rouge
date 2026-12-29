@@ -241,6 +241,8 @@ def nobody(hc, renderer, target, work, say):
         comp, ctl, cenv, log = hc.lock_start(renderer, target, rt, f"wayland-reader-{name}", None, env, args, how="open" if is_setup else "locked")
         drawer = window = None
         orders = lambda since=0: [(member, unit) for member, unit, _ in manager.orders[since:]]
+        # On the stick nothing is ordered of anybody.
+        want = lambda *asked: [] if is_stick else list(asked)
         logged = lambda: open(os.path.join(rt, f"wayland-reader-{name}.log"), errors="replace").read()
         try:
             if not is_setup:
@@ -270,13 +272,16 @@ def nobody(hc, renderer, target, work, say):
                 hc.wait_for(lambda: any(w["focused"] for w in hc.ask(ctl, {"cmd": "windows"})["windows"]))
                 types(SECRET[:6])
             say(is_on(False), f"{name}: off at the start")
+            # (On the stick connecting starts the voice, and its first answer takes its time.)
+            voice.slow = 1.5 if is_stick else 0
             chord(F5, META)
             say(is_on(True), f"{name}: Command-F5 turns it on, and the lock's line says so")
-            say(hc.wait_for(lambda: orders() == [START]) and hc.wait_for(lambda: "Screen reader on" in voice.texts()),
-                f"{name}: the voice's target is started and it says so: {orders()}, {voice.texts()}")
+            say(hc.wait_for(lambda: "Screen reader on" in voice.texts(), 4) and hc.wait_for(lambda: orders() == want(START)),
+                f"{name}: the voice says so, after a start that is ordered but on the stick: {orders()}, {voice.texts()}")
             chord(S, META, ALT)
             say(is_on(False), f"{name}: Command-Option-S turns it off")
-            say(hc.wait_for(lambda: voice.texts()[-1:] == ["Screen reader off"]) and orders() == [START],
+            voice.slow = 0
+            say(hc.wait_for(lambda: voice.texts()[-1:] == ["Screen reader off"]) and orders() == want(START),
                 f"{name}: \"off\" is said, and the target stays for now: {orders()}, {voice.texts()}")
             chord(S, META, ALT)
             before = state()["lock"]
@@ -297,15 +302,20 @@ def nobody(hc, renderer, target, work, say):
                 say(sent == SECRET.encode(), f"{name}: and the password that is sent is what was typed")
             began = time.monotonic()
             say(orders(rapid) == [], f"{name}: press after press starts and stops nothing: {orders(rapid)}")
-            is_stopped = hc.wait_for(lambda: orders(rapid) == [STOP], 12)
-            say(is_stopped and time.monotonic() - began > 8, f"{name}: the last wish holds, ten seconds after the keys: {orders(rapid)}, {time.monotonic() - began:.1f} s")
+            # Ten seconds after the keys the target is stopped, and the connection goes.
+            conn = voice.conns[-1]
+            is_over = hc.wait_for(lambda: (conn["gone"] and orders(rapid) == want(STOP)), 12)
+            say(is_over and time.monotonic() - began > 8, f"{name}: the last wish holds, ten seconds after the keys: {orders(rapid)}, {time.monotonic() - began:.1f} s")
             told = json.dumps(drawer.lines()) if drawer else ""
             found = hc.never_said(voice, logged(), [SECRET])
             say(found == [] and not any(SECRET[i:i + 4] in told for i in range(len(SECRET) - 3)),
                 f"{name}: what was typed is in no log, on no line and not told the voice: {found}")
-            say({unit for _, unit in orders()} == {TARGET} and other.orders == [] and named.conns == [],
+            say({unit for _, unit in orders()} == set() if is_stick else {unit for _, unit in orders()} == {TARGET}, f"{name}: no other unit is ordered: {orders()[:4]}")
+            say(other.orders == [] and named.conns == [] and (not is_stick or manager.orders == []),
                 f"{name}: no other unit and no other manager is asked, no other socket opened: {orders()[:4]}, {other.orders}, {len(named.conns)}")
             say(os.listdir(desktop) == [] and os.listdir(home) == [], f"{name}: nothing is written: {os.listdir(desktop)}, {os.listdir(home)}")
+            if is_stick:
+                stick_again(hc, say, chord, voice, logged)
             if name == "setup":
                 farewells(hc, say, chord, voice, manager, orders, logged)
         finally:
@@ -317,6 +327,25 @@ def nobody(hc, renderer, target, work, say):
             hc.stop(comp, log)
             accounts.stop()
             listener.close()
+
+
+def stick_again(hc, say, chord, voice, logged):
+    """On the stick every new connection may have to start the voice; one that has answered has a second."""
+    n = len(voice.texts())
+    voice.slow = 1.5
+    chord(F5, META)
+    is_heard = hc.wait_for(lambda: voice.texts()[n:] == ["Screen reader on"], 4)
+    say(is_heard, f"stick: a first answer after a second and a half is still heard: {voice.texts()[n:]}")
+    voice.slow = 0
+    voice.held.clear()
+    lines = logged().count("the voice does not say it")
+    n = len(voice.texts())
+    chord(F5, META)
+    time.sleep(1.5)
+    voice.held.set()
+    time.sleep(0.5)
+    say(voice.texts()[n:] == [] and logged().count("the voice does not say it") == lines + 1,
+        f"stick: a later sentence on the same connection has a second, with one line: {voice.texts()[n:]}")
 
 
 def farewells(hc, say, chord, voice, manager, orders, logged):

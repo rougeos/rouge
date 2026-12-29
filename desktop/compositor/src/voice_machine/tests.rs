@@ -9,8 +9,12 @@ struct Walk {
 
 impl Walk {
     fn new(is_nobodys: bool) -> Self {
+        Walk::at_place(if is_nobodys { Place::Screen } else { Place::Person })
+    }
+
+    fn at_place(place: Place) -> Self {
         let began = Instant::now();
-        Walk { machine: Machine::new(is_nobodys, began), began, now: began }
+        Walk { machine: Machine::new(place, began), began, now: began }
     }
 
     fn at(&mut self, millis: u64) -> Vec<Act> {
@@ -284,4 +288,29 @@ fn the_socket_unit_is_asked_for_once_a_sentence() {
     assert!(acts.iter().filter(|act| **act == Act::Connect).count() > 40);
     // And none where nobody is signed in: the target has it.
     assert!(!Walk::new(true).say("one").contains(&Act::Socket));
+}
+
+/// On the installer's stick a connection starts the voice: every new one has the long limit until it answers,
+/// and nothing is ordered of any service manager.
+#[test]
+fn the_stick_orders_nothing_and_waits_for_each_new_connection() {
+    let mut walk = Walk::at_place(Place::Stick);
+    let mut acts = walk.say("one");
+    assert_eq!(acts, [Act::Connect]);
+    assert_eq!(walk.machine.wake(), Some(walk.began + COLD));
+    assert_eq!(walk.at(1500), []);
+    acts.extend(walk.step(Input::Connected));
+    // A newer order, on a connection that has not answered.
+    walk.say("two");
+    assert_eq!(walk.machine.wake(), Some(walk.now + COLD));
+    walk.step(Input::Connected);
+    for code in [208, 213, 201, 230, 225] {
+        acts.extend(walk.reply(code));
+    }
+    walk.say("three");
+    assert_eq!(walk.machine.wake(), Some(walk.now + LIMIT));
+    // The connection lost: the new one may have to start the voice again.
+    walk.step(Input::Broken(ErrorKind::UnexpectedEof));
+    assert_eq!(walk.machine.wake(), Some(walk.now + COLD));
+    assert!(!acts.iter().any(|act| matches!(act, Act::Target(_) | Act::Socket)));
 }
