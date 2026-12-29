@@ -752,7 +752,38 @@ def heard():
         about, surfaces = described(), [n["name"] for n in reader.walk() if n["depth"] == 1]
         check("questions.heard.whose-question-it-is", bool(about) and about == "(<'From Flathub. Published by mail.example, confirmed. The app calls itself Mail.'>,)" and bool(surfaces) and set(surfaces) == {"Desktop"},
               {"description": about, "surfaces": surfaces})
+
+        # What the card says of the maker (T2598). A package that the source made and the maker did not verify
+        # is said to be packaged by the source, on one line and with no publisher; a verified maker is named; where
+        # the service does not say, or calls the maker confirmed and names nobody, nothing is said of the maker.
+        # The switches start as the service says, on here.
+        texts = lambda: [re.sub("[\u2068\u2069]", "", n["name"]) for n in reader.walk()]
+        both = [{"word": "files", "on": True}, {"word": "notifications", "on": True}]
+        cases = [
+            ("packaged", {"is_packaged_by_source": True, "source": "Flatport"}, ["Packaged by Flatport"]),
+            ("verified", {"is_packaged_by_source": False}, ["From Flathub", "Published by mail.example, confirmed"]),
+            ("not-said", {"publisher": None}, ["From Flathub"]),
+            ("packaged-by-a-source-with-no-title", {"is_packaged_by_source": True, "source": ""}, []),
+        ]
         q.service.ask(None)
+        q.goes()
+        for number, (case, fields, lines) in enumerate(cases, 30):
+            q.service.ask(question(str(number), q.token(), permissions=both, **fields))
+            came = q.comes() and q.shown(str(number))
+            about, seen = wait_for(described, 5), texts()
+            saved = os.environ.get("KIT_JOB_FILES")
+            if saved:
+                time.sleep(1.0)
+                with open(os.path.join(saved, f"question-maker-{case}.png"), "wb") as f:
+                    f.write(ask(q.d.ctl, {"cmd": "picture"})["png"])
+            said_of_it = [t for t in seen if t.startswith(("From ", "Packaged by ", "Published by ")) or "confirmed" in t.lower()]
+            check(f"questions.maker.{case}-is-shown", came and said_of_it == lines, {"lines": said_of_it, "texts": seen})
+            heard_as = " ".join([*(f"{line}." for line in lines), "The app calls itself Mail."])
+            check(f"questions.maker.{case}-is-heard", came and about == f"(<'{heard_as}'>,)", {"description": about})
+            on = {w: "checked" in q.states(f"question-{w}-switch") for w in ("files", "notifications")}
+            check(f"questions.maker.{case}-switches-start-on", came and all(on.values()), {"switches": on})
+            q.service.ask(None)
+            q.goes()
         q.goes()
         q.service.ask(question("2", q.token(), maker="not_confirmed", publisher=None, risks=["maker-not-confirmed", "unknown-source"], source="", name_from="app"))
         came = q.comes() and q.shown("2")
