@@ -53,7 +53,7 @@ there: without one all of it is UNJUDGED, except where the workflow requires one
     python3 apps/shell-dock/test/dock.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import glob, json, os, re, shutil, signal, sqlite3, subprocess, sys, time
+import glob, json, os, re, shutil, signal, sqlite3, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -916,10 +916,19 @@ class Manager:
 
     def __init__(self, fake):
         self.address = f"unix:path=/tmp/kit-dock-bus-{os.getpid()}"
-        self.bus = int(subprocess.run(["dbus-daemon", "--session", "--fork", "--print-pid=1", f"--address={self.address}"], capture_output=True, text=True, check=True).stdout)
+        # What this bus starts (an accessibility bus) inherits its runtime folder and puts its socket there: in
+        # the session's own it would take the place of the session's, and remove it as it goes.
+        self.runtime = tempfile.mkdtemp(prefix="kit-dock-run-")
+        self.bus = int(subprocess.run(["dbus-daemon", "--session", "--fork", "--print-pid=1", f"--address={self.address}"], capture_output=True, text=True, check=True,
+                                      env=dict(os.environ, XDG_RUNTIME_DIR=self.runtime)).stdout)
         self.p = subprocess.Popen([fake], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1, env=dict(os.environ, DBUS_SESSION_BUS_ADDRESS=self.address))
         self.called = []
         self.p.stdout.readline()
+
+    def reads(self):
+        """A screen reader reads, for a desktop on this bus."""
+        subprocess.run(["gdbus", "call", "--address", self.address, "--dest", "org.a11y.Bus", "--object-path", "/org/a11y/bus",
+                        "--method", "org.freedesktop.DBus.Properties.Set", "org.a11y.Status", "IsEnabled", "<true>"], check=True, capture_output=True, timeout=10)
 
     def tells(self, id, start, active="active", result="success", code=0, status=0):
         """How that start of the app is from now on."""
@@ -953,6 +962,7 @@ class Manager:
         self.p.kill()
         self.p.wait()
         os.kill(self.bus, signal.SIGTERM)
+        shutil.rmtree(self.runtime, ignore_errors=True)
 
 
 def with_a_manager():
@@ -1256,7 +1266,7 @@ def forces():
         for id, start in ((NOTES, STARTED), (CHAT, CHAT_STARTED), (MAIL, MAIL_STARTED)):
             manager.tells(id, start)
         helper("active")
-        assistive(True)
+        manager.reads()
         d = Dock(compositor_env={"DBUS_SESSION_BUS_ADDRESS": manager.address, "ROUGE_COMPOSITOR_TEST_LATE_MS": "10000"})
         d.install(CHAT, "Chat")
         d.is_there()
@@ -1283,7 +1293,7 @@ def forces():
 
         d.menu(NOTES)
         d.key(END)
-        client = Client(d.pid())
+        client = Client(d.pid(), session=manager.address)
         focused = lambda: [n["name"] for n in client.walk() if 12 in n["states"]]  # noqa: E731
         on_quit = bool(wait_for(lambda: focused()[-1:] == ["Quit"], 5))
         with client.events() as ev:
@@ -1340,7 +1350,6 @@ def forces():
     finally:
         if d is not None:
             d.stop("forces")
-        assistive(False)
         manager.stop()
 
 
