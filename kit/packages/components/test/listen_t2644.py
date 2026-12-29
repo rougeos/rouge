@@ -112,7 +112,10 @@ def question(how):
 def column():
     from column import Column
     from shell import window
-    c = Column(services=True)
+    from upower import UPower
+    upower = UPower()
+    upower.start()
+    c = Column(services=True, compositor_env={"DBUS_SYSTEM_BUS_ADDRESS": upower.address})
     d = c.d
     try:
         wait_for(lambda: d.node("menu-bar-clock"), 30)
@@ -141,6 +144,7 @@ def column():
         done(w)
     finally:
         c.stop("listen-column")
+        upower.close()
 
 
 def dock():

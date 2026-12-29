@@ -44,8 +44,14 @@ python3 /tmp/manager.py & manager=$!
 dbus-monitor --address "$DBUS_SESSION_BUS_ADDRESS" > /tmp/bus.log 2>&1 & monitor=$!
 sleep 1
 for place in "$@"; do
+  case $place in
+    *@*) variant=${place#*@}; place=${place%@*}
+      python3 $here/listen_variants.py $variant && (cd ../desktop/apps/shell && node "$CLI" build --entry src/main.tsx --css src/app.css --out dist/app.mjs >/tmp/apps.log 2>&1) || { tail -20 /tmp/apps.log; echo "FAIL variant $variant"; continue; }
+      echo "VARIANT $variant" ;;
+    *) variant= ;;
+  esac
   ORCA_WALK=$K/tests/tools/orca_walk_t2644.py timeout 420 python3 $here/listen_t2644.py $place 2>/tmp/walk.err | grep -E "^(HEARD|PLACE|BROKEN|READER)|Error|^ " | cut -c1-1500 > /tmp/walk.out
-  cat /tmp/walk.out; grep -q "^PLACE" /tmp/walk.out || { echo "BROKEN $place"; tail -8 /tmp/walk.err | cut -c1-300; }
+  cat /tmp/walk.out; [ -z "$variant" ] || git checkout -q ../desktop/apps/shell-questions/src/questionCard.tsx; grep -q "^PLACE" /tmp/walk.out || { echo "BROKEN $place"; tail -8 /tmp/walk.err | cut -c1-300; }
 done
 kill $manager $monitor
 tests/lib/session.sh stop

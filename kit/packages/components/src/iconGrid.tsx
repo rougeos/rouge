@@ -665,7 +665,10 @@ export function IconGrid<T>(props: IconGridProps<T>) {
       // Its own focus or that of what is in it: the field of an edit gives it back without the
       // selection ever changing its color.
       onFocusWithin={s.setFocused}
-      onFocus={onEditFocus}
+      onFocus={(e) => {
+        onEditFocus();
+        s.arrive(e);
+      }}
     >
       <Body ref={s.bodyRef} measure role="none" focusable={false} onPress={(e: PressEvent) => {
         // The press that left the field, where the app kept the edit.
