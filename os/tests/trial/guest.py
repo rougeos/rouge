@@ -58,7 +58,7 @@ def trace_on():
     if not os.path.exists(f"{T}/trace"):
         say("trace:", sh(f"mount -t tracefs nodev {T}"))
     tw("events/btrfs/btrfs_space_reservation/filter", 'type == "space_info:enospc"')
-    tw("events/btrfs/btrfs_space_reservation/trigger", "stacktrace:3 if bytes == 393216")
+    tw("events/btrfs/btrfs_space_reservation/trigger", 'stacktrace:3 if type == "space_info:enospc" && bytes == 393216')
     tw("events/btrfs/btrfs_space_reservation/enable", "1")
     say("loop dio:", {p: open(p).read().strip() for p in glob.glob("/sys/block/loop*/loop/dio")})
 
