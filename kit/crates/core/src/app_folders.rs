@@ -1,7 +1,7 @@
 //! The folders beside the image's that apps are installed in, by the session's variables and without them.
 //!
 //! One file for two programs, so that what is listed can also be started (T1284): this crate, which starts an app
-//! and finds those for a file, and the system helper, which names every app (`kit/system/helper`, that takes the file
+//! and finds those for a file, and the system helper, which names every app (`desktop/system/helper`, that takes the file
 //! by its path: its workspace has no crate of this one's, D228). So it needs the standard library alone.
 use std::ffi::OsString;
 use std::path::PathBuf;

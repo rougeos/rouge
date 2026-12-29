@@ -11,7 +11,7 @@ license = "MIT"
 publish = false
 description = "The desktop's portal backend: one session service, one module an interface"
 
-# Each feature is named, and nothing else is on. The first five are in kit/system's lock file, at the
+# Each feature is named, and nothing else is on. The first five are in desktop/system's lock file, at the
 # same versions (README.md, "Crates").
 [dependencies]
 zbus = { version = "5", default-features = false, features = ["tokio"] }

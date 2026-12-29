@@ -3,6 +3,6 @@
 # elsewhere. UNJUDGED without the compositor's binary.
 part wifi-question-stays 6
 build() {
-  (cd "$kit/apps/shell" && timeout 120 node "$cli" build --entry test/app/wifiQuestionStays.tsx --css src/app.css --out dist/wifiQuestionStays.mjs)
+  (cd "$kit/../desktop/apps/shell" && timeout 120 node "$cli" build --entry test/app/wifiQuestionStays.tsx --css src/app.css --out dist/wifiQuestionStays.mjs)
 }
-run() { timeout 240 python3 apps/shell-controls/test/wifi_question_stays.py; }
+run() { timeout 240 python3 ../desktop/apps/shell-controls/test/wifi_question_stays.py; }

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Text selected on macOS with a real pointer and copied with Command-C, in test/app/selectAcross.tsx
 (T2575). What was copied is pasted into a field and read there. On Linux the same is asked of the
-Tasks app (apps/tasks/test/behaviour.py, `select.across-…`).
+Tasks app (../tools/tasks/test/behaviour.py, `select.across-…`).
 
 - `wrapped`: a drag over all the lines of one paragraph takes them all;
 - `down`, `up`: a drag from the first text to the last, and back, takes every text between, a line

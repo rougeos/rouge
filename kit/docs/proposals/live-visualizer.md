@@ -1,6 +1,6 @@
 # The live visualizer: from the sound the computer plays to a few bars
 
-T1614, step 1, accepted 2026-12-26. Step 2, the helper's part, is `sound.levels` in `kit/system`.
+T1614, step 1, accepted 2026-12-26. Step 2, the helper's part, is `sound.levels` in `desktop/system`.
 
 "Trial" below is hosted job gh-51940512287 (arm64, a sound server of its own, PipeWire 1.6.12,
 two null outputs). The image has 1.6.11. No real sound card, speaker or music was used.

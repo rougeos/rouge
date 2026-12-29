@@ -36,7 +36,7 @@ done
 # By default the framework's entries, and those of the repository's apps (apps/, beside kit/).
 if (( ! ${#folders[@]} )); then
   folders=("$KIT")
-  [[ -d $KIT/../apps ]] && folders+=("$(cd "$KIT/../apps" && pwd)")
+  for d in apps desktop/apps tools/tasks; do [[ -d $KIT/../$d ]] && folders+=("$(cd "$KIT/../$d" && pwd)"); done
 fi
 
 pidfile=$MAC_RUN/canvas.pid

@@ -7,7 +7,7 @@ import { SnapshotCanvas } from "./snapshotCanvas.tsx";
 import { AgentCanvas } from "./agentCanvas.tsx";
 import { loadSettings } from "./state.ts";
 import { FocusCanvas, type Focus } from "./focusCanvas.tsx";
-import { replyWith } from "../../tasks/src/folder.ts";
+import { replyWith } from "../../../../tools/tasks/src/folder.ts";
 
 if (process.env.KIT_CANVAS_MODE === "snapshot") {
   // Fake requests settle at once, so pictures show the settled state.

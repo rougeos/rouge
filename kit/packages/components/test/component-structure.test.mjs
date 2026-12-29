@@ -170,7 +170,7 @@ test("every controller is declared as the rule says", () => {
   const bad = files.map((f) => [f, analyzeControllers(f)]).filter(([, p]) => p.length).map(([f, p]) => `${f}\n  ${p.join("\n  ")}`);
   assert.deepEqual(bad, [], `controllers that break the rule (kit/docs/app-structure.md):\n${bad.join("\n")}`);
   // The check reads the controllers it is meant to: the Tasks app's, at least.
-  assert.ok(files.includes("apps/tasks/src/useTaskDetails.ts") && files.includes("apps/tasks/src/useNewTask.ts"));
+  assert.ok(files.includes("../tools/tasks/src/useTaskDetails.ts") && files.includes("../tools/tasks/src/useNewTask.ts"));
 });
 
 test("the controller rule catches what it names", () => {

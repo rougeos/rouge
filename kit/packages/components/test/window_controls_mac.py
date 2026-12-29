@@ -5,7 +5,7 @@
 The app of test/app/lifetime.tsx, which here ends with its window, started with `isClosable` and
 `isMinimizable` false, in a real window with its title bar hidden (its three buttons lie over the
 content, and the inspect interface says where). Input is posted through the system (CGEvent,
-apps/tasks/test/macpointer.swift):
+../tools/tasks/test/macpointer.swift):
 
 - `os.mac.window-stays.buttons`: from the first frame, the close and minimize buttons take no
   press and the zoom button does; once the app says the window may go, all three do.
@@ -31,7 +31,7 @@ from kitapp import inspect_path, line_call  # noqa: E402
 CLI = os.path.join(KIT, "packages", "cli", "node", "cli.mjs")
 NODE = os.environ.get("KIT_NODE", "node")
 BUNDLE = os.path.join(HERE, "app", "dist", "lifetime.mjs")
-POINTER_SRC = os.path.join(KIT, "apps", "tasks", "test", "macpointer.swift")
+POINTER_SRC = os.path.join(KIT, "..", "tools", "tasks", "test", "macpointer.swift")
 # How long the window is watched after a press that must do nothing.
 STAYS_S = 1.0
 

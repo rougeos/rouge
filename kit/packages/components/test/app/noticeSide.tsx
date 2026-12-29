@@ -4,7 +4,7 @@
 import type { FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { NoticeCard } from "../../../../apps/shell-notices/src/noticeCard.tsx";
+import { NoticeCard } from "../../../../../desktop/apps/shell-notices/src/noticeCard.tsx";
 
 //
 // Constants.

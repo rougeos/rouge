@@ -5,7 +5,7 @@
 //
 // Node's timers run on the monotonic clock, which stands still while the machine sleeps: after a wake
 // the next tick would come when the time left before the sleep has run out. So a program that is told
-// of a wake calls `lookAtClock`: the desktop's is, by the compositor (`watchWakes`, apps/shell-feed;
+// of a wake calls `lookAtClock`: the desktop's is, by the compositor (`watchWakes`, desktop/apps/shell-feed;
 // T1866). The locked screen's listens anew as it is seen again (T2218).
 
 //

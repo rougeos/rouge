@@ -1,11 +1,11 @@
 ---
 id: T2443
 title: Session: the message bus's own limits, chosen and measured
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T17:37Z
+updated: 2026-12-29T12:35Z
 ---
 
 ## Goal
@@ -21,3 +21,9 @@ It comes after the twenty-second joint branch.
 - [ ] The limits that the session's message bus starts with are written down, each with why it has that value
 - [ ] The desktop, its services and ten open apps stay well below each of them, measured on an image
 - [ ] A test on the image compares the running bus with that page
+
+## Log
+
+- 2026-12-29T12:35Z started
+- 2026-12-29T12:35Z An agent measures what the bus holds with the desktop and ten open windows, chooses the limits and adds the test.
+- 2026-12-29T12:35Z started

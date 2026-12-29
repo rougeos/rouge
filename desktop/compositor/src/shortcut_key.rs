@@ -99,7 +99,7 @@ fn chosen(file: &Path) -> Option<Chosen> {
 }
 
 /// The methods have forgotten what they learned, and the file asks for it no more. The folder is locked
-/// meanwhile, as by the helper that writes for Settings (kit/system, settings_file.rs).
+/// meanwhile, as by the helper that writes for Settings (desktop/system, settings_file.rs).
 fn has_forgotten(folder: &Path) -> io::Result<()> {
     let held = File::open(folder)?;
     held.lock()?;

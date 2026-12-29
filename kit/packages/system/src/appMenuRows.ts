@@ -1,4 +1,4 @@
-// The rows of a menu that belongs to a program of its own, as the readers of such menus tell them (kit/system,
+// The rows of a menu that belongs to a program of its own, as the readers of such menus tell them (desktop/system,
 // helper/src/menus): of a window's menus, and of an icon's in the bar. Bounds and cleaning are the reader's.
 
 export interface AppMenuRow {

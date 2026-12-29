@@ -1,11 +1,11 @@
 ---
 id: T2334
 title: Apps: ask when an app waits for other devices at home
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T08:28Z
+updated: 2026-12-29T12:36Z
 parent: T2143
 ---
 
@@ -24,3 +24,9 @@ With UDP, which many games use, an app that waits looks like one that only sends
 - [ ] Tried with ten common apps which of them listen everywhere, so that it is known how often a person would be asked
 - [ ] On an image, a second device reaches the app after the yes and not before
 - [ ] Kit has the question's words, and Settings the switch
+
+## Log
+
+- 2026-12-29T12:35Z started
+- 2026-12-29T12:35Z An agent tries ten common apps and records which of them wait for other devices, and how often a person would be asked.
+- 2026-12-29T12:36Z started

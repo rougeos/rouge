@@ -1,6 +1,6 @@
 """Where a key's frame spends its time on the interface thread, from the renderer's own interaction
 timing, which posts each key's phases to a local collector: here, a small one. For the typing
-measurements: apps/tasks/test/key_delay.py and tests/bench/key_cost.py."""
+measurements: ../tools/tasks/test/key_delay.py and tests/bench/key_cost.py."""
 import http.server, json, threading
 
 # What an app is started with to have every key sent. The renderer sends the interactions longer than

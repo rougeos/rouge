@@ -26,8 +26,8 @@ const OTHER_FORM = {
 /** Every translation of every package and app under kit/, as `[where, text]`. */
 function translations(language) {
   const out = [];
-  for (const group of ["packages", "apps"]) {
-    for (const name of readdirSync(join(KIT, group))) {
+  for (const group of ["packages", "apps", "../desktop/apps", "../tools"]) {
+    for (const name of readdirSync(join(KIT, group), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name)) {
       const file = join(KIT, group, name, "locales", `${language}.json`);
       if (!existsSync(file)) continue;
       for (const [id, { translation }] of Object.entries(JSON.parse(readFileSync(file, "utf8")).messages)) {

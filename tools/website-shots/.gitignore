@@ -1,0 +1,9 @@
+# Build output and test state, as kit/.gitignore had them here.
+dist/
+*.node
+node_modules/
+.vite/
+__pycache__/
+*.db
+*.db-shm
+*.db-wal

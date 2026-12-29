@@ -3,7 +3,7 @@
 app, test/app/severalWindows.tsx, which here ends with its last window). Each window has its title bar
 hidden, so its three buttons lie over its content and the inspect interface says where. Two windows, `a`
 the app's first and `b` opened after it; input is posted through the system (CGEvent,
-apps/tasks/test/macpointer.swift):
+../tools/tasks/test/macpointer.swift):
 
 - `os.mac.several.open`: each is on the screen at its own size, with buttons of its own.
 - `os.mac.several.buttons`: `b` that may not be closed has its close button off, and `a` all three on,
@@ -36,7 +36,7 @@ from kitapp import find, inspect_path, line_call  # noqa: E402
 CLI = os.path.join(KIT, "packages", "cli", "node", "cli.mjs")
 NODE = os.environ.get("KIT_NODE", "node")
 BUNDLE = os.path.join(HERE, "app", "dist", "severalWindows.mjs")
-POINTER_SRC = os.path.join(KIT, "apps", "tasks", "test", "macpointer.swift")
+POINTER_SRC = os.path.join(KIT, "..", "tools", "tasks", "test", "macpointer.swift")
 # As the app has them (severalWindows.tsx).
 SIZES = {"a": [420, 300], "b": [520, 360], "d1": [480, 400]}
 ALL, NO_CLOSE = [True, True, True], [False, True, True]

@@ -1012,7 +1012,7 @@ in the file it lands in.
   - the override props stay (per use), and an app's catalog can override any library message
     (globally);
   - `strings.ts` and its export are removed; the library ships `locales/` instead.
-- **The Tasks app**, the first user (`apps/tasks/src/strings.ts`, 95 lines, and `format.ts`).
+- **The Tasks app**, the first user (`tools/tasks/src/strings.ts`, 95 lines, and `format.ts`).
   What it does by hand today is exactly what this replaces: `` count: (n) => `${n} ${n === 1 ?
   "task" : "tasks"}` `` (an English plural), `rowLabel(…)` (a sentence joined from seven pieces,
   which no translator can reorder), `minutesAgo`, an English clock and month table in
