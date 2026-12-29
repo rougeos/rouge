@@ -46,6 +46,7 @@ const Panel = tiwi.view`
 `;
 
 const Label = tiwi.text`
+  text-balance
   whitespace-normal
 `;
 

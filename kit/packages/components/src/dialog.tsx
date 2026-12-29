@@ -172,6 +172,7 @@ const Description = tiwi.text`
   text-xs
   leading-[19px]
   text-secondary
+  text-pretty
   whitespace-normal
 `;
 

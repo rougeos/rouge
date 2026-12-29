@@ -74,6 +74,7 @@ const Sign = tiwi.icon`
 
 const Words = tiwi.text`
   shrink
+  text-balance
   whitespace-normal
   text-primary
 `;

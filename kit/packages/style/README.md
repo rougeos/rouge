@@ -87,6 +87,11 @@ Among the cases:
   design's Fira Code); `tabular-nums` gives digits of equal width (OpenType `tnum`, inherited);
   `whitespace-normal` wraps between words, and a word longer than its line between its
   characters (never inside one), as `line-clamp-*` does, so no `break-*` class is needed;
+  `text-balance` on a wrapped text makes its lines about equally long, and its box, where it takes
+  its text's width, as narrow as they are; `text-pretty` fills the lines and keeps the last one from
+  being a short word alone; `text-wrap` takes either back. Neither takes more lines than the text has
+  without it. Balanced is for a title or a sentence: a text of more than six lines, a text that is cut
+  and a monospaced one stay as they were (T1602);
   `truncate` is one line, clipped, with an ellipsis (`truncate-fade` fades it instead and
   `truncate-middle` cuts its middle, below);
   `underline` underlines in the text's colour (at the font's own position: `underline-offset-*`,
