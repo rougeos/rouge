@@ -2406,11 +2406,18 @@ What a client can and cannot do today:
   - That is read from the app's process as it connects. The connection waits for it, 100 ms at most.
 - **The person's typing methods** (T1922, `src/typing.rs`; the same page, section 3): `"methods"` in
   `~/config/desktop/keyboard.json`, after the account's own layout, which is not said there. Korean and pinyin
-  are `[{"typing": "korean"}, {"typing": "pinyin"}]`. An entry that is not known here is passed over, a layout
-  (`{"layout": "ru"}`, T1797) among them. What is no list leaves the last one in force. Settings writes it with
+  are `[{"typing": "korean"}, {"typing": "pinyin"}]`. An entry that is not known here is passed over.
+  What is no list leaves the last one in force. Settings writes it with
   `keyboard.settings` (`kit/system/README.md`), and has no row for it yet (step `switching`).
-  - Control-Space and the key 한/영 go to the method used before. With Control held each further press goes on
-    through the list. With no method in it both keys are the app's.
+  - **Keyboard layouts stand in the same list** (T2485; step `layouts`): `{"layout": "ch", "variant": "fr"}`.
+    - A switch gives every app another keymap, with the layout in force. So no app is told which others the person
+      has. It is one for the whole desktop, and not one for each window.
+    - With a method on, and on a locked screen, the account's own holds. After the way in, the one before is on again.
+    - They are compiled as the file is read, on that thread. One that is no layout is passed over, with a line in
+      the log, and the account's own is not there a second time.
+    - With layouts alone in the list no method runs, and no app is offered text input for it.
+  - Control-Space and the key 한/영 go to the one used before. With Control held each further press goes on
+    through the list. With nothing in it both keys are the app's.
   - fcitx5 runs while there is one in the list, on or not, so a switch waits for nothing, and only while this
     session is in front: as another person's comes, it is ended, and started again as this one is back.
     The method itself stays on. A switch between two methods of fcitx5's does not start it anew.

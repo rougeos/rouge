@@ -71,8 +71,7 @@ if (process.argv[2] === "area") {
   say("at first", watchTyping((typing) => {
     say(typing ?? null);
     if (typing?.on === 0) {
-      askForTyping(typing.methods[1]);
-      askForTyping(typing.methods[0]);
+      typing.methods.toReversed().forEach(askForTyping);
     }
   }).now ?? null);
   // Before any line: nothing is said.
@@ -397,13 +396,13 @@ if (process.argv[2] === "area") {
   });
 
   test("the ways of typing are told as the compositor says them, and one is asked for as it was named (T1922)", async () => {
-    const methods = [{ layout: "us", name: "English (US)" }, { typing: "korean" }];
+    const methods = [{ layout: "us", name: "English (US)" }, { typing: "korean" }, { layout: "ch", variant: "fr", name: "French (Switzerland)" }];
     const line = (typing) => `${JSON.stringify({ focus: null, area: { end: 0, backs: 0 }, desktops: { all: [1], inSight: 1 }, ...(typing && { typing }) })}\n`;
-    const lines = ['{"feed":1}\n', line(), line({ methods, on: 0, plain: null }), line({ methods, on: 1, plain: "app" }), line({ methods, on: 1, plain: "later" }), line({ methods, on: 2, plain: null }), line({ methods, on: 1, plain: "field" }), line()];
+    const lines = ['{"feed":1}\n', line(), line({ methods, on: 0, plain: null }), line({ methods, on: 1, plain: "app" }), line({ methods, on: 1, plain: "later" }), line({ methods, on: 3, plain: null }), line({ methods: [{ ...methods[2], variant: 1 }], on: 0, plain: null }), line({ methods, on: 1, plain: "field" }), line()];
     assert.deepEqual(await seen(lines, "typing"), {
       // (A reason not known is none, and one that is not understood shows no item.)
       saw: [["at first", null], [{ methods, on: 0 }], [{ methods, on: 1, plain: "app" }], [{ methods, on: 1 }], [null], [{ methods, on: 1, plain: "field" }], [null]],
-      back: '{"method":{"typing":"korean"}}\n{"method":{"layout":"us"}}\n',
+      back: '{"method":{"layout":"ch","variant":"fr"}}\n{"method":{"typing":"korean"}}\n{"method":{"layout":"us"}}\n',
     });
   });
 

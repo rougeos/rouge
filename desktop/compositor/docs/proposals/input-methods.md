@@ -73,7 +73,7 @@ Anything else ends fcitx5, as a crash would. That is judged as a message is read
 My pick is the desktop's, `~/config/desktop/keyboard.json`: the compositor already follows it, and it holds the person's shortcut key. fcitx5 is told its part at each start, so there is one truth.
 
 - **The first method is always the account's own layout.** It is not written a second time. Sign-in and the lock use it.
-- **Others follow, layouts and engines in one list:** French, Korean, Pinyin. As `"methods"`: `[{"layout": "fr"}, {"typing": "korean"}]`. What the compositor does not know it passes over, so a file of a later version does no harm. Layouts are passed over too until there can be several (T1797).
+- **Others follow, layouts and engines in one list:** French, Korean, Pinyin. As `"methods"`: `[{"layout": "fr"}, {"typing": "korean"}]`. What the compositor does not know it passes over, so a file of a later version does no harm. A layout has its variant beside it, where it is one: `{"layout": "ch", "variant": "fr"}` (T2485).
 - **Each method has a layout under it.** Korean and zhuyin go by the place of the keys, so they use the American one. Pinyin goes by letters, so it uses the person's own [J].
 
 **Who acts on Control-Space: the compositor,** before any app, where it handles the launcher's key.
