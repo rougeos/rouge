@@ -13,7 +13,7 @@ import time
 SECONDS = (68, 4)  # pixman and gles on a hosted runner, as the check prints them
 LINES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "administrator-lines.jsonl")
 
-TAB, DOWN = 15, 108
+TAB, DOWN, RIGHT = 15, 108, 106
 # As the real program names it: with its app's id.
 NAME = "com.rougeos.Lock.question"
 GREEN, BLOCK = (32, 192, 64), (300, 80)
@@ -42,13 +42,13 @@ def step(hc, renderer, target, work):
     with open(os.path.join(config, "keyboard.json"), "w") as f:
         f.write('{"methods":[{"layout":"fr"}]}')
     env = {"ROUGE_SHORTCUT_KEY_FOLDER": config, "ROUGE_COMPOSITOR_TEST_CHECK_MS": str(LIMIT_S * 1000)}
-    # The bar whose menu Control-Escape opens.
+    # The bar whose menu Control-Escape opens. It is the dock too.
     path = os.path.join(rt, "bar.sock")
     listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     listener.bind(path)
     listener.listen(1)
     probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
-    pieces = {"bar": f"command = {probe} --connect {path}\nmenu = menus\n"}
+    pieces = {"bar": f"command = {probe} --connect {path}\nfeed = yes\nmenu = menus\ndock = dock\n"}
     with listener, hc.lock_draws(renderer, target, rt, "wayland-question-stands", right, env, pieces=pieces) as (c, born):
         c.bar = hc.ShellProbe(listener)
         c.bar("layer menus top 40 20 222222 anchor=bl keyboard=none")
@@ -62,6 +62,7 @@ def step(hc, renderer, target, work):
         presses(hc, c, q, say, asks, secret)
         locks(hc, c, q, say, asks[0], right, secret)
         endings(hc, c, q, say, asks[0], secret)
+        moved(hc, c, q, say, asks[0])
         names(q, say, asks)
         one_layout(hc, c, q, say, asks[0], config)
         logged = c.logged()
@@ -564,6 +565,29 @@ def endings(hc, c, q, say, ask, secret):
     say(n == said and q.stands(ask), f"nothing is said of it to the next one, which may ask: {q.words()[said:n]}")
     c.press(hc.ESCAPE)
     q.ended(int(q.words()[-1]["question"]))
+
+
+def moved(hc, c, q, say, ask):
+    """A window is moved from the dock as it comes (dock_move.rs)."""
+    # (With a zone: one without is a dock that hides.)
+    c.bar("layer dock top 400 50 222222 anchor=b exclusive=50 keyboard=none")
+    time.sleep(0.2)
+    for state in ("press", "release"):
+        hc.told_to(c.ctl, {"cmd": "test_button", "x": hc.SIZE[0] // 2, "y": hc.SIZE[1] - 25, "state": state})
+    c.bar("feed-write " + (json.dumps({"move": hc.window(c.ctl)["id"]}) + "\n").encode().hex())
+    is_moved = lambda: hc.ask(c.ctl, {"cmd": "info"})["grabs"]["pointer"]
+    assert hc.wait_for(is_moved, 2), "no window is moved from the dock"
+    at = hc.window(c.ctl)
+    n = q.stands(ask)
+    is_still = is_moved()
+    c.press(RIGHT)
+    hc.told_to(c.ctl, {"cmd": "test_motion", "dx": 20, "dy": 20})
+    now = hc.window(c.ctl)
+    say(not is_still and (now["x"], now["y"]) == (at["x"], at["y"]),
+        f"a window that is moved from the dock is put down as it comes, and neither a key nor the pointer moves it: {is_still}, {now['x']},{now['y']} from {at['x']},{at['y']}")
+    c.press(hc.ESCAPE)
+    q.ended(n)
+    c.bar("layer-destroy dock")
 
 
 def one_layout(hc, c, q, say, ask, config):

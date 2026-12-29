@@ -2372,7 +2372,7 @@ where
     let (overlay, top): (Vec<&LayerSurface>, Vec<&LayerSurface>) = upper
         .into_iter()
         .filter(|l| s.edge.is_none_or(|e| !e.is_it(l.wl_surface())))
-        .filter(|l| s.front_full || l.namespace() != RECORDING_DOT)
+        .filter(|l| s.front_full || l.namespace().rsplit('.').next() != Some(RECORDING_DOT))
         .partition(|l| l.layer() == Layer::Overlay);
     // Under the question about the paused apps, which is over all others, the color that says so. On
     // every screen.
@@ -2591,7 +2591,8 @@ where
     }
 }
 
-/// The namespace of the shell's dot for a microphone in use (README.md, "The
+/// The name of the shell's surface that is its dot for a microphone in use: the
+/// last part of its namespace, which the app's id stands before (README.md, "The
 /// recording dot").
 const RECORDING_DOT: &str = "recording-dot";
 
@@ -3515,6 +3516,12 @@ impl Comp {
             );
         };
         for w in self.windows_shown(screen) {
+            // One that has left another screen, which has drawn no frame since: what that one showed of it
+            // counts no more. (Else it is still that screen's here, and no screen's once that one has drawn.)
+            let on = self.window_screens(w);
+            for left in self.screens.ids().filter(|s| *s != screen && on & s.bit() == 0 && crate::screens::in_pass(w, *s)) {
+                w.with_surfaces(self.forgets(left));
+            }
             w.with_surfaces(update);
         }
         for l in layer_map_for_output(&output).layers() {

@@ -759,6 +759,8 @@ shares no build with the renderer.
   - **The setup of a new computer** (`os/services/setup`) runs in a session of this class too, which is nobody's. It
     is told from this screen by `--start open`, as the sign-in screen never opens: it has the program that `--shell`
     names and a socket, asks nobody who can sign in, and is not locked, as nothing could open it (T2432).
+    On the stick that installs nobody answers `systemctl --user`: such a start says so in its log and goes on, where a
+    person's desktop ends (T2512).
   - **Who is chosen** is known to the compositor alone: whoever signed in last, or else the first of the list. Left and
     Right choose the one before or after, while nothing is typed, and Escape the one it began with. Where the chosen
     person leaves the list, what was typed goes, and the next one is chosen, or else the one before (T2472).
@@ -2187,8 +2189,11 @@ What a client can and cannot do today:
       arrow keys move it by 10 points, with Shift by 1, and nothing holds it at a line then.
     - *No app gets* the press, its release or any key meanwhile. The keys for the desktops, for sound and light,
       the lock and another terminal do as ever; every other key does nothing.
-    - *What ends a drag ends it*, and the window stays where it is, in reach: the lock, the session that goes
-      behind, a screen that goes or changes, a window that closes, is minimized or changes its mode.
+    - *What ends a drag ends it*, and the window stays where it is, in reach: the lock, a question for an
+      administrator, the session that goes behind, a screen that goes or changes, a window that closes, is
+      minimized or changes its mode. So does a
+      surface of the shell that takes the keyboard. A question that comes by itself takes none: it stands beside
+      the move, whose keys these still are, and the press that puts the window down is no answer to it.
     - The window has `"moving":true` in the line while it lasts. The dock's program has a screen reader say that it
       has begun, and the keys that end it.
   - Its last word is `{"dock":"look"}`, for an app that could not open: a dock that hides (below) is shown for
@@ -3313,7 +3318,8 @@ may no longer be enough.
 ### The recording dot
 
 The shell shows that a program records as an orange item in its bar, and where that bar is not seen,
-as a small dot in a surface of the overlay layer with the namespace `recording-dot` (T110). The
+as a small dot in a surface of the overlay layer named `recording-dot` (T110): its namespace is that
+name, or ends in it after the app's id (`com.rougeos.Shell.recording-dot`). The
 compositor draws that surface only on a screen whose front window is full screen, so that the dot
 goes and the bar's sign is seen in one frame: the shell is told nothing about full screen, and a
 program that draws the dot learns no app's name by it. Another surface of that name is drawn no

@@ -1001,6 +1001,10 @@ impl Comp {
         self.switcher_cancel();
         let kb = self.seat.get_keyboard().unwrap();
         if !self.input_is_taken() && kb.current_focus().as_ref() != Some(surface) {
+            // What is typed there moves no window (dock_move.rs).
+            if self.dock_move.is_some() {
+                self.dock_move_ends();
+            }
             self.focus_return = self.keyboard_had();
             self.opening_ends();
             self.give_keyboard(Some(surface.clone()), smithay::utils::SERIAL_COUNTER.next_serial());
