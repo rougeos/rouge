@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T15:34Z
+updated: 2026-12-29T16:23Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T246
@@ -68,3 +68,5 @@ Lean: 1
 - 2026-12-29T15:15Z Both outside readings judged; repairs made locally on the work branch, tests being run.
 - 2026-12-29T15:33Z Review repairs committed locally on the work branch; the account service's tests pass. Not pushed.
 - 2026-12-29T15:34Z The points of both outside readings are judged and the review points repaired. It goes into image 30, after two more tests and another trial in a virtual machine.
+- 2026-12-29T16:23Z Work committed locally on the work branch; one virtual machine check is left for the next agent. Not pushed.
+- 2026-12-29T16:23Z The first half is built and proven on a virtual machine with a test image: the whole way for an administrator, and a restart. Taking an administrator's rights away and erasing an account are handled too. The second half waits for the owner's answer.
