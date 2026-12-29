@@ -385,6 +385,18 @@ class Rules(unittest.TestCase):
         os.unlink(os.path.join(self.t, "run/rouge/accounts/changing"))
         self.assertIn("systemctl stop rouge-greeter.service", self.run_rules("not-new")[2])
 
+    def test_a_sign_in_screen_that_comes_forward_between_the_two_looks_is_not_stopped(self):
+        # The change that brings it ends right after ben was seen in front.
+        self.sessions(9, ben=9)
+        self.put("active.rouge-greeter.service", "active")
+        self.put("run/rouge/accounts/changing", "")
+        self.put("bin/systemctl", f"#!/bin/sh\nT={self.t}\n" + TOOLS["systemctl"].replace(
+            "ActiveState) ", 'ActiveState) rm -f "$T/run/rouge/accounts/changing"; echo tty1 >"$T/sys/class/tty/tty0/active"; ') + "\n")
+        status, _, asked = self.run_rules("not-new")
+        self.assertEqual(status, 0)
+        self.assertIn("systemctl show -P ActiveState rouge-greeter.service", asked)
+        self.assertNotIn("systemctl stop", asked)
+
     def test_a_session_on_the_terminal_in_front_keeps_it_while_logind_says_nothing_of_it(self):
         # A restart: its unit waits, and no login session is there.
         self.sessions(8, ben=8)

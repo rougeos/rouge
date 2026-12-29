@@ -233,6 +233,14 @@ fn session_now(screens: &dyn Screens, who: &Who, end: Instant) -> Option<String>
 /// The login service's seat.
 pub struct Seat;
 
+/// Whether a sign-in screen in this state is to have its count of starts begun
+/// anew. One that is stopped after each change would reach the limit by changes
+/// alone. One that ends again and again keeps its count: whether that has run out
+/// is for the screen rules to see.
+fn counts_anew(state: Option<&str>) -> bool {
+    state == Some("inactive")
+}
+
 fn ask(prog: &'static str, args: &[&str], end: Instant) -> Option<String> {
     let left = end.saturating_duration_since(Instant::now()).min(Duration::from_secs(5));
     if left.is_zero() {
@@ -283,11 +291,8 @@ impl Screens for Seat {
     }
 
     fn start_sign_in_screen(&self, end: Instant) {
-        // Its count of starts is for one that ends again and again, and is let be
-        // while systemd starts such a one. One that is stopped after each change
-        // would reach the limit by changes alone.
         let state = ask("systemctl", &["show", "-P", "ActiveState", greet::GREETER_UNIT], end);
-        if matches!(state.as_deref(), Some("inactive" | "failed")) {
+        if counts_anew(state.as_deref()) {
             ask("systemctl", &["reset-failed", greet::GREETER_UNIT], end);
         }
         ask("systemctl", &["start", "--no-block", greet::GREETER_UNIT], end);
@@ -408,8 +413,9 @@ struct State {
     running: Option<Running>,
     /// The highest number given to a change.
     last: u64,
-    /// The sign-in screen's session that was told whether it was picked.
-    greeted: Option<String>,
+    /// The sign-in screen's session that was told whether it was picked, or is
+    /// being told, and with which number.
+    greeted: Option<(String, u64)>,
 }
 
 impl State {
@@ -565,30 +571,48 @@ impl Sessions {
     /// The connection `out` of `session`, which is `who`'s, has said `people`; it
     /// takes the place of an earlier one. Not one whose other end is gone, whose
     /// lines are read only now.
-    ///
-    /// A sign-in screen's first is answered with `get_ready`, whoever started it:
-    /// it takes keys at once only if nobody is signed in. Else somebody may be
-    /// typing for the screen that was there before it. Where a change brings it,
-    /// that change says it.
     pub fn spoke(&self, session: &str, who: Who, version: u64, out: &Arc<Out>) {
         let mut state = self.state();
         if out.gone() {
             return;
         }
-        let is_first = who == Who::Greeter && state.greeted.as_deref() != Some(session);
+        let is_greeter = who == Who::Greeter;
         state.spoke.retain(|s| s.session != session);
         state.spoke.push(Spoke { session: session.into(), who, version, out: out.clone() });
-        if !is_first {
-            return;
-        }
-        if state.running.as_ref().is_some_and(|r| r.to.is_none()) {
-            return;
-        }
-        let change = state.next_number();
         drop(state);
-        let is_picked = !self.changes.as_ref().is_some_and(|c| c.screens.is_anybody_in());
-        if out.say(&get_ready(change, is_picked, None)) {
-            self.state().greeted = Some(session.into());
+        if is_greeter {
+            self.tells_whether_picked();
+        }
+    }
+
+    /// The sign-in screen that is connected hears `get_ready` once, whoever started
+    /// it: it takes keys at once only if nobody is signed in. Else somebody may be
+    /// typing for the screen that was there before it. Where a change brings it,
+    /// that change says it, or leaves it to this when it ends without.
+    fn tells_whether_picked(&self) {
+        loop {
+            let mut state = self.state();
+            // The last that spoke: one before it may still be ending.
+            let Some(to) = state.spoke.iter().rev().find(|s| s.who == Who::Greeter && !s.out.gone()).cloned() else { return };
+            let is_brought = state.running.as_ref().is_some_and(|r| r.to.as_ref().is_none_or(|session| *session == to.session));
+            if is_brought || state.greeted.as_ref().is_some_and(|(session, _)| *session == to.session) {
+                return;
+            }
+            let change = state.next_number();
+            // Before the lock goes: it may speak on another connection meanwhile.
+            let told = Some((to.session.clone(), change));
+            state.greeted = told.clone();
+            drop(state);
+            let is_picked = !self.changes.as_ref().is_some_and(|c| c.screens.is_anybody_in());
+            if to.out.say(&get_ready(change, is_picked, None)) {
+                return;
+            }
+            // Not said: then on the connection that it has by now, if any.
+            self.gone(&to.out);
+            let mut state = self.state();
+            if state.greeted == told {
+                state.greeted = None;
+            }
         }
     }
 
@@ -692,6 +716,8 @@ impl Sessions {
             if let Some(held) = held {
                 held.screens.ask_rules();
             }
+            // Its place is free now. Whom it was to tell and did not is told.
+            sessions.tells_whether_picked();
         });
         if started.is_err() {
             asker.say(&unavailable("error"));
@@ -883,7 +909,7 @@ impl Sessions {
             return Err("error");
         }
         if to.who == Who::Greeter {
-            self.state().greeted = Some(to.session.clone());
+            self.state().greeted = Some((to.session.clone(), making.change));
         }
         let drawn = end.min(started.unwrap_or_else(|| Instant::now() + limits.drawn));
         loop {
@@ -1150,6 +1176,7 @@ pub(crate) mod tests {
             }
         }
         fn is_anybody_in(&self) -> bool {
+            std::thread::sleep(self.slow);
             !self.is_empty
         }
     }
@@ -1164,7 +1191,7 @@ pub(crate) mod tests {
         after: Duration::from_secs(120),
         late: Duration::from_secs(3),
         screen: Duration::from_secs(60),
-        asking: Duration::from_millis(200),
+        asking: Duration::from_secs(2),
         start: Duration::from_secs(60),
         speaks: Duration::from_secs(60),
         opens: Duration::from_secs(60),
@@ -1720,13 +1747,73 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_sign_in_screen_that_was_not_told_is_told_on_its_next_connection() {
-        let (sessions, seat, _mei, _tom) = two();
-        // A change was to tell it, and was given up before.
-        let making = sessions.begin(None).unwrap();
-        greeter(&sessions, &seat).heard_nothing();
-        drop(making);
-        assert_eq!(greeter(&sessions, &seat).hears()["say"], "get_ready");
+    fn a_sign_in_screen_that_a_change_was_to_tell_is_told_once_that_is_over() {
+        // It speaks only when the change has been given up and holds its place still.
+        let limits = Limits { start: SHORT, ..AMPLE };
+        let (sessions, seat, mut mei, _tom) = two_on(Fake { rules_take: Duration::from_secs(3), ..Fake::default() }, limits);
+        sessions.change(mei.spoke.clone(), None);
+        mei.hears();
+        assert_eq!(mei.hears()["reason"], "start");
+        seat.waits_for_unit(&rules("1"));
+        let mut g = greeter(&sessions, &seat);
+        assert!(sessions.state().running.is_some() && sessions.state().greeted.is_none(), "not while the place is held");
+        let first = g.hears();
+        assert_eq!((&first["say"], &first["picked"]), (&json!("get_ready"), &json!(false)));
+        g.heard_nothing();
+        // Or it has spoken before the change is given up, which has chosen it or not.
+        for is_chosen in [false, true] {
+            let (sessions, seat, mut mei, _tom) = two();
+            let making = sessions.begin(None).unwrap();
+            if is_chosen {
+                making.brings("7");
+            }
+            let mut g = greeter(&sessions, &seat);
+            g.heard_nothing();
+            drop(making);
+            // As at the end of every change, here of one that comes to nothing.
+            sessions.change(mei.spoke.clone(), Some("nobody"));
+            assert_eq!(mei.hears()["reason"], "account");
+            assert_eq!(g.hears()["picked"], false);
+            g.heard_nothing();
+        }
+    }
+
+    #[test]
+    fn a_sign_in_screen_that_speaks_twice_at_once_is_told_once() {
+        // The first connection stays, or ends before the line is said on it.
+        for stays in [true, false] {
+            let (sessions, seat, _mei, _tom) = two_on(Fake { slow: Duration::from_secs(1), ..Fake::default() }, AMPLE);
+            seat.greeter.lock().unwrap().session = Some("7");
+            let (near, far) = UnixStream::pair().unwrap();
+            near.set_read_timeout(Some(HEARD)).unwrap();
+            let out = Arc::new(Out::new(&far, pidfd(std::process::id()), WRITE).unwrap());
+            let theirs = sessions.clone();
+            let first = std::thread::spawn(move || theirs.spoke("7", Who::Greeter, 1, &out));
+            let end = Instant::now() + HEARD;
+            while sessions.state().greeted.is_none() {
+                assert!(Instant::now() < end);
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            let near = stays.then_some(near);
+            let mut again = greeter(&sessions, &seat);
+            first.join().unwrap();
+            if let Some(near) = near {
+                let mut line = String::new();
+                BufReader::new(near).read_line(&mut line).unwrap();
+                assert!(line.contains("get_ready"));
+            } else {
+                assert_eq!(again.hears()["say"], "get_ready");
+            }
+            again.heard_nothing();
+        }
+    }
+
+    #[test]
+    fn only_a_sign_in_screen_that_was_stopped_has_its_starts_counted_anew() {
+        for state in ["active", "activating", "deactivating", "failed", ""] {
+            assert!(!counts_anew(Some(state)), "{state}");
+        }
+        assert!(counts_anew(Some("inactive")) && !counts_anew(None));
     }
 
     #[test]
@@ -1857,7 +1944,7 @@ pub(crate) mod tests {
 
     #[test]
     fn nothing_begins_until_the_sign_in_screen_behind_is_gone() {
-        let (sessions, seat, _mei, mut tom) = two_on(Fake { rules_take: Duration::from_secs(2), ..Fake::default() }, AMPLE);
+        let (sessions, seat, _mei, mut tom) = two_on(Fake { rules_take: Duration::from_secs(3), ..Fake::default() }, AMPLE);
         let mut g = greeter_in_front(&sessions, &seat);
         sessions.change(g.spoke.clone(), Some("tom"));
         let n = g.hears()["change"].as_u64().unwrap();
@@ -1867,10 +1954,13 @@ pub(crate) mod tests {
         sessions.heard("2", n, Word::Shown);
         assert_eq!(g.hears()["answer"], "done");
         seat.waits_for_unit(&rules("2"));
+        let began = Instant::now();
+        // The turn, and the change's place.
+        assert!(sessions.changes.as_ref().unwrap().turn.try_lock().is_err() && sessions.state().running.is_some());
         sessions.change(tom.spoke.clone(), None);
         assert_eq!(tom.hears(), json!({"answer": "busy"}));
-        assert!(sessions.changes.as_ref().unwrap().turn.try_lock().is_err());
         is_over(&sessions);
+        assert!(began.elapsed() > Duration::from_secs(1), "both until the rules have looked");
         assert_eq!(seat.unit().len(), 1);
     }
 

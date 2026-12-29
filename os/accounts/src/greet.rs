@@ -132,7 +132,9 @@ pub trait World {
     /// How many times its compositor has said a frame of it was shown.
     /// None if nobody can say.
     fn shown(&mut self, user: &str) -> Option<u64>;
-    fn activate(&mut self, user: &str) -> bool;
+    /// The login session of their desktop.
+    fn session(&mut self, user: &str) -> Option<String>;
+    fn activate(&mut self, session: &str) -> bool;
     fn shown_after(&mut self, user: &str, before: u64) -> bool;
     fn stop(&mut self, user: &str) -> bool;
     /// The sign-in screen forward again, unless somebody else than `user` is
@@ -248,15 +250,16 @@ pub fn attempt(w: &mut dyn World, user: &str, password: Password, gone: &dyn Fn(
         if before.is_some() && !gone() {
             w.opens(user);
         }
-        // Once more, as that takes a moment. Given up while the session got ready:
-        // nothing has come forward yet.
+        let session = w.session(user);
+        // Once more, with nothing slow after it. Given up while the session got
+        // ready: nothing has come forward yet.
         if gone() {
             w.shuts(user);
             undo(w, &t);
             return None;
         }
         let Some(before) = before else { break 'try_it "frame" };
-        if !w.activate(user) {
+        if !session.is_some_and(|s| w.activate(&s)) {
             break 'try_it "front";
         }
         say(json!({"step": "showing"}));
@@ -314,11 +317,13 @@ fn loginctl(args: &[&str]) -> Option<String> {
     (o.code == 0).then(|| o.stdout.trim().to_string())
 }
 
-/// Bring forward the login session that `unit`'s main process is in.
-fn activate_unit(unit: &str) -> bool {
+/// The login session that `unit`'s main process is in.
+fn session_in(unit: &str) -> Option<String> {
     let pid = property(unit, "MainPID");
-    let Ok(cgroup) = std::fs::read_to_string(format!("/proc/{pid}/cgroup")) else { return false };
-    let Some(session) = session_of(&cgroup) else { return false };
+    session_of(&std::fs::read_to_string(format!("/proc/{pid}/cgroup")).ok()?).map(String::from)
+}
+
+fn activate(session: &str) -> bool {
     loginctl(&["activate", session]).is_some()
 }
 
@@ -375,10 +380,11 @@ struct System<'a> {
     opening: Option<Opening<'a>>,
 }
 
-/// Who is signed in, by the account service's `list`: whose folder is open. Not
-/// one who is being signed out. None: it gave no answer.
+/// Who is signed in, by the account service's `list`: whose folder is open, or is
+/// not known to be closed. Not one who is being signed out. None: it gave no
+/// answer.
 fn signed_in(reply: &Value) -> Option<Vec<&str>> {
-    let is_in = |u: &&Value| matches!(u["state"].as_str(), Some("active" | "opening"));
+    let is_in = |u: &&Value| !matches!(u["state"].as_str(), Some("inactive" | "closing"));
     Some(reply["users"].as_array()?.iter().filter(is_in).filter_map(|u| u["user"].as_str()).collect())
 }
 
@@ -390,9 +396,17 @@ pub(crate) fn is_anybody_in(reply: &Value) -> bool {
 /// Whether a sign-in of `user` is for one more desktop beside another's. Not where
 /// their own is there, nor beside people who have none: signed in from afar
 /// alone, or with a desktop that has ended for good. On a small computer those
-/// would keep its only person from the screen. With no answer it may be.
-fn is_one_more_desktop(reply: &Value, user: &str, has_desktop: impl Fn(&str) -> bool) -> bool {
-    !has_desktop(user) && signed_in(reply).is_none_or(|users| users.into_iter().any(has_desktop))
+/// would keep its only person from the screen. What is not known (None) makes it
+/// one more.
+fn is_one_more_desktop(reply: &Value, user: &str, has_desktop: impl Fn(&str) -> Option<bool>) -> bool {
+    has_desktop(user) != Some(true)
+        && signed_in(reply).is_none_or(|users| users.into_iter().any(|u| u != user && has_desktop(u) != Some(false)))
+}
+
+/// Whether a session's unit in this state has a desktop, one that is just ending
+/// included. None: the state could not be read.
+fn is_desktop(state: Option<&str>) -> Option<bool> {
+    state.filter(|s| !s.is_empty()).map(|s| !matches!(s, "inactive" | "failed"))
 }
 
 /// A change between people is under way, or is over (`CHANGING`).
@@ -443,7 +457,7 @@ impl World for System<'_> {
     }
 
     fn has_room(&mut self, user: &str) -> bool {
-        let has_desktop = |user: &str| runs_or_starts(&property(&session_unit(user), "ActiveState"));
+        let has_desktop = |user: &str| is_desktop(systemctl(&["show", "-P", "ActiveState", &session_unit(user)]).as_deref());
         !self.sessions.makes_changes()
             || !is_one_more_desktop(&own::screen_list(), user, has_desktop)
             || room::enough_for_a_desktop(std::path::Path::new("/"))
@@ -555,11 +569,15 @@ impl World for System<'_> {
         systemctl(&["show", "-P", "StatusText", &session_unit(user)]).map(|s| shown_count(&s))
     }
 
-    fn activate(&mut self, user: &str) -> bool {
+    fn session(&mut self, user: &str) -> Option<String> {
+        session_in(&session_unit(user))
+    }
+
+    fn activate(&mut self, session: &str) -> bool {
         if let Some(o) = &self.opening {
             o.comes();
         }
-        activate_unit(&session_unit(user))
+        activate(session)
     }
 
     fn shown_after(&mut self, user: &str, before: u64) -> bool {
@@ -576,8 +594,10 @@ impl World for System<'_> {
     }
 
     fn back(&mut self, user: &str) {
-        // Where it does not come forward, the screen rules say what does.
-        if may_cover(user, loginctl) && !until(BACK, || activate_unit(self.screen).then_some(true)) {
+        // Where it does not come forward, the screen rules say what does. A known
+        // limit: behind somebody else who has come forward meanwhile it stays, until
+        // the rules look next. That costs memory only.
+        if may_cover(user, loginctl) && !until(BACK, || session_in(self.screen).is_some_and(|s| activate(&s)).then_some(true)) {
             ask_rules();
         }
     }
@@ -776,7 +796,9 @@ pub(crate) fn ask_rules() {
     systemctl(&["restart", "--no-block", "rouge-screen.service"]);
 }
 
-/// The same, and they are waited for, 10 s at most.
+/// The same, and they are waited for, 10 s at most. It may end before they do,
+/// where they are asked once more meanwhile: they look again right before they
+/// stop a sign-in screen, so what begins then loses none that is in front.
 pub(crate) fn wait_for_rules() {
     systemctl(&["restart", "rouge-screen.service"]);
 }
@@ -849,6 +871,8 @@ mod tests {
         held: bool,
         /// Changes between people are made: the desktop is told.
         has_words: bool,
+        /// Set while the session is looked for: nobody waits any more.
+        left: Option<std::rc::Rc<std::cell::Cell<bool>>>,
     }
 
     impl Fake {
@@ -945,7 +969,14 @@ mod tests {
         fn shown(&mut self, _: &str) -> Option<u64> {
             (self.fails != "shown").then_some(1)
         }
-        fn activate(&mut self, _: &str) -> bool {
+        fn session(&mut self, _: &str) -> Option<String> {
+            if let Some(left) = &self.left {
+                left.set(true);
+            }
+            Some("5".into())
+        }
+        fn activate(&mut self, session: &str) -> bool {
+            assert_eq!(session, "5");
             self.does("front")
         }
         fn shown_after(&mut self, _: &str, before: u64) -> bool {
@@ -1299,7 +1330,7 @@ mod tests {
     #[test]
     fn somebody_is_in_whose_folder_is_open() {
         let with = |state: &str| json!({"users": [{"user": "a", "state": "inactive"}, {"user": "b", "state": state}]});
-        assert!(is_anybody_in(&with("active")) && is_anybody_in(&with("opening")));
+        assert!(is_anybody_in(&with("active")) && is_anybody_in(&with("opening")) && is_anybody_in(&with("unknown")));
         assert!(!is_anybody_in(&with("closing")) && !is_anybody_in(&with("inactive")));
         // No answer is not "nobody".
         assert!(is_anybody_in(&Value::Null) && !is_anybody_in(&json!({"users": []})));
@@ -1310,7 +1341,7 @@ mod tests {
         // a and b are signed in, c is not, and d is being signed out.
         let reply = json!({"users": [{"user": "a", "state": "active"}, {"user": "b", "state": "active"},
                                      {"user": "c", "state": "inactive"}, {"user": "d", "state": "closing"}]});
-        let needs = |user: &str, desktops: &[&str]| is_one_more_desktop(&reply, user, |u| desktops.contains(&u));
+        let needs = |user: &str, desktops: &[&str]| is_one_more_desktop(&reply, user, |u| Some(desktops.contains(&u)));
         assert!(needs("c", &["a"]) && needs("b", &["a"]));
         // Those who are signed in have no desktop: from afar, or it has ended.
         assert!(!needs("c", &[]) && !needs("b", &[]));
@@ -1319,7 +1350,19 @@ mod tests {
         // One that is just ending.
         assert!(!needs("c", &["d"]));
         // No answer who is signed in.
-        assert!(is_one_more_desktop(&Value::Null, "c", |_| false) && !is_one_more_desktop(&Value::Null, "c", |u| u == "c"));
+        assert!(is_one_more_desktop(&Value::Null, "c", |_| Some(false)) && !is_one_more_desktop(&Value::Null, "c", |u| Some(u == "c")));
+        // A state that cannot be read: another's desktop counts, one's own does not, and
+        // nobody is in their own way.
+        assert!(is_one_more_desktop(&reply, "c", |u| (u != "a").then_some(false)));
+        assert!(is_one_more_desktop(&reply, "a", |u| (u == "b").then_some(true)));
+        assert!(!is_one_more_desktop(&reply, "a", |u| (u != "a").then_some(false)));
+        // Whose folder's state is unknown is signed in.
+        let reply = json!({"users": [{"user": "a", "state": "unknown"}]});
+        assert!(is_one_more_desktop(&reply, "c", |u| Some(u == "a")));
+        for (state, is) in [("active", true), ("activating", true), ("reloading", true), ("deactivating", true), ("inactive", false), ("failed", false)] {
+            assert_eq!(is_desktop(Some(state)), Some(is), "{state}");
+        }
+        assert!(is_desktop(None).is_none() && is_desktop(Some("")).is_none());
     }
 
     #[test]
@@ -1349,6 +1392,11 @@ mod tests {
             assert!(a.is_none());
             assert_eq!(w.did, [told, &["shuts", "withdraw", "stop", "signout"]].concat());
         }
+        // Or while its session is looked for: it does not come forward.
+        let left = std::rc::Rc::new(std::cell::Cell::new(false));
+        let (a, w, _) = run(Fake { left: Some(left.clone()), ..words("") }, &move || left.get());
+        assert!(a.is_none());
+        assert_eq!(w.did, [&begins[..], &["shuts", "withdraw", "stop", "signout"]].concat());
     }
 
     #[test]

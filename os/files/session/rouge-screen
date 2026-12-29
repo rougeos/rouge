@@ -94,7 +94,7 @@ may_come_forward() {
   return "$answer"
 }
 
-# Its question. Sets held where a session's unit holds the terminal in front.
+# Its question. Sets held to the terminal in front where a session's unit holds it.
 front_free() {
   held=
   # Every state in which a unit still holds its terminal: "activating" is also
@@ -114,7 +114,7 @@ front_free() {
     # The terminal the account service gave it; 8 for a start by hand.
     vt=8
     { read -r line <"/run/rouge-session/$user.tty"; } 2>/dev/null && vt=${line#XDG_VTNR=}
-    [ "tty$vt" != "$front" ] || { held=1; return 1; }
+    [ "tty$vt" != "$front" ] || { held=$front; return 1; }
     others=1
   done <<END
 $units
@@ -139,6 +139,9 @@ stop_left_behind() {
   [ -n "$held" ] || return 0
   case "$(systemctl show -P ActiveState $greeter)" in active | activating) ;; *) return 0 ;; esac
   for t in /run/rouge/accounts/try-* /run/rouge/accounts/changing; do [ ! -e "$t" ] || return 0; done
+  # Read anew, and after the notes: one that has ended since the first look has
+  # brought the sign-in screen to the front.
+  { read -r front </sys/class/tty/tty0/active && [ "$front" = "$held" ]; } || return 0
   systemctl stop $greeter
 }
 
