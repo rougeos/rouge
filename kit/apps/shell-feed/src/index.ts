@@ -402,9 +402,9 @@ const LEAVE_ORDERS = ["sleep", "restart", "shutDown", "back"] as const satisfies
 
 /** More characters than this without a line end are no line of the feed: they are dropped, and that is
  *  said. Counted as a string here has them, where one of the longest titles is twice its characters. The
- *  longest state line has 162 thousand, with 64 windows, 65 programs and 32 apps that ask for attention,
- *  and 320 at most for each app that runs beside them; and while memory has run out, 1200 for each of 512
- *  units at the most. */
+ *  longest state line has 203 thousand, with 64 windows, 65 programs, 32 apps that ask for attention and
+ *  128 apps that run beside them; and while memory has run out, 1200 more for each of 512 units at the
+ *  most. */
 const MOST_PENDING = 1024 * 1024;
 
 /** The longest line that the compositor takes, in bytes and without its end. At a longer one it hears

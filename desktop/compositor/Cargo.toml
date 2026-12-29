@@ -9,6 +9,7 @@ description = "Rouge's Wayland compositor (first stage: one output, one window o
 # Its own workspace and lock file: not a member of kit's workspace, so that it
 # neither pulls in nor is pulled into the renderer's build.
 [workspace]
+exclude = ["crates/wayland-backend"]
 
 [[bin]]
 name = "rouge-compositor"
@@ -74,3 +75,8 @@ debug = "line-tables-only"
 [profile.checked]
 inherits = "release"
 overflow-checks = true
+
+# The library that reads the apps' requests, with one change of ours: each app has its turn.
+# (crates/wayland-backend/NOTICE; T109.)
+[patch.crates-io]
+wayland-backend = { path = "crates/wayland-backend" }

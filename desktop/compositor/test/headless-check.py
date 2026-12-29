@@ -20,7 +20,7 @@ no line in common (T2268):
         hc.check(ok, f"{renderer}: what is so")
 
 `hc` is this check: what a step needs of it (`hc.check`, `hc.start`, `hc.stop`, `hc.ask`,
-`hc.wait_for`, `hc.Probe`, `hc.ShellProbe`) is reached through it. The file imports what else it
+`hc.wait_for`, `hc.Probe`, `hc.ShellProbe`, `hc.HandWritten`) is reached through it. The file imports what else it
 uses and may have helpers of its own. It does not import another step: a helper that two need is
 moved here. The files run after the steps written here, in name order, and `--only NAME` and
 `--shard` find them as any other.
@@ -32,6 +32,7 @@ Usage (from desktop/compositor, after `cargo build --profile checked --features 
 Exits 0 when every step passes and at least one check was made; prints PASS or FAIL lines as it goes.
 """
 import argparse
+import array
 import contextlib
 import ctypes
 import difflib
@@ -1431,8 +1432,9 @@ try:
         elif way == "one":
             s.sendall(msg(5, 0, struct.pack("<IIIIII", nid, 0, 16, 16, 64, 0)))
             nid += 1
-        elif way == "shown":
-            # A surface shows it, and the client has neither it nor its pool.
+        elif way == "shown" and made < 1900:
+            # A surface shows it, and the client has neither it nor its pool. (Pools after so many: an app may
+            # have 2,048 surfaces, T109, and alone they do not come to the ceiling.)
             pool, buffer, surface, nid = nid, nid + 1, nid + 2, nid + 3
             s.sendmsg([msg(4, 0, struct.pack("<II", pool, 4096))], anc)
             s.sendall(msg(pool, 0, struct.pack("<IIIIII", buffer, 0, 16, 16, 64, 0)) + msg(5, 0, struct.pack("<I", surface))
@@ -1837,7 +1839,7 @@ def buffers_held(renderer, target, work):
                 print(f"    NOTE {renderer}: buffers from the graphics card are not offered here: not checked", flush=True)
                 continue
             back = wait_for(lambda: 0 <= held() < base + 1600, 5)
-            check(comp.poll() is None and made > 0 and told.startswith("2 ") and bool(back),
+            check(comp.poll() is None and made > 0 and told.startswith("2 it holds up to ") and bool(back),
                   f"{renderer}: one that goes on past the ceiling ({way}) is disconnected and told so: made {made}, told {told!r}; {held()} descriptors after (T609)")
             if comp.poll() is not None:
                 return
@@ -2370,6 +2372,149 @@ def unreadable(renderer, target, work):
               f"the compositor lives on {alive} (T588 unreadable)")
     finally:
         stop(comp, log)
+
+
+def wire_words(*values):
+    return struct.pack(f"<{len(values)}I", *[v & 0xFFFFFFFF for v in values])
+
+
+def wire_text(s):
+    b = s.encode() + b"\0"
+    return wire_words(len(b)) + b + b"\0" * (-len(b) % 4)
+
+
+def wire_request(on, what, body=b""):
+    return wire_words(on, (8 + len(body)) << 16 | what) + body
+
+
+class WireEnded(Exception):
+    """The compositor ended the connection: why, as it told."""
+
+
+class HandWritten:
+    """A connection whose requests are written by hand, for what no library of a real app would send."""
+
+    def __init__(self, path):
+        self.s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.s.connect(path)
+        self.last, self.got, self.events, self.out = 1, b"", [], b""
+        registry = self.new()
+        self.ask(1, 1, wire_words(registry))
+        self.answered()
+        self.globals, self.registry = {}, registry
+        for on, what, body in self.events:
+            if (on, what) == (registry, 0):
+                name, n = struct.unpack_from("<II", body)
+                self.globals[body[8:8 + n - 1].decode()] = (name, struct.unpack_from("<I", body, 8 + (n + 3 & ~3))[0])
+        self.compositor, self.shm = self.bind("wl_compositor", 4), self.bind("wl_shm", 1)
+        self.shell, self.subs = self.bind("xdg_wm_base", 1), self.bind("wl_subcompositor", 1)
+
+    def new(self):
+        self.last += 1
+        return self.last
+
+    def ask(self, on, what, body=b"", files=()):
+        self.out += wire_request(on, what, body)
+        if files:
+            self.flush(files)
+        elif len(self.out) > 1 << 16:
+            self.flush()
+
+    def flush(self, files=()):
+        out, self.out = self.out, b""
+        try:
+            if files:
+                self.s.sendmsg([out], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, array.array("i", files))])
+            else:
+                self.s.sendall(out)
+        except OSError:
+            self.read(2)
+            raise WireEnded("no word")
+
+    def read(self, within):
+        """What it was sent. Raises `WireEnded` at an error's event or the end."""
+        self.s.settimeout(within)
+        try:
+            more = self.s.recv(1 << 16)
+        except TimeoutError:
+            return
+        except OSError:
+            raise WireEnded("no word") from None
+        finally:
+            self.s.settimeout(None)
+        if not more:
+            raise WireEnded("no word")
+        self.got += more
+        while len(self.got) >= 8:
+            on, rest = struct.unpack_from("<II", self.got)
+            if len(self.got) < rest >> 16:
+                break
+            self.events.append((on, rest & 0xFFFF, self.got[8:rest >> 16]))
+            self.got = self.got[rest >> 16:]
+            if self.events[-1][:2] == (1, 0):
+                raise WireEnded(self.events[-1][2][12:].split(b"\0")[0].decode())
+
+    def told(self, on, what, within=60):
+        """The first such event of that object, once it has come."""
+        end = time.monotonic() + within
+        self.flush()
+        while not (found := [body for o, w, body in self.events if (o, w) == (on, what)]):
+            if time.monotonic() > end:
+                raise TimeoutError
+            self.read(1)
+        return found[0]
+
+    def answered(self, within=60):
+        """All that was asked is done."""
+        done, end = self.new(), time.monotonic() + within
+        self.ask(1, 0, wire_words(done))
+        self.flush()
+        while not any(e[0] == done for e in self.events):
+            if time.monotonic() > end:
+                raise TimeoutError
+            self.read(1)
+
+    def bind(self, name, version):
+        new, (number, _) = self.new(), self.globals[name]
+        self.ask(self.registry, 0, wire_words(number) + wire_text(name) + wire_words(version, new))
+        return new
+
+    def surface(self):
+        new = self.new()
+        self.ask(self.compositor, 0, wire_words(new))
+        return new
+
+    def buffer(self, width, height):
+        pool, new, size = self.new(), self.new(), width * height * 4
+        file = os.memfd_create("picture", os.MFD_CLOEXEC)
+        os.ftruncate(file, size)
+        self.ask(self.shm, 0, wire_words(pool, size), [file])
+        os.close(file)
+        self.ask(pool, 0, wire_words(new, 0, width, height, width * 4, 1))
+        self.ask(pool, 1)
+        return new
+
+    def shows(self, surface, buffer):
+        self.ask(surface, 1, wire_words(buffer, 0, 0))
+        self.ask(surface, 2, wire_words(0, 0, 0x7FFFFFFF, 0x7FFFFFFF))
+        self.ask(surface, 6)
+
+    def window(self, buffer=None):
+        surface, x = self.surface(), self.new()
+        self.ask(self.shell, 2, wire_words(x, surface))
+        self.ask(x, 1, wire_words(self.new()))
+        self.ask(surface, 6)
+        if buffer:
+            serial = self.told(x, 0)
+            self.ask(x, 4, serial)
+            self.shows(surface, buffer)
+        return surface
+
+    def part(self, of):
+        """A subsurface, whose commits wait for its parent's."""
+        surface = self.surface()
+        self.ask(self.subs, 1, wire_words(self.new(), surface, of))
+        return surface
 
 
 class ShellProbe:
@@ -7878,6 +8023,7 @@ def windows_return(renderer, target, work):
         says(at("g") == was, f"on the first screen again it is where it was: {at('g')}, was {was}")
         p("s open t 300 200 3355aa in=one server name=top")
         drag("t", -20, -500)
+        high = at("t")
         bar("layer bar top 0 40 202020 anchor=tlr exclusive=40")
         low = at("t")
         p("s open u " + OPEN + "under")
@@ -7953,7 +8099,8 @@ def windows_return(renderer, target, work):
         p("s close tall")
         bar_comes()
         r = p("s open t 300 200 3355aa in=one server name=top"), at("t")
-        says(low[1] == FRAME_BAR and r[1] == (low[0], 40 + FRAME_BAR, *low[2:]), f"one whose title the shell's bar covered comes back right under that bar: {r}, was {low}")
+        says(high[1] == FRAME_BAR and low == (high[0], 40 + FRAME_BAR, *high[2:]) and r[1] == low,
+             f"one whose title the shell's bar covered comes out right under that bar (T122), and is there when it comes back: {high}, then {low} and {r}")
         p("s close t")
         drag("u", 30, 100)
         moved = at("u")
@@ -17354,7 +17501,8 @@ def corners_review(renderer, target, work):
     # in some 45 rounds; in 3 of 25 others every figure was 8 ms and not 4). So a
     # round over the bound is taken again, twice at most: what the corner itself
     # costs is there in each of them.
-    N = 6000
+    # (The figures above are of 6,000. An app may have 2,048 surfaces (T109), and what is allowed over is a third too.)
+    N, OVER = 2000, 0.35
 
     def stacked(x, y, side):
         """What was made, the median frame in ms, and the machine's free cores and time waited."""
@@ -17377,7 +17525,7 @@ def corners_review(renderer, target, work):
         got = [stacked(*at) for at in ((146, 96, 8), (0, 0, 8), (0, 0, 40))]
         (mm, mid, _), (mc, cor, _), (mp, past, _) = got
         load = [l for _, _, l in got]
-        is_bounded = max(cor, past) <= 2 * mid + 1
+        is_bounded = max(cor, past) <= 2 * mid + OVER
         if is_bounded:
             break
         print(f"MEASURE {renderer}: over the bound in this round: {mid:.2f} ms in the middle, {cor:.2f} over a corner, {past:.2f} past it (T377 overlap bound)", flush=True)
@@ -17389,7 +17537,7 @@ def corners_review(renderer, target, work):
     if any(free < 1.0 or waited > 0.1 for free, waited in load):
         print(f"UNJUDGED {renderer}: not judged, the machine is loaded: {seen} (T377 overlap bound)", flush=True)
     else:
-        check(is_bounded, f"{renderer}: opaque subsurfaces over a corner draw within twice the time of the same in the middle, plus 1 ms: {seen} (T377 overlap bound)")
+        check(is_bounded, f"{renderer}: opaque subsurfaces over a corner draw within twice the time of the same in the middle, plus {OVER} ms: {seen} (T377 overlap bound)")
 
     # Damage: a radius flip, and a resize step.
     comp, ctl, cenv, log = comp_at(1)
@@ -30031,11 +30179,11 @@ def materials(renderer, target, work):
             # global adds over binding wl_compositor as many times in the same
             # round: four times as many, at most about four times as much
             # more. Each the least of three rounds, a client each: load on the
-            # machine only ever adds time.
+            # machine only ever adds time. (An app may have 16,384 objects, T109.)
             ms = lambda a: float(a.split()[1]) if a.startswith("ok") else None
             figs = {}
             for what in ("material", "compositor"):
-                for n in (5000, 20000):
+                for n in (4000, 16000):
                     t = []
                     for _ in range(3):
                         pm, _ = new("toplevel 100 80 777777")
@@ -30045,15 +30193,15 @@ def materials(renderer, target, work):
                     figs[what, n] = t
             ok = all(None not in t for t in figs.values())
             least = {k: min(t) for k, t in figs.items()} if ok else {}
-            add_few = max(0.0, least[("material", 5000)] - least[("compositor", 5000)]) if ok else None
-            add_many = least[("material", 20000)] - least[("compositor", 20000)] if ok else None
+            add_few = max(0.0, least[("material", 4000)] - least[("compositor", 4000)]) if ok else None
+            add_many = least[("material", 16000)] - least[("compositor", 16000)] if ok else None
             t0 = time.monotonic()
             ask(ctl, {"cmd": "windows"})
             gone = time.monotonic() - t0
             check(ok and add_many <= 8 * add_few + 50 and gone < 1.0,
-                  f"{name}: binds, least of three (ms): material 5000 {figs[('material', 5000)]}, 20000 {figs[('material', 20000)]}; "
-                  f"wl_compositor 5000 {figs[('compositor', 5000)]}, 20000 {figs[('compositor', 20000)]}; what the material adds: "
-                  f"{add_few} at 5000, {add_many} at 20000 (at most 8 x + 50); the client gone, the compositor answered in {gone:.2f} s (managers)")
+                  f"{name}: binds, least of three (ms): material 4000 {figs[('material', 4000)]}, 16000 {figs[('material', 16000)]}; "
+                  f"wl_compositor 4000 {figs[('compositor', 4000)]}, 16000 {figs[('compositor', 16000)]}; what the material adds: "
+                  f"{add_few} at 4000, {add_many} at 16000 (at most 8 x + 50); the client gone, the compositor answered in {gone:.2f} s (managers)")
             if renderer == "pixman":
                 # A client moving its own rectangle by a
                 # point a frame is not a move: never frozen, blurred live.
@@ -31351,6 +31499,8 @@ def material_move(renderer, target, work):
 
 # Where pictures to look at are kept (`--pictures`); None: nowhere.
 PICTURES = [None]
+# The seeds of the random sequences of test/steps/placement.py (`--seeds`); None: its usual ones.
+SEEDS = [None]
 
 
 def fill_wallpaper(renderer, target, work):
@@ -34257,6 +34407,18 @@ def held_pictures(renderer, target, work):
         is_seen(*mid, yellow, "the next finished picture is shown")
         check(held()["made"] == made, f"{renderer}: held: a client whose pictures are finished at the commit is never held: {held()}")
 
+        # Two that wait, each for its own picture: each is counted until it is taken in (shares.rs).
+        waits = lambda: next(s["waits"] for s in ask(ctl, {"cmd": "shares"})["shares"] if s["who"] == f"process {p.p.pid}")
+        p("commit 400 300 00ff00 held")
+        p("commit 400 300 ffff00 held")
+        both = waits()
+        p("finish 1")
+        is_seen(*mid, green, "of two that wait, the first one is shown when it is finished")
+        one = waits()
+        p("finish")
+        is_seen(*mid, yellow, "and then the second")
+        check((both, one, waits()) == (2, 1, 0), f"{renderer}: held: as many commits wait as are not taken in: {both}, {one}, {waits()}")
+
         # Beside it, another app's animation and the pointer go on while the picture is awaited.
         apps.append(subprocess.Popen([os.path.join(target, "examples", "test-client"), "100", "80", "808080", "beside", "animate"],
                                      env=cenv, stdout=subprocess.DEVNULL))
@@ -36310,6 +36472,7 @@ def main():
     ap.add_argument("--only", help="some steps, by name (comma-separated), for a quick local run")
     ap.add_argument("--shard", help="K/N: run the K-th of N parts of the steps (the workflow's jobs)")
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
+    ap.add_argument("--seeds", help="FROM-TO: the random sequences that `placement` goes through, in place of its usual ones")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
     steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, windows_come_back, machine_sleeps, keyboard_layout, keyboard_lock_key, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, menu_key, edge, edge_ends, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, material_shared, fills, popup_exit, window_exit, window_enter, typed_log, lock_password, lock_check, lock_table, lock_sleep, screen_unused, screen_held, lock_line, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, pasted, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own, held_pictures, screens_go, screens_pace, desktops, desktops_elsewhere, desktops_row, row_pictures, row_moves, row_swipes, row_carries, row_windows, desktops_long]
@@ -36317,6 +36480,9 @@ def main():
     steps += files
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
+    if a.seeds:
+        first, last = (int(n) for n in a.seeds.split("-"))
+        SEEDS[0] = range(first, last + 1)
     if a.pictures:
         os.makedirs(a.pictures, exist_ok=True)
         PICTURES[0] = a.pictures

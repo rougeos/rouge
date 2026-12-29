@@ -58,12 +58,12 @@ pub const SOCKET: &str = "/run/rouge/greet";
 /// subid.rs, SLOTS), and one is at most 1200 bytes here: 1024 of the full name (256
 /// characters, record.rs), 31 of the other, and the words around them.
 const LONGEST: usize = 1024 * 1200;
-const LIST: Holder = Holder { line: |state| &mut state.check.greet.list, longest: LONGEST, said: Comp::greet_listed, lost: Comp::greet_list_lost };
+const LIST: Holder = Holder { line: |state| &mut state.check.greet.list, longest: LONGEST, end: b'\n', opened: |_| {}, said: Comp::greet_listed, lost: Comp::greet_list_lost };
 /// The longest answer to a sign-in is a wrong password's, with who set the one that counts: a full name (256
 /// characters of 4 bytes; the two that JSON writes longer than they are have 2, and no control character is
 /// in one), a sign-in name, and 512 for the words and the numbers around them.
 const LONGEST_ANSWER: usize = 1024 + 31 + 512;
-const SIGN_IN: Holder = Holder { line: |state| &mut state.check.greet.sign_in, longest: LONGEST_ANSWER, said: Comp::greet_said, lost: Comp::greet_lost };
+const SIGN_IN: Holder = Holder { line: |state| &mut state.check.greet.sign_in, longest: LONGEST_ANSWER, end: b'\n', opened: |_| {}, said: Comp::greet_said, lost: Comp::greet_lost };
 
 /// What the service says of a sign-in, one line each.
 #[derive(Debug, PartialEq, serde::Deserialize)]
@@ -202,6 +202,11 @@ impl Greet {
     /// Whether the list has that person.
     fn has(&self, user: Option<&String>) -> bool {
         self.people.iter().any(|p| Some(&p.user) == user)
+    }
+
+    /// Whether this screen shows that person.
+    pub fn knows(&self, user: &String) -> bool {
+        self.has(Some(user))
     }
 
     /// Whom the screen begins with, where nobody has picked anybody.
