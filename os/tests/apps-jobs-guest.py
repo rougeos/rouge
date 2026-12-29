@@ -157,7 +157,7 @@ for d in "$HOME" "$HOME"/* "$HOME"/*/* /home /run/user /run/user/*; do echo "$d:
 [ -e "$HOME/user/as-mine" ] && echo "a file of the person's" >> seen
 (exec 3<> /dev/tcp/127.0.0.1/PORT) 2> /dev/null && echo "a network" >> seen
 [ -s maker ] && echo "its file" >> seen
-echo "in $(</proc/self/cgroup)" >> seen
+sleep 3 # long enough to be looked at, from outside, where it runs
 E
     sed -i "s/PORT/$port/" "$d/files/bin/apply_extra"; chmod 755 "$d/files/bin/apply_extra" ;;
   *.Speaks)
@@ -316,14 +316,17 @@ def changes(s, note, evidence, source, repo, work, port):
 
     # The maker's script runs in the second half.
     fg.as_user(user, f"echo mine > {home}/user/as-mine; systemctl --user log-level debug")
-    maker, seen = do("Install", install(MAKER)), starts(MAKER, "echo \"$(</app/extra/seen)\"")
+    job = begin("Install", install(MAKER))
+    follow(job, "installing", "done", "failed")
+    second = guest_lib.wait_for(lambda: fg.sh(f"for p in $(pgrep -u {user} -f '^/usr/libexec/rouge-apps/rouge-apps --place'); do cat /proc/$p/cgroup; done")[1], bool, 15)
+    maker, seen = follow(job), starts(MAKER, "echo \"$(</app/extra/seen)\"")
     fg.as_user(user, f"rm {home}/user/as-mine; systemctl --user log-level info")
     costs = fg.sh(f"journalctl -q -o cat --since=-60 _UID={s.uid} | grep -a 'rouge-apps-.*Consumed'")[1]
     words = seen[1].splitlines()
     note("a maker's script runs shut in, and gets its file", is_done(maker) and "its file" in words and "a network" not in words
          and "a file of the person's" not in words, (maker, seen))
     mine = f"/user@{s.uid}.service/{INSTALLS}/"
-    note("an app is put in place in the slice for installing", any(f"{mine}rouge-apps-place@" in line for line in words), words)
+    note("an app is put in place in the slice for installing", f"{mine}rouge-apps-place@" in second.state, second.state)
 
     # The source falls silent. In the middle of that first half: a terminal
     # installs and removes, which must not take away the lock that is held. It
