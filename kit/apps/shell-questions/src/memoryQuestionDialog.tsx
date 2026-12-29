@@ -55,6 +55,7 @@ export const MemoryQuestionDialog: FC<MemoryQuestionDialogProps> = props => {
   const { apps, otherBytes, stage } = question;
   let description;
   if (apps.length === 0) {
+    // (The compositor asks nothing while only other people's apps are paused. Better these words than an empty question.)
     description = t`Everything is paused, and nothing is lost. Only the other people who are signed in can quit what takes up the memory.`;
   } else if (stage === "notEnough") {
     description = t`That was not enough. Force quit one more app to make room. What you have not saved in it will be lost.`;
