@@ -28,15 +28,14 @@ One test decides what comes next: **does it unblock someone who builds on top of
 
 | # | What | What it unblocks or repairs |
 | --- | --- | --- |
-| 1 | The twenty-third joint branch | NTFS names and a sleeping Windows' disk (T2459, T2467), starts counted right (T2436), installs with three sources (T1987), sound to what is connected (T2477), a word while a start is slow (T2452), printers at home (T2333), the dev mode switch (T2352), our start-up keys (T2361), the cable for our own network manager, not started yet (T2345). |
-| 2 | The kernel's options, on a branch alone (T1917) | Routes on the PC, which VPN needs (T1114); the test radio leaves the product. |
-| 3 | The twenty-fourth joint branch (T2513), with the desktop's sixty-eighth version | The microphone's yes (T2299), a full folder (T2479), Restart and Shut Down on the sign-in screen (T2455), two people at one disk (T2305), the installer's screen (T2512). |
-| 4 | The twenty-fifth, with the desktop's sixty-ninth | Which app holds a disk (T113), our colors in GTK apps (T482). As they are ready: changing between two people (T1940), a full memory asks instead of ending an app (T1622), the newest copy of a core app runs (T515), an administrator's password (T878). |
-| 5 | Our boot loader, and installing beside another system (T2351, T1619, D463) | A person with Windows. Offered to nobody before a trial on a real PC. |
-| 6 | A web link from a sandboxed app opens in the browser, right after a press (T2055, D255) | Signing in through the browser, in every app from a store. Seen missing with a real app. |
-| 7 | A password or a fingerprint for apps in a sandbox (T2530; owner, 2026-12-28) | Password managers and browsers can ask that it is you. Designed beside the administrator's question (T878), which needs the same prompt. |
-| 8 | Folders on a server (T104) | Files on a NAS. |
-| 9 | New keys for the development image (T2294, the owner) | Trust in what a test machine follows. |
+| 1 | The kernel's options, on a branch alone (T1917) | Routes on the PC, which VPN needs (T1114); the test radio leaves the product. |
+| 2 | The twenty-fourth joint branch (T2513), with the desktop's sixty-eighth version | The microphone's yes (T2299), a full folder (T2479), Restart and Shut Down on the sign-in screen (T2455), two people at one disk (T2305), the installer's screen (T2512). |
+| 3 | The twenty-fifth, with the desktop's sixty-ninth | Which app holds a disk (T113), our colors in GTK apps (T482). As they are ready: changing between two people (T1940), a full memory asks instead of ending an app (T1622), the newest copy of a core app runs (T515), an administrator's password (T878). |
+| 4 | Our boot loader, and installing beside another system (T2351, T1619, D463) | A person with Windows. Offered to nobody before a trial on a real PC. |
+| 5 | A web link from a sandboxed app opens in the browser, right after a press (T2055, D255) | Signing in through the browser, in every app from a store. Seen missing with a real app. |
+| 6 | A password or a fingerprint for apps in a sandbox (T2530; owner, 2026-12-28) | Password managers and browsers can ask that it is you. Designed beside the administrator's question (T878), which needs the same prompt. |
+| 7 | Folders on a server (T104) | Files on a NAS. |
+| 8 | New keys for the development image (T2294, the owner) | Trust in what a test machine follows. |
 
 ## In work or open, by area
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2452-slow-start
 area: os
 created: 2026-12-28
-updated: 2026-12-29T00:36Z
+updated: 2026-12-29T05:19Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T1540
@@ -62,3 +62,4 @@ Lean: 1
 - 2026-12-29T00:36Z Green on an image (run 52413837357): with a failed first attempt and a late one the word is shown, a usual start shows none, and none is left behind a sign-in screen that came late. It is in the twenty-third joint branch.
   - Left: the same seen on a product image, and the owner's words.
 - 2026-12-29T00:36Z asked: When a start takes longer than 25 seconds, the screen says one line until the sign-in screen comes. A usual start is over long before and shows nothing. Today it says: "This computer is still starting. It can take a few minutes." It is there so that nobody holds the power button in the middle of a repair. Which words do you want? (1: Keep it: This computer is still starting. It can take a few minutes.; 2: Shorter: Still starting…; 3: With the warning: Still starting. Please do not turn off this computer.)
+- 2026-12-29T05:19Z On main with the twenty-third joint branch (145881156f), after its full run 52448023589. The points still open above stay open.

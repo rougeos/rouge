@@ -2,10 +2,10 @@
 id: T2513
 title: The twenty-fourth joint branch: what goes in, and its whole check
 status: in-progress
-owner: joint-24
+owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T04:35Z
+updated: 2026-12-29T05:03Z
 ---
 
 ## Goal
@@ -64,3 +64,5 @@ A piece whose own run is red comes out again.
   - Handed off. Next come the twenty-third's new head, once it is on main, and base/lint-images (T1499).
 - 2026-12-29T04:35Z The first full run has started: 52449855772 (118d92d3b6). It holds the twenty-third's last head, the repaired test O37, and the image's checks as a tool of their own (T1499). check-sources: 39 of 39 on the Mac, 43 of 43 on Linux.
   - It runs beside the twenty-third's, so that a new desktop version is built now and not after that landing.
+- 2026-12-29T05:03Z assigned: os-coordinator
+- 2026-12-29T05:03Z The first full image run is going: 52449855772. The coordinator reads it.

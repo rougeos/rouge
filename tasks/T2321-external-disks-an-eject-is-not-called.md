@@ -2,10 +2,10 @@
 id: T2321
 title: External disks: an eject is not called failed for a question that the stick refused
 status: in-progress
-owner: t2305-disks
+owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T01:42Z
+updated: 2026-12-29T05:03Z
 parent: T2034
 ---
 
@@ -68,3 +68,4 @@ It never errs the other way: a drive is not called ejected when something is mis
 - 2026-12-29T00:02Z checked: An eject that did lose a write still ends `failed`: the tests with a disk that refuses a write stay as they are and stay green
 - 2026-12-29T00:02Z On main (463cddb27f, full run 52404729987). A question that a disk refuses no longer makes an eject a failed one, and a lost write still does (G29). Left: which programs ask, and firmware updates inside the computer.
 - 2026-12-29T01:42Z Nobody works on this now. Next, after the disks' branch (T2305) is pushed: which programs ask a stick that question.
+- 2026-12-29T05:03Z assigned: os-coordinator

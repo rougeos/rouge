@@ -2,10 +2,10 @@
 id: T2467
 title: External disks: the disk of a Windows computer that is hibernated is opened for reading only
 status: in-progress
-owner: t2305-disks
+owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T01:47Z
+updated: 2026-12-29T05:19Z
 parent: T2305
 ---
 
@@ -52,3 +52,6 @@ Tried with a file that begins as a hibernation file does, in a virtual machine. 
 - 2026-12-29T00:02Z The look for a sleeping Windows: review points repaired, read and approved. It goes into the twenty-third joint branch.
 - 2026-12-29T00:07Z The test PC has no Windows on its disk, so how a real one leaves its sleep file is still to be read on another computer. Until then a disk that cannot be judged is opened only to be read.
 - 2026-12-29T01:47Z It is in the twenty-third joint branch, whose second full run is under way (52427324947). Nobody works on it until that is read.
+- 2026-12-29T05:03Z assigned: os-coordinator
+- 2026-12-29T05:03Z The work is done and in the twenty-third joint branch, whose full run is 52448023589. The coordinator reads it and lands it.
+- 2026-12-29T05:19Z On main with the twenty-third joint branch (145881156f), after its full run 52448023589. The points still open above stay open.

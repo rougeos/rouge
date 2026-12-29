@@ -5,7 +5,7 @@ status: in-progress
 owner: t2055-links
 area: os
 created: 2026-12-27
-updated: 2026-12-29T04:55Z
+updated: 2026-12-29T05:00Z
 parent: T1733
 ---
 
@@ -41,3 +41,7 @@ The system's part is the request an app makes for this. It is refused today.
   - The desktop: says yes only when the app had a press a moment ago, and names the person's browser.
   - It is switched on in the image only when both halves are there and have been read.
   - The way back from the browser into the app is the second step.
+- 2026-12-29T05:00Z Settled with Kit: which press counts for a web link.
+  - The app had the last press, it is less than 10 seconds old, and it counts for one link.
+  - So an app that asks its own server first can still open its sign-in page.
+  - Tried with the real program: it needs a change of ours, which is being written. Everything but web links is refused before the desktop is asked.
