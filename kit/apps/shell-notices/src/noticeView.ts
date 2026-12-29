@@ -2,8 +2,9 @@
 // name and icon and what a press on it does.
 import { formatDate, formatTime, plural, select, t, type Text } from "@rouge-kit/intl";
 import type { AppIconFile } from "@rouge-kit/system";
+import { DiskText, diskName } from "@rouge-kit/system/disks";
 import type { NoticeCardAction } from "./noticeCard.tsx";
-import { CRITICAL, dataOf, type NoticeKind, type NoticeRow } from "./rules.ts";
+import { CRITICAL, dataOf, type NoticeData, type NoticeKind, type NoticeRow } from "./rules.ts";
 
 //
 // Types.
@@ -45,6 +46,25 @@ function timeOf(posted: number, now: number): Text {
   return formatTime(then);
 }
 
+function diskWords({ disk: told, what, isReopened }: NoticeData): Pick<NoticeView, "title" | "body"> {
+  const { name, kind = "disk", size = 0, number = 1 } = told ?? {};
+  const disk = diskName({ name: name === undefined ? undefined : new DiskText(name, true), kind, size, number });
+  const missing = t`The latest changes may be missing.`;
+  switch (what) {
+    case "failed":
+      return { title: t`Couldn’t eject “${disk}”`, body: t`Not everything may have been written to it. Check your latest changes.` };
+    case "slept":
+      return {
+        title: t`Couldn’t eject “${disk}” after sleep`,
+        body: isReopened ? missing : t`Changes may be missing. If it is still connected, open it and eject it again.`,
+      };
+    case "fault":
+      return { title: t`Couldn’t write to “${disk}”`, body: t`The drive reported a problem. The latest changes may be missing.` };
+    default:
+      return { title: t`“${disk}” was disconnected`, body: missing };
+  }
+}
+
 function words(row: NoticeRow, appName: string): Pick<NoticeView, "title" | "body"> {
   const { bytes = 0, percent, network: name = "", apps: count = 0, gone = 0 } = dataOf(row);
   const isSmall = bytes < 1e9;
@@ -69,6 +89,8 @@ function words(row: NoticeRow, appName: string): Pick<NoticeView, "title" | "bod
         body: gone > 0 ? stillHere : t`${plural(count, { one: "# app was open last time.", other: "# apps were open last time." })}`,
       };
     }
+    case "disk":
+      return diskWords(dataOf(row));
     case "joinFailed":
       return { title: t`Couldn’t Join ${name}`, body: "" };
     case "battery":
