@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-29T10:16Z
-blocked: Waiting for OS image 26 and Kit’s joint build. Check the installed sidebar, removal while writing, a second account and reconnect. The chooser and NTFS Save trials also need T659, T2035 and the T2305 handoffs.
+updated: 2026-12-29T10:36Z
+blocked: Waiting for the image 26 VM evidence on df51840afd and Kit’s desktop 72 integration through e59dbbe24f. Recheck New Window after installation. The chooser and NTFS Save trials still need T659, T2035 and T2305.
 parent: T117
 ---
 
@@ -361,3 +361,21 @@ Start with a focused design round and the interface with the system. Check the i
 - 2026-12-29T10:16Z Sent OS the tested Files revision df51840afd for a disposable image 26 VM with two accounts. Sent Kit both signed commits for integration after desktop 71.
   - The branch adds browsing and whole-drive eject. The chooser, volume edits, transfers and automatic closing stay outside this change. Verify immediate eject, a busy writer, cancelling Save and reconnecting a different drive with the same name. Test actual power-off separately.
 - 2026-12-29T10:16Z blocked: Waiting for OS image 26 and Kit’s joint build. Check the installed sidebar, removal while writing, a second account and reconnect. The chooser and NTFS Save trials also need T659, T2035 and the T2305 handoffs.
+- 2026-12-29T10:19Z OS confirmed all five cases at df51840afd in a disposable two-account VM. The arm64 test image is building in run 52497626092. OS is preparing two-partition drives with the same labels and a slow background writer.
+  - OS will supply pictures, logs and the disk tree for each step. Only cancelling Save in a foreground app might need a separate test app. Physical power-off remains with OS on the test PC.
+- 2026-12-29T10:21Z Preparing the installed trial of the Files disk sidebar in a virtual machine: bundle built, scripts and a dry run on an older image first.
+- 2026-12-29T10:27Z Dry run of the trial scripts on an older image in a VM went through; ready to run on image 26.
+- 2026-12-29T10:28Z OS rehearsed the steps on image 23, which does not count as the image 26 trial. Keep df51840afd pinned. One retry is expected while the original eject is still pending and nobody has cancelled. After Cancel, closing the window later must not eject.
+  - The VM will use a small editor to ask about saving. Its second account has a terminal session. This checks the first user’s dialog and the other user’s access. Switching between two graphical sessions remains separate.
+- 2026-12-29T10:29Z unblocked: Fix the New Window behavior found in the image 23 rehearsal while image 26 builds. The installed trial stays on df51840afd.
+- 2026-12-29T10:29Z started: Use the active volume opening and current folder for a new browser under D556. Keep external paths out of Home and restored windows.
+- 2026-12-29T10:29Z The new browser currently copies the saved Home path. That is wrong while the visible folder belongs to a volume. Kit’s opened.again() can give the second window a separate reader for the same opening, even if the first window closes. It refuses an intervening eject or different opening.
+- 2026-12-29T10:31Z All 19 disk controller tests passed. The second reader survives closing its source, and a late reply after returning Home, ejecting or changing the opening is released. Added Linux checks for Ctrl+N and Ctrl+W in Studio/Photos, the saved Home rows and selection in each window.
+- 2026-12-29T10:31Z Signed e59dbbe24f on kit/t2032-files-disks. The local bundle, type check, component structure, translation checks and 69 focused tests passed. OS still has df51840afd for the first image 26 trial.
+- 2026-12-29T10:32Z Hosted trial runs 52501680823 (arm64) and 52501689037 (x86_64) now exercise New Window, disk and Home in the same session. The comparison uses different files in Photos under each root.
+- 2026-12-29T10:32Z Asked Kit about a quick separate Close after cancelling Save. The existing T111 desktop check waits until the busy dialog returns before closing the app. The delay depends on whether the compositor saw a child dialog. This is a question about coverage, with no installed failure observed.
+- 2026-12-29T10:34Z Kit asked to test the interval before the busy dialog returns. Asked OS to repeat case 4 with a separate manual close within two seconds of cancelling Save, alongside the delayed close. Check whether the eject number or mounted state changes without another request.
+- 2026-12-29T10:36Z Hosted trials 52501680823 on arm64 and 52501689037 on x86_64 passed 867 tests and 186 behavior checks on each, including 24 disk checks. The one macOS-only check passed locally. All nine disk pictures match across processors.
+  - Both windows showed the card’s Harbor.jpg, selected only in the first. Closing the second kept the original selection. Their saved rows stayed in Home. Eject from the other partition returned to Home and its different Photos folder.
+  - Sent Kit e59dbbe24f for desktop 72. OS confirmed case 4b on the pinned df51840afd build will record the quick separate close after cancelling Save, the eject number and mount state.
+- 2026-12-29T10:36Z blocked: Waiting for the image 26 VM evidence on df51840afd and Kit’s desktop 72 integration through e59dbbe24f. Recheck New Window after installation. The chooser and NTFS Save trials still need T659, T2035 and T2305.

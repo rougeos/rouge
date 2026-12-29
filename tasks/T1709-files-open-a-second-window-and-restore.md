@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-29T08:50Z
+updated: 2026-12-29T10:36Z
 blocked: OS has the launcher and shortcut-list steps for the next installed image 24 session. Check the menu bar on desktop 69 or later (T2369).
 parent: T1490
 preview: canvas kit/t1709-new-window: Apps/Files/New Window
@@ -159,3 +159,5 @@ Keep ordinary activation and folder Open distinct from New Window. T1684 covers 
 - 2026-12-29T08:50Z Image 24 reached main in 9f1333da64 with desktop 68 (fbf812412d). Asked OS to check New Window through Command-Space and Command-? with Documents in front of Home. Each new window should start in Documents with nothing selected. The original selection and Home should stay unchanged.
   - The image’s own main run is 52484587034. The separate menu bar check requires desktop 69.
 - 2026-12-29T08:50Z blocked: OS has the launcher and shortcut-list steps for the next installed image 24 session. Check the menu bar on desktop 69 or later (T2369).
+- 2026-12-29T10:28Z OS found Ctrl+N in a disk folder opened Home in the T2031 rehearsal. D556 also applies to a volume. Fix this on the Files integration branch in T2031 and check the new window has its own selection and history.
+- 2026-12-29T10:36Z New Window in an external folder is fixed in e59dbbe24f on kit/t2032-files-disks. The two Linux trials in T2031 passed Ctrl+N, independent selection, Ctrl+W and the saved Home rows with a test card. Verify the same actions after desktop 72 reaches an installed image.
