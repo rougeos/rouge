@@ -147,6 +147,11 @@ fn is_left_out(token: &[u8]) -> bool {
     token.starts_with(b"\x1bP$q") || token.starts_with(b"\x1bP+q")
 }
 
+/// A private mode that enters or leaves the full screen.
+fn is_screen(mode: u32) -> bool {
+    matches!(mode, 47 | 1047 | 1049)
+}
+
 /// What output that was cut off had set.
 #[derive(Default)]
 struct Set {
@@ -171,7 +176,8 @@ impl Set {
         }
         match (params.strip_prefix(b"?"), last) {
             (Some(modes), b'h' | b'l') => {
-                for mode in numbers(modes) {
+                // A screen is not entered or left again where output was cut.
+                for mode in numbers(modes).filter(|&mode| !is_screen(mode)) {
                     if self.modes.len() < MODES || self.modes.contains_key(&mode) {
                         self.modes.insert(mode, last == b'h');
                     }
@@ -324,8 +330,18 @@ impl Screen {
             .filter(|(_, between, last)| between.is_empty() && matches!(last, b'h' | b'l'))
             .and_then(|(params, _, last)| Some((params.strip_prefix(b"?")?, last == b'h')));
         if let Some((params, on)) = mode {
-            if numbers(params).any(|n| matches!(n, 47 | 1047 | 1049)) {
-                self.other = on.then(|| (token.to_vec(), Kept::new(self.full)));
+            if numbers(params).any(is_screen) {
+                if on {
+                    self.other = Some((token.to_vec(), Kept::new(self.full)));
+                } else {
+                    // The entry and the leave stay in the history, with no
+                    // drawing between them: a terminal saves its cursor at the
+                    // one, and a program may leave once more to go back there.
+                    if let Some((entered, _)) = self.other.take() {
+                        self.history.push(&entered);
+                    }
+                    self.history.push(token);
+                }
             } else {
                 // A mode holds on either screen.
                 self.history.push(token);

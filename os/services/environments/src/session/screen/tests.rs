@@ -96,8 +96,25 @@ fn a_full_screen_program_takes_no_history_from_the_normal_screen() {
     // Left again: its drawing is gone, the mode it set is not.
     screen.push(b"\x1b[?1049l$ ");
     let replay = String::from_utf8(screen.replay()).unwrap();
-    assert_eq!(replay, "$ edit\r\n\x1b[?1h$ ");
+    assert_eq!(replay, "$ edit\r\n\x1b[?1h\x1b[?1049h\x1b[?1049l$ ");
     assert!(!screen.needs_redraw());
+}
+
+#[test]
+fn a_full_screen_that_was_left_leaves_the_cursor_it_saved() {
+    // As dialog does: in and out, draws on the normal screen, and leaves once
+    // more at its end, which puts the cursor back where the first entry saved
+    // it.
+    let replay = kept(&[b"$ box\r\n\x1b[?1049h\x1b[Hgone\x1b[?1049l\x1b[H\x1b[2Jbox"]);
+    assert_eq!(replay, b"$ box\r\n\x1b[?1049h\x1b[?1049l\x1b[H\x1b[2Jbox");
+    assert_eq!(kept(&[&replay, b"\x1b[24;1H\x1b[?1049l"]), [&replay[..], b"\x1b[24;1H\x1b[?1049l"].concat());
+    // Where the history is cut, no screen is entered or left again.
+    let mut screen = Screen::new(1_000, 1_000);
+    screen.push(b"\x1b[?1049h\x1b[?1049l");
+    for _ in 0..500 {
+        screen.push(b"qqqqqqqq\r\n");
+    }
+    assert!(!String::from_utf8(screen.replay()).unwrap().contains("1049"));
 }
 
 #[test]
