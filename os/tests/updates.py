@@ -4455,10 +4455,12 @@ def without_kernel(text):
     return re.sub(r"\[ *\d+\.\d{6}\] .*\n", "", text.replace("\r", ""))
 
 
-def stick_says(V, tid, m, seconds):
+def stick_says(V, tid, m, seconds, first=None):
     """Start the stick M, and note what its script says until it ends and
     switches the machine off -> what the script said."""
     v = m.start()
+    if first:
+        first(v)
     v.wait(f"{tid} end", seconds)
     text = without_kernel(v.text())
     for key, good, what in re.findall(rf"{tid} ([a-z][a-z0-9 :']*?) (ok|FAIL): (.*)", text):
@@ -4613,7 +4615,11 @@ def t_stick():
     The stick has no shell: os/tests/stick-guest.py runs on it from a system
     credential and says what it found."""
     from integrity import Verdicts
-    V = Verdicts({"I9": ["only what may run", "only its sockets listen", "no network", "computer",
+    V = Verdicts({"I9": ["the screen's program asks and is answered", "no user service manager",
+                         "the screen shows the program's picture", "cannot come: it is said on the terminal",
+                         "the program comes again and joins", "the compositor comes again and joins",
+                         "cannot come: a running installation is said", "cannot come: how it ended is said",
+                         "only what may run", "only its sockets listen", "no network", "computer",
                          "the target is offered", "the stick is not offered", "the md set stays unassembled",
                          "lvm on one disk and on two", "a btrfs over two disks", "stopped: failed",
                          "stopped: nothing left", "then read as a finished disk", "the bus starts nothing",
@@ -4679,9 +4685,25 @@ def t_stick():
         finally:
             m.stop()
 
-        m = Machine("I9", overlay("I9", A.stick), extra_args=drives(("t", "c", *sets)) + stick_guest("I9"))
+        # A screen that can be looked at (T2512).
+        screen = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800"]
+        m = Machine("I9", overlay("I9", A.stick), extra_args=drives(("t", "c", *sets)) + screen + stick_guest("I9"))
+
+        def look(v):
+            v.wait("I9 screen ready", 600)
+            ppm = os.path.abspath(os.path.join(A.work, "is-screen.ppm"))
+            v.qmp("screendump", filename=ppm)
+            with open(ppm, "rb") as f:
+                data = f.read()
+            os.unlink(ppm)
+            head = re.match(rb"P6\n(\d+) (\d+)\n255\n", data)
+            w, h, px = int(head[1]), int(head[2]), data[head.end():]
+            # Nine places: the pointer may lie over one of them.
+            at = [px[3 * (w * (h * j // 4) + w * i // 4):][:3].hex() for j in (1, 2, 3) for i in (1, 2, 3)]
+            V.note("I9", "the screen shows the program's picture", at.count("ff00ff") >= 8, f"{w}x{h}: {at}")
+
         try:
-            stick_says(V, "I9", m, 3300)
+            stick_says(V, "I9", m, 3300, look)
         finally:
             m.stop()
 
