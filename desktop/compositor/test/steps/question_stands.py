@@ -63,6 +63,7 @@ def step(hc, renderer, target, work):
         locks(hc, c, q, say, asks[0], right, secret)
         endings(hc, c, q, say, asks[0], secret)
         names(q, say, asks)
+        one_layout(hc, c, q, say, asks[0], config)
         logged = c.logged()
         found = [n for n in ("Marie", "Anna", "Café", secret[:6], secret[6:]) if n in logged]
         say(not found, f"neither a name nor what was typed is in the log: {found}")
@@ -373,6 +374,7 @@ def presses(hc, c, q, say, asks, secret):
     q.d.says({"by": len(ask["by"])})
     time.sleep(0.1)
     say(q.until(chosen=1), "one that is not in the list is none")
+    say(q.told()["layouts"] == {"names": LAYOUTS, "on": 0}, f"the layouts are those of the person in front, whoever's password it is: {q.told()['layouts']}")
     q.types("vex")
     q.click()
     q.d.says({"submit": "now"})
@@ -561,6 +563,20 @@ def endings(hc, c, q, say, ask, secret):
     say(n == said and q.stands(ask), f"nothing is said of it to the next one, which may ask: {q.words()[said:n]}")
     c.press(hc.ESCAPE)
     q.ended(int(q.words()[-1]["question"]))
+
+
+def one_layout(hc, c, q, say, ask, config):
+    """The person in front has one alone, whatever the administrators have."""
+    with open(os.path.join(config, "keyboard.json.new"), "w") as f:
+        f.write('{"methods":[]}')
+    os.rename(os.path.join(config, "keyboard.json.new"), os.path.join(config, "keyboard.json"))
+    assert hc.wait_for(lambda: "layouts" not in q.d.answers(), 5, 0.02), f"the list is told still: {q.d.told()}"
+    n = q.stands(ask)
+    c.press(SPACE, held=(hc.CONTROL,))
+    ok = q.types("vex")
+    say(ok and q.told()["layouts"] is None and layout_of(c) == LAYOUTS[0], f"with one layout none is named, and Control-Space does nothing: {q.told()}, {layout_of(c)}")
+    c.press(hc.ESCAPE)
+    q.ended(n)
 
 
 def no_room(hc, renderer, target, rt, say, ask):
