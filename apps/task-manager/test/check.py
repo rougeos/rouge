@@ -143,9 +143,9 @@ def aim(home):
         x, y = centre(app, SKETCH)
         pointer("move", int(x), int(y))
         stats = home / "app.slice/app-org.example.Sketch.service/memory.stat"
-        update = home / "new-memory"
-        update.write_text("anon 60000000\nkernel 0\nshmem 0\n")
-        update.replace(stats)
+        # The reader keeps this counter open between polls. Update its digits in place.
+        with stats.open("r+b") as counter:
+            counter.write(b"anon 60000000\n")
 
         def refreshed():
             pointer("move", int(x) + 1, int(y))
