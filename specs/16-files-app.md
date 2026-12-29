@@ -81,7 +81,11 @@ The current service gives the disk to the first person who opens it. Shared use 
 
 **Connected drives (T2031, T2305).** Before showing “Safe to unplug”, read the [disk state](../os/docs/external-disks.md) again through Kit. Check that the same attachment still has `takingOut.now === "safe"` and the same `since` number. A queued notice expires when that number changes. Closing every volume alone gives no assurance. Another account opening a volume, even for reading, ends the previous confirmation. Treat a missing, unfamiliar or stale value and a lost service as `notKnown`.
 
-Until Kit supplies a fresh check (T2497), withhold the label for a connected drive without a confirmed eject. A second subscription cannot confirm the state at display time. Clear the label when Files asks to open a volume. Discard stale replies and refresh the state on resuming a session. For an open from another app, measure the delay from the service changing its report to Files redrawing the sidebar. A disk that leaves the list still needs its own matching eject result.
+**Before displaying the label (T2497).** Until the new Kit call is available, withhold the label for a connected drive without a confirmed eject. When the watch reports `safe`, call `disks.isSafeNow(attachment, since)` and leave the label hidden until it returns true for the current display. Keep watching `disks.state` to withdraw the label. A disk that leaves the list still needs its own matching eject result.
+
+Give the status component a key containing the attachment and `since`. Unmount it when hidden, when the reading becomes uncertain or when Files asks to open a volume. Discard late replies. Recheck on returning to the sidebar or resuming a session, even if the watch still shows the old number.
+
+Test by confirming drive A, switching to B and opening A elsewhere while the watch is delayed. On returning to A, the label must stay hidden both while the new reading is pending and after it returns false. Also measure how long the sidebar takes to withdraw a visible label after another app opens the drive.
 
 **Idle close trial (T2031, T2035, T2036, T2305, T2325).** If every opener opted in, the service can try closing a volume after a few quiet seconds. It waits longer when the drive sees repeated use. Files follows the service’s report and shows no countdown.
 
