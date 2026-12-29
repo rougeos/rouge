@@ -144,6 +144,9 @@ for that app (D454): the word `reached` in
 - **What the app sees.** The other device's own address. The connection inside is
   made from it, and a routing rule for that one port brings the answers back.
 - **Turning it off** ends what is open, with a reset.
+- **Limits.** 128 connections for all apps of the person, 32 from one device's
+  address. An app that is slow to take a connection holds up no other; after 3
+  seconds the device's is closed.
 - **Nothing runs** while no app has a yes. With one, the service sleeps until
   such an app runs, and then looks once a second.
 - **Not reached:** a device that uses an `fe80::` address; a second person's app

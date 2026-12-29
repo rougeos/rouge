@@ -23,7 +23,7 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// The word of rouge-answers (os/services/answers/words).
 const WORD: &str = "reached";
@@ -31,8 +31,12 @@ const ANSWERS: &str = "/run/rouge-answers/answers";
 const CHANGED: &str = "/run/rouge/answers";
 /// The routing table of the answers that come back to us.
 const TABLE: &str = "4545";
-/// Connections at once, for all apps of the person.
+/// Connections at once, for all apps of the person, and of one device's address
+/// among them.
 const MOST: usize = 128;
+const PER_DEVICE: usize = 32;
+/// How long the connection inside may take to be made.
+const JOIN: Duration = Duration::from_secs(3);
 /// How often what listens is looked at while an allowed app runs.
 const LOOK: i32 = 1000;
 /// pasta's side of the network and the computer's own (join.rs): never taken
@@ -288,12 +292,14 @@ fn abort(s: &TcpStream) {
 /// One connection, both its halves, and the two threads that pass it on.
 struct Pair {
     app: String,
+    from: IpAddr,
     port: u16,
     ends: Arc<(TcpStream, TcpStream)>,
     ways: [std::thread::JoinHandle<()>; 2],
 }
 
-fn pass(app: String, port: u16, outer: TcpStream, inner: TcpStream) -> Pair {
+fn pass(app: String, joined: Joining) -> Pair {
+    let Joining { outer, inner, from, port, .. } = joined;
     let ends = Arc::new((outer, inner));
     let way = |back: bool| {
         let ends = ends.clone();
@@ -307,7 +313,7 @@ fn pass(app: String, port: u16, outer: TcpStream, inner: TcpStream) -> Pair {
             }
         })
     };
-    Pair { app, port, ways: [way(false), way(true)], ends }
+    Pair { app, from, port, ways: [way(false), way(true)], ends }
 }
 
 /// Keeps a connection from waiting for ever on a device that is gone.
@@ -338,31 +344,51 @@ fn listen(link: u32, six: bool, port: u16) -> Res<TcpListener> {
     Ok(s.into())
 }
 
-/// The connection inside for one that has come from `who`: none unless the app
-/// that took it has a yes.
-fn into_app(
-    inside: &mut Inside,
-    who: SocketAddr,
+/// Whether another connection from `who` may be taken, beside those that are
+/// held or being made.
+fn has_place(held: impl Iterator<Item = IpAddr>, who: IpAddr) -> bool {
+    let (all, theirs) = held.fold((0, 0), |(all, theirs), from| (all + 1, theirs + usize::from(from == who)));
+    all < MOST && theirs < PER_DEVICE
+}
+
+/// Starts a connection and does not wait for it: an app that is slow to take
+/// one holds up nobody else's.
+fn start(stream: &TcpStream, to: SocketAddr) -> Res<()> {
+    stream.set_nonblocking(true).map_err(|e| e.to_string())?;
+    match sys::connect(stream, to) {
+        Err(e) if e.raw_os_error() != Some(libc::EINPROGRESS) => Err(format!("{to}: {e}")),
+        _ => Ok(()),
+    }
+}
+
+/// A connection from a device whose other half, inside, is being made.
+struct Joining {
+    outer: TcpStream,
+    inner: TcpStream,
+    from: IpAddr,
     port: u16,
-    is_allowed: impl Fn(u64) -> Option<String>,
-) -> Res<Option<(String, TcpStream)>> {
-    let from = who.ip();
+    until: Instant,
+}
+
+fn join_inside(inside: &mut Inside, outer: TcpStream, from: IpAddr, port: u16) -> Res<Joining> {
     let to = SocketAddr::new(if from.is_ipv4() { INSIDE4.into() } else { INSIDE6.into() }, port);
-    let stream = TcpStream::from(inside.socket(from)?);
-    let limit = Some(Duration::from_secs(1));
-    stream.set_write_timeout(limit).map_err(|e| e.to_string())?;
-    if let Err(e) = sys::connect(&stream, to) {
-        return Err(format!("the app at {port} does not take a connection: {e}"));
+    let inner = TcpStream::from(inside.socket(from)?);
+    start(&inner, to)?;
+    Ok(Joining { outer, inner, from, port, until: Instant::now() + JOIN })
+}
+
+/// Once the connection inside is there or has failed: the app, if the one that
+/// took it has a yes. Not a byte has been passed before this.
+fn judge(diag: &OwnedFd, joining: &Joining, is_allowed: impl Fn(u64) -> Option<String>) -> Res<Option<String>> {
+    let inner = &joining.inner;
+    if let Some(e) = inner.take_error().map_err(|e| e.to_string())? {
+        return Err(format!("the app at {} does not take a connection: {e}", joining.port));
     }
-    stream.set_write_timeout(None).map_err(|e| e.to_string())?;
-    let ours = stream.local_addr().map_err(|e| e.to_string())?;
+    let (ours, to) = (inner.local_addr().map_err(|e| e.to_string())?, inner.peer_addr().map_err(|e| e.to_string())?);
+    inner.set_nonblocking(false).map_err(|e| e.to_string())?;
     // The app's end of this very connection, and whose it is.
-    let theirs = sockets(&inside.diag, JOINED)?.into_iter().find(|s| s.local == to && s.remote == ours);
-    let app = theirs.and_then(|s| is_allowed(s.group));
-    if app.is_none() {
-        abort(&stream);
-    }
-    Ok(app.map(|app| (app, stream)))
+    let theirs = sockets(diag, JOINED)?.into_iter().find(|s| s.local == to && s.remote == ours);
+    Ok(theirs.and_then(|s| is_allowed(s.group)))
 }
 
 struct Watch(OwnedFd);
@@ -417,6 +443,7 @@ pub fn reached() -> Res<()> {
     let mut listeners: Vec<(Home, u16, TcpListener)> = Vec::new();
     let mut open: BTreeSet<u16> = BTreeSet::new();
     let mut pairs: Vec<Pair> = Vec::new();
+    let mut joining: Vec<Joining> = Vec::new();
     // What could not be listened on, said once.
     let mut refused: BTreeSet<(u32, u16)> = BTreeSet::new();
     loop {
@@ -461,7 +488,7 @@ pub fn reached() -> Res<()> {
             }
             is_wanted && !p.ways.iter().all(|w| w.is_finished())
         });
-        let still: BTreeSet<u16> = wanted.iter().copied().chain(pairs.iter().map(|p| p.port)).collect();
+        let still: BTreeSet<u16> = wanted.iter().copied().chain(pairs.iter().map(|p| p.port)).chain(joining.iter().map(|j| j.port)).collect();
         for &port in open.difference(&still) {
             inside.rule(false, port)?;
         }
@@ -475,26 +502,45 @@ pub fn reached() -> Res<()> {
         watched.push((holder.as_ref().map_or(-1, |s| s.as_raw_fd()), libc::POLLIN));
         let first = watched.len();
         watched.extend(listeners.iter().map(|(.., l)| (l.as_raw_fd(), libc::POLLIN)));
-        let wait = if is_running || !pairs.is_empty() { LOOK } else if holder.is_none() { 10 * LOOK } else { -1 };
-        let got = sys::poll(&watched, wait)?;
+        let made = watched.len();
+        watched.extend(joining.iter().map(|j| (j.inner.as_raw_fd(), libc::POLLOUT)));
+        let look = if is_running || !pairs.is_empty() { LOOK } else if holder.is_none() { 10 * LOOK } else { -1 };
+        let next = sys::ms_until(joining.iter().map(|j| j.until).min());
+        let got = sys::poll(&watched, if next < 0 || (0..next).contains(&look) { look } else { next })?;
+        // From the last, so that each keeps its place in what was waited for.
+        for i in (0..joining.len()).rev() {
+            let is_there = got[made + i] != 0;
+            if !is_there && joining[i].until > Instant::now() {
+                continue;
+            }
+            let joined = joining.remove(i);
+            let done = if is_there { judge(&inside.diag, &joined, app_at) } else { Err(format!("the app at {} takes no connection", joined.port)) };
+            match done {
+                Ok(Some(app)) => pairs.push(pass(app, joined)),
+                done => {
+                    if let Err(e) = done {
+                        sys::journal(6, &e);
+                    }
+                    abort(&joined.inner);
+                    abort(&joined.outer);
+                }
+            }
+        }
         for (i, (home, port, listener)) in listeners.iter().enumerate() {
             if got[first + i] == 0 {
                 continue;
             }
             let Some((outer, who)) = sys::accepted(listener.accept()) else { continue };
-            let who = SocketAddr::new(who.ip().to_canonical(), who.port());
-            if pairs.len() >= MOST || !is_device(&computer, home, who.ip()) {
+            let from = who.ip().to_canonical();
+            let held = pairs.iter().map(|p| p.from).chain(joining.iter().map(|j| j.from));
+            if !has_place(held, from) || !is_device(&computer, home, from) || keepalive(&outer).is_err() {
                 abort(&outer);
                 continue;
             }
-            let done = keepalive(&outer).and_then(|()| into_app(&mut inside, who, *port, app_at));
-            match done {
-                Ok(Some((app, stream))) => pairs.push(pass(app, *port, outer, stream)),
-                Ok(None) => abort(&outer),
-                Err(e) => {
-                    sys::journal(6, &e);
-                    abort(&outer);
-                }
+            // A failure drops the device's connection, which closes it.
+            match join_inside(&mut inside, outer, from, *port) {
+                Ok(j) => joining.push(j),
+                Err(e) => sys::journal(6, &e),
             }
         }
         if got[1] != 0 {
@@ -575,6 +621,42 @@ mod tests {
         if let Ok(folder) = std::fs::metadata(format!("/sys/fs/cgroup{}", own.trim().trim_start_matches("0::"))) {
             assert_eq!(mine.group, folder.ino());
         }
+    }
+
+    #[test]
+    fn one_device_does_not_get_every_place() {
+        let (one, other): (IpAddr, IpAddr) = ("10.0.0.1".parse().unwrap(), "10.0.0.2".parse().unwrap());
+        let held = |n| std::iter::repeat_n(one, n);
+        assert!(has_place(held(PER_DEVICE - 1), one));
+        assert!(!has_place(held(PER_DEVICE), one));
+        assert!(has_place(held(PER_DEVICE), other));
+        let many = (0..MOST).map(|n| IpAddr::from(Ipv4Addr::from(n as u32)));
+        assert!(!has_place(many, other));
+    }
+
+    fn unconnected() -> TcpStream {
+        let fd = unsafe { libc::socket(libc::AF_INET, libc::SOCK_STREAM | libc::SOCK_CLOEXEC, 0) };
+        assert!(fd >= 0);
+        unsafe { TcpStream::from_raw_fd(fd) }
+    }
+
+    /// An app whose queue is full does not take a connection: starting one is
+    /// not waited for, and another app's is there at once.
+    #[test]
+    fn an_app_that_takes_no_connection_holds_up_no_other() {
+        let full = TcpListener::bind("127.0.0.1:0").unwrap();
+        unsafe { libc::listen(full.as_raw_fd(), 0) };
+        let to = full.local_addr().unwrap();
+        let _queued = TcpStream::connect(to).unwrap();
+        let other = TcpListener::bind("127.0.0.1:0").unwrap();
+        let began = Instant::now();
+        let (slow, quick) = (unconnected(), unconnected());
+        start(&slow, to).unwrap();
+        start(&quick, other.local_addr().unwrap()).unwrap();
+        let ready = |s: &TcpStream, ms| sys::poll(&[(s.as_raw_fd(), libc::POLLOUT)], ms).unwrap()[0] != 0;
+        assert!(ready(&quick, 500));
+        assert!(!ready(&slow, 0));
+        assert!(began.elapsed() < Duration::from_millis(500), "{:?}", began.elapsed());
     }
 
     #[test]

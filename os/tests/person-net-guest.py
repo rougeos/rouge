@@ -865,17 +865,22 @@ def home():
 
 # Another subnet than G41's: both parts may run in one machine.
 REACH4, REACH6, DEVICE4, DEVICE6 = "192.168.42.1", "fd42::1", "192.168.42.50", "fd42::50"
+DEVICE_TOO = "192.168.42.51"
 # A routed address beyond the home network, and a network that is no cable or
 # Wi-Fi (a pair of virtual cards, as a VPN's interface is one of a program's).
 BEYOND, VPN, OVER_VPN = "203.0.113.9", "10.66.0.1", "10.66.0.2"
 OTHER = "org.rouge.Other"
 SERVE = """
-import socket, sys, threading
+import socket, sys, threading, time
 s = socket.socket(socket.AF_INET6)
 s.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
 s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
 s.bind(("::", int(sys.argv[1])))
+if sys.argv[2] == "full":
+    # Never takes a connection: its queue is soon full.
+    s.listen(0)
+    time.sleep(600)
 s.listen()
 def talk(c, who):
     try:
@@ -911,6 +916,21 @@ if said and len(sys.argv) > 4:
     except OSError:
         pass
     print("ended", time.time(), flush=True)
+"""
+# Opens COUNT connections and keeps them, saying how many were answered.
+HOLD = """
+import socket, sys, time
+kept, answered = [], 0
+for _ in range(int(sys.argv[3])):
+    try:
+        c = socket.create_connection((sys.argv[1], int(sys.argv[2])), 3, (sys.argv[4], 0))
+        kept.append(c)
+        if c.makefile().readline():
+            answered += 1
+    except OSError:
+        pass
+print("answered", answered, flush=True)
+time.sleep(120)
 """
 SAVE = """
 import json, socket, sys
@@ -974,13 +994,13 @@ def reached():
     sh("ip netns del g41 2>/dev/null; ip netns del t2334 2>/dev/null; ip netns del t2334v 2>/dev/null; ip link del t2334a 2>/dev/null")
     time.sleep(2)
     cable, far = card(CABLE), card(FAR_END)
-    for name, text in (("serve.py", SERVE), ("dial.py", DIAL), ("save.py", SAVE)):
+    for name, text in (("serve.py", SERVE), ("dial.py", DIAL), ("save.py", SAVE), ("hold.py", HOLD)):
         with open(f"{RUN}/{name}", "w") as f:
             f.write(text)
         os.chmod(f"{RUN}/{name}", 0o644)
     sh(f"ip netns add t2334; ip link set {far} netns t2334; ip -n t2334 link set lo up; ip -n t2334 link set {far} up")
     sh(f"ip -n t2334 addr add {DEVICE4}/24 dev {far}; ip -n t2334 addr add {DEVICE6}/64 dev {far} nodad; "
-       f"ip -n t2334 addr add {BEYOND}/32 dev {far}")
+       f"ip -n t2334 addr add {BEYOND}/32 dev {far}; ip -n t2334 addr add {DEVICE_TOO}/24 dev {far}")
     sh(f"ip link set {cable} up; ip addr replace {REACH4}/24 dev {cable}; ip addr replace {REACH6}/64 dev {cable} nodad; "
        f"ip route replace {BEYOND}/32 dev {cable}")
     sh(f"ip -n t2334 route replace default via {REACH4}")
@@ -1025,6 +1045,36 @@ def reached():
     check("nor over a network that is no cable or Wi-Fi", got == "refused", got)
     got = dial(REACH4, 6000, netns="")
     check("nor from this computer", got == "refused", got)
+
+    def hold(count):
+        out = f"{RUN}/held"
+        sh(f"ip netns exec t2334 /usr/bin/python3 -I {RUN}/hold.py {REACH4} 6000 {count} {DEVICE4} >{out} 2>&1 &")
+        wait(lambda: "answered" in open(out).read(), 60)
+        return open(out).read().strip()
+
+    said = hold(32)
+    check("one device holds as many connections as its share", said == "answered 32", said)
+    got = dial(REACH4, 6000, DEVICE4)
+    check("and no more", got == "refused", got)
+    got = dial(REACH4, 6000, DEVICE_TOO)
+    check("while another device is answered", got == f"first {DEVICE_TOO}", got)
+    sh(f"pkill -f {RUN}/hold.py")
+    time.sleep(3)
+
+    serve(A, "t2334-full", 6003, "full")
+    check("an app that takes no connection listens", listens(A, 6003))
+    time.sleep(2)
+    sh(f"for i in $(seq 8); do ip netns exec t2334 /usr/bin/python3 -I {RUN}/dial.py {REACH4} 6003 {DEVICE_TOO} >/dev/null 2>&1 & done")
+    time.sleep(0.5)
+    began = time.time()
+    got = dial(REACH4, 6000)
+    took = time.time() - began
+    check("an app that takes no connection holds up no other", got == f"first {DEVICE4}" and took < 1, f"{got} {took:.1f} s")
+    time.sleep(5)
+    sh(f"{person(A)} systemctl --user stop t2334-full")
+    # Its sandbox is in a scope of its own: the process in it is ended by name.
+    sh("pkill -f 'serve.py 6003'")
+    time.sleep(3)
 
     long = f"{RUN}/long"
     sh(f"ip netns exec t2334 /usr/bin/python3 -I {RUN}/dial.py {REACH4} 6000 '' stay >{long} 2>&1 &")
