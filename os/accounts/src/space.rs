@@ -2468,9 +2468,11 @@ impl Look {
     }
 }
 
-/// What a move of `d` bytes grows a folder by, with `above` there for it.
+/// What a move of `d` bytes grows a folder by, with `above` there for it. Of
+/// one that a shrink is to pay for which does not come, less than `STEP` is not
+/// worth a growth: it would be one at every pass.
 fn growth(d: i64, above: u64) -> u64 {
-    round_down((d.max(0) as u64).min(above))
+    Some(round_down((d.max(0) as u64).min(above))).filter(|by| *by >= STEP).unwrap_or(0)
 }
 
 /// The thresholds of spec 31 section 3, for "space you can still use" on a
@@ -5054,7 +5056,7 @@ mod tests {
     }
 
     /// The most passes that ask for something, with nobody writing.
-    const RESTS: usize = 10;
+    const RESTS: usize = 4;
 
     // A growth that fails is asked for some ten times in an hour, not at every
     // pass, each with its commit. One that failed once gets its room soon after,
@@ -5180,6 +5182,15 @@ mod tests {
             }).count();
             assert!(grown <= most, "{grown} growths from {} MiB free", free >> 20);
         }
+        // Nor of a folder that does not run out, whose growth a busy one's shrink
+        // was to pay for.
+        let mut w = Shared::new(0, &[h(100 * G, G), h(100 * G, 16 * G)]);
+        w.reads[1] = Reads::Busy;
+        let grown = (0..1100).filter(|_| {
+            w.left += M as i64;
+            w.pass()[0] > 0
+        }).count();
+        assert!((1..=17).contains(&grown), "{grown} growths for a shrink that does not come");
     }
 
     // A sign-in plans with the ordinary share alone: with enough free, it sets
