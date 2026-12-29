@@ -66,6 +66,12 @@ impl Instead {
         lock(&self.gate).is_over
     }
 
+    /// The bar still has the app's own menus: these have taken over, or took their place again and are not told yet.
+    pub fn is_own_shown(&self) -> bool {
+        let gate = lock(&self.gate);
+        gate.is_over || gate.untold.is_some()
+    }
+
     /// The app's own menu is looked for anew, under this number.
     pub fn expects(&self, own: u64) {
         let mut gate = lock(&self.gate);
