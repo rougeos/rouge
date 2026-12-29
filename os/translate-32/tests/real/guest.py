@@ -156,7 +156,7 @@ def whys(native, translated):
         for case in ElementTree.parse(path).getroot().iter("testcase"):
             child = next((c for c in case if c.tag in ("failure", "error", "skipped")), None)
             words = "ok" if child is None else child.tag + ": " + ((child.get("message") or child.text or "").strip().splitlines() or [""])[-1]
-            said[case.get("name")] = words[:200]
+            said[str(case.get("name"))] = words[:200]
         return said
     one, other = read(native), read(translated)
     words = {}
