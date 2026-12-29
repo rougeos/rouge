@@ -28,22 +28,26 @@ def step(hc, renderer, target, work):
     stats = lambda: ask(cmd="leaving")["leaving"]["window_stats"]  # noqa: E731
 
     def held(at):
-        """A window on a screen, 0 or 1, held by the pointer."""
-        ask(cmd="test_motion", x=at * width + 300, y=200)
+        """A window on a screen, 0 or 1, held by the pointer, and seen there in a frame."""
         p = hc.Probe(target, cenv)
         probes.append(p)
         p("toplevel 300 200 3355aa app=org.example.App")
         p("frame 500")
         time.sleep(0.4)
         w = windows()[-1]
-        assert w["x"] // width == at, f"it is not on screen {at}: {w}"
         x, y = w["x"] + 20, w["y"] + 20
         ask(cmd="test_motion", x=x, y=y)
         ask(cmd="test_button", x=x, y=y, state="press")
         p("move")
-        ask(cmd="test_motion", x=x + 10, y=y)
-        time.sleep(0.2)
-        return p, x + 10, y
+        # (In steps, as a hand does it.)
+        x += (at - w["x"] // width) * width
+        for _ in range(3):
+            x += 10
+            ask(cmd="test_motion", x=x, y=y)
+            time.sleep(0.15)
+        w = windows()[-1]
+        assert w["x"] // width == at, f"it is not on screen {at}: {w['x']}"
+        return p, x, y
 
     try:
         # (No window can be minimized without a dock.)
