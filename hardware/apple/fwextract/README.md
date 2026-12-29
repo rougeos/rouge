@@ -172,6 +172,16 @@ Packaged by `os/elements/variants/apple/fwextract.bst` and
   `/run/rouge-apple-firmware/manifest-isp.json`, `MemoryMax=128M`,
   `MemorySwapMax=0`)
 
+### Start Timing
+
+Measured on an Apple Silicon laptop (`TimeoutStartSec=30s` for each unit):
+
+- **macOS System volume source** (dual-boot): ~0.51 s for the core run
+  (`rouge-apple-fwextract.service`) and ~0.50 s for the camera tuning run
+  (`rouge-apple-fwextract-isp.service`).
+- **Recovery source** (Rouge-only, D302): ~0.49 s for the core run and ~0.24 s
+  for the camera tuning run.
+
 ### Camera Driver Timing (`apple-isp`)
 
 The `apple-isp` driver does **not** request its sensor tuning file at device
