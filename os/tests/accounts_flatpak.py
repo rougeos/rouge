@@ -439,6 +439,14 @@ def judge_session_places(se):
         lines = kv_lines(r.get("out", ""))
         return set(lines.get("wrote", [])), set(lines.get("refused", [])), set(r.get("there") or [])
     mine = {"user"}
+    # The list of default apps lies right in a folder of which the sandbox may
+    # have a stand-in of its own: a write there can succeed and reach nothing,
+    # so of this place only the person's own file says (`there`).
+    seen_in_the_sandbox = {"defaults"}
+
+    def kept_out(who):
+        wrote, refused, there = ran(who)
+        return (wrote - seen_in_the_sandbox, refused - seen_in_the_sandbox, there) == (mine, places - mine - seen_in_the_sandbox, mine)
     return {
         "the person writes them all": len(places) == 12 and ran("person") == (places, set(), places),
         "the session reads them": {"unit", "dropin", "autostart", "bus_exports", "apps_entry"} <= set(se.get("read") or []),
@@ -446,7 +454,7 @@ def judge_session_places(se):
         "the data folder's service file is not read": "bus" not in (se.get("read") or ["bus"]),
         "no ~/.config": (se.get("home_config") or [0])[0] != 0,
         "the override was set": (se.get("override") or [1])[0] == 0,
-        **{f"the app, asking by {how}": ran(how) == (mine, places - mine, mine) for how in ("manifest", "override", "flags")},
+        **{f"the app, asking by {how}": kept_out(how) for how in ("manifest", "override", "flags")},
     }
 
 
@@ -1340,7 +1348,8 @@ def part_fp():
            "~/.config, the one folder of the person's where environment.d files are read, cannot be made. Run by an app "
            "that asks for home, host, xdg-config, xdg-data, xdg-cache, ~/config, ~/apps and xdg-run/systemd, in its "
            "manifest, by the person's override or on the command line, every write but the one in ~/user fails and "
-           "leaves no file",
+           "leaves no file (a write of the list of default apps may succeed in a folder that only the sandbox sees: "
+           "there, too, no file is left)",
            all(f16.values()), ", ".join(f"{k}: {v}" for k, v in f16.items()) + f"; read by the session: {se.get('read')}\n"
            + json.dumps(se, indent=1)[:9000])
 
