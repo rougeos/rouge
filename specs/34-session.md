@@ -189,6 +189,8 @@ It is drawn by the desktop, runs before anyone is signed in, and hands over to t
 
 The lean is A: it adds nothing to a user's session, and its one privileged piece answers one user.
 
+**Restart and Shut Down there (T2455).** The sign-in screen's compositor asks `rouge-leave`, with the calls of a person's desktop, and is answered while its session is the one in front. With anybody signed in the answer says who, and nothing is begun (D422); a sign-out it cannot ask for ([os/services/leave/README.md](../os/services/leave/README.md)).
+
 ## 7. Open questions
 
 For the OS coordinator:

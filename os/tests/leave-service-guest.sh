@@ -1,7 +1,7 @@
 #!/bin/bash
 # Inside the TEST image, as root (integrity test LV2, task T878): the service
 # rouge-leave, called by the programs of two people at one screen, Ann in
-# front and Bob behind her.
+# front and Bob behind her, and by one in a session like the sign-in screen's.
 #   calls   every call that ends without a restart: first with Bob signed in,
 #           then, once he has signed out, with Ann alone; then a sign-out, a
 #           sign-in while it is under way, and Ann back at the screen
@@ -64,9 +64,9 @@ as() {
     for _ in $(seq 300); do [ "$(wc -l < "/run/lv2/done-$1")" -gt "$n" ] && break; sleep 0.2; done
     cat "/run/lv2/out-$1"
 }
-# session PERSON VT: in front, as after switching to that person
+# session PERSON VT [PAM-SERVICE CLASS]: in front, as after switching to that person
 session() {
-    systemd-run -q --collect --unit="lv2-$1" -p User="$1" -p PAMName=rouge-signin -E XDG_SESSION_CLASS=user -E XDG_SESSION_TYPE=tty \
+    systemd-run -q --collect --unit="lv2-$1" -p User="$1" -p PAMName="${3:-rouge-signin}" -E XDG_SESSION_CLASS="${4:-user}" -E XDG_SESSION_TYPE=tty \
         -E XDG_SEAT=seat0 -E XDG_VTNR="$2" /run/lv2-loop "$1"
     for _ in $(seq 100); do systemctl -q is-active "user@$(id -u "$1").service" && break; sleep 0.2; done
     chvt "$2"; sleep 1
@@ -89,8 +89,8 @@ undrop() { rm -r "/run/systemd/system/$1.d"; systemctl daemon-reload; }
 case "$1" in
 calls)
     mkdir -p /run/lv2
-    for u in ann bob; do
-        NEWPASSWORD=$pw rouge-accounts create $u --size 1G >/dev/null; PASSWORD=$pw rouge-accounts signin $u >/dev/null; echo "signin-$u $?"
+    for u in ann bob rouge-greeter; do
+        [ $u = rouge-greeter ] || { NEWPASSWORD=$pw rouge-accounts create $u --size 1G >/dev/null; PASSWORD=$pw rouge-accounts signin $u >/dev/null; echo "signin-$u $?"; }
         mkfifo -m 666 /run/lv2/ask-$u; for f in out done; do install -m 666 /dev/null /run/lv2/$f-$u; done
     done
     session bob 8; session ann 9
@@ -132,6 +132,11 @@ E2
     # Longer than programs may delay a restart that was taken (5 s).
     sleep 7
     echo "both-stay $(loginctl list-sessions --no-legend | awk '$4 == "seat0" && $3 != "root" {print $3}' | sort | tr '\n' ' ')$(for u in ann bob; do mountpoint -q /home/$u && echo -n 'open '; done)$(busctl get-property org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager PreparingForShutdown)"
+    # The sign-in screen's session in front of both, then behind Ann's.
+    session rouge-greeter 7 rouge-greeter greeter
+    echo "greeter-others $(as rouge-greeter "$c Restart")"; echo "greeter-signout $(as rouge-greeter "$c SignOut")"; echo "greeter-hides $(as ann "$c Restart")"
+    chvt 9; sleep 1; echo "greeter-behind $(as rouge-greeter "$c Restart")"
+    systemctl stop lv2-rouge-greeter
     systemd-run -q --collect --unit=lv2-line systemd-inhibit --what=shutdown --mode=block --who=firmware "--why=Being written" sleep infinity; listed firmware root
     echo "held $(as ann "$c ShutDown")"; echo "prepare-held $(as ann "$c Prepare what=shutDown")"
     systemctl stop lv2-line
@@ -214,6 +219,10 @@ E2
     old() { loginctl list-sessions --no-legend | awk '$3 == "ann" && $4 == "seat0"' | wc -l; }
     for _ in $(seq 50); do [ "$(old)" = 0 ] && break; sleep 0.1; done; echo "gone $(old)"
     echo "last-word $(journalctl -b -o cat --no-pager -t rouge-leave | tail -1)"
+    # Nobody is signed in: the sign-in screen's restart is ordered, and its target is masked.
+    session rouge-greeter 7 rouge-greeter greeter
+    systemctl mask --runtime -q reboot.target; echo "greeter-alone $(as rouge-greeter "$c Restart")"; systemctl unmask --runtime -q reboot.target
+    systemctl stop lv2-rouge-greeter
     echo "big $(sha256sum -c --status /home/ann/user/big.sum 2>/dev/null && echo whole || echo NOT)"
     session ann 9; line ann; listed Files ann
     echo "service-is $(systemctl show rouge-leave.service -P ActiveState -P NRestarts -P TasksCurrent -P MemoryPeak | tr '\n' ' ')"

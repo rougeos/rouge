@@ -1,5 +1,6 @@
 //! rouge-leave: one call to sign out, restart or shut down, for the person
-//! at the screen (os/services/leave/README.md). Socket-activated, as its own
+//! at the screen, or to restart or shut down for the sign-in screen while that
+//! is in front (os/services/leave/README.md). Socket-activated, as its own
 //! user, with no capability. It speaks Varlink on /run/rouge-leave/socket,
 //! one call per connection, asked with `more`:
 //!
@@ -11,8 +12,9 @@
 //! `Prepare` says whether one of the others may happen now, and orders
 //! nothing. That one may then follow on the same connection.
 //!
-//! With someone else signed in, a restart and a shutdown do nothing: they
-//! take an administrator (D422), whom it cannot ask yet.
+//! With someone else signed in, for the sign-in screen anybody, a restart and
+//! a shutdown do nothing: they take an administrator (D422), whom it cannot ask
+//! yet.
 //!
 //! It answers at once that the call has begun, or why it has not. After
 //! "begun" the call stays open. When all goes well the caller ends with its
@@ -29,7 +31,7 @@ mod messages;
 mod rule;
 mod seat;
 
-use login::{Fault, Login, NotTaken};
+use login::{Fault, Login, NotTaken, SIGN_IN_SCREEN};
 use messages::{Answer, Call, How, Reason, BEGUN, CALL_MAX, READY};
 use rouge_peer::{read_message, write_message, Caller, ReadError, Slots};
 use rule::Decision;
@@ -159,7 +161,8 @@ fn is_account_name(n: &str) -> bool {
 }
 
 impl Service {
-    /// Is `uid` the person at the screen? The answer to them if not.
+    /// Is `uid` the person at the screen, or the sign-in screen while it is in
+    /// front? The answer to them if not.
     fn check(&self, uid: u32, until: Instant) -> Result<(), Answer> {
         match self.login.at_the_screen(until) {
             Ok(Some(u)) if u == uid => Ok(()),
@@ -201,6 +204,10 @@ impl Service {
             if p.seat.is_written() {
                 return None;
             }
+        }
+        // Nobody is in front there who could sign out.
+        if uid == SIGN_IN_SCREEN && call == Call::SignOut {
+            return Some(Answer::NotAllowed {});
         }
         if is_to_prepare {
             return self.prepare(s, uid, call, until, order);
