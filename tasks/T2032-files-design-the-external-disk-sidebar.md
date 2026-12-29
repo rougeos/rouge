@@ -5,9 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-29T08:10Z
-blocked: Waiting for the owner to review the shorter device labels in iteration 6. The statuses and dialog are approved.
-waiting: the owner
+updated: 2026-12-29T09:58Z
 parent: T2031
 preview: canvas kit/t2032-external-disks: Apps/Files/External disks/Browse and eject; Apps/Files/External disks/Matching disks; Apps/Files/External disks/Disk in use
 priority: high
@@ -58,10 +56,12 @@ Use generated data in a focused canvas. Include a disk with two volumes and anot
 - 2026-12-29T08:10Z agent, iteration 6: Travel shows just Safe to unplug. Studio and Archive show Field SSD because they eject together. Two identically named drives use just Disk 1 and Disk 2 in the sidebar.
   - I removed the model, disk number and capacity from the subtitle. Open Archive in Matching disks to see “Read Only · 3 items”. The statuses and dialog are unchanged.
   - Do these shorter labels work for you?
+- 2026-12-29T09:51Z owner: Yes. Good. Ship it.
+- 2026-12-29T09:52Z agent, state: I’ll keep iteration 6 as approved, verify it on both Linux architectures and carry it into the Files integration in T2031.
 
 ## Done when
 
-- [ ] The design opens from the task and shows the actions and outcomes. The owner reviews the proposed interaction.
+- [x] The design opens from the task and shows the actions and outcomes. The owner reviews the proposed interaction.
 - [ ] After design approval, verify the chosen design and hand it back for integration with the system in T2031.
 
 ## Log
@@ -133,3 +133,13 @@ Use generated data in a focused canvas. Include a disk with two volumes and anot
 - 2026-12-29T08:10Z Iteration 6 shows a device name only when volumes share a disk or a volume name repeats. If the device names match too, the sidebar uses just Disk 1 and Disk 2. Removed the device and capacity from the subtitle. Kept the approved statuses and dialog.
   - The focused type check passed. All three scenes drew offscreen in both appearances. I reviewed the shared drive, duplicates, read-only subtitle and Photos dialog. Both draft catalogs have 35 messages and no stale or missing entries. The disks and dialog are simulated.
 - 2026-12-29T08:10Z blocked: Waiting for the owner to review the shorter device labels in iteration 6. The statuses and dialog are approved.
+- 2026-12-29T09:52Z 2026-12-29T09:51Z owner: Yes. Good. Ship it.
+- 2026-12-29T09:52Z unblocked: The owner approved iteration 6.
+- 2026-12-29T09:52Z started: Freeze the three approved scenes, verify their behavior and hand them to T2031 for integration.
+- 2026-12-29T09:52Z checked: The design opens from the task and shows the actions and outcomes. The owner reviews the proposed interaction.
+- 2026-12-29T09:54Z Frozen on kit/t2032-external-disks at b0a0c7b555. Apps/Files/External disks includes Browse and eject, Matching disks and Disk in use. Each scene is 1028 × 648 with 24 px padding and a 296 px sidebar. A simulated eject lasts 1.4 seconds.
+  - The verification branch kit/t2032-files-disks uses desktop 70 on main at 321a7949e8. It already has the shared Sidebar changes. Porting only the Files changes. Keep the Photos dialog in the example, with the installed dialog owned by the desktop.
+- 2026-12-29T09:55Z The current Files canvas and the Linux checks can share the three approved entries. Each sample volume will hold a separate folder listing, with no disk paths in Home and no disk service calls.
+- 2026-12-29T09:55Z The Files behavior test can open the three approved canvas entries directly in Kit’s headless Linux session. Its 120-second limit leaves room for both eject waits. The previous complete Files part took 55 seconds and 58 seconds on the two architectures.
+- 2026-12-29T09:58Z Ported the three approved entries to the current Files canvas. Each volume has a separate root. The other previews have no disk service. The editing checks passed 28 of 28, along with Files types and component structure.
+  - An in-memory React trial passed Home, whole-drive eject with Travel still usable, Disk 2 surviving Disk 1, cancelling Save, Save and Quit, and Show Photos followed by a deliberate eject. Linux pictures and installed media remain with the coordinator.
