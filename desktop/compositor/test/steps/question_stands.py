@@ -10,7 +10,7 @@ import resource
 import socket
 import time
 
-SECONDS = (65, 4)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (68, 4)  # pixman and gles on a hosted runner, as the check prints them
 LINES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "administrator-lines.jsonl")
 
 TAB, DOWN, RIGHT = 15, 108, 106
@@ -19,6 +19,8 @@ NAME = "com.rougeos.Lock.question"
 GREEN, BLOCK = (32, 192, 64), (300, 80)
 ON_IT, BESIDE = (100, 50), (700, 500)
 SPACE = 57
+# The account's own, and the one in the person's list.
+LAYOUTS = ["English (US)", "French"]
 # How long the answer to a password may take here.
 LIMIT_S = 3
 # After an end that is not the person's own: how long no key is pressed before one is the window's again.
@@ -62,6 +64,7 @@ def step(hc, renderer, target, work):
         endings(hc, c, q, say, asks[0], secret)
         moved(hc, c, q, say, asks[0])
         names(q, say, asks)
+        one_layout(hc, c, q, say, asks[0], config)
         logged = c.logged()
         found = [n for n in ("Marie", "Anna", "Café", secret[:6], secret[6:]) if n in logged]
         say(not found, f"neither a name nor what was typed is in the log: {found}")
@@ -207,7 +210,7 @@ def drawing(hc, c, q, say, ask):
     by = [{**p, "own": p.get("own", False)} for p in ask["by"]]
     main = hc.ask(c.ctl, {"cmd": "scale"})["outputs"][0]["name"]
     want = {"number": str(number), "screen": main, "what": "restart", "thing": None, "people": people, "more": 0, "by": by, "moreBy": 0,
-            "chosen": 0, "typed": 0, "caps": False, "check": "ready", "until": None, "why": None}
+            "chosen": 0, "typed": 0, "caps": False, "check": "ready", "until": None, "why": None, "layouts": {"names": LAYOUTS, "on": 0}}
     say(q.told() == want, f"the program is told what it asks: {q.told()}")
     q.d.answers()
     ok = q.says({"op": "asked", "question": number})
@@ -223,6 +226,8 @@ def drawing(hc, c, q, say, ask):
         print("UNJUDGED the first half second was over before the keys were pressed", flush=True)
     block, window = q.pixels()
     say(hc.close(block, GREEN) and dimmed(window), f"it is over the desktop, which is dimmed: {block}, {window}")
+    rows = c.look(captured=True)
+    say(hc.close(hc.pixel(rows, *q.window), (255, 0, 0)) and not hc.close(hc.pixel(rows, *ON_IT), GREEN), f"what takes a picture of the screen has neither it nor the dimming: {hc.pixel(rows, *q.window)}, {hc.pixel(rows, *ON_IT)}")
     empty = hc.pixel(c.look(), *BESIDE)
     other = hc.pixel(c.look(output=second), *BESIDE)
     say(hc.close(empty, other, 3) and not hc.close(hc.pixel(c.look(output=second), *ON_IT), GREEN), f"a second screen is dimmed the same, and has no block: {empty}, {other}")
@@ -248,18 +253,26 @@ def drawing(hc, c, q, say, ask):
     hc.told_to(c.ctl, {"cmd": "test_screen_remove", "output": second})
 
 
+def layout_of(c):
+    """The one that the window has, by its name."""
+    return c.win("typed").split(" ", 7)[7]
+
+
 def answers(hc, c, q, say, asks, secret):
     a, ask = c.accounts, asks[0]
     # The person writes with another layout, where some of the password's letters are elsewhere.
-    layout = lambda: c.win("typed").split(" ", 7)[7]
+    layout = lambda: layout_of(c)
     switches = lambda to: hc.press(c.ctl, SPACE, held=(hc.CONTROL,)) or bool(hc.wait_for(lambda: layout() == to, 3, 0.02))
-    is_other, names = switches("French"), lambda: (q.d.told().get("layouts") or {}).get("names")
-    before = names()
+    is_other, before = switches("French"), q.d.told().get("layouts")
     n, keys = q.stands(ask), c.keys()
     own = hc.wait_for(lambda: layout() == "English (US)", 3, 0.02)
-    c.press(SPACE, held=(hc.CONTROL,))
+    is_on = lambda place: q.until(layouts={"names": LAYOUTS, "on": place}) and layout() == LAYOUTS[place]
+    went = [is_on(0)]
+    for place in (1, 0):
+        c.press(SPACE, held=(hc.CONTROL,))
+        went.append(is_on(place))
+    say(before == {"names": LAYOUTS, "on": 0} and went == [True] * 3 and "layouts" not in q.d.told(), f"Control-Space goes to the next layout and back, and the program is told which is on, for the question alone: {before}, {went}, {q.d.told()}")
     ok = q.types(secret)
-    say(before == ["English (US)", "French"] and names() is None and layout() == "English (US)", f"with it the program is told of no other layout, and the key for the next does nothing: {before}, {names()}, {layout()}")
     at = hc.found_in(c.comp.pid, secret)
     say(ok and len(at) == 2, f"twelve characters are told as a number, and are in the memory once: {q.told().get('typed')}, {at}")
     c.press(hc.CAPS)
@@ -271,8 +284,9 @@ def answers(hc, c, q, say, asks, secret):
     say(ok and a.approved == [({"op": "approve", "question": n, "by": 0, "length": 12}, secret.encode())] and q.is_wiped(secret), f"Return sends them, and nothing is left of them: {[l for l, _ in a.approved]}, {q.told()}")
     c.type("v")
     c.press(hc.ENTER)
+    c.press(SPACE, held=(hc.CONTROL,))
     time.sleep(0.1)
-    say(q.until(typed=12) and len(a.approved) == 1, "while they are checked no key counts")
+    say(q.until(typed=12) and len(a.approved) == 1 and is_on(0), "while they are checked no key counts, nor the one for the next layout")
     now = time.clock_gettime(time.CLOCK_BOOTTIME)
     q.puts(answer="wrong", question=n, seconds=30)
     ok = q.until(check="wrong", typed=0)
@@ -363,6 +377,7 @@ def presses(hc, c, q, say, asks, secret):
     q.d.says({"by": len(ask["by"])})
     time.sleep(0.1)
     say(q.until(chosen=1), "one that is not in the list is none")
+    say(q.told()["layouts"] == {"names": LAYOUTS, "on": 0}, f"the layouts are those of the person in front, whoever's password it is: {q.told()['layouts']}")
     q.types("vex")
     q.click()
     q.d.says({"submit": "now"})
@@ -412,7 +427,8 @@ def presses(hc, c, q, say, asks, secret):
 def locks(hc, c, q, say, ask, right, secret):
     a = c.accounts
     event = lambda what: hc.told_to(c.ctl, {"cmd": "test_lock", "event": what})
-    by_key = lambda: c.press(hc.KEYS["q"], held=(hc.CONTROL, hc.SUPER))
+    # (Where the letter Q is, on either layout.)
+    by_key = lambda: c.press(hc.KEYS["q"], hc.KEYS["a"], held=(hc.CONTROL, hc.SUPER))
 
     def is_locked():
         return bool(hc.wait_for(lambda: q.d.answers().get("stage") == "locked", 5, 0.02)) and not q.told()
@@ -427,13 +443,16 @@ def locks(hc, c, q, say, ask, right, secret):
         event("away")
         event("front")
 
+    # (With the other layout on: the lock begins with the account's own.)
     for what, does in [("the key that locks", by_key), ("another session in front", away), ("a sleep", lambda: event("sleep")), ("nobody using it", lambda: event("unused"))]:
         n = q.stands(ask)
         q.types(secret)
+        c.press(SPACE, held=(hc.CONTROL,))
+        is_other = q.until(layouts={"names": LAYOUTS, "on": 1})
         does()
         ok = q.says({"op": "decline", "question": n, "why": "locked"})
-        got = ok, is_locked(), q.is_wiped(secret), q.d.told()["typed"]
-        say(got == (True, True, True, 0), f"{what}: it goes, the screen is locked, and what was typed is not the lock's: {got}")
+        got = ok, is_locked(), q.is_wiped(secret), q.d.told()["typed"], is_other, q.d.told()["layouts"]["on"]
+        say(got == (True, True, True, 0, True, 0), f"{what}: it goes, the screen is locked, and neither what was typed nor its layout is the lock's: {got}")
         q.ended(n, "locked")
         say(opens() and q.is_gone(), f"and the lock's own password opens it, with the window as it was: {c.stage()}")
 
@@ -523,13 +542,14 @@ def endings(hc, c, q, say, ask, secret):
     q.ended(n, "time")
     hc.wait_for(lambda: not q.state("stands"), 2, 0.005)
     is_kept = q.keeps(gap=PAUSE / 3)
-    bar_had = c.bar("keys")
+    bar_had, on = c.bar("keys"), layout_of(c)
     c.press(hc.ESCAPE, held=(hc.CONTROL,))
+    c.press(SPACE, held=(hc.CONTROL,))
     c.click_window()
     n = c.keys()
     c.type("w")
     ok = hc.wait_for(lambda: c.keys() == n + 1, 2)
-    say(is_kept and ok and entered() == was + 1 and c.bar("keys") == bar_had, f"typed on for longer than that it is nobody's still, the key for the menu too, and a press of the pointer ends it: {is_kept}, {bool(ok)}, {was} to {entered()}, the bar {bar_had} to {c.bar('keys')}")
+    say(is_kept and ok and entered() == was + 1 and c.bar("keys") == bar_had and layout_of(c) == on, f"typed on for longer than that it is nobody's still, the keys for the menu and for the next layout too, and a press of the pointer ends it: {is_kept}, {bool(ok)}, {was} to {entered()}, the bar {bar_had} to {c.bar('keys')}, {on} to {layout_of(c)}")
     # (And that the key does open it, in this very place.)
     c.press(hc.ESCAPE, held=(hc.CONTROL,))
     say(hc.wait_for(lambda: c.bar("keys") != bar_had, 2), "the key for the menu goes to the bar again after it")
@@ -570,6 +590,20 @@ def moved(hc, c, q, say, ask):
     c.press(hc.ESCAPE)
     q.ended(n)
     c.bar("layer-destroy dock")
+
+
+def one_layout(hc, c, q, say, ask, config):
+    """The person in front has one alone, whatever the administrators have."""
+    with open(os.path.join(config, "keyboard.json.new"), "w") as f:
+        f.write('{"methods":[]}')
+    os.rename(os.path.join(config, "keyboard.json.new"), os.path.join(config, "keyboard.json"))
+    assert hc.wait_for(lambda: "layouts" not in q.d.answers(), 5, 0.02), f"the list is told still: {q.d.told()}"
+    n = q.stands(ask)
+    c.press(SPACE, held=(hc.CONTROL,))
+    ok = q.types("vex")
+    say(ok and q.told()["layouts"] is None and layout_of(c) == LAYOUTS[0], f"with one layout none is named, and Control-Space does nothing: {q.told()}, {layout_of(c)}")
+    c.press(hc.ESCAPE)
+    q.ended(n)
 
 
 def no_room(hc, renderer, target, rt, say, ask):

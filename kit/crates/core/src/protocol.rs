@@ -915,6 +915,10 @@ pub enum Event {
     /// `isCommandLogo` has another answer now, and what shows a shortcut is drawn again.
     #[serde(rename = "commandkey")]
     CommandKey,
+    /// The person chose another accent (T1530): the module's `accent` has another answer, and what
+    /// the app draws in it in code is drawn again. Classes follow it by themselves.
+    #[serde(rename = "accent")]
+    Accent,
     /// The scale of the display the app's window (or its shell surface) is on, in pixels a point,
     /// 1.5 included: sent when it changes, and as the app connects when it is known already and
     /// not 1, which is what an app takes it to be until told. `root`: the surface it is of, by its

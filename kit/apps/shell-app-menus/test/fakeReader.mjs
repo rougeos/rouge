@@ -8,6 +8,8 @@
 // - `/odd`: ready, after lines that are none of its own. `/ends`: ready, and once it was read whole there is no menu
 //   any more, under the next binding. `/two`: asked for the whole twice, it answers both then, the first with "Old".
 // - `/busy` and `/stuck`: it takes no line for a second, or for longer than it may.
+// - `/slow`: ready, and only after a quarter of a second. `/grows`: a menu that is opened has another item soon after,
+//   and the bar another title. A menu that is opened is ready; the one with the number 4 is not there.
 // - An item with the number 99 is refused; one with the number 66 ends it.
 //
 // With FAKE_READER=otherwise it is another program, whose only line comes after its end.
@@ -43,6 +45,7 @@ createInterface({ input: process.stdin }).on("line", (text) => {
     if (front.menus.path === "/odd") process.stdout.write('null\n4\n"text"\n[]\nno json\n');
     binding += 1;
     const of = { window: front.window, binding };
+    if (front.menus.path === "/slow") rests(250);
     if (front.menus.path !== "/silent") say({ ...of, state: "ready", items: [{ id: 1, title: "File", isMenu: true }] });
     else say({ ...of, state: "silent" });
     if (front.menus.path === "/late") say({ ...of, binding: binding - 1, state: "none" });
@@ -59,6 +62,15 @@ createInterface({ input: process.stdin }).on("line", (text) => {
     if (before.includes("/ends")) {
       binding += 1;
       say({ window: line.window, binding, state: "none" });
+    }
+  } else if (line.open) {
+    const { window, binding: of, open: menu } = line;
+    say({ window, binding: of, menu: 40, state: "ready", items: [{ id: 41, title: "Of another menu" }] });
+    if (menu === 4) say({ window, binding: of, menu, state: "none" });
+    else say({ window, binding: of, menu, state: "ready", items: ITEMS[0].items });
+    if (before.includes("/grows")) {
+      say({ window, binding: of, state: "ready", items: [{ id: 1, title: "File", isMenu: true }, { id: 5, title: "Edit", isMenu: true }] });
+      say({ window, binding: of, menu, state: "ready", items: [...ITEMS[0].items, { id: 3, title: "Close" }] });
     }
   } else if (line.press === 99) {
     say({ ...line, state: "refused" });

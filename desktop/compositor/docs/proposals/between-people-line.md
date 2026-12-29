@@ -150,9 +150,11 @@ Neither side says a new line before the other has said `people`. `1` is the vers
   word to it, goes by `STATUS=shown N` with 3 s, and leaves the permission file. One that has not said `people` 2 s
   after its unit's READY counts as such. Ours says it as soon as it hears `ready`, which is before READY where the
   service answers at once. One started with `--start open` never does: leaving the front does not lock it (R).
-- **The permission file** is written at a session's start until both halves are on `main`, as the service cannot know
-  yet which compositor starts. The first word with a number ends it, so a session opens by one of the two and never
-  twice. Then the service stops writing it, and `Permit` goes from the compositor.
+- **The permission file** is written at a session's start, as the service cannot know yet which compositor starts. The
+  first word with a number ends it, so a session opens by one of the two and never twice.
+- **Its reader stays until no image is without the change between people** (T2507). The service's half has a switch,
+  and with that off the file is still what opens a desktop after a sign-in. So both halves on `main` are not enough
+  to take `Permit` from the compositor: first the switch is on in every image, or gone.
 
 ## What this leaves open
 

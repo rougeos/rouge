@@ -130,7 +130,7 @@
         "src/questions.tsx:54"
       ],
       "state": "draft",
-      "translation": "Tab 키로 이동한 다음 스페이스바를 누르세요."
+      "translation": "Tab 키로 이동한 다음 스페이스바를 누르십시오."
     },
     "U_uFds2M": {
       "source": "Nothing is using “{$disk}” any more.",
@@ -455,7 +455,7 @@
         "src/questionNotice.tsx:98"
       ],
       "state": "draft",
-      "translation": "저장되지 않았습니다. 다시 시도하세요."
+      "translation": "저장되지 않았습니다. 다시 시도하십시오."
     },
     "OrOk7wt_": {
       "source": "From {$source}.",
@@ -528,7 +528,7 @@
         "src/questionCard.tsx:194"
       ],
       "state": "draft",
-      "translation": "이 앱을 열까요?"
+      "translation": "이 앱을 열겠습니까?"
     },
     "EdYkfkUc": {
       "source": "From {$source}",
@@ -624,7 +624,7 @@
         "src/questionNotice.tsx:109"
       ],
       "state": "draft",
-      "translation": "마이크를 허용할까요?"
+      "translation": "마이크를 허용하겠습니까?"
     },
     "OaGi8B66": {
       "source": "Don’t Allow",
@@ -680,7 +680,7 @@
         "src/riskLines.ts:16"
       ],
       "state": "draft",
-      "translation": "앱을 신뢰하는 경우에만 허용하세요."
+      "translation": "앱을 신뢰하는 경우에만 허용하십시오."
     },
     "rdY_lIQX": {
       "source": "Open this app only if you trust it.",
@@ -688,7 +688,7 @@
         "src/riskLines.ts:16"
       ],
       "state": "draft",
-      "translation": "신뢰하는 경우에만 이 앱을 여세요."
+      "translation": "신뢰하는 경우에만 이 앱을 여십시오."
     }
   }
 }

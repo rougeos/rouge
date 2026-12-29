@@ -12,6 +12,7 @@ import { tiwi } from "@rouge-kit/style";
 import { calledName } from "./calledName.ts";
 import { answer, askForAdministrator, type AdministratorQuestion as Question } from "./lockLine.ts";
 import { useBarKeys } from "./useBarKeys.ts";
+import { useLayoutNames } from "./useLayoutNames.ts";
 import { useSlowCheck } from "./useSlowCheck.ts";
 import { useWait } from "./useWait.ts";
 import { waitMessage } from "./waitMessage.ts";
@@ -192,11 +193,12 @@ const Actions = tiwi(Row)`
 
 export const AdministratorQuestion: FC<AdministratorQuestionProps> = props => {
   const { question, onSubmit } = props;
-  const { administrators, check, chosen, isCapsLockOn, moreAdministrators, typed, until, what, why } = question;
+  const { administrators, check, chosen, isCapsLockOn, layouts, moreAdministrators, typed, until, what, why } = question;
   const name = calledName(administrators[chosen]!);
   const isChecking = check === "checking";
   const { left, isUnknown } = useWait(until, true);
   const { isSlow } = useSlowCheck(isChecking);
+  const { names } = useLayoutNames(layouts);
   const canChoose = administrators.length > 1 && !isChecking;
   const canSubmit = typed > 0 && !isChecking;
   const cancel = () => answer(false);
@@ -245,6 +247,12 @@ export const AdministratorQuestion: FC<AdministratorQuestionProps> = props => {
             />
           ) : <Name testID={ADMINISTRATOR}>{name}</Name>}
         </Who>
+        {layouts ? (
+          <Who role="none">
+            <Name>{t`Keyboard Layout`}</Name>
+            <Name role="status" testID="question-layout">{names[layouts.on]}</Name>
+          </Who>
+        ) : undefined}
         <Column role="none">
           <SecretField
             label={t`Password for ${name}`}

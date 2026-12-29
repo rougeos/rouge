@@ -7,7 +7,7 @@
         "src/askedList.tsx:43"
       ],
       "state": "draft",
-      "translation": "Ver y cambiar archivos de sus carpetas"
+      "translation": "Ver y cambiar archivos de tus carpetas"
     },
     "xsjaRO2G": {
       "source": "Record video with the camera",
@@ -130,7 +130,7 @@
         "src/questions.tsx:54"
       ],
       "state": "draft",
-      "translation": "Vaya hasta ahí con Tab y pulse Espacio."
+      "translation": "Llega hasta ahí con Tab y pulsa Espacio."
     },
     "U_uFds2M": {
       "source": "Nothing is using “{$disk}” any more.",
@@ -562,7 +562,7 @@
         "src/questionCard.tsx:215"
       ],
       "state": "draft",
-      "translation": "{$name} podrá usar sus archivos la próxima vez que la abra."
+      "translation": "{$name} podrá usar tus archivos la próxima vez que la abras."
     },
     "P2p6E97G": {
       "source": "Asks for no permissions",
@@ -682,7 +682,7 @@
         "src/riskLines.ts:16"
       ],
       "state": "draft",
-      "translation": "Permítalo solo si confía en la app."
+      "translation": "Permítelo solo si confías en la app."
     },
     "rdY_lIQX": {
       "source": "Open this app only if you trust it.",
