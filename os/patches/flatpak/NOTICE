@@ -22,6 +22,7 @@ What each patch changes, and why, is written at its head. In short:
   0014  a start waits for the person's answer, and gives what they allowed
   0015  the program that carries an app's bus messages is not ended by SIGTERM
   0016  an app's home is a folder of its own, which is kept
+  0017  an app that shares the network is started through a program of the system's choosing
 
 They are applied when the image is built (os/elements/rouge/flatpak.bst), so the source of the
 Flatpak in the image is that version of Flatpak with these files.

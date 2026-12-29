@@ -20,7 +20,7 @@ The apps of a signed-in person that may use the internet share a small network o
 - Finding devices at home comes back through a relay of ours, before any app is offered to people.
 - Another device reaches a server inside an app only after the person has allowed it for that app.
 
-**Status:** decided on 2026-12-28 by the owner, answering task T2143 (the first of three options, "All three as recommended"). Nothing is built yet.
+**Status:** decided on 2026-12-28 by the owner, answering task T2143 (the first of three options, "All three as recommended"). The network is built and on `main` since 2026-12-28; the relay for the home network (T2333) and the question (T2334) are not.
 
 ## Context
 

@@ -1,0 +1,19 @@
+The Chinese word list and language model of pinyin typing
+
+Files: /usr/share/libime/sc.dict, /usr/share/libime/extb.dict (word list),
+/usr/lib*/libime/zh_CN.lm (language model: which word follows which).
+
+Made at build time from dict-20260907 and lm_sc.arpa-20260629, the downloads of
+libime 1.1.18 (https://github.com/fcitx/libime), with libime's own tools.
+
+What the maker states: LGPL-2.1-or-later for both (text beside this notice). The
+statement names no source.
+
+What else is known:
+- The word list holds the whole of the 2013 release of open-gram's list (84,053
+  words). Debian records open-gram's data as CC BY-SA 3.0
+  (https://creativecommons.org/licenses/by-sa/3.0/), with MDBG (CC-CEDICT) among
+  its authors.
+- The language model was open-gram's until June 2022 and is the maker's own
+  since. No statement was found of which texts it was counted from.
+- Debian and Fedora ship both under LGPL.

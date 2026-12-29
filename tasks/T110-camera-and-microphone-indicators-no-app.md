@@ -1,11 +1,11 @@
 ---
 id: T110
 title: Camera and microphone indicators: no app listens or watches unseen (D87)
-status: queued
-owner: kit coordinator
+status: in-progress
+owner: t2424-accounts-reset
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T11:01Z
+updated: 2026-12-28T22:28Z
 ---
 
 ## Goal
@@ -38,3 +38,9 @@ For when the shell is built (D66); the design can come earlier.
   - For this task: the way back to the desktop must hold while an app reads input devices itself (T107), and the indicator's list comes from a base-system monitor that also watches the devices, not only from PipeWire;
   - screen recording and location get the same indicator (T110).
 - 2026-12-23T11:01Z The owner, 2026-12-23, answering the review of Omarchy (T607), on always showing a state that lowers protection: "We had already planned system indicators for mic/camera and also screen recording and others, so yes, part of the same system." So this design covers screen recording and remote control too, in one place.
+- 2026-12-28T22:18Z assigned: t2424-accounts-reset
+- 2026-12-28T22:18Z The base can say now who uses the microphone (method Uses of com.rougeos.Permissions, in the twenty-third joint branch, T2299). So the sign can be built for the microphone; the camera, the screen and the place follow as the base names them.
+  - A first version goes in as on macOS: an orange sign in the menu bar while something records, and who it is by name in its menu. The owner looks at it once it is there.
+- 2026-12-28T22:18Z started
+- 2026-12-28T22:18Z Started on kit/T110-microphone from kit/joint-67: the reader first.
+- 2026-12-28T22:28Z Built on kit/T110-microphone (c8874a6503): the sign in the menu bar with its menu, its dot over a full-screen window, the locked screen's sign, canvas entry Desktop/Microphone, checks. Local types and Node checks pass. The behaviour and compositor checks run as a hosted job (gh-52399148155): not yet read.
