@@ -362,7 +362,15 @@ impl Service {
     fn stop(&self, s: &mut UnixStream, uid: u32, how: How, until: Instant, order: &mut Option<Order>) -> Option<Answer> {
         // Twice: a line of the system's that came between the look and the
         // order is then seen, and named.
-        for _ in 0..2 {
+        for is_second in [false, true] {
+            // The first order may have taken its ten seconds: they are not the
+            // looks', and somebody else may be in front by now.
+            let until = if is_second { Instant::now() + self.ask_time } else { until };
+            if is_second {
+                if let Err(a) = self.check(uid, until) {
+                    return Some(a);
+                }
+            }
             let past_lines = match self.look(uid, until) {
                 Ok(past_lines) => past_lines,
                 Err(a) => return Some(a),

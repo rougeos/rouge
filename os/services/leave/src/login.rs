@@ -194,9 +194,10 @@ impl Session {
 
     /// Does it show that its person is signed in? Their service manager's
     /// does too: while their desktop is started again after a crash they have
-    /// no other. A sign-out ends the manager before it closes the folder.
+    /// no other. A sign-out ends the manager before it closes the folder. The
+    /// sign-in screen is there by its own session alone.
     fn is_of_someone_signed_in(&self) -> bool {
-        self.is_of_a_person() || self.context.class.starts_with("manager") && self.runtime.state != "closing"
+        self.is_of_a_caller() || self.context.uid != SIGN_IN_SCREEN && self.context.class.starts_with("manager") && self.runtime.state != "closing"
     }
 }
 
@@ -327,7 +328,7 @@ impl Login {
     /// the look.
     pub fn signed_in(&self, caller: u32, end: Instant) -> Result<Vec<Someone>, Fault> {
         let sessions: Vec<Session> = self.list("io.systemd.Login.ListSessions", "{}", true, "io.systemd.Login.NoSuchSession", end)?;
-        let uids = || sessions.iter().filter(|s| s.is_of_someone_signed_in() || s.is_of_a_caller()).map(|s| s.context.uid);
+        let uids = || sessions.iter().filter(|s| s.is_of_someone_signed_in()).map(|s| s.context.uid);
         let users: Vec<User> = if uids().any(|u| u != caller && !is_system(u)) {
             self.list("io.systemd.Login.ListUsers", "{}", true, "io.systemd.Login.NoSuchUser", end)?
         } else {

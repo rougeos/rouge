@@ -568,6 +568,28 @@ fn a_line_that_comes_between_is_named() {
     assert_eq!(f.orders().len(), 3);
 }
 
+/// The order took its time, was refused for a line, and is not simply given again.
+#[test]
+fn before_a_second_order_all_is_looked_at_as_before_the_first() {
+    let blocked = r#"{"error":"io.systemd.Shutdown.BlockedByInhibitor","parameters":{}}"#;
+    // Somebody else is in front, and the caller's session is still there.
+    for (caller, session, behind) in [(1000, PAUL, session(1000, "user", "online")), (SIGN_IN_SCREEN, SIGN_IN, session(849, "greeter", "online"))] {
+        let f = Fake::new();
+        f.says("io.systemd.Shutdown.Reboot", &[&[blocked], &["{}"]]);
+        f.says(SESSIONS, &[&[session], &[session], &[session], &[&behind]]);
+        assert_eq!(f.call(caller, RESTART).0, [NOT_ALLOWED], "{caller}");
+        assert_eq!(f.orders().len(), 1);
+    }
+    // The first one's time is not taken from the looks after it.
+    assert!(once_in_five(|| {
+        let f = Fake::new();
+        f.says("io.systemd.Shutdown.Reboot", &[&[&format!("{SLOW}{blocked}")]]);
+        f.says(LINES, &[&["{}"], &[&line(0, r#""shutdown""#, "block")]]);
+        let svc = Service { ask_time: Duration::from_millis(600), ..f.service(3) };
+        replies(&svc, 1000, true, sent(&message(&RESTART))).0 == [HELD]
+    }));
+}
+
 #[test]
 fn a_restart_that_does_not_happen_is_said() {
     let f = Fake::new();
@@ -1040,7 +1062,8 @@ fn at_the_sign_in_screen_anybody_who_is_signed_in_takes_an_administrator() {
         assert!(f.orders().is_empty());
     }
     // A list without the screen itself is not one to read "nobody" from.
-    for sessions in ["{}".into(), session(0, "user-early", "active"), session(849, "greeter", "closing")] {
+    // Nor is one that has its service manager alone.
+    for sessions in ["{}".into(), session(0, "user-early", "active"), session(849, "greeter", "closing"), session(849, "manager-early", "active")] {
         let f = Fake::at_sign_in();
         f.says(SESSIONS, &[&[SIGN_IN], &[SIGN_IN], &[&sessions]]);
         assert_eq!(f.call(SIGN_IN_SCREEN, RESTART).0, [failed("unknown")], "{sessions}");
