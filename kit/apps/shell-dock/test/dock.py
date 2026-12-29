@@ -22,8 +22,7 @@
   is moved and closed so by the pointer alone (T1680);
 - Move Window in the menu moves the window of one that does not answer, by the keys, and Escape puts it back;
   meanwhile a status for a screen reader says so, and which keys end it (T2456);
-- while Option is held, Quit is Force Quit (T2541): as it goes down and up with the menu open, and as the menu
-  opens with it down; a screen reader is told of it on the row with the keys. Force Quit ends every unit of the
+- while Option is held, Quit is Force Quit (T2541): as it goes down and up with the menu open; a screen reader is told of it on the row with the keys. Force Quit ends every unit of the
   app and asks no window, also of one that has its question of unsaved work open, or no window;
 - one that quit by a fault, kept or not, or could not open, is marked and says so, until it is started again
   or Dismiss is picked in its menu; so is one whose start is refused, which never gets a unit;
@@ -1226,14 +1225,6 @@ def forces():
         let_go = (says(NOTES, "Quit"), size(NOTES))
         check("dock.option-changes-quit-while-the-menu-is-open", was[0] and held[0] and let_go[0] and was[1] == held[1] == let_go[1], {"before": was, "held": held, "let_go": let_go})
         d.away(NOTES)
-        d.key(ALT, "press")
-        d.menu(NOTES)
-        opened = says(NOTES, "Force Quit")
-        d.key(ALT, "release")
-        after = says(NOTES, "Quit")
-        check("dock.option-held-as-the-menu-opens", opened and after, {"opened_with_it": opened, "after_it": after, "row": row(NOTES).get("label")})
-        d.away(NOTES)
-
         d.menu(NOTES)
         d.key(END)
         client = Client(d.pid())

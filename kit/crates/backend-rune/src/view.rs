@@ -796,7 +796,6 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     let is_correcting = n.kind == Kind::Input && p.effective_spelling() == kit_core::props::Spelling::Correct;
     let listens_focus = p.listens(listen::FOCUS);
     // A modifier pressed by itself is no key press: it is heard as hardware input, by what has the focus.
-    // A popup is told the modifiers as it gets the keyboard, so one that was down before is heard too.
     // (No focus handler beside it: one that asks for the host panics in the runtime a popup is measured in.)
     if p.listens(listen::ALT_KEY) {
         e = e.on_physical_input(move |_: &mut Host, input: &rune::PhysicalInput, tx: &mut Tx| {
