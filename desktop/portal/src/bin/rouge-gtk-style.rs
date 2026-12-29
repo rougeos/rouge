@@ -38,14 +38,17 @@ const FIREFOX: &str = "#MozillaGtkWidget { font-size: 9.75pt; }\n";
 /// app that runs follows each of these by itself. GTK before 4.20 passes over them, and GTK's own look has
 /// no such names.
 const COLORS: &str = include_str!("../gtk-colors.css");
+/// The lines of it that a person's own accent takes out: libadwaita has that accent from the settings portal.
+const ACCENT: &str = "@define-color accent_";
 /// Each version's folder in the account's settings, with our rules for it.
 const VERSIONS: [(&str, &[&str]); 2] = [("gtk-3.0", &[RAISED, LISTS, FIREFOX]), (GTK_4, &[RAISED])];
 const GTK_4: &str = "gtk-4.0";
 
 /// What the person has set for how the system looks, the file that the settings portal reads (README.md),
-/// and its key for our colors. It is off until they say so.
+/// its key for our colors, which is off until they say so, and the one for an accent of their own.
 const APPEARANCE: &str = "appearance.json";
 const COLORED: &str = "isColoringOtherApps";
+const CHOSEN: &str = "accentColor";
 
 const FILE: &str = "gtk.css";
 /// Beside it, until it is renamed.
@@ -76,8 +79,8 @@ fn main() -> ExitCode {
         say("the session has no XDG_CONFIG_HOME or no XDG_RUNTIME_DIR");
         return ExitCode::FAILURE;
     };
-    let is_colored = folder("HOME").is_some_and(|home| is_colored(&home.join("config/desktop")));
-    match turn(is_on, is_colored, &settings, &runtime) {
+    let colors = folder("HOME").map_or_else(String::new, |home| colors(&home.join("config/desktop")));
+    match turn(is_on, &colors, &settings, &runtime) {
         Ok(_) => ExitCode::SUCCESS,
         Err(reason) => {
             say(reason);
@@ -91,28 +94,38 @@ fn say(line: impl Display) {
     let _ = io::stderr().write_all(format!("rouge-gtk-style: {line}\n").as_bytes());
 }
 
-/// Whether the person has asked for our colors. What cannot be read or understood is no.
-fn is_colored(desktop: &Path) -> bool {
+/// Our colors as the person wants them, or none. What cannot be read or understood is no wish.
+fn colors(desktop: &Path) -> String {
     let text = open(desktop, FOLDER, Mode::empty()).map_err(|error| error.to_string()).and_then(|folder| read(&folder, APPEARANCE));
-    match text {
-        Ok((text, _)) => serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(&text).is_ok_and(|file| file.get(COLORED) == Some(&true.into())),
+    let text = match text {
+        Ok((text, _)) => text,
         Err(reason) => {
             say(format_args!("{APPEARANCE} is not read, so GTK apps keep their own colors: {reason}"));
-            false
+            return String::new();
         }
+    };
+    let file: serde_json::Map<String, serde_json::Value> = serde_json::from_str(&text).unwrap_or_default();
+    if file.get(COLORED) != Some(&true.into()) {
+        return String::new();
     }
+    // The first is the one of light, which is what the file holds for both.
+    let is_ours = |accent: &str| COLORS.split_once(ACCENT).is_some_and(|(_, first)| first.starts_with(&format!("bg_color {}", accent.to_lowercase())));
+    if file.get(CHOSEN).and_then(serde_json::Value::as_str).is_none_or(is_ours) {
+        return COLORS.to_owned();
+    }
+    COLORS.split_inclusive('\n').filter(|line| !line.contains(ACCENT)).collect()
 }
 
 /// The versions whose file is as asked. A file that is left alone is said, and is no failure. An error is
 /// the switch's.
-fn turn(is_on: bool, is_colored: bool, settings: &Path, runtime: &Path) -> Result<Vec<&'static str>, String> {
+fn turn(is_on: bool, colors: &str, settings: &Path, runtime: &Path) -> Result<Vec<&'static str>, String> {
     if !is_on {
         // While it is there apps are scaled, so their text stays as it is too.
         switch_off(runtime).map_err(|error| format!("nothing is changed: the switch cannot be taken away: {error}"))?;
     }
     let mut placed = Vec::new();
     for (folder, rules) in VERSIONS {
-        let colors = if is_colored && folder == GTK_4 { COLORS } else { "" };
+        let colors = if folder == GTK_4 { colors } else { "" };
         match put(settings, folder, is_on.then(|| rules.concat() + colors).as_deref()) {
             Ok(()) => placed.push(folder),
             Err(reason) => say(format_args!("{folder}/{FILE} is left as it is, and its apps at their own size: {reason}")),
@@ -244,7 +257,7 @@ mod tests {
         }
 
         fn turn(&self, is_on: bool) -> Result<Vec<&'static str>, String> {
-            turn(is_on, is_colored(&self.0.join("desktop")), &self.0.join("settings"), &self.0.join("runtime"))
+            turn(is_on, &colors(&self.0.join("desktop")), &self.0.join("settings"), &self.0.join("runtime"))
         }
 
         fn choose(&self, appearance: impl AsRef<[u8]>) {
@@ -404,8 +417,13 @@ mod tests {
             assert!(account.text("gtk-4.0").is_some_and(|text| text.contains(RAISED) && text.ends_with("mine {}")), "{appearance}");
             assert!(account.text("gtk-3.0").is_some_and(|text| !text.contains("@media")), "{appearance}: GTK 3 has no such colors");
         }
-        account.choose(r#"{"isColoringOtherApps":true}"#);
-        assert_eq!(account.turn(true).as_deref(), Ok(&PLACED[..]));
+        // An accent of their own is libadwaita's to give, from the portal. The rest is still ours.
+        for (accent, is_ours) in [("#f0b100", true), ("#F0B100", true), ("#2b7fff", false), ("#d08700", false)] {
+            account.choose(format!(r#"{{"isColoringOtherApps":true,"accentColor":"{accent}"}}"#));
+            assert_eq!(account.turn(true).as_deref(), Ok(&PLACED[..]));
+            let text = account.text("gtk-4.0").expect("a file");
+            assert_eq!((text.matches("accent_").count(), text.matches("window_bg_color").count()), (if is_ours { 4 } else { 0 }, 2), "{accent}");
+        }
         assert_eq!(account.turn(false).as_deref(), Ok(&PLACED[..]));
         assert_eq!(account.text("gtk-4.0").as_deref(), Some("mine {}"), "off takes them out too");
     }

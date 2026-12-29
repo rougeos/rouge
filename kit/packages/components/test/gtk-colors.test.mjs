@@ -9,7 +9,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { createResolver } from "../../style/src/resolve.mjs";
-import { accentInk } from "../src/accent-ink.ts";
 
 const FILE = new URL("../../../../desktop/portal/src/gtk-colors.css", import.meta.url);
 
@@ -39,6 +38,8 @@ const PLANES = {
 };
 const TEXTS = ["window", "view", "headerbar", "sidebar", "secondary-sidebar", "card", "dialog", "popover", "thumbnail"];
 const STATES = { destructive: "danger", error: "danger", success: "positive", warning: "warning" };
+/** Words on those four: white in light, the dark ink in dark. The least is 4.6:1, on positive in light. */
+const STATE_INK = ["#ffffff", "#1a1a1a"];
 
 async function made() {
   const design = await createResolver();
@@ -52,9 +53,8 @@ async function made() {
     for (const [name, plane] of Object.entries(PLANES)) colors[name] = token(`bg-${Array.isArray(plane) ? plane[at] : plane}`, look);
     for (const name of TEXTS) colors[`${name}-fg`] = token("text-primary", look);
     for (const [name, state] of Object.entries(STATES)) {
-      const fill = token(`bg-${state}`, look);
-      colors[`${name}-bg`] = fill;
-      colors[`${name}-fg`] = accentInk(fill.slice(0, 7));
+      colors[`${name}-bg`] = token(`bg-${state}`, look);
+      colors[`${name}-fg`] = STATE_INK[at];
     }
     return [
       `@media (prefers-color-scheme: ${scheme}) and (prefers-contrast: no-preference) {`,

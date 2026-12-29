@@ -2,17 +2,18 @@
 
 GTK's controls are a third larger than ours, so the compositor shows GTK apps at three quarters of their size (T761, D235). Their text would then be too small. It is raised by a third first, so that it ends at our 13 px.
 
-This page is about the program that raises it, `rouge-gtk-style`, and the switch it leaves for the compositor. How the scale works is in the compositor's README, and what was tried is in [the study](../../docs/proposals/gtk-three-quarters.md).
+This page is about the program that raises it, `rouge-gtk-style`, and the switch it leaves for the compositor. It also gives apps built on libadwaita our colors, for a person who asks for them ([below](#our-colors)). How the scale works is in the compositor's README, and what was tried is in [the study](../../docs/proposals/gtk-three-quarters.md).
 
 **It is on**, since 2026-12-24. Sandboxed apps may read the two files and cannot change them (T1188, D243).
 
 ## What it does
 
-`rouge-gtk-style on` runs once at the session's start, before the session's apps, and ends:
+`rouge-gtk-style on` runs at the session's start, before the session's apps, and ends:
 
-1. It takes the switch away.
-2. It writes our part into two files of the account's settings: `gtk-4.0/gtk.css` and `gtk-3.0/gtk.css`.
-3. It writes the switch, with the names of the folders whose file is in place.
+1. It writes our part into two files of the account's settings: `gtk-4.0/gtk.css` and `gtk-3.0/gtk.css`.
+2. It writes the switch, with the names of the folders whose file is in place.
+
+It runs again whenever the person changes how the system looks: `rouge-portal-gtk-style.path` watches `~/config/desktop/appearance.json`. The switch is then there all along, because our text stays in the files.
 
 `rouge-gtk-style off` takes the switch away, then our part. A file with nothing else in it goes too.
 
@@ -63,6 +64,19 @@ What it does to a list, measured with GTK 3.24.52:
 - **Why not more than 3 px:** 4 above and 5 below would show those letters whole at 25 px, and take more from the lists of such apps.
 - **GTK 4 has no such rule.** No app on it that holds a list too low is known.
 
+## Our colors
+
+Apps built on libadwaita take our colors while `isColoringOtherApps` is `true` in `~/config/desktop/appearance.json` ([README](../README.md#where-the-setting-lives)). It is off until the person says so (D223).
+
+- **The colors are the design's tokens**, in `src/gtk-colors.css`. A test in the kit makes that file from `kit/design/theme.css` and holds the two equal: `node kit/packages/components/test/gtk-colors.test.mjs --write` after a token changes.
+- **An app that runs follows light and dark by itself.** The file has a block for each, under `@media (prefers-color-scheme: …)`. libadwaita tells GTK what the app itself wants, so an app that is always dark gets the dark ones.
+- **High contrast takes them away**, also in an app that runs: both blocks ask for `(prefers-contrast: no-preference)`.
+- **A person's own accent stays theirs.** Our file holds our own yellow only. When `accentColor` is another color, the lines of the accent are left out, and libadwaita shows the nearest of its nine, as it does without our colors.
+- **An app keeps an accent of its own** when it sets it as libadwaita documents it, by the variable `--accent-bg-color`. Ours are the named colors that those variables are made from. The words on it are then our dark ink, unless the app sets `--accent-fg-color` too: on a dark accent they are hard to read.
+- **An app reads the file once, as it starts.** So the switch acts on apps opened after it.
+- **What an app colors itself stays:** the page of GNOME's text editor has the colors of its own scheme, between bars in ours.
+- **Not reached:** GTK before 4.20 (GNOME's runtime 48 and older), which knows no `@media` and passes over the blocks; apps on GTK 4 without libadwaita, whose own look has no such names; GTK 3.
+
 ## The switch
 
 `$XDG_RUNTIME_DIR/rouge-gtk-style`, for example:
@@ -73,7 +87,7 @@ gtk-4.0
 ```
 
 - The compositor looks at it when an app connects, and scales the apps of the versions named. What it finds then holds for as long as the app runs, as the style file does.
-- It is written last and taken away first, so no app is scaled without the raised text.
+- It is written after our text and taken away before it, so no app is scaled without the raised text.
 - Sandboxed apps do not see this folder. A program outside a sandbox could write the switch, and gain larger or smaller windows of GTK apps by it.
 - No file, or anything but a plain one, is "off".
 
@@ -89,7 +103,8 @@ Every GTK app gets the larger text, by the file. Only the apps that the composit
 ## Checks
 
 - Unit tests in `src/bin/rouge-gtk-style.rs`: each case above, on folders of their own.
+- `kit/packages/components/test/gtk-colors.test.mjs`: our colors are the design's.
 - The compositor's step `app_scaled` (`desktop/compositor/test/headless-check.py`): which apps are scaled, by toolkit and by switch.
 - `test/lists.py`: the heights of GTK 3's drop-down lists and the rows of pixels of their words, with the file as the program writes it and once more without the rule for them. It needs GTK 3 and Xvfb. The workflow `desktop` runs it (job `portal`).
-- `test/style.py`: the unit from `units/`, started by the person's own service manager between stand-ins for the compositor and for an app, with the settings folder of an account: on, off, hanging, and writing where it may not. It is run by hand: the workflow's machines have no such manager.
+- `test/style.py`: the units from `units/`, started by the person's own service manager between stand-ins for the compositor and for an app, with the settings folder of an account: on, off, hanging, writing where it may not, and the colors asked for and not while the session runs. It is run by hand: the workflow's machines have no such manager.
 - Not checked: the unit in an image.
