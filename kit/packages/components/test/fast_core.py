@@ -129,10 +129,10 @@ def press(s, id, others):
         raise RuntimeError(f"the press did not bring {id} forward: {s.windows()}")
 
 
-def place(s, id, x, y):
-    """A window dragged by its title bar to (x, y), by the bar's far end: another may lie on the rest of it."""
+def place(s, id, x, y, by=100):
+    """A window dragged by its title bar to (x, y): held `by` from its left, where no other lies on it."""
     w = s.window(id)
-    s.side.drag(w["x"] + w["size"][0] - 40, w["y"] + 12, (x - w["x"], y - w["y"]))
+    s.side.drag(w["x"] + by, w["y"] + 12, (x - w["x"], y - w["y"]))
     if not wait_for(lambda: (s.window(id)["x"], s.window(id)["y"]) == (x, y), 3, 0.02):
         raise RuntimeError(f"{id} is not at ({x}, {y}): {s.window(id)}")
 
@@ -181,7 +181,7 @@ def run(work, side):
         judge("behind", was_behind and settles((a, True), (b, False)), {"opened behind": was_behind, **seen(a, b)})
 
         # Apart: each has a part that the other does not cover.
-        place(b, "b", 470, 60)
+        place(b, "b", 470, 60, by=480)
         place(a, "a", 20, 60)
         press(a, "a", [b.window("b")])
         settles((a, True), (b, False))
