@@ -511,7 +511,7 @@ unsafe extern "C" fn new_sound(sink: Ptr, data: Ptr) -> i32 {
     // SAFETY: the sink that calls.
     let sample = unsafe { (shared.gst.gst_app_sink_pull_sample)(sink) };
     shared.read(sample, |structure, data| {
-        let samples: Vec<f32> = data.chunks_exact(4).map(|b| f32::from_le_bytes(b.try_into().expect("four bytes"))).collect();
+        let samples: Vec<f32> = data.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect();
         if let Some(heard) = &shared.heard {
             heard(&samples, shared.number(structure, c"rate"));
         }
