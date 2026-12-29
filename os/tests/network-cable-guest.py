@@ -117,7 +117,9 @@ def networkd_runs():
 
 def clean():
     """What an earlier part has left."""
-    sh("systemctl", "stop", "systemd-networkd.service", "rouge-test-net*.service", check=False)
+    # Its sockets too: one that hears of a card in between would start it again, before the test's own
+    # settings are written, and the start below would then be none.
+    sh("systemctl", "stop", "systemd-networkd*.socket", "systemd-networkd.service", "rouge-test-net*.service", check=False)
     for ns in sh("ip", "netns", "list").splitlines():
         if ns.startswith("rouge-test-net"):
             sh("ip", "netns", "del", ns.split()[0])
@@ -148,7 +150,8 @@ def begin(late=False, networks=1, **settings):
     for n in range(1, networks + 1):
         nets.network(n, late, **settings)
         nets.cable(n, n)
-    sh("systemctl", "start", "systemd-networkd.service", "systemd-resolved.service")
+    sh("systemctl", "restart", "systemd-networkd.service")
+    sh("systemctl", "start", "systemd-resolved.service")
 
 
 def again(k=1, seconds=2):
