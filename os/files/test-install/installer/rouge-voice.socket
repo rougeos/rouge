@@ -1,0 +1,15 @@
+# Sound and voice on the installer's stick (task T2650; os/docs/screen-reader.md). The stick has no user
+# manager, so these are system units that run as rouge-setup. This socket alone listens: the first connection,
+# the screen's compositor saying its first line, starts the rest. The voice's server ends 5 s after its last
+# client has gone, and everything behind it with it. rouge-setup is given no right to start a unit.
+[Unit]
+Description=Voice on the stick (socket)
+ConditionKernelCommandLine=rouge.installer=1
+
+[Socket]
+ListenStream=/run/rouge-voice/speech-dispatcher/speechd.sock
+# The folders are rouge-setup's own, and closed to every other user.
+ExecStartPre=/usr/bin/install -d -m 0700 -o rouge-setup -g rouge-setup /run/rouge-voice /run/rouge-voice/speech-dispatcher /run/rouge-voice/pulse
+SocketUser=rouge-setup
+SocketMode=0600
+RemoveOnStop=yes

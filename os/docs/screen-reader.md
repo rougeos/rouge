@@ -59,4 +59,19 @@ The target is for those two users only. A person's session has its sound already
 - Stopping the target returns before its members have ended. A start that comes meanwhile wins.
 - The level is an image setting that nobody at the screen changes for good. It is for hearing the reader, and has not been listened to on real hardware.
 
+### On the installer's stick
+
+The stick has no user manager for `rouge-setup`, so the same programs run there as system units of that user (`os/files/test-install/installer/rouge-voice*`, only with `rouge.installer=1`, TEST stick as the stick itself). Nothing is started or stopped by anyone:
+
+```
+connect to /run/rouge-voice/speech-dispatcher/speechd.sock    # starts the sound server, the session manager and the voice
+close it                                                       # 5 s after the last client, all of it ends
+```
+
+- **One socket listens**, systemd's (`rouge-voice.socket`, wanted by `rouge-stick.target`); folders 0700 and sockets 0600, `rouge-setup`'s own. Everything else is up only while the voice is (`StopWhenUnneeded=`).
+- **No right is given.** `rouge-setup` may start and stop no unit, and no polkit runs on the stick. A polkit rule for this one target would have needed `polkitd` on the stick, and every action it grants by default to a session with it.
+- The same outputs-only settings and level as above. The screen's unit names the socket in `ROUGE_VOICE_SOCKET`. The volume is set with `wpctl` and `XDG_RUNTIME_DIR=/run/rouge-voice`.
+- A compositor that dies closes its connection, and that ends the voice.
+- Image test I9 runs the stick on a computer with 1 GiB of memory, with sound (`os/tests/stick-voice-guest.py`).
+
 No sandboxed app is given the voice: the folder of its socket is not on the short list of names under the runtime folder ([flatpak-ceiling.md](flatpak-ceiling.md)). Image test G47 tries it with an app that asks, G50 tries sound at both screens (`os/tests/screen-voice-guest.py`).

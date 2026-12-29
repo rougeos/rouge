@@ -1,0 +1,50 @@
+# The voice on the installer's stick (task T2650): rouge-voice.socket starts it. As the person's unit
+# (os/files/reader/speech-dispatcher.service), but it ends 5 s after its last client.
+[Unit]
+Description=Voice on the stick
+ConditionKernelCommandLine=rouge.installer=1
+Requires=rouge-voice.socket rouge-voice-pulse.socket rouge-voice-pipewire.socket
+Wants=rouge-voice-pulse.service rouge-voice-wireplumber.service
+After=rouge-voice.socket rouge-voice-pulse.socket rouge-voice-pipewire.socket
+
+[Service]
+Type=simple
+User=rouge-setup
+ExecStart=/usr/bin/speech-dispatcher -s -t 5 -C /usr/share/rouge/reader/speech-dispatcher
+KillMode=mixed
+TimeoutStopSec=5
+WorkingDirectory=/
+Environment=HOME=/run/rouge-voice XDG_RUNTIME_DIR=/run/rouge-voice
+Environment=XDG_CONFIG_HOME=/dev/null/none XDG_DATA_HOME=/dev/null/none
+Environment=ESPEAK_DATA_PATH=/usr/share
+Environment=PULSE_CLIENTCONFIG=/usr/share/rouge/reader/pulse-client.conf PULSE_SERVER=unix:/run/rouge-voice/pulse/native
+Environment=XDG_DATA_DIRS=/usr/share XDG_CONFIG_DIRS=/etc/xdg
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ReadOnlyPaths=/run
+ReadWritePaths=/run/rouge-voice/speech-dispatcher
+TemporaryFileSystem=/home:ro /root:ro
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @aio
+SystemCallErrorNumber=EPERM
+# It holds what is read aloud: no core file.
+LimitCORE=0
+MemoryMax=256M
+MemorySwapMax=0
+OOMScoreAdjust=500
+TasksMax=64

@@ -59,6 +59,14 @@ dbus.service
 rouge-installer.socket
 rouge-installer.service
 rouge-setup-screen.service
+# sound and voice, only once the screen asks for a line (rouge-voice.socket)
+rouge-voice.socket
+rouge-voice.service
+rouge-voice-pipewire.socket
+rouge-voice-pipewire.service
+rouge-voice-pulse.socket
+rouge-voice-pulse.service
+rouge-voice-wireplumber.service
 # what it means when that screen cannot be shown
 rouge-setup-screen-failed.service
 # I9's way in, on a TEST stick only (the product has no such unit)

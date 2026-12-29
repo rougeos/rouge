@@ -1,0 +1,12 @@
+# The Pulse server of the voice on the stick (task T2650): rouge-voice.socket. Up only while the voice is.
+[Unit]
+Description=Voice on the stick: Pulse server (socket)
+ConditionKernelCommandLine=rouge.installer=1
+After=rouge-voice.socket
+StopWhenUnneeded=yes
+
+[Socket]
+ListenStream=/run/rouge-voice/pulse/native
+SocketUser=rouge-setup
+SocketMode=0600
+RemoveOnStop=yes

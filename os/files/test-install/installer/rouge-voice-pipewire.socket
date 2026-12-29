@@ -1,0 +1,13 @@
+# The sound server of the voice on the stick (task T2650): rouge-voice.socket. Up only while the voice is.
+[Unit]
+Description=Voice on the stick: sound server (socket)
+ConditionKernelCommandLine=rouge.installer=1
+After=rouge-voice.socket
+StopWhenUnneeded=yes
+
+[Socket]
+ListenStream=/run/rouge-voice/pipewire-0
+ListenStream=/run/rouge-voice/pipewire-0-manager
+SocketUser=rouge-setup
+SocketMode=0600
+RemoveOnStop=yes

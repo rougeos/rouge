@@ -93,7 +93,9 @@ def units(key="only what may run"):
     # The screen's own sockets, in its user's folder (T2512): Wayland's, and the
     # one where a sign-out is said to the compositor (specs/34-session.md).
     uid = sh("id", "-u", "rouge-setup").stdout.strip()
-    ours = ("/run/systemd/", "/run/udev/", "/run/dbus/", "/run/rouge-installer/", f"/run/user/{uid}/wayland-",
+    ours = ("/run/systemd/", "/run/udev/", "/run/dbus/", "/run/rouge-installer/",
+            "/run/rouge-voice/speech-dispatcher/speechd.sock",  # systemd's: a line asked for starts the voice (T2650)
+            f"/run/user/{uid}/wayland-",
             f"/run/user/{uid}/rouge-compositor/session")
 
     def fine(kind, at):
@@ -477,7 +479,8 @@ def main():
     held = engine_mounts()
     sh("systemctl", "kill", "-s", "KILL", "rouge-installer.service")
     time.sleep(5)
-    s = state()
+    # A call that waits while the service starts again is closed: ask again.
+    s = wait(lambda s: not s["state"].startswith("unread"), 60)
     say("killed: failed", s["state"] == "failed" and not s["disk_untouched"] and s.get("start_windows") is True,
         json.dumps([s["state"], s.get("note"), s.get("start_windows")]))
     left = sh("pgrep", "-a", "bootc|skopeo|unshare").stdout.strip()
