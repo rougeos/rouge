@@ -2,6 +2,12 @@
 // the keys, type-select, keeping the cursor's row in view, and the focus flag that picks the
 // selection's look. The rows are a template list's (the core builds them); this is the part
 // that runs on a press or a key, never per row while scrolling.
+//
+// A choice that grows or shrinks is said to a screen reader on Linux (T2623): Orca keeps its place on a row
+// that stays chosen and says nothing, and hears "selected" only after a Space that it saw, which our compositor
+// shows it none of. VoiceOver says it itself. A plain arrow or press that goes to another row is left to the
+// reader, which says that row.
+import { plural, t } from "@rouge-kit/intl";
 import { native, passKey, type FocusEvent, type HostNode, type KeyDownEvent, type ScrollPlace } from "@rouge-kit/react";
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { EMPTY, hold, isSame, key, press, prune, take, tell, typeSelect, type Mods, type Rows, type SelectionMode, type SelectionState } from "./selection.ts";
@@ -100,8 +106,33 @@ export function useSelectable(o: SelectableOptions) {
     if (first !== null && e.isFromKeyboard) keep(first);
   };
 
-  const commit = (next: SelectionState) => {
+  // Said once the choice is drawn: one an app refuses, or has not taken yet, is not told as made.
+  const unsaid = useRef<{ readonly keys: readonly string[]; readonly words: string }>(undefined);
+  useLayoutEffect(() => {
+    const u = unsaid.current;
+    if (u && wrapRef.current && isSame(u.keys, [...st.selected])) {
+      unsaid.current = undefined;
+      native.say(wrapRef.current, u.words);
+    }
+  });
+  /** `isExtending`: Shift, Command or Select All, which add to a choice and take from it. */
+  const note = (keys: readonly string[], chosenNext: ReadonlySet<string>, isExtending: boolean) => {
+    const added = keys.filter((k) => !st.selected.has(k));
+    const removed = [...st.selected].filter((k) => !chosenNext.has(k));
+    const isAnother = !isExtending && keys.length === 1 && added.length === 1;
+    unsaid.current = undefined;
+    if (process.platform === "darwin" || o.mode !== "multiple" || added.length + removed.length === 0 || isAnother) return;
+    const chosen = keys.length;
+    const count = t.string`${plural(chosen, { _0: "Nothing chosen", one: "# chosen", other: "# chosen" })}`;
+    const one = added.length + removed.length === 1 && keys.length > 0 ? added[0] ?? removed[0] : undefined;
+    const name = one === undefined ? "" : o.text(one);
+    const words = one === undefined ? count : added.length === 1 ? t.string`${name} added, ${count}` : t.string`${name} removed, ${count}`;
+    unsaid.current = { keys, words };
+  };
+
+  const commit = (next: SelectionState, isExtending = false) => {
     const keys = o.order.filter((k) => next.selected.has(k));
+    note(keys, next.selected, isExtending);
     // An app that answers late still shows the selection before: it hears of a move back to it.
     const isKnown = isSame(keys, [...st.selected]) && isSame(keys, held.told.at(-1) ?? keys);
     const told = isKnown ? undefined : keys;
@@ -149,13 +180,13 @@ export function useSelectable(o: SelectableOptions) {
         typed.current = NOTHING_TYPED;
         const name = !o.grid?.isRtl ? e.key : e.key === "ArrowLeft" ? "ArrowRight" : e.key === "ArrowRight" ? "ArrowLeft" : e.key;
         const next = key(st, rows, name, mods, o.mode, columns());
-        if (next) { commit(next); keep(next.cursor); }
+        if (next) { commit(next, mods.shift); keep(next.cursor); }
         return;
       }
     }
     if (e.key === "a" && e.cmd) {
       const next = key(st, rows, "SelectAll", mods, o.mode);
-      if (next) commit(next);
+      if (next) commit(next, true);
       return;
     }
     if (e.key.length !== 1 || e.cmd || e.ctrl) return;
@@ -183,7 +214,7 @@ export function useSelectable(o: SelectableOptions) {
   // A press on a row (pointer: with its modifiers); the list takes the focus, as AppKit's does.
   const pressRow = (k: string, mods: Mods) => {
     typed.current = NOTHING_TYPED;
-    commit(press(st, rows, k, mods, o.mode));
+    commit(press(st, rows, k, mods, o.mode), mods.shift || mods.cmd);
     if (wrapRef.current) native.focus(wrapRef.current);
     void showPressed(k);
   };
