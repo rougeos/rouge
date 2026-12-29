@@ -48,12 +48,24 @@ const Identity = tiwi(Row)`
   gap-3
 `;
 
+// The list's ground stays whole, and the rows scroll and fade inside it: it is seen to end, with the
+// Dialog's own gap below. Its height leaves room for a title and a sentence of three lines; in a
+// lower window the Dialog's middle scrolls too.
 const Apps = tiwi(Column)`
-  p-1
-  gap-0.5
+  overflow-hidden
   rounded-lg
   corner-continuous
   bg-fill-1
+`;
+
+const Rows = tiwi.scroll`
+  flex
+  flex-col
+  max-h-72
+  p-1
+  gap-0.5
+  scroll-fade
+  scroll-fade-min-0
 `;
 
 // The sentence under the title, in the look of the Dialog's own description but with its lines filled:
@@ -100,8 +112,10 @@ export const LinkQuestionDialog: FC<LinkQuestionDialogProps> = props => {
           <LinkAppNames app={only} />
         </Identity>
       ) : (
-        <Apps role="group" aria-label={t`Apps`} focusGroup>
-          {apps.map((app, i) => <LinkAppRow key={app.id} app={app} isChosen={i === index} onChoose={() => setChosen(app.id)} />)}
+        <Apps role="group" aria-label={t`Apps`}>
+          <Rows role="none" focusGroup>
+            {apps.map((app, i) => <LinkAppRow key={app.id} app={app} isChosen={i === index} onChoose={() => setChosen(app.id)} />)}
+          </Rows>
         </Apps>
       )}
       {isNoteAtFoot ? <Note>{atFoot}</Note> : undefined}
