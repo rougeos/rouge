@@ -1,7 +1,8 @@
 //! Shadows and rounded corners from a window's geometry (T120 stage 2 (ii);
 //! docs/window-frames.md), made from the painter's pieces (painter.rs).
 //!
-//! A window gets them when it has declared a corner radius (for now
+//! A window gets them when it draws its own frame (decorations.rs,
+//! `own_frame_radius`; T2535), has declared a corner radius (for now
 //! through the check's `test_radius`: the shape protocol is stage 4), or
 //! has a server frame (decorations.rs: our radius, the shadow around the
 //! bar and the content, the content's bottom corners cut here), and is not
@@ -477,10 +478,10 @@ impl Comp {
             let shape = match self.frame_rect(w).filter(|_| frame.ground.is_some()) {
                 Some(f) => Some(Shape { radius: crate::decorations::FRAME_RADIUS, shadow: f, bottom_only: true }),
                 // A shape object's radius (0: square, no shadow), else the
-                // check's test radius.
+                // check's test radius, else ours for a frame of its own.
                 None => match self.shape_radius(w) {
                     Some(r) => Some(r).filter(|r| *r > 0),
-                    None => data.borrow().radius,
+                    None => data.borrow().radius.or_else(|| self.own_frame_radius(w)),
                 }
                 .and_then(|radius| {
                     Some(Shape { radius, shadow: Rectangle::new(self.space.element_location(w)?, crate::shape::geometry(w).size), bottom_only: false })

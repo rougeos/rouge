@@ -9977,7 +9977,9 @@ def server_frames(renderer, target, work):
         check(all(close(got[k], want[k], 3) for k in want), f"{name}: the bar is our own windows' material over the blur of the desktop, with the painter's three "
               f"buttons on the left and its title, minimize drawn disabled (its inactive piece) on the active window: {got}, want {want} (bar; D202 3, T828)")
         x2, y2 = w2["x"], w2["y"]
-        check(close(at(rows, scale, x2 + 150, y2 - 10), BACK), f"{name}: no bar above the client-side window (frame)")
+        # (What is there is its shadow, the styled painter's: it draws its own frame (T2535).)
+        above = at(rows, scale, x2 + 150, y2 - 10)
+        check(not close(above, GROUND, 3) and not close(above, TITLE, 3), f"{name}: no bar above the client-side window: {above} (frame)")
 
         # The shadow goes around the whole frame (bar and content), and the
         # frame is rounded: the bar's top corners, the content's bottom ones.
