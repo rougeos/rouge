@@ -1,0 +1,250 @@
+Subject: [PATCH] wayland drop: a sandboxed program reads dropped files through
+ the FileTransfer portal
+
+---
+ CHANGELOG.md                                  |  2 ++
+ .../wayland/drag_source/file_transfer.rs      | 18 ++++++++++++-
+ .../src/platform/wayland/drop/machine.rs      |  5 ++++
+ .../src/platform/wayland/drop/types.rs        | 13 ++++++++++
+ .../src/platform/wayland/drop/wire.rs         | 26 ++++++++++++++++++-
+ .../src/platform/wayland/drop/action_tests.rs |  2 +-
+ .../rune/src/platform/wayland/drop/tests.rs   | 25 +++++++++++++++---
+ 7 files changed, 85 insertions(+), 6 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 9263548d..04ffaf79 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -5,6 +5,8 @@ without a code change (goldens, layout, input), newest first, with the rev that
+ 
+ ## dev
+ 
++- **Linux: a sandboxed program gets files it can open from a drop.** In a Flatpak sandbox, a drag that offers `application/vnd.portal.filetransfer` is read through the Documents portal's `RetrieveFiles` at the drop, in place of `text/uri-list`. Such a drag has no file hover before the drop. Outside a sandbox nothing changes.
++
+ - **A screen reader's own command opens a context menu.** An element with a secondary press already carried `ShowContextMenu`; the Linux adapter now offers it as the AT-SPI action `show menu` (after the element's other actions, so that their numbers are unchanged), and the macOS adapter answers `accessibilityPerformShowMenu`, on a table's cell for its row, as VoiceOver's cursor is on the cells. `El::a11y_actions` keeps the element's context menu when the list names `Action::ShowContextMenu`.
+ 
+ - **Web a11y: clear stale ARIA attributes on the active hidden text field and stale content/listeners/tabindex on reused mirror nodes.** `focusA11y` tracks each hidden field's active owner key (`_a11yOwnerKey`) and routes `activeText` through `syncFieldA11y` (preserving explicit `aria-label`, `aria-autocomplete`, and `data-testid` overrides without redundant DOM writes) when moving to a different field or non-editable focus-proxy control, preventing stale `aria-invalid`, `aria-required`, `aria-readonly`, `aria-disabled`, `aria-description`, `aria-roledescription`, `aria-placeholder`, `aria-current`, and `aria-multiline` attributes from leaking while preserving the current textbox's semantics when highlighting its own active descendant (clearing only `aria-keyshortcuts`). `ensureA11yNode` removes stored non-automation textbox `click`/`focus` listeners, clears `_textboxBound`, and resets `tabindex` when a reused `div` transitions away from `textbox`; `applyA11yItem` also clears stale `textContent`/`_sig` before `syncScrollContent` on transitions to `noContent` items (`image`, `progressbar`, `group`, or `scroll_x`) and removes the skip-link `tabindex="-1"` when a `div` stops having `role="main"`.
+diff --git a/crates/rune-host/src/platform/wayland/drag_source/file_transfer.rs b/crates/rune-host/src/platform/wayland/drag_source/file_transfer.rs
+index 0907a6fe..c230be96 100644
+--- a/crates/rune-host/src/platform/wayland/drag_source/file_transfer.rs
++++ b/crates/rune-host/src/platform/wayland/drag_source/file_transfer.rs
+@@ -350,6 +350,22 @@ mod dbus {
+         outcome
+     }
+ 
++    /// The files of the transfer `key`, which the portal makes readable to this program.
++    #[doc(hidden)] pub fn retrieve_files(key: &str) -> Option<Vec<PathBuf>> {
++        let conn = connect_bus(None, RPC_TIMEOUT).ok()?;
++        let options: HashMap<&str, Value> = HashMap::new();
++        let files = conn.call::<_, Vec<String>>(
++            Some(DEST),
++            PATH,
++            Some(INTERFACE),
++            "RetrieveFiles",
++            &(key.trim_end_matches('\0'), options),
++            RPC_TIMEOUT,
++        );
++        conn.close();
++        Some(files.ok()?.into_iter().map(PathBuf::from).collect())
++    }
++
+     /// Lazily opens a `FileTransfer` session on first read, caches the raw UTF-8 transfer key
+     /// across repeated reads, and keeps the D-Bus connection open for [`HOLD_AFTER_DROP`] after
+     /// drop before calling `StopTransfer` and closing the connection.
+@@ -576,6 +592,6 @@ mod dbus {
+ }
+ 
+ #[cfg(all(target_os = "linux", feature = "dbus"))]
+-#[doc(hidden)] pub use dbus::{PortalSessionHold, schedule_initial_check};
++#[doc(hidden)] pub use dbus::{PortalSessionHold, retrieve_files, schedule_initial_check};
+ #[cfg(all(any(test, feature = "test-hooks"), target_os = "linux", feature = "dbus"))]
+ #[doc(hidden)] pub use dbus::{TestBusGuard, probe_version_at};
+\ No newline at end of file
+diff --git a/crates/rune-host/src/platform/wayland/drop/machine.rs b/crates/rune-host/src/platform/wayland/drop/machine.rs
+index 117adbd9..094ad05b 100644
+--- a/crates/rune-host/src/platform/wayland/drop/machine.rs
++++ b/crates/rune-host/src/platform/wayland/drop/machine.rs
+@@ -359,6 +359,11 @@ fn tear_down_active(effects: &mut Effects<Effect>, old: State, emit_leave: bool)
+                         active,
+                         payload: HoverPayload::Promised { fallback_text: info.text_mime.map(Box::new), feedback_ready: false },
+                     };
++                } else if info.has_portal_files {
++                    // Asking the portal for the files gives them to this program, so it is done
++                    // only for a drop, never for a drag that passes over.
++                    effects.push(Effect::Flush);
++                    *state = State::Deferred { active, fallback_text: info.text_mime };
+                 } else {
+                     let attempt = seq.next();
+                     effects.push(start_uri_read(info.id, attempt, ReadPhase::Enter));
+diff --git a/crates/rune-host/src/platform/wayland/drop/types.rs b/crates/rune-host/src/platform/wayland/drop/types.rs
+index c1253c93..d384f0ef 100644
+--- a/crates/rune-host/src/platform/wayland/drop/types.rs
++++ b/crates/rune-host/src/platform/wayland/drop/types.rs
+@@ -16,6 +16,13 @@ use crate::el::DropFeedback;
+ use crate::window::FileStep;
+ 
+ #[doc(hidden)] pub const URI_LIST_MIME: &str = "text/uri-list";
++#[doc(hidden)] pub use crate::platform::wayland::drag_source::file_transfer::MIME_PORTAL_FILETRANSFER;
++
++/// Whether this program runs in a Flatpak sandbox.
++#[doc(hidden)] pub fn is_sandboxed() -> bool {
++    static SANDBOXED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *SANDBOXED.get_or_init(|| std::path::Path::new("/.flatpak-info").exists())
++}
+ /// Hard upper bound on a single `text/uri-list` transfer (1 MiB).
+ #[doc(hidden)] pub const MAX_URI_LIST_BYTES: usize = 1024 * 1024;
+ /// Eager enter-read timeout before treating the source as deferring writes until `drop`.
+@@ -171,6 +178,9 @@ impl SelectedAction {
+     #[doc(hidden)] pub id: OfferId,
+     #[doc(hidden)] pub version: u32,
+     #[doc(hidden)] pub has_uri_list: bool,
++    /// The files are to be had from the Documents portal: this program is in a sandbox, which
++    /// cannot open the paths of `text/uri-list`, and the source offers a transfer key.
++    #[doc(hidden)] pub has_portal_files: bool,
+     #[doc(hidden)] pub text_mime: Option<TextMime>,
+     #[doc(hidden)] pub promised_hover_paths: Option<Vec<PathBuf>>,
+     #[doc(hidden)] pub source_actions: Option<DragOperations>,
+@@ -258,6 +268,7 @@ impl OfferSet {
+             id,
+             version,
+             has_uri_list: false,
++            has_portal_files: false,
+             text_mime: None,
+             promised_hover_paths: None,
+             source_actions: None,
+@@ -271,6 +282,8 @@ impl OfferSet {
+         let Some(entry) = self.pending.iter_mut().find(|o| o.id == id) else { return };
+         if mime == URI_LIST_MIME {
+             entry.has_uri_list = true;
++        } else if mime == MIME_PORTAL_FILETRANSFER {
++            entry.has_portal_files = is_sandboxed();
+         } else if mime.starts_with(PROMISED_HOVER_MIME_PREFIX) {
+             if entry.promised_hover_paths.is_none() {
+                 entry.promised_hover_paths = lookup_promised_hover_paths(mime);
+diff --git a/crates/rune-host/src/platform/wayland/drop/wire.rs b/crates/rune-host/src/platform/wayland/drop/wire.rs
+index e2c114f2..d78a9ac7 100644
+--- a/crates/rune-host/src/platform/wayland/drop/wire.rs
++++ b/crates/rune-host/src/platform/wayland/drop/wire.rs
+@@ -39,6 +39,9 @@ use super::machine::{
+ };
+ use crate::platform::wayland::drain_queue;
+ use crate::platform::wayland::pipe::unix::{ActiveReader, CancelToken, make_pipe};
++use super::types::{MIME_PORTAL_FILETRANSFER, URI_LIST_MIME, is_sandboxed};
++#[cfg(all(target_os = "linux", feature = "dbus"))]
++use crate::platform::wayland::drag_source::file_transfer::retrieve_files;
+ use super::watch::{
+     WakePool, destroy_globals, has_viewporter_global, seat_globals, wayland_ids,
+     wayland_surface_id,
+@@ -378,6 +381,13 @@ impl QueueState {
+             self.fail_read(seat_name, attempt);
+             return;
+         };
++        // In a sandbox a drop's files are read as the key of a transfer, and the portal is asked
++        // for them on the reader's thread (`machine.rs` reads nothing before the drop).
++        let is_transfer = mime == URI_LIST_MIME
++            && !matches!(phase, ReadPhase::Enter)
++            && is_sandboxed()
++            && self.mimes.get(&offer).is_some_and(|m| m.iter().any(|m| m == MIME_PORTAL_FILETRANSFER));
++        let mime = if is_transfer { Cow::Borrowed(MIME_PORTAL_FILETRANSFER) } else { mime };
+         wl_offer.receive(mime.into_owned(), write_fd.as_fd());
+         drop(write_fd);
+         self.needs_flush = true;
+@@ -388,7 +398,10 @@ impl QueueState {
+         let wakers = self.wakers.clone();
+         if let Some(reader) = ActiveReader::spawn(
+             "rune-wayland-drop-read", read_fd, cancel, max_bytes, phase.timeout(),
+-            move |outcome| {
++            move |mut outcome| {
++                if is_transfer {
++                    outcome = transferred(outcome);
++                }
+                 if reply_tx.send(WorkerReply { seat: seat_name, attempt, outcome }).is_ok() {
+                     reply_pending.store(true, Ordering::Release);
+                     wakers.wake();
+@@ -402,6 +415,17 @@ impl QueueState {
+     }
+ }
+ 
++/// The `text/uri-list` of the files that a transfer's key stands for, as this program may open
++/// them.
++fn transferred(key: ReadOutcome) -> ReadOutcome {
++    let ReadOutcome::Bytes(key) = key else { return key };
++    #[cfg(all(target_os = "linux", feature = "dbus"))]
++    if let Some(files) = std::str::from_utf8(&key).ok().and_then(retrieve_files) {
++        return ReadOutcome::Bytes(rune_transfer::clipboard::uri_list::encode(&files).into());
++    }
++    ReadOutcome::Error
++}
++
+ impl Dispatch<WlRegistry, GlobalListContents> for QueueState {
+     fn event(
+         state: &mut Self,
+diff --git a/crates/rune/src/platform/wayland/drop/action_tests.rs b/crates/rune/src/platform/wayland/drop/action_tests.rs
+index c371d5a6..31b79035 100644
+--- a/crates/rune/src/platform/wayland/drop/action_tests.rs
++++ b/crates/rune/src/platform/wayland/drop/action_tests.rs
+@@ -21,7 +21,7 @@ fn step_vec(seq: &mut Seq, state: &mut State, event: Event) -> Vec<Effect> {
+ }
+ 
+ fn offer_with_actions(id: u32, version: u32, source_actions: DragOperations, selected: SelectedAction) -> OfferInfo {
+-    OfferInfo { id, version, has_uri_list: true, text_mime: None, promised_hover_paths: None, source_actions: Some(source_actions), selected_action: selected }
++    OfferInfo { id, version, has_uri_list: true, has_portal_files: false, text_mime: None, promised_hover_paths: None, source_actions: Some(source_actions), selected_action: selected }
+ }
+ 
+ fn enter_hover(
+diff --git a/crates/rune/src/platform/wayland/drop/tests.rs b/crates/rune/src/platform/wayland/drop/tests.rs
+index 1d116544..68884225 100644
+--- a/crates/rune/src/platform/wayland/drop/tests.rs
++++ b/crates/rune/src/platform/wayland/drop/tests.rs
+@@ -25,11 +25,11 @@ mod text;
+ mod promised;
+ 
+ fn uri_offer(id: u32, version: u32) -> OfferInfo {
+-    OfferInfo { id, version, has_uri_list: true, text_mime: None, promised_hover_paths: None, source_actions: None, selected_action: SelectedAction::None }
++    OfferInfo { id, version, has_uri_list: true, has_portal_files: false, text_mime: None, promised_hover_paths: None, source_actions: None, selected_action: SelectedAction::None }
+ }
+ 
+ fn non_uri_offer(id: u32, version: u32) -> OfferInfo {
+-    OfferInfo { id, version, has_uri_list: false, text_mime: None, promised_hover_paths: None, source_actions: None, selected_action: SelectedAction::None }
++    OfferInfo { id, version, has_uri_list: false, has_portal_files: false, text_mime: None, promised_hover_paths: None, source_actions: None, selected_action: SelectedAction::None }
+ }
+ 
+ fn step_vec(seq: &mut Seq, state: &mut State, event: Event) -> Vec<Effect> {
+@@ -473,6 +473,25 @@ fn drop_while_fetching_runs_one_fallback_receive_then_gives_up_on_second_timeout
+     assert_eq!(state, State::Idle);
+ }
+ 
++#[test]
++fn a_portal_offer_is_read_only_at_the_drop() {
++    let mut seq = Seq::default();
++    let mut state = State::Idle;
++    let effects = step_vec(&mut seq, &mut state, Event::Enter {
++        serial: 1,
++        surface: 10,
++        target: Some(1),
++        x: 5.0,
++        y: 5.0,
++        offer: Some(OfferInfo { has_portal_files: true, ..uri_offer(82, 3) }),
++    });
++    assert!(!effects.iter().any(|e| matches!(e, Effect::StartRead { .. })));
++    assert!(matches!(state, State::Deferred { ref active, .. } if active.offer == 82));
++    let _ = step_vec(&mut seq, &mut state, Event::OfferAction { offer: 82, action: SelectedAction::Copy });
++    let dropped = step_vec(&mut seq, &mut state, Event::Drop);
++    assert!(matches!(dropped.first(), Some(Effect::StartRead { offer: 82, phase: ReadPhase::Drop, .. })));
++}
++
+ #[test]
+ fn deferred_source_runs_post_drop_fallback_and_delivers() {
+     let mut seq = Seq::default();
+@@ -682,7 +701,7 @@ fn offer_set_bounds_pending_offers() {
+     assert_eq!(set.insert(999, 3), Some(1));
+     set.add_mime(999, "text/uri-list");
+     set.set_action(999, SelectedAction::Copy);
+-    assert_eq!(set.take(999), Some(OfferInfo { id: 999, version: 3, has_uri_list: true, text_mime: None, promised_hover_paths: None, source_actions: None, selected_action: SelectedAction::Copy }));
++    assert_eq!(set.take(999), Some(OfferInfo { id: 999, version: 3, has_uri_list: true, has_portal_files: false, text_mime: None, promised_hover_paths: None, source_actions: None, selected_action: SelectedAction::Copy }));
+     assert_eq!(set.drain_ids().len(), MAX_PENDING_OFFERS - 1);
+     assert!(set.drain_ids().is_empty());
+     assert_eq!(ReadPhase::Enter.timeout(), ENTER_READ_TIMEOUT);
+-- 
+2.98.0
+

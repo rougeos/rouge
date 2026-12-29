@@ -607,9 +607,11 @@ This is the renderer's part of the running list of patches that their own projec
 | A layer surface pastes (`clipboard-on-surfaces.patch`, `6dc0e9b9`) | yes | a program of layer surfaces can copy and not paste, on every compositor without data-control |
 | A layer surface that is on no screen says so (`layer-surface-off-screen.patch`, `852aa258`) | yes | a plain gap: a surface that its compositor took off the screen is read as showing |
 | A field in a popup copies and pastes (`clipboard-in-popups.patch`, `572bdc92`) | yes | a plain fault: a popup's runtime asks for the clipboard and nobody answers |
+| A sandboxed app gets files it can open from a drop (`proposed/drop-file-transfer.patch`, `8d081c95`, not in the pin) | behaviour `drag-out` in a sandbox, not written yet | T1627 |
 | A layer surface says what is live in it as it comes (`surface-says-what-is-live-as-it-comes.patch`, `f69051a1`) | yes | a surface that is shown for what it says, as a notification is, is never heard |
 | With Control or the logo key, a layout without Latin letters is read as the American one (`commands-without-latin-letters.patch`, `91a69c6a`) | yes | Ctrl+Q was not Ctrl+Q in Greek, Hebrew or Bulgarian, whose Q key types an ASCII mark |
 | A screen reader's own command opens a context menu (`assistive-show-menu.patch`, `20fcc443` to `00f47828`) | yes | a plain gap: the action is on the node and no adapter offers it to the system |
+| A sandboxed program reads dropped files through the Documents portal (`8d081c95`) | yes | a general fix: the other side of what the renderer already offers on a drag |
 
 ## The patches
 
@@ -3676,3 +3678,14 @@ size.
 - **Upstream**: a candidate, as a rule to agree on.
 - **In the pin** since 2026-12-28: `04443baa` (tag `pin-2026-12-28i`), on `00f47828`.
 
+### A sandboxed app is given files it can open (T1627)
+
+- **What**: `proposed/drop-file-transfer.patch` (the fork's `8d081c95` on `kit/t1627-drop-portal`). In a Flatpak sandbox, a drag that
+  offers `application/vnd.portal.filetransfer` is read at the drop through the Documents portal's
+  `RetrieveFiles`, in place of `text/uri-list`.
+- **Why**: a sandbox cannot open the host paths of `text/uri-list`. GTK and Qt read the portal's form.
+- **Only at the drop**: asking the portal gives the files to the app, so a drag that passes over asks nothing.
+  Such a drag therefore has no hover over an element before the drop.
+- **Tests**: one in the renderer (written, not run). No check of ours yet.
+- **Upstream**: a candidate.
+- **Not in the pin.** Not built.
