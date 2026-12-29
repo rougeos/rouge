@@ -20,6 +20,8 @@ pub enum Step {
     Folder,
     LookedAgain,
     Put,
+    /// The view was what is on top in its folder, a moment ago.
+    OnTop,
     TakenAway,
 }
 
@@ -80,10 +82,12 @@ pub fn make(places: &Places, people: &impl People, ask: (&Ask, u32), step: &mut 
 }
 
 fn try_make(places: &Places, people: &impl People, (ask, person): (&Ask, u32), step: &mut dyn FnMut(Step)) -> Result<Answer, End> {
-    // What can be refused is, before it waits for anybody. (`put` looks again.)
-    let (all, person) = places.look(people, (ask, person))?;
+    // What this says no to does not wait for anybody.
+    places.look(people, (ask, person))?;
     step(Step::Looked);
-    let _lock = sys::lock(&places.lock(ask), true).map_err(at("the lock"))?;
+    let _lock = sys::lock(&places.lock(ask)).map_err(at("the lock"))?;
+    // That can have taken long, and all goes by how things are now. (`put` looks once more.)
+    let (all, person) = places.look(people, (ask, person))?;
     step(Step::Locked);
     let media = sys::top(&places.media).map_err(at("the folder for media"))?;
     // Whichever can be reached: they are all of the same volume.
@@ -137,21 +141,32 @@ pub fn take_away(places: &Places, ask: &Ask, step: &mut dyn FnMut(Step)) -> Answ
 
 fn try_take_away(places: &Places, ask: &Ask, step: &mut dyn FnMut(Step)) -> Result<Answer, End> {
     // One that is being made is there first: whoever asked may have given that call up. And one that
-    // is being taken away is written out first. (No file: none was ever made of this volume. Whoever
-    // begins with one now finds that nobody waits for it.)
-    let _lock = sys::lock(&places.lock(ask), false).map_err(at("the lock"))?;
+    // is being taken away is written out first.
+    let _lock = sys::lock(&places.lock(ask)).map_err(at("the lock"))?;
     step(Step::Locked);
     let media = sys::top(&places.media).map_err(at("the folder for media"))?;
     let (name, all) = (ask.folder(&places.boot), format!("{}/", places.media.display()));
     // `bob/0123abcd-41-p1-v7`, whoever it is that is Bob.
     let below = |m: &Mounted| m.folder.strip_prefix(&all).filter(|f| f.split_once('/').is_some_and(|(person, n)| is_name(person) && n == name)).map(str::to_owned);
-    let find = || places.mounts(|m| below(m).is_some()).map(|all| all.into_iter().next()).map_err(|_| No::NotKnown);
-    if let Some((view, folder)) = find()?.and_then(|v| below(&v).map(|f| (v, f))) {
+    // The first one: whatever else is there is over it, and that can be a thousand.
+    let find = || -> io::Result<Option<(Mounted, String)>> {
+        for mount in places.mounts()? {
+            let mount = mount?;
+            if let Some(folder) = below(&mount) {
+                return Ok(Some((mount, folder)));
+            }
+        }
+        Ok(None)
+    };
+    if let Some((view, folder)) = find().map_err(|_| No::NotKnown)? {
         // The kernel takes what is on top, so that has to be the view.
-        let take_away = |is_at_once| {
+        let mut take_away = |is_at_once| {
             // (Closed again here: whatever has it open holds it.)
-            let is_top = top(media.as_fd(), &folder, view.id).is_some();
-            if is_top { sys::take_away(&view.folder, is_at_once) } else { Err(io::Error::from_raw_os_error(libc::EBUSY)) }
+            if top(media.as_fd(), &folder, view.id).is_none() {
+                return Err(io::Error::from_raw_os_error(libc::EBUSY));
+            }
+            step(Step::OnTop);
+            sys::take_away(&view.folder, is_at_once)
         };
         let is_busy = |e: &io::Error| e.raw_os_error() == Some(libc::EBUSY);
         let end = match take_away(false) {
@@ -159,10 +174,16 @@ fn try_take_away(places: &Places, ask: &Ask, step: &mut dyn FnMut(Step)) -> Resu
             end => end,
         };
         // If it is not on the list any more, somebody else was faster.
-        if find()?.is_some() {
+        if find().map_err(|_| No::NotKnown)?.is_some() {
             return match end {
                 Err(e) if !is_busy(&e) => Err(at("taking it away")(e)),
-                _ => Ok(Answer::Busy),
+                Err(_) => Ok(Answer::Busy),
+                // The kernel has no `umount` of a certain mount. Nobody but the person gets into the
+                // folder, so it was put there by a program of their own.
+                Ok(()) => {
+                    rouge_peer::log!("rouge-disk-views: something was put over the view at that moment, and went in its place");
+                    Ok(Answer::Busy)
+                }
             };
         }
     }

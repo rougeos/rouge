@@ -179,6 +179,10 @@ mod tests {
         for (what, answer) in [("make", &b""[..]), ("make", b"done"), ("make", b"done\nmore"), ("make", b"yes\n"), ("make", b"\xff\n")] {
             assert!(matches!(ask(what, answer), Err(Fault::Lost(_))), "{what} {answer:?}");
         }
+        // One that never answers (the kernel lets the call in all the same).
+        let began = std::time::Instant::now();
+        assert!(matches!(root.ask("make", Some(1002), at, Some(Duration::from_secs(1))), Err(Fault::Lost(_))));
+        assert!((1.0..4.0).contains(&began.elapsed().as_secs_f32()), "{:?}", began.elapsed());
         std::fs::remove_file(&socket).unwrap();
         let nobody = View { person: "no-such-person".into(), ..root };
         assert!(matches!(nobody.make(), Err(Fault::Refused(why)) if why == "no such person"));

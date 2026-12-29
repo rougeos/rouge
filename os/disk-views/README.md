@@ -34,7 +34,7 @@ It is told numbers, and finds everything else itself. It goes no further unless 
 5. That person has no folder of this volume yet.
 6. Whoever asked still waits for the answer.
 
-Whatever is refused is refused at once. Then, one call at a time for each volume:
+What the first look refuses is refused at once. Then, one call at a time for each volume. A call waits for its turn, looks again, and goes by what is so then:
 
 - It opens the first person's folder, and goes on only if that is the mount that was found, by the kernel's number of it. A person's own program can have mounted something over their folder. Then it takes the next person's, and if none can be reached, the answer is `refused changed`.
 - It copies that mount, attached nowhere yet. No program can be started from the copy, whatever holds for the first one, and what the first one does not allow, such as writing, the copy does not either. A copy can be made of a view too: the kernel lets the copy have another owner in place of the view's. (Tried with exFAT on 7.4, the kernel of our image, and with FAT, exFAT, NTFS, ext4 and Btrfs on 7.2.)
@@ -51,8 +51,8 @@ If Ann closes hers and opens the volume again while Bob goes on, Ann's new one i
 
 A plain `umount`, never a forced one, and then the folder. If something holds it, the answer is `busy` and it stays. With the last mount of a volume the kernel writes everything out first, and the answer comes after that.
 
-- **Something else is in the view's folder:** Bob's own program can have mounted something over the view. The kernel takes away what is on top, so that has to be the view, by the kernel's number of it. Otherwise the answer is `busy`, also for a disk that is gone.
-- **One that is being made meanwhile** is waited for. rouge-disks gives a call up after 20 s and then asks for the end of what it may have made. A call that had not begun by then finds that nobody waits for it and makes nothing.
+- **Something else is in the view's folder:** Bob's own program can have mounted something over the view. The kernel takes away what is on top, so that has to be the view, by the kernel's number of it. Otherwise the answer is `busy`, also for a disk that is gone. The kernel cannot be told which mount it shall take. So one that is put there in the very moment between that look and the `umount` goes in the view's place. It can only be Bob's own, because nobody else gets into the folder. The view stays, the answer is `busy`, and the journal says it.
+- **One that is being made meanwhile** is waited for. rouge-disks gives a call up after 20 s and then asks for the end of what it may have made. A call whose turn comes after that finds that nobody waits for it and makes nothing.
 - **One that is being taken away meanwhile** is waited for too, so nobody is told `done` while the kernel still writes.
 - **A disk that was pulled out:** nothing can be written to it any more, so its views go from the list also when something holds them. That is only so if neither a disk with that number nor the device of the mount is in the system, and the program looks for itself. If it cannot tell, the answer is `busy`.
 - **A card that was taken out of a reader that stays:** the kernel keeps the volume's device for as long as it is mounted, so a held view stays, with the answer `busy`, until it is let go. rouge-disks asks again every minute. What a program still saves into it is not on the card, and a program that asks for the word (`fsync`) gets an error.
@@ -61,7 +61,7 @@ A plain `umount`, never a forced one, and then the folder. If something holds it
 
 - Before the copy is in its folder, it goes with the process. An empty folder can stay, in memory. The next call for that person and this volume removes it.
 - After that, the view is on the kernel's list, which is all that rouge-disks goes by.
-- Making one ends by itself after 15 s, and so does the wait of any call for another one. A call that the kernel lets nobody end, because a broken disk does not answer, holds up only its own volume, until the kernel gives the disk up or the computer is switched off. Other volumes, and whatever is refused, do not wait for it.
+- Making one ends by itself after 15 s, and so does the wait of any call for another one. A call that the kernel lets nobody end, because a broken disk does not answer, holds up only its own volume, until the kernel gives the disk up or the computer is switched off. Other volumes, and what the first look refuses, do not wait for it.
 
 **At a shut-down** nothing is asked of this program. systemd closes every folder below `/run/media`, views like the others. A call that is under way then gets a signal: a making ends where it is, and what it has made is closed with the rest. A taking away ends at once too, but for the last mount of a volume: that is in the kernel, which writes everything out before it lets the process end, and systemd waits three minutes for it. Nobody hears the answer. (Tried with a virtual stick that writes 100 KB a second and 6 MB waiting: a stop of the unit took 61 s, and the files were whole.)
 
@@ -69,9 +69,9 @@ A plain `umount`, never a forced one, and then the folder. If something holds it
 
 - **Who can ask.** The socket is open to the user of rouge-disks alone (0600), and the program answers no caller but the unit `rouge-disks.service`.
 - **What can be asked.** A folder of an external volume that some person has open already, for the person in front at the screen, in that person's own folder. And the end of a view that nobody holds. A disk inside the computer, a volume that is not open, a path, a mount option or a kind of file system cannot be asked for.
-- **What it can do as root.** It has three rights: `CAP_SYS_ADMIN` for mounts, `CAP_SETUID` and `CAP_SETGID` for telling the kernel whose the files are in a view. The input is a few numbers, and the process ends with its answer. Of the calls that make mounts, the unit allows only a copy of one that there is, a move into a folder, and `umount`: no file system can be mounted from a device, and no other namespace entered. Nor can it send a signal, or make a link, a device or another name.
+- **What it can do as root.** It has three rights: `CAP_SYS_ADMIN` for mounts, `CAP_SETUID` and `CAP_SETGID` for telling the kernel whose the files are in a view. The input is a few numbers, and the process ends with its answer. Of the calls that make mounts, the unit allows only a copy of one that there is, a move into a folder, and `umount`: no file system can be mounted from a device, and no other namespace entered. Nor can it send a signal, listen anywhere, take a file away, or make a link, a device or another name.
 - **What its unit cannot have.** Its mounts have to be in the computer's own list. So every line of a unit that gives it a list of its own is out, such as `ProtectSystem=` and `PrivateTmp=`; the unit names them. `RestrictSUIDSGID=` is out because it breaks `openat2`.
-- **What it reads that others control.** A few numbers from rouge-disks. The kernel's list of mounts, in which a person's own programs can have lines too (FUSE), any number of them and with any bytes: it is read line by line, and a line counts only with the volume's own numbers and its folder below `/run/media/<person>/`, where root alone makes any. udev's record of the disk, in which the disk's own label stands: only a whole line counts. No file on the disk is ever opened, only the top folder, and that without reading it.
+- **What it reads that others control.** A few numbers from rouge-disks. The kernel's list of mounts, in which a person's own programs can have lines too (FUSE), any number of them, of any length and with any bytes: it is read line by line, no more than one line of 64 KB is held, and a line counts only with the volume's own numbers and its folder below `/run/media/<person>/`, where root alone makes any. udev's record of the disk, in which the disk's own label stands: only a whole line counts. No file on the disk is ever opened, only the top folder, and that without reading it.
 - **Links.** Folders are opened one below the other, never through a link and never out of the one above.
 - **Who gets into a view.** The folder `/run/media/<person>` is root's, and that one person may go through it. The first person's is the same, so neither gets into the other's.
 - **What is not kept from anybody.** Whoever has a view can read what any person has put on a FAT, exFAT or NTFS volume. That is what using a disk together means (D456).
@@ -84,6 +84,6 @@ A plain `umount`, never a forced one, and then the folder. If something holds it
     cargo test --no-run                             # and those of root, on real file systems on loop devices:
     sudo unshare -m --propagation private env TMPDIR=/var/tmp <the program that it names> --ignored --test-threads=1
 
-The second need the tools that make FAT, exFAT, NTFS, ext4 and Btrfs. They run in `accounts-root.yml`. On the TEST image: G29 (`os/tests/external-disks-guest.py`), through rouge-disks.
+The second need the tools that make FAT, exFAT, NTFS, ext4 and Btrfs. `tests/limit.py` measures how long the program itself waits, and says how it is run. All run in `accounts-root.yml`. On the TEST image: G29 (`os/tests/external-disks-guest.py`), through rouge-disks.
 
 It depends on `libc` and on `rouge-peer`. MIT (`LICENSE`).

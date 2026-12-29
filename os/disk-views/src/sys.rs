@@ -165,17 +165,13 @@ pub fn is_there(call: BorrowedFd<'_>) -> bool {
     unsafe { libc::poll(&mut ends, 1, 0) == 0 }
 }
 
-/// Until it is closed, whoever else wants it waits. None: there is no such file, and `is_new` does
-/// not ask for one.
-pub fn lock(path: &Path, is_new: bool) -> io::Result<Option<File>> {
+/// Until it is closed, whoever else wants it waits.
+pub fn lock(path: &Path) -> io::Result<File> {
     use std::os::unix::fs::OpenOptionsExt;
-    let file = match File::options().write(true).create(is_new).mode(0o600).custom_flags(libc::O_NOFOLLOW).open(path) {
-        Err(e) if !is_new && e.kind() == io::ErrorKind::NotFound => return Ok(None),
-        file => file?,
-    };
+    let file = File::options().write(true).create(true).truncate(false).mode(0o600).custom_flags(libc::O_NOFOLLOW).open(path)?;
     // SAFETY: a call about a descriptor that is open.
     done(unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX) }.into())?;
-    Ok(Some(file))
+    Ok(file)
 }
 
 /// Takes the mount at this path away. With the last one of a volume, the kernel writes out

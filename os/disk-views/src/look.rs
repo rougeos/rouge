@@ -2,11 +2,15 @@
 //! What the program looks at before it does anything: the kernel's files, and udev's record.
 
 use std::fs::{self, File};
-use std::io::{self, BufRead, BufReader, ErrorKind};
+use std::io::{self, BufRead, BufReader, ErrorKind, Read};
 use std::path::PathBuf;
 
 use crate::ask::{Ask, No};
 use crate::people::{People, Person, is_name};
+
+/// More than any line of a volume's mount: its longest part is what a Btrfs shows of itself, a path
+/// of 4 KB at most, with four letters for one.
+const LONGEST: u64 = 64 * 1024;
 
 /// The tests have some of their own.
 pub struct Places {
@@ -15,8 +19,8 @@ pub struct Places {
     pub mounts: PathBuf,
     /// A folder for each person, and in it one for each volume.
     pub media: PathBuf,
-    /// Nobody but root can open it. A file for each volume of which a view was made: one call at a
-    /// time does something with that.
+    /// Nobody but root can open it. A file for each volume that a call was about: one call at a time
+    /// does something with that.
     pub locks: PathBuf,
     /// Eight digits of this start of the computer, as rouge-disks has them.
     pub boot: String,
@@ -104,24 +108,33 @@ impl Places {
         self.locks.join(format!("{}-p{}", ask.disk, ask.partition))
     }
 
-    /// Those of the mounts below the folder for media that `is_it` wants, the oldest first. A
-    /// person's own programs can have any number of lines in the list (FUSE), below that folder
-    /// too, and in a line anything but text. So no more than one line is held at a time.
+    /// The mounts below the folder for media, the oldest first, each as it is read. A person's own
+    /// programs can have any number of lines in the list (FUSE), below that folder too, of any
+    /// length, and in a line anything but text. So no more than one is held at a time, and one that
+    /// is too long for a volume's is passed over.
     ///
     /// (The list can change meanwhile. The kernel goes on behind the last mount that it told of, by
     /// its number, and leaves out none that is there all the time.)
-    pub fn mounts(&self, is_it: impl Fn(&Mounted) -> bool) -> io::Result<Vec<Mounted>> {
+    pub fn mounts(&self) -> io::Result<impl Iterator<Item = io::Result<Mounted>>> {
         let media = format!("{}/", self.media.display());
-        let (mut list, mut line, mut all) = (BufReader::new(File::open(&self.mounts)?), Vec::new(), Vec::new());
-        while list.read_until(b'\n', &mut line)? > 0 {
-            let folder = line.split(|b| *b == b' ').nth(4).ok_or(ErrorKind::InvalidData)?;
-            if folder.starts_with(media.as_bytes()) {
-                let mount = mounted(String::from_utf8_lossy(&line).trim_end()).ok_or(ErrorKind::InvalidData)?;
-                all.extend(Some(mount).filter(&is_it));
+        let (mut list, mut line) = (BufReader::new(File::open(&self.mounts)?), Vec::new());
+        let mut next = move || {
+            loop {
+                line.clear();
+                if list.by_ref().take(LONGEST).read_until(b'\n', &mut line)? == 0 {
+                    return Ok(None);
+                }
+                if line.len() as u64 == LONGEST && !line.ends_with(b"\n") {
+                    list.skip_until(b'\n')?;
+                    continue;
+                }
+                let folder = line.split(|b| *b == b' ').nth(4).ok_or(ErrorKind::InvalidData)?;
+                if folder.starts_with(media.as_bytes()) {
+                    return Ok(Some(mounted(String::from_utf8_lossy(&line).trim_end()).ok_or(ErrorKind::InvalidData)?));
+                }
             }
-            line.clear();
-        }
-        Ok(all)
+        };
+        Ok(std::iter::from_fn(move || next().transpose()))
     }
 
     /// The kernel's name of the disk with this number. None: no disk has it. An error: it
@@ -171,16 +184,17 @@ impl Places {
     /// which disk it is.
     fn open(&self, name: &str, numbers: &str, start: &str) -> Result<Vec<Open>, No> {
         let media = format!("{}/", self.media.display());
-        let is_it = |m: &Mounted| match m.kind.as_str() {
-            // Its mounts have numbers of their own. And what of it a mount shows can be a part: the
-            // disk can say that (another Linux keeps its files in `/@`). Then a view shows the same.
-            "btrfs" => m.source.strip_prefix("/dev/") == Some(name),
-            _ => m.numbers == numbers && m.root == "/",
-        };
         let mut open = Vec::new();
-        for m in self.mounts(is_it).map_err(|_| No::NotKnown)? {
+        for m in self.mounts().map_err(|_| No::NotKnown)? {
+            let m = m.map_err(|_| No::NotKnown)?;
+            let is_it = match m.kind.as_str() {
+                // Its mounts have numbers of their own. And what of it a mount shows can be a part: the
+                // disk can say that (another Linux keeps its files in `/@`). Then a view shows the same.
+                "btrfs" => m.source.strip_prefix("/dev/") == Some(name),
+                _ => m.numbers == numbers && m.root == "/",
+            };
             let Some((person, volume)) = m.folder.strip_prefix(&media).and_then(|f| f.split_once('/')) else { continue };
-            if is_name(person) && is_name(volume) && volume.starts_with(start) {
+            if is_it && is_name(person) && is_name(volume) && volume.starts_with(start) {
                 let owners = owners(&m.kind, &m.options).ok_or(No::Kind)?;
                 open.push(Open { id: m.id, person: person.to_owned(), folder: volume.to_owned(), owners, how: m.how });
             }
@@ -190,7 +204,7 @@ impl Places {
 
     /// Everything that has to be so before a view is made: who has it open, and for whom it is.
     pub fn look(&self, people: &impl People, (ask, person): (&Ask, u32)) -> Result<(Vec<Open>, Person), No> {
-        // (Then it asks for the end of this one, and that waits for the lock: `take_away`.)
+        // (Then it asks for the end of this one, and either of the two waits for the other.)
         if !people.is_waiting() {
             return Err(No::Left);
         }

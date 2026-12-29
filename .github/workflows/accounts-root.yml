@@ -176,3 +176,6 @@ jobs:
         cargo test --locked --no-run
         t=$(cargo test --locked --no-run --message-format=json | jq -r 'select(.executable != null and .profile.test) | .executable' | head -1)
         sudo unshare -m --propagation private env TMPDIR=/var/tmp "$t" --ignored --test-threads=1
+        # The program itself, and how long it waits (about 16 s). It answers this unit alone.
+        cargo build --locked
+        sudo systemd-run --wait --pipe --collect --unit=rouge-disks.service python3 -I "$PWD/tests/limit.py" "$PWD/target/debug/rouge-disk-views"

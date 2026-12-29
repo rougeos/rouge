@@ -53,6 +53,12 @@ SystemCallFilter=@system-service
 SystemCallFilter=~@privileged @setuid @resources @aio @ipc @keyring @memlock setns ptrace
 SystemCallFilter=~kill tkill tgkill rt_sigqueueinfo rt_tgsigqueueinfo pidfd_send_signal pidfd_getfd execveat
 SystemCallFilter=~link linkat symlink symlinkat rename renameat renameat2 mknod mknodat chmod fchmod fchmodat fchmodat2 truncate ftruncate fallocate
+# And what the program never does: listen, take files away or copy them, watch
+# them, set their times, or read or set marks on them but through one that is open.
+SystemCallFilter=~bind listen accept accept4 inotify_init inotify_init1 inotify_add_watch inotify_rm_watch
+SystemCallFilter=~unlink copy_file_range sendfile sendfile64 splice tee vmsplice utime utimes futimesat utimensat
+SystemCallFilter=~setxattr lsetxattr setxattrat removexattr lremovexattr fremovexattr removexattrat file_setattr
+SystemCallFilter=~getxattr lgetxattr getxattrat listxattr llistxattr flistxattr listxattrat
 SystemCallFilter=open_tree_attr move_mount umount2
 SystemCallErrorNumber=EPERM
 LimitCORE=0
@@ -60,6 +66,7 @@ LimitCORE=0
 TasksMax=4
 MemoryMax=16M
 MemorySwapMax=0
+LimitNOFILE=64
 # No limit on how long it runs: with the last mount of a volume the kernel writes
 # out first, for as long as that takes. (Everything before that, and the making of
 # one, ends by itself after 15 s.)
