@@ -29,8 +29,8 @@
       "source": "Open Folder",
       "where": [
         "src/dockFolderCard.tsx:138",
-        "src/dockMenus.ts:70",
-        "src/dockMenus.ts:85"
+        "src/dockMenus.ts:77",
+        "src/dockMenus.ts:92"
       ],
       "state": "draft",
       "translation": "폴더 열기"
@@ -91,15 +91,6 @@
       "state": "new",
       "translation": "종료"
     },
-    "h3wZdcxK": {
-      "source": "Force Quit",
-      "where": [
-        "src/dockMenus.ts:40",
-        "src/dockMenus.ts:52"
-      ],
-      "state": "draft",
-      "translation": "강제 종료"
-    },
     "1TNIigcr": {
       "source": "Open",
       "where": [
@@ -117,10 +108,26 @@
       "state": "draft",
       "translation": "무시"
     },
+    "h3wZdcxK": {
+      "source": "Force Quit",
+      "where": [
+        "src/dockMenus.ts:58"
+      ],
+      "state": "draft",
+      "translation": "강제 종료"
+    },
+    "aGxPQrjU": {
+      "source": "Force Quit {$packageName}",
+      "where": [
+        "src/dockMenus.ts:58"
+      ],
+      "state": "draft",
+      "translation": "{$packageName} 강제 종료"
+    },
     "Q2hV5BCK": {
       "source": "Hide the Dock Automatically",
       "where": [
-        "src/dockMenus.ts:56"
+        "src/dockMenus.ts:63"
       ],
       "state": "draft",
       "translation": "Dock 자동으로 가리기"
@@ -128,7 +135,7 @@
     "_EQ7lQHm": {
       "source": "Bring Back",
       "where": [
-        "src/dockMenus.ts:59"
+        "src/dockMenus.ts:66"
       ],
       "state": "draft",
       "translation": "다시 표시"
@@ -136,7 +143,7 @@
     "xU9tEIPL": {
       "source": "{$label} (minimized)",
       "where": [
-        "src/dockMenus.ts:63"
+        "src/dockMenus.ts:70"
       ],
       "state": "draft",
       "translation": "{$label}(최소화됨)"
@@ -144,7 +151,7 @@
     "gWWY24NX": {
       "source": "Show as Grid",
       "where": [
-        "src/dockMenus.ts:72"
+        "src/dockMenus.ts:79"
       ],
       "state": "draft",
       "translation": "격자로 보기"
@@ -152,7 +159,7 @@
     "koUQ4fFg": {
       "source": "Show as List",
       "where": [
-        "src/dockMenus.ts:73"
+        "src/dockMenus.ts:80"
       ],
       "state": "draft",
       "translation": "목록으로 보기"
@@ -166,7 +173,7 @@
         "other": "{$count} items"
       },
       "where": [
-        "src/dockMenus.ts:89"
+        "src/dockMenus.ts:96"
       ],
       "state": "draft",
       "translation": {
@@ -179,7 +186,7 @@
     "DSaSG94T": {
       "source": "This folder is missing",
       "where": [
-        "src/dockMenus.ts:95"
+        "src/dockMenus.ts:102"
       ],
       "state": "draft",
       "translation": "이 폴더가 없습니다"
@@ -187,7 +194,7 @@
     "28dV1lOj": {
       "source": "This folder cannot be read",
       "where": [
-        "src/dockMenus.ts:97"
+        "src/dockMenus.ts:104"
       ],
       "state": "draft",
       "translation": "이 폴더를 읽을 수 없습니다"
@@ -195,7 +202,7 @@
     "TIDZXOLg": {
       "source": "This folder is empty",
       "where": [
-        "src/dockMenus.ts:99"
+        "src/dockMenus.ts:106"
       ],
       "state": "draft",
       "translation": "이 폴더는 비어 있습니다"
@@ -203,7 +210,7 @@
     "RiQMUh3p": {
       "source": "Running",
       "where": [
-        "src/dockMenus.ts:120"
+        "src/dockMenus.ts:127"
       ],
       "state": "draft",
       "translation": "실행 중"
@@ -211,7 +218,7 @@
     "fPIHTiXh": {
       "source": "{$name} is opening",
       "where": [
-        "src/dockMenus.ts:126"
+        "src/dockMenus.ts:133"
       ],
       "state": "draft",
       "translation": "{$name} 여는 중"
@@ -219,7 +226,7 @@
     "_EaP0BXn": {
       "source": "{$name} is taking long to open",
       "where": [
-        "src/dockMenus.ts:128"
+        "src/dockMenus.ts:135"
       ],
       "state": "draft",
       "translation": "{$name} 여는 데 오래 걸리고 있음"
@@ -227,7 +234,7 @@
     "wX_R2MIS": {
       "source": "{$name} is not answering",
       "where": [
-        "src/dockMenus.ts:130"
+        "src/dockMenus.ts:137"
       ],
       "state": "draft",
       "translation": "{$name} 응답 없음"
@@ -235,7 +242,7 @@
     "TBhnmq5Z": {
       "source": "{$name} quit unexpectedly",
       "where": [
-        "src/dockMenus.ts:132"
+        "src/dockMenus.ts:139"
       ],
       "state": "draft",
       "translation": "{$name} 앱이 예기치 않게 종료됨"
@@ -243,7 +250,7 @@
     "C2y5hEFC": {
       "source": "{$name} could not open",
       "where": [
-        "src/dockMenus.ts:134"
+        "src/dockMenus.ts:141"
       ],
       "state": "draft",
       "translation": "{$name} 열 수 없음"
@@ -251,7 +258,7 @@
     "eYxSSCA6": {
       "source": "{$name} could not ask what it may do",
       "where": [
-        "src/dockMenus.ts:136"
+        "src/dockMenus.ts:143"
       ],
       "state": "draft",
       "translation": "{$name}에서 권한을 물어볼 수 없음"
@@ -259,7 +266,7 @@
     "gDo2rqVZ": {
       "source": "{$name} changed while you were asked about it",
       "where": [
-        "src/dockMenus.ts:138"
+        "src/dockMenus.ts:145"
       ],
       "state": "draft",
       "translation": "권한을 묻는 동안 {$name} 변경됨"
@@ -267,7 +274,7 @@
     "T3Mld1qj": {
       "source": "Window",
       "where": [
-        "src/dockRow.ts:102"
+        "src/dockRow.ts:106"
       ],
       "state": "draft",
       "translation": "창"
