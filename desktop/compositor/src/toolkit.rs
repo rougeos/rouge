@@ -298,8 +298,6 @@ pub struct Reads {
     /// Test only (`ROUGE_COMPOSITOR_TEST_TOOLKIT_MS`): each read takes this
     /// much longer, as one a process holds would.
     pub slow: Duration,
-    /// `WAIT`, or what a test has in its place (`ROUGE_COMPOSITOR_TEST_TOOLKIT_WAIT_MS`).
-    pub wait: Duration,
 }
 
 impl Reads {
@@ -324,7 +322,7 @@ impl Reads {
                 None
             }
         };
-        Reads { answers, of: HashMap::new(), last: 0, slow: Duration::ZERO, wait: WAIT }
+        Reads { answers, of: HashMap::new(), last: 0, slow: Duration::ZERO }
     }
 
     /// Starts reading a process, with a number for it. Who waits for that is given back if it is not
@@ -379,7 +377,7 @@ impl Comp {
         let key = crate::clients::key_of(&data);
         match self.toolkits.start(Waits::Coming(Some(Box::new((stream, data)))), key, pid) {
             Ok(n) => {
-                let timer = self.handle.insert_source(Timer::from_duration(self.toolkits.wait), move |_, _, state| {
+                let timer = self.handle.insert_source(Timer::from_duration(WAIT), move |_, _, state| {
                     state.comes_unread(n);
                     TimeoutAction::Drop
                 });
@@ -398,7 +396,7 @@ impl Comp {
         if let Some((Waits::Coming(coming), _)) = self.toolkits.of.get_mut(&n)
             && let Some(coming) = coming.take()
         {
-            tracing::info!("toolkit: {:?} not read within {} ms as it connects: no text is put in its fields", coming.1.process.and_then(Process::pid), self.toolkits.wait.as_millis());
+            tracing::info!("toolkit: {:?} not read within {} ms as it connects: no text is put in its fields", coming.1.process.and_then(Process::pid), WAIT.as_millis());
             self.let_in(coming.0, coming.1);
         }
     }
@@ -429,7 +427,7 @@ impl Comp {
         *now = Known::Asked(vec![surface.clone()]);
         drop(now);
         let its = client.clone();
-        let timer = self.handle.insert_source(Timer::from_duration(self.toolkits.wait), move |_, _, state| {
+        let timer = self.handle.insert_source(Timer::from_duration(WAIT), move |_, _, state| {
             state.toolkit_is(&its, Toolkit::Unknown, None);
             TimeoutAction::Drop
         });
@@ -453,7 +451,7 @@ impl Comp {
         self.scale_by_toolkit(data, toolkit, &waiting);
         match took {
             Some(t) => tracing::debug!("toolkit: {} for {:?}, read in {:.2} ms", toolkit.name(), data.process.and_then(Process::pid), t.as_secs_f64() * 1000.0),
-            None => tracing::info!("toolkit: {:?} not read within {} ms: unknown", data.process.and_then(Process::pid), self.toolkits.wait.as_millis()),
+            None => tracing::info!("toolkit: {:?} not read within {} ms: unknown", data.process.and_then(Process::pid), WAIT.as_millis()),
         }
         for surface in waiting.iter().filter(|s| s.is_alive()) {
             crate::state::ensure_initial_configure(self, surface, false);

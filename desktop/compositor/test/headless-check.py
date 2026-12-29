@@ -573,11 +573,6 @@ def start(renderer, target, rt, name, extra_env=None, extra_args=(), preexec_fn=
     false: without the desktop's (`no_corners` says when)."""
     env = dict(os.environ, XDG_RUNTIME_DIR=rt, **(extra_env or {}))
     env.pop("WAYLAND_DISPLAY", None)
-    # What an app is built with is waited for 100 ms, and on a busy machine it comes later now and then: the
-    # app is then unknown for good, and is offered no text input (T1394). Only the steps that hold the
-    # reading up have that limit.
-    if "ROUGE_COMPOSITOR_TEST_TOOLKIT_MS" not in env:
-        env.setdefault("ROUGE_COMPOSITOR_TEST_TOOLKIT_WAIT_MS", "5000")
     if "NOTIFY_SOCKET" not in (extra_env or {}):
         env.pop("NOTIFY_SOCKET", None)
     log = open(os.path.join(rt, name + ".log"), "w")

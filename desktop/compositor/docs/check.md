@@ -600,9 +600,7 @@ of a finger move its content by 60 once multiplied by its factor, as do 20 made 
 of a point, down and across; a wheel's click and a continuous source are untouched; widgets beside
 Quick's library are Qt Widgets, but not with its controls or the web engine; the mixed and the
 unmarked ones are unknown, and sent what they were before. Then with each read held for a second
-(`ROUGE_COMPOSITOR_TEST_TOOLKIT_MS`, test input only): the window waits its 100 ms and no longer
-(every other step waits up to 5 s, `ROUGE_COMPOSITOR_TEST_TOOLKIT_WAIT_MS`: on a busy machine an app
-whose reading took longer was offered no text input),
+(`ROUGE_COMPOSITOR_TEST_TOOLKIT_MS`, test input only): the window waits its 100 ms and no longer,
 the control socket answers meanwhile, the client stays unknown once the answer is in, and 40 such
 clients at once all get their window.
 

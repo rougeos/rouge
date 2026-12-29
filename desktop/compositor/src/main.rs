@@ -561,9 +561,6 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         if let Some(ms) = test_hooks::parsed(Hook::ToolkitMs) {
             state.toolkits.slow = std::time::Duration::from_millis(ms);
         }
-        if let Some(ms) = test_hooks::parsed(Hook::ToolkitWaitMs) {
-            state.toolkits.wait = std::time::Duration::from_millis(ms);
-        }
         if let Some(ms) = test_hooks::parsed(Hook::AskMs) {
             state.painter.ask_timeout = std::time::Duration::from_millis(ms);
         }
