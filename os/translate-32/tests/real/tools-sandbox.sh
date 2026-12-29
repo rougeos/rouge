@@ -16,15 +16,15 @@ t rootfs
 t runtime
 runtime=$folder/runtime app=$folder/app
 sudo mkdir -p "$runtime"
-sudo cp -a "$folder/rootfs/usr" "$runtime/files"
-sudo cp -a "$folder/rootfs/etc" "$runtime/files/etc"
+sudo cp -a "$folder/rootfs/usr" "$runtime/usr"
+sudo cp -a "$folder/rootfs/etc" "$runtime/usr/etc"
 sudo rm -rf "$folder/rootfs"
 sudo chown -R "$(id -u):$(id -g)" "$runtime"
 chmod -R u+rwX "$runtime"
 printf '[Runtime]\nname=org.rouge.Test.Real32\nruntime=org.rouge.Test.Real32/x86_64/1\nsdk=org.rouge.Test.Real32/x86_64/1\n' >"$runtime/metadata"
 mkdir -p "$app/files/bin" "$app/export"
 printf '[Application]\nname=org.rouge.Test.Real\nruntime=org.rouge.Test.Real32/x86_64/1\nsdk=org.rouge.Test.Real32/x86_64/1\ncommand=true\n' >"$app/metadata"
-flatpak build-export --runtime --arch=x86_64 "$folder/files/repo" "$runtime" 1 >/dev/null
+flatpak build-export --runtime --files=usr --arch=x86_64 "$folder/files/repo" "$runtime" 1 >/dev/null
 flatpak build-export --arch=x86_64 "$folder/files/repo" "$app" 1 >/dev/null
 rm -rf "$runtime"
 t native
