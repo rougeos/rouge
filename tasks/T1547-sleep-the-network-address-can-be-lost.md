@@ -1,11 +1,11 @@
 ---
 id: T1547
 title: Sleep: the network address can be lost after several sleeps in a row
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-25
-updated: 2026-12-25T10:49Z
+updated: 2026-12-29T16:15Z
 parent: T090
 ---
 
@@ -33,3 +33,5 @@ A person opening and closing a laptop's lid quickly could do the same. Which net
   - So it is not what a real computer with this card does. This image also lets the card wake the computer, which keeps its link up in sleep; a card without that right may differ, and is tried when the sleep rules (T090) are on the test PC.
   - Left: the virtual machine's case in the network service's log and source. It holds nobody up.
 - 2026-12-25T10:49Z checked: Tried on the test PC, a few minutes: does a real card do it
+- 2026-12-29T16:14Z started
+- 2026-12-29T16:15Z Making the case again in a virtual machine, with the network service's log and the link's events

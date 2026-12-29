@@ -1,12 +1,11 @@
 ---
 id: T2565
 title: Licensing (D477): switch first-party apps/ to GPL-3.0-only
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-29T15:32Z
-blocked: Waiting for Kit run 52553288601 on 3d263f9930 and the landing on main. Verify the full notice stage in the Rust unit jobs and the resulting licenses. Kit owns this run and the push.
+updated: 2026-12-29T16:28Z
 ---
 
 ## Goal
@@ -22,7 +21,7 @@ Once Kit lands the shared `settings-notices.toml` / `notices.py` D477 scaffoldin
 ## Done when
 
 - [x] apps/ carries GPL-3.0-only license metadata across apps/LICENSE, package.json files, and apps/app-store/catalog-reader/Cargo.toml
-- [ ] settings-notices.toml and license notice checks pass
+- [x] settings-notices.toml and license notice checks pass
 
 ## Log
 
@@ -49,3 +48,15 @@ Once Kit lands the shared `settings-notices.toml` / `notices.py` D477 scaffoldin
 - 2026-12-29T15:32Z blocked: Waiting for Kit’s combined installer and license branch to pass and reach main. Read the full notice result for the combined revision and compare it to the landing. No separate Apps push.
 - 2026-12-29T15:32Z Kit republished the same combined tree as 3d263f9930 on kit/small-73 for run 52553288601. Verified that the signed Apps commit d7d4aa5475 has the identical tree to a084cf005b. The combined file-only check passed. The remaining exception list covers OS and web.
 - 2026-12-29T15:32Z blocked: Waiting for Kit run 52553288601 on 3d263f9930 and the landing on main. Verify the full notice stage in the Rust unit jobs and the resulting licenses. Kit owns this run and the push.
+- 2026-12-29T16:27Z Run 52553288601 completed with 37 successful jobs and 12 skipped. I read the notices stage in both Rust unit logs. Jobs 162604632664 on arm64 and 162622209407 on x86_64 each passed in ten seconds, with no failed or unjudged notice checks.
+  - The inventory covered 50 entries, 61 notice and license files, 45 locks and 1,022 packages. The remaining temporary manifest exceptions are outside Apps. A trial merge with main at a44aca70dd preserved the reviewed Apps, lockfile, notice list and license check exactly.
+- 2026-12-29T16:27Z checked: settings-notices.toml and license notice checks pass
+- 2026-12-29T16:27Z blocked: Both architectures passed the full notice checks. Waiting for Kit to land kit/small-73 from 3d263f9930, then compare the files on main before closing.
+- 2026-12-29T16:28Z unblocked: Kit landed the Apps change as 49fe53ea75 on main. Compared the Apps tree, root lockfile, notice list and license checks at c921faf3da with the tested revision 3d263f9930. They match exactly.
+- 2026-12-29T16:28Z done
+
+## Result
+
+All five app packages and the catalog reader now declare GPL-3.0-only. The Apps license matches the root text. The Files preview and five workspace entries agree, and the third-party example retains MIT.
+
+Both architectures passed the full notice checks in run 52553288601. On main I rechecked the manifests, the full lockfile, all notice paths and the five prohibited imports from Kit into Apps.

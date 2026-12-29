@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T14:53Z
+updated: 2026-12-29T16:17Z
 parent: T2479
 ---
 
@@ -40,3 +40,7 @@ Giving the folder more room at 90 % of the bookkeeping put the refusals off by a
 - 2026-12-29T14:16Z started
 - 2026-12-29T14:16Z A folder that can take no new file now gets room from the other folders where the disk has none, and where none can be had its own figures say that nothing is left. Unit tests seen red without it; real file system tests running.
 - 2026-12-29T14:53Z Main's run of image 25 showed a related case, on the outer disk and not in the folder: a task of its own now.
+- 2026-12-29T16:14Z On a work branch: with the disk given out whole, the other folders give a folder of small files its room; where none can be had, the warning comes. The test on real file systems passes with the change and fails without it.
+- 2026-12-29T16:17Z The last silent case is closed. Where the disk is all given out, the other folders give a folder of small files its room, those with the most free first; none gives what it needs itself.
+  - Where no room can be had, the person is now warned: the figures say that nothing is free, and Settings counts the unused rest as kept.
+  - All 530 unit tests pass. The test on a real file system is red without the change and green with it. In image 29.

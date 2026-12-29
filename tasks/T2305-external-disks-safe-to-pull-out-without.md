@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T16:11Z
+updated: 2026-12-29T16:58Z
 parent: T2034
 ---
 
@@ -235,3 +235,4 @@ First a design with a trial, at most one page: when a drive at rest can honestly
   - Two outside readings have begun, since a helper with the system's rights is changed. Then image 30.
 - 2026-12-29T16:11Z Both outside readings are in and name the same weak spots: a stuck part of a disk must not hold up the healthy ones, the last look before a quiet close must come right before it, and a failed write must be remembered even if the service restarts at that moment. They are being repaired.
 - 2026-12-29T16:11Z Review points of the writing out: both readings being judged and repaired on base/volume-sync, base/joint-29 merged in.
+- 2026-12-29T16:58Z Review points of the writing out repaired and pushed (cb9a57c4ff): unit and root tests pass, each repair's test fails without it. Trials on an image are running.
