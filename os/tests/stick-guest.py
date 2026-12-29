@@ -15,6 +15,7 @@ the disk i16-t, of 62 GB; i16-s has 60 GB, less than what the stick asks for.
 As I17 and I18 (task T2016) it runs on that stick with one damaged byte, in the
 standard system and in the second one, with a disk i17-t or i18-t.
 """
+import fcntl
 import hashlib
 import json
 import mmap
@@ -23,6 +24,7 @@ import pty
 import random
 import re
 import subprocess
+import sys
 import time
 
 from windows_drive import windows_drive
@@ -270,6 +272,14 @@ def terminal():
         return " ".join(f.read().decode("ascii", "replace").split())
 
 
+def text_mode():
+    """Whether terminal 1 shows its letters. vcs1 holds them also while the
+    terminal is in graphics mode, as a killed compositor leaves it until the
+    login service puts it back: KDGETMODE must say KD_TEXT (0)."""
+    with open("/dev/tty1", "rb") as tty:
+        return int.from_bytes(fcntl.ioctl(tty, 0x4B3B, bytes(4)), sys.byteorder) == 0
+
+
 def screen():
     """The stick's screen (task T2512): the stand-in's picture, asked for by
     the harness once "screen ready" is said, in a session with no user service
@@ -302,16 +312,19 @@ def comes_again(what, end):
 
 
 def cannot_come():
-    """The unit of the screen made to fail every start: a text on terminal 1,
-    by way of the unit's OnFailure=."""
+    """The running compositor killed, and every start after it made to fail: a
+    text on terminal 1, by way of the unit's OnFailure=, on a terminal that
+    shows it."""
     drop = f"/run/systemd/system/{SCREEN}.d"
     os.makedirs(drop, exist_ok=True)
     with open(f"{drop}/50-i9.conf", "w") as f:
         f.write("[Service]\nExecStart=\nExecStart=/usr/bin/false\n")
     sh("systemctl", "daemon-reload")
-    sh("systemctl", "restart", "--no-block", SCREEN)
-    told = until(lambda: "Nothing on it was changed." in terminal(), 90)
-    say("cannot come: it is said on the terminal", told and "cannot be shown" in terminal(), terminal()[-600:])
+    drawing = not text_mode()
+    sh("systemctl", "kill", "--kill-whom=main", "-s", "KILL", SCREEN)
+    told = until(lambda: "Nothing on it was changed." in terminal() and text_mode(), 90)
+    say("cannot come: it is said on the terminal", drawing and told and "cannot be shown" in terminal(),
+        f"graphics mode before: {drawing}; text mode after: {text_mode()}; {terminal()[-600:]}")
     os.unlink(f"{drop}/50-i9.conf")
     sh("systemctl", "daemon-reload")
     sh("systemctl", "reset-failed", SCREEN)

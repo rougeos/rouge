@@ -9,7 +9,10 @@ ConditionKernelCommandLine=rouge.installer=1
 # It stays for as long as an installation runs.
 Type=exec
 User=rouge-setup
-# The screen's last lines in the journal, shown on a TEST image only.
+# Only for the screen's last journal lines, which the program shows on a TEST
+# image alone (/usr/libexec/rouge-test). A product has no such lines and must
+# not give this group: the line goes, or moves to the TEST image, before this
+# unit is in one.
 SupplementaryGroups=systemd-journal
 TTYPath=/dev/tty1
 StandardInput=null
