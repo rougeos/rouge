@@ -922,6 +922,71 @@ def rested():
     sh(f"{as_user(ANN)} systemctl --user start rouge-portal.service")
 
 
+# Left to itself, on each kind of file system that is opened: the label of its
+# volume, and how it is checked (%s: the partition) before anything opens it.
+# NTFS has no checker on the image, so it is asked what ntfs_dirty reads.
+LEFT = {"vfat": ("RFAT", "fsck.fat -n %s"), "exfat": ("REXF", "fsck.exfat -n %s"),
+        "ext4": ("REXT", "e2fsck -fn %s"), "ntfs": ("", None)}
+
+
+def left_make(kind, serial):
+    """A new stick for it. ext4 keeps owners: its top folder is ann's."""
+    d = disk_of(serial)
+    wait(lambda: os.path.exists(f"/dev/{d}1"))
+    label = LEFT[kind][0]
+    mkfs = {"vfat": f"mkfs.vfat -n {label}", "exfat": f"mkfs.exfat -L {label}",
+            "ext4": f"mkfs.ext4 -q -L {label} -E root_owner={uid(ANN)}:{pwd.getpwnam(ANN).pw_gid}"}.get(kind)
+    if mkfs:  # NTFS comes from another computer, with its file system
+        rc, o = sh(f"{mkfs} /dev/{d}1")
+        say(f"left-{kind}-made", "the file system", f"{rc} {o[-200:] if rc else ''}")
+    sh("sync; udevadm settle")
+
+
+def left(kind, serial):
+    """A file is written, and nothing else is done: the desktop's own program says
+    that the volume may rest, and the service closes it. Ends the moment the disk
+    is said to be safe, for the host to pull it out."""
+    d, a = plugged(serial)
+    p = call(f"left-{kind}-open", ANN, "Open", volume=f"{a}-p1", rests=True)[1].get("folder", "")
+    say(f"left-{kind}-file", "ann: writes 20 MB there", person(ANN, "big", f"{p}/rested.bin", 20)[1])
+    t = time.monotonic()
+    wait(lambda: whether(of(ANN, "disks", a)) == "safe", 30)
+    say(f"left-{kind}-safe", "the disk, with nothing done",
+        f"{whether(of(ANN, 'disks', a))}, {'mounted' if mount_of(f'{d}1') else 'not mounted'}")
+    say(f"left-{kind}-after", "seconds from the file's end to that", f"{time.monotonic() - t:.1f}")
+
+
+def ntfs_dirty(dev):
+    """NTFS's own mark of a volume that was not closed properly: bit 0 of the
+    flags in $Volume, the fourth record of the table of files."""
+    with open(dev, "rb") as f:
+        boot = f.read(512)
+        sector, per_cluster = struct.unpack_from("<HB", boot, 11)
+        cluster = sector * (per_cluster if per_cluster < 0x80 else 1 << (256 - per_cluster))
+        size = struct.unpack_from("<b", boot, 64)[0]
+        record = 1 << -size if size < 0 else size * cluster
+        f.seek(struct.unpack_from("<Q", boot, 48)[0] * cluster + 3 * record)
+        r = f.read(record)
+    at = struct.unpack_from("<H", r, 20)[0]
+    while struct.unpack_from("<I", r, at)[0] != 0x70:  # $VOLUME_INFORMATION; ends at 0xFFFFFFFF
+        at += struct.unpack_from("<I", r, at + 4)[0]
+    return struct.unpack_from("<H", r, at + struct.unpack_from("<H", r, at + 20)[0] + 10)[0] & 1
+
+
+def left_after(kind, serial):
+    """The stick that was pulled out, put in again: checked before anything opens it."""
+    d, a = plugged(serial)
+    check = LEFT[kind][1]
+    if check:
+        rc, o = sh(check % f"/dev/{d}1")
+        say(f"left-{kind}-check", "the file system", f"{rc} {o[-300:] if rc else ''}")
+    else:
+        say(f"left-{kind}-check", "NTFS's mark of an unclean end", str(ntfs_dirty(f"/dev/{d}1")))
+    p = open_it(f"left-{kind}-again", ANN, a)
+    say(f"left-{kind}-whole", "the 20 MB", person(ANN, "check", f"{p}/rested.bin", 20)[1])
+    eject(f"left-{kind}-eject", ANN, d, a)
+
+
 def named():
     """What a pull does, its two steps held apart: the partitions go first, and the disk
     a moment later. The notice has the volume's name all the same."""
@@ -1689,7 +1754,7 @@ def after_all():
     say("end-views", "calls to the small program", f"{count('active')} running, {count('failed')} failed")
     say("end-memory", "its memory now, and the most it had, in MB", " ".join(str(int(show(x)) >> 20) for x in ("MemoryCurrent", "MemoryPeak")))
     log = sh("journalctl -b -o cat --no-pager -u rouge-disks.service")[1]
-    say("end-names", "labels, folders and serial numbers in its journal", len(re.findall(r"DATA|MORE|SAME|FILM|EOS|/run/media|(?:TWO|AAA|BBB|ODD|BAD|PLN|ROA|DSC)01", log)))
+    say("end-names", "labels, folders and serial numbers in its journal", len(re.findall(r"DATA|MORE|SAME|FILM|EOS|RFAT|REXF|REXT|/run/media|(?:TWO|AAA|BBB|ODD|BAD|PLN|ROA|DSC)01|LFT0", log)))
     say("end-journal", "its journal", " / ".join(x for x in log.splitlines() if x.startswith("rouge-disks:"))[-580:])
 
 
