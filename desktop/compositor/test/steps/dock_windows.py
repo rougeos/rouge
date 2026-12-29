@@ -5,7 +5,7 @@ import socket
 import subprocess
 import time
 
-SECONDS = (42, 42)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (46, 46)  # pixman and gles on a hosted runner, as the check prints them
 
 DOCK, ROW = "org.rouge.Shell.dock", "org.rouge.Shell.switcher"
 MAIL, NOTES = "org.example.Mail", "org.example.Notes"
@@ -272,6 +272,59 @@ def step(hc, renderer, target, work):
             l.close()
     locked(hc, renderer, target, work, say)
     parts(hc, renderer, target, work)
+    untold(hc, renderer, target, work)
+
+
+def untold(hc, renderer, target, work):
+    """With no dock, whose list of windows would say it anyway, a window that becomes another part is told
+    all the same, and ends that part's launch (T2549)."""
+    say = lambda ok, what: hc.check(ok, f"{renderer}: a package's parts: {what} (T2549)")
+    rt = os.path.join(work, f"{renderer}-parts-untold")
+    folder, flatpak = os.path.join(rt, "shell.d"), os.path.join(rt, "flatpak")
+    os.makedirs(folder, 0o700)
+    OFFICE = "org.example.Office"
+    DRAW = f"{OFFICE}.draw"
+    applications = os.path.join(flatpak, "app", OFFICE, "current", "active", "export", "share", "applications")
+    os.makedirs(applications)
+    open(os.path.join(applications, DRAW + ".desktop"), "w").close()
+    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    path = os.path.join(rt, "bar.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(path)
+    listener.listen(4)
+    with open(os.path.join(folder, "bar.shell"), "w") as f:
+        f.write(f"command = {probe} --connect {path}\nfeed = yes\napps = yes\n")
+    name = f"wayland-untold-{renderer}"
+    comp, ctl, cenv, log = hc.start(renderer, target, rt, name, {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "FLATPAK_USER_DIR": flatpak}, ("--shell-folders", folder))
+    bar, box, p = None, None, None
+
+    def opening():
+        lines = (json.loads(l) for l in json.loads(bar("feed"))["lines"])
+        apps = next((l["apps"] for l in reversed(list(lines)) if "apps" in l), [])
+        return any(a["id"] == DRAW and "opening" in a for a in apps)
+
+    try:
+        bar = hc.ShellProbe(listener)
+        bar("layer org.rouge.Shell.strip top 0 28 222222 anchor=tlr exclusive=28 keyboard=none")
+        box = hc.Sandbox(rt, "box", os.path.join(rt, name), engine="org.flatpak", app=OFFICE, instance="0")
+        p = hc.Probe(target, dict(cenv, WAYLAND_DISPLAY=box.path))
+        p(f"toplevel 300 200 3355aa app={OFFICE}")
+        time.sleep(0.5)
+        for state in ("press", "release"):
+            hc.told_to(ctl, {"cmd": "test_button", "x": hc.SIZE[0] // 2, "y": 10, "state": state})
+        time.sleep(0.2)
+        bar(f"token last {DRAW}")
+        before = hc.wait_for(opening, 3)
+        time.sleep(0.5)
+        p(f"app-id {DRAW}")
+        ended = hc.wait_for(lambda: not opening(), 3)
+        say(before and ended, f"with no dock, a window that becomes a part ends that part's launch: {bool(before)}, {bool(ended)}")
+    finally:
+        for x in (p, box, bar):
+            if x:
+                x.close()
+        hc.stop(comp, log)
+        listener.close()
 
 
 def parts(hc, renderer, target, work):
