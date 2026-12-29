@@ -140,7 +140,10 @@ fn sockets(diag: &OwnedFd, states: u32) -> Res<Vec<Socket>> {
                 let long = u32::from_ne_bytes(head[0..4].try_into().expect("four")) as usize;
                 match u16::from_ne_bytes([head[4], head[5]]) {
                     3 => break 'all,
-                    2 => return Err("sock_diag refuses".into()),
+                    2 => {
+                        let why = answer[..got].get(at + 16..at + 20).map_or(0, |b| i32::from_ne_bytes(b.try_into().expect("four")));
+                        return Err(format!("sock_diag refuses: {}", std::io::Error::from_raw_os_error(-why)));
+                    }
                     _ => all.extend(answer[..got].get(at + 16..at + long).and_then(socket_of)),
                 }
                 at += (long.max(16) + 3) & !3;
@@ -208,6 +211,12 @@ fn transparent(from: IpAddr) -> Res<OwnedFd> {
     Ok(s)
 }
 
+fn diag_socket() -> Res<OwnedFd> {
+    let kind = libc::SOCK_RAW | libc::SOCK_CLOEXEC;
+    let fd = ok("netlink", unsafe { libc::socket(libc::AF_NETLINK, kind, libc::NETLINK_SOCK_DIAG) } as i64)?;
+    Ok(unsafe { OwnedFd::from_raw_fd(fd as RawFd) })
+}
+
 fn serve_inside(line: &mut UnixStream, ns: &Namespaces) -> Res<()> {
     sys::setns(&ns.user, libc::CLONE_NEWUSER)?;
     sys::setns(&ns.net, libc::CLONE_NEWNET)?;
@@ -222,9 +231,7 @@ fn serve_inside(line: &mut UnixStream, ns: &Namespaces) -> Res<()> {
             return Err("the way back to us cannot be set".into());
         }
     }
-    let kind = libc::SOCK_RAW | libc::SOCK_CLOEXEC;
-    let fd = ok("netlink", unsafe { libc::socket(libc::AF_NETLINK, kind, libc::NETLINK_SOCK_DIAG) } as i64)?;
-    let diag = unsafe { OwnedFd::from_raw_fd(fd as RawFd) };
+    let diag = diag_socket()?;
     sys::send_files(line.as_raw_fd(), b"d", &[diag.as_raw_fd()])?;
     loop {
         let [what] = sys::hear(line)?;
@@ -551,6 +558,17 @@ mod tests {
         assert!(hears(&[socket("[::]:6000", 1, false)], 6000, false));
         assert!(!hears(&[socket("[::]:6000", 1, true)], 6000, false));
         assert!(!hears(&listeners, 5003, false));
+    }
+
+    /// The kernel itself is asked: a listener of this test's is in its answer,
+    /// with the control group that it is in.
+    #[test]
+    fn the_kernel_lists_who_listens() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = listener.local_addr().unwrap();
+        let all = sockets(&diag_socket().unwrap(), LISTEN).unwrap();
+        let mine = all.iter().find(|s| s.local == at).expect("our own listener");
+        assert_ne!(mine.group, 0);
     }
 
     #[test]

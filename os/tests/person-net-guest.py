@@ -926,11 +926,8 @@ def call(method, **parameters):
         got += more
     return json.loads(got[:-1])
 app, what = sys.argv[1:]
-if what == "forget":
-    print(call("Forget", app=app))
-else:
-    revision = call("Read", app=app)["parameters"]["revision"]
-    print(call("Save", app=app, origin="settings", revision=revision, answers=[{"word": "reached", "yes": what == "yes"}]))
+revision = call("Read", app=app)["parameters"]["revision"]
+print(call("Save", app=app, origin="settings", revision=revision, answers=[{"word": "reached", "yes": what == "yes"}]))
 """
 
 
@@ -986,16 +983,21 @@ def reached():
        f"ip addr add {VPN}/24 dev t2334a; ip link set t2334a up; ip -n t2334v addr add {OVER_VPN}/24 dev t2334b; "
        f"ip -n t2334v link set t2334b up")
     time.sleep(3)
-    check("the device is on the wire", sh(f"ip netns exec t2334 ping -c1 -W3 {REACH4}")[0] == 0)
+    sh(f"systemd-run --quiet --collect --unit=t2334-wire -- /usr/bin/python3 -I -m http.server 7999 --bind {REACH4} --directory /var/empty")
+    there = lambda: sh(f"ip netns exec t2334 bash -c '</dev/tcp/{REACH4}/7999' 2>&1")
+    check("the device is on the wire", wait(lambda: there()[0] == 0, 10), there()[1])
+    # Not Forget: that would drop the yes for the files too, which setup gave, and
+    # the app's next start would wait for its question.
     for user in (A, B):
         for app in (APP, OTHER):
-            say(user, app, "forget")
+            say(user, app, "no")
 
     serve(A, "t2334-a", 6000, "first")
     other(6001)
     serve(B, "t2334-b", 6002, "bs")
-    up = listens(A, 6000) and listens(A, 6001) and listens(B, 6002)
-    check("three servers listen inside", up)
+    up = [listens(A, 6000), listens(A, 6001), listens(B, 6002)]
+    check("three servers listen inside", all(up),
+          f"{up} {managed(A, '/usr/bin/journalctl --user -u t2334-a -o cat -n 5 --no-pager')[1][-200:]}")
     time.sleep(2)
     got = [dial(a, 6000) for a in (REACH4, REACH6)]
     check("before the yes the app is not reached", got == ["refused"] * 2, got)
@@ -1061,10 +1063,11 @@ def reached():
     fact("the units' lines", sh("journalctl -b -o cat --no-pager -t rouge-person-net | grep -v '^$' | tail -12")[1][-900:])
     for user in (A, B):
         for app in (APP, OTHER):
-            say(user, app, "forget")
+            say(user, app, "no")
     stop(A, "t2334-a")
     stop(B, "t2334-b")
     sh(f"{person(A)} systemctl --user stop app-flatpak-{OTHER}-1.scope")
+    sh("systemctl stop t2334-wire")
     sh(f"ip netns del t2334; ip netns del t2334v; ip link del t2334a; ip addr flush dev {cable}; rm -f {long}")
 
 
