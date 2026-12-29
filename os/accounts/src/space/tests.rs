@@ -863,21 +863,21 @@ fn a_folder_short_of_bookkeeping_is_given_room() {
     };
     let mut w = two(100 * M as i64);
     assert_eq!(w.pass(), [0, 0]);
-    // With one short, it gets what there is up to what it wants, the
-    // second in the list too.
+    // With one short, it gets what it wants, the second in the list too:
+    // what there is, and the rest from the other.
     for i in 0..2 {
         let mut w = two(100 * M as i64);
         w.books[i] = Some(short);
-        assert_eq!(w.pass()[i], 100 * M as i64);
+        let d = w.pass();
+        assert!(d[i] == 128 * M as i64 && d[1 - i] < 0, "{d:?}");
     }
-    // A full partition, a floor held for an update: nothing, and at rest.
-    for (left, held) in [(0, 0), (-(400 * M as i64), KEPT + 400 * M)] {
-        let mut w = two(left);
-        (w.books[0], w.floor.held) = (Some(short), held);
-        assert_eq!((w.pass(), w.passes(), w.commits), (vec![0, 0], 0, 0));
-    }
+    // A floor held for an update, further under than what the other has
+    // to give: nothing, and at rest.
+    let mut w = two(-(400 * M as i64));
+    (w.books[0], w.floor.held) = (Some(short), KEPT + 400 * M);
+    assert_eq!((w.pass(), w.passes(), w.commits), (vec![0, 0], 0, 0));
     // A growth put off stays put off.
-    let mut w = two(100 * M as i64);
+    let mut w = Shared::new(128 * M, &[h(100 * G, 20 * G), h(100 * G, 20 * G)]);
     (w.books[0], w.no_piece[0]) = (Some(short), 1);
     assert_eq!((w.pass(), w.pass(), w.asked), (vec![0, 0], vec![0, 0], 1));
 }
@@ -976,6 +976,110 @@ fn the_last_room_and_the_share_do_not_go_round_for_ever() {
         }
     }
     rouge_peer::log!("passes until nothing is asked for: {rests:?}");
+}
+
+// Task T2494: the disk given out whole, two signed in, nobody over their
+// share: the other gives what the bookkeeping takes.
+#[test]
+fn others_give_the_room_for_bookkeeping_where_the_disk_has_none() {
+    let short = books_with(4 * M, M);
+    // A small disk, and a large one, where such a folder reads as running
+    // out although hundreds of MB read as free.
+    for (band, free, other) in [(64 * M, 400 * M, 400 * M), (G, 580 * M, 3 * G / 2)] {
+        let mut w = Shared::new(0, &[h(100 * G, free), h(100 * G, other)]);
+        w.band = band;
+        assert_eq!((w.pass(), w.asked), (vec![0, 0], 0));
+        w.books[0] = Some(short);
+        assert_eq!(w.look().stuck(), [Some(false), Some(false)]);
+        let d = w.pass();
+        assert_eq!(d[0], 128 * M as i64, "{d:?}");
+        assert!(d[1] <= -d[0] && w.have[1].free >= w.look().low(), "{d:?} {w:?}");
+        assert_eq!((books_want(&w.books[0].unwrap()).0, w.passes()), (0, 0), "{w:?}");
+    }
+    // The other at what it runs out under, or short of that room itself:
+    // nothing, and this is said.
+    for (other, books) in [(256 * M, None), (G, Some(short))] {
+        let mut w = Shared::new(0, &[h(100 * G, 400 * M), h(100 * G, other)]);
+        (w.band, w.books[0], w.books[1]) = (64 * M, Some(short), books);
+        let d = w.pass();
+        assert_eq!((d[0], w.look().stuck()[0]), (0, Some(true)), "{w:?}");
+    }
+    // It keeps its own bookkeeping's room: here 79 MiB can go.
+    let mut w = Shared::new(0, &[h(100 * G, 400 * M), h(100 * G, G)]);
+    (w.band, w.books[0], w.books[1]) = (64 * M, Some(short), Some(books_with(4 * M, 200 * M)));
+    w.passes();
+    assert_eq!(books_want(&w.books[1].unwrap()).0, 0, "{w:?}");
+}
+
+// Task T2494: the other two ways it gets nothing.
+#[test]
+fn a_folder_at_its_largest_or_put_off_is_stuck() {
+    let short = books_with(4 * M, M);
+    let mut w = Shared::new(10 * G, &[at_its_end(400 * M), h(100 * G, 20 * G), h(100 * G, 20 * G)]);
+    (w.books[0], w.books[1], w.no_piece[1], w.reads[2]) = (Some(short), Some(short), 1, Reads::Busy);
+    w.pass();
+    assert_eq!(w.look().stuck(), [Some(true), Some(true), None]);
+}
+
+// Task T2494: with bookkeeping short anywhere, too, the passes come to rest,
+// no folder is given room and has it taken back by turns, and none is made to
+// run out for another.
+#[test]
+fn room_for_bookkeeping_does_not_go_round_for_ever() {
+    let mut x = 0x2545_F491_4F6C_DD1Du64;
+    let mut below = |n: u64| {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        x % n
+    };
+    let (mut most, mut given) = (0, 0);
+    for _ in 0..50_000 {
+        let grain = [M, 1][below(2) as usize];
+        let have: Vec<Have> = (0..1 + below(4)).map(|_| {
+            let free = if below(4) == 0 { 0 } else { below(3 * G / grain) * grain };
+            Have { size: 10 * G, free, max: 10 * G + [0, 100 * M, 900 * G, 900 * G][below(4) as usize] }
+        }).collect();
+        let mut w = Shared::new(0, &have);
+        // Given out whole as often as not.
+        (w.left, w.band) = ([0, (below(5 * G / grain) * grain) as i64 - 3 * G as i64 / 2][below(2) as usize], [64 * M, 512 * M, G][below(3) as usize]);
+        if below(8) == 0 {
+            w.floor.held = KEPT + below(8 * G);
+        }
+        for i in 0..have.len() {
+            w.past[i] = [0, below(STEP / grain) * grain][below(2) as usize];
+            w.reads[i] = [Reads::Now, Reads::Now, Reads::Now, Reads::Now, Reads::Busy, Reads::Never, Reads::CannotGrow][below(7) as usize];
+            w.books[i] = [None, Some(books_with(4 * M, M)), Some(books_with(below(64) * M, below(200) * M)), Some(books_with(64 * M, below(5 * G)))][below(4) as usize];
+        }
+        let was = w.clone();
+        // Each time somebody else can be asked, on its own.
+        for _ in 0..2 {
+            let mut before: Vec<Vec<i64>> = vec![Vec::new(); have.len()];
+            let mut n = 0;
+            loop {
+                let (asked, free): (_, Vec<u64>) = ((w.asked, w.commits), w.have.iter().map(|h| h.free).collect());
+                let fine: Vec<bool> = w.books.iter().map(|b| b.is_some_and(|b| books_want(&b).0 == 0)).collect();
+                let d = w.pass();
+                if (w.asked, w.commits) == asked {
+                    break;
+                }
+                n += 1;
+                assert!(n <= 2 * RESTS, "{was:?} did not come to rest, as {w:?}");
+                for (i, d) in d.iter().enumerate().filter(|(_, d)| **d != 0) {
+                    assert!(*d > 0 || w.have[i].free >= free[i].min(settings().min_free), "{was:?} as {w:?}");
+                    assert!(!fine[i] || books_want(&w.books[i].unwrap()).0 == 0, "{was:?} as {w:?}");
+                    given += usize::from(*d < 0);
+                    before[i].push(d.signum());
+                }
+            }
+            most = most.max(n);
+            for turns in before {
+                assert!(turns.windows(2).filter(|w| w[0] != w[1]).count() <= 1, "{turns:?} from {was:?} as {w:?}");
+            }
+            w.reads.fill(Reads::Now);
+        }
+    }
+    rouge_peer::log!("at most {most} passes until nothing is asked for, {given} shrinks");
 }
 
 /// The most passes that ask for something, with nobody writing.

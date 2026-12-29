@@ -1938,6 +1938,9 @@ pub struct Open {
     pub refusal: Mutex<Refusal>,
     put_off: Mutex<PutOff>,
     seen: Mutex<Option<Have>>,
+    /// The last pass found it short of bookkeeping room, and none for it
+    /// (`Look::stuck`).
+    stuck: std::sync::atomic::AtomicBool,
 }
 
 /// What a shrink that was refused or cut short leaves behind in a folder that
@@ -2051,7 +2054,7 @@ impl Open {
     /// Not in the watched list until it is put there.
     fn of(image: File, dir: File, mark: bool) -> Open {
         Open { image: Arc::new(image), dir, leaving: std::sync::atomic::AtomicBool::new(false), failed: std::sync::atomic::AtomicBool::new(false),
-               refusal: Mutex::new(Refusal { mark, ..Refusal::default() }), put_off: Mutex::default(), seen: Mutex::new(None) }
+               refusal: Mutex::new(Refusal { mark, ..Refusal::default() }), put_off: Mutex::default(), seen: Mutex::new(None), stuck: Default::default() }
     }
 
     fn has_failed(&self) -> bool {
@@ -2252,8 +2255,9 @@ pub fn forget(user: &str) -> Option<Arc<Open>> {
 #[derive(Debug, PartialEq)]
 pub enum Inside {
     /// The bytes its image takes and what is free inside it, read in one step
-    /// under its lock, so that no resize comes between them.
-    Read { holds: u64, free: u64 },
+    /// under its lock, so that no resize comes between them. `stuck`: it can
+    /// take no new file and the space manager has no room for it (T2494).
+    Read { holds: u64, free: u64, stuck: bool },
     /// Its lock was not had.
     Busy,
     Unread,
@@ -2265,7 +2269,11 @@ pub fn inside(user: &str, wait: Duration) -> Option<Inside> {
     use std::os::unix::fs::MetadataExt;
     let id = state().open.get(user)?.0;
     let read = |o: &Open| match (o.image.metadata(), statfs(&o.dir)) {
-        (Ok(m), Ok((_, free))) => Inside::Read { holds: m.blocks() * 512, free: told_free(&o.dir, free) },
+        (Ok(m), Ok((_, free))) => {
+            let free = told_free(&o.dir, free);
+            let stuck = free == 0 && o.stuck.load(std::sync::atomic::Ordering::SeqCst);
+            Inside::Read { holds: m.blocks() * 512, free, stuck }
+        }
         _ => Inside::Unread,
     };
     Some(with_folder_within(user, id, wait, read).unwrap_or(Inside::Busy))
@@ -2495,8 +2503,7 @@ impl Look {
     /// The ordinary moves (`pass_plan`); none where none is worth making.
     fn moves(&self) -> Vec<i64> {
         let (mut d, _) = pass_plan_measured(&self.floor, self.free as i64, &self.have, self.band);
-        let low = self.low();
-        for (((d, not_now), books), h) in d.iter_mut().zip(&self.not_now).zip(&self.books).zip(&self.have) {
+        for ((d, not_now), books) in d.iter_mut().zip(&self.not_now).zip(&self.books) {
             if if *d < 0 { not_now.0 } else { not_now.1 } {
                 *d = 0;
             }
@@ -2506,25 +2513,72 @@ impl Look {
                 let most = round_down(books.1);
                 *d = if most < self.band { 0 } else { -(most as i64) };
             }
-            // One short of room for its bookkeeping (T2494) runs out, although
-            // it reads as free: it grows by what that takes, under the band
-            // too. One that reads as running out is the last room's, which
-            // gives it its share.
-            if let Some((Some(h), true)) = *h {
-                if books.0 > 0 && h.free >= low && !not_now.1 {
-                    *d = (*d).max(round_down(books.0.min(h.max.saturating_sub(h.size))) as i64);
-                }
+        }
+        // One short of room for its bookkeeping (T2494) runs out, although
+        // it reads as free: it grows by what that takes, under the band
+        // too. One that reads as running out is the last room's, which
+        // gives it its share; but not where the others have to give the room.
+        let short: Vec<u64> = (0..d.len()).map(|i| match self.have[i] {
+            Some((Some(h), true)) if !self.not_now[i].1 => round_down(self.books[i].0.min(h.max.saturating_sub(h.size))),
+            _ => 0,
+        }).collect();
+        let given = self.from_others(short.iter().sum(), &mut d);
+        for ((d, by), h) in d.iter_mut().zip(short).zip(&self.have) {
+            if by > 0 && (given || h.and_then(|h| h.0).is_some_and(|h| h.free >= self.low())) {
+                *d = (*d).max(by as i64);
             }
         }
         self.worth(d)
     }
 
+    /// Where neither the partition nor the moves in `d` have the `wanted`
+    /// bytes of the folders short of bookkeeping room, the other folders
+    /// give them (T2494), the most free first (`take_back`): each keeps what
+    /// it would run out under and its own bookkeeping's room, and one short of
+    /// that room itself gives nothing. Whether they do: not where all they have would not reach such
+    /// a folder.
+    fn from_others(&self, wanted: u64, d: &mut [i64]) -> bool {
+        let need = self.floor.kept().saturating_add(wanted);
+        let coming = |d: &[i64]| d.iter().filter(|d| **d < 0).fold(self.free, |a, d| a.saturating_add(d.unsigned_abs()));
+        if wanted == 0 || coming(d) >= need {
+            return false;
+        }
+        let keep = self.low();
+        let givers: Vec<Have> = (0..d.len()).map(|i| match self.have[i] {
+            Some((Some(h), true)) if !self.not_now[i].0 && self.books[i].0 == 0 => {
+                Have { free: h.free.min(keep.saturating_add(self.books[i].1)), ..h }
+            }
+            _ => NO_HAVE,
+        }).collect();
+        let mut with = d.to_vec();
+        for ((d, h), to) in with.iter_mut().zip(&givers).zip(take_back(need.saturating_sub(self.free), &givers, keep)) {
+            if to > 0 {
+                *d = (*d).min(-((h.size - to) as i64));
+            }
+        }
+        let reaches = coming(&with) >= self.floor.kept().saturating_add(STEP);
+        if reaches {
+            d.copy_from_slice(&with);
+        }
+        reaches
+    }
+
+    /// Of each folder measured now, whether it is short of bookkeeping room
+    /// and this reading has none for it: at its largest size, its growth put
+    /// off, or nothing to give. None: not measured.
+    fn stuck(&self) -> Vec<Option<bool>> {
+        let (d, last) = (self.moves(), self.last_room());
+        (0..d.len()).map(|i| {
+            self.have[i].filter(|h| h.1 && h.0.is_some()).map(|_| self.books[i].0 > 0 && d[i] <= 0 && !last.iter().any(|r| r.i == i))
+        }).collect()
+    }
+
     /// The folders `d` grows, in the order they are grown in: those short of
-    /// room for their bookkeeping first, so that another's share does not take
-    /// what they need.
+    /// room for their bookkeeping first, the least growth first, so that
+    /// another's share does not take what they need.
     fn growing(&self, d: &[i64]) -> Vec<usize> {
         let mut grow: Vec<usize> = (0..d.len()).filter(|i| d[*i] > 0).collect();
-        grow.sort_by_key(|i| self.books[*i].0 == 0);
+        grow.sort_by_key(|i| (self.books[*i].0 == 0, if self.books[*i].0 == 0 { 0 } else { d[*i] }));
         grow
     }
 
@@ -3215,6 +3269,12 @@ fn rebalance_pass() -> Vec<String> {
     if low && d.iter().any(|d| *d != 0) && !somebody_waits() {
         let Some(after) = look(&open, partition_seen()) else { return done };
         now = after;
+    }
+    // Told with such a folder's figures (`inside`), where it is full.
+    for ((u, id), stuck) in open.iter().zip(now.stuck()) {
+        if let (Some(stuck), Some((_, o))) = (stuck, state().open.get(u).filter(|(i, _)| i == id)) {
+            o.stuck.store(stuck, std::sync::atomic::Ordering::SeqCst);
+        }
     }
     if now.moves().iter().all(|d| *d == 0) {
         done.extend(give_last_room(&open, &now));

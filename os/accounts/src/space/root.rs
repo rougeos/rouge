@@ -468,15 +468,13 @@ fn a_folder_full_of_tiny_files_is_not_told_as_free() {
 }
 
 // Task T2494: a folder whose bookkeeping is full gets room through the
-// pass, although it reads hundreds of MB free and its share moves
-// nothing; new files can be made past where they were refused. With the
-// partition full, the passes do nothing and it is told as 0.
+// pass, although it reads hundreds of MB free, the partition has none and
+// the shares move nothing: the other folder gives it. New files can be
+// made past where they were refused, and the passes come to rest.
 #[test]
 #[ignore = "root, private mount namespace, dm-crypt and btrfs, a few GiB"]
 fn a_folder_full_of_tiny_files_is_given_room_before_others_read_short() {
     let _torn = Torn(setup("tiny-room", "6G"));
-    // Room that the test gives back later.
-    assert!(sh(&format!("fallocate -l 96M {}/.ballast && sync", folder::IMAGES)));
     for u in ["ty", "un"] {
         let vk = create(u, 4 << 30);
         sign_in(u, &vk).unwrap();
@@ -514,20 +512,20 @@ fn a_folder_full_of_tiny_files_is_given_room_before_others_read_short() {
     };
     assert_eq!(more(&mut made, u32::MAX), Some(libc::ENOSPC), "after {made} files");
     sh("sync");
-    for _ in 0..3 {
-        let did = rebalance();
-        assert!(did.is_empty(), "with the partition full: {did:?}");
-    }
     let raw = free("ty");
     rouge_peer::log!("refused after {made} files: statfs {} MiB free, told {} MiB", raw >> 20, told() >> 20);
     assert!(size() == was && raw > 256 * M, "{} {was} {raw}", size());
     assert_eq!(told(), 0, "told as free with no new file possible");
-    // Room on the partition again, too little for the shares to move.
-    assert!(sh(&format!("rm {}/.ballast && sync", folder::IMAGES)));
+    let other = size_of("un");
     let did = rebalance();
-    rouge_peer::log!("with 96 MiB to give: {did:?}");
+    rouge_peer::log!("from the other: {did:?}");
     assert!(size() >= was + 64 * M, "not grown: {did:?}");
+    assert!(size_of("un") < other && free("un") >= settings().min_free, "{} {other} {}", size_of("un"), free("un"));
     assert_eq!(told(), free("ty"), "told with room for new files");
+    for _ in 0..3 {
+        let did = rebalance();
+        assert!(did.is_empty(), "not at rest: {did:?}");
+    }
     let refused_at = made;
     assert_eq!(more(&mut made, refused_at + 10_000), None, "refused again after {made} files");
     // What the two ioctls cost each pass and folder.
