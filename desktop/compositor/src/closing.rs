@@ -135,6 +135,8 @@ impl Comp {
         if !self.feed_is_pressed(i, "apps to quit") || self.closing.is_some() || self.lock.is_shut() {
             return self.feed_event(i, &serde_json::json!({"quit": "refused", "by": by}));
         }
+        // The press may have been on a menu's row, and a dialog comes forward at once.
+        self.menu_goes();
         self.quit_back(|q| q.by == by && q.ids.iter().any(|id| ids.contains(id)));
         let who = self.apps_who();
         let is_named = |w: &Window| matches!(client_id(w).and_then(|c| who.get(&c).cloned()), Some(Which::App(id)) if ids.contains(&id));

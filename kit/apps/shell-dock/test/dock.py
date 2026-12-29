@@ -1077,7 +1077,7 @@ def quits():
         d = Dock(compositor_env={"DBUS_SESSION_BUS_ADDRESS": manager.address, "ROUGE_COMPOSITOR_TEST_LATE_MS": "10000"})
         d.install(CHAT, "Chat")
         d.is_there()
-        wait_for(lambda: d.row() == [*KEPT, CHAT], 10)
+        wait_for(lambda: d.row() == KEPT, 10)
 
         # A window with no title bar: moved, and closed.
         notes = d.open(NOTES)
@@ -1099,7 +1099,9 @@ def quits():
         still = len(of(NOTES))
         check("dock.quit-asks-each-window-once", rows == ["Move Window", "Keep in Dock", "Quit"] and bool(asked) and closes(notes) == 2 and still == 2,
               {"rows": rows, "asked_to_close": closes(notes), "windows": still})
-        notes.close()
+        # (Its app goes on: one that has gone does not run.)
+        notes.say("drop-main")
+        notes.say("extra-gone")
         gone = wait_for(lambda: not of(NOTES), 5)
         rows = picks(NOTES, "quit")
         check("dock.a-part-of-the-system-with-no-window-has-no-quit", bool(gone) and d.said(NOTES) == "Running" and rows == ["Open", "Keep in Dock"],
@@ -1154,6 +1156,10 @@ def quits():
               {"asked_to_close": (closes(first), closes(second)), "behind_first_and_its_question_in_front": came})
 
         # One of a person's own apps with no window.
+        chat = d.open(CHAT)
+        d.comes(CHAT, "Running")
+        chat.say("drop-main")
+        wait_for(lambda: not of(CHAT), 5)
         rows = picks(CHAT, "quit")
         ended = manager.hears(CHAT_STARTED)
         check("dock.quit-ends-an-app-with-no-window", rows == ["Open", "Keep in Dock", "Quit"] and ended, {"rows": rows, "the_manager_was_told": manager.called})

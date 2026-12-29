@@ -304,6 +304,8 @@ def quitting(hc, renderer, target, work):
 
         # Apps quit one after the other in the dock (T2501).
         quit_apps(by="dock")
+        # (The disk's order for the same app, which asked it already, would ask for both.)
+        quit_apps()
         asked_about(term)
         before = closes(film, term)
         press()
