@@ -68,12 +68,13 @@ def run(renderer, work):
         return png_rows(ask(ctl, {"cmd": "picture"})["png"], TOP + HIGH)
 
     def on_the_way(word):
-        """The pictures while the plate comes or leaves."""
+        """The pictures while the plate comes or leaves; it is at rest after."""
         say(word)
         end, taken = time.monotonic() + 3.6, []
         while time.monotonic() < end:
             taken.append(stripes(picture(), MIDDLE))
             time.sleep(0.03)
+        app.idle(20, "panel")
         return taken
 
     try:
@@ -108,11 +109,11 @@ def run(renderer, work):
         on_the_way("whole")
         ask(ctl, {"cmd": "set_material", "on": False})
         is_heard = wait_for(lambda: told().get("drawn") is False, 5)
-        time.sleep(0.4)
+        app.idle(20, "panel")
         off = stripes(picture(), MIDDLE)
         ask(ctl, {"cmd": "set_material", "on": True})
         is_heard = is_heard and wait_for(lambda: told().get("drawn") is True, 5)
-        time.sleep(0.4)
+        app.idle(20, "panel")
         again = stripes(picture(), MIDDLE)
         check(f"{tag}.opaque", bool(is_heard) and off == (OPAQUE, 0) and again == rest, {"off": off, "again": again, "rest": rest})
     finally:

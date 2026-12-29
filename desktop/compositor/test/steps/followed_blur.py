@@ -3,15 +3,17 @@
 
 A tint painted at a strength of k, pixel by pixel, has to look as k of the tint at rest and 1 - k of
 what is behind it, not blurred. All three are pictures of the screen, so nothing here knows how a blur
-is made."""
+is made. Where the computer draws and a blur is slow over something that plays, the next surface has none,
+and no surface changes while it is there."""
 import os
 import socket
 import time
 
-SECONDS = (7, 4)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (8, 4)  # pixman and gles on a hosted runner, as the check prints them
 
 W, H, X, Y = 300, 200, 40, 30
 TINT = 0xD6
+LAYER = f"layer glass overlay {W} {H} d6ffffff anchor=tl margin={Y},0,0,{X} keyboard=none"
 # Rounding: the picture's opacity, the share, two blends.
 NEAR = 4
 
@@ -57,7 +59,7 @@ def step(hc, renderer, target, work):
         assert hc.wait_for(lambda: hc.window(ctl) and not hc.ask(ctl, {"cmd": "leaving"})["leaving"]["windows"], 5)
         time.sleep(0.4)
         bare = screen()
-        do("material version 3", f"layer glass overlay {W} {H} d6ffffff anchor=tl margin={Y},0,0,{X} keyboard=none",
+        do("material version 3", LAYER,
            f"material layer:glass rects 0 0 {W} {H} 0", "material layer:glass commit")
         whole = screen()
         do(f"material layer:glass tint {TINT}", "material layer:glass commit")
@@ -81,30 +83,40 @@ def step(hc, renderer, target, work):
         got = apart(screen(), rest)
         say(got[0] <= 1 and blurs() == before, f"and at rest again it is as before, with no blur made for any of it: {got}, {blurs() - before} blurs")
         if renderer == "pixman":
-            # Where a blur takes long, which the check says, for a hosted computer may be fast. The window
-            # behind draws the same picture again each time.
+            # Where a blur takes long, which the check says (`freeze`): a hosted computer may be fast. The
+            # window behind draws the same picture again each time.
             mode = lambda freeze: hc.ask(ctl, {"cmd": "set_material", "on": True, "freeze": freeze})
             sharp = [[tuple(TINT + (255 - TINT) * v / 255 for v in bare[y][x]) for x in range(W)] for y in range(H)]
+
+            def another():
+                """The surface goes, and another comes."""
+                do("material layer:glass destroy", "layer-destroy glass", LAYER, "material layer:glass rects 0 0 65536 65536 0",
+                   f"material layer:glass tint {TINT}", "material layer:glass commit")
+                return screen()
+
             mode("on")
-            for _ in range(3):
+            for _ in range(7):
                 app("damages 1 700x460 1")
-                time.sleep(0.25)
-            got = apart(screen(), rest)
-            say(got[0] <= 1, f"a slow one stays over what changes now and then: {got}")
+                time.sleep(0.15)
+            got, next_one = apart(screen(), rest), apart(another(), rest)
+            say(got[0] <= 1 and next_one[0] <= 1, f"a slow one is there over what changes now and then, and the next one is: {got}, {next_one}")
             mode("off")
             app.p.stdin.write("damages 1 700x460 1 100000\n")
             app.p.stdin.flush()
             time.sleep(0.5)
-            got = apart(screen(), rest)
-            say(got[0] <= 1, f"a fast one stays over something that plays: {got}")
-            mode("on")
-            got, before = apart(screen(), sharp), blurs()
+            got, next_one = apart(screen(), rest), apart(another(), rest)
+            say(got[0] <= 1 and next_one[0] <= 1, f"a fast one over something that plays, and the next one: {got}, {next_one}")
             time.sleep(0.3)
-            say(got[0] <= 2 and blurs() == before, f"a slow one goes there, and the tint alone is left: {got}, {blurs() - before} blurs after")
-            mode("off")
-            got = apart(screen(), sharp)
-            say(got[0] <= 2 and blurs() == before, f"and it does not come and go: {got}")
+            mode("on")
+            time.sleep(0.3)
+            got = apart(screen(), rest)
+            say(got[0] <= 1, f"a slow one that is there keeps its blur over something that plays: {got}")
+            next_one, before = apart(another(), sharp), blurs()
+            time.sleep(0.3)
+            say(next_one[0] <= 2 and blurs() == before, f"the next one has the tint alone: {next_one}, {blurs() - before} blurs")
             mode("auto")
+            next_one = apart(another(), sharp)
+            say(next_one[0] <= 2, f"and so has each one after: {next_one}")
         do("material layer:glass tint 0", "material layer:glass commit", f"layer-draw glass {W} {H} 20ffffff")
         got = apart(screen(), between(lambda x, y: 0x20 / TINT))
         say(got[0] > 40, f"told no tint, the blur is whole wherever it is told: {got}")
@@ -116,6 +128,7 @@ def step(hc, renderer, target, work):
         answer = shell("material layer:glass tint 256")
         say(answer.startswith("dead") and "error 3 " in answer, f"a tint past whole is refused: {answer}")
     finally:
+        app.p.kill()  # (It may still be drawing, and would read no word to end.)
         app.close()
         other.close()
         hc.stop(comp, log)
