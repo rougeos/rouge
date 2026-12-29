@@ -278,6 +278,10 @@ T1308, T1622).
    is one line, "Another person on this computer", with a size (R, spec 32), and cannot be ended from there.
 3. **Nothing is ended without an answer** (D173), behind either.
 
+**Today the guard pauses everybody's apps at once,** the largest first, whoever is in front (R, `os/memory-guard`). It
+pushes out the memory of those behind first. Step 1, and that apps go on by themselves at a return (below), are not
+built. [OS] The question, its one line for the others, and nothing of it at a locked screen are (T2487, T2317).
+
 **Pausing alone frees nothing:** 206 MB were in use before, and 15 s after (M, T1940). It only stops an app from growing.
 For room, the system also has to push the memory of a paused app into the compressed part (T1622). [OS]
 
