@@ -41,6 +41,9 @@ mod linux {
         println!("{}{}", if is_ok { "ok    video: " } else { "FAIL  video: " }, what.as_ref());
     }
 
+    /// A picture's own size and its form.
+    type Shown = ((u32, u32), Form);
+
     /// What the player was seen to do.
     #[derive(Default)]
     struct Seen {
@@ -50,7 +53,7 @@ mod linux {
         clicks: Vec<Instant>,
         states: Vec<State>,
         /// The last picture's size and form.
-        form: Option<((u32, u32), Form)>,
+        form: Option<Shown>,
     }
 
     #[derive(Clone, Default)]
@@ -339,7 +342,7 @@ mod linux {
     }
 
     /// One picture of a file, and what the player says of it.
-    fn first(dir: &Path, name: &str) -> (Option<(u32, u32)>, Option<((u32, u32), Form)>) {
+    fn first(dir: &Path, name: &str) -> (Option<(u32, u32)>, Option<Shown>) {
         let screen = Screen::default();
         let player = screen.open(File::open(dir.join(name)).unwrap());
         if !screen.wait(State::Ready) {
