@@ -202,7 +202,7 @@ mod linux {
         said("limited601.mkv", large, "matroskamux", &named("bt601"));
         said("wide-pixels.mkv", small, "matroskamux", &format!("{vp8} ! capssetter join=true caps=video/x-vp8,pixel-aspect-ratio=(fraction)2/1"));
         for turn in ["90", "180", "270"] {
-            said(&format!("turned{turn}.mp4"), small, "mp4mux", &format!("vp9enc deadline=1 ! taginject tags=image-orientation=rotate-{turn}"));
+            said(&format!("turned{turn}.mp4"), small, "mp4mux", &format!("vp9enc deadline=1 ! taginject tags=image-orientation=rotate-{turn} ! vp9parse"));
         }
         // Streams that this machine decodes and the list leaves out.
         both("jpegenc", "opusenc", "matroskamux", "jpeg.mkv");

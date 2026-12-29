@@ -117,7 +117,7 @@ def make_others(folder):
         f.write((top * (height // 2) + bottom * (height // 2)) * FPS)
     raw = f"filesrc location=pictures ! rawvideoparse width={width} height={height} format=rgb framerate={FPS}/1 ! videoconvert"
     for turn, _ in TURNED:
-        launch(folder, f"{raw} ! video/x-raw,format=I420 ! vp9enc deadline=1 target-bitrate=3000000 ! taginject tags=image-orientation={turn} ! mp4mux ! filesink location={turn}.mp4")
+        launch(folder, f"{raw} ! video/x-raw,format=I420 ! vp9enc deadline=1 target-bitrate=3000000 ! taginject tags=image-orientation={turn} ! vp9parse ! mp4mux ! filesink location={turn}.mp4")
     launch(folder, f"{raw} ! video/x-raw,format=I420 ! vp8enc deadline=1 target-bitrate=3000000 ! capssetter join=true caps=video/x-vp8,pixel-aspect-ratio=(fraction)2/1 ! matroskamux ! filesink location=pixels.mkv")
 
 
