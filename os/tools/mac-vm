@@ -771,7 +771,8 @@ MAC_TESTS = {"G1": "G1 and G2: the test clients and anvil on the screen",
              "G7": "G7 to G10: the play set, Files, kit-system and a sandboxed caller, in a user's session",
              "G27": "G27: two people signed in at once, each with a desktop",
              "G44": "G44: the sign-in screen's look over its plain cover",
-             "G45": "G45: from one person's locked screen to the other's, with two real desktops"}
+             "G45": "G45: from one person's locked screen to the other's, with two real desktops",
+             "NC14": "NC14 and NC15: who holds the cable, its way back, restarts and power cuts"}
 
 
 def cmd_test(args):

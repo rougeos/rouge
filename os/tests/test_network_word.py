@@ -97,6 +97,9 @@ class Word(unittest.TestCase):
         reload_at = next(i for i, x in enumerate(self.ran) if x.startswith("nmcli general reload"))
         start_at = next(i for i, x in enumerate(self.ran) if "start systemd-networkd.service" in x)
         self.assertLess(reload_at, start_at)
+        self.assertTrue(all(socket in self.ran[start_at] for socket in w.SOCKETS), self.ran[start_at])
+        with open(w.NM_CONF) as f:
+            self.assertIn("\n[keyfile]\nunmanaged-devices=type:ethernet\n", f.read())
         self.assertEqual(self.seen[reload_at][1:], (True, False))
         self.assertEqual(self.holder(), "cable")
 
