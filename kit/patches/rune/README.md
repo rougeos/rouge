@@ -3775,4 +3775,4 @@ checked by `basis_auto_tests` in `crates/backend-rune/src/paint.rs`.
 - **To take it out**: a screen reader says "panel" on the way into a menu or a control.
 - **Tests**: none run in the renderer. In the framework: behaviour `assistive`, conformance `a11y.tree-unchanged`.
 - **Upstream**: a candidate, not reported.
-- **In the pin** on `kit/t2612-reader-boxes`: `ecfb01a3` (branch `t2612-generic-boxes`; tagged when `main` takes it).
+- **In the pin** since 2026-12-29: `ecfb01a3` (tag `pin-2026-12-29e`), on `fd8ee54f`.
