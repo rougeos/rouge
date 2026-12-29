@@ -517,6 +517,7 @@ def t_leave_service():
         "ready-second": r"[01]\.\d ready; \d+\.\d " + bob, "ready-alone": r"[01]\.\d ready; [89]\.\d closed, open b false",
         # The sign-in screen's session: in front with both signed in, behind Ann's, and alone.
         "greeter-others": r"[01]\.\d " + re.escape('AdministratorNeeded {"people":["ann","bob"],"more":0}'),
+        "greeter-beside": no, "greeter-beside-prepares": no, "greeter-beside-alone": no,
         "greeter-signout": no, "greeter-hides": no, "greeter-behind": no, "greeter-alone": r'[01]\.\d Failed {"reason":"refused"}',
         "ready-restart": r'[01]\.\d ready; [0-2]\.\d begun; [4-7]\.\d Failed {"reason":"takenBack"}',
     }
@@ -536,7 +537,7 @@ def t_leave_service():
            "rouge-leave answers NotAllowed to root, a system service, Bob (and while four "
            "connections of his that say nothing are open, to a fifth of his, and serves Ann), and to a sandboxed app of Ann's, by whichever sign. To Ann it says that a restart and a shutdown take an administrator, with Bob's name and nothing "
            "of his line; a parameter does not go past that, and 7 s later both are signed in still. To a session like the sign-in "
-           "screen's it says both names while that is in front, and NotAllowed behind Ann's and for a sign-out; with nobody signed in its restart is ordered. The same "
+           "screen's it says both names while that is in front, to the program that leads it and to no other there, and NotAllowed behind Ann's and for a sign-out; with nobody signed in its restart is ordered. The same "
            "once Bob's desktop has crashed and only his service manager runs; once he is signed out nothing of his counts. It names a line of the "
            "system's. Once Bob has signed out, Ann's own line holds nothing: it says at once that a masked restart is refused, within 7 s that the "
            "login service took one back, within 5 s that the sign-out's unit failed (and six times more in a row, each one really started), and after 45 s that a "

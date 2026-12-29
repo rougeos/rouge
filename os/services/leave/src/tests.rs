@@ -3,6 +3,7 @@
 //! and a `busctl` of the test's own.
 
 use super::*;
+use std::cell::Cell;
 use std::os::fd::OwnedFd;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixListener;
@@ -19,6 +20,38 @@ const UNDER_WAY: &str = "echo Job=71; echo ActiveState=activating";
 const HANGS: &str = "hangs";
 /// In front of a reply: it comes after 0.7 s.
 const SLOW: &str = "slow ";
+
+/// A program of the sign-in screen's user: its number, and the session it runs
+/// in, by its PAM service, its leader and its state.
+#[derive(Clone, Copy)]
+struct Program {
+    pid: Option<i32>,
+    session: Option<(&'static str, i32, &'static str)>,
+}
+const COMPOSITOR: Program = Program { pid: Some(7), session: Some(("rouge-greeter", 7, "active")) };
+thread_local! {
+    /// Which one makes the calls that this thread serves.
+    static CALLER: Cell<Program> = const { Cell::new(COMPOSITOR) };
+}
+/// What `svc` says to `message` of such a program.
+fn once_by(program: Program, svc: &Service, message: &[u8]) -> Vec<String> {
+    CALLER.set(program);
+    let all = once(svc, SIGN_IN_SCREEN, message);
+    CALLER.set(COMPOSITOR);
+    all
+}
+
+impl session::Peer for Program {
+    fn uid(&self) -> Option<u32> {
+        Some(SIGN_IN_SCREEN)
+    }
+    fn pid(&self) -> Option<i32> {
+        self.pid
+    }
+    fn session(&self) -> Option<session::Session> {
+        self.session.map(|(service, leader, state)| session::Session { id: "4".into(), service: service.into(), uid: SIGN_IN_SCREEN, leader, state: state.into() })
+    }
+}
 
 /// A folder of the test's own, with the login service's socket in it.
 struct Fake {
@@ -134,6 +167,7 @@ impl Fake {
             prepared_time: Duration::from_secs(600),
             seats: self.dir.join("seats"),
             is_theirs: |_, _| true,
+            peer: |_| Box::new(CALLER.get()),
             prepared: Mutex::default(),
         }
     }
@@ -1038,6 +1072,54 @@ fn nobody_else_passes_for_the_sign_in_screen() {
             assert!(!f.has_asked("ListInhibitors") && !f.has_asked("ListUsers"));
         }
     }
+}
+
+/// The sign-in screen's compositor leads its session. Another program of that
+/// user's, in that session too, hears no name, and nothing is asked for it.
+#[test]
+fn at_the_sign_in_screen_only_the_leader_of_its_session_is_answered() {
+    let fake = || {
+        let f = Fake::at_sign_in();
+        f.says(SESSIONS, &[&[SIGN_IN], &[SIGN_IN], &[&more(SIGN_IN), &session(1001, "user", "online")]]);
+        f.says("io.systemd.Login.ListUsers", &[&[r#"{"parameters":{"context":{"UID":1001,"Name":"marie"}}}"#]]);
+        f
+    };
+    let messages = [message(&RESTART), preparing(&RESTART), message(&Call::Stop(How::ShutDown)), preparing(&Call::Stop(How::ShutDown))];
+    for message in &messages {
+        assert_eq!(once_by(COMPOSITOR, &fake().service(3), message), [needed(&["marie"])]);
+    }
+    for program in [
+        // In the same session, beside the compositor.
+        Program { pid: Some(8), ..COMPOSITOR },
+        // It leads a session that is not the sign-in screen's, or is ending.
+        Program { session: Some(("rouge-signin", 7, "active")), ..COMPOSITOR },
+        Program { session: Some(("rouge-greeter", 7, "closing")), ..COMPOSITOR },
+        // In none, or it has ended.
+        Program { session: None, ..COMPOSITOR },
+        Program { pid: None, ..COMPOSITOR },
+    ] {
+        for message in &messages {
+            let f = fake();
+            assert_eq!(once_by(program, &f.service(3), message), [NOT_ALLOWED]);
+            assert!(f.asked.lock().unwrap().is_empty());
+        }
+    }
+    // A person's programs lead nothing, and are answered.
+    CALLER.set(Program { session: None, ..COMPOSITOR });
+    assert_eq!(Fake::new().call(1000, RESTART).0[0], begun());
+    CALLER.set(COMPOSITOR);
+}
+
+#[test]
+fn another_program_at_the_sign_in_screen_ends_nothing_that_was_prepared() {
+    let f = Fake::at_sign_in().ends_soon();
+    let svc = Arc::new(f.service(30));
+    let mine = prepared_by(SIGN_IN_SCREEN, &svc, &RESTART);
+    for call in [RESTART, Call::Stop(How::ShutDown)] {
+        assert_eq!(once_by(Program { pid: Some(8), ..COMPOSITOR }, &svc, &preparing(&call)), [NOT_ALLOWED]);
+    }
+    assert_eq!(then(mine, &message(&RESTART)), [begun(), failed("takenBack")]);
+    assert_eq!(f.orders().len(), 1);
 }
 
 #[test]
