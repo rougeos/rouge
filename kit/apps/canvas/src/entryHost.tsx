@@ -4,7 +4,7 @@
 import { Component, useEffect, useMemo, useRef, type FC, type ReactNode } from "react";
 import { setDb, type LiveDb } from "@rouge-kit/live-query";
 import { WindowActionsContext } from "@rouge-kit/react";
-import { StageContext, fixtureDbSync, fixtureKey, toDate } from "@rouge-kit/canvas";
+import { StageContext, fixtureDbSync, fixtureKey, runNow, toDate } from "@rouge-kit/canvas";
 import type { Item } from "./entries.ts";
 import { ErrorView } from "./errorView.tsx";
 
@@ -117,7 +117,7 @@ export const EntryHost: FC<EntryHostProps> = props => {
   // Live queries without an explicit database read the current one: this entry's.
   if (db) setDb(db);
   const now = item.entry.now;
-  const data = useMemo(() => ({ now: toDate(now), db }), [now instanceof Date ? now.getTime() : now, db]);
+  const data = useMemo(() => ({ now: runNow(toDate(now)), db }), [now instanceof Date ? now.getTime() : now, db]);
   useEffect(() => { onReady?.(ready); }, [ready, onReady]);
   if (error) return <ErrorView error={error} title="This entry's fixture failed" />;
   return (
