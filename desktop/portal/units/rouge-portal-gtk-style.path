@@ -1,0 +1,12 @@
+# Has GTK's style files written again when the person changes how the system looks
+# (desktop/portal/docs/gtk-style.md): they hold our colors while the person wants them.
+[Unit]
+Description=Watch how the system looks, for the style files of GTK apps
+PartOf=graphical-session.target
+
+[Path]
+# The settings portal reads the same file. It is replaced by a new one at each change.
+PathChanged=%h/config/desktop/appearance.json
+
+[Install]
+WantedBy=graphical-session.target

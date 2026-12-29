@@ -1,0 +1,44 @@
+# Checks rouge-who (os/who): the linter, the tests, and as root in a mount namespace of its own those
+# that mount a disk. The tests with apps need a service manager and the document portal: os/who/test.
+name: who
+
+on:
+  push:
+    branches: [main, 'base/**']
+    paths: [os/who/**, '!os/who/**/*.md', .github/workflows/who.yml]
+  workflow_dispatch:
+  pull_request:
+    paths: [os/who/**, '!os/who/**/*.md', .github/workflows/who.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: who-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+        working-directory: os/who
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tests and linter
+        run: |
+          rustc --version
+          python3 --version
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+      - name: The tests that mount a disk, one that does not answer among them
+        # A look that waits for the disk that does not answer would hang this step.
+        timeout-minutes: 5
+        run: |
+          cargo test --locked --test real --no-run --message-format=json >"$RUNNER_TEMP/built.json"
+          test=$(jq -r 'select(.executable != null and .profile.test) | .executable' "$RUNNER_TEMP/built.json")
+          sudo unshare -m --propagation private "$test" --ignored --test-threads=1 a_disk a_mount

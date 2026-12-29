@@ -219,6 +219,20 @@ test("somebody else is the bar's first stop, where there is a way to them", t =>
   assert.deepEqual(s.ringed(), ["lock-power"]);
 });
 
+test("the field has nothing of what is typed but that something is, locked and at a sign-in", t => {
+  const ada = { user: "ada", name: "Ada", isNameShared: false, isSignedIn: false, isSigningOut: false, hasUnsaved: false };
+  const signIn = { people: [ada], chosen: "ada", hasField: true, canContinue: false, isStarting: false, isBusy: false, why: undefined };
+  for (const state of [{}, { signIn }]) {
+    const s = screen(t, { state });
+    const says = () => { const { value, secure, "aria-label": label } = s.host("lock-field"); return [value, secure, String(label), s.host("lock-submit").disabled ?? false]; };
+    assert.deepEqual(says(), ["", true, "Password for Ada", true]);
+    s.now({ ...state, typed: 7 });
+    assert.equal(s.words().split("•").length - 1, 7);
+    assert.deepEqual(says(), ["", true, "Password for Ada", false]);
+    assert.ok(!s.spoken().includes("•"), s.spoken());
+  }
+});
+
 const SOMEBODY = { user: "ada", name: "Ada", isNameShared: false, isSignedIn: false, isSigningOut: false, hasUnsaved: false };
 const SIGN_IN = { people: [SOMEBODY], chosen: "ada", hasField: true, canContinue: false, isStarting: false, isBusy: false, why: undefined };
 

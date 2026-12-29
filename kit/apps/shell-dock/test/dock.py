@@ -68,8 +68,9 @@ RIGHT = 0x111
 PRIVATE = "Quarterly"
 # How far the surface goes over what the dock keeps, less the 8 points over a window's edge.
 OVER = 36 - 8
-# AT-SPI's states, by number.
+# AT-SPI's states, and a role, by number.
 SHOWING, VISIBLE = 25, 30
+TOOL_BAR = "63"
 STARTED = "5" * 32
 
 # Between the compositor and the program: carries the feed both ways until the file is there, then drops it.
@@ -710,7 +711,7 @@ def hides():
         try:
             client = Client(d.pid())
             is_told_away(d, client, x)
-            node = next((n for n in client.walk() if n["name"] == "Mail" and "Action" in n["ifaces"]), None)
+            node = next((n for n in of_the_dock(client.walk()) if n["name"] == "Mail" and "Action" in n["ifaces"]), None)
             answer = node and client.call(node["path"], "org.a11y.atspi.Action.DoAction", "0")
             token = d.token(MAIL)
         except (LookupError, RuntimeError) as e:
@@ -730,13 +731,25 @@ def hides():
         manager.stop()
 
 
+def of_the_dock(nodes):
+    """Those of the program's accessible objects that are in the dock's surface. The launcher's has our apps too,
+    and all of the program's surfaces have one name there, so it is the one that the dock's bar is in."""
+    surfaces = []
+    for n in nodes:
+        if n["depth"] == 1:
+            surfaces.append([])
+        if n["depth"] > 0:
+            surfaces[-1].append(n)
+    return next((s for s in surfaces if any((n["role"], n["name"]) == (TOOL_BAR, "Dock") for n in s)), [])
+
+
 def is_told_away(d, client, x):
     """What a screen reader is told as the dock comes and goes (T2450), and that nothing else of it changes."""
     labels = {"Mail", "Notes", "Files", "Settings"}
     at = lambda down: d.over(x, SCREEN[1] - 1 if down else 200)  # noqa: E731
     gone = lambda: bool(wait_for(lambda: not d.is_seen(), 3, 0.05))  # noqa: E731
-    all = [n for n in client.walk() if VISIBLE in n["states"]]
-    items = {n["path"]: n["name"] for n in all if n["name"] in labels and "Action" in n["ifaces"]}
+    all = client.walk()
+    items = {n["path"]: n["name"] for n in of_the_dock(all) if n["name"] in labels and VISIBLE in n["states"] and "Action" in n["ifaces"]}
     others = [n for n in all if n["path"] not in items and SHOWING in n["states"]]
     showing = lambda: sorted(items[p] for p in items if SHOWING in client.node(p)["states"])  # noqa: E731
     away = showing()
