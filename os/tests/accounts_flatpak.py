@@ -700,6 +700,40 @@ def judge_message_size(m):
     }
 
 
+def judge_bus_limits(said, page):
+    """F33's verdicts, by name, from what bus-limits-guest.py printed (its status
+    and output) and the page os/docs/session-bus.md."""
+    try:
+        m = json.loads(said[1].strip().splitlines()[-1])
+    except (ValueError, IndexError, TypeError):
+        m = {}
+    written = {k: int(v) for k, v in re.findall(r"^\| `(\w+)` \| (\d+) \|", page, re.M)}
+    limits = m.get("limits") or {}
+    refused = "org.freedesktop.DBus.Error.LimitsExceeded"
+
+    def stops(what, taken):
+        got = m.get(what) or {}
+        return got.get("error") == refused and got.get("taken") == taken
+
+    return {
+        "the running bus's settings have the page's values": bool(limits) and all(
+            written.get(k) == v for k, v in limits.items()),
+        "the page names no limit that the settings lack": bool(written) and set(written) - set(limits) == {
+            "max_message_unix_fds", "TasksMax"},
+        "the unit has the page's task limit and no memory limit": (
+            m.get("memory_high") == "infinity" and m.get("tasks_max") == str(written.get("TasksMax"))),
+        "one connection gets no more match rules than the page says": stops(
+            "match_rules", written.get("max_match_rules_per_connection")),
+        # The bus counts a connection's own name among them.
+        "one connection gets no more names than the page says": stops(
+            "names", written.get("max_names_per_connection", 0) - 1),
+        "one connection has no more calls waiting than the page says": stops(
+            "replies", written.get("max_replies_per_connection")),
+        "the bus goes on for others": (m.get("other_answers") is True and m.get("new_answers") is True
+                                       and m.get("pid") not in (None, "0", "") and m.get("pid") == m.get("pid_after")),
+    }
+
+
 def part_fp():
     """F1 to F3 and F5 to F7 (F4, a real Flathub install, is later): the
     session's variables, an install from a small signed repository made in
@@ -714,6 +748,7 @@ def part_fp():
     b.boot()
     b.push(FG, "/run/ag/fg.py")
     b.push(FG_REPO, "/run/ag/flatpak-repo.sh")
+    b.push(os.path.join(os.path.dirname(FG), "bus-limits-guest.py"), "/run/ag/bus-limits-guest.py")
     b.ag("setup", "u1", "u2", "u3")
     for u in ("u1", "u2", "u3"):
         b.ag("prep", u, "in")
@@ -1188,6 +1223,17 @@ def part_fp():
            "one of the name resolver, of just under 16 MiB is answered, one just over is refused with its sender's "
            "connection, and each bus and the service called are the same processes and answer on",
            all(f24.values()), ", ".join(f"{k} {v}" for k, v in f24.items()) + "\n" + json.dumps(ms_, indent=1)[:3000])
+
+    # F33: the session bus's limits (T2443).
+    said = r.get("bus_limits") or [1, ""]
+    with open(os.path.join(os.path.dirname(FG), "..", "docs", "session-bus.md")) as f:
+        f33 = judge_bus_limits(said, f.read())
+    record("F33", "The session bus has the limits of its page, and one greedy connection is refused while others go on",
+           "the running bus is started with our settings, whose values and the unit's task limit are "
+           "those of os/docs/session-bus.md, and the unit has no memory limit; one connection of the person's is refused a match rule, a name and a call "
+           "waiting for its reply at those values with LimitsExceeded; another connection and a new one are "
+           "answered, by the same bus process",
+           all(f33.values()), ", ".join(f"{k} {v}" for k, v in f33.items()) + f"\n{said[1][-3000:]}")
 
     # F17: the ids kept for the image's own apps (patch 0007).
     ke = r.get("kept", {})
