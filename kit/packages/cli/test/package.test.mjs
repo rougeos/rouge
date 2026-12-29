@@ -475,6 +475,38 @@ test("kit.usesAppsService asks for the apps service's socket, to read, and for n
   assert.equal(JSON.parse(read(trial, "files/lib/app/package.json")).kit.usesAppsService, undefined);
 });
 
+test("kit.decodesVideo asks for the decoder's socket, to read, and for nothing else", async () => {
+  const context = (out) => /\[Context\]\n([^[]*)\n\n/.exec(read(out, "metadata"))[1];
+  const dir = app((pkg) => { pkg.kit.decodesVideo = true; });
+  const out = await packaged(dir);
+  assert.equal(context(out), "sockets=wayland;\ndevices=dri;\nfilesystems=xdg-run/rouge-media/decode:ro;");
+  assert.equal(context(PACKAGE), "sockets=wayland;\ndevices=dri;");
+  checkPackage({ dir, out, framework: SAID, arch: "x86_64" });
+
+  // The check holds the line to the declaration, both ways, and to its mode.
+  const refused = (of, dirOf, from, to, what) => {
+    const spoiled = fresh("spoiled");
+    cpSync(of, spoiled, { recursive: true });
+    const metadata = read(spoiled, "metadata");
+    assert.ok(metadata.includes(from), from);
+    writeFileSync(join(spoiled, "metadata"), metadata.replace(from, to));
+    assert.throws(() => checkPackage({ dir: dirOf, out: spoiled, framework: SAID, arch: "x86_64" }), /metadata is not what the declaration gives/, what);
+  };
+  refused(PACKAGE, SAMPLE, "devices=dri;\n", "devices=dri;\nfilesystems=xdg-run/rouge-media/decode:ro;\n", "asked by an app that does not declare it");
+  refused(out, dir, "filesystems=xdg-run/rouge-media/decode:ro;\n", "", "not asked by one that does");
+  refused(out, dir, "decode:ro;", "decode;", "to write as well");
+
+  // Beside the apps service's, each is there once.
+  const both = app((pkg) => { pkg.kit.decodesVideo = true; pkg.kit.usesAppsService = true; });
+  assert.equal(context(await packaged(both)), "sockets=wayland;\ndevices=dri;\nfilesystems=xdg-run/rouge-apps/apps:ro;xdg-run/rouge-media/decode:ro;");
+
+  // A trial build has an id outside our namespace: it neither asks nor says that it decodes.
+  const trial = fresh("out");
+  await packageApp({ dir, out: trial, framework: FRAMEWORK, arch: "x86_64", id: "org.example.SampleTrial" });
+  assert.equal(context(trial), "sockets=wayland;\ndevices=dri;");
+  assert.equal(JSON.parse(read(trial, "files/lib/app/package.json")).kit.decodesVideo, undefined);
+});
+
 test("kit.playsSound asks for the sound server's socket, and only then", async () => {
   const context = (out) => /\[Context\]\n([^[]*)\n\n/.exec(read(out, "metadata"))[1];
   const dir = app((pkg) => { pkg.kit.playsSound = true; });

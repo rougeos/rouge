@@ -120,7 +120,8 @@ impl Element {
         eprintln!("kit: video: the system's decoder: {fail:?}");
         let gst = self.gst;
         // The player has a state of its own for this one. Said before the flow's error, so it is heard first.
-        if fail == Fail::Busy {
+        // No room for the pictures is told the same way: it plays when it is opened anew, once there is.
+        if matches!(fail, Fail::Busy | Fail::NoMemory) {
             crate::post(gst, self.bus, c"busy");
             return gst::FLOW_ERROR;
         }
@@ -253,7 +254,9 @@ impl Element {
                     let color = form::stated(i.colorimetry.as_deref(), p.height, p.matrix, p.range, p.transfer);
                     let mut caps = format!("video/x-raw,format=NV12,width={width},height={height},kit-color=(string)\"{color}\"");
                     caps += &format!(",framerate=(fraction){rate}/{per}");
-                    if let Some((wide, high)) = i.pixel {
+                    // The pixel's shape as the decoder says it, and the file's where it says none.
+                    let file = i.pixel.map(|(wide, high)| (wide as u32, high as u32));
+                    if let Some((wide, high)) = picture::shape(p.sar_num, p.sar_den).or(file) {
                         caps += &format!(",pixel-aspect-ratio=(fraction){wide}/{high}");
                     }
                     self.announce(inside, Some(caps));
@@ -439,7 +442,7 @@ mod tests {
     fn an_empty_buffer_is_passed_over() {
         let gst = gst::get().expect("GStreamer");
         let (ours, mut theirs) = UnixStream::pair().unwrap();
-        theirs.write_all(b"{\"parameters\":{\"version\":1}}\0").unwrap();
+        theirs.write_all(b"{\"parameters\":{\"version\":2}}\0").unwrap();
         // SAFETY: a new pipeline's bus, and an element with a pad of the test's own, which is what `chain`
         // is given. The buffers are made as GStreamer makes them, and `chain` takes each.
         let flows = unsafe {

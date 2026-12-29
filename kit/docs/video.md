@@ -93,23 +93,46 @@ the runtime is ever loaded into the app.
   (`src/system.rs`): flushes, segments, the end and tags pass through it in their order, so the clock,
   seeking, the position and the end are the player's as for any file. The demuxer's codec data is what
   the decoder is opened with.
-- `src/service.rs` is the client; the protocol is the base's own file
-  (`os/services/media/protocol/src/lib.rs`). The decoder is trusted no further than the protocol: a pool
-  is checked for its seals and size before it is mapped, and a picture for its place before it is read.
-  It is waited for on the video's streaming thread only, never for more than 10 s, and a seek or a
-  closing ends the wait.
+- `src/service.rs` is the client of version 2 of the protocol; the protocol is the base's own file
+  (`os/services/media/protocol/src/lib.rs`). The decoder is waited for on the video's streaming thread
+  only, never for more than 10 s, and a seek or a closing ends the wait.
 - Its pictures are I420, of 8 or 10 bits, and are copied into NV12 as they come (so 10 bits are cut to
   8), with the slot released at once. Matrix, range and transfer are the stream's; what it does not say
   is the file's, then by the picture's lines. Primaries are not used. Interlaced pictures are shown
-  woven. The pixels' shape is the file's (the decoder does not say one).
+  woven, and the whole planes are shown. The pixels' shape is the one the decoder says, else the file's,
+  else square; a shape past sixteen to one is not taken.
 - A chip that is there and does not take a stream is left: the file begins again where it was, with the
   system's decoder.
-- A sandboxed app needs the socket in its package, which the generator does not yet ask for.
+- A packaged app reaches the socket only if it declares `"decodesVideo": true`
+  ([making-an-app](making-an-app.md)), which alone gives nothing: the image grants the socket by the app's id,
+  for now to `com.rougeos.Videos` alone. Without the grant such a video is `unsupported`.
 
 The check is the behaviour part `video` (`packages/components/test/video.py`), and `crates/video`'s
 own (`cargo test -p kit-video --features test-hooks`): `tests/play.rs`, and `tests/system.rs` for the
 system's decoder, against a stand-in of it. With `KIT_MEDIA_SERVICE` (the built program) and
 `KIT_FFMPEG` (an ffmpeg with libx264 and libx265) both play clips of their own through the real one.
+
+### The pictures' memory
+
+The app makes it when the decoder asks (`NeedPool`): a sealed memfd of 6 slots, all of it taken at once,
+which the decoder writes into and the app only reads. It asks again when the pictures' size changes.
+
+| Pictures | A pool |
+| --- | --- |
+| 1920 by 1080, 8 bits | 18 MiB |
+| 1920 by 1080, 10 bits | 36 MiB |
+| 3840 by 2160, 8 bits | 71 MiB |
+| 3840 by 2160, 10 bits | 142 MiB |
+| 4096 by 2304, 10 bits (the largest) | 162 MiB |
+
+A film holds one pool while it plays or is paused, and for a moment a second one (at most three in all)
+when its size changes. It is given back when the video is closed, another file is opened, or the video
+fails. A film for which the machine has no room is `busy`: opened anew once there is room, it plays.
+
+The decoder's messages are not trusted. A pool is made only for 1 to 6 slots of at most 32 MiB each (so
+192 MiB, and 576 MiB for three); `NeedPool` more than three times with no picture between ends the
+stream; the decoder's seals against a change of size are seen before the first byte is read; every
+offset and stride of a picture is held to its slot; and nothing but pixels is read from the memory.
 
 ## On a machine with a video chip
 

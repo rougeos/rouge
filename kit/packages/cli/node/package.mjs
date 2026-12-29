@@ -69,10 +69,14 @@ const WEB_ENGINE = {
 const WEB_PACKAGE = "@rouge-kit/web";
 const LICENSE_FILE = /^(LICEN[SC]E|COPYING|NOTICE)/i;
 
-/** The one thing beside its window and the graphics card that a package may ask of its sandbox, and
- *  only for kit.usesAppsService: the apps service's socket, to read. The folder and the mode are
- *  written here and nowhere else. */
+// What beside its window, the graphics card and sound a package may ask of its sandbox. The folders and
+// their modes are written here and nowhere else.
+
+/** Only for kit.usesAppsService: the apps service's socket, to read. */
 const APPS_SERVICE = "xdg-run/rouge-apps/apps:ro";
+
+/** Only for kit.decodesVideo: the video and AAC decoder's socket, to read. */
+const VIDEO_DECODER = "xdg-run/rouge-media/decode:ro";
 
 /** For each language we write a reason in, what its key is called in Flatpak's metadata (D450): a
  *  locale as key files and desktop entries write them, one a language. A new one takes a row. */
@@ -164,7 +168,8 @@ function readApp(dir, trialId) {
   Object.assign(pkg.kit, { id: trialId, name });
   // The apps service is for ids of ours: a trial neither says that it uses it nor asks for it.
   delete pkg.kit.usesAppsService;
-  return { ...app, id: trialId, name, usesAppsService: false, packageJson: Buffer.from(`${JSON.stringify(pkg, null, 2)}\n`) };
+  delete pkg.kit.decodesVideo;
+  return { ...app, id: trialId, name, usesAppsService: false, decodesVideo: false, packageJson: Buffer.from(`${JSON.stringify(pkg, null, 2)}\n`) };
 }
 
 /**
@@ -214,6 +219,9 @@ ${libraries ? `add-ld-path=${libraries}\n` : ""}no-autodownload=false
 autodelete=false
 `;
 
+/** What of the person's runtime folder an app's declaration asks its sandbox for. */
+const filesystems = (app) => [app.usesAppsService && APPS_SERVICE, app.decodesVideo && VIDEO_DECODER].filter(Boolean);
+
 // The last group is ours: Flatpak carries it and gives it no meaning. The base system's apps service
 // reads it before a download, against the framework that will be there (docs/interface-number.md).
 // Every app built with the framework follows the person's key for shortcuts itself (D257): the
@@ -227,7 +235,7 @@ command=start
 [Context]
 sockets=wayland;${app.playsSound ? "pulseaudio;" : ""}
 devices=dri;
-${app.usesAppsService ? `filesystems=${APPS_SERVICE};\n` : ""}
+${filesystems(app).length ? `filesystems=${filesystems(app).join(";")};\n` : ""}
 ${extensions(app, framework).map(extensionGroup).join("\n")}
 [X-Rouge]
 follows-shortcut-key=true

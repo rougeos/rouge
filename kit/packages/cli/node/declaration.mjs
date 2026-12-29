@@ -136,6 +136,10 @@
 // - `playsSound`: true for an app that plays sound: `kit-react package` then asks the sandbox for the
 //   sound server's socket. The same socket would carry recording, which stays shut until the person
 //   says yes. Default false.
+// - `decodesVideo`: true for an app of ours that plays H.264, H.265 or AAC by the system's decoder
+//   (docs/video.md): `kit-react package` then asks the sandbox for the decoder's socket, to read, and
+//   nothing else. It gives nothing by itself: the image grants it by the app's id. Without the grant such
+//   a video is `unsupported`. Only for an app with a window and an id under com.rougeos. Default false.
 // - `usesAppsService`: true for an app of ours that asks the service that installs apps
 //   (os/docs/apps-service.md): `kit-react package` then asks the sandbox for that service's socket, to
 //   read, and nothing else. It gives nothing by itself: the image says which app the service answers.
@@ -149,7 +153,7 @@ export const APP_ID_NAMESPACE = "com.rougeos";
 
 /** Every field of the declaration. A package and an app's files in the image refuse any other
  *  (refuseUnknownFields): a new field is added here and in readDeclaration. */
-export const DECLARED_FIELDS = ["id", "name", "summary", "description", "icon", "hasWindow", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "readsAppStates", "locksScreen", "ordersSessionEnd", "drawsLock", "restoresApps", "showsAwakeApps", "showsAppMenus", "launcherSurface", "areaSurface", "questionSurface", "memorySurface", "bannerSurface", "menuSurface", "switcherSurface", "wordsSurface", "dockSurface", "reservingSurfaces", "minSize", "size", "titleBar", "isListedInCanvas", "languages", "runsWithoutWindow", "endsWhenHung", "actions", "opens", "opensWithin", "links", "opensReadOnly", "helper", "permissions", "playsSound", "usesAppsService"];
+export const DECLARED_FIELDS = ["id", "name", "summary", "description", "icon", "hasWindow", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "readsAppStates", "locksScreen", "ordersSessionEnd", "drawsLock", "restoresApps", "showsAwakeApps", "showsAppMenus", "launcherSurface", "areaSurface", "questionSurface", "memorySurface", "bannerSurface", "menuSurface", "switcherSurface", "wordsSurface", "dockSurface", "reservingSurfaces", "minSize", "size", "titleBar", "isListedInCanvas", "languages", "runsWithoutWindow", "endsWhenHung", "actions", "opens", "opensWithin", "links", "opensReadOnly", "helper", "permissions", "playsSound", "usesAppsService", "decodesVideo"];
 
 /** The words of kit.permissions (D450), in the order a package writes them. */
 export const PERMISSIONS = ["microphone", "camera", "files", "notifications", "location"];
@@ -411,6 +415,9 @@ export function readDeclaration(dir = process.cwd()) {
   if (kit.usesAppsService !== undefined && typeof kit.usesAppsService !== "boolean") throw new Error(`${file}: kit.usesAppsService must be true or false`);
   if (kit.usesAppsService === true && kit.hasWindow === false) throw new Error(`${file}: kit.usesAppsService is for an app with a window (kit.hasWindow is false)`);
   if (kit.usesAppsService === true && !kit.id?.startsWith(`${APP_ID_NAMESPACE}.`)) throw new Error(`${file}: kit.usesAppsService is for our own apps, whose id begins with ${APP_ID_NAMESPACE}.`);
+  if (kit.decodesVideo !== undefined && typeof kit.decodesVideo !== "boolean") throw new Error(`${file}: kit.decodesVideo must be true or false`);
+  if (kit.decodesVideo === true && kit.hasWindow === false) throw new Error(`${file}: kit.decodesVideo is for an app with a window (kit.hasWindow is false)`);
+  if (kit.decodesVideo === true && !kit.id?.startsWith(`${APP_ID_NAMESPACE}.`)) throw new Error(`${file}: kit.decodesVideo is for our own apps, whose id begins with ${APP_ID_NAMESPACE}.`);
   if (kit.helper !== undefined) {
     const { name, purpose, ...more } = kit.helper ?? {};
     if (typeof name !== "string" || !/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(name) || name.length > 32) throw new Error(`${file}: kit.helper.name must be small letters, digits and single hyphens, at most 32 ("catalog-reader")`);
@@ -481,6 +488,7 @@ export function readDeclaration(dir = process.cwd()) {
     ...(kit.helper ? { helper: { name: kit.helper.name, purpose: kit.helper.purpose } } : {}),
     ...(kit.playsSound ? { playsSound: true } : {}),
     ...(kit.usesAppsService ? { usesAppsService: true } : {}),
+    ...(kit.decodesVideo ? { decodesVideo: true } : {}),
     ...(kit.actions?.length ? { actions: kit.actions.map((a) => ({ name: a.name, ...(a.input ? { input: a.input } : {}) })) } : {}),
   };
 }

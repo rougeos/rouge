@@ -6,10 +6,10 @@
 #
 # Formats is an ordinary call. Open asks for the upgrade: after its reply the
 # same socket carries the binary messages of protocol/src/lib.rs, both ways;
-# the rules of a stream are at the head of that file.
+# the rules of a stream, and a client's whole part, are at the head of that file.
 interface com.rougeos.Media
 
-# version: the newest the service speaks. formats: "h264", "hevc", "aac".
+# version: the newest the service speaks; it takes none older than 2. formats: "h264", "hevc", "aac".
 # maxWidth and maxHeight: of a picture's longer and shorter side.
 method Formats() -> (version: int, formats: []string, maxWidth: int, maxHeight: int)
 

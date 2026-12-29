@@ -138,6 +138,8 @@ class Decoder:
 
     # The stand-in says to each opening that the app's share is in use.
     is_busy = False
+    # The shape of a pixel that the stand-in's pictures say: 0 and 0, not said.
+    shape = (0, 0)
 
     def __init__(self, program):
         self.program = program
@@ -173,26 +175,22 @@ class Decoder:
 
 def stand_in(connection):
     """One stream: each packet of video is a picture of the patches, 8 bits for H.264 and 10 for H.265,
-    each of sound is silence."""
+    each of sound is silence. The pictures' memory is asked of the client."""
     said = b""
+    files = []
 
     def more():
         nonlocal said
-        part = connection.recv(65536)
+        part, came, _, _ = socket.recv_fds(connection, 65536, 4)
         if not part:
             raise ConnectionError
+        files.extend(came)
         said += part
 
-    def send(kind, body, fds=()):
-        message = struct.pack("<IB", len(body) + 1, kind) + body
-        if fds:
-            sent = socket.send_fds(connection, [message], fds)
-            connection.sendall(message[sent:])
-        else:
-            connection.sendall(message)
+    def send(kind, body):
+        connection.sendall(struct.pack("<IB", len(body) + 1, kind) + body)
 
-    width, height, slots, held, pool = 320, 240, 6, set(), None
-    size = width * height * 3
+    width, height, slots, held, pool, is_asked = 320, 240, 6, set(), None, False
     try:
         while b"\0" not in said:
             more()
@@ -201,7 +199,7 @@ def stand_in(connection):
         if Decoder.is_busy:
             connection.sendall(b'{"error":"com.rougeos.Media.Busy","parameters":{}}\0')
             return
-        connection.sendall(b'{"parameters":{"version":1}}\0')
+        connection.sendall(b'{"parameters":{"version":2}}\0')
         bits = 8 if codec == "h264" else 10
         _, _, matrix, color_range, _, _ = SYSTEM[0 if bits == 8 else 1]
         sample = 1 if bits == 8 else 2
@@ -211,6 +209,8 @@ def stand_in(connection):
             row = b"".join((p[i] * (1 if bits == 8 else 4)).to_bytes(sample, "little") * (band * w // width) for p in PATCHES)
             planes.append(row * h)
         picture = b"".join(planes)
+        # A whole number of pages.
+        size = (len(picture) + 4095) // 4096 * 4096
         waiting = []
         while True:
             while len(said) >= 4 and len(said) >= 4 + struct.unpack_from("<I", said)[0]:
@@ -226,26 +226,30 @@ def stand_in(connection):
                 elif kind == 4:
                     waiting = []
                     send(21, body)
+                elif kind == 5:
+                    fd = files.pop(0)
+                    pool = mmap.mmap(fd, size * slots)
+                    # F_ADD_SEALS: no shrinking, no growing, no new writers.
+                    fcntl.fcntl(fd, 1033, 2 | 4 | 0x10)
+                    os.close(fd)
             while waiting:
                 if codec == "aac":
                     send(18, waiting.pop(0) + struct.pack("<IIQ", RATE, 1, 4) + bytes(4096))
                     continue
+                if pool is None:
+                    if not is_asked:
+                        send(16, struct.pack("<III", 1, slots, size))
+                        is_asked = True
+                    break
                 free = [n for n in range(slots) if n not in held]
                 if not free:
                     break
-                if pool is None:
-                    fd = os.memfd_create("stand-in", os.MFD_ALLOW_SEALING)
-                    os.ftruncate(fd, size * slots)
-                    pool = mmap.mmap(fd, size * slots)
-                    # F_ADD_SEALS: no shrinking, no growing, no new writers.
-                    fcntl.fcntl(fd, 1033, 2 | 4 | 0x10)
-                    send(16, struct.pack("<III", 1, slots, size), [fd])
                 slot = free[0]
                 pool[slot * size:slot * size + len(picture)] = picture
                 offsets = [slot * size, slot * size + len(planes[0]), slot * size + len(planes[0]) + len(planes[1])]
                 strides = [width * sample, width // 2 * sample, width // 2 * sample]
                 send(17, struct.pack("<II", 1, slot) + waiting.pop(0) + struct.pack("<II4I", width, height, 0, 0, width, height)
-                     + bytes([1 if bits == 8 else 2, matrix, color_range, 2, 2, 0]) + struct.pack("<3I3I", *offsets, *strides))
+                     + bytes([1 if bits == 8 else 2, matrix, color_range, 2, 2, 0]) + struct.pack("<3I3III", *offsets, *strides, *Decoder.shape))
                 held.add(slot)
             more()
     except (ConnectionError, OSError):
@@ -295,6 +299,15 @@ def judge_system(a):
     check("video.system.busy.stays", not within(2, lambda: out(a, "state") != "busy"), out(a, "state"))
     a.inspect.act("try-again")
     check("video.system.busy.again", says(a, "state", "ready"), out(a, "state"))
+    # The last clip once more, its pictures now saying pixels twice as wide as high: 640 by 240 as it is
+    # seen, so 400 by 150 in the box, from 75 down.
+    Decoder.shape = (2, 1)
+    a.inspect.act("try-again")
+    _, _, _, _, matrix, is_full = SYSTEM[-1]
+    places = [(int(200 + (i - 1.5) * 100), 112) for i in range(4)] + [(200, 40), (200, 260)]
+    is_shown, last = stand(a, places, [rgb(p, matrix, is_full) for p in PATCHES] + [BLACK, BLACK], off=6, seconds=10)
+    check("video.system.shape", is_shown, last)
+    Decoder.shape = (0, 0)
 
 
 class Sound:

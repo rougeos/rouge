@@ -335,6 +335,17 @@ test("kit.playsSound: a boolean", () => {
   assert.throws(() => read({ playsSound: "yes" }), /playsSound must be true or false/);
 });
 
+test("kit.decodesVideo: a boolean, for an app of ours with a window", () => {
+  const read = (kit) => withApp(kit, readDeclaration);
+  assert.equal(read({ id: "com.rougeos.Videos", decodesVideo: true }).decodesVideo, true);
+  assert.equal(read({ id: "com.rougeos.Videos", decodesVideo: false }).decodesVideo, undefined);
+  assert.throws(() => read({ id: "com.rougeos.Videos", decodesVideo: "xdg-run/x" }), /decodesVideo must be true or false/);
+  assert.throws(() => read({ id: "com.rougeos.Videos", hasWindow: false, decodesVideo: true }), /decodesVideo is for an app with a window/);
+  for (const id of ["org.example.Player", "com.rougeosx.Player", undefined]) {
+    assert.throws(() => read({ id, decodesVideo: true }), /decodesVideo is for our own apps/, String(id));
+  }
+});
+
 test("kit.usesAppsService: a boolean, for an app of ours with a window", () => {
   const read = (kit) => withApp(kit, readDeclaration);
   assert.equal(read({ id: "com.rougeos.Software", usesAppsService: true }).usesAppsService, true);

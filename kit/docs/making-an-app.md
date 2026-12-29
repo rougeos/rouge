@@ -263,6 +263,22 @@ An app that plays sound says so in its `kit` section (a video is shown with `use
   so far in the TEST and dev images only ([os/files/microphone](../../os/files/microphone/README.md)).
 - **An app in the image** may declare it; nothing is written from it.
 
+### An app that plays H.264, H.265 or AAC
+
+These formats are decoded by the system's decoder, which a packaged app reaches on a socket. An app of ours
+that plays them says so in its `kit` section:
+
+```json
+"decodesVideo": true
+```
+
+- **The package then asks its sandbox for one thing more:** the decoder's socket, to read
+  (`filesystems=xdg-run/rouge-media/decode:ro`). Nothing else: the field takes no path.
+- **The declaration alone gives nothing.** The image grants it by the app's id, for now to
+  `com.rougeos.Videos` alone. In an app without the grant such a video is `unsupported`, and the app goes on.
+- **Only our own apps** (an id under `com.rougeos`) with a window may declare it. A trial build (below) drops it.
+- **An app in the image** may declare it; `service-files` writes nothing from it.
+
 ### An app that installs apps
 
 Software asks the service that installs apps. An app of ours that does so says it in its `kit` section:

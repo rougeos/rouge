@@ -3,8 +3,10 @@
 //!
 //! One thread drives a [`Stream`], a pipeline's streaming thread, never one of an app's interface. It
 //! reads while it writes, and every wait of it ends: by a [`Wake`], or when the decoder says nothing
-//! for [`PATIENCE`]. The decoder is trusted no further than the protocol: a pool is checked before it
-//! is mapped, a picture before a byte of it is read, and what breaks a rule ends the stream.
+//! for [`PATIENCE`]. The memory that pictures come in is the app's own, made when the decoder asks. The
+//! decoder is trusted no further than the protocol: what it asks for is held to limits before any memory
+//! is made, its seals are seen before a byte is read, a picture's place is checked, nothing but pixels is
+//! read from the memory, and what breaks a rule ends the stream.
 
 use std::collections::VecDeque;
 use std::io;
@@ -23,8 +25,14 @@ use protocol::{Format, Picture, Refusal, Reply, Request};
 
 /// How long the decoder may say nothing while an answer of its is waited for.
 pub const PATIENCE: Duration = Duration::from_secs(10);
-/// The most bytes of a slot: the largest picture at 10 bits, with room.
+/// The most bytes of a slot. The largest picture, 4096 by 2304 at 10 bits, takes 27 MiB.
 const SLOT_MAX: u64 = 32 << 20;
+/// The most bytes of a pool, so of one `NeedPool`: 192 MiB. [`protocol::POOLS_MAX`] may be held at once.
+const POOL_BYTES_MAX: u64 = protocol::POOL_SLOTS as u64 * SLOT_MAX;
+/// `NeedPool`s with no picture between them: the first, and twice again for memory that is in swap.
+const ASKS_MAX: u32 = 3;
+/// `memfd_create`'s flag for memory that nothing is run from.
+const MFD_NOEXEC_SEAL: libc::c_uint = 8;
 /// The longest answer of the opening.
 const ANSWER_MAX: usize = 64 << 10;
 
@@ -35,6 +43,8 @@ pub enum Fail {
     Absent,
     /// The app's share of streams is used up, or the decoder takes no more callers.
     Busy,
+    /// The machine has no room for the pictures' memory.
+    NoMemory,
     /// The decoder does not decode this stream: its format, profile or size.
     Unsupported(String),
     /// The connection ended, or said what the protocol does not allow, or said nothing.
@@ -94,7 +104,7 @@ impl Wake {
     }
 }
 
-/// A pool, mapped to read.
+/// The memory of pictures: the app's own, which the decoder writes into and this program only reads.
 struct Pool {
     number: u32,
     at: *const u8,
@@ -103,49 +113,76 @@ struct Pool {
     slot_size: usize,
     /// A bit for each slot whose picture is not yet released.
     held: u32,
+    /// Another pool has been asked for: no picture comes into this one, which goes with its last release.
+    is_retired: bool,
+    /// Until the decoder's seals have been seen.
+    file: Option<OwnedFd>,
 }
 
 impl Drop for Pool {
     fn drop(&mut self) {
-        // SAFETY: the mapping of `map`, undone once.
+        // SAFETY: the mapping of `make`, undone once.
         unsafe { libc::munmap(self.at.cast_mut().cast(), self.size) };
     }
 }
 
 impl Pool {
-    fn map(file: &OwnedFd, number: u32, slots: u32, slot_size: u32) -> Result<Pool, Fail> {
-        let size = u64::from(slots) * u64::from(slot_size);
-        if slots == 0 || slots > protocol::POOL_SLOTS || slot_size == 0 || u64::from(slot_size) > SLOT_MAX {
+    /// The memory that a `NeedPool` asks for, all of it taken now, so that a machine with no room says so
+    /// here and not by a signal later.
+    fn make(number: u32, slots: u32, slot_size: u32) -> Result<Pool, Fail> {
+        let size = u64::from(slots).checked_mul(u64::from(slot_size)).filter(|size| *size <= POOL_BYTES_MAX);
+        let Some(size) = size.filter(|_| slots != 0 && slots <= protocol::POOL_SLOTS && slot_size != 0 && u64::from(slot_size) <= SLOT_MAX) else {
             return Err(Fail::Broken("a pool of a size that cannot be"));
+        };
+        let length = size as libc::off_t;
+        // SAFETY: a new descriptor, ours, and plain calls on it; then a new mapping to read.
+        unsafe {
+            let fd = libc::memfd_create(c"kit-video-pool".as_ptr(), libc::MFD_CLOEXEC | libc::MFD_ALLOW_SEALING | MFD_NOEXEC_SEAL);
+            if fd < 0 {
+                return Err(Fail::NoMemory);
+            }
+            let file = OwnedFd::from_raw_fd(fd);
+            if libc::ftruncate(fd, length) != 0 {
+                return Err(Fail::NoMemory);
+            }
+            while libc::fallocate(fd, 0, 0, length) != 0 {
+                if io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
+                    return Err(Fail::NoMemory);
+                }
+            }
+            let at = libc::mmap(std::ptr::null_mut(), size as usize, libc::PROT_READ, libc::MAP_SHARED, fd, 0);
+            if at == libc::MAP_FAILED {
+                return Err(Fail::NoMemory);
+            }
+            Ok(Pool { number, at: at.cast(), size: size as usize, slots, slot_size: slot_size as usize, held: 0, is_retired: false, file: Some(file) })
         }
+    }
+
+    /// Before the first byte is read: the decoder has sealed the memory against a change of size, without
+    /// which a read could end the app. A seal is not taken back.
+    fn verify(&mut self) -> Result<(), Fail> {
+        let Some(file) = &self.file else { return Ok(()) };
         // SAFETY: plain calls on a descriptor of ours.
         let (seals, length) = unsafe {
+            let seals = libc::fcntl(file.as_raw_fd(), libc::F_GET_SEALS);
             let mut stat: libc::stat = std::mem::zeroed();
             let length = if libc::fstat(file.as_raw_fd(), &mut stat) == 0 { stat.st_size } else { -1 };
-            (libc::fcntl(file.as_raw_fd(), libc::F_GET_SEALS), length)
+            (seals, length)
         };
-        let is_sealed = seals >= 0
-            && seals & libc::F_SEAL_SHRINK != 0
-            && seals & libc::F_SEAL_GROW != 0
-            && seals & (libc::F_SEAL_WRITE | libc::F_SEAL_FUTURE_WRITE) != 0;
-        if !is_sealed {
+        if seals < 0 || seals & libc::F_SEAL_SHRINK == 0 || seals & libc::F_SEAL_GROW == 0 {
             return Err(Fail::Broken("a pool that is not sealed"));
         }
-        if u64::try_from(length).map_or(true, |length| length < size) {
-            return Err(Fail::Broken("a pool shorter than it says"));
+        if usize::try_from(length) != Ok(self.size) {
+            return Err(Fail::Broken("a pool of another size than was made"));
         }
-        let size = size as usize;
-        // SAFETY: a new mapping to read, of a file that cannot shrink.
-        let at = unsafe { libc::mmap(std::ptr::null_mut(), size, libc::PROT_READ, libc::MAP_SHARED, file.as_raw_fd(), 0) };
-        if at == libc::MAP_FAILED {
-            return Err(Fail::Broken("a pool that cannot be mapped"));
-        }
-        Ok(Pool { number, at: at.cast(), size, slots, slot_size: slot_size as usize, held: 0 })
+        self.file = None;
+        Ok(())
     }
 
     fn bytes(&self) -> &[u8] {
-        // SAFETY: the whole mapping, which lives as long as the pool. What the decoder writes into a slot
-        // that is held would make a wrong picture and nothing else.
+        // SAFETY: the whole mapping, which lives as long as the pool and cannot shrink once `verify` passed.
+        // Only pixels are read from it: what the decoder writes into a held slot makes a wrong picture and
+        // nothing else.
         unsafe { std::slice::from_raw_parts(self.at, self.size) }
     }
 }
@@ -191,8 +228,11 @@ pub struct Stream {
     wake: Arc<Wake>,
     input: Vec<u8>,
     output: Vec<u8>,
-    files: VecDeque<OwnedFd>,
+    /// A pool's descriptor, and where in `output` the message starts that it goes with.
+    files: VecDeque<(usize, OwnedFd)>,
     pools: Vec<Pool>,
+    /// `NeedPool`s since the last picture or seek.
+    asks: u32,
     ready: VecDeque<Output>,
     /// Pictures from before a seek, to be released once all that was read with them was seen: a slot that
     /// comes twice is told then too.
@@ -202,10 +242,11 @@ pub struct Stream {
     number: u32,
     /// A flush whose answer has not come: all before it is dropped.
     awaited: Option<u32>,
-    /// `Drain`s sent and not yet answered: each one after packets has its own `Drained`.
+    /// `Drain`s sent and not yet answered.
     drains: usize,
-    /// A packet went since the last `Drain`: another one is owed an answer of its own.
-    has_packets: bool,
+    /// A `Drain` went and neither a packet nor a flush since: another one is the same one, and has no
+    /// answer of its own however late it comes.
+    is_drain_asked: bool,
     /// `Open` was granted, and binary messages follow.
     is_open: bool,
     /// What ends the stream, once all that came before it was taken.
@@ -237,13 +278,14 @@ impl Stream {
             output: Vec::new(),
             files: VecDeque::new(),
             pools: Vec::new(),
+            asks: 0,
             ready: VecDeque::new(),
             stale: Vec::new(),
             ahead: 0,
             number: 0,
             awaited: None,
             drains: 0,
-            has_packets: false,
+            is_drain_asked: false,
             is_open: false,
             failed: None,
         };
@@ -299,7 +341,7 @@ impl Stream {
             return Err(Fail::Unsupported("size".to_string()));
         }
         self.ahead += 1;
-        self.has_packets = true;
+        self.is_drain_asked = false;
         Request::Packet { pts, data: data.to_vec() }.encode(&mut self.output);
         self.exchange(None)
     }
@@ -307,9 +349,9 @@ impl Stream {
     /// No more packets for now: what is held back comes, and then [`Stream::is_drained`].
     pub fn drain(&mut self) -> Result<(), Fail> {
         // Several with no packet between them have one answer, so one is sent.
-        if self.drains == 0 || self.has_packets {
+        if !self.is_drain_asked {
+            self.is_drain_asked = true;
             self.drains += 1;
-            self.has_packets = false;
             Request::Drain.encode(&mut self.output);
         }
         self.exchange(None)
@@ -335,6 +377,8 @@ impl Stream {
         self.awaited = Some(self.number);
         // A `Drain` still waiting is dropped with the packets before the flush.
         self.drains = 0;
+        self.is_drain_asked = false;
+        self.asks = 0;
         Request::Flush { number: self.number }.encode(&mut self.output);
         self.exchange(None)
     }
@@ -353,7 +397,9 @@ impl Stream {
         let strides = picture.strides.map(|s| s as usize);
         let out = read(Planes { data, strides });
         self.release(picture);
-        self.exchange(None)?;
+        // Only what is owed leaves here: the next wait tells what has gone wrong, and none of what has
+        // come is lost.
+        self.write();
         Ok(out)
     }
 
@@ -362,6 +408,8 @@ impl Stream {
             pool.held &= !(1 << picture.slot);
             Request::Release { pool: picture.pool, slot: picture.slot }.encode(&mut self.output);
         }
+        // A retired pool goes with its last picture.
+        self.pools.retain(|p| !p.is_retired || p.held != 0);
     }
 
     /// Waits for the decoder to say something.
@@ -406,49 +454,42 @@ impl Stream {
     }
 
     fn write(&mut self) {
-        // SAFETY: the bytes of our own buffer.
-        let sent = unsafe { libc::send(self.socket.as_raw_fd(), self.output.as_ptr().cast(), self.output.len(), libc::MSG_NOSIGNAL) };
-        match usize::try_from(sent) {
-            Ok(sent) => drop(self.output.drain(..sent)),
-            // The reading side says why it ended.
-            Err(_) if io::Error::last_os_error().kind() != io::ErrorKind::WouldBlock => self.output.clear(),
-            Err(_) => {}
+        while !self.output.is_empty() {
+            // A descriptor goes with the first byte of its message, which is sent apart from what is before.
+            let (count, file) = match self.files.front() {
+                Some((0, file)) => (POOL_MESSAGE.min(self.output.len()), Some(file.as_raw_fd())),
+                Some((at, _)) => (*at, None),
+                None => (self.output.len(), None),
+            };
+            match send(&self.socket, &self.output[..count], file) {
+                Ok(sent) if sent > 0 => {
+                    if file.is_some() {
+                        self.files.pop_front();
+                    }
+                    self.output.drain(..sent);
+                    self.files.iter_mut().for_each(|(at, _)| *at = at.saturating_sub(sent));
+                }
+                Err(e) if e.kind() != io::ErrorKind::WouldBlock => {
+                    // The reading side says why it ended.
+                    self.output.clear();
+                    self.files.clear();
+                }
+                _ => return,
+            }
         }
     }
 
-    /// One `recvmsg`, with any descriptors that came.
+    /// One read. The decoder sends no descriptor; one that did come, the kernel closes unread.
     fn receive(&mut self) {
         let mut data = vec![0u8; 1 << 16];
-        let mut control = [0u64; 8];
-        let mut part = libc::iovec { iov_base: data.as_mut_ptr().cast(), iov_len: data.len() };
-        // SAFETY: an all-zero msghdr is a valid empty one.
-        let mut message: libc::msghdr = unsafe { std::mem::zeroed() };
-        message.msg_iov = &mut part;
-        message.msg_iovlen = 1;
-        message.msg_control = control.as_mut_ptr().cast();
-        message.msg_controllen = std::mem::size_of_val(&control) as _;
-        // SAFETY: buffers of ours that live through the call.
-        let count = unsafe { libc::recvmsg(self.socket.as_raw_fd(), &mut message, libc::MSG_CMSG_CLOEXEC) };
+        // SAFETY: a buffer of ours that lives through the call.
+        let count = unsafe { libc::recv(self.socket.as_raw_fd(), data.as_mut_ptr().cast(), data.len(), 0) };
         let Ok(count) = usize::try_from(count) else {
             if io::Error::last_os_error().kind() != io::ErrorKind::WouldBlock {
                 self.failed = Some(Fail::Broken("the connection failed"));
             }
             return;
         };
-        // SAFETY: walks the headers that the kernel wrote into our buffer; each descriptor is owned once.
-        unsafe {
-            let mut head = libc::CMSG_FIRSTHDR(&message);
-            while !head.is_null() {
-                if (*head).cmsg_level == libc::SOL_SOCKET && (*head).cmsg_type == libc::SCM_RIGHTS {
-                    let bytes = (*head).cmsg_len as usize - libc::CMSG_LEN(0) as usize;
-                    for i in 0..bytes / std::mem::size_of::<libc::c_int>() {
-                        let fd = libc::CMSG_DATA(head).cast::<libc::c_int>().add(i).read_unaligned();
-                        self.files.push_back(OwnedFd::from_raw_fd(fd));
-                    }
-                }
-                head = libc::CMSG_NXTHDR(&message, head);
-            }
-        }
         if count == 0 {
             self.failed = Some(Fail::Broken("the connection ended"));
         }
@@ -478,26 +519,33 @@ impl Stream {
         for picture in std::mem::take(&mut self.stale) {
             self.release(&picture);
         }
-        // No message brings more than one descriptor, and a descriptor comes with its message's first byte.
-        if self.files.len() > protocol::POOLS_MAX {
-            return Err(Fail::Broken("descriptors that nothing asked for"));
+        // What answers the decoder leaves at once, whether or not the next wait comes soon.
+        if result.is_ok() {
+            self.write();
         }
         result
     }
 
-    /// Takes in a pool: its descriptor, which came with it, and its checks. All of that is here, so that
-    /// who makes the pools may change.
-    fn take_pool(&mut self, number: u32, slots: u32, slot_size: u32) -> Result<(), Fail> {
-        let file = self.files.pop_front().ok_or(Fail::Broken("a pool with no descriptor"))?;
+    /// Makes the memory that the decoder asks for and queues it to be given, retiring what was before.
+    /// All of a pool's making and keeping is here and in [`Pool`].
+    fn give_pool(&mut self, number: u32, slots: u32, slot_size: u32) -> Result<(), Fail> {
+        self.asks += 1;
+        if self.asks > ASKS_MAX {
+            return Err(Fail::Broken("memory asked for again and again"));
+        }
+        self.pools.iter_mut().for_each(|p| p.is_retired = true);
+        self.pools.retain(|p| p.held != 0);
         if self.pools.iter().any(|p| p.number == number) {
             return Err(Fail::Broken("a pool's number twice"));
         }
-        // An older one that nothing holds is gone.
-        self.pools.retain(|p| p.held != 0);
         if self.pools.len() >= protocol::POOLS_MAX {
             return Err(Fail::Broken("too many pools"));
         }
-        self.pools.push(Pool::map(&file, number, slots, slot_size)?);
+        let pool = Pool::make(number, slots, slot_size)?;
+        let file = pool.file.as_ref().expect("a new pool's").try_clone().map_err(|_| Fail::NoMemory)?;
+        self.pools.push(pool);
+        self.files.push_back((self.output.len(), file));
+        Request::Pool { pool: number }.encode(&mut self.output);
         Ok(())
     }
 
@@ -505,14 +553,20 @@ impl Stream {
         let is_stale = self.awaited.is_some();
         match reply {
             Reply::Taken => self.ahead = self.ahead.checked_sub(1).ok_or(Fail::Broken("a packet taken that was not sent"))?,
-            Reply::Pool { pool, slots, slot_size } => self.take_pool(pool, slots, slot_size)?,
+            // Answered at any time, also before a seek's answer.
+            Reply::NeedPool { pool, slots, slot_size } => self.give_pool(pool, slots, slot_size)?,
             Reply::Picture(picture) => {
                 let pool = self.pools.iter_mut().find(|p| p.number == picture.pool).ok_or(Fail::Broken("a picture of no pool"))?;
+                if pool.is_retired {
+                    return Err(Fail::Broken("a picture in a retired pool"));
+                }
                 if picture.slot >= pool.slots || pool.held & (1 << picture.slot) != 0 {
                     return Err(Fail::Broken("a picture in a slot that is not free"));
                 }
+                pool.verify()?;
                 places(&picture, pool.slot_size)?;
                 pool.held |= 1 << picture.slot;
+                self.asks = 0;
                 if is_stale {
                     self.stale.push(picture);
                 } else {
@@ -549,6 +603,34 @@ impl Stream {
     }
 }
 
+/// The bytes of a `Pool` message.
+const POOL_MESSAGE: usize = 9;
+
+/// One write of `bytes`, with a descriptor where there is one.
+fn send(socket: &UnixStream, bytes: &[u8], file: Option<libc::c_int>) -> io::Result<usize> {
+    let mut control = [0u64; 4];
+    let mut part = libc::iovec { iov_base: bytes.as_ptr().cast_mut().cast(), iov_len: bytes.len() };
+    // SAFETY: an all-zero msghdr is a valid empty one; its parts are ours and live through the call, and
+    // the control buffer has room for one descriptor.
+    let sent = unsafe {
+        let mut message: libc::msghdr = std::mem::zeroed();
+        message.msg_iov = &mut part;
+        message.msg_iovlen = 1;
+        if let Some(file) = file {
+            let length = std::mem::size_of::<libc::c_int>() as u32;
+            message.msg_control = control.as_mut_ptr().cast();
+            message.msg_controllen = libc::CMSG_SPACE(length) as _;
+            let head = libc::CMSG_FIRSTHDR(&message);
+            (*head).cmsg_level = libc::SOL_SOCKET;
+            (*head).cmsg_type = libc::SCM_RIGHTS;
+            (*head).cmsg_len = libc::CMSG_LEN(length) as _;
+            libc::CMSG_DATA(head).cast::<libc::c_int>().write_unaligned(file);
+        }
+        libc::sendmsg(socket.as_raw_fd(), &message, libc::MSG_NOSIGNAL)
+    };
+    usize::try_from(sent).map_err(|_| io::Error::last_os_error())
+}
+
 /// Standard base64 with its padding.
 fn base64(bytes: &[u8]) -> String {
     const ABC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -568,7 +650,7 @@ mod tests {
 
     use super::*;
 
-    const GRANTED: &[u8] = b"{\"parameters\":{\"version\":1}}\0";
+    const GRANTED: &[u8] = b"{\"parameters\":{\"version\":2}}\0";
 
     /// A stream over a pair of sockets, the other end as `stand_in` has it on a thread of its own.
     fn with(stand_in: impl FnOnce(UnixStream) + Send + 'static) -> (Result<Stream, Fail>, std::thread::JoinHandle<()>) {
@@ -674,5 +756,217 @@ mod tests {
             }
         };
         assert!(matches!(fail, Fail::Broken(why) if why != "no answer") && start.elapsed() < Duration::from_secs(2), "{fail:?} after {:?}", start.elapsed());
+    }
+
+    /// The client's `Pool` message and its descriptor.
+    fn pool_of(socket: &UnixStream) -> (u32, OwnedFd) {
+        let mut bytes = [0u8; 9];
+        let mut control = [0u64; 4];
+        let mut part = libc::iovec { iov_base: bytes.as_mut_ptr().cast(), iov_len: bytes.len() };
+        // SAFETY: an all-zero msghdr is a valid empty one; the buffers live through the call, and a
+        // descriptor that came is owned once.
+        let (count, file) = unsafe {
+            let mut message: libc::msghdr = std::mem::zeroed();
+            message.msg_iov = &mut part;
+            message.msg_iovlen = 1;
+            message.msg_control = control.as_mut_ptr().cast();
+            message.msg_controllen = std::mem::size_of_val(&control) as _;
+            let count = libc::recvmsg(socket.as_raw_fd(), &mut message, libc::MSG_WAITALL);
+            let head = libc::CMSG_FIRSTHDR(&message);
+            assert!(!head.is_null() && (*head).cmsg_type == libc::SCM_RIGHTS, "no descriptor");
+            (count, OwnedFd::from_raw_fd(libc::CMSG_DATA(head).cast::<libc::c_int>().read_unaligned()))
+        };
+        assert_eq!((count, &bytes[..5]), (9, &[5, 0, 0, 0, 5][..]));
+        (u32::from_le_bytes(bytes[5..].try_into().unwrap()), file)
+    }
+
+    /// Seals as the decoder does, after it has cut the memory to `length` if one is given.
+    fn seal(file: &OwnedFd, length: Option<i64>) {
+        // SAFETY: plain calls on a descriptor that was given to us.
+        unsafe {
+            if let Some(length) = length {
+                assert_eq!(libc::ftruncate(file.as_raw_fd(), length as libc::off_t), 0);
+            }
+            assert_eq!(libc::fcntl(file.as_raw_fd(), libc::F_ADD_SEALS, libc::F_SEAL_SHRINK | libc::F_SEAL_GROW), 0);
+        }
+    }
+
+    /// A 16 by 16 picture of 8 bits in a slot of 4096 bytes.
+    fn picture(pool: u32, slot: u32) -> Picture {
+        let at = slot * 4096;
+        Picture {
+            pool, slot, pts: 0, width: 16, height: 16, crop: [0, 0, 16, 16], format: Format::I420, matrix: 2, range: 0, transfer: 2,
+            primaries: 2, interlaced: 0, offsets: [at, at + 256, at + 320], strides: [16, 8, 8], sar_num: 0, sar_den: 0,
+        }
+    }
+
+    fn need(pool: u32) -> Reply {
+        Reply::NeedPool { pool, slots: 6, slot_size: 4096 }
+    }
+
+    /// What the stream ends with, after `stand_in` has had its say.
+    fn ends_with(stand_in: impl FnOnce(&mut UnixStream) + Send + 'static) -> (Fail, usize) {
+        let (done, wait) = std::sync::mpsc::channel::<()>();
+        let (opened, thread) = with(move |mut socket| {
+            grant(&mut socket);
+            stand_in(&mut socket);
+            let _ = wait.recv_timeout(Duration::from_secs(20));
+        });
+        let mut stream = opened.unwrap();
+        let start = Instant::now();
+        let fail = loop {
+            assert!(start.elapsed() < Duration::from_secs(5), "the stream goes on");
+            // What has come is left unread, so that its slots stay held.
+            if let Err(fail) = stream.exchange(Some(Duration::from_secs(2))) {
+                break fail;
+            }
+        };
+        drop(done);
+        thread.join().unwrap();
+        (fail, stream.pools.len())
+    }
+
+    #[test]
+    fn a_pool_that_cannot_be_is_not_made() {
+        for (slots, slot_size) in [(0, 4096), (7, 4096), (u32::MAX, u32::MAX), (6, 0), (6, (32 << 20) + 1), (6, u32::MAX), (u32::MAX, 4096)] {
+            let got = ends_with(move |socket| say(socket, &[Reply::NeedPool { pool: 1, slots, slot_size }]));
+            assert_eq!(got, (Fail::Broken("a pool of a size that cannot be"), 0), "{slots} of {slot_size}");
+        }
+    }
+
+    #[test]
+    fn memory_asked_for_again_and_again_ends_the_stream() {
+        let got = ends_with(|socket| {
+            for number in 1..=3 {
+                say(socket, &[need(number)]);
+                assert_eq!(pool_of(socket).0, number);
+            }
+            say(socket, &[need(4)]);
+        });
+        assert_eq!(got, (Fail::Broken("memory asked for again and again"), 1));
+    }
+
+    #[test]
+    fn three_pools_at_the_most_are_held() {
+        let got = ends_with(|socket| {
+            for number in 1..=3 {
+                say(socket, &[need(number)]);
+                seal(&pool_of(socket).1, None);
+                say(socket, &[Reply::Picture(picture(number, 0))]);
+            }
+            say(socket, &[need(4)]);
+        });
+        assert_eq!(got, (Fail::Broken("too many pools"), 3));
+    }
+
+    #[test]
+    fn a_pool_is_seen_sealed_and_whole_before_it_is_read() {
+        for (length, is_sealed, why) in [(None, false, "a pool that is not sealed"), (Some(4096), true, "a pool of another size than was made")] {
+            let got = ends_with(move |socket| {
+                say(socket, &[need(1)]);
+                let file = pool_of(socket).1;
+                if is_sealed {
+                    seal(&file, length);
+                }
+                say(socket, &[Reply::Picture(picture(1, 0))]);
+            });
+            assert_eq!(got.0, Fail::Broken(why));
+        }
+    }
+
+    #[test]
+    fn a_retired_pool_takes_no_picture_and_no_number_is_held_twice() {
+        for (again, why) in [(Reply::Picture(picture(1, 1)), "a picture in a retired pool"), (need(1), "a pool's number twice")] {
+            let got = ends_with(move |socket| {
+                say(socket, &[need(1)]);
+                seal(&pool_of(socket).1, None);
+                say(socket, &[Reply::Picture(picture(1, 0)), need(2)]);
+                pool_of(socket);
+                say(socket, &[again]);
+            });
+            assert_eq!(got.0, Fail::Broken(why));
+        }
+    }
+
+    #[test]
+    fn a_picture_that_names_what_lies_outside_its_slot_is_refused() {
+        let bad: [fn(&mut Picture); 6] = [
+            |p| p.offsets = [u32::MAX; 3],
+            |p| p.strides = [u32::MAX; 3],
+            |p| p.offsets[2] = 6 * 4096 - 8,
+            |p| (p.width, p.height) = (u32::MAX, u32::MAX),
+            |p| p.width = 0,
+            |p| p.slot = 6,
+        ];
+        for change in bad {
+            let mut wrong = picture(1, 0);
+            change(&mut wrong);
+            let got = ends_with(move |socket| {
+                say(socket, &[need(1)]);
+                seal(&pool_of(socket).1, None);
+                say(socket, &[Reply::Picture(wrong)]);
+            });
+            assert!(matches!(got.0, Fail::Broken(why) if why.starts_with("a picture")), "{wrong:?} {got:?}");
+        }
+    }
+
+    #[test]
+    fn memory_asked_for_during_a_seek_is_given() {
+        let (opened, thread) = with(|mut socket| {
+            let mut input = grant(&mut socket);
+            assert_eq!(hear(&mut socket, &mut input, 1), [Request::Flush { number: 1 }]);
+            say(&mut socket, &[need(9)]);
+            assert_eq!(pool_of(&socket).0, 9);
+            say(&mut socket, &[Reply::Flushed { number: 1 }, Reply::Drained]);
+        });
+        let mut stream = opened.unwrap();
+        stream.flush().unwrap();
+        while stream.awaited.is_some() {
+            stream.wait().unwrap();
+        }
+        thread.join().unwrap();
+    }
+
+    #[test]
+    fn a_drain_at_the_start_is_answered_and_is_one() {
+        let (go, wait) = std::sync::mpsc::channel::<()>();
+        let (opened, thread) = with(move |mut socket| {
+            let mut input = grant(&mut socket);
+            assert_eq!(hear(&mut socket, &mut input, 1), [Request::Drain]);
+            say(&mut socket, &[Reply::Drained]);
+            let _ = wait.recv();
+        });
+        let mut stream = opened.unwrap();
+        stream.drain().unwrap();
+        while !stream.is_drained() {
+            stream.wait().unwrap();
+        }
+        // The same one again, long after: no answer of its own is to be waited for.
+        stream.drain().unwrap();
+        assert!(stream.is_drained());
+        drop(go);
+        thread.join().unwrap();
+    }
+
+    #[test]
+    fn pictures_held_when_the_decoder_goes_are_still_read() {
+        let (opened, thread) = with(|mut socket| {
+            grant(&mut socket);
+            say(&mut socket, &[need(1)]);
+            seal(&pool_of(&socket).1, None);
+            let pictures: Vec<Reply> = (0..6).map(|slot| Reply::Picture(picture(1, slot))).collect();
+            say(&mut socket, &pictures);
+        });
+        let mut stream = opened.unwrap();
+        thread.join().unwrap();
+        stream.wait().unwrap();
+        let mut read = 0;
+        while let Some(output) = stream.take() {
+            let Output::Picture(p) = output else { panic!("sound") };
+            stream.read(&p, |planes| assert_eq!(planes.data.map(<[u8]>::len), [256, 64, 64])).unwrap();
+            read += 1;
+        }
+        assert_eq!(read, 6);
+        assert!(matches!(stream.wait(), Err(Fail::Broken(_))));
     }
 }

@@ -69,6 +69,20 @@ pub fn reorder(samples: Vec<u8>, order: &[usize]) -> Vec<u8> {
     out
 }
 
+/// The shape of one pixel as the decoder says it, in small whole numbers. None where it says none (0 and
+/// 0), or one that no picture has: past sixteen to one, or numbers that no sizes can be made with.
+pub fn shape(wide: u32, high: u32) -> Option<(u32, u32)> {
+    let (mut a, mut b) = (wide, high);
+    while b != 0 {
+        (a, b) = (b, a % b);
+    }
+    if wide == 0 || high == 0 {
+        return None;
+    }
+    let (wide, high) = (wide / a, high / a);
+    (wide.max(high) <= 65_535 && wide.max(high) / wide.min(high) < 16).then_some((wide, high))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -127,5 +141,11 @@ mod tests {
                 println!("nv12 {width}x{height} {} bits: median {:.2} ms, 95th {:.2} ms", if is_ten_bits { 10 } else { 8 }, times[100], times[190]);
             }
         }
+    }
+
+    #[test]
+    fn a_pixel_has_a_shape_or_none() {
+        assert_eq!([shape(1, 1), shape(80, 66), shape(4294967294, 4294967294)], [Some((1, 1)), Some((40, 33)), Some((1, 1))]);
+        assert_eq!([shape(0, 0), shape(1, 0), shape(0, 1), shape(u32::MAX, 1), shape(1, 4_000_000), shape(65_537, 65_536)], [None; 6]);
     }
 }

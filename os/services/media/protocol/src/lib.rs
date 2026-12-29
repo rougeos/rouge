@@ -1,56 +1,129 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The binary messages of com.rougeos.Media, after `Open`'s reply (the varlink
-//! file beside this). One file, no dependency: a program under any licence may
-//! take it as it is (`#[path]`), or write its own from this text.
+//! The binary messages of com.rougeos.Media, version 2, after `Open`'s reply.
+//! One file, no dependency: a program under any licence may take it as it is
+//! (`#[path]`), or write its own from this text.
 //!
-//! A message is a little-endian `u32` length, then that many bytes: one byte of
-//! type, then the fields, little-endian, in the order written here.
+//! # A connection
+//!
+//! The socket is `$XDG_RUNTIME_DIR/rouge-media/decode` (`AF_UNIX`,
+//! `SOCK_STREAM`), and one connection is one stream. It begins with the varlink
+//! calls of `com.rougeos.Media.varlink`, beside this: `Formats` if wanted, then
+//! `Open` with `"upgrade": true` and `"version": 2`. A varlink message is JSON
+//! ending in a zero byte. After `Open`'s reply, `{"parameters":{"version":2}}`,
+//! the same socket carries the binary messages below, both ways, until either
+//! side closes it. A client may send its first packets right after `Open`
+//! without waiting for the reply.
+//!
+//! # Messages
+//!
+//! A message is a `u32` length, then that many bytes: one byte of type, then
+//! the fields in the order given at [`Request`] and [`Reply`]. All integers are
+//! little-endian and nothing is padded. So `Drain` is the five bytes
+//! `01 00 00 00 03`.
 //!
 //! # The rules of a stream
 //!
+//! ## Reading and writing
+//!
 //! - **Read while you write.** The service writes as soon as it has something;
 //!   a client that only reads after it has written everything stops itself.
+//! - **Keep the writing side open** until you are done with the stream. Its end
+//!   (`shutdown`, `close`) is the end of the stream, whatever is still under
+//!   way.
+//! - **A quiet stream stays.** A paused video may send nothing for hours, and
+//!   may take nothing: the service waits. Only what is begun has a time limit:
+//!   the opening, and a message of which a part has come (60 s for each next
+//!   part).
+//!
+//! ## Packets
+//!
+//! - A packet is one access unit (H.264, H.265) or one AAC frame, of 1 to
+//!   [`PACKET_MAX`] bytes.
 //! - **At most [`PACKETS_AHEAD`] packets not yet taken.** The service sends one
 //!   [`Reply::Taken`] for every [`Request::Packet`], when it has given it to
 //!   the decoder or dropped it for a flush. A client counts them and holds its
 //!   packets back; a packet past the limit ends the stream
-//!   ([`Refusal::TooManyPackets`]). So a `Release` is never stuck behind
-//!   packets that wait for that very release. The end of the stream ends all
-//!   that is owed.
-//! - **Every picture is released** ([`Request::Release`]) once read. A pool has
-//!   [`POOL_SLOTS`] slots; with none free the service waits.
-//! - **Pools.** [`Reply::Pool`] comes with a file descriptor (`SCM_RIGHTS`, with
-//!   the first byte of the message), sealed against shrinking, growing and new
-//!   writable maps: check the seals, map it to read, and check every offset of
-//!   a picture against its size. A change of size or format sends a new pool
-//!   under a new number; an older one stays valid until its last slot is
-//!   released, and is gone then. The service holds [`POOLS_MAX`] at the most and
-//!   waits for releases past that.
-//! - **A seek** is [`Request::Flush`] with a number of the client's. Pictures
-//!   and sound from before it may already be on the way: drop all that comes
-//!   before [`Reply::Flushed`] with that number (and release its pictures). A
-//!   `Drain` still waiting is dropped with the packets before the flush.
-//! - A `Release` of a pool or slot that is not held is answered with
-//!   [`Refusal::UnknownSlot`] and changes nothing.
-//! - **A quiet stream stays.** A paused video may send nothing for hours, and
-//!   may take nothing: the service waits, until the connection ends. Only what
-//!   is begun has a time limit: the opening, and a message of which a part has
-//!   come.
-//! - **Each `Drain` after packets has its own [`Reply::Drained`]**; several with
-//!   no packet between them have one.
-//! - **After [`Reply::Drained`] the stream goes on.** A `Flush` and new packets
-//!   (a seek back from the end) are taken as at any other time.
+//!   ([`Refusal::TooManyPackets`]). The other messages do not count: `Release`,
+//!   `Pool`, `Drain` and `Flush` may be sent at any time.
 //! - **Times** (`pts`) are any `i64` of the client's, in the client's unit,
 //!   handed back unchanged with what that packet became. [`NO_PTS`] means none,
 //!   both ways. Of two packets that make one picture (field pictures) the
 //!   picture has the first one's.
 //! - **Nothing is guessed.** What the stream does not say of a picture or of a
 //!   sound is given as "not known".
+//!
+//! ## Pools: the memory of the pictures is the app's own
+//!
+//! Sound comes in the message itself. Pictures come in shared memory which the
+//! client makes: a *pool* of `slots` slots of `slot_size` bytes.
+//!
+//! - **The service asks** with [`Reply::NeedPool`]. The client makes
+//!   `size = slots * slot_size` bytes:
+//!   1. `memfd_create` with `MFD_CLOEXEC | MFD_ALLOW_SEALING | MFD_NOEXEC_SEAL`
+//!      (no `MFD_HUGETLB`);
+//!   2. `ftruncate` to exactly `size`;
+//!   3. `fallocate(fd, 0, 0, size)`, all of it. If this fails the app is short
+//!      of memory: give the stream up;
+//!   4. no seal of its own (`F_SEAL_EXEC`, which `MFD_NOEXEC_SEAL` sets, is
+//!      expected);
+//!   5. send [`Request::Pool`] with the same number.
+//! - **The descriptor goes with the `Pool` message** (`SCM_RIGHTS`): one
+//!   `sendmsg` of its 9 bytes and the one descriptor. If it takes fewer bytes,
+//!   send the rest without the descriptor. No other message carries a
+//!   descriptor: one that does ends the stream.
+//! - A memfd is given once: a new one for each `NeedPool`.
+//! - The service seals it against shrinking, growing, new writable maps, holes
+//!   and further seals. The client maps it `PROT_READ` (before or after
+//!   sending), may close the descriptor then, and checks every offset of a
+//!   picture against the size.
+//! - Memory that is not as asked ends the stream ([`Refusal::BadPool`]).
+//! - **Every `NeedPool` is answered**, at any time it arrives: also after a
+//!   `Flush` was sent and before its `Flushed`, and after a `Drain`. The service
+//!   asks for one at a time and **gives no picture until it has it**.
+//! - **A `NeedPool` retires the pool before it.** No further picture goes into
+//!   that pool. The client keeps its mapping while it holds pictures of it, and
+//!   unmaps it at the release of the last one (at once if it holds none); the
+//!   service lets go of it then too.
+//! - A pool that has not been retired stays in use, across `Flush` and
+//!   `Drained` too.
+//! - A `NeedPool` may follow a `Pool` with no picture between them: the size
+//!   changed again, or the memory given was not all in the machine's memory (it
+//!   is swapping). It is answered like any other. The service asks twice again
+//!   for that, then closes the connection.
+//! - A number is not given to two pools that are held at once.
+//!
+//! ## Pictures and their release
+//!
+//! - **Every picture is released** ([`Request::Release`]) once read. A pool has
+//!   [`POOL_SLOTS`] slots; with none free the service waits.
+//! - **Release without waiting for anything else:** not for another picture,
+//!   not for a `NeedPool`, not for `Drained`. The service holds
+//!   [`POOLS_MAX`] pools at the most; with a new size and no room for its pool,
+//!   it goes on only when one pool has **all** its slots released.
+//! - A `Release` of a pool or slot that is not held is answered with
+//!   [`Refusal::UnknownSlot`] and changes nothing.
+//!
+//! ## Drain, seek, end
+//!
+//! - **[`Request::Drain`]** asks for all that the decoder holds back; then
+//!   [`Reply::Drained`] comes, once. Several `Drain`s with no `Packet` and no
+//!   `Flush` between them are one and have one `Drained`, however far apart
+//!   they are sent. A `Drain` with no packet before it (at the start of a
+//!   stream, or right after a `Flush`) has its `Drained` too.
+//! - **After `Drained` the stream goes on**: packets, and a `Flush`, are taken
+//!   as at any other time.
+//! - **A seek** is [`Request::Flush`] with a number of the client's. Pictures
+//!   and sound from before it may already be on the way, up to
+//!   [`Reply::Flushed`] with that number: discard them, and go on releasing
+//!   pictures, answering `NeedPool` and counting `Taken` as ever. A `Drain` sent
+//!   before the `Flush` and not yet answered is dropped with the packets (its
+//!   `Drained` may still be among what comes before `Flushed`).
 //! - After [`Reply::Unsupported`] or a [`Refusal`] other than `UnknownSlot` the
-//!   service closes the connection.
+//!   service closes the connection. A connection that closes without either:
+//!   the service failed, or had no room for one more stream.
 
 /// The newest version spoken here.
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 /// The `pts` that means none.
 pub const NO_PTS: i64 = i64::MIN;
 /// The longest compressed packet.
@@ -82,13 +155,17 @@ pub enum Request {
     Packet { pts: i64, data: Vec<u8> },
     /// 2: `pool: u32, slot: u32`.
     Release { pool: u32, slot: u32 },
-    /// 3: no more packets; give what is held back, then `Drained`.
+    /// 3: no fields. Give what is held back, then `Drained`.
     Drain,
     /// 4: `number: u32`. Forget all sent so far.
     Flush { number: u32 },
+    /// 5: `pool: u32`, with the descriptor: the memory asked for by
+    /// [`Reply::NeedPool`].
+    Pool { pool: u32 },
 }
 
-/// Why the service ends a stream it cannot decode, or did not take a message.
+/// Why the service cannot decode a stream. On the wire a byte: 1 codec, 2
+/// profile, 3 size, 4 version.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reason {
     Codec = 1,
@@ -108,7 +185,7 @@ impl Reason {
     }
 }
 
-/// What a client did wrong.
+/// What a client did wrong. On the wire a byte: the numbers below.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Refusal {
     /// `Release` of what is not held. The stream goes on.
@@ -117,6 +194,9 @@ pub enum Refusal {
     TooManyPackets = 2,
     /// Not a message of this list.
     BadMessage = 3,
+    /// [`Request::Pool`] that was not asked for, or memory that is not as
+    /// [`Reply::NeedPool`] asked.
+    BadPool = 4,
 }
 
 /// The pixels of a picture, all planes 4:2:0.
@@ -128,13 +208,23 @@ pub enum Format {
     I420x10 = 2,
 }
 
-/// A picture in a slot of a pool. `matrix`, `transfer`, `primaries` are the code
+/// A picture in a slot of a pool. Its fields, in this order: `pool: u32, slot:
+/// u32, pts: i64, width: u32, height: u32, crop: [u32; 4]` (left, top, width,
+/// height)`, format: u8` (1 I420, 2 10-bit)`, matrix: u8, range: u8, transfer:
+/// u8, primaries: u8, interlaced: u8, offsets: [u32; 3], strides: [u32; 3],
+/// sar_num: u32, sar_den: u32`; with the type byte, 79 bytes. The planes are Y,
+/// U, V, each row by row, `strides` bytes apart, from `offsets` in the pool;
+/// all three lie inside the slot, which begins at `slot * slot_size`.
+/// `matrix`, `transfer`, `primaries` are the code
 /// points of ITU-T H.273 (2: not known); `range` is 1 limited, 2 full, 0 not
 /// known. `interlaced` is 0 no, 1 top field first, 2 bottom field first; such a
 /// picture holds both fields, woven row by row as they come. The
 /// crop is the part to show of the planes, which are of `width` x `height`;
 /// the service crops by itself, so it is the whole today. The chroma planes
-/// are half of each side, rounded up.
+/// are half of each side, rounded up. `sar_num`:`sar_den` is the shape of one
+/// sample (the pixel), its width to its height, as the stream says it; 0 and 0:
+/// not known. A picture is shown `width * sar_num / sar_den` wide for `height`
+/// high.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Picture {
     pub pool: u32,
@@ -153,13 +243,18 @@ pub struct Picture {
     pub offsets: [u32; 3],
     /// Bytes from one row to the next.
     pub strides: [u32; 3],
+    /// The shape of one sample: its width to its height.
+    pub sar_num: u32,
+    pub sar_den: u32,
 }
 
 /// What the service sends.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Reply {
-    /// 16: `pool: u32, slots: u32, slot_size: u32`, with the descriptor.
-    Pool { pool: u32, slots: u32, slot_size: u32 },
+    /// 16: `pool: u32, slots: u32, slot_size: u32`: the client is to make this
+    /// memory and give it with [`Request::Pool`]; the pool before it is
+    /// retired.
+    NeedPool { pool: u32, slots: u32, slot_size: u32 },
     /// 17: the fields of [`Picture`], in its order (`format` a byte).
     Picture(Picture),
     /// 18: `pts: i64, rate: u32, channels: u32, layout: u64`, then interleaved
@@ -169,7 +264,7 @@ pub enum Reply {
     /// come in the order of its bits, the lowest first. 0: not known. The
     /// encoder's lead-in is the app's to trim, by the time stamps.
     Sound { pts: i64, rate: u32, channels: u32, layout: u64, samples: Vec<u8> },
-    /// 19: everything before the `Drain` is out.
+    /// 19: no fields. Everything before the `Drain` is out.
     Drained,
     /// 20: `pts: i64`: a packet near that time was damaged ([`NO_PTS`]: the time
     /// is not known).
@@ -180,7 +275,7 @@ pub enum Reply {
     Unsupported { reason: Reason },
     /// 23: `code: u8`.
     Refused { code: Refusal },
-    /// 24: one packet taken (see the rules).
+    /// 24: no fields. One packet taken (see the rules).
     Taken,
 }
 
@@ -259,6 +354,7 @@ impl Request {
             }),
             Request::Drain => message(out, 3, |_| {}),
             Request::Flush { number } => message(out, 4, |o| put(o, *number)),
+            Request::Pool { pool } => message(out, 5, |o| put(o, *pool)),
         }
     }
 
@@ -282,6 +378,10 @@ impl Request {
                 let number = f.u32()?;
                 f.end(Request::Flush { number })
             }
+            5 => {
+                let pool = f.u32()?;
+                f.end(Request::Pool { pool })
+            }
             _ => Err(Bad),
         }
     }
@@ -290,7 +390,7 @@ impl Request {
 impl Reply {
     pub fn encode(&self, out: &mut Vec<u8>) {
         match self {
-            Reply::Pool { pool, slots, slot_size } => message(out, 16, |o| {
+            Reply::NeedPool { pool, slots, slot_size } => message(out, 16, |o| {
                 put(o, *pool);
                 put(o, *slots);
                 put(o, *slot_size);
@@ -305,6 +405,8 @@ impl Reply {
                 o.extend_from_slice(&[p.format as u8, p.matrix, p.range, p.transfer, p.primaries, p.interlaced]);
                 p.offsets.iter().for_each(|v| put(o, *v));
                 p.strides.iter().for_each(|v| put(o, *v));
+                put(o, p.sar_num);
+                put(o, p.sar_den);
             }),
             Reply::Sound { pts, rate, channels, layout, samples } => message(out, 18, |o| {
                 o.extend_from_slice(&pts.to_le_bytes());
@@ -326,7 +428,7 @@ impl Reply {
         let mut f = Fields(body);
         match kind {
             16 => {
-                let reply = Reply::Pool { pool: f.u32()?, slots: f.u32()?, slot_size: f.u32()? };
+                let reply = Reply::NeedPool { pool: f.u32()?, slots: f.u32()?, slot_size: f.u32()? };
                 f.end(reply)
             }
             17 => {
@@ -344,7 +446,9 @@ impl Reply {
                 }
                 let offsets = [f.u32()?, f.u32()?, f.u32()?];
                 let strides = [f.u32()?, f.u32()?, f.u32()?];
-                f.end(Reply::Picture(Picture { pool, slot, pts, width, height, crop, format, matrix, range, transfer, primaries, interlaced, offsets, strides }))
+                let (sar_num, sar_den) = (f.u32()?, f.u32()?);
+                let picture = Picture { pool, slot, pts, width, height, crop, format, matrix, range, transfer, primaries, interlaced, offsets, strides, sar_num, sar_den };
+                f.end(Reply::Picture(picture))
             }
             18 => {
                 let (pts, rate, channels) = (f.i64()?, f.u32()?, f.u32()?);
@@ -376,6 +480,7 @@ impl Reply {
                     1 => Refusal::UnknownSlot,
                     2 => Refusal::TooManyPackets,
                     3 => Refusal::BadMessage,
+                    4 => Refusal::BadPool,
                     _ => return Err(Bad),
                 };
                 f.end(Reply::Refused { code })
@@ -396,6 +501,7 @@ mod tests {
             Request::Release { pool: 2, slot: 5 },
             Request::Drain,
             Request::Flush { number: u32::MAX },
+            Request::Pool { pool: 7 },
         ]
     }
 
@@ -415,9 +521,11 @@ mod tests {
             interlaced: 2,
             offsets: [0, 40, 52],
             strides: [8, 4, 4],
+            sar_num: 40,
+            sar_den: 33,
         };
         vec![
-            Reply::Pool { pool: 1, slots: 6, slot_size: 4096 },
+            Reply::NeedPool { pool: 1, slots: 6, slot_size: 4096 },
             Reply::Picture(picture),
             Reply::Sound { pts: 1, rate: 48000, channels: 2, layout: 3, samples: vec![0; 8] },
             Reply::Drained,
@@ -482,7 +590,7 @@ mod tests {
                 let mut bytes = Vec::new();
                 for _ in 0..random(5) {
                     match random(2) {
-                        0 => requests()[random(4)].encode(&mut bytes),
+                        0 => requests()[random(5)].encode(&mut bytes),
                         _ => replies()[random(9)].encode(&mut bytes),
                     }
                 }

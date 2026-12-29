@@ -46,6 +46,8 @@ mod linux {
     const EVERY: usize = 10;
     const WIDTH: usize = 320;
     const HEIGHT: usize = 64;
+    /// The height after a change of size.
+    const TALL: usize = 96;
     /// The pictures that the stand-in holds back, as a decoder with threads does.
     const HELD: usize = 3;
     /// An AAC encoder's lead-in, in samples, which the clips' own times leave before their beginning.
@@ -83,6 +85,14 @@ mod linux {
         Unsupported,
         /// Takes nothing and says nothing.
         Silent,
+        /// Asks for new memory at a seek, and says `Flushed` only once it has it.
+        AsksAtSeek,
+        /// The pictures' size changes after some of them, in the middle.
+        Resizes,
+        /// Asks for memory again and again, and gives no picture.
+        AsksForever,
+        /// Goes away as soon as it has filled every slot.
+        ClosesHolding,
     }
 
     #[derive(Default)]
@@ -94,6 +104,10 @@ mod linux {
         sounds: AtomicUsize,
         /// What a client did against the protocol.
         wrongs: Mutex<Vec<String>>,
+        /// The shape of a pixel that the pictures say.
+        shape: Mutex<(u32, u32)>,
+        /// Memory that a client gave.
+        given_pools: AtomicUsize,
     }
 
     fn serve(stand: Arc<Stand>, listener: UnixListener, real: Option<PathBuf>) {
@@ -114,36 +128,90 @@ mod linux {
         });
     }
 
+    /// Memory that the client gave, mapped to write.
+    struct Shared {
+        number: u32,
+        at: *mut u8,
+        size: usize,
+        slot_size: usize,
+        held: [bool; protocol::POOL_SLOTS as usize],
+    }
+
+    impl Drop for Shared {
+        fn drop(&mut self) {
+            // SAFETY: the mapping of `take_pool`, undone once.
+            unsafe { libc::munmap(self.at.cast(), self.size) };
+        }
+    }
+
+    /// `memfd_create` with `MFD_NOEXEC_SEAL` sets this seal, and a client sets none.
+    const SEAL_EXEC: libc::c_int = 0x20;
+
     struct Connection {
         stand: Arc<Stand>,
         socket: UnixStream,
         input: Vec<u8>,
+        /// Descriptors that have come and whose message has not been read.
+        files: VecDeque<OwnedFd>,
         mode: Mode,
         is_video: bool,
-        pool: Option<(OwnedFd, *mut u8)>,
-        held: [bool; protocol::POOL_SLOTS as usize],
+        /// The pool that pictures go into, and those before it of which a slot is still held.
+        current: Option<Shared>,
+        retired: Vec<Shared>,
+        /// The pool asked for and not yet given, and the size of its slots.
+        asked: Option<(u32, usize)>,
+        next_pool: u32,
         waiting: VecDeque<i64>,
+        /// Pictures written together, for a decoder that goes with all of them held.
+        batch: Vec<u8>,
         given: usize,
         flushes: usize,
     }
 
-    const SLOT: usize = WIDTH * HEIGHT * 3;
-
     impl Connection {
         fn new(stand: Arc<Stand>, socket: UnixStream) -> Connection {
             let mode = *stand.mode.lock().unwrap();
-            Connection { stand, socket, input: Vec::new(), mode, is_video: false, pool: None, held: Default::default(), waiting: VecDeque::new(), given: 0, flushes: 0 }
+            Connection { stand, socket, input: Vec::new(), files: VecDeque::new(), mode, is_video: false, current: None, retired: Vec::new(), asked: None, next_pool: 1, waiting: VecDeque::new(), batch: Vec::new(), given: 0, flushes: 0 }
         }
 
+        fn wrong(&self, what: impl Into<String>) {
+            self.stand.wrongs.lock().unwrap().push(what.into());
+        }
+
+        /// One read, with any descriptor that comes.
         fn fill(&mut self) -> bool {
             let mut part = [0u8; 1 << 16];
-            match self.socket.read(&mut part) {
-                Ok(0) | Err(_) => false,
-                Ok(n) => {
-                    self.input.extend_from_slice(&part[..n]);
-                    true
+            let mut control = [0u64; 8];
+            let mut into = libc::iovec { iov_base: part.as_mut_ptr().cast(), iov_len: part.len() };
+            // SAFETY: an all-zero msghdr is a valid empty one; its buffers live through the call, and a
+            // descriptor that came is owned once.
+            let count = unsafe {
+                let mut message: libc::msghdr = std::mem::zeroed();
+                message.msg_iov = &mut into;
+                message.msg_iovlen = 1;
+                message.msg_control = control.as_mut_ptr().cast();
+                message.msg_controllen = std::mem::size_of_val(&control) as _;
+                let count = libc::recvmsg(self.socket.as_raw_fd(), &mut message, libc::MSG_CMSG_CLOEXEC);
+                if count > 0 {
+                    let mut head = libc::CMSG_FIRSTHDR(&message);
+                    while !head.is_null() {
+                        if (*head).cmsg_type == libc::SCM_RIGHTS {
+                            let bytes = (*head).cmsg_len as usize - libc::CMSG_LEN(0) as usize;
+                            for i in 0..bytes / 4 {
+                                let fd = libc::CMSG_DATA(head).cast::<libc::c_int>().add(i).read_unaligned();
+                                self.files.push_back(OwnedFd::from_raw_fd(fd));
+                            }
+                        }
+                        head = libc::CMSG_NXTHDR(&message, head);
+                    }
                 }
+                count
+            };
+            if count <= 0 {
+                return false;
             }
+            self.input.extend_from_slice(&part[..count as usize]);
+            true
         }
 
         fn send(&mut self, reply: &Reply) -> bool {
@@ -180,9 +248,12 @@ mod linux {
             if !self.is_video {
                 self.mode = Mode::Good;
             }
+            if call["parameters"]["version"] != 2 {
+                self.wrong(format!("a version that is not 2: {call}"));
+            }
             let answer: &[u8] = match self.mode {
                 Mode::Busy => b"{\"error\":\"com.rougeos.Media.Busy\",\"parameters\":{}}\0",
-                _ => b"{\"parameters\":{\"version\":1}}\0",
+                _ => b"{\"parameters\":{\"version\":2}}\0",
             };
             if self.socket.write_all(answer).is_err() || self.mode == Mode::Busy {
                 return;
@@ -242,14 +313,16 @@ mod linux {
                     }
                     true
                 }
-                Request::Release { pool: 1, slot } if self.held.get(slot as usize) == Some(&true) => {
-                    self.held[slot as usize] = false;
-                    true
-                }
                 Request::Release { pool, slot } => {
-                    self.stand.wrongs.lock().unwrap().push(format!("a release of pool {pool} slot {slot}, not held"));
+                    let shared = self.current.iter_mut().chain(&mut self.retired).find(|p| p.number == pool);
+                    match shared.and_then(|p| p.held.get_mut(slot as usize)).filter(|held| **held) {
+                        Some(held) => *held = false,
+                        None => self.wrong(format!("a release of pool {pool} slot {slot}, not held")),
+                    }
+                    self.retired.retain(|p| p.held.contains(&true));
                     true
                 }
+                Request::Pool { pool } => self.take_pool(pool),
                 Request::Drain => {
                     while let Some(pts) = self.waiting.pop_front() {
                         if !self.picture(pts) {
@@ -261,6 +334,15 @@ mod linux {
                 Request::Flush { number } => {
                     self.waiting.clear();
                     self.flushes += 1;
+                    if self.mode == Mode::AsksAtSeek && self.is_video && self.current.is_some() {
+                        let size = self.current.as_ref().map_or(0, |p| p.slot_size);
+                        let _ = self.socket.set_read_timeout(Some(Duration::from_secs(3)));
+                        if !self.ask(size) {
+                            self.wrong("no memory for a NeedPool that came before Flushed");
+                            return false;
+                        }
+                        let _ = self.socket.set_read_timeout(None);
+                    }
                     if self.mode == Mode::LateFlushed && self.is_video {
                         // An earlier seek's answer, and pictures of before this one.
                         if !self.send(&Reply::Flushed { number: number.wrapping_sub(1) }) {
@@ -278,93 +360,104 @@ mod linux {
             }
         }
 
-        /// A free slot, waiting for a release where there is none. Like the real one it reads all that has
-        /// come: a release behind packets is heeded, and so is a flush.
-        fn slot(&mut self) -> Option<usize> {
-            loop {
-                if let Some(free) = self.held.iter().position(|held| !held) {
-                    return Some(free);
-                }
+        /// Heeds what has come until `is_done`: releases, a flush and the memory asked for. Like a decoder it
+        /// reads all that has come, so none of these waits behind packets.
+        fn pump(&mut self, is_done: impl Fn(&Connection) -> bool) -> bool {
+            while !is_done(self) {
                 let mut at = 0;
                 let mut is_news = false;
                 while let Ok(Some((kind, body, size))) = protocol::frame(&self.input[at..], protocol::REQUEST_MAX) {
-                    let request = Request::decode(kind, body).ok()?;
-                    if matches!(request, Request::Release { .. } | Request::Flush { .. }) {
-                        self.input.drain(at..at + size);
-                        // What waited before a seek is taken and gone, as with the real one.
-                        if matches!(request, Request::Flush { .. }) {
-                            while let Ok(Some((_, _, size))) = protocol::frame(&self.input[..at], protocol::REQUEST_MAX) {
-                                self.input.drain(..size);
-                                at -= size;
-                                if !self.send(&Reply::Taken) {
-                                    return None;
-                                }
+                    let Ok(request) = Request::decode(kind, body) else { return false };
+                    if !matches!(request, Request::Release { .. } | Request::Flush { .. } | Request::Pool { .. }) {
+                        at += size;
+                        continue;
+                    }
+                    self.input.drain(at..at + size);
+                    // What waited before a seek is taken and gone.
+                    if matches!(request, Request::Flush { .. }) {
+                        while at > 0 {
+                            let Ok(Some((kind, _, size))) = protocol::frame(&self.input[..at], protocol::REQUEST_MAX) else { return false };
+                            self.input.drain(..size);
+                            at -= size;
+                            if kind == 1 && !self.send(&Reply::Taken) {
+                                return false;
                             }
                         }
-                        is_news = true;
-                        if !self.act(request) {
-                            return None;
-                        }
-                    } else {
-                        at += size;
                     }
+                    is_news = true;
+                    if !self.act(request) {
+                        return false;
+                    }
+                    break;
                 }
                 if !is_news && !self.fill() {
-                    return None;
+                    return false;
                 }
             }
+            true
         }
 
-        fn pool(&mut self) -> bool {
-            let size = SLOT * protocol::POOL_SLOTS as usize;
-            // SAFETY: a new memfd of ours, sized, mapped and sealed, then sent.
-            unsafe {
-                let file = OwnedFd::from_raw_fd(libc::memfd_create(c"stand-in".as_ptr(), libc::MFD_CLOEXEC | libc::MFD_ALLOW_SEALING));
-                if libc::ftruncate(file.as_raw_fd(), size as libc::off_t) != 0 {
-                    return false;
-                }
+        /// Asks the client for memory and waits for it. The pool before is retired.
+        fn ask(&mut self, slot_size: usize) -> bool {
+            let number = self.next_pool;
+            self.next_pool += 1;
+            self.retired.extend(self.current.take().filter(|p| p.held.contains(&true)));
+            self.asked = Some((number, slot_size));
+            self.send(&Reply::NeedPool { pool: number, slots: protocol::POOL_SLOTS, slot_size: slot_size as u32 }) && self.pump(|c| c.asked.is_none())
+        }
+
+        /// The memory of a `Pool` message, held to what the protocol asks of it.
+        fn take_pool(&mut self, number: u32) -> bool {
+            let (Some((asked, slot_size)), Some(file)) = (self.asked.take(), self.files.pop_front()) else {
+                self.wrong("a Pool that was not asked for, or with no descriptor");
+                return false;
+            };
+            let size = slot_size * protocol::POOL_SLOTS as usize;
+            let link = std::fs::read_link(format!("/proc/self/fd/{}", file.as_raw_fd())).unwrap_or_default();
+            // SAFETY: plain calls on a descriptor of ours, then a new mapping of it.
+            let (seals, length, blocks, at) = unsafe {
+                let seals = libc::fcntl(file.as_raw_fd(), libc::F_GET_SEALS);
+                let mut stat: libc::stat = std::mem::zeroed();
+                libc::fstat(file.as_raw_fd(), &mut stat);
                 let at = libc::mmap(std::ptr::null_mut(), size, libc::PROT_READ | libc::PROT_WRITE, libc::MAP_SHARED, file.as_raw_fd(), 0);
-                if at == libc::MAP_FAILED {
-                    return false;
-                }
-                if self.mode != Mode::Unsealed {
-                    libc::fcntl(file.as_raw_fd(), libc::F_ADD_SEALS, libc::F_SEAL_SHRINK | libc::F_SEAL_GROW | libc::F_SEAL_FUTURE_WRITE);
-                }
-                let mut message = Vec::new();
-                Reply::Pool { pool: 1, slots: protocol::POOL_SLOTS, slot_size: SLOT as u32 }.encode(&mut message);
-                let mut control = [0u64; 4];
-                let mut part = libc::iovec { iov_base: message.as_mut_ptr().cast(), iov_len: message.len() };
-                let mut header: libc::msghdr = std::mem::zeroed();
-                header.msg_iov = &mut part;
-                header.msg_iovlen = 1;
-                header.msg_control = control.as_mut_ptr().cast();
-                header.msg_controllen = libc::CMSG_SPACE(4) as _;
-                let head = libc::CMSG_FIRSTHDR(&header);
-                (*head).cmsg_level = libc::SOL_SOCKET;
-                (*head).cmsg_type = libc::SCM_RIGHTS;
-                (*head).cmsg_len = libc::CMSG_LEN(4) as _;
-                libc::CMSG_DATA(head).cast::<libc::c_int>().write_unaligned(file.as_raw_fd());
-                let sent = libc::sendmsg(self.socket.as_raw_fd(), &header, libc::MSG_NOSIGNAL);
-                self.pool = Some((file, at.cast()));
-                sent == message.len() as isize
+                (seals, stat.st_size as usize, stat.st_blocks as usize, at)
+            };
+            if asked != number || !self.files.is_empty() || !link.to_string_lossy().starts_with("/memfd:") || seals != SEAL_EXEC || length != size || blocks * 512 < size || at == libc::MAP_FAILED {
+                self.wrong(format!("pool {number} of {asked}: {link:?}, seals {seals:#x}, {length} of {size} bytes, {blocks} blocks, {} more descriptors", self.files.len()));
+                return false;
             }
+            if self.mode != Mode::Unsealed {
+                // SAFETY: seals on the descriptor that was given for this.
+                unsafe { libc::fcntl(file.as_raw_fd(), libc::F_ADD_SEALS, libc::F_SEAL_SHRINK | libc::F_SEAL_GROW | libc::F_SEAL_FUTURE_WRITE) };
+            }
+            self.stand.given_pools.fetch_add(1, Ordering::SeqCst);
+            self.current = Some(Shared { number, at: at.cast(), size, slot_size, held: Default::default() });
+            true
         }
 
         /// The picture of `pts`: its number in eight blocks of black and white across the luma, and one
         /// colour all over.
         fn picture(&mut self, pts: i64) -> bool {
-            if self.pool.is_none() && !self.pool() {
+            let is_ten = self.mode == Mode::TenBits;
+            let sample = if is_ten { 2 } else { 1 };
+            let height = if self.mode == Mode::Resizes && self.given >= 30 { TALL } else { HEIGHT };
+            let slot_size = (WIDTH * height * sample * 3 / 2).next_multiple_of(4096);
+            let before = self.flushes;
+            if self.current.as_ref().is_none_or(|p| p.slot_size != slot_size) && !self.ask(slot_size) {
                 return false;
             }
-            let before = self.flushes;
-            let Some(slot) = self.slot() else { return false };
-            // A seek that came while this one waited for a slot: it is gone, as with the real one.
+            if self.mode == Mode::AsksForever {
+                while self.ask(slot_size) {}
+                return false;
+            }
+            if !self.pump(|c| c.current.as_ref().is_some_and(|p| p.held.contains(&false))) {
+                return false;
+            }
+            // A seek that came while this one waited: it is gone.
             if self.flushes != before {
                 return true;
             }
             let number = ((pts as f64 / 1e9 * FPS as f64).round() as usize) & 255;
-            let is_ten = self.mode == Mode::TenBits;
-            let sample = if is_ten { 2 } else { 1 };
             let (black, white, blue, red): (u16, u16, u16, u16) = if is_ten { (64, 940, 400, 600) } else { (16, 235, 100, 150) };
             let row: Vec<u8> = (0..WIDTH)
                 .flat_map(|x| {
@@ -372,29 +465,32 @@ mod linux {
                     value.to_le_bytes().into_iter().take(sample)
                 })
                 .collect();
-            let chroma = |value: u16| value.to_le_bytes().into_iter().take(sample).collect::<Vec<u8>>().repeat(WIDTH / 2 * HEIGHT / 2);
-            let data = [row.repeat(HEIGHT), chroma(blue), chroma(red)];
+            let chroma = |value: u16| value.to_le_bytes().into_iter().take(sample).collect::<Vec<u8>>().repeat(WIDTH / 2 * height / 2);
+            let data = [row.repeat(height), chroma(blue), chroma(red)];
             let strides = [WIDTH * sample, WIDTH / 2 * sample, WIDTH / 2 * sample];
+            let (sar_num, sar_den) = *self.stand.shape.lock().unwrap();
+            let Some(shared) = &mut self.current else { return false };
+            let Some(slot) = shared.held.iter().position(|held| !held) else { return false };
             let mut offsets = [0u32; 3];
-            let mut offset = slot * SLOT;
+            let mut offset = slot * shared.slot_size;
             for (plane, bytes) in data.iter().enumerate() {
                 offsets[plane] = offset as u32;
-                // SAFETY: inside the slot: the planes are 1.5 times the luma, which is a third of it at most.
-                unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), self.pool.as_ref().unwrap().1.add(offset), bytes.len()) };
+                // SAFETY: inside the slot, which was sized for these three planes.
+                unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), shared.at.add(offset), bytes.len()) };
                 offset += bytes.len();
             }
             if self.mode == Mode::PastThePool && self.given >= 5 {
-                offsets[2] = (SLOT * protocol::POOL_SLOTS as usize) as u32 - 16;
+                offsets[2] = shared.size as u32 - 16;
             }
-            self.held[slot] = true;
+            shared.held[slot] = true;
             self.given += 1;
             let picture = Picture {
-                pool: 1,
+                pool: shared.number,
                 slot: slot as u32,
                 pts,
                 width: WIDTH as u32,
-                height: HEIGHT as u32,
-                crop: [0, 0, WIDTH as u32, HEIGHT as u32],
+                height: height as u32,
+                crop: [0, 0, WIDTH as u32, height as u32],
                 format: if is_ten { Format::I420x10 } else { Format::I420 },
                 matrix: if is_ten { 9 } else { 2 },
                 range: if is_ten { 2 } else { 0 },
@@ -403,12 +499,22 @@ mod linux {
                 interlaced: 0,
                 offsets,
                 strides: strides.map(|s| s as u32),
+                sar_num,
+                sar_den,
             };
             let mut message = Vec::new();
             Reply::Picture(picture).encode(&mut message);
             if self.mode == Mode::SlotNotFree && self.given == 5 {
                 // The same slot again in the same write, before any release can come.
                 message.extend_from_within(..);
+            }
+            if self.mode == Mode::ClosesHolding {
+                self.batch.extend_from_slice(&message);
+                if self.given % protocol::POOL_SLOTS as usize != 0 {
+                    return true;
+                }
+                let _ = self.socket.write_all(&self.batch);
+                return false;
             }
             self.socket.write_all(&message).is_ok()
         }
@@ -637,6 +743,8 @@ mod linux {
             (Mode::PastThePool, "a picture past the pool", State::Unreadable),
             (Mode::SlotNotFree, "a picture of a slot that is not free", State::Unreadable),
             (Mode::Nonsense, "nonsense", State::Unreadable),
+            (Mode::AsksForever, "it asks for memory again and again", State::Unreadable),
+            (Mode::ClosesHolding, "it goes with every slot filled", State::Unreadable),
         ] {
             *stand.mode.lock().unwrap() = mode;
             let screen = Screen::default();
@@ -649,6 +757,9 @@ mod linux {
             let is_told = within(8, || screen.state() == expected) && start.elapsed() < Duration::from_secs(8);
             sleep(Duration::from_millis(500));
             let states = screen.0.lock().unwrap().states.clone();
+            // What the error held is given back while the player is still there.
+            let is_given_back = within(3, || mapped() == 0);
+            check(is_given_back, format!("{what}: the pictures' memory is given back ({} left)", mapped()));
             player.seek(1.0);
             player.pause();
             let start = Instant::now();
@@ -719,6 +830,89 @@ mod linux {
             let want = Some((matrix, is_full, 16, 235, chroma.0, chroma.1));
             check(got == want && seen.pictures.last().map(|p| p.1) == Some(150), format!("{what} ({got:?})"));
         }
+        *stand.mode.lock().unwrap() = Mode::Good;
+    }
+
+    /// Pools of pictures that this process maps to read: the client's, not the stand-in's.
+    fn mapped() -> usize {
+        let maps = std::fs::read_to_string("/proc/self/maps").expect("maps");
+        maps.lines().filter(|line| line.contains("/memfd:kit-video-pool") && line.contains(" r--s ")).count()
+    }
+
+    /// The memory of the pictures, made by the client: its changes, and what becomes of it.
+    fn memory(stand: &Stand, clip: &Path) {
+        let play = |mode: Mode| {
+            *stand.mode.lock().unwrap() = mode;
+            let screen = Screen::default();
+            let player = screen.open(clip);
+            screen.wait(State::Ready);
+            player.play();
+            (screen, player)
+        };
+
+        let (screen, player) = play(Mode::Good);
+        sleep(Duration::from_millis(1000));
+        check(mapped() == 1 && screen.state() == State::Ready, format!("one pool while it plays ({})", mapped()));
+        player.pause();
+        drop(player);
+        check(within(3, || mapped() == 0), format!("closed, its memory is given back ({} left)", mapped()));
+
+        let asked = stand.given_pools.load(Ordering::SeqCst);
+        let (screen, player) = play(Mode::AsksAtSeek);
+        sleep(Duration::from_millis(1000));
+        let mark = screen.count();
+        player.seek(6.0);
+        sleep(Duration::from_millis(1500));
+        let after = screen.since(mark);
+        let asked = stand.given_pools.load(Ordering::SeqCst) - asked;
+        check(asked == 2 && after.contains(&150) && screen.state() == State::Ready, format!("memory asked for in a seek is given, and the seek is done ({asked} given, {:?}, {:?})", &after[..after.len().min(4)], screen.state()));
+        check(mapped() == 1, format!("the pool before it is given back ({})", mapped()));
+        drop(player);
+
+        let (screen, player) = play(Mode::Resizes);
+        let first = player.size();
+        sleep(Duration::from_millis(2500));
+        let numbers = screen.since(0);
+        check(first == Some((WIDTH as u32, HEIGHT as u32)) && player.size() == Some((WIDTH as u32, TALL as u32)) && screen.state() == State::Ready, format!("a size that changes in the middle is followed ({first:?}, {:?}, {:?})", player.size(), screen.state()));
+        check(numbers.len() > 45 && numbers.windows(2).all(|w| w[1] == w[0] + 1), format!("and no picture is lost by it ({} of them)", numbers.len()));
+        check(mapped() == 1, format!("the pool of the old size is given back ({})", mapped()));
+        drop(player);
+
+        for (said, seen, what) in [
+            ((2, 1), 2 * WIDTH, "pixels twice as wide as high"),
+            ((1, 2), WIDTH / 2, "pixels twice as high as wide"),
+            ((0, 0), WIDTH, "a shape that is not said: square"),
+            ((u32::MAX, 1), WIDTH, "a shape that no picture has: square"),
+        ] {
+            *stand.shape.lock().unwrap() = said;
+            let (screen, player) = play(Mode::Good);
+            sleep(Duration::from_millis(300));
+            let size = player.size();
+            check(size == Some((seen as u32, HEIGHT as u32)) && screen.state() == State::Ready, format!("{what}: drawn {size:?}"));
+            drop(player);
+        }
+        *stand.shape.lock().unwrap() = (0, 0);
+
+        // No room: no file of this process may grow past a page, so memory of that size cannot be made.
+        // SAFETY: the limit is read, lowered and put back; the signal that goes with it is ignored.
+        let before = unsafe {
+            libc::signal(libc::SIGXFSZ, libc::SIG_IGN);
+            let mut before: libc::rlimit = std::mem::zeroed();
+            libc::getrlimit(libc::RLIMIT_FSIZE, &mut before);
+            let small = libc::rlimit { rlim_cur: 4096, rlim_max: before.rlim_max };
+            libc::setrlimit(libc::RLIMIT_FSIZE, &small);
+            before
+        };
+        let (screen, player) = play(Mode::Good);
+        let is_told = within(8, || screen.state() == State::Busy);
+        let (state, count, left) = (screen.state(), screen.count(), mapped());
+        // SAFETY: as above.
+        unsafe { libc::setrlimit(libc::RLIMIT_FSIZE, &before) };
+        check(is_told && count == 0 && left == 0, format!("no room for the pictures: the film says so, and the app stays ({state:?}, {left} left)"));
+        drop(player);
+        let (screen, player) = play(Mode::Good);
+        check(screen.state() == State::Ready, format!("with room again it plays ({:?})", screen.state()));
+        drop(player);
         *stand.mode.lock().unwrap() = Mode::Good;
     }
 
@@ -826,6 +1020,7 @@ mod linux {
             chips(&stand, &data.join("h264-aac.mp4"));
             leaves_the_chip(&data.join("h264-aac.mp4"));
             faults(&stand, &data.join("h264-aac.mp4"));
+            memory(&stand, &data.join("h264-aac.mp4"));
             let wrongs = stand.wrongs.lock().unwrap().clone();
             check(wrongs.is_empty(), format!("the client broke no rule of the protocol ({wrongs:?})"));
         }
