@@ -8,16 +8,6 @@ import type { InstallAnswers } from "@rouge-kit/system/installer";
 import { InstallerPage } from "./installerPage.tsx";
 
 //
-// Props.
-//
-
-interface WelcomePageProps {
-  readonly answers: InstallAnswers;
-  readonly onAnswer: (answers: InstallAnswers) => void;
-  readonly onContinue: () => void;
-}
-
-//
 // Constants.
 //
 
@@ -43,6 +33,16 @@ const keyboards = (): { readonly value: string; readonly label: Words }[] => [
   { value: "kr", label: t`Korean` },
   { value: "br", label: t`Portuguese (Brazil)` },
 ];
+
+//
+// Props.
+//
+
+interface WelcomePageProps {
+  readonly answers: InstallAnswers;
+  readonly onAnswer: (answers: InstallAnswers) => void;
+  readonly onContinue: () => void;
+}
 
 //
 // Style.

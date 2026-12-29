@@ -7,14 +7,6 @@ import type { InstallState, InstallStep } from "@rouge-kit/system/installer";
 import { InstallerPage } from "./installerPage.tsx";
 
 //
-// Props.
-//
-
-interface ProgressPageProps {
-  readonly state: InstallState;
-}
-
-//
 // Constants.
 //
 
@@ -32,6 +24,14 @@ const stepWords = (step: InstallStep | undefined): Words => {
 };
 
 //
+// Props.
+//
+
+interface ProgressPageProps {
+  readonly state: InstallState;
+}
+
+//
 // Style.
 //
 
@@ -44,7 +44,8 @@ const Line = tiwi.text`
 //
 
 export const ProgressPage: FC<ProgressPageProps> = props => {
-  const { step, percent } = props.state;
+  const { state } = props;
+  const { step, percent } = state;
   const words = stepWords(step);
 
   return (

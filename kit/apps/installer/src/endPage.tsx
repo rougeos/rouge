@@ -29,7 +29,8 @@ const Line = tiwi.text`
 //
 
 export const EndPage: FC<EndPageProps> = props => {
-  const { state: { state, note, isDiskUntouched, shouldStartWindows }, onRestart } = props;
+  const { state: ended, onRestart } = props;
+  const { state, note, isDiskUntouched, shouldStartWindows } = ended;
   const isInstalled = state === "installed";
 
   return (
