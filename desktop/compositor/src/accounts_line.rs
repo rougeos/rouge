@@ -49,6 +49,10 @@ pub struct Holder {
     pub line: fn(&mut Comp) -> &mut AccountsLine,
     /// The longest line that the service says on it.
     pub longest: usize,
+    /// What a line ends with.
+    pub end: u8,
+    /// It is made. (The account service says on it that it answers, and nothing is said before that.)
+    pub opened: fn(&mut Comp),
     /// One line of the service's. Err: the connection ends, and why.
     pub said: fn(&mut Comp, &[u8]) -> Result<(), &'static str>,
     /// It could not be made, or is to end, or has. Nothing has been done about it
@@ -225,9 +229,9 @@ impl Open {
         }
     }
 
-    /// The next line that is whole, with its end; `longest`: without it.
-    fn line(&mut self, longest: usize) -> Result<Option<Vec<u8>>, &'static str> {
-        let end = self.heard.iter().position(|b| *b == b'\n');
+    /// The next line that is whole, with its `end`; `longest`: without it.
+    fn line(&mut self, longest: usize, end: u8) -> Result<Option<Vec<u8>>, &'static str> {
+        let end = self.heard.iter().position(|b| *b == end);
         if end.unwrap_or(self.heard.len()) > longest {
             return Err("the service said a line that is too long");
         }
@@ -291,7 +295,10 @@ impl Comp {
             Ok(Open { number, stream, is_ready: false, heard: Vec::new() })
         });
         match open {
-            Ok(open) => (holder.line)(self).at = At::Open(open),
+            Ok(open) => {
+                (holder.line)(self).at = At::Open(open);
+                (holder.opened)(self);
+            }
             Err(e) => (holder.lost)(self, &e),
         }
     }
@@ -307,7 +314,7 @@ impl Comp {
         // What a line does may end the connection, and what came after it with
         // that.
         while let Some(open) = (holder.line)(self).open(number) {
-            let said = match open.line(holder.longest) {
+            let said = match open.line(holder.longest, holder.end) {
                 Ok(None) => {
                     self.accounts_send(holder);
                     return (holder.line)(self).open(number).is_some();
@@ -481,7 +488,7 @@ mod tests {
         theirs.write_all(b"one\n").unwrap();
         assert!(open.has_more() && open.has_more());
         open.hear().unwrap();
-        assert_eq!(open.line(256), Ok(Some(b"one\n".to_vec())));
+        assert_eq!(open.line(256, b'\n'), Ok(Some(b"one\n".to_vec())));
         assert!(!open.has_more());
         drop(theirs);
         assert!(open.has_more(), "its end is something too");
@@ -491,15 +498,15 @@ mod tests {
     fn a_line_is_taken_once_it_is_whole() {
         let (mut open, mut theirs) = open();
         open.hear().unwrap();
-        assert_eq!(open.line(256), Ok(None));
+        assert_eq!(open.line(256, b'\n'), Ok(None));
         theirs.write_all(b"on").unwrap();
         open.hear().unwrap();
-        assert_eq!(open.line(256), Ok(None));
+        assert_eq!(open.line(256, b'\n'), Ok(None));
         theirs.write_all(b"e\ntwo\nth").unwrap();
         open.hear().unwrap();
-        assert_eq!(open.line(256), Ok(Some(b"one\n".to_vec())));
-        assert_eq!(open.line(256), Ok(Some(b"two\n".to_vec())));
-        assert_eq!((open.line(256), open.heard.as_slice()), (Ok(None), b"th".as_slice()));
+        assert_eq!(open.line(256, b'\n'), Ok(Some(b"one\n".to_vec())));
+        assert_eq!(open.line(256, b'\n'), Ok(Some(b"two\n".to_vec())));
+        assert_eq!((open.line(256, b'\n'), open.heard.as_slice()), (Ok(None), b"th".as_slice()));
         drop(theirs);
         assert!(open.hear().is_err());
     }
@@ -509,7 +516,7 @@ mod tests {
         for (n, end, is_line) in [(256, "\n", true), (256, "", true), (257, "\n", false), (257, "", false)] {
             let (mut open, _theirs) = open();
             open.heard = ("a".repeat(n) + end).into();
-            assert_eq!(open.line(256).is_ok(), is_line, "{n} and {end:?}");
+            assert_eq!(open.line(256, b'\n').is_ok(), is_line, "{n} and {end:?}");
         }
     }
 }

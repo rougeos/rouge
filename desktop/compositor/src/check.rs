@@ -42,7 +42,7 @@ pub const SOCKET: &str = "/run/rouge/accounts-check";
 pub const LIMIT: Duration = Duration::from_secs(45);
 /// The longest line of the service's, without its end: a question's, with all its names.
 pub const LONGEST: usize = 8 * 1024 - 1;
-pub const HOLDER: Holder = Holder { line: |state| &mut state.check.line, longest: LONGEST, said: Comp::check_said, lost: Comp::check_lost };
+pub const HOLDER: Holder = Holder { line: |state| &mut state.check.line, longest: LONGEST, end: b'\n', opened: |_| {}, said: Comp::check_said, lost: Comp::check_lost };
 
 pub const ELSE: &str = "the service said something else";
 

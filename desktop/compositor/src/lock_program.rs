@@ -731,7 +731,7 @@ impl Comp {
     /// Whether what it asks for counts: it comes from a press on it, and it is what the person sees, on a
     /// screen that takes keys too.
     fn lock_program_may_ask(&mut self) -> Option<Press> {
-        let is_seen = self.between.takes_keys() && self.lock_program.is_seen() && self.screens.ids().any(|s| self.lock_program_has_pointer(s));
+        let is_seen = self.between.takes_keys() && !self.leave_is_sent() && self.lock_program.is_seen() && self.screens.ids().any(|s| self.lock_program_has_pointer(s));
         self.lock_program.takes_press().filter(|_| is_seen)
     }
 
@@ -740,7 +740,7 @@ impl Comp {
     /// longer than that.
     pub fn lock_program_is_free(&self) -> bool {
         let is_lit = self.lock.is_shut() && !self.lock.rests() && !self.unused.rests();
-        is_lit && self.between.takes_keys() && !self.between.changes() && !self.check.runs()
+        is_lit && self.between.takes_keys() && !self.between.changes() && !self.check.runs() && !self.leave_is_sent()
     }
 
     /// Whether it has drawn the keyboard layouts that there are now: a place in another list is not one in this.

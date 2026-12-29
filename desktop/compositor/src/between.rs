@@ -74,7 +74,7 @@ const MOMENT: Duration = Duration::from_millis(1500);
 const FRAME: Duration = Duration::from_millis(16);
 
 /// The sign-in screen's connection for these words.
-pub const WORDS: Holder = Holder { line: |state| &mut state.between.line, longest: check::LONGEST, said: Comp::between_said, lost: Comp::between_lost };
+pub const WORDS: Holder = Holder { line: |state| &mut state.between.line, longest: check::LONGEST, end: b'\n', opened: |_| {}, said: Comp::between_said, lost: Comp::between_lost };
 
 /// What the account service says at any moment.
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]

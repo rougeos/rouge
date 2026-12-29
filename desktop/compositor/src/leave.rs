@@ -3,7 +3,7 @@
 //!
 //! **[`Start`] and [`Saved`] are the whole list.** The program that draws the locked screen says one of its words,
 //! after a press on it (lock_program.rs). Anything else is none of its words, and ends it. At the sign-in screen
-//! none of it counts: there is no desktop to do it.
+//! Restart and Shut Down count alone, and the leave service is asked for them from here (leave_service.rs).
 //!
 //! - **Sleep** goes on at once. Before the two others the person is asked, as open apps are closed: the question
 //!   stands in the state that the program is told, and only `{"answer":"yes"}` goes on, with a press that began
@@ -38,6 +38,7 @@ use smithay::{
 
 use crate::{
     apps,
+    leave_service::{LEAVE, SignedIn, Step},
     lock_program::{ESCAPE, named},
     state::Comp,
 };
@@ -84,6 +85,9 @@ pub enum Came {
     Work,
     /// Others are signed in.
     People,
+    /// The system has to finish something first. (The leave service's alone.)
+    #[serde(skip_deserializing)]
+    Held,
     Failed,
 }
 
@@ -91,6 +95,8 @@ pub enum Came {
 enum Is {
     Asks,
     Goes(Order),
+    /// The same at the sign-in screen, where the leave service is asked.
+    Served(Step),
     Came(Came),
 }
 
@@ -108,6 +114,8 @@ pub struct Leave {
     is: Is,
     /// Windows were asked to close for it.
     has_closed: bool,
+    /// Who is signed in, where that is why, at the sign-in screen.
+    signed_in: Option<SignedIn>,
     /// The first state with the question that the program was told.
     first: Option<u64>,
     clock: Option<RegistrationToken>,
@@ -118,10 +126,15 @@ impl Leave {
     pub fn told(&self) -> serde_json::Value {
         let is = match self.is {
             Is::Asks => json!("asks"),
-            Is::Goes(_) => json!("goes"),
+            Is::Served(Step::Begun) => json!("begun"),
+            Is::Goes(_) | Is::Served(_) => json!("goes"),
             Is::Came(why) => json!(why),
         };
-        json!({"what": self.what, "is": is, "closed": self.has_closed})
+        let mut told = json!({"what": self.what, "is": is, "closed": self.has_closed});
+        if let Some(who) = &self.signed_in {
+            (told["people"], told["others"]) = (json!(who.people), json!(who.others));
+        }
+        told
     }
 
     pub fn asks(&self) -> bool {
@@ -214,8 +227,8 @@ impl Comp {
     /// The person has pressed on one of the list.
     pub fn leave_starts(&mut self, what: Start) {
         match self.leave {
-            _ if self.lock.is_greeter => {}
-            Some(Leave { is: Is::Goes(_), .. }) => {}
+            _ if self.lock.is_greeter && what == Start::Sleep => {}
+            Some(Leave { is: Is::Goes(_) | Is::Served(_), .. }) => {}
             _ if what == Start::Sleep => self.leave_goes(what),
             _ => self.leave_is(what, Is::Asks, false),
         }
@@ -281,14 +294,44 @@ impl Comp {
     }
 
     fn leave_goes(&mut self, what: Start) {
+        if self.lock.is_greeter {
+            self.leave_is(what, Is::Served(Step::Prepares), false);
+            return self.accounts_open(LEAVE);
+        }
         let is = self.leave_orders(json!({"leave": what})).map_or(Is::Came(Came::Failed), Is::Goes);
         self.leave_is(what, is, false);
     }
 
     fn leave_is(&mut self, what: Start, is: Is, has_closed: bool) {
         self.leave_clock_stops();
-        self.leave = Some(Leave { what, is, has_closed, first: None, clock: None });
+        self.leave = Some(Leave { what, is, has_closed, signed_in: None, first: None, clock: None });
         self.leave_clock();
+    }
+
+    /// What the leave service is asked for, and how far that is.
+    pub fn leave_served(&self) -> Option<(Start, Step)> {
+        self.leave.as_ref().and_then(|l| if let Is::Served(step) = l.is { Some((l.what, step)) } else { None })
+    }
+
+    /// Whether the computer may be on its way by that: nobody can take it back, and nothing else is begun here.
+    pub fn leave_is_sent(&self) -> bool {
+        matches!(self.leave_served(), Some((_, Step::Sent | Step::Begun)))
+    }
+
+    /// The leave service has said something, and that is where it is now.
+    pub fn leave_goes_on(&mut self, step: Step) {
+        if let Some(l) = &mut self.leave {
+            l.is = Is::Served(step);
+        }
+        self.leave_clock();
+    }
+
+    /// It has said why not.
+    pub fn leave_refused(&mut self, why: Came, signed_in: Option<SignedIn>) {
+        self.leave_came_to_nothing(why);
+        if let Some(l) = &mut self.leave {
+            l.signed_in = signed_in;
+        }
     }
 
     /// Its time begins, or begins again. With no clock there is no end to it: it is as if that had rung.
@@ -298,6 +341,7 @@ impl Comp {
             None => return,
             Some(Leave { is: Is::Asks, .. }) => ASKS,
             Some(Leave { is: Is::Goes(_), .. }) => GOES,
+            Some(Leave { is: Is::Served(step), .. }) => self.check.limit(step.limit()),
             Some(Leave { is: Is::Came(_), .. }) => SAYS,
         };
         match self.after(of, |state| state.leave_rings()) {
@@ -320,7 +364,7 @@ impl Comp {
         let Some(l) = &mut self.leave else { return };
         l.clock = None;
         match l.is {
-            Is::Goes(_) => self.leave_came_to_nothing(Came::Failed),
+            Is::Goes(_) | Is::Served(_) => self.leave_came_to_nothing(Came::Failed),
             _ => self.leave = None,
         }
     }
@@ -328,9 +372,13 @@ impl Comp {
     /// Nothing of it stands any more. One that is under way is taken back, as far as it can be.
     pub fn leave_over(&mut self) {
         self.leave_clock_stops();
-        if let Some(Leave { is: Is::Goes(order), .. }) = self.leave.take() {
-            self.feed_order(&json!({"leave": "back", "n": order.n}));
-            self.end_back();
+        match self.leave.take() {
+            Some(Leave { is: Is::Goes(order), .. }) => {
+                self.feed_order(&json!({"leave": "back", "n": order.n}));
+                self.end_back();
+            }
+            Some(Leave { is: Is::Served(_), .. }) => self.leave_line.leave(),
+            _ => {}
         }
     }
 
@@ -368,8 +416,12 @@ impl Comp {
         self.leave.as_ref().is_some_and(|l| l.has_closed && matches!(l.is, Is::Goes(_)))
     }
 
-    /// At each turn of the loop: the desktop's program may have ended with it in hand.
+    /// At each turn of the loop: the desktop's program may have ended with it in hand; and at the sign-in screen
+    /// somebody may sign in, whom the leave service does not see yet.
     pub fn leave_follow(&mut self) {
+        if matches!(self.leave_served(), Some((_, Step::Prepares))) && !self.lock_program_is_free() {
+            self.leave_over();
+        }
         if let Some(Leave { is: Is::Goes(order), .. }) = self.leave
             && !self.feed_stands(order.piece, order.generation)
         {
