@@ -55,6 +55,16 @@ method EndSession(environment: string, session: string) -> ()
 # break is dropped). The last window typed in sets the size; an input with
 # nothing in it types nothing. A program writes no faster than the slowest window
 # reads.
+#
+# The replay draws the screen again and does nothing else. The holder puts in it
+# only what it knows: text, cursor movement and editing, colours and styles,
+# modes, the title, the palette's colours, links, the working folder and the
+# shell's marks of prompts. All else is left out, pictures among it. The window's
+# terminal keeps to the same: from 5 until 6 it answers nothing and does nothing
+# but draw. No reply to a query and no report of focus, size or theme; no
+# clipboard, notification or bell; no change of its window's size, place or
+# state (the title is drawn). From 6 on it acts as usual. A window attached in
+# the middle of a sequence gets the rest of it as output, after 6.
 method Attach(environment: string, session: string, rows: int, columns: int) -> ()
 
 # reason: not_in_dev_mode, not_allowed, no_environment, no_session, name, busy
