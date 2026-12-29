@@ -1,0 +1,47 @@
+From 692dc33d7c0b725142564ed3932239c1bd5aa628 Mon Sep 17 00:00:00 2001
+From: Quentin Calvez <quentin.calvez@quentez.com>
+Date: Mon, 28 Dec 2026 22:55:50 -0800
+Subject: [PATCH] popup: a popup hears the modifiers it opens with
+
+A popup is given the keyboard, and told the modifiers, before the host has it as mapped. The host
+dropped them, and the wire, which holds them as sent, sends them again only at a change. What a
+popup shows while a key is held, as a menu's other choice does for Option, was so not shown when the
+key was down already as the popup opened.
+
+Its content takes them at once now. It is laid out and asked to draw only once it is mapped.
+---
+ crates/rune-shell/src/popup/host/input/route.rs | 12 +++++++-----
+ 1 file changed, 7 insertions(+), 5 deletions(-)
+
+diff --git a/crates/rune-shell/src/popup/host/input/route.rs b/crates/rune-shell/src/popup/host/input/route.rs
+index 6f47a89a6..c9656b379 100644
+--- a/crates/rune-shell/src/popup/host/input/route.rs
++++ b/crates/rune-shell/src/popup/host/input/route.rs
+@@ -264,9 +264,9 @@ impl PopupHost {
+         modifier_state: KeyModifierState,
+         now: Instant,
+     ) {
+-        let Some((rect, scale)) = self.mapped_geometry(id) else {
+-            return;
+-        };
++        // A popup gets the keyboard before it is mapped here, and is told the modifiers then. The
++        // wire holds them as sent and does not send them again, so its content takes them now.
++        let geometry = self.mapped_geometry(id);
+         let dark = self.system_dark;
+         let srgb = self.srgb_blend;
+         let queued = self
+@@ -274,10 +274,12 @@ impl PopupHost {
+             .get_mut(&id)
+             .and_then(|e| e.content.as_deref_mut())
+             .is_some_and(|content| {
+-                content.ensure_laid_out(rect, scale, dark, srgb, now);
++                if let Some((rect, scale)) = geometry {
++                    content.ensure_laid_out(rect, scale, dark, srgb, now);
++                }
+                 content.set_modifiers(mods, modifier_state)
+             });
+-        if queued {
++        if queued && let Some((rect, scale)) = geometry {
+             self.finish_content_input(id, rect, scale, now);
+         }
+     }
