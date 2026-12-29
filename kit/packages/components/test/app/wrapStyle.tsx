@@ -71,6 +71,7 @@ const Tip = tiwi.view`
 `;
 
 const Words = tiwi.text`
+  shrink
   whitespace-normal
   text-sm
   text-black
@@ -86,8 +87,8 @@ const Words = tiwi.text`
       end: `text-right`,
     },
     clamp: {
-      2: `line-clamp-2`,
-      3: `line-clamp-3`,
+      two: `line-clamp-2`,
+      three: `line-clamp-3`,
     },
   }}
 `;
@@ -103,24 +104,24 @@ interface Case {
   readonly want: readonly string[] | "same";
   readonly width?: number;
   readonly align?: "center" | "end";
-  readonly clamp?: 2 | 3;
+  readonly clamp?: "two" | "three";
 }
 
 const CASES: Readonly<Record<string, Case>> = {
-  "unasked": { text: CHOOSE, way: undefined, want: ["Choose a conversation from the list, or start a", "new one."] },
+  "unasked": { text: CHOOSE, way: undefined, want: ["Choose a conversation from the list, or start a new", "one."], width: 350 },
   "balanced": { text: CHOOSE, way: "balance", want: CHOSEN },
   "balanced.center": { text: CHOOSE, way: "balance", want: CHOSEN, align: "center" },
   "balanced.end": { text: CHOOSE, way: "balance", want: CHOSEN, align: "end" },
   "balanced.soft-hyphen": { text: mark(MARKED), way: "balance", want: [`Keine Wiederherstellungs${H}`, "punkte auf diesem Rechner"] },
   "balanced.right-to-left": { text: HEBREW, way: "balance", want: ["אפשר לבחור שיחה מהרשימה", "או להתחיל שיחה חדשה עכשיו"] },
   "balanced.paragraphs": { text: `${CHOOSE}\n${CHOOSE}`, way: "balance", want: [...CHOSEN, ...CHOSEN] },
-  "balanced.not-cut": { text: CHOOSE, way: "balance", want: CHOSEN, clamp: 3 },
-  "balanced.cut": { text: LONG, way: "balance", want: "same", clamp: 2 },
+  "balanced.not-cut": { text: CHOOSE, way: "balance", want: CHOSEN, clamp: "three" },
+  "balanced.cut": { text: LONG, way: "balance", want: "same", clamp: "two" },
   "balanced.seven-lines": { text: LONG, way: "balance", want: "same" },
-  "pretty": { text: CHOOSE, way: "pretty", want: ["Choose a conversation from the list, or", "start a new one."] },
-  "pretty.right-to-left": { text: HEBREW, way: "pretty", want: ["אפשר לבחור שיחה מהרשימה או להתחיל", "שיחה חדשה עכשיו"] },
-  "pretty.cut": { text: LONG, way: "pretty", want: "same", clamp: 2 },
-  "taken-back": { text: CHOOSE, way: "back", want: "same" },
+  "pretty": { text: CHOOSE, way: "pretty", want: ["Choose a conversation from the list, or start a", "new one."], width: 350 },
+  "pretty.right-to-left": { text: HEBREW, way: "pretty", want: ["אפשר לבחור שיחה מהרשימה או להתחיל שיחה", "חדשה עכשיו"], width: 325 },
+  "pretty.cut": { text: LONG, way: "pretty", want: "same", clamp: "two" },
+  "taken-back": { text: CHOOSE, way: "back", want: "same", width: 350 },
 };
 
 const drawn = (c: Case) => <Words $way={c.way} $align={c.align} $clamp={c.clamp}>{c.text}</Words>;
