@@ -8588,7 +8588,7 @@ def session_ready(renderer, target, work):
         keeps = other = None
         try:
             keeps, other = ShellProbe(keeps_l), ShellProbe(other_l)
-            r = keeps(whole), other("toplevel 300 200 30a060")
+            r = keeps("toplevel 400 300 3355aa"), other("toplevel 300 200 30a060")
             early = ready(0.4)
             in_ = lines("its first window is on the screen")
             check(early is None and len(in_) == 1 and "`other`" in in_[0],
