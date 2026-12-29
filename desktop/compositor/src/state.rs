@@ -524,6 +524,7 @@ pub struct Comp {
     pub password: crate::password::Password,
     pub check: crate::check::Checks,
     pub between: crate::between::Between,
+    pub asking: crate::administrator::Asking,
     /// Each framed window's shadow and corners for the next frame (frames.rs).
     pub frame_draws: crate::frames::Draws,
     pub sliced: crate::frames::SlicedPictures,
@@ -774,6 +775,7 @@ impl Comp {
             password: Default::default(),
             check: Default::default(),
             between: Default::default(),
+            asking: Default::default(),
             frame_draws: Default::default(),
             sliced: Default::default(),
             due_queued: false,
