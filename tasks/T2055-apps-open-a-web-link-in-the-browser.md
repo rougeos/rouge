@@ -5,7 +5,7 @@ status: in-progress
 owner: t2055-links
 area: os
 created: 2026-12-27
-updated: 2026-12-29T04:53Z
+updated: 2026-12-29T04:55Z
 parent: T1733
 ---
 
@@ -36,3 +36,8 @@ The system's part is the request an app makes for this. It is refused today.
 - 2026-12-29T04:53Z Moved to the front of the permission work.
   - Seen with a real app on the test PC: a link to its sign-in page opens nothing, so nobody can sign in through the browser. It is so in every sandboxed app.
   - The rule is decided (D255): web links only, and only right after a press. The design comes first, since switching the request on by itself would not keep that rule.
+- 2026-12-29T04:55Z The work is shared out with Kit.
+  - The base: the program that takes such requests refuses everything but web links, and always asks the desktop first.
+  - The desktop: says yes only when the app had a press a moment ago, and names the person's browser.
+  - It is switched on in the image only when both halves are there and have been read.
+  - The way back from the browser into the app is the second step.
