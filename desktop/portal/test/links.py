@@ -357,8 +357,9 @@ def own(desk):
         quiet()
         service.says["example"] = said
         answer = link()
-        check(f"rouge-apps says {what}: canceled", answer == canceled and service.asked == ["example"], (answer, service.asked))
-    check("the log says so", "opening an app's link: no app is named for this kind of link" in desk.log())
+        # (Each reason is logged once in a minute, so the first case is the one that the log can tell.)
+        check(f"rouge-apps says {what}: canceled, with no app named",
+              answer == canceled and service.asked == ["example"] and "opening an app's link: no app is named for this kind of link" in desk.log(), (answer, service.asked))
     service.says["example"] = links_answer("example", ids=("org.example.Stranger",))
     quiet()
     answer = link()
@@ -371,7 +372,10 @@ def own(desk):
     desk.press(BROWSER)
     path, first = desk.begin(**arguments())
     until(lambda: service.asked, 3)
+    # (Past the half second for which an app is refused until its press is known.)
+    quiet()
     desk.compositor.asked.clear()
+    desk.press(BROWSER)
     answer = desk.choose(**arguments())
     check("a caller has one request at a time", answer == canceled and not desk.compositor.asked and not first, (answer, first))
     took = timed(lambda: until(lambda: first, 12))
