@@ -1,5 +1,4 @@
 From 46426add0494f49a133935814bddf1eb8ee544c1 Mon Sep 17 00:00:00 2001
-From: Rouge <rouge@invalid>
 Date: Mon, 21 Dec 2026 16:14:56 -0800
 Subject: [PATCH] Wayland: a finger or continuous scroll is in surface points,
  one for one
