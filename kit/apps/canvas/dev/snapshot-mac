@@ -2,7 +2,7 @@
 # Renders canvas entries to images on this Mac with no window shown (the renderer's offscreen
 # headless host, on the GPU): `kit-canvas snapshot` with the macOS build's environment.
 #
-#   kit/apps/canvas/dev/snapshot-mac [folder...] [--out DIR] [--scale 2] [--only PATTERN] [--keep] [--build]
+#   kit/apps/canvas/dev/snapshot-mac [folder...] [--out DIR] [--scale 2] [--only PATTERN] [--locale TAG[,TAG...]] [--keep] [--build]
 #
 # It takes a native module that is kept already and never compiles one unasked (T2014); --build
 # compiles one where none matches.
