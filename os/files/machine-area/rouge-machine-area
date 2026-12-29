@@ -263,8 +263,10 @@ create() {
     # The secret is 256 random bits, so a fast key derivation is enough.
     # A keeper that refuses here leaves only machine.area.new, never used.
     key_in new || exit 1
+    # 64 KiB of header text: a slot and its name for each administrator
+    # (accounts, area_key.rs) does not fit in the 16 KiB default.
     cryptsetup luksFormat --type luks2 -q --batch-mode --key-file "/dev/fd/${kfd}" --keyfile-size 32 \
-        --key-slot "${new_slot}" --pbkdf pbkdf2 --pbkdf-force-iterations 1000 --label rouge-machine "${new}"
+        --key-slot "${new_slot}" --pbkdf pbkdf2 --pbkdf-force-iterations 1000 --luks2-metadata-size 64k --label rouge-machine "${new}"
     key_out
     open_new "${new}"
     # 4 KiB sectors: readable by 4 KiB and 16 KiB page kernels alike (spec 36).

@@ -142,6 +142,16 @@ pub fn check_segment(hdr: &serde_json::Value) -> Res<()> {
     check_segment_of(hdr, &[4096])
 }
 
+/// The machine area's header: its data segment as we make it, and no activation
+/// flags stored in it, which libcryptsetup would apply (discards among them).
+pub fn check_area_header(hdr: &serde_json::Value) -> Res<()> {
+    check_segment_of(hdr, &[512, 4096])?;
+    if hdr["config"]["flags"].as_array().is_some_and(|a| !a.is_empty()) {
+        return Err(format!("{IMAGE_MISMATCH} (flags stored in the header)"));
+    }
+    Ok(())
+}
+
 /// The same, with the sector sizes that the image may have.
 fn check_segment_of(hdr: &serde_json::Value, sectors: &[u64]) -> Res<()> {
     use serde_json::Value;
@@ -178,6 +188,12 @@ fn check_segment_of(hdr: &serde_json::Value, sectors: &[u64]) -> Res<()> {
 /// them at a format, and a header from a disk may say anything.
 const DIGEST_PASSES: u64 = 32 << 20;
 
+/// 32 bytes in base64, written the one way: libcryptsetup's decoder also takes
+/// spaces and new lines, and a digest of 20 bytes.
+fn is_digest(s: &str) -> bool {
+    s.len() == 44 && s.ends_with('=') && s.bytes().take(43).all(|b| b.is_ascii_alphanumeric() || b == b'+' || b == b'/')
+}
+
 /// Whether `slot` is one for a random key as cryptsetup and this service make
 /// them, so that trying it is cheap and only the right key passes. A slot whose
 /// area is encrypted with a null cipher takes any key, so the ciphers are named.
@@ -201,7 +217,7 @@ pub fn is_random_key_slot(hdr: &serde_json::Value, slot: u32) -> bool {
         && matches!(digests[..], [d] if d["type"] == "pbkdf2" && d["hash"] == "sha256"
             && d["segments"] == serde_json::json!(["0"])
             && d["iterations"].as_u64().is_some_and(|n| n <= DIGEST_PASSES)
-            && d["digest"].as_str().is_some_and(|s| s.len() == 44))
+            && d["digest"].as_str().is_some_and(is_digest))
 }
 
 unsafe extern "C" fn unsaid(_: c_int, _: *const c_char, _: *mut c_void) {}
@@ -350,7 +366,7 @@ impl Device {
     pub fn open_area(image: std::fs::File) -> Res<Device> {
         let path = format!("/proc/self/fd/{}", image.as_raw_fd());
         let d = Device::load_unchecked(image, None, &path, "the machine area")?;
-        check_segment_of(&d.header()?, &[512, 4096])?;
+        check_area_header(&d.header()?)?;
         Ok(d)
     }
 

@@ -421,11 +421,21 @@ impl Area {
     /// where there is none, or where it cannot be read: nothing depends on it
     /// but what the screen says.
     pub fn read_note(&self, name: &str) -> Note {
-        let v = read_json(&self.note_path(name)).unwrap_or_else(|e| {
+        self.try_read_note(name).unwrap_or_else(|e| {
             rouge_peer::log!("{name}: the note: {e}");
-            Some(Value::Null)
-        });
-        match v {
+            Note::default()
+        })
+    }
+
+    /// The same, saying when the note could not be read. One that is read and is
+    /// no note is the empty note.
+    fn try_read_note(&self, name: &str) -> Res<Note> {
+        let v = match fs::read(self.note_path(name)) {
+            Ok(b) => Some(serde_json::from_slice(&b).unwrap_or(Value::Null)),
+            Err(e) if e.kind() == ErrorKind::NotFound => None,
+            Err(e) => return Err(format!("read the note: {e}")),
+        };
+        Ok(match v {
             None => Note { lost: Some(false), ..Note::default() },
             Some(Value::Object(v)) => Note {
                 signin: v.get("signin").and_then(Value::as_u64),
@@ -434,7 +444,19 @@ impl Area {
                 area_key: v.get("areaKey").and_then(Value::as_str).filter(|s| ["does_not_open", "no_room"].contains(s)).map(String::from),
             },
             Some(_) => Note::default(),
+        })
+    }
+
+    /// The note with `change` made to it, written where that differs. A note
+    /// that cannot be read is left as it is.
+    pub fn change_note(&self, name: &str, change: impl FnOnce(&mut Note)) -> Res<()> {
+        let was = self.try_read_note(name)?;
+        let mut note = was.clone();
+        change(&mut note);
+        if note == was {
+            return Ok(());
         }
+        self.write_note(name, &note)
     }
 
     pub fn write_note(&self, name: &str, note: &Note) -> Res<()> {
@@ -531,6 +553,16 @@ impl Area {
                 Ok(None) => {}
                 Err(e) => rouge_peer::log!("record {name:?}: {e}"),
             }
+        }
+        Ok(out)
+    }
+
+    /// Every record, or an error where one of them cannot be read: the list and
+    /// whether it is whole from one reading.
+    pub fn all_records(&self) -> Res<Vec<Record>> {
+        let mut out = Vec::new();
+        for name in self.names("users")? {
+            out.extend(self.read_record(&name).map_err(|e| format!("a record cannot be read: {e}"))?);
         }
         Ok(out)
     }
@@ -795,6 +827,34 @@ mod tests {
         assert_eq!(names, vec!["u1".to_string()]);
         assert_eq!(a.unreadable().unwrap(), vec!["u0".to_string()]);
         std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn a_note_that_cannot_be_read_is_not_written_over() {
+        let dir = temp_dir("note-unread");
+        let a = Area::open(&dir).unwrap();
+        a.write_note("u1", &Note { signin: Some(3), ..Note::default() }).unwrap();
+        // A read that fails while a write would not: a link to itself.
+        let at = a.note_path("u1");
+        fs::remove_file(&at).unwrap();
+        std::os::unix::fs::symlink(&at, &at).unwrap();
+        assert!(a.change_note("u1", |n| n.unsaved = true).is_err());
+        assert!(fs::symlink_metadata(&at).unwrap().is_symlink(), "written over");
+        // One that is read and is no note is replaced.
+        fs::remove_file(&at).unwrap();
+        fs::write(&at, "{").unwrap();
+        a.change_note("u1", |n| n.unsaved = true).unwrap();
+        assert!(a.read_note("u1").unsaved);
+    }
+
+    #[test]
+    fn every_record_or_none() {
+        let dir = temp_dir("all-records");
+        let a = Area::open(&dir).unwrap();
+        a.write_record(&crate::record::sample("u1")).unwrap();
+        assert_eq!(a.all_records().unwrap().len(), 1);
+        fs::write(dir.join("users/u2.json"), "{").unwrap();
+        assert!(a.all_records().is_err());
     }
 
     #[test]

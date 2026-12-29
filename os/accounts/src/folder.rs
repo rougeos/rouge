@@ -1289,6 +1289,8 @@ fn own_dir(top: &Path, make: bool) -> Res<Option<OwnedFd>> {
             if unsafe { libc::mkdirat(t.as_raw_fd(), n.as_ptr(), 0o700) } != 0 {
                 return Err(io("mkdir rouge", std::io::Error::last_os_error()));
             }
+            // The new name made durable, through a descriptor that can be.
+            std::fs::File::open(format!("/proc/self/fd/{}", t.as_raw_fd())).and_then(|f| f.sync_all()).map_err(|e| io("sync the folder's top", e))?;
             open().map(Some).map_err(|e| io("open rouge", e))
         }
         Err(e) => Err(io("open rouge (it must be a directory in the folder's top level)", e)),
@@ -1327,6 +1329,11 @@ pub fn write_own(top: &Path, name: &str, data: &[u8]) -> Res<()> {
         }
         std::fs::File::from(dir.try_clone()?).sync_all()
     })();
+    if r.is_err() {
+        // What is left of it may be a key.
+        // SAFETY: a valid name in an open directory.
+        unsafe { libc::unlinkat(df, tmp.as_ptr(), 0) };
+    }
     r.map_err(|e| io("write", e))
 }
 
@@ -1348,6 +1355,7 @@ pub fn read_own(top: &Path, name: &str, buf: &mut [u8]) -> Res<Option<usize>> {
         match f.read(&mut buf[n..]) {
             Ok(0) => break,
             Ok(more) => n += more,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
             Err(e) => return Err(io(name, e)),
         }
     }

@@ -33,7 +33,9 @@ use crate::tries;
 use crate::turns;
 use crate::steps::Hook;
 use crate::steps::{self, Created, Ctx, Ended, Images, NewAccount, NotDone, Res};
-use crate::store::{Area, Note};
+use crate::store::Area;
+#[cfg(test)]
+use crate::store::Note;
 use crate::userdb::{self, Snapshot};
 use crate::util::{self, RUN_DIR, SOCKET};
 use serde_json::{json, Value};
@@ -254,13 +256,8 @@ fn refresh_now() {
         Err(e) => rouge_peer::log!("records: {e}"),
     }
     // The slots of accounts that are gone or no administrator any more.
-    let holders = || {
-        // Nobody's slot goes while a record cannot be read: it may be theirs.
-        if !svc().area.unreadable()?.is_empty() {
-            return Err("a record cannot be read; no slot is removed".into());
-        }
-        Ok(svc().area.records()?.into_iter().filter(area_key::holds_a_key).map(|r| r.luks_uuid).collect())
-    };
+    // Nobody's slot goes while a record cannot be read: it may be theirs.
+    let holders = || Ok(svc().area.all_records()?.into_iter().filter(area_key::holds_a_key).map(|r| r.luks_uuid).collect());
     match way().sweep(holders) {
         Ok(0) => {}
         Ok(n) => rouge_peer::log!("the machine area: {n} key slot(s) that were no administrator's are gone"),
@@ -1374,6 +1371,11 @@ pub(crate) fn set_administrator(caller: &UnixStream, by: (u32, &str), password: 
     give_copies(caller, end, pair.as_ref());
     let said = asked_change(op, caller, end, &name, |begin| {
         let said = ask::set_administrator(&ctx(), by, &name, target, administrator, pair.as_ref(), begin);
+        if let Ok(rec) = record(&name) {
+            if !area_key::holds_a_key(&rec) {
+                drop_area_slot(&name, &rec.luks_uuid);
+            }
+        }
         area_key_in_open_folder(&name);
         said
     });
@@ -1614,8 +1616,8 @@ fn note_signin(name: &str, by_key: bool) {
     }
     let _l = notes_lock().lock().unwrap_or_else(|e| e.into_inner());
     let last = area.record_names().unwrap_or_default().iter().filter_map(|n| area.read_note(n).signin).max();
-    let note = Note { signin: Some(last.map_or(1, |n| n.saturating_add(1))), unsaved: false, ..area.read_note(name) };
-    if let Err(e) = area.write_note(name, &note) {
+    let signin = Some(last.map_or(1, |n| n.saturating_add(1)));
+    if let Err(e) = area.change_note(name, |n| (n.signin, n.unsaved) = (signin, false)) {
         rouge_peer::log!("{name}: the note of the sign-in: {e}");
     }
 }
@@ -1625,8 +1627,7 @@ fn note_signin(name: &str, by_key: bool) {
 fn note_unsaved(name: &str) {
     let _l = notes_lock().lock().unwrap_or_else(|e| e.into_inner());
     let area = &svc().area;
-    let note = Note { unsaved: true, ..area.read_note(name) };
-    if let Err(e) = area.write_note(name, &note) {
+    if let Err(e) = area.change_note(name, |n| n.unsaved = true) {
         rouge_peer::log!("{name}: the note of what was not saved: {e}");
     }
 }
@@ -1635,11 +1636,8 @@ fn note_unsaved(name: &str) {
 /// a clean sign-out after it was told, so that it is said again after a crash.
 fn note_lost(area: &Area, name: &str, lost: Option<bool>) {
     let _l = notes_lock().lock().unwrap_or_else(|e| e.into_inner());
-    let note = area.read_note(name);
-    if note.lost != lost {
-        if let Err(e) = area.write_note(name, &Note { lost, ..note }) {
-            rouge_peer::log!("{name}: the note of the log set aside: {e}");
-        }
+    if let Err(e) = area.change_note(name, |n| n.lost = lost) {
+        rouge_peer::log!("{name}: the note of the log set aside: {e}");
     }
 }
 
@@ -1726,11 +1724,16 @@ fn keep_area_key(top: &Path, name: &str) {
             return;
         }
     };
-    let note = svc().area.read_note(name);
-    if note.area_key.as_deref() != wrong {
-        if let Err(e) = svc().area.write_note(name, &Note { area_key: wrong.map(String::from), ..note }) {
-            rouge_peer::log!("{name}: the note: {e}");
-        }
+    if let Err(e) = svc().area.change_note(name, |n| n.area_key = wrong.map(String::from)) {
+        rouge_peer::log!("{name}: the note: {e}");
+    }
+}
+
+/// The slot of an account that is demoted or erased, gone with that change. What
+/// fails is said; the sweep tries again.
+fn drop_area_slot(name: &str, account: &str) {
+    if let Err(e) = way().drop_account(account) {
+        rouge_peer::log!("{name}: their key slot in the machine area was not removed: {e}");
     }
 }
 
@@ -2169,7 +2172,11 @@ fn op_admin(req: &Value) -> R {
         let t0 = Instant::now();
         let mut after = rec;
         pair::set_right(&mut after, on, None)?;
+        let account = after.luks_uuid.clone();
         steps::update(&ctx(), name, |r| *r = after)?;
+        if !on {
+            drop_area_slot(name, &account);
+        }
         area_key_in_open_folder(name);
         Ok(json!({"changed": true, "admin": on, "seconds": t0.elapsed().as_secs_f64()}))
     })
@@ -2227,7 +2234,12 @@ fn wipe_locked(name: &str, asked: bool) -> R {
     }
     // Signed out, and nothing written down of the removal.
     HOOK.at("wipe", name, 0)?;
+    // Read while there is a record to read it from.
+    let account = svc().area.read_record(name).ok().flatten().map(|r| r.luks_uuid);
     let erased = slow::timed("removing the folder", || steps::wipe(&ctx(), name))?;
+    if let Some(account) = account {
+        drop_area_slot(name, &account);
+    }
     let left = left_of(name);
     if !left.is_empty() {
         return Err(format!("{name}: still present after removal: {left:?}"));
