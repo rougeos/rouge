@@ -66,8 +66,10 @@ mod kept_room;
 mod launched;
 mod launcher;
 mod letters;
+mod lines;
 mod menu_key;
 mod minimize;
+mod numbers;
 mod pictures;
 mod light;
 mod layout;
@@ -117,6 +119,7 @@ mod lock_program;
 mod align;
 mod material;
 mod shape;
+mod shares;
 mod scanout;
 #[cfg(feature = "scanout-check")]
 mod scanout_check;
@@ -145,7 +148,10 @@ mod wallpaper;
 mod way;
 mod word_list;
 
-use std::{path::PathBuf, time::Instant};
+use std::{
+    path::PathBuf,
+    time::{Duration, Instant},
+};
 
 use smithay::{
     output::Mode,
@@ -286,10 +292,13 @@ fn parse_args() -> Args {
     a
 }
 
+/// How long the apps' requests are read in one turn of the loop: a frame has 16 ms, or 6.
+const CLIENTS_TURN: Duration = Duration::from_millis(4);
+
 /// The libraries' modules that handle keys (`log_to`).
 const KEY_MODULES: [&str; 3] = ["smithay::input::keyboard", "smithay::wayland::seat::keyboard", "xkbcommon"];
 
-/// The log, on stderr. What is in it is what `asked` says
+/// The log, on stderr (lines.rs). What is in it is what `asked` says
 /// (`ROUGE_COMPOSITOR_LOG`), or our own lines and the libraries' warnings where
 /// that is not set or cannot be read. But the modules that handle keys write
 /// nothing below a warning, whatever it says: that is a filter of its own, and a
@@ -301,7 +310,7 @@ fn log_to(asked: Option<&str>) -> impl tracing::Subscriber + Send + Sync + use<>
         let is_in = |module: &&str| line.target().strip_prefix(*module).is_some_and(|rest| rest.is_empty() || rest.starts_with("::"));
         *line.level() <= tracing::Level::WARN || !KEY_MODULES.iter().any(is_in)
     });
-    tracing_subscriber::registry().with(asked).with(keys).with(tracing_subscriber::fmt::layer().with_writer(std::io::stderr).with_ansi(false))
+    tracing_subscriber::registry().with(asked).with(keys).with(tracing_subscriber::fmt::layer().with_writer(|| lines::Lines).with_ansi(false))
 }
 
 fn main() {
@@ -502,10 +511,24 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     };
     handle
         .insert_source(Generic::new(display, Interest::READ, LoopMode::Level), |_, display, state| {
-            // SAFETY: the display is not dropped while the loop runs.
-            if let Err(e) = unsafe { display.get_mut().dispatch_clients(state) } {
-                tracing::warn!("dispatching clients: {e}");
+            // Each app has its turn (T109; crates/wayland-backend): one is read, then the next. What is
+            // left after `CLIENTS_TURN` waits until input, drawing and all else had theirs.
+            let until = Instant::now() + CLIENTS_TURN;
+            loop {
+                // SAFETY: the display is not dropped while the loop runs.
+                match unsafe { display.get_mut().dispatch_clients(state) } {
+                    Ok(0) => break,
+                    Ok(_) if Instant::now() < until => {}
+                    Ok(_) => break,
+                    Err(e) => {
+                        tracing::warn!("dispatching clients: {e}");
+                        break;
+                    }
+                }
             }
+            state.look_at_all();
+            state.weigh();
+            // After these: what one that they ended was holding goes in this turn too.
             state.clients_left();
             Ok(PostAction::Continue)
         })

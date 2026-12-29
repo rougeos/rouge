@@ -44,7 +44,7 @@ use smithay::{
         wayland_server::{
             Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource,
             backend::{ClientData, ClientId, DisconnectReason},
-            protocol::{wl_buffer::WlBuffer, wl_data_device, wl_data_device_manager, wl_data_source::WlDataSource, wl_output::WlOutput, wl_seat::WlSeat, wl_subcompositor, wl_surface::WlSurface},
+            protocol::{wl_buffer::WlBuffer, wl_data_device, wl_data_device_manager, wl_data_source::WlDataSource, wl_output::WlOutput, wl_region, wl_seat::WlSeat, wl_subcompositor, wl_surface::{self, WlSurface}},
         },
     },
     utils::{Clock, Logical, Monotonic, Point, Rectangle, Serial, Size},
@@ -230,6 +230,10 @@ pub struct Comp {
     pub loop_signal: LoopSignal,
     /// Who has connections, and how many there may be (clients.rs).
     pub peers: crate::clients::Peers,
+    /// The regions' rectangles, and when every app's share was last looked at (shares.rs).
+    pub regions: crate::shares::Regions,
+    pub shares_looked: std::time::Instant,
+    pub weighed: crate::shares::Weighed,
     /// The sandboxes whose apps may connect (sandbox.rs).
     pub contexts: crate::sandbox::Contexts,
     /// Who is told that nobody is using the machine (idle.rs).
@@ -643,6 +647,9 @@ impl Comp {
             loop_signal,
             // Room for nobody until main says the limit.
             peers: crate::clients::Peers::new(0),
+            regions: Default::default(),
+            shares_looked: std::time::Instant::now(),
+            weighed: Default::default(),
             contexts,
             idle,
             alive: Default::default(),
@@ -1540,7 +1547,7 @@ fn below_the_bar(output: Rectangle<i32, Logical>, usable: Rectangle<i32, Logical
 
 /// The most parents a surface has, its window's own counted: a program's
 /// subsurfaces are a few deep.
-const SURFACE_PARENTS_MAX: usize = 32;
+pub const SURFACE_PARENTS_MAX: usize = 32;
 
 /// Whether there is more than `levels` of subsurfaces below a surface.
 fn is_deeper(surface: &WlSurface, levels: usize) -> bool {
@@ -3469,7 +3476,11 @@ impl CompositorHandler for Comp {
     /// so that its first buffer can be drawn at it.
     fn new_surface(&mut self, surface: &WlSurface) {
         self.tell_scale_one(surface);
-        add_pre_commit_hook::<Self, _>(surface, |state, _, surface| state.hold_unfinished(surface));
+        self.surface_counts(surface);
+        add_pre_commit_hook::<Self, _>(surface, |state, _, surface| {
+            state.commit_asked(surface);
+            state.hold_unfinished(surface);
+        });
     }
 
     /// A surface's parents are walked by the compositor, at most
@@ -3512,6 +3523,7 @@ impl CompositorHandler for Comp {
         crate::damage::bound(surface, &mut self.screens[screen].redrawn);
         let had_buffer = has_buffer(surface);
         smithay::backend::renderer::utils::on_commit_buffer_handler::<Self>(surface);
+        self.commit_taken(surface);
         self.question_commit(surface, has_buffer(surface));
         self.memory_commit(surface);
         self.pictures_commit(surface);
@@ -3586,6 +3598,7 @@ impl CompositorHandler for Comp {
         // The focused window's surface going (before its toplevel) is no
         // focus (feed.rs).
         self.feed_gone(surface);
+        self.surface_uncounts(surface);
         self.keeper_gone(surface);
         self.launcher_gone(|l| l.wl_surface() == surface);
         self.kept_gone(|l| l.wl_surface() == surface);
@@ -4903,14 +4916,15 @@ impl OutputHandler for Comp {
 impl smithay::wayland::pointer_constraints::PointerConstraintsHandler for Comp {}
 
 // As Smithay's `delegate_dispatch2!` writes them, with `after_request`.
-impl<I: Resource, U: Dispatch2<I, Comp>> Dispatch<I, U> for Comp
+impl<I: Resource + 'static, U: Dispatch2<I, Comp>> Dispatch<I, U> for Comp
 where
     I::Request: 'static,
 {
     fn request(
-        state: &mut Self, client: &Client, resource: &I, request: I::Request, data: &U, dh: &DisplayHandle,
+        state: &mut Self, client: &Client, resource: &I, mut request: I::Request, data: &U, dh: &DisplayHandle,
         init: &mut DataInit<'_, Self>,
     ) {
+        crate::numbers::within(&mut request);
         if crate::copied::announces(&request).is_some_and(|bytes| !state.copied.add(resource.id(), bytes)) {
             return;
         }
@@ -4919,6 +4933,12 @@ where
         {
             return;
         }
+        if let Some(wl_region::Request::Add { .. } | wl_region::Request::Subtract { .. }) = (&request as &dyn std::any::Any).downcast_ref()
+            && !state.region_takes(client, resource.id())
+        {
+            return;
+        }
+        let damaged = matches!((&request as &dyn std::any::Any).downcast_ref(), Some(wl_surface::Request::Damage { .. } | wl_surface::Request::DamageBuffer { .. }));
         // The library is given a copy of ours in its place (pasted.rs).
         if let Some(wl_data_device::Request::SetSelection { source, .. }) = (&request as &dyn std::any::Any).downcast_ref() {
             state.copies(client, source.clone());
@@ -4940,9 +4960,16 @@ where
         if crate::clients::leaves_descriptors(I::interface().name) {
             crate::clients::after_request(state);
         }
+        if let Some(surface) = (resource as &dyn std::any::Any).downcast_ref().filter(|_| damaged) {
+            crate::damage::bound_asked(surface);
+        }
+        state.asked(client);
     }
 
     fn destroyed(state: &mut Self, client: ClientId, resource: &I, data: &U) {
+        if I::interface().name == "wl_region" {
+            state.regions.gone(&resource.id());
+        }
         if crate::copied::counted(I::interface().name) {
             state.copied.gone(&resource.id());
             state.copy_gone(&resource.id());

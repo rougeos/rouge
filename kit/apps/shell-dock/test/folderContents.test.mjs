@@ -55,6 +55,13 @@ test("a name that is no text is shown, and stays its bytes", t => {
   assert.equal(item.kind, "pdf");
 });
 
+test("a name reads as it is, and is opened by what it has (T109)", t => {
+  const { contents, items } = byHand(t);
+  items(["Bill\u202efdp.sh"], ["\u2067\u200fa\u2069.txt"], ["\u062a\u0642\u0631\u064a\u0631.pdf"]);
+  assert.deepEqual(contents.now().items.map(({ label }) => label), ["Billfdp.sh", "a.txt", "\u062a\u0642\u0631\u064a\u0631.pdf"]);
+  assert.equal(contents.now().items[0].name, "Bill\u202efdp.sh");
+});
+
 test("a file that is being written has no picture until it is left alone", async t => {
   const { contents, items, pictures, asked, tick } = byHand(t);
   contents.setSide(112);

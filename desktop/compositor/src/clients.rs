@@ -194,6 +194,8 @@ pub struct Peer {
     told: AtomicBool,
     /// The buffers it destroyed that may still be held here.
     kept: Mutex<Kept>,
+    /// What it has here, and may have (shares.rs).
+    pub share: Arc<crate::shares::Share>,
     /// `Peers::left`, set when a connection of its goes.
     pub left: Arc<AtomicBool>,
 }
@@ -300,6 +302,11 @@ impl Peers {
         Key::Process(self.unknown)
     }
 
+    /// Everyone there is.
+    pub fn all(&self) -> Vec<Arc<Peer>> {
+        self.known.values().filter_map(Weak::upgrade).collect()
+    }
+
     /// Their record for one more connection, or None: they have their share.
     /// `process`: who connects, asked for only with the first.
     fn one_more(&mut self, key: Key, process: impl FnOnce() -> Option<OwnedFd>) -> Option<Arc<Peer>> {
@@ -311,7 +318,7 @@ impl Peers {
         let Some(peer) = self.known.get(&key).and_then(Weak::upgrade).filter(is_it) else {
             self.last += 1;
             let process = if matches!(key, Key::Process(_)) { process() } else { None };
-            let peer = Arc::new(Peer { key: key.clone(), number: self.last, process, told: AtomicBool::new(false), kept: Mutex::default(), left: self.left.clone() });
+            let peer = Arc::new(Peer { key: key.clone(), number: self.last, process, told: AtomicBool::new(false), kept: Mutex::default(), share: Arc::default(), left: self.left.clone() });
             self.known.insert(key, Arc::downgrade(&peer));
             return Some(peer);
         };
@@ -461,6 +468,32 @@ impl Comp {
             }
             Err(e) => tracing::warn!("client: {e}"),
         }
+    }
+
+    /// The connections of one process or app.
+    pub fn connections_of(&self, peer: &Arc<Peer>) -> Vec<ClientId> {
+        let handle = self.dh.backend_handle();
+        let mut ids = Vec::new();
+        handle.with_all_clients(|id| ids.push(id));
+        let is_its = |id: &ClientId| handle.get_client_data(id.clone()).is_ok_and(|d| d.downcast_ref::<ClientState>().and_then(|c| c.peer.as_ref()).is_some_and(|p| Arc::ptr_eq(p, peer)));
+        ids.retain(is_its);
+        ids
+    }
+
+    /// Everyone with a connection that is not ended yet, and which those are: one pass over them for all.
+    pub fn everyone(&self) -> Vec<(Arc<Peer>, Vec<ClientId>)> {
+        let handle = self.dh.backend_handle();
+        let mut ids = Vec::new();
+        handle.with_all_clients(|id| ids.push(id));
+        let mut of: HashMap<u64, Vec<ClientId>> = HashMap::new();
+        for id in ids {
+            let data = handle.get_client_data(id.clone()).ok();
+            if let Some(peer) = data.as_ref().and_then(|d| d.downcast_ref::<ClientState>()?.peer.as_ref()) {
+                of.entry(peer.number).or_default().push(id);
+            }
+        }
+        // (The library names none that it has disconnected, though what that one had goes a little later.)
+        self.peers.all().into_iter().filter_map(|p| of.remove(&p.number).map(|ids| (p, ids))).collect()
     }
 
     /// Whether programs went: looked at after each turn of theirs.
