@@ -2,7 +2,7 @@
 // or shut it down (T2219), and for a person with several keyboard layouts the menu of those (T2485). Nothing in it says which network, which app or whose notification, but for the menu of
 // the networks that the computer has saved, after a press on their sign. Beside it is the way to somebody else, or
 // everybody at the sign-in screen, whose one menu has Restart and Shut Down (T2455).
-import type { FC } from "react";
+import { useRef, type FC } from "react";
 import { PressableContext, type MenuEntry } from "@rouge-kit/components";
 import { batteryLevel, keyboard, moon, network, power, rotateCw, wifi, wifiHigh, wifiLow, wifiOff, wifiZero, type Icon } from "@rouge-kit/icons";
 import { t, type Text } from "@rouge-kit/intl";
@@ -17,6 +17,7 @@ import { askToJoin, askToStart, askToType, type LockStart, type LockState } from
 import { SignInPeople } from "./signInPeople.tsx";
 import { SOMEBODY_ELSE, SomebodyElse } from "./somebodyElse.tsx";
 import { useBarKeys } from "./useBarKeys.ts";
+import { asButton, asMenu, asSelected, useHeard } from "./useHeard.ts";
 import { useKnownNetworks, type KnownNetworksController } from "./useKnownNetworks.ts";
 import { useLayoutNames } from "./useLayoutNames.ts";
 import { useNetwork, type Connection } from "./useNetwork.ts";
@@ -113,7 +114,7 @@ export const LockStatus: FC<LockStatusProps> = props => {
   const chooseOther = () => onChoose(undefined);
   // Of a computer that could join one: not where it is on a cable, or Wi-Fi is off.
   const hasNetworks = signIn === undefined && (connection?.kind === "wifi" || connection?.kind === "none");
-  const { keys, menu } = useBarKeys([
+  const { keys, menu, highlight } = useBarKeys([
     ...(hasOther && !isChanging ? [{ id: SOMEBODY_ELSE, onPress: chooseOther }] : []),
     ...(hasNetworks ? [{ id: NETWORK }] : []),
     ...(layouts ? [{ id: LAYOUT }] : []),
@@ -154,6 +155,24 @@ export const LockStatus: FC<LockStatusProps> = props => {
       onAction: what => askToStart(what as LockStart),
     } satisfies LockBarItem,
   ] satisfies LockBarItem[];
+  // Where the keys are, in words. Back from the bar they are the field's.
+  const wasOnBar = useRef(false);
+  wasOnBar.current ||= keys.stop !== undefined;
+  const at = items.find(item => item.testID === (menu ?? keys.stop));
+  const entry = menu !== undefined && at?.kind === "menu" ? at.entries.find(e => "value" in e && e.value === highlight) : undefined;
+  const marked = entry && "label" in entry ? entry : undefined;
+  useHeard(
+    isResting ? undefined
+    : menu !== undefined ? marked && ("isChecked" in marked && marked.isChecked ? asSelected(marked.label) : marked.label)
+    : keys.stop === SOMEBODY_ELSE ? asButton(t`Sign In as Someone Else`)
+    : at?.kind === "menu" ? asMenu(at.triggerLabel ?? at.label)
+    : wasOnBar.current && keys.stop === undefined ? t`Password`
+    : undefined,
+  );
+  // With several, nobody types in another than they think.
+  useHeard(isResting || !layouts ? undefined : t`Keyboard Layout: ${layout}`);
+  const isRecordingSaid = recording !== "quiet" && (recording === "recording" || !signIn?.isNobodyIn);
+  useHeard(isResting || !isRecordingSaid ? undefined : recordingLabel);
 
   return (
     <>
@@ -162,8 +181,8 @@ export const LockStatus: FC<LockStatusProps> = props => {
         {/* With nobody signed in, the sign-in screen's own user has nothing that could tell, so "not known" is
             left out. With anybody signed in behind it, it is said: the screen never claims silence for them. That
             something records is said always. */}
-        {recording === "quiet" || (recording !== "recording" && signIn?.isNobodyIn) ? undefined : (
-          <Recording role="status" aria-label={recordingLabel} testID="lock-recording">
+        {!isRecordingSaid ? undefined : (
+          <Recording role="image" aria-label={recordingLabel} testID="lock-recording">
             <RecordingSign isKnown={recording === "recording"} testID={`lock-recording-${recording}`} />
           </Recording>
         )}

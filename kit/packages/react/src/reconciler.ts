@@ -2294,6 +2294,9 @@ export const native = {
    *  fully visible. At once, in the frame that draws this update: called from a layout effect, it
    *  travels with the commit that added the element. (A template list's row: `show`.) */
   reveal: (n: HostNode) => { ops.push(["rv", n.id]); scheduleFlush(); },
+  /** Says words to a screen reader, in the window of this element, whether or not anything there has the
+   *  focus. For a surface that never has the keyboard; elsewhere the focus and a live region say it. */
+  say: (n: HostNode, words: string) => { ops.push(["sa", n.id, words]); scheduleFlush(); },
   /** Gives the keyboard's focus to an element, or to the first thing inside it that can take it,
    *  and brings the element you name into view, as `reveal` does. Resolves to whether there was
    *  one: with none, neither the focus nor any scroll moves. The focus ring shows if the last

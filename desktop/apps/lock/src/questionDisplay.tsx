@@ -5,6 +5,7 @@ import type { FC } from "react";
 import { ShellSurface } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { AdministratorQuestion } from "./administratorQuestion.tsx";
+import { Heard } from "./heard.tsx";
 import type { AdministratorQuestion as Question } from "./lockLine.ts";
 import { useDrawnSize } from "./useDrawnSize.ts";
 
@@ -44,7 +45,9 @@ export const QuestionDisplay: FC<QuestionDisplayProps> = props => {
   return (
     <ShellSurface name={QUESTION} display={question.screen} isDisplayRequired level="aboveAll" keyboard="never">
       <Layout ref={box} role="none">
-        {size ? <AdministratorQuestion key={question.number} question={question} onSubmit={onSubmit} /> : undefined}
+        <Heard key={question.number}>
+          {size ? <AdministratorQuestion question={question} onSubmit={onSubmit} /> : undefined}
+        </Heard>
       </Layout>
     </ShellSurface>
   );
