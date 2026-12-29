@@ -8,6 +8,7 @@ import { fake, Fakes, usePassword } from "@rouge-kit/react";
 import { useWifi, type WifiController } from "@rouge-kit/shell-controls/useWifi";
 import type { WifiRow } from "@rouge-kit/shell-controls/wifiModel";
 import { WifiTile } from "@rouge-kit/shell-controls/wifiTile";
+import { useSettingsRow } from "@rouge-kit/shell-controls/useSettingsRow";
 import { tiwi } from "@rouge-kit/style";
 import { WifiStatus } from "./wifiStatus.tsx";
 
@@ -100,7 +101,7 @@ const Case: FC<CaseProps> = props => {
   const { controller } = props;
   return (
     <Preview>
-      <Fakes fakes={[fake(useWifi, () => useTurnable(controller))]}>
+      <Fakes fakes={[fake(useWifi, () => useTurnable(controller)), fake(useSettingsRow, () => ({ isOffered: true, open: () => undefined }))]}>
         <Page role="none">
           <Bar role="none">
             <WifiStatus isMenuInitiallyOpen />
@@ -121,7 +122,7 @@ const Asked: FC<AskedProps> = props => {
   const question = { opening: 1, name: "Neighbors", password, isJoining, refusal, join: () => undefined, cancel: () => undefined };
   return (
     <Preview>
-      <Fakes fakes={[fake(useWifi, () => ({ ...NOT_JOINED, question }))]}>
+      <Fakes fakes={[fake(useWifi, () => ({ ...NOT_JOINED, question })), fake(useSettingsRow, () => ({ isOffered: true, open: () => undefined }))]}>
         <Bar role="none">
           <WifiStatus />
         </Bar>
