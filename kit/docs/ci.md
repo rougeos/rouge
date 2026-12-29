@@ -103,9 +103,9 @@ And what a trial of your own does not say by itself:
 
 ## What the jobs run
 
-On `main`, thirty-eight jobs per run: on each architecture the build, fifteen test jobs (unit, unit-rust,
+On `main`, thirty-nine jobs per run: on each architecture the build, fifteen test jobs (unit, unit-rust,
 pictures, conformance in two, ten behaviour shards) and our compositor's build (below, "Our
-compositor"), on arm64 the behaviour check, the debug check and unit-first, and one macOS job (below). On a `kit/` branch, twenty:
+compositor"), on arm64 the behaviour check, the debug check and unit-first, and one macOS job (below). On a `kit/` branch, twenty-one:
 the arm64 ones, the compositor's build and a few seconds of `plan`, plus the macOS job and the
 x86_64 ones when the branch needs them or asks for them (below, "What runs where"). And, only in a run whose set-up has no prepared image yet, a
 `box image` job per architecture (below). All but the behaviour check and the macOS job run in a
@@ -146,8 +146,7 @@ the run until it is proven.
 
 ## Unjudged by speed
 
-A check that counts frames (`canvas.switch`; its assistive variant is a REPORT line already)
-cannot tell slow code from a slow machine. On 2026-12-19 the same code's React render of the
+A check that counts frames cannot tell slow code from a slow machine. On 2026-12-19 the same code's React render of the
 canvas's slowest entry (Panning) took 25 to 27 ms on the morning's runners and 31 to 53 ms on
 later ones, `others_cores` (the load guard) read 0.01 throughout, and one conformance job in four
 failed `canvas.switch` on code that had not changed in that respect (T252). So the conformance job
@@ -163,6 +162,17 @@ loaded by others (the older guards, `others_cores` and the wait for a core, foll
 at a normal ratio on an unloaded machine it is `FAIL`. The assistive variant and the first-visit
 lines are REPORT lines and carry the ratio beside their figures.
 
+- **`canvas.switch` allows for a slow machine instead** (T2600). Hosted runners came to run at 1.5
+  to 2 times their reference, over 1.3 in nearly every job, and the check was judged once in five
+  runs. So each switch's frames are divided by the gauge's ratio, never multiplied
+  (`tests/bench/switch.py --slower`), and the budgets and the median are of those figures
+  (`slower`, `scaled_median_frames` and `scaled_worst_frames` in the line, beside the raw ones): a
+  slow machine slows the gauge and the switches alike, slow code only the switches. It is UNJUDGED
+  only when other work on the machine could have made the result. What it cannot see: a wait of a
+  fixed time (not work) counts for less on a slower machine, and a runner that slows after the gauge
+  ran reads as slow code. A gauge timed before every press was tried and left: it read what the
+  entry shown before was still running (4 or 10 ms on one runner), not the runner, and 40 ms of
+  added work in every render passed.
 - **One entry has a budget of its own.** Panning, a stress fixture whose size is the fixture's,
   not the framework's (about 1,700 elements, half of every switch to it React's render), took up
   to 6.9 frames on a judged runner with nothing wrong; it is held to 8 frames on both visits, its
@@ -170,7 +180,7 @@ lines are REPORT lines and carry the ratio beside their figures.
   `OWN_BUDGET_FRAMES` in `tests/conformance/switch_checks.py`).
 - **UNJUDGED is not a pass.** It is a result that would have failed, on a machine too slow or too
   loaded to say whether the code did; the figures are in the line, and nobody judged them.
-  The limit is never scaled by the ratio: a scaled limit would hide what a slow machine did.
+  No other check's limit is scaled by the ratio: a scaled limit would hide what a slow machine did.
 - **A change that touches the canvas's switching or an entry's first frames**, landing on a run
   where these checks were unjudged by speed, is judged on the remote machine before it lands
   (`kit/tests/tools/remote`: `tests/conformance/run.py --only switch` in a session, or the A/B of
@@ -235,6 +245,25 @@ lines are REPORT lines and carry the ratio beside their figures.
 - `first-frame.entries` shares part of the weakness (it judges what the frames of a time window
   show, and a slow runner can leave one sample changing late, as one did on arm64 that day); it
   is not under this rule yet.
+
+## A motion judged on a slowed clock
+
+A check that judges a motion frame by frame needs enough frames of it: eight moving ones for
+`edge_verdict`. A hosted runner draws a frame in 50 ms where a column blurs, so a fade of 0.25 s
+had 4 to 7, and the checks of the column's coming and going on black (`onblack.*`) were never
+judged. They record such a motion with the window's animation clock at 0.3 of real time (inspect
+`motion_scale`, in the checks' build only; `docs/backend.md`), which stretches every motion and the
+wait before one by the same factor, and judge it against the spring stretched so (T2600). A new
+check of a motion that a runner cannot draw does the same; a longer wait or a wider slack is no
+way.
+
+## A check that is never judged
+
+An `UNJUDGED` line leaves its run green, so the job `judged` names, in its summary and as a
+warning, every check (by architecture) that was unjudged in each of the last five runs of `main`
+and passed or failed in none of them (`tests/ci/judged.py`). What each of those runs left unjudged
+is carried in the Actions cache (a few kilobytes; no call of the API's budget), written by `main`
+alone. It decides nothing. A name there is a task.
 
 ## A wait that runs out says so
 

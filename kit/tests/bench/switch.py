@@ -15,19 +15,18 @@ each entry's first visit, the later ones repeat visits), and reports per switch:
     python3 tests/bench/switch.py RUNDIR [--rounds N] [--only SUBSTR] [--hz 60]
     python3 tests/bench/switch.py RUNDIR --check FRAMES      # conformance: exit 1 if a switch is late
         [--budget ENTRY=FRAMES ...]                         # an entry judged against a budget of its own
-        [--reference MS]                                    # a slower machine than MS says is allowed for
+        [--slower RATIO]                                    # a machine slower than the reference
 
-With `--reference`, the machine's speed is taken before every press, in the time the canvas rests
-anyway: our fixed React render (tests/lib/speed.mjs), which none of the code under test changes.
-A switch's frames are divided by how many times slower than MS the renders around it ran (never
-multiplied: a faster machine is held to the same figures), and the budgets and the median are of
-those, so that a slow machine slows both and a slow switch only one (T2600, docs/ci.md).
+With `--slower`, how many times slower than its reference this machine ran our fixed React render
+(tests/lib/speed.mjs, which none of the code under test changes), the budgets and the median are of
+each switch's frames divided by it (never multiplied: a faster machine is held to the same figures),
+so that a slow machine slows both and a slow switch only one (T2600, docs/ci.md).
 
 RUNDIR holds inspect.sock, canvas.log (the canvas's output) and, optionally, frames.jsonl.
 The load average is recorded with each switch: a figure above the machine's core count means
 wall times include waiting for a core.
 """
-import argparse, json, os, socket, statistics, subprocess, sys, time
+import argparse, json, os, socket, statistics, sys, time
 
 MONO = getattr(time, "CLOCK_UPTIME_RAW", time.CLOCK_MONOTONIC)
 
@@ -125,48 +124,12 @@ def ms(ns):
     return (ns or 0) / 1e6
 
 
-# The renders around a switch whose median is the machine's speed for it: the one before it and
-# NEAR at each side.
-NEAR = 4
-
-
-class Gauge:
-    def __init__(self):
-        here = os.path.dirname(os.path.abspath(__file__))
-        self.p = subprocess.Popen([os.environ.get("KIT_NODE", "node"), os.path.join(here, "..", "lib", "speed.mjs"), "--serve"],
-                                  cwd=os.path.join(here, "..", ".."), stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
-        if self.p.stdout.readline().strip() != "ready":
-            raise RuntimeError("the speed gauge did not start")
-
-    def sample(self):
-        self.p.stdin.write("\n")
-        self.p.stdin.flush()
-        return json.loads(self.p.stdout.readline())["reactMs"]
-
-    def stop(self):
-        self.p.stdin.close()
-        self.p.wait(10)
-
-
-def scale(recs, reference):
-    """Gives each switch `slower` (the machine's speed beside it over the reference, at least 1)
-    and `scaledFrames`, its frames divided by that."""
-    ms = [r.get("gaugeMs") for r in recs]
-    for i, r in enumerate(recs):
-        near = [m for m in ms[max(0, i - NEAR):i + NEAR + 1] if m]
-        r["slower"] = round(max(1.0, statistics.median(near) / reference), 2) if reference and near else 1.0
-        if "toPresentedFrames" in r:
-            r["scaledFrames"] = round(r["toPresentedFrames"] / r["slower"], 2)
-
-
 STAGES = ("prebuild", "acquire", "build", "view", "commit", "layout", "text", "paint", "apply", "upload", "encode", "submit", "present", "total")
 
 
-def switch(c, eid, rnd, period, gauge=None):
+def switch(c, eid, rnd, period):
     c.idle()
-    settled = time.monotonic() + 0.15
-    took = gauge.sample() if gauge else None
-    time.sleep(max(0.0, settled - time.monotonic()))
+    time.sleep(0.15)
     logpos, fpos = c.size(c.log), c.size(c.frames)
     m0 = time.clock_gettime_ns(MONO)
     t0 = time.time() * 1000
@@ -182,8 +145,6 @@ def switch(c, eid, rnd, period, gauge=None):
     c.idle()
     time.sleep(0.1)
     rec = {"round": rnd, "entry": eid, "load": loadavg(), "pressedAt": round(t0, 1)}
-    if took:
-        rec["gaugeMs"] = took
     if tr:
         rec["js"] = {k: round(tr[k], 2) for k in ("handlerMs", "renderMs", "commitMs", "encodeMs", "applyMs", "viewMs", "nativeApplyMs", "built") if k in tr}
         rec["ops"], rec["bytes"] = tr.get("ops"), tr.get("bytes")
@@ -213,8 +174,10 @@ def main():
     ap.add_argument("--check", type=float, help="fail when a switch takes more than this many frames")
     ap.add_argument("--budget", action="append", default=[], metavar="ENTRY=FRAMES",
                     help="with --check: the entry named ENTRY (after the '#' of its id) has this budget instead")
-    ap.add_argument("--reference", type=float, help="the gauge's render on the reference machine, in ms")
+    ap.add_argument("--slower", type=float, default=1.0, help="the machine's time for the speed gauge over the reference machine's")
     a = ap.parse_args()
+    slower = max(1.0, a.slower)
+    scaled = lambda r: round(r["toPresentedFrames"] / slower, 2) if "toPresentedFrames" in r else None
     period = 1000.0 / a.hz
     c = Canvas(a.run)
     ids = c.entries(a.only)
@@ -223,32 +186,26 @@ def main():
     time.sleep(1.0)
     print(json.dumps({"event": "start", "entries": len(ids), "load": loadavg()}), flush=True)
     recs = []
-    gauge = Gauge() if a.reference else None
     for rnd in range(a.rounds):
         for eid in ids:
-            r = switch(c, eid, rnd, period, gauge)
+            r = switch(c, eid, rnd, period)
             recs.append(r)
             print(json.dumps({"event": "switch", **r}), flush=True)
-    if gauge:
-        gauge.stop()
-    scale(recs, a.reference)
     got = [r["toPresentedFrames"] for r in recs if "toPresentedFrames" in r]
-    scaled = [r["scaledFrames"] for r in recs if "scaledFrames" in r]
     missing = [r["entry"] for r in recs if "toPresentedFrames" not in r]
     summary = {"event": "summary", "switches": len(recs), "missing": missing,
                "median_frames": statistics.median(got) if got else None, "worst_frames": max(got) if got else None,
                "load": loadavg()}
-    if a.reference and scaled:
-        summary.update(scaled_median_frames=round(statistics.median(scaled), 3), scaled_worst_frames=max(scaled),
-                       slower=[min(r["slower"] for r in recs), max(r["slower"] for r in recs)])
+    if got:
+        summary.update(slower=slower, scaled_median_frames=round(statistics.median(got) / slower, 3), scaled_worst_frames=round(max(got) / slower, 2))
     if a.check is not None:
         own = {k: float(v) for k, v in (b.split("=", 1) for b in a.budget)}
         limit = lambda entry: own.get(entry.rsplit("#", 1)[-1], a.check)
-        late = [{"entry": r["entry"], "round": r["round"], "frames": r.get("toPresentedFrames"), "scaled": r.get("scaledFrames"), "slower": r["slower"]}
-                for r in recs if r.get("scaledFrames", 1e9) > limit(r["entry"])]
+        late = [{"entry": r["entry"], "round": r["round"], "frames": r.get("toPresentedFrames"), "scaled": scaled(r)}
+                for r in recs if "toPresentedFrames" not in r or scaled(r) > limit(r["entry"])]
         summary["budget_frames"], summary["late"] = a.check, late
         if own:
-            summary["own_budgets"] = [{"entry": r["entry"], "round": r["round"], "frames": r.get("toPresentedFrames"), "scaled": r.get("scaledFrames"), "budget": limit(r["entry"])}
+            summary["own_budgets"] = [{"entry": r["entry"], "round": r["round"], "frames": r.get("toPresentedFrames"), "scaled": scaled(r), "budget": limit(r["entry"])}
                                       for r in recs if r["entry"].rsplit("#", 1)[-1] in own]
     print(json.dumps(summary), flush=True)
     if a.check is not None and (summary["late"] or missing):

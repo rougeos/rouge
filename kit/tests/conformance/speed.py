@@ -4,8 +4,9 @@ React render of one entry took 27 ms on the morning's runners and 40 to 53 ms on
 the guard on other processes' load (`others_cores`) read 0.01. So the frame-count checks also ask
 how fast this machine runs a fixed workload of ours (tests/lib/speed.mjs, its React render), as a
 ratio to the figure stored for this architecture's runners in speed-reference.json. Over
-SLOW_RATIO the check prints UNJUDGED with the ratio and does not fail the run. The limit is never
-scaled by the ratio: a scaled limit would hide what a slow machine really did.
+SLOW_RATIO a check prints UNJUDGED with the ratio and does not fail the run. Their limits are never
+scaled by the ratio: a scaled limit would hide what a slow machine really did. `canvas.switch` alone
+divides its frames by it (switch_checks.py, T2600): unjudged over SLOW_RATIO, it was never judged.
 
 Two figures of the same render are taken (T438): the steady one, after the engine has compiled
 it, and the cold one, while it still compiles. arm64 is judged by the steady ratio, which follows

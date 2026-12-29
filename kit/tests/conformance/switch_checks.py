@@ -42,13 +42,12 @@ def first_visits(lines):
 HEAVY = ("BounceLists", "BarInsets", "Bar")
 
 
-def switch_measure(rounds=2, name="switch", health=False, reference=None):
+def switch_measure(rounds=2, name="switch", health=False, slower=None):
     """The canvas in dev mode on its own entries, every entry switched to `rounds` times
     (tests/bench/switch.py), with what everything else on the machine used meanwhile
     (kitapp.Others): {"lines", "summary", "firsts", "others", "code", "stderr", "health"};
-    `health` (asked for) is the canvas's own answer, read before it stops. With `reference` (the
-    speed gauge's render on the reference machine, ms) the budgets are of frames scaled by the
-    machine's speed beside each switch."""
+    `health` (asked for) is the canvas's own answer, read before it stops. With `slower` (the speed
+    gauge's ratio, speed.py) the budgets are of frames divided by it."""
     import shutil, signal
     from kitapp import line_call
     kit = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
@@ -70,7 +69,7 @@ def switch_measure(rounds=2, name="switch", health=False, reference=None):
         b = subprocess.run([sys.executable, os.path.join(kit, "tests", "bench", "switch.py"), run, "--rounds", str(rounds),
                             "--check", str(SWITCH_BUDGET_FRAMES),
                             *(f"--budget={k}={v}" for k, v in OWN_BUDGET_FRAMES.items()),
-                            *([f"--reference={reference}"] if reference else [])], capture_output=True, text=True, timeout=600, env=dict(os.environ, KIT_NODE=NODE))
+                            *([f"--slower={slower}"] if slower else [])], capture_output=True, text=True, timeout=600)
         others.stop()
         lines = [json.loads(l) for l in b.stdout.splitlines() if l.startswith("{")]
         h = None
@@ -97,9 +96,9 @@ def switch_run(suffix=""):
     (an entry of OWN_BUDGET_FRAMES within its own, its two visits printed as `own_budgets`), and
     the median within SWITCH_MEDIAN_FRAMES (tests/bench/switch.py).
 
-    The frames judged are scaled by the machine's speed beside each switch (tests/bench/switch.py
-    `--reference`, speed-reference.json's `reactMs`; T2600): a hosted runner is 1.5 to 2 times
-    slower than its reference, and until then the check there was never judged.
+    The frames judged are divided by how many times slower than its reference the machine ran the
+    speed gauge just before (speed.py's `ratio`; tests/bench/switch.py `--slower`; T2600): a hosted
+    runner is 1.5 to 2 times slower, and until then the check there was never judged.
 
     The times are wall times, so they hold only on a machine with cores to spare. What decides is
     how many cores everything else used while the switches were timed (kitapp.Others: busy CPU
@@ -134,7 +133,7 @@ def switch_run(suffix=""):
     not judged, and the canvas's `health` is read for whether it saw an assistive client.
     Either way each of the HEAVY entries' first visit is a REPORT line of its own."""
     speed = runner_speed()  # before the switches, on a machine they do not occupy
-    m = switch_measure(name="switch", health=bool(suffix), reference=(speed.get("reference") or {}).get("reactMs"))
+    m = switch_measure(name="switch", health=bool(suffix), slower=speed.get("ratio"))
     s, firsts, o = m["summary"], m["firsts"], m["others"]
     json.dump(m["lines"], open(os.path.join(RESULTS, f"switch{suffix}.json"), "w"), indent=1)
     print(f"first visits{suffix and ' (' + suffix[1:] + ')'}, slowest first (frames of 60 Hz, ms, React's render ms, ops in the batch, "
