@@ -140,8 +140,8 @@ def walk():
         d.still(FOLDER)
         was = d.place(FOLDER)
         d.save("folder")
-        more = d.open("org.example.Another")
-        grew = bool(wait_for(lambda: "org.example.Another" in d.row(), 5))
+        more = d.open("org.example.TaskManager")
+        grew = bool(wait_for(lambda: "org.example.TaskManager" in d.row(), 5))
         d.still(FOLDER)
         front = d.front()
         if front is None:
@@ -154,7 +154,7 @@ def walk():
         check("dock-keys.follows", grew and moved != was and bool(wait_for(lambda: d.name_of(FOLDER), 3)),
               {"was": was, "is": moved, "grew": grew, "front_as_it_opened": front, "row": d.row(), "focused": d.focused()})
         more.close()
-        wait_for(lambda: "org.example.Another" not in d.row(), 5)
+        wait_for(lambda: "org.example.TaskManager" not in d.row(), 5)
         check("dock-keys.stays-as-the-row-shrinks", d.is_on(FOLDER), {"focused": d.focused()})
 
         d.goes(HOME, "launcher")
