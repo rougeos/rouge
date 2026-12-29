@@ -38,16 +38,18 @@ impl View {
     }
 
     pub fn make(&self) -> Result<(), Fault> {
-        self.ask("make", SOCKET, Some(TO_MAKE))
-    }
-
-    pub fn take_away(&self) -> Result<(), Fault> {
-        self.ask("take-away", SOCKET, None)
-    }
-
-    fn ask(&self, what: &str, socket: &str, limit: Option<Duration>) -> Result<(), Fault> {
         let person = number_of(&self.person).ok_or_else(|| Fault::Refused("no such person".into()))?;
-        let line = format!("{what} {} {} {person} {}\n", self.seq, self.place, self.number);
+        self.ask("make", Some(person), SOCKET, Some(TO_MAKE))
+    }
+
+    /// Also if there is no such person any more: the number is one view's alone.
+    pub fn take_away(&self) -> Result<(), Fault> {
+        self.ask("take-away", None, SOCKET, None)
+    }
+
+    fn ask(&self, what: &str, person: Option<u32>, socket: &str, limit: Option<Duration>) -> Result<(), Fault> {
+        let person = person.map(|p| format!("{p} ")).unwrap_or_default();
+        let line = format!("{what} {} {} {person}{}\n", self.seq, self.place, self.number);
         // Until all of that is on its way, it does nothing.
         let mut call = UnixStream::connect(socket).map_err(|e| Fault::Refused(format!("not reached: {e}")))?;
         call.set_read_timeout(limit).map_err(|e| Fault::Refused(e.to_string()))?;
@@ -60,6 +62,7 @@ impl View {
             (Some(no), _) if no.starts_with("refused ") => Err(Fault::Refused(no.to_owned())),
             // Then it is not there. At its end nobody knows.
             (Some("failed"), _) if what == "make" => Err(Fault::Refused("failed".into())),
+            (Some("failed"), _) => Err(Fault::Lost("failed".into())),
             (_, Err(e)) => Err(Fault::Lost(e.to_string())),
             _ => Err(Fault::Lost("no answer".into())),
         }
@@ -152,7 +155,7 @@ mod tests {
         let _ = std::fs::remove_file(&socket);
         let at = socket.to_str().unwrap();
         let root = View { person: "root".into(), seq: 41, place: 1, number: 7 };
-        assert!(matches!(root.ask("make", at, None), Err(Fault::Refused(_))), "nobody is there");
+        assert!(matches!(root.ask("make", Some(0), at, None), Err(Fault::Refused(_))), "nobody is there");
         let listener = UnixListener::bind(&socket).unwrap();
         let ask = |what: &str, answer: &'static [u8]| {
             std::thread::scope(|s| {
@@ -162,8 +165,9 @@ mod tests {
                     call.write_all(answer).unwrap();
                     line
                 });
-                let end = root.ask(what, at, Some(Duration::from_secs(5)));
-                assert_eq!(asked.join().unwrap(), format!("{what} 41 1 0 7\n"));
+                let person = (what == "make").then_some(1002);
+                let end = root.ask(what, person, at, Some(Duration::from_secs(5)));
+                assert_eq!(asked.join().unwrap(), if person.is_some() { "make 41 1 1002 7\n" } else { "take-away 41 1 7\n" });
                 end
             })
         };
@@ -171,11 +175,14 @@ mod tests {
         assert!(matches!(ask("take-away", b"busy\n"), Err(Fault::Busy)));
         assert!(matches!(ask("make", b"refused behind\n"), Err(Fault::Refused(why)) if why == "refused behind"));
         assert!(matches!(ask("make", b"failed\n"), Err(Fault::Refused(_))));
-        for (what, answer) in [("take-away", &b"failed\n"[..]), ("make", b""), ("make", b"done"), ("make", b"done\nmore"), ("make", b"yes\n"), ("make", b"\xff\n")] {
+        assert!(matches!(ask("take-away", b"failed\n"), Err(Fault::Lost(why)) if why == "failed"));
+        for (what, answer) in [("make", &b""[..]), ("make", b"done"), ("make", b"done\nmore"), ("make", b"yes\n"), ("make", b"\xff\n")] {
             assert!(matches!(ask(what, answer), Err(Fault::Lost(_))), "{what} {answer:?}");
         }
         std::fs::remove_file(&socket).unwrap();
         let nobody = View { person: "no-such-person".into(), ..root };
         assert!(matches!(nobody.make(), Err(Fault::Refused(why)) if why == "no such person"));
+        // (The end is asked for all the same, of a socket that is not there.)
+        assert!(matches!(nobody.take_away(), Err(Fault::Refused(why)) if why.starts_with("not reached")));
     }
 }

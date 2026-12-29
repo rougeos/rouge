@@ -8,18 +8,20 @@ pub const MOST: u64 = 96;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum What {
-    Make,
+    /// For the person with this number.
+    Make { person: u32 },
+    /// Whoever's it is: the account can be gone by then.
     TakeAway,
 }
 
-/// `make 41 1 1001 812300417`: the disk's number (the kernel's `diskseq`), the partition's (0: the
-/// disk has none), the person's, and a new one, with which the folder's name ends.
+/// `make 41 1 1001 812300417`, `take-away 41 1 812300417`: the disk's number (the kernel's
+/// `diskseq`), the partition's (0: the disk has none), the person's, and a new one, which no other
+/// view has: the folder's name ends with it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ask {
     pub what: What,
     pub disk: u64,
     pub partition: u32,
-    pub person: u32,
     pub number: u64,
 }
 
@@ -31,13 +33,12 @@ fn number<T: std::str::FromStr + ToString>(word: &str) -> Option<T> {
 impl Ask {
     pub fn read(line: &[u8]) -> Option<Ask> {
         let words: Vec<&str> = std::str::from_utf8(line).ok()?.strip_suffix('\n')?.split(' ').collect();
-        let [what, disk, partition, person, last] = words[..] else { return None };
-        let what = match what {
-            "make" => What::Make,
-            "take-away" => What::TakeAway,
+        let (what, [disk, partition, last]) = match words[..] {
+            ["make", disk, partition, person, last] => (What::Make { person: number(person)? }, [disk, partition, last]),
+            ["take-away", disk, partition, last] => (What::TakeAway, [disk, partition, last]),
             _ => return None,
         };
-        Some(Ask { what, disk: number(disk)?, partition: number(partition)?, person: number(person)?, number: number(last)? })
+        Some(Ask { what, disk: number(disk)?, partition: number(partition)?, number: number(last)? })
     }
 
     /// How the name of each folder of this volume begins, whoever made it (disks-rights.bst has
@@ -55,11 +56,10 @@ impl Ask {
 
 impl fmt::Display for Ask {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let what = match self.what {
-            What::Make => "make",
-            What::TakeAway => "take-away",
-        };
-        write!(f, "{what} {} {} {} {}", self.disk, self.partition, self.person, self.number)
+        match self.what {
+            What::Make { person } => write!(f, "make {} {} {person} {}", self.disk, self.partition, self.number),
+            What::TakeAway => write!(f, "take-away {} {} {}", self.disk, self.partition, self.number),
+        }
     }
 }
 
@@ -86,6 +86,8 @@ pub enum No {
     Changed,
     /// Whoever asked has given it up.
     Left,
+    /// The kernel's lists cannot be read.
+    NotKnown,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -114,6 +116,7 @@ impl fmt::Display for Answer {
             Answer::Refused(No::Folder) => "refused folder",
             Answer::Refused(No::Changed) => "refused changed",
             Answer::Refused(No::Left) => "refused left",
+            Answer::Refused(No::NotKnown) => "refused not-known",
         })
     }
 }

@@ -3,12 +3,12 @@
 # because the folders below /run/media are root's, as udisks makes them.
 #
 # Its mounts have to be in the computer's own list, so whatever gives a unit a list
-# of its own is out: ProtectSystem=, ReadOnlyPaths=, ProtectHome=, PrivateTmp=,
-# PrivateDevices=, PrivateNetwork=, PrivateIPC=, ProtectKernelTunables=,
-# ProtectKernelModules=, ProtectKernelLogs=, ProtectControlGroups=, ProtectProc=,
-# ProcSubset=. What holds it instead: that rouge-disks alone can ask, that it can
-# be told four numbers, that it ends with its answer, three capabilities, and the
-# list of calls.
+# of its own is out (each line tried with systemd 261): ProtectSystem=,
+# ReadOnlyPaths=, InaccessiblePaths=, ProtectHome=, PrivateTmp=, PrivateDevices=,
+# PrivateIPC=, PrivatePIDs=, ProtectKernelTunables=, ProtectKernelModules=,
+# ProtectKernelLogs=, ProtectControlGroups=, ProtectProc=, ProcSubset=. What holds
+# it instead: that rouge-disks alone can ask, that it can be told a few numbers,
+# that it ends with its answer, three capabilities, and the list of calls.
 [Unit]
 Description=A second person's folder on an external disk
 CollectMode=inactive-or-failed
@@ -27,22 +27,33 @@ NoNewPrivileges=yes
 # That user namespace, and no other kind.
 RestrictNamespaces=user
 DevicePolicy=closed
+# No network at all. That alone would bring a list of mounts too, but for the second
+# line.
+PrivateNetwork=yes
+PrivateMounts=no
 IPAddressDeny=any
+SocketBindDeny=any
 # The account service and the like, which know who somebody is.
 RestrictAddressFamilies=AF_UNIX
 KeyringMode=private
+ProtectHostname=yes
+ProtectClock=yes
 RestrictRealtime=yes
 LockPersonality=yes
 MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native
 # Not RestrictSUIDSGID=: it makes every openat2 fail (os/docs/service.md).
 #
-# Of all that makes or changes mounts, four calls: a copy of one that there is, with
+# Of all that makes or changes mounts, three calls: a copy of one that there is, with
 # what holds for the copy, into a folder, and away. No file system can be mounted
-# from a device, and no other process's namespaces can be entered.
+# from a device, and no other process's namespaces can be entered. Root's own rights
+# over other processes and files go too, as far as a call is for that alone: signals,
+# links, other names, devices, modes and lengths.
 SystemCallFilter=@system-service
 SystemCallFilter=~@privileged @setuid @resources @aio @ipc @keyring @memlock setns ptrace
-SystemCallFilter=open_tree open_tree_attr move_mount umount2
+SystemCallFilter=~kill tkill tgkill rt_sigqueueinfo rt_tgsigqueueinfo pidfd_send_signal pidfd_getfd execveat
+SystemCallFilter=~link linkat symlink symlinkat rename renameat renameat2 mknod mknodat chmod fchmod fchmodat fchmodat2 truncate ftruncate fallocate
+SystemCallFilter=open_tree_attr move_mount umount2
 SystemCallErrorNumber=EPERM
 LimitCORE=0
 # Itself, and the child that is in that user namespace, and two to spare.
@@ -50,7 +61,8 @@ TasksMax=4
 MemoryMax=16M
 MemorySwapMax=0
 # No limit on how long it runs: with the last mount of a volume the kernel writes
-# out first, for as long as that takes. (Making one ends by itself, after 15 s.)
+# out first, for as long as that takes. (Everything before that, and the making of
+# one, ends by itself after 15 s.)
 # At a stop the signal ends it at once, but for such an end of a volume, which the
 # kernel sees through. No more than 16 MiB wait in memory for a slow disk
 # (T2323): this is enough for one that writes 0.1 MB a second.

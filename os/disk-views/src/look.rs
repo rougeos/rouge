@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! What the program looks at before it does anything: the kernel's files, and udev's record.
 
-use std::fs;
-use std::io::{self, ErrorKind};
+use std::fs::{self, File};
+use std::io::{self, BufRead, BufReader, ErrorKind};
 use std::path::PathBuf;
 
 use crate::ask::{Ask, No};
@@ -15,8 +15,9 @@ pub struct Places {
     pub mounts: PathBuf,
     /// A folder for each person, and in it one for each volume.
     pub media: PathBuf,
-    /// Nobody but root can open it. One call at a time makes something.
-    pub lock: PathBuf,
+    /// Nobody but root can open it. A file for each volume of which a view was made: one call at a
+    /// time does something with that.
+    pub locks: PathBuf,
     /// Eight digits of this start of the computer, as rouge-disks has them.
     pub boot: String,
 }
@@ -38,6 +39,8 @@ pub struct Open {
     pub person: String,
     pub folder: String,
     pub owners: Owners,
+    /// What holds in this mount, such as `ro`. A view of it takes that over.
+    pub how: String,
 }
 
 /// One line of the kernel's list.
@@ -48,6 +51,7 @@ pub struct Mounted {
     /// What of the file system: all of it is `/`.
     pub root: String,
     pub folder: String,
+    pub how: String,
     pub kind: String,
     pub source: String,
     pub options: String,
@@ -64,6 +68,7 @@ fn mounted(line: &str) -> Option<Mounted> {
         numbers: text(&mount, 2)?,
         root: text(&mount, 3)?,
         folder: text(&mount, 4)?,
+        how: text(&mount, 5)?,
         kind: text(&of, 0)?,
         source: text(&of, 1)?,
         options: text(&of, 2)?,
@@ -89,14 +94,34 @@ impl Places {
             udev: "/run/udev/data".into(),
             mounts: "/proc/self/mountinfo".into(),
             media: "/run/media".into(),
-            lock: "/run/rouge-disk-views".into(),
+            locks: "/run/rouge-disk-views".into(),
             boot: boot.to_owned(),
         })
     }
 
-    pub fn mounts(&self) -> io::Result<Vec<Mounted>> {
-        let list = fs::read_to_string(&self.mounts)?;
-        list.lines().map(|line| mounted(line).ok_or(ErrorKind::InvalidData.into())).collect()
+    /// Whoever has this has the volume to itself.
+    pub fn lock(&self, ask: &Ask) -> PathBuf {
+        self.locks.join(format!("{}-p{}", ask.disk, ask.partition))
+    }
+
+    /// Those of the mounts below the folder for media that `is_it` wants, the oldest first. A
+    /// person's own programs can have any number of lines in the list (FUSE), below that folder
+    /// too, and in a line anything but text. So no more than one line is held at a time.
+    ///
+    /// (The list can change meanwhile. The kernel goes on behind the last mount that it told of, by
+    /// its number, and leaves out none that is there all the time.)
+    pub fn mounts(&self, is_it: impl Fn(&Mounted) -> bool) -> io::Result<Vec<Mounted>> {
+        let media = format!("{}/", self.media.display());
+        let (mut list, mut line, mut all) = (BufReader::new(File::open(&self.mounts)?), Vec::new(), Vec::new());
+        while list.read_until(b'\n', &mut line)? > 0 {
+            let folder = line.split(|b| *b == b' ').nth(4).ok_or(ErrorKind::InvalidData)?;
+            if folder.starts_with(media.as_bytes()) {
+                let mount = mounted(String::from_utf8_lossy(&line).trim_end()).ok_or(ErrorKind::InvalidData)?;
+                all.extend(Some(mount).filter(&is_it));
+            }
+            line.clear();
+        }
+        Ok(all)
     }
 
     /// The kernel's name of the disk with this number. None: no disk has it. An error: it
@@ -147,32 +172,33 @@ impl Places {
     fn open(&self, name: &str, numbers: &str, start: &str) -> Result<Vec<Open>, No> {
         let media = format!("{}/", self.media.display());
         let is_it = |m: &Mounted| match m.kind.as_str() {
-            // Its mounts have numbers of their own.
+            // Its mounts have numbers of their own. And what of it a mount shows can be a part: the
+            // disk can say that (another Linux keeps its files in `/@`). Then a view shows the same.
             "btrfs" => m.source.strip_prefix("/dev/") == Some(name),
             _ => m.numbers == numbers && m.root == "/",
         };
         let mut open = Vec::new();
-        for m in self.mounts().map_err(|_| No::Closed)?.into_iter().filter(is_it) {
+        for m in self.mounts(is_it).map_err(|_| No::NotKnown)? {
             let Some((person, volume)) = m.folder.strip_prefix(&media).and_then(|f| f.split_once('/')) else { continue };
             if is_name(person) && is_name(volume) && volume.starts_with(start) {
                 let owners = owners(&m.kind, &m.options).ok_or(No::Kind)?;
-                open.push(Open { id: m.id, person: person.to_owned(), folder: volume.to_owned(), owners });
+                open.push(Open { id: m.id, person: person.to_owned(), folder: volume.to_owned(), owners, how: m.how });
             }
         }
         Ok(open)
     }
 
     /// Everything that has to be so before a view is made: who has it open, and for whom it is.
-    pub fn look(&self, people: &impl People, ask: &Ask) -> Result<(Vec<Open>, Person), No> {
+    pub fn look(&self, people: &impl People, (ask, person): (&Ask, u32)) -> Result<(Vec<Open>, Person), No> {
         // (Then it asks for the end of this one, and that waits for the lock: `take_away`.)
         if !people.is_waiting() {
             return Err(No::Left);
         }
-        let person = people.person(ask.person).ok_or(No::Person)?;
+        let person = people.person(person).ok_or(No::Person)?;
         if people.at_screen() != Some(person.uid) {
             return Err(No::Behind);
         }
-        let disk = self.disk(ask.disk).ok().flatten().ok_or(No::Disk)?;
+        let disk = self.disk(ask.disk).map_err(|_| No::NotKnown)?.ok_or(No::Disk)?;
         if !self.is_external(&disk) {
             return Err(No::Inside);
         }
@@ -186,7 +212,8 @@ impl Places {
 
     /// Whether the disk with this number and the device of this mount are in the system no
     /// more, both. So nothing can be written to it any more, by nobody. False also where it
-    /// cannot be told: a card's reader stays, and the next card may be the same one.
+    /// cannot be told, and for a card that was taken out of a reader that stays: the disk has a new
+    /// number then, but the kernel keeps the device of a volume for as long as it is mounted.
     pub fn is_gone(&self, seq: u64, of: &Mounted) -> bool {
         let is_not = |path: PathBuf| fs::symlink_metadata(path).is_err_and(|e| e.kind() == ErrorKind::NotFound);
         let device = match of.kind.as_str() {

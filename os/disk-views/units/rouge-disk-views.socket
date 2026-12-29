@@ -8,7 +8,7 @@ Description=A second person's folder on an external disk (socket)
 ListenStream=/run/rouge-disk-views/views
 SocketUser=rouge-disks
 SocketMode=0600
-# Nobody but root can open the folder itself: the program has its lock on it.
+# Nobody but root can look into the folder: the program's locks are in it too.
 DirectoryMode=0711
 # A process for each call, gone with its answer.
 Accept=yes

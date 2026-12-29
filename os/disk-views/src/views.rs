@@ -7,13 +7,15 @@ use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 
 use crate::ask::{Answer, Ask, No};
 use crate::look::{Mounted, Open, Owners, Places};
-use crate::people::{People, Person};
+use crate::people::{People, Person, is_name};
 use crate::sys;
 
 /// What has just been done. The tests change the world there, or end the process.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
     Looked,
+    /// Nobody else does anything with this volume from here on.
+    Locked,
     Cloned,
     Folder,
     LookedAgain,
@@ -49,50 +51,43 @@ fn answer(end: Result<Answer, End>) -> Answer {
     }
 }
 
-/// Is this the name of a view's folder, of whichever volume? What udisks makes has none such.
-fn is_view(name: &str) -> bool {
-    let is_number = |n: &str| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit());
-    name.rsplit_once("-v").is_some_and(|(volume, number)| is_number(number) && volume.contains("-p"))
-}
-
-/// The person's own folder, root's as udisks makes it. What calls that ended early have left
-/// in it goes: the kernel takes no folder away that has something in it or a mount on it.
-fn home(places: &Places, media: BorrowedFd<'_>, person: &Person) -> io::Result<OwnedFd> {
+/// The person's own folder, root's as udisks makes it. What calls for this volume that ended early
+/// have left in it goes: the kernel takes no folder away that has something in it or a mount on it.
+fn home(places: &Places, media: BorrowedFd<'_>, person: &Person, ask: &Ask) -> io::Result<OwnedFd> {
     match sys::make(media, &person.name, 0o700) {
         Err(e) if e.kind() != ErrorKind::AlreadyExists => return Err(e),
         _ => {}
     }
     let home = sys::folder(media, &person.name, true)?;
     sys::let_in(home.as_fd(), person.uid)?;
+    let begins = ask.volume(&places.boot) + "v";
     for entry in std::fs::read_dir(places.media.join(&person.name))? {
-        if let Some(name) = entry?.file_name().to_str().filter(|n| is_view(n)) {
+        if let Some(name) = entry?.file_name().to_str().filter(|n| n.starts_with(&begins)) {
             let _ = sys::remove(home.as_fd(), name);
         }
     }
     Ok(home)
 }
 
-/// The mount that is on the list, and no other one that is in its folder by now.
-fn top(media: BorrowedFd<'_>, open: &Open) -> Result<OwnedFd, End> {
-    let folder = sys::folder(media, &format!("{}/{}", open.person, open.folder), false).map_err(|_| No::Changed)?;
-    match sys::mount_of(folder.as_fd()) {
-        Ok(id) if id == open.id => Ok(folder),
-        Ok(_) => Err(No::Changed.into()),
-        Err(e) => Err(at("which mount it is")(e)),
-    }
+/// The mount that has this number, if it is what its folder leads to. A person's own program can
+/// have put another one over it, whose file system answers when it wants to, or never.
+fn top(media: BorrowedFd<'_>, folder: &str, id: u64) -> Option<OwnedFd> {
+    sys::folder(media, folder, false).ok().filter(|f| sys::mount_of(f.as_fd()).is_ok_and(|of| of == id))
 }
 
-pub fn make(places: &Places, people: &impl People, ask: &Ask, step: &mut dyn FnMut(Step)) -> Answer {
+pub fn make(places: &Places, people: &impl People, ask: (&Ask, u32), step: &mut dyn FnMut(Step)) -> Answer {
     answer(try_make(places, people, ask, step))
 }
 
-fn try_make(places: &Places, people: &impl People, ask: &Ask, step: &mut dyn FnMut(Step)) -> Result<Answer, End> {
-    let _lock = sys::lock(&places.lock).map_err(at("the lock"))?;
-    let (all, person) = places.look(people, ask)?;
-    let open = all.first().ok_or(No::Closed)?;
+fn try_make(places: &Places, people: &impl People, (ask, person): (&Ask, u32), step: &mut dyn FnMut(Step)) -> Result<Answer, End> {
+    // What can be refused is, before it waits for anybody. (`put` looks again.)
+    let (all, person) = places.look(people, (ask, person))?;
     step(Step::Looked);
+    let _lock = sys::lock(&places.lock(ask), true).map_err(at("the lock"))?;
+    step(Step::Locked);
     let media = sys::top(&places.media).map_err(at("the folder for media"))?;
-    let first = top(media.as_fd(), open)?;
+    // Whichever can be reached: they are all of the same volume.
+    let (open, first) = all.iter().find_map(|o| Some((o, top(media.as_fd(), &format!("{}/{}", o.person, o.folder), o.id)?))).ok_or(No::Changed)?;
     let owners = match open.owners {
         // (Ann again, from Bob's: as it was for Ann at first.)
         Owners::One { uid, gid } if (uid, gid) == (person.uid, person.gid) => None,
@@ -102,7 +97,7 @@ fn try_make(places: &Places, people: &impl People, ask: &Ask, step: &mut dyn FnM
     let view = sys::second(first.as_fd(), owners.as_ref()).map_err(at("a second mount"))?;
     drop((first, owners));
     step(Step::Cloned);
-    let home = home(places, media.as_fd(), &person).map_err(at("the person's folder"))?;
+    let home = home(places, media.as_fd(), &person, ask).map_err(at("the person's folder"))?;
     let name = ask.folder(&places.boot);
     match sys::make(home.as_fd(), &name, 0o700) {
         Err(e) if e.kind() == ErrorKind::AlreadyExists => return Err(No::Folder.into()),
@@ -126,7 +121,7 @@ fn put(
     step: &mut dyn FnMut(Step),
 ) -> Result<Answer, End> {
     let folder = sys::folder(home, name, false).map_err(at("the new folder"))?;
-    let (all, still) = places.look(people, ask)?;
+    let (all, still) = places.look(people, (ask, person.uid))?;
     if !all.contains(open) || still != *person {
         return Err(No::Changed.into());
     }
@@ -136,40 +131,46 @@ fn put(
     Ok(Answer::Done)
 }
 
-pub fn take_away(places: &Places, people: &impl People, ask: &Ask, step: &mut dyn FnMut(Step)) -> Answer {
-    answer(try_take_away(places, people, ask, step))
+pub fn take_away(places: &Places, ask: &Ask, step: &mut dyn FnMut(Step)) -> Answer {
+    answer(try_take_away(places, ask, step))
 }
 
-fn try_take_away(places: &Places, people: &impl People, ask: &Ask, step: &mut dyn FnMut(Step)) -> Result<Answer, End> {
-    let person = people.person(ask.person).ok_or(No::Person)?;
-    // One that is being made is there first: whoever asked may have given that call up. Not while
-    // it is taken away, which can take long.
-    drop(sys::lock(&places.lock).map_err(at("the lock"))?);
-    let name = ask.folder(&places.boot);
-    let path = format!("{}/{}/{name}", places.media.display(), person.name);
-    let find = || -> Result<Option<Mounted>, End> {
-        let all = places.mounts().map_err(at("the list of mounts"))?;
-        Ok(all.into_iter().find(|m| m.folder == path))
-    };
-    if let Some(view) = find()? {
-        match sys::take_away(&path, false) {
-            Err(e) if e.raw_os_error() == Some(libc::EBUSY) => {
-                if !places.is_gone(ask.disk, &view) {
-                    return Ok(Answer::Busy);
-                }
-                sys::take_away(&path, true).map_err(at("taking it off the list"))?;
-            }
-            // Somebody else was faster, if it is not on the list any more.
-            _ => {}
-        }
+fn try_take_away(places: &Places, ask: &Ask, step: &mut dyn FnMut(Step)) -> Result<Answer, End> {
+    // One that is being made is there first: whoever asked may have given that call up. And one that
+    // is being taken away is written out first. (No file: none was ever made of this volume. Whoever
+    // begins with one now finds that nobody waits for it.)
+    let _lock = sys::lock(&places.lock(ask), false).map_err(at("the lock"))?;
+    step(Step::Locked);
+    let media = sys::top(&places.media).map_err(at("the folder for media"))?;
+    let (name, all) = (ask.folder(&places.boot), format!("{}/", places.media.display()));
+    // `bob/0123abcd-41-p1-v7`, whoever it is that is Bob.
+    let below = |m: &Mounted| m.folder.strip_prefix(&all).filter(|f| f.split_once('/').is_some_and(|(person, n)| is_name(person) && n == name)).map(str::to_owned);
+    let find = || places.mounts(|m| below(m).is_some()).map(|all| all.into_iter().next()).map_err(|_| No::NotKnown);
+    if let Some((view, folder)) = find()?.and_then(|v| below(&v).map(|f| (v, f))) {
+        // The kernel takes what is on top, so that has to be the view.
+        let take_away = |is_at_once| {
+            // (Closed again here: whatever has it open holds it.)
+            let is_top = top(media.as_fd(), &folder, view.id).is_some();
+            if is_top { sys::take_away(&view.folder, is_at_once) } else { Err(io::Error::from_raw_os_error(libc::EBUSY)) }
+        };
+        let is_busy = |e: &io::Error| e.raw_os_error() == Some(libc::EBUSY);
+        let end = match take_away(false) {
+            Err(e) if is_busy(&e) && places.is_gone(ask.disk, &view) => take_away(true),
+            end => end,
+        };
+        // If it is not on the list any more, somebody else was faster.
         if find()?.is_some() {
-            return Err(at("taking it away")(ErrorKind::Other.into()));
+            return match end {
+                Err(e) if !is_busy(&e) => Err(at("taking it away")(e)),
+                _ => Ok(Answer::Busy),
+            };
         }
     }
     step(Step::TakenAway);
-    let media = sys::top(&places.media).map_err(at("the folder for media"))?;
-    if let Ok(home) = sys::folder(media.as_fd(), &person.name, false) {
-        let _ = sys::remove(home.as_fd(), &name);
+    for person in std::fs::read_dir(&places.media).map_err(at("the folder for media"))?.filter_map(|e| e.ok()?.file_name().into_string().ok()) {
+        if let Ok(home) = sys::folder(media.as_fd(), &person, false) {
+            let _ = sys::remove(home.as_fd(), &name);
+        }
     }
     Ok(Answer::Done)
 }

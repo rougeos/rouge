@@ -58,12 +58,13 @@ pub fn top(path: &Path) -> io::Result<OwnedFd> {
     Ok(fs::OpenOptions::new().read(true).custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW).open(path)?.into())
 }
 
-/// The kernel's number of the mount in which something open is.
+/// The kernel's number of the mount in which something open is. (No file system is asked: one that
+/// hangs does not matter.)
 pub fn mount_of(fd: BorrowedFd<'_>) -> io::Result<u64> {
     // SAFETY: a record of plain numbers.
     let mut stat: libc::statx = unsafe { std::mem::zeroed() };
     // SAFETY: an empty path, and a record of the right kind.
-    done(unsafe { libc::statx(fd.as_raw_fd(), c"".as_ptr(), libc::AT_EMPTY_PATH, libc::STATX_MNT_ID, &mut stat) }.into())?;
+    done(unsafe { libc::statx(fd.as_raw_fd(), c"".as_ptr(), libc::AT_EMPTY_PATH | libc::AT_STATX_DONT_SYNC, libc::STATX_MNT_ID, &mut stat) }.into())?;
     if stat.stx_mask & libc::STATX_MNT_ID == 0 { Err(io::ErrorKind::Unsupported.into()) } else { Ok(stat.stx_mnt_id) }
 }
 
@@ -164,12 +165,17 @@ pub fn is_there(call: BorrowedFd<'_>) -> bool {
     unsafe { libc::poll(&mut ends, 1, 0) == 0 }
 }
 
-/// Until it is closed, whoever else wants it waits.
-pub fn lock(path: &Path) -> io::Result<OwnedFd> {
-    let folder = top(path)?;
+/// Until it is closed, whoever else wants it waits. None: there is no such file, and `is_new` does
+/// not ask for one.
+pub fn lock(path: &Path, is_new: bool) -> io::Result<Option<File>> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let file = match File::options().write(true).create(is_new).mode(0o600).custom_flags(libc::O_NOFOLLOW).open(path) {
+        Err(e) if !is_new && e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        file => file?,
+    };
     // SAFETY: a call about a descriptor that is open.
-    done(unsafe { libc::flock(folder.as_raw_fd(), libc::LOCK_EX) }.into())?;
-    Ok(folder)
+    done(unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX) }.into())?;
+    Ok(Some(file))
 }
 
 /// Takes the mount at this path away. With the last one of a volume, the kernel writes out

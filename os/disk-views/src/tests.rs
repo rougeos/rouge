@@ -5,14 +5,15 @@
 
 use std::cell::Cell;
 use std::collections::BTreeMap;
+use std::ffi::CString;
 use std::fs;
 use std::net::Shutdown;
-use std::os::fd::AsFd;
+use std::os::fd::{AsFd, AsRawFd};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::mpsc::channel;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::ask::{Answer, Ask, No, What};
 use crate::look::{Open, Owners, Places};
@@ -27,7 +28,7 @@ const BOOT: &str = "0123abcd";
 /// The folders of a first person, below the one for all, as udisks names them.
 const FIRST: &str = "ann/0123abcd-41-p1-417";
 const BOBS: &str = "bob/0123abcd-41-p1-418";
-const STEPS: [Step; 5] = [Step::Looked, Step::Cloned, Step::Folder, Step::LookedAgain, Step::Put];
+const STEPS: [Step; 6] = [Step::Looked, Step::Locked, Step::Cloned, Step::Folder, Step::LookedAgain, Step::Put];
 
 struct Three {
     at_screen: Cell<Option<u32>>,
@@ -53,8 +54,9 @@ fn at_screen(uid: u32) -> Three {
     Three { at_screen: Cell::new(Some(uid)), is_waiting: Cell::new(true) }
 }
 
-fn ask(what: What, person: u32, number: u64) -> Ask {
-    Ask { what, disk: 41, partition: 1, person, number }
+/// (For whom a view is made is said beside it.)
+fn ask(number: u64) -> Ask {
+    Ask { what: What::TakeAway, disk: 41, partition: 1, number }
 }
 
 /// A computer of files: one external disk with one partition, 8:17, as number 41.
@@ -79,7 +81,7 @@ impl Fake {
         let dir = std::env::temp_dir().join(format!("disk-views-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         let fake = Fake { dir };
-        for folder in ["media", "lock", "udev", "sys/block", "sys/dev/block", "sys/class/block"] {
+        for folder in ["media", "locks", "udev", "sys/block", "sys/dev/block", "sys/class/block"] {
             fs::create_dir_all(fake.dir.join(folder)).unwrap();
         }
         fake.disk("sdb", 41, "8:16", &[("sdb1", 1, "8:17")]);
@@ -132,12 +134,13 @@ impl Fake {
 
     fn places(&self) -> Places {
         let at = |p: &str| self.dir.join(p);
-        Places { sys: at("sys"), udev: at("udev"), mounts: at("mounts"), media: at("media"), lock: at("lock"), boot: BOOT.into() }
+        Places { sys: at("sys"), udev: at("udev"), mounts: at("mounts"), media: at("media"), locks: at("locks"), boot: BOOT.into() }
     }
 
-    fn look(&self, people: &Three, ask: &Ask) -> Result<Vec<Open>, No> {
-        self.places().look(people, ask).map(|(open, person)| {
-            assert_eq!(person.uid, ask.person);
+    /// Before a view for this person.
+    fn look(&self, people: &Three, uid: u32) -> Result<Vec<Open>, No> {
+        self.places().look(people, (&ask(7), uid)).map(|(open, person)| {
+            assert_eq!(person.uid, uid);
             open
         })
     }
@@ -149,14 +152,16 @@ fn line(numbers: &str, root: &str, folder: &str, of: &str) -> String {
 
 #[test]
 fn what_can_be_asked() {
-    assert_eq!(Ask::read(b"make 41 1 1002 7\n"), Some(ask(What::Make, BOB, 7)));
-    assert_eq!(Ask::read(b"take-away 41 1 1002 7\n"), Some(ask(What::TakeAway, BOB, 7)));
+    let make = Ask { what: What::Make { person: BOB }, ..ask(7) };
+    for (line, is) in [("make 41 1 1002 7", make), ("take-away 41 1 7", ask(7))] {
+        assert_eq!((Ask::read(format!("{line}\n").as_bytes()), is.to_string().as_str()), (Some(is), line));
+    }
     let whole = Ask::read(b"make 41 0 1002 18446744073709551615\n").unwrap();
     assert_eq!(whole.folder(BOOT), "0123abcd-41-p0-v18446744073709551615");
     for wrong in [
         "", "\n", "make", "make 41 1 1002 7", "make 41 1 1002 7\n\n", "make 41 1 1002\n", "make 41 1 1002 7 8\n", "make  41 1 1002 7\n", " make 41 1 1002 7\n",
         "Make 41 1 1002 7\n", "open 41 1 1002 7\n", "make +41 1 1002 7\n", "make 041 1 1002 7\n", "make -1 1 1002 7\n", "make 41 1 1002 ../x\n", "make 41 1 1002 0x7\n",
-        "make 41 1 1002 18446744073709551616\n", "make 41 4294967296 1002 7\n", "make 41 1 1002 7\r\n", "make 41 1 1002 \u{0667}\n",
+        "make 41 1 1002 18446744073709551616\n", "make 41 4294967296 1002 7\n", "make 41 1 1002 7\r\n", "make 41 1 7\n", "take-away 41 1 1002 7\n", "take-away 41 1\n", "make 41 1 1002 \u{0667}\n",
     ] {
         assert_eq!(Ask::read(wrong.as_bytes()), None, "{wrong:?}");
     }
@@ -190,8 +195,8 @@ fn whoever_asked_is_there() {
 #[test]
 fn everything_is_as_it_has_to_be() {
     let fake = Fake::new("look");
-    let first = Open { id: 512, person: "ann".into(), folder: "0123abcd-41-p1-417".into(), owners: Owners::One { uid: ANN, gid: ANN } };
-    assert_eq!(fake.look(&at_screen(BOB), &ask(What::Make, BOB, 7)), Ok(vec![first]));
+    let first = Open { id: 512, person: "ann".into(), folder: "0123abcd-41-p1-417".into(), owners: Owners::One { uid: ANN, gid: ANN }, how: "rw,nosuid".into() };
+    assert_eq!(fake.look(&at_screen(BOB), BOB), Ok(vec![first]));
 }
 
 /// Each thing that the program looks at, once with that one thing wrong.
@@ -205,7 +210,7 @@ fn one_thing_is_not_as_it_has_to_be() {
     let cases: &[(&str, No, Wrong)] = &[
         ("no disk has the number", No::Disk, |f| f.disk("sdb", 42, "8:16", &[])),
         ("a number that begins the same", No::Disk, |f| f.disk("sdb", 410, "8:16", &[])),
-        ("a number that cannot be read", No::Disk, |f| f.write("sys/block/sdb/diskseq", "?")),
+        ("a number that cannot be read", No::NotKnown, |f| f.write("sys/block/sdb/diskseq", "?")),
         ("no such partition", No::Disk, |f| f.write("sys/block/sdb/sdb1/partition", "11\n")),
         ("no record of it", No::Inside, |f| f.removes("udev/b8:16")),
         ("a record without the mark", No::Inside, |f| f.write("udev/b8:16", "E:ID_BUS=usb\n")),
@@ -229,8 +234,8 @@ fn one_thing_is_not_as_it_has_to_be() {
         ("another partition by its name", No::Closed, |f| is_mounted(f, "8:17", "/", "ann/0123abcd-41-p11-417", FAT)),
         ("another start of the computer", No::Closed, |f| is_mounted(f, "8:17", "/", "ann/0123abce-41-p1-417", FAT)),
         ("a name that says nothing", No::Closed, |f| is_mounted(f, "8:17", "/", "ann/HOLIDAY", FAT)),
-        ("a list that cannot be read", No::Closed, |f| f.write("mounts", "512 22 8:17\n")),
-        ("no list", No::Closed, |f| f.removes("mounts")),
+        ("a list that cannot be read", No::NotKnown, |f| f.write("mounts", "512 22 8:17\n")),
+        ("no list", No::NotKnown, |f| f.removes("mounts")),
         ("a disc", No::Kind, |f| is_mounted(f, "8:17", "/", FIRST, "iso9660 /dev/sdb1 ro,uid=1001,gid=1001")),
         ("a kind that was not tried", No::Kind, |f| is_mounted(f, "8:17", "/", FIRST, "xfs /dev/sdb1 rw")),
         ("a program's own file system", No::Kind, |f| is_mounted(f, "8:17", "/", FIRST, "fuseblk /dev/sdb1 rw,user_id=0")),
@@ -241,25 +246,51 @@ fn one_thing_is_not_as_it_has_to_be() {
     for (what, no, wrong) in cases {
         let fake = Fake::new("wrong");
         wrong(&fake);
-        assert_eq!(fake.look(&at_screen(BOB), &ask(What::Make, BOB, 7)), Err(*no), "{what}");
+        assert_eq!(fake.look(&at_screen(BOB), BOB), Err(*no), "{what}");
     }
     let fake = Fake::new("who");
-    assert_eq!(fake.look(&at_screen(ANN), &ask(What::Make, BOB, 7)), Err(No::Behind));
+    assert_eq!(fake.look(&at_screen(ANN), BOB), Err(No::Behind));
     let nobody = at_screen(BOB);
     nobody.at_screen.set(None);
-    assert_eq!(fake.look(&nobody, &ask(What::Make, BOB, 7)), Err(No::Behind));
-    assert_eq!(fake.look(&at_screen(7), &ask(What::Make, 7, 7)), Err(No::Person));
+    assert_eq!(fake.look(&nobody, BOB), Err(No::Behind));
+    assert_eq!(fake.look(&at_screen(7), 7), Err(No::Person));
+}
+
+/// Without partitions, the volume is the whole disk.
+#[test]
+fn a_disk_without_partitions() {
+    let fake = Fake::new("whole");
+    fake.write("mounts", &line("8:16", "/", &fake.folder("ann/0123abcd-41-p0-417"), "exfat /dev/sdb rw,uid=1001,gid=1001"));
+    let look = |partition| fake.places().look(&at_screen(BOB), (&Ask { partition, ..ask(7) }, BOB)).map(|(open, _)| open.len());
+    assert_eq!((look(0), look(1)), (Ok(1), Err(No::Closed)));
+}
+
+/// What others have in the list does not matter, whatever it is.
+#[test]
+fn a_list_with_more_in_it() {
+    let fake = Fake::new("list");
+    let first = line("8:17", "/", &fake.folder(FIRST), "vfat /dev/sdb1 rw,uid=1001,gid=1001").into_bytes();
+    let of = |folder: &str| [format!("600 512 0:70 / {folder} rw - fuse.x ").as_bytes(), b"\xff\xfe rw,user_id=1001\n"].concat();
+    // Elsewhere, over the volume, and in it.
+    let others = [of("/home/ann/\\303"), of(&fake.folder(FIRST)), of(&fake.folder(&format!("{FIRST}/dir")))].concat();
+    for list in [[&first[..], &others].concat(), [&others[..], &first].concat()] {
+        fs::write(fake.dir.join("mounts"), list).unwrap();
+        assert_eq!(fake.look(&at_screen(BOB), BOB).map(|open| open.iter().map(|o| o.id).collect::<Vec<_>>()), Ok(vec![512]));
+    }
 }
 
 /// Its mounts have numbers of their own, and the name of the device counts.
 #[test]
 fn a_btrfs_volume_is_found_by_its_device() {
     let fake = Fake::new("btrfs");
-    let look_at = |folder: &str, source: &str| {
-        fake.write("mounts", &line("0:61", "/", &fake.folder(folder), &format!("btrfs {source} rw,subvolid=5")));
-        fake.look(&at_screen(BOB), &ask(What::Make, BOB, 7)).map(|open| open[0].owners)
+    let look_in = |root: &str, folder: &str, source: &str| {
+        fake.write("mounts", &line("0:61", root, &fake.folder(folder), &format!("btrfs {source} rw,subvolid=5")));
+        fake.look(&at_screen(BOB), BOB).map(|open| open[0].owners)
     };
+    let look_at = |folder: &str, source: &str| look_in("/", folder, source);
     let look = |source| look_at(FIRST, source);
+    // The disk says itself which part of it is shown.
+    assert_eq!(look_in("/@", FIRST, "/dev/sdb1"), Ok(Owners::Disk));
     assert_eq!(look("/dev/sdb1"), Ok(Owners::Disk));
     assert_eq!(look_at("ann/0123abcd-40-p1-417", "/dev/sdb1"), Err(No::Closed));
     assert_eq!(look("/dev/sdb11"), Err(No::Closed));
@@ -272,19 +303,31 @@ fn a_btrfs_volume_is_found_by_its_device() {
 fn a_disk_is_gone() {
     let gone = |what: fn(&Fake)| {
         let fake = Fake::new("gone");
-        let of = fake.places().mounts().unwrap().pop().unwrap();
+        let of = fake.places().mounts(|_| true).unwrap().pop().unwrap();
         what(&fake);
         fake.places().is_gone(41, &of)
     };
     assert!(gone(|f| f.pulled("sdb", "sdb1", "8:17")));
     assert!(!gone(|_| {}));
-    // The reader is still there, and another card can be in it.
+    // A card is out, or another one is in the reader: as the kernel has it for as long as the first
+    // one is mounted (seen on 7.4).
     assert!(!gone(|f| f.disk("sdb", 42, "8:16", &[])));
     assert!(!gone(|f| f.removes("sys/dev/block/8:17")));
     assert!(!gone(|f| f.removes("sys")));
     assert!(!gone(|f| f.removes("sys/block")));
     assert!(!gone(|f| (f.pulled("sdb", "sdb1", "8:17"), f.removes("sys/dev")).1));
     assert!(!gone(|f| (f.pulled("sdb", "sdb1", "8:17"), f.disk("sdc", 7, "8:32", &[]), f.write("sys/block/sdc/diskseq", "?")).2));
+    // The numbers of a Btrfs mount are no device's: its name counts.
+    let gone = |source: &str, what: fn(&Fake)| {
+        let fake = Fake::new("gone");
+        fake.write("mounts", &line("0:61", "/", &fake.folder(FIRST), &format!("btrfs {source} rw")));
+        let of = fake.places().mounts(|_| true).unwrap().pop().unwrap();
+        what(&fake);
+        fake.places().is_gone(41, &of)
+    };
+    assert!(gone("/dev/sdb1", |f| f.pulled("sdb", "sdb1", "8:17")));
+    assert!(!gone("/dev/sdb1", |f| (f.pulled("sdb", "sdb1", "8:17"), f.device("sdb1", "8:33")).1));
+    assert!(!gone("/dev/../sdb1", |f| f.pulled("sdb", "sdb1", "8:17")));
 }
 
 // ---- As root, on real file systems ----
@@ -309,10 +352,17 @@ struct Real1 {
     numbers: String,
 }
 
+impl Drop for Real1 {
+    fn drop(&mut self) {
+        // It goes with its last mount.
+        let _ = Command::new("losetup").args(["-d", &format!("/dev/{}", self.device)]).status();
+    }
+}
+
 impl Real1 {
     fn new(name: &str, kind: &str) -> Real1 {
         let fake = Fake::new(name);
-        sh(&format!("chmod 755 {0} {0}/media; chmod 700 {0}/lock", fake.dir.display()));
+        sh(&format!("chmod 755 {0} {0}/media; chmod 700 {0}/locks", fake.dir.display()));
         let (image, first) = (fake.dir.join("img"), fake.folder(FIRST));
         let image = image.display();
         let (make, options) = match kind {
@@ -323,14 +373,19 @@ impl Real1 {
             "btrfs" => ("mkfs.btrfs -q", ""),
             _ => panic!(),
         };
-        sh(&format!("truncate -s 200M {image}; {make} {image}; mkdir -p {first}; mount -t {kind} -o loop,nosuid,nodev,noexec{options} {image} {first}"));
+        let device = sh(&format!("truncate -s 200M {image}; {make} {image} >&2; mkdir -p {first}; losetup -f --show {image}"));
+        // As another Linux has it: only a part of the disk is shown, because the disk says so.
+        if kind == "btrfs" {
+            sh(&format!("mount {device} {first}; btrfs -q subvolume create {first}/@; btrfs subvolume set-default {first}/@; umount {first}"));
+        }
+        // (Without `nosuid` and the like, which a view has all the same.)
+        sh(&format!("mount -t {kind} -o rw{options} {device} {first}"));
         if options.is_empty() {
             sh(&format!("chmod 777 {first}"));
         }
         // As udisks does it. (The top folder of an NTFS volume is open to all, whatever `dmask` says.)
         let anns = sys::top(&fake.dir.join("media/ann")).unwrap();
         sys::let_in(anns.as_fd(), ANN).unwrap();
-        let device = sh(&format!("findmnt -no SOURCE {first}"));
         let name = device.strip_prefix("/dev/").unwrap().to_owned();
         let numbers = sh(&format!("cat /sys/block/{name}/dev"));
         fake.removes("sys/block/sdb");
@@ -343,11 +398,11 @@ impl Real1 {
     }
 
     fn make(&self, uid: u32, number: u64) -> Answer {
-        views::make(&self.places(), &at_screen(uid), &ask(What::Make, uid, number), &mut |_| {})
+        views::make(&self.places(), &at_screen(uid), (&ask(number), uid), &mut |_| {})
     }
 
-    fn take_away(&self, uid: u32, number: u64) -> Answer {
-        views::take_away(&self.places(), &at_screen(ANN), &ask(What::TakeAway, uid, number), &mut |_| {})
+    fn take_away(&self, number: u64) -> Answer {
+        views::take_away(&self.places(), &ask(number), &mut |_| {})
     }
 
     fn view(&self, name: &str, number: u64) -> String {
@@ -357,7 +412,7 @@ impl Real1 {
     /// The folders of people in which it is mounted.
     fn mounted(&self) -> Vec<String> {
         let media = self.fake.folder("");
-        let all = self.places().mounts().unwrap();
+        let all = self.places().mounts(|_| true).unwrap();
         all.iter().filter_map(|m| m.folder.strip_prefix(&media)).map(str::to_owned).collect()
     }
 
@@ -373,8 +428,7 @@ impl Real1 {
         sh(&format!("umount {}", self.fake.folder(FIRST)));
         use std::os::unix::fs::OpenOptionsExt;
         let alone = fs::OpenOptions::new().read(true).custom_flags(libc::O_EXCL).open(format!("/dev/{}", self.device));
-        // (Its loop device can be free by now, and then nothing holds it.)
-        assert!(alone.is_ok() || alone.as_ref().is_err_and(|e| e.raw_os_error() != Some(libc::EBUSY)), "{what}: {alone:?}");
+        assert!(alone.is_ok(), "{what}: {alone:?}");
     }
 }
 
@@ -421,16 +475,16 @@ fn a_view_and_its_end() {
         assert_eq!(real.make(EVE, 9), Answer::Done, "{kind}");
         let eves = real.view("eve", 9);
         assert_eq!(owner(format!("{eves}/b.txt")), if is_mapped { "1003:1003" } else { "1002:1002" }, "{kind}");
-        assert_eq!((real.take_away(BOB, 7), real.folders("bob")), (Answer::Done, vec![]), "{kind}");
+        assert_eq!((real.take_away(7), real.folders("bob")), (Answer::Done, vec![]), "{kind}");
         // Again: it is gone already.
-        assert_eq!(real.take_away(BOB, 7), Answer::Done, "{kind}");
+        assert_eq!(real.take_away(7), Answer::Done, "{kind}");
         // Ann again, from Eve's: as it was for Ann at first.
         assert_eq!(real.make(ANN, 10), Answer::Done, "{kind}");
         if is_ntfs {
             assert_eq!(of_other(&real.view("ann", 10)), "0:0");
         }
         assert_eq!(owner(format!("{}/b.txt", real.view("ann", 10))), if is_mapped { "1001:1001" } else { "1002:1002" }, "{kind}");
-        assert_eq!((real.take_away(EVE, 9), real.take_away(ANN, 10)), (Answer::Done, Answer::Done), "{kind}");
+        assert_eq!((real.take_away(9), real.take_away(10)), (Answer::Done, Answer::Done), "{kind}");
         assert_eq!(real.mounted(), [""; 0], "{kind}");
     }
 }
@@ -462,12 +516,14 @@ fn the_world_changes_meanwhile() {
         ("the first one is closed", No::Closed, |r, _| drop(sh(&format!("umount {}", r.fake.folder(FIRST))))),
         // Its number in the list can be the same as before.
         ("another volume is in its folder", No::Closed, |r, _| drop(sh(&format!("umount {0}; mount -t tmpfs none {0}", r.fake.folder(FIRST))))),
+        // What holds in it, so that a view would allow more.
+        ("it is open to read alone by now", No::Changed, |r, _| drop(sh(&format!("mount -o remount,bind,ro {}", r.fake.folder(FIRST))))),
         ("the person has it open", No::Open, |r, _| {
             drop(sh(&format!("mkdir -p {1}; mount --bind {0} {1}", r.fake.folder(FIRST), r.fake.folder(BOBS))));
         }),
     ];
     for (what, no, change) in changes {
-        for step in &STEPS[..3] {
+        for step in &STEPS[..4] {
             let real = Real1::new("changes", "vfat");
             let people = at_screen(BOB);
             let mut then = |now: Step| {
@@ -475,9 +531,9 @@ fn the_world_changes_meanwhile() {
                     change(&real, &people);
                 }
             };
-            let answer = views::make(&real.places(), &people, &ask(What::Make, BOB, 7), &mut then);
+            let answer = views::make(&real.places(), &people, (&ask(7), BOB), &mut then);
             // Right after the first look, the folder itself says so.
-            let is_early = *step == Step::Looked && answer == Answer::Refused(No::Changed);
+            let is_early = [Step::Looked, Step::Locked].contains(step) && answer == Answer::Refused(No::Changed);
             assert!(answer == Answer::Refused(*no) || is_early, "{what} at {step:?}: {answer}");
             assert!(!real.folders("bob").iter().any(|f| f.ends_with("-v7")), "{what} at {step:?}");
             assert!(!real.mounted().iter().any(|f| f.ends_with("-v7")), "{what} at {step:?}");
@@ -517,20 +573,20 @@ fn it_ends_in_the_middle() {
             unsafe { libc::waitpid(child, &mut end, 0) };
             assert_eq!(libc::WEXITSTATUS(end), 9, "{step:?}");
         };
-        end(&mut |hook| _ = views::make(&real.places(), &at_screen(BOB), &ask(What::Make, BOB, 7), hook));
+        end(&mut |hook| _ = views::make(&real.places(), &at_screen(BOB), (&ask(7), BOB), hook));
         let is_there = step == Step::Put;
         assert_eq!(real.mounted().len(), if is_there { 2 } else { 1 }, "{step:?}");
         assert_eq!(real.folders("bob").len(), usize::from(matches!(step, Step::Folder | Step::LookedAgain | Step::Put)), "{step:?}");
         if is_there {
             // It is on the list, and is taken away, by one that ends too early itself.
             assert_eq!(real.make(BOB, 8), Answer::Refused(No::Open));
-            end(&mut |hook| _ = views::take_away(&real.places(), &at_screen(BOB), &ask(What::TakeAway, BOB, 7), hook));
+            end(&mut |hook| _ = views::take_away(&real.places(), &ask(7), hook));
             assert_eq!((real.mounted().len(), real.folders("bob").len()), (1, 1));
         }
         assert_eq!(real.make(BOB, 8), Answer::Done, "{step:?}");
         // The empty folder went with it.
         assert_eq!(real.folders("bob"), [format!("{BOOT}-41-p1-v8")], "{step:?}");
-        assert_eq!(real.take_away(BOB, 8), Answer::Done, "{step:?}");
+        assert_eq!(real.take_away(8), Answer::Done, "{step:?}");
         real.is_anns_alone(&format!("{step:?}"));
     }
 }
@@ -542,17 +598,17 @@ fn something_holds_a_view() {
     assert_eq!(real.make(BOB, 7), Answer::Done);
     let view = real.view("bob", 7);
     let mut holder = Command::new("sleep").arg("600").current_dir(&view).stdout(Stdio::null()).spawn().unwrap();
-    assert_eq!((real.take_away(BOB, 7), real.mounted().len()), (Answer::Busy, 2));
-    // The number alone is gone: another card is in the reader.
+    assert_eq!((real.take_away(7), real.mounted().len()), (Answer::Busy, 2));
+    // The number alone is gone: the card is out of its reader.
     real.fake.write("sys/block/sdb/diskseq", "42\n");
-    assert_eq!((real.take_away(BOB, 7), real.mounted().len()), (Answer::Busy, 2));
+    assert_eq!((real.take_away(7), real.mounted().len()), (Answer::Busy, 2));
     // The device alone.
     real.fake.write("sys/block/sdb/diskseq", "41\n");
     real.fake.removes(&format!("sys/dev/block/{}", real.numbers));
-    assert_eq!((real.take_away(BOB, 7), real.mounted().len()), (Answer::Busy, 2));
+    assert_eq!((real.take_away(7), real.mounted().len()), (Answer::Busy, 2));
     // Pulled out.
     real.fake.removes("sys/block/sdb");
-    assert_eq!((real.take_away(BOB, 7), real.mounted(), real.folders("bob")), (Answer::Done, vec![FIRST.to_owned()], vec![]));
+    assert_eq!((real.take_away(7), real.mounted(), real.folders("bob")), (Answer::Done, vec![FIRST.to_owned()], vec![]));
     holder.kill().unwrap();
     holder.wait().unwrap();
 }
@@ -573,7 +629,7 @@ fn a_folder_that_is_not_as_it_should_be() {
     assert_eq!(real.make(BOB, 7), Answer::Refused(No::Folder));
     assert_eq!(real.mounted(), [FIRST]);
     // Only a view can be named. What udisks made stays, whoever's it is.
-    assert_eq!((real.take_away(ANN, 7), real.mounted()), (Answer::Done, vec![FIRST.to_owned()]));
+    assert_eq!((real.take_away(417), real.mounted()), (Answer::Done, vec![FIRST.to_owned()]));
 }
 
 /// Two calls for one person: one view.
@@ -595,21 +651,33 @@ fn two_calls_at_once() {
 #[test]
 #[ignore = "root"]
 fn a_view_is_taken_away_while_it_is_made() {
-    for step in STEPS {
+    // Before it has the volume to itself, nobody has to wait for it: whoever asked has given it up
+    // by then, and it finds that out.
+    let (real, people) = (Real1::new("beside", "vfat"), at_screen(BOB));
+    let mut then = |now: Step| {
+        if now == Step::Looked {
+            people.is_waiting.set(false);
+            assert_eq!(real.take_away(7), Answer::Done);
+        }
+    };
+    assert_eq!(views::make(&real.places(), &people, (&ask(7), BOB), &mut then), Answer::Refused(No::Left));
+    real.is_anns_alone("given up at once");
+    drop(real);
+    for step in &STEPS[1..] {
         let real = Real1::new("beside", "vfat");
         let (says, ended) = channel();
         std::thread::scope(|s| {
             let mut beside = None;
             let mut then = |now: Step| {
-                if now == step {
+                if now == *step {
                     beside = Some(s.spawn({
                         let (real, says) = (&real, says.clone());
-                        move || says.send(real.take_away(BOB, 7)).unwrap()
+                        move || says.send(real.take_away(7)).unwrap()
                     }));
                     assert!(ended.recv_timeout(Duration::from_millis(300)).is_err(), "{step:?}: it did not wait");
                 }
             };
-            assert_eq!(views::make(&real.places(), &at_screen(BOB), &ask(What::Make, BOB, 7), &mut then), Answer::Done, "{step:?}");
+            assert_eq!(views::make(&real.places(), &at_screen(BOB), (&ask(7), BOB), &mut then), Answer::Done, "{step:?}");
         });
         assert_eq!(ended.recv().unwrap(), Answer::Done, "{step:?}");
         assert_eq!((real.mounted(), real.folders("bob")), (vec![FIRST.to_owned()], vec![]), "{step:?}");
@@ -617,19 +685,95 @@ fn a_view_is_taken_away_while_it_is_made() {
     }
 }
 
-/// The end of one can take long, and keeps nobody else waiting.
+/// The end of one can take long: whoever asks for it again waits for it. Nobody else does.
 #[test]
 #[ignore = "root"]
-fn nothing_waits_for_the_end_of_a_view() {
+fn who_waits_for_the_end_of_a_view() {
     let real = Real1::new("apart", "vfat");
+    // Of a volume without any view, nothing has to be waited for, and nothing is left.
+    assert_eq!((real.take_away(6), fs::read_dir(real.fake.dir.join("locks")).unwrap().count()), (Answer::Done, 0));
     assert_eq!(real.make(BOB, 7), Answer::Done);
-    let people = at_screen(EVE);
-    let mut then = |now: Step| {
-        if now == Step::TakenAway {
-            assert_eq!(views::make(&real.places(), &people, &ask(What::Make, EVE, 8), &mut |_| {}), Answer::Done);
-        }
+    let other = Ask { partition: 2, ..ask(9) };
+    drop(sys::lock(&real.places().lock(&other), true).unwrap());
+    let (says, ended) = channel();
+    std::thread::scope(|s| {
+        let mut then = |now: Step| {
+            if now == Step::Locked {
+                let again = says.clone();
+                let of = &real;
+                s.spawn(move || again.send(of.take_away(7)).unwrap());
+                assert!(ended.recv_timeout(Duration::from_millis(300)).is_err(), "it did not wait");
+                // (With the lock held for these too, they would have no end.)
+                assert_eq!(views::take_away(&real.places(), &other, &mut |_| {}), Answer::Done);
+                assert_eq!(views::make(&real.places(), &at_screen(ANN), (&ask(8), EVE), &mut |_| {}), Answer::Refused(No::Behind));
+            }
+        };
+        assert_eq!(views::take_away(&real.places(), &ask(7), &mut then), Answer::Done);
+    });
+    assert_eq!((ended.recv().unwrap(), real.mounted()), (Answer::Done, vec![FIRST.to_owned()]));
+}
+
+/// A file system whose program never answers, not even to say that it is there. (`allow_other`:
+/// without it the kernel refuses root at once, and nothing would wait.)
+fn mute(folder: &str) -> fs::File {
+    let program = fs::File::options().read(true).write(true).open("/dev/fuse").unwrap();
+    let text = |s: String| CString::new(s).unwrap();
+    let (folder, options) = (text(folder.into()), text(format!("fd={},rootmode=40000,user_id={BOB},group_id={BOB},allow_other", program.as_raw_fd())));
+    // SAFETY: each text ends with its zero.
+    let end = unsafe { libc::mount(c"mute".as_ptr(), folder.as_ptr(), c"fuse".as_ptr(), 0, options.as_ptr().cast()) };
+    assert_eq!(end, 0, "{}", std::io::Error::last_os_error());
+    program
+}
+
+/// A person's own program has put something over a folder.
+#[test]
+#[ignore = "root"]
+fn something_is_over_a_folder() {
+    let real = Real1::new("over", "vfat");
+    assert_eq!(real.make(BOB, 7), Answer::Done);
+    let (first, view) = (real.fake.folder(FIRST), real.view("bob", 7));
+    let over = |folder: &str| sh(&format!("mount -t tmpfs over {folder}; touch {folder}/its"));
+    // That is not what is taken away: idle, held, and with the disk gone.
+    over(&view);
+    let mut holder = Command::new("sleep").arg("600").current_dir(&view).stdout(Stdio::null()).spawn().unwrap();
+    let is_there = |what: &str| {
+        assert_eq!((real.take_away(7), real.mounted().len()), (Answer::Busy, 3), "{what}");
+        assert!(fs::exists(format!("{view}/its")).unwrap(), "{what}");
     };
-    // (With the lock still held, this would have no end.)
-    assert_eq!(views::take_away(&real.places(), &people, &ask(What::TakeAway, BOB, 7), &mut then), Answer::Done);
-    assert_eq!(real.mounted().len(), 2);
+    is_there("held");
+    holder.kill().unwrap();
+    holder.wait().unwrap();
+    is_there("idle");
+    let name = &real.device;
+    real.fake.pulled("sdb", name, &real.numbers);
+    is_there("the disk is gone");
+    real.fake.disk("sdb", 41, "8:16", &[(name, 1, &real.numbers)]);
+    sh(&format!("umount {view}"));
+    // One that does not answer holds nobody up.
+    let began = Instant::now();
+    let programs = [mute(&view), mute(&first)];
+    assert_eq!(real.take_away(7), Answer::Busy);
+    assert_eq!(real.make(EVE, 8), Answer::Refused(No::Changed));
+    assert!(began.elapsed() < Duration::from_secs(5));
+    drop(programs);
+    sh(&format!("umount -l {view}; umount -l {first}"));
+    // Ann's cannot be reached, and Bob's can: a third one is made from that.
+    over(&first);
+    assert_eq!(real.make(EVE, 8), Answer::Done);
+    assert_eq!((real.take_away(8), real.take_away(7)), (Answer::Done, Answer::Done));
+    assert_eq!(real.make(EVE, 8), Answer::Refused(No::Changed));
+    assert_eq!(real.mounted(), [FIRST, FIRST]);
+}
+
+/// What an earlier call has left of this volume goes. What is of another one can be in use.
+#[test]
+#[ignore = "root"]
+fn what_was_left_of_another_volume() {
+    let real = Real1::new("left", "vfat");
+    let folders = ["0123abcd-41-p1-v3", "0123abcd-41-p1-4", "0123abcd-41-p11-v3", "0123abcd-40-p1-v3"];
+    sh(&folders.map(|f| format!("mkdir -p {}", real.fake.folder(&format!("bob/{f}")))).join("; "));
+    assert_eq!(real.make(BOB, 7), Answer::Done);
+    let mut left = real.folders("bob");
+    left.sort();
+    assert_eq!(left, ["0123abcd-40-p1-v3", "0123abcd-41-p1-4", "0123abcd-41-p1-v7", "0123abcd-41-p11-v3"]);
 }
