@@ -14,7 +14,6 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from kitapp import App, find, centre, pointer, window_rect, send_input  # noqa: E402
 from checks import failures, check, not_judged  # noqa: E402,F401
-import driving  # noqa: E402
 from driving import key, typed, click, wait_for, modclick, chord  # noqa: E402,F401
 from reading import out, node, walk, focused, bounds, in_view, MENU_ROW, item_rows, text_in  # noqa: E402,F401
 import interrupted  # noqa: E402
@@ -23,10 +22,6 @@ import focusring  # noqa: E402
 import chevron  # noqa: E402
 import spacepress  # noqa: E402
 import toolbar_title  # noqa: E402
-
-# Ended at rest, its first run lost a key on a select that had just opened (`select.keyboard`, T1394).
-driving.ENDS_AT_REST = False
-
 
 def inside(a, root, ids):
     r = find(a.tree(), root)
