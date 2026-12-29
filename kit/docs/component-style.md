@@ -99,7 +99,7 @@ export const SwitchRow: FC<SwitchRowProps> = props => {
   a single class string (`selected: …`) is a boolean, `$selected`. Defaults are declared with
   `$defaultVariants`. A variant's key is a style word (`selected`, `disabled`, `compact`), not a
   predicate: it names the look, and the prop that drives it carries the predicate
-  (`$selected={isSelected}`).
+  (`$selected={isSelected}`). A number is refused as a key: `two: "line-clamp-2"`, not `2: …`.
 - **A value made of parts is written in one variant.** A transition's time and curve, a position's
   edges, a border's widths, the corners, a shadow or ring and its color, a gradient, an offset and a
   line height may have parts in the base and in one variant, not in two that can both be on (two

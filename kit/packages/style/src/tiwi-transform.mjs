@@ -213,6 +213,12 @@ export function styledPass({ code, id, program, s, resolver, opts = {}, diagnost
       // One with an error of its own is not looked at again beside the others.
       if (diagnostics.length === before) variants.push({ group, classes: tokens(text).map((t) => t.cls), start });
     };
+    // Tiwi looks a value up by name: a number passed for `2: …` finds nothing, and nothing says so.
+    const isNumber = (key) => {
+      if (key.type !== "Literal" || typeof key.value !== "number") return false;
+      report(key.start, "error", "", `a variant's key is a name, and ${key.value} is a number: write a word for it`);
+      return true;
+    };
     for (const e of node.quasi.expressions) {
       if (e.type !== "ObjectExpression") {
         report(e.start, "error", code.slice(e.start, e.end), `variant definition \`${code.slice(e.start, e.end).slice(0, 40)}\` is not an object literal: its classes cannot be compiled (write the object inside the template)`);
@@ -224,7 +230,7 @@ export function styledPass({ code, id, program, s, resolver, opts = {}, diagnost
           continue;
         }
         const key = p.key.type === "Identifier" ? p.key.name : p.key.value;
-        if (key === "$defaultVariants") continue;
+        if (key === "$defaultVariants" || isNumber(p.key)) continue;
         if (isStr(p.value)) compileVariant(key, p.value);
         else if (p.value.type === "ObjectExpression") {
           for (const g of p.value.properties) {
@@ -232,7 +238,7 @@ export function styledPass({ code, id, program, s, resolver, opts = {}, diagnost
               report(g.start, "error", "", `a value of variant "${key}" is not a class string: it cannot be compiled`);
               continue;
             }
-            compileVariant(key, g.value);
+            if (!isNumber(g.key)) compileVariant(key, g.value);
           }
         } else report(p.value.start, "error", "", `variant "${key}" is neither a class string nor a group of class strings`);
       }
