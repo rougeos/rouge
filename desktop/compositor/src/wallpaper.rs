@@ -646,7 +646,11 @@ mod tests {
             let got = wallpaper.ground((320, 160).into(), 1.0).even(at);
             assert!(white(got), "{at:?}: {got:?}");
         }
-        assert!(!white(wallpaper.ground((640, 160).into(), 1.0).even(part(0, 0, 640, 160))));
+        let whole = wallpaper.ground((640, 160).into(), 1.0);
+        assert!(!white(whole.even(part(0, 0, 640, 160))));
+        // What is beside a part counts as far as a blur reaches: the red is 180 points from one of
+        // these and 10 from the other.
+        assert!(white(whole.even(part(280, 0, 20, 160))) && !white(whole.even(part(450, 0, 20, 160))));
         // The gradient, once it is back in the picture's place.
         wallpaper.pictures[0].name = None;
         assert_eq!(wallpaper.ground((320, 160).into(), 1.0).even(part(0, 0, 320, 160)), gradient);

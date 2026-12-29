@@ -91,14 +91,15 @@ def step(hc, renderer, target, work):
         def filled(at, fill):
             return hc.over(fill[6:] + fill[:6], under(at)) if fill != OWN else hc.over(OWN, under(at))
 
-        def is_even(at, fill, timeout=4):
-            """Whether all of that place is the color it is to have there; what it is; and one pixel of it."""
+        def is_even(at, fill, part=None):
+            """Whether all of that place, or a part of it, is the color it is to have there; what it is; and one
+            pixel of it."""
             want, got = filled(at, fill), [None]
 
             def ok():
-                got[0] = seen(at)
+                got[0] = seen(part or at)
                 return all(hc.close(c, want, 2) for c in got[0])
-            ok_ = hc.wait_for(ok, timeout, 0.1)
+            ok_ = hc.wait_for(ok, 4, 0.1)
             return bool(ok_), f"from {min(got[0])} to {max(got[0])}, want {want}", got[0][0]
 
         def full(is_full):
@@ -196,7 +197,8 @@ def step(hc, renderer, target, work):
             w, h = hc.wait_for(lambda: (lambda s: s if min(s) > 0 else None)([int(v) for v in p("states").split()[-2:]]), 5) or (300, 200)
             for c in (f"buffer {w} {h}", *fills(DARK, w, h)):
                 p(c)
-            ok, what, _ = is_even((0, 0, *size0), DARK)
+            # (But for the strip that the small surfaces are over.)
+            ok, what, _ = is_even((0, 0, *size0), DARK, part=(0, 20, size0[0], size0[1] - 20))
             say(ok and (w, h) == tuple(size0), f"full screen ({w} by {h}): {what}")
             gone(p)
 
