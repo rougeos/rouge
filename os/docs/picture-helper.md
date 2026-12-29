@@ -191,6 +191,12 @@ So a viewer shows the thumbnail until the picture comes.
 
 - **How a JPEG is made fast.** libjpeg-turbo, already in the image, decodes straight to 1/2, 1/4 or 1/8 of each side. The helper takes the smallest that still has a pixel for each one asked for, then reduces it. Through the picture library the same JPEG took 232 ms (an earlier version). It is C code on hostile data, inside the sandbox, with the strictest filter. A JPEG it does not take (CMYK, for one) goes through the library.
 - **Where the time goes:** most of it is reading the compressed data, which no reduced size avoids, so the time follows the file's size: this one is 10 MB, a heavy one.
+- **A progressive JPEG at an eighth** (T907: thumbnails of a large photo, the panel at scale 1). There the parts stored at full size come from the first value of each block alone, so the helper leaves their other passes out before libjpeg-turbo reads the file, and puts in their place a pass of a few bytes that says those values are zero: without it, libjpeg-turbo would smooth the picture and change it. The pixels are the same to the last bit. Only a file understood from start to end, with every value sent in full, is changed. At a quarter or more, every pass counts and nothing changes. In a build machine on aarch64 (2026-12-29, the middle of 15, the whole request at 520 × 325, a made-up picture of 24 megapixels), not yet measured on the test machine:
+
+  | | Usual | Progressive, before | Progressive, now |
+  | --- | --- | --- | --- |
+  | 4:2:0 | 126 ms | 338 ms | 73 ms |
+  | 4:4:4 | 144 ms | 416 ms | 64 ms |
 - **A larger panel, 2080 × 1300** (out at 1950 × 1300, 10.1 MB of pixels): 118 ms (114 to 124).
 
 ### Other requests
@@ -360,7 +366,7 @@ One sub-sandbox kept for many files would start each in under 1 ms. It was not c
   - a page of a PDF of 500 MB takes at most 0.35 s and 64 MiB more than one of 10 MB; a reading of it that is canceled leaves no process; a file cut short while it is read gives a picture or an error;
   - a unit that forbids sandboxes gets an error and no pixels;
   - a decoder that never ends is stopped, and nothing of a request is left once its time, its reader or its caller has gone, with a pipe as the output and with a pair of sockets.
-- **The element's own tests** (`cargo test`, on both architectures): the system-call filter under the build machine's kernel, sizing and cropping, the kinds by their first bytes, the request, the answer's line.
+- **The element's own tests** (`cargo test`, on both architectures): the system-call filter under the build machine's kernel, sizing and cropping, the kinds by their first bytes, the request, the answer's line, and the passes left out of a progressive JPEG (the same pixels; a file cut short, out of order or with too many passes is left as it is).
 - **By hand**, on aarch64, with the program as it is now:
   - 1,000 files of every kind, damaged at random: each gave a picture or one line of error;
   - 2,040 requests for PDF pages with fractional crop boxes, turned all four ways: each gave its page at the right size;
