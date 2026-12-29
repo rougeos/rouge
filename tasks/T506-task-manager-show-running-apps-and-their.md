@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T20:47Z
-blocked: Waiting for an installed image with the selection repair, graceful Quit in T2648 and pending launches in T2649. Verify CPU order while aiming, another copy pending at first start, search, sorting and reopening.
+updated: 2026-12-29T21:39Z
+blocked: Waiting for OS to provide the first installed image with desktop 76 for the clean check on both processors. Kit is correcting the brief extra copy in T2649 for desktop 77. Recheck from the first change in the list with the group collapsed and expanded.
 parent: T118
 preview: canvas kit/t506-disclosure: Apps/Task Manager/Running apps
 ---
@@ -321,3 +321,18 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
 - 2026-12-29T20:11Z OS confirmed all three cases in the same trial as Quit. Image 30 has desktop 75. Image 31 can take desktop 76 if it lands in time. No run is scheduled yet. Apps will review the timed screen trees and launch IDs and send the readings to Kit.
 - 2026-12-29T20:32Z The full main workflow 52599325838 passed for 12143bf955, including both Linux builds and macOS. It covers the ordering change. T2648 and T2649 still need the desktop 76 image trial.
 - 2026-12-29T20:47Z In the arm64 T853 trial, both Calculator copies showed 8:35 PM. The row at 144.8 MB was selected and that launch ended. The one at 186.6 MB remained. The launch IDs distinguished the copies, but the time in the accessible button name was identical. Review this case with the next change to the running copies.
+- 2026-12-29T21:07Z Checked the T210 trial tool at 9019901082. OS measured about 30 seconds to switch the desktop programs in the arm64 VM. That version leaves Task Manager’s own bundle unchanged, so switching the helper alone cannot test the new first-launch reader.
+  - OS is looking at loading an app built from the same checkout. Keep the three T2649 cases on the first installed image with desktop 76.
+- 2026-12-29T21:16Z unblocked: The T210 tool at 5e24f33762 now supports Task Manager. Checking T2649 early on a disposable arm64 VM with a matching desktop helper and Task Manager bundle. OS confirmed the image 31 checks will still follow.
+- 2026-12-29T21:19Z The shared arm64 disk cache has run 52553532420. The trial needs run 52568480452, so the VM tool is preparing a new disk. About 1.7 GiB downloaded in three minutes. Preparing the launcher and timing checks meanwhile.
+- 2026-12-29T21:25Z Downloading and checking the image took 340 seconds. The disk build then waited 188 seconds for the single shared slot. It is running now. The VM tool keeps this disk for the next trial of the same image and size.
+- 2026-12-29T21:29Z The disposable arm64 VM is running image 28 from run 52568480452 with 2 GiB of RAM. The first disk took 742 seconds including the download and queue. Sign-in was available in 39 seconds. Using the image’s test account and the G38 Papaya Flatpak, first with Files and then with Notifications added.
+- 2026-12-29T21:32Z T210 loaded kit/joint-76 at 5c17a68ba9. The compositor from 52615291491 and helper from 52615287262 started. I opened Task Manager in the launcher and compared its mounted bundle with the build byte for byte.
+  - Papaya’s first question stayed up for about 20 seconds. Its launch was starting with waits=true. Task Manager held at four apps with no Papaya. Don’t Open ended it as exited 193 without an error, a row or a sandbox.
+- 2026-12-29T21:35Z The next first-launch question remained visible for over 62 seconds, with no Papaya row. I turned off the only switch and chose Open. The helper showed starting until the sandbox appeared. Four running apps became five.
+  - Guest UTC was 21:34:34.946 for button down and 21:34:35.016 for release. The permission service recorded Answered at .031, the sandbox started at .164 and the app wrote its first timestamp at .197. I first read its row at .828–.833, within 0.89 s of button down.
+  - On the previous cancellation the journal recorded Closed and systemd recorded exit 193 as failed. The helper reported exited, with no fault or message on screen. Its first recording connection reset, so I connected again while the question was still up. Task Manager’s tree was recorded throughout.
+- 2026-12-29T21:37Z Found a brief wrong count in desktop 76. I updated Papaya while it ran and opened it again. At 21:35:12.052 the new launch was starting without the waiting flag. At .135 the tree offered Expand Papaya · 2 processes. At .152 the flag arrived and at .261 only the first copy showed. The second sandbox started after Not Now, 34 seconds later.
+  - I quit just the second copy in Task Manager and repeated the launch with the list expanded. The pending launch appeared as a second child in one tree sample. Kit confirmed the first event needs a fix in T2649 for desktop 77.
+- 2026-12-29T21:38Z Controls from the launcher with no open copy showed no early row. Both the updated Papaya and a fresh Fennel launch had about 100 ms between starting and the waiting flag. I read the tree inside that interval in both cases. Fennel’s Don’t Open also exited 193. Sent Kit and OS the two reproductions and both controls.
+- 2026-12-29T21:39Z blocked: Waiting for OS to provide the first installed image with desktop 76 for the clean check on both processors. Kit is correcting the brief extra copy in T2649 for desktop 77. Recheck from the first change in the list with the group collapsed and expanded.
