@@ -385,6 +385,33 @@ class Rules(unittest.TestCase):
         os.unlink(os.path.join(self.t, "run/rouge/accounts/changing"))
         self.assertIn("systemctl stop rouge-greeter.service", self.run_rules("not-new")[2])
 
+    def left_behind(self, stop):
+        """A sign-in screen behind ben's session, and `stop` for what its stop does."""
+        self.sessions(9, ben=9)
+        self.put("active.rouge-greeter.service", "active")
+        self.put("bin/systemctl", f"#!/bin/sh\nT={self.t}\n" + TOOLS["systemctl"].replace(
+            'stop) rm -f "$T/active.$2" ;;', f"stop) {stop} ;;") + "\n")
+        status, _, asked = self.run_rules("not-new")
+        self.assertEqual(asked.count("systemctl stop rouge-greeter.service"), 1)
+        return status
+
+    def test_a_sign_in_screen_left_behind_is_stopped_once_and_that_ends_well(self):
+        self.assertEqual(self.left_behind('rm -f "$T/active.$2"'), 0)
+
+    def test_a_sign_in_screen_that_came_forward_while_it_was_stopped_is_brought_back(self):
+        self.assertEqual(self.left_behind('rm -f "$T/active.$2"; echo tty1 >"$T/sys/class/tty/tty0/active"'), 1)
+        # The unit runs the rules again.
+        status, started, asked = self.run_rules("not-new")
+        self.assertEqual(status, 0)
+        self.assertIn("rouge-greeter.service", started)
+        self.assertIn("loginctl activate 3", asked)
+
+    def test_a_front_that_cannot_be_read_after_the_stop_runs_the_rules_again(self):
+        self.assertEqual(self.left_behind('rm -f "$T/active.$2" "$T/sys/class/tty/tty0/active"'), 1)
+
+    def test_a_stop_that_fails_runs_the_rules_again(self):
+        self.assertEqual(self.left_behind("exit 1"), 1)
+
     def test_a_sign_in_screen_that_comes_forward_between_the_two_looks_is_not_stopped(self):
         # The change that brings it ends right after ben was seen in front.
         self.sessions(9, ben=9)

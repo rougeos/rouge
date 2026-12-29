@@ -142,7 +142,10 @@ stop_left_behind() {
   # Read anew, and after the notes: one that has ended since the first look has
   # brought the sign-in screen to the front.
   { read -r front </sys/class/tty/tty0/active && [ "$front" = "$held" ]; } || return 0
-  systemctl stop $greeter
+  systemctl stop $greeter || exit 1
+  # One that came forward while it was being stopped is gone with it: the unit
+  # runs the rules again, which bring it back.
+  { read -r front </sys/class/tty/tty0/active && [ "$front" = "$held" ]; } || exit 1
 }
 
 # Whether terminal $1 is in front, waited for 2 s at most.
