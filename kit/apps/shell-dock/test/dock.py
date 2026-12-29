@@ -1164,9 +1164,12 @@ def quits():
         d.comes(CHAT, "Running")
         chat.say("close")
         wait_for(lambda: not of(CHAT), 5)
+        # (New in the row: a press waits until nothing moves.)
+        d.still(CHAT)
         rows = picks(CHAT, "quit")
         ended = manager.hears(CHAT_STARTED)
-        check("dock.quit-ends-an-app-with-no-window", rows == ["Open", "Keep in Dock", "Quit"] and ended, {"rows": rows, "the_manager_was_told": manager.called})
+        check("dock.quit-ends-an-app-with-no-window", rows == ["Open", "Keep in Dock", "Quit"] and ended,
+              {"rows": rows, "row": d.row(), "said": d.said(CHAT), "the_manager_was_told": [line for line in manager.called if line]})
     finally:
         if d is not None:
             d.stop("quits")
