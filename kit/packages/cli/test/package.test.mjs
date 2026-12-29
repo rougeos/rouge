@@ -475,6 +475,19 @@ test("kit.usesAppsService asks for the apps service's socket, to read, and for n
   assert.equal(JSON.parse(read(trial, "files/lib/app/package.json")).kit.usesAppsService, undefined);
 });
 
+test("kit.playsSound asks for the sound server's socket, and only then", async () => {
+  const context = (out) => /\[Context\]\n([^[]*)\n\n/.exec(read(out, "metadata"))[1];
+  const dir = app((pkg) => { pkg.kit.playsSound = true; });
+  const out = await packaged(dir);
+  assert.equal(context(out), "sockets=wayland;pulseaudio;\ndevices=dri;");
+  assert.equal(context(PACKAGE), "sockets=wayland;\ndevices=dri;");
+  checkPackage({ dir, out, framework: SAID, arch: "x86_64" });
+  // An app that does not declare it may not ask.
+  const spoiled = fresh("spoiled");
+  cpSync(out, spoiled, { recursive: true });
+  assert.throws(() => checkPackage({ dir: SAMPLE, out: spoiled, framework: SAID, arch: "x86_64" }), /metadata|package\.json/);
+});
+
 test("code with no license stops the packaging: npm's own folder is not looked past", () => {
   const dir = join(fresh("npm"), "node_modules", "bare");
   mkdirSync(dir, { recursive: true });

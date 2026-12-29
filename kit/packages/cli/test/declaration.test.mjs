@@ -328,6 +328,13 @@ test("an id whose unit name would be over systemd's 255 bytes is refused when th
   assert.equal(withApp({ id: `com.rougeos.${"a".repeat(230)}` }, readDeclaration).id.length, 242);
 });
 
+test("kit.playsSound: a boolean", () => {
+  const read = (kit) => withApp(kit, readDeclaration);
+  assert.equal(read({ playsSound: true }).playsSound, true);
+  assert.equal(read({ playsSound: false }).playsSound, undefined);
+  assert.throws(() => read({ playsSound: "yes" }), /playsSound must be true or false/);
+});
+
 test("kit.usesAppsService: a boolean, for an app of ours with a window", () => {
   const read = (kit) => withApp(kit, readDeclaration);
   assert.equal(read({ id: "com.rougeos.Software", usesAppsService: true }).usesAppsService, true);

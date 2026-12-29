@@ -1,6 +1,7 @@
 # Playing a video file (T1749)
 
-A study. Nothing here is built but the proof at the end. "Read" means read in the source at our pins,
+A study. Stages 1 and 2 are built (T2627: `kit.playsSound`, `crates/video` and its check, `tests/play.rs`);
+the proof at the end came before them. "Read" means read in the source at our pins,
 "measured" means the proof's run, "believed" means neither.
 
 ## The recommendation
@@ -127,8 +128,9 @@ the decoder and the descriptor are let go. A file with no usable picture or soun
 list is `unsupported`; a read or parse failure is `unreadable`. Volume, tracks, subtitles, speed and Now
 Playing (D408) are not in the first version.
 
-The crate (`kit/crates/video`) is its own module, loaded on first use, so that an app without video loads
-no GStreamer.
+The crate (`kit/crates/video`) loads GStreamer by name (`dlopen`) when the first file is opened, so that an
+app without video loads none of it and no build needs its headers. A module of its own could not reach the
+backend's surfaces, so the crate is to be linked into the framework's module.
 
 ## Stages
 
