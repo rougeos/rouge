@@ -5,7 +5,7 @@ import { t, Tr } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import type { InstallState } from "@rouge-kit/system/installer";
 import { InstallerPage } from "./installerPage.tsx";
-import { noteWords } from "./noteWords.ts";
+import { keysWords, noteWords } from "./noteWords.ts";
 
 //
 // Props.
@@ -31,7 +31,7 @@ const Line = tiwi.text`
 
 export const EndPage: FC<EndPageProps> = props => {
   const { state: ended, onRestart } = props;
-  const { state, note, isDiskUntouched, shouldStartWindows } = ended;
+  const { state, note, isDiskUntouched, shouldStartWindows, keys, keysNote } = ended;
   const isInstalled = state === "installed";
 
   return (
@@ -47,6 +47,7 @@ export const EndPage: FC<EndPageProps> = props => {
     >
       {isInstalled ? <Line><Tr>Take the stick out, then restart.</Tr></Line> : undefined}
       {note ? <Line>{noteWords(note)}</Line> : undefined}
+      {keys === undefined ? undefined : <Line>{keys === "protected" ? <Tr>This computer's start-up keys are set.</Tr> : keysWords(keysNote)}</Line>}
       {state === "failed" ? (
         <Line>{isDiskUntouched ? <Tr>Nothing on the disk was changed.</Tr> : <Tr>The disk was already being changed: what was on it may be lost.</Tr>}</Line>
       ) : undefined}
