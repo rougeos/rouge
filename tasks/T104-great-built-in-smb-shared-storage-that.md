@@ -5,7 +5,7 @@ status: in-progress
 owner: t104-shares
 area: os
 created: 2026-12-17
-updated: 2026-12-29T11:11Z
+updated: 2026-12-29T12:54Z
 ---
 
 ## Goal
@@ -195,3 +195,4 @@ The work, in the coordinator's reading:
 - 2026-12-29T09:31Z Review points are being repaired.
 - 2026-12-29T09:31Z Review points repaired and read by the coordinator. All tests pass, on a machine too.
 - 2026-12-29T11:11Z The work so far is finished on the Mac. It goes on once the owner has answered an open point.
+- 2026-12-29T12:54Z Waits for the owner's answer to the first point of the page of this morning. No agent is at work on it until then.

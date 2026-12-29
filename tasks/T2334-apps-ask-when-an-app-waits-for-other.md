@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T12:36Z
+updated: 2026-12-29T13:10Z
 parent: T2143
 ---
 
@@ -30,3 +30,4 @@ With UDP, which many games use, an app that waits looks like one that only sends
 - 2026-12-29T12:35Z started
 - 2026-12-29T12:35Z An agent tries ten common apps and records which of them wait for other devices, and how often a person would be asked.
 - 2026-12-29T12:36Z started
+- 2026-12-29T13:10Z First trial of Flathub apps on a hosted runner is in; a short second round for those that showed no window.

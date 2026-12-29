@@ -5,7 +5,7 @@ status: in-progress
 owner: t1619-beside
 area: os
 created: 2026-12-28
-updated: 2026-12-29T11:15Z
+updated: 2026-12-29T13:27Z
 parent: T1619
 ---
 
@@ -20,8 +20,8 @@ The list is there at every start, whichever system is chosen. It shows the other
 ## Done when
 
 - [ ] An administrator's call sets the system that starts and the seconds, and a restart keeps to both
-- [ ] The list shows a Windows on the same disk, and it starts from there (one on another disk is a task of its own)
-- [ ] The words of the call are with Apps and Kit before it is built
+- [x] The list shows a Windows on the same disk, and it starts from there (one on another disk is a task of its own)
+- [x] The words of the call are with Apps and Kit before it is built
 
 ## Log
 
@@ -78,3 +78,11 @@ The list is there at every start, whichever system is chosen. It shows the other
 - 2026-12-29T07:55Z Its work is in image 25, which waits for image 24 to land and then for its own full run. No agent is at work on it until then.
 - 2026-12-29T09:35Z In the twenty-fifth image; the start-up list's test I20 runs in that image's full run (52484854570), which is building.
 - 2026-12-29T11:15Z In image 25, whose second full run is going (52508090870). Nothing else is open until it has ended.
+- 2026-12-29T12:55Z Image 25 is on main, with our own start-up list. Next, an agent writes and builds the call with which Settings sets the system that starts and the seconds; Kit and Apps see its words first.
+- 2026-12-29T12:56Z checked: The list shows a Windows on the same disk, and it starts from there (one on another disk is a task of its own)
+- 2026-12-29T12:56Z On image 25, with a stand-in for Windows on the same disk: the list shows it, and it starts from there. As what starts by itself it comes after the list was shown, and an update still comes to ours first.
+- 2026-12-29T12:56Z started
+- 2026-12-29T12:56Z Building the call with which Settings reads and sets the system that starts and the seconds.
+- 2026-12-29T12:57Z checked: The words of the call are with Apps and Kit before it is built
+- 2026-12-29T12:57Z The words of the call are written and with Kit and Apps. Settings will see the systems, which one starts by itself and the seconds, and an administrator can set both.
+- 2026-12-29T13:27Z The call to read and set the system that starts is built and committed locally; unit tests and source checks pass. Not yet run in a virtual machine or an image.
