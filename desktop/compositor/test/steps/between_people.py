@@ -962,3 +962,18 @@ def greeter(hc, renderer, target, rt, say):
         ok = l.shows((0, None))
         who = signs_in(a, l)
         say(ok and who == tom, f"and the next person has a field: {l.seen()}, {who}")
+
+    # Any word but `active` asks for the password, with a service that brings people forward (T2507).
+    with screen("wayland-greeter-open", people=signed_in, last=mei, others=True) as (a, l):
+        ok, did = l.shows(None, LIMIT_S + 5), []
+        for state in ("moon", "open"):
+            a.people = signed_in
+            ok = l.shows(None) and ok
+            a.people = [{**p, "state": state} if p["user"] == mei else p for p in everyone]
+            ok = l.shows((0, None)) and ok
+            n = len(a.words), len(a.tries)
+            hc.press(l.ctl, hc.ENTER)
+            time.sleep(0.4)
+            did += [asks for _, asks in a.words[n[0]:]] + a.tries[n[1]:]
+        who = signs_in(a, l)
+        say(ok and not did and who == mei, f"somebody whose folder is open with no desktop, or whose state is not known: a field, Return alone does nothing, and they sign in with the password: {l.seen()}, {did}, {who}")

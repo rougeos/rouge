@@ -5,13 +5,14 @@
 import { useState, type FC } from "react";
 import { entry, isSnapshot } from "@rouge-kit/canvas";
 import { fake, Fakes } from "@rouge-kit/react";
-import type { LockState, SignIn, SignInPerson } from "./lockLine.ts";
+import type { LockState, PasswordSet, SignIn, SignInPerson } from "./lockLine.ts";
 import { LockScreen } from "./lockScreen.tsx";
 import { lockTimeAt } from "./lockTimeAt.ts";
 import { useBattery } from "./useBattery.ts";
 import { useFieldHint } from "./useFieldHint.ts";
 import { useLockTime } from "./useLockTime.ts";
 import { useNetwork } from "./useNetwork.ts";
+import { useNow } from "./useNow.ts";
 import { useSceneMotion } from "./useSceneMotion.ts";
 import { useSlowCheck } from "./useSlowCheck.ts";
 import { useWait } from "./useWait.ts";
@@ -24,7 +25,7 @@ const W = 1440;
 const H = 900;
 
 const READY: LockState = {
-  number: 1, stage: "locked", isResting: false, hasMoves: false, screens: ["eDP-1"], typed: 0, typings: 0, isCapsLockOn: false, layout: "English (US)", layouts: undefined, check: "ready", until: undefined,
+  number: 1, stage: "locked", isResting: false, hasMoves: false, screens: ["eDP-1"], typed: 0, typings: 0, isCapsLockOn: false, layout: "English (US)", layouts: undefined, check: "ready", until: undefined, passwordSet: undefined,
   leave: undefined, join: undefined, signIn: undefined, between: undefined, question: undefined,
 };
 
@@ -35,12 +36,17 @@ const MANY = [...PEOPLE, person("ines", "Inês Duarte"), person("jonas", "Jonas 
 
 const SAME = [ADA, { ...person("tom", "Tom Okafor"), isNameShared: true }, { ...person("tom2", "Tom Okafor"), isNameShared: true }];
 
+const NOW = new Date(2026, 2, 3, 10, 24);
+const YESTERDAY: PasswordSet = { how: "administrator", time: new Date(2026, 2, 2, 14, 5).getTime() / 1000, by: "Eve" };
+const LONG_AGO: PasswordSet = { how: "administrator", time: new Date(2026, 0, 28, 14, 5).getTime() / 1000, by: "Bartholomew Montgomery Featherstonehaugh" };
+
 const noop = () => undefined;
 
 const fakes = [
   fake(useBattery, () => ({ battery: { level: 82, state: "discharging" as const } })),
   fake(useNetwork, () => ({ connection: { kind: "wifi" as const, bars: 3 as const } })),
-  fake(useLockTime, (isShown: boolean) => (isShown ? lockTimeAt(new Date(2026, 2, 3, 10, 24)) : undefined)),
+  fake(useLockTime, (isShown: boolean) => (isShown ? lockTimeAt(NOW) : undefined)),
+  fake(useNow, () => ({ now: NOW })),
   fake(useSceneMotion, () => ({ isMoving: !isSnapshot() })),
   fake(useWait, (until: number | undefined) => ({ left: until, isUnknown: false })),
   fake(useSlowCheck, () => ({ isSlow: false })),
@@ -95,6 +101,8 @@ export const Typed = entry("Typed", () => <Screen state={{ typed: 7 }} />, OPTIO
 export const Checking = entry("Checking", () => <Screen state={{ typed: 13, check: "checking" }} />, OPTIONS);
 export const Starting = entry("Signing in", () => <Screen state={{ typed: 13, check: "checking" }} signIn={{ isStarting: true }} />, OPTIONS);
 export const Incorrect = entry("Incorrect password", () => <Screen state={{ check: "wrong" }} />, OPTIONS);
+export const Changed = entry("Incorrect: an administrator changed it", () => <Screen state={{ check: "wrong", passwordSet: YESTERDAY }} />, OPTIONS);
+export const ChangedLong = entry("Incorrect: changed long ago, by a long name", () => <Screen state={{ check: "wrong", passwordSet: LONG_AGO }} />, OPTIONS);
 export const Wait = entry("Too many attempts", () => <Screen state={{ check: "wait", until: 42 }} />, OPTIONS);
 export const WaitClosing = entry("Refused: still signing out", () => <Screen state={{ check: "wait" }} signIn={{ why: "closing" }} />, OPTIONS);
 export const Memory = entry("Refused: memory", () => <Screen state={{ check: "cannot" }} signIn={{ why: "memory" }} />, OPTIONS);

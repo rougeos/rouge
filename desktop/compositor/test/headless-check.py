@@ -27095,7 +27095,9 @@ def lock_line(renderer, target, work):
         say(until(d, lambda t: t["typed"] == 0 and not t["caps"]), f"Escape empties it: {d.told()}")
         text, keys = json.dumps(d.lines()), d.p("keys")
         say(right[:4] not in text and keys.startswith("keys 0 enter 0"), f"no letter is in what it is told, and it never has the keyboard: {keys}")
-        c.accounts.says = b'{"answer":"wrong","seconds":3}\n'
+        # (How the password that counts was set is told as the service says it, T2499: the base's lock check has it with T2500.)
+        was_set = {"what": "password_by_administrator", "time": 1798459200, "by": {"name": "eve", "display_name": "Eve Quillfeather"}}
+        c.accounts.says = (json.dumps({"answer": "wrong", "seconds": 3, "password_set": was_set}) + "\n").encode()
         c.accounts.takes = 0.3
         c.type("vex")
         press(c.ctl, ENTER)
@@ -27104,6 +27106,8 @@ def lock_line(renderer, target, work):
         checks = [l["check"] for l in d.lines() if "n" in l]
         t = d.told()
         say(ok and checks[-2:] == ["checking", "wrong"] and t["until"] and now + 3 <= t["until"] <= now + 6, f"the check, its answer, and until when it waits: {checks[-3:]}, {t}, {now:.1f}")
+        answers = [(l["check"], l.get("password_set")) for l in d.lines() if "n" in l]
+        say(answers[-1] == ("wrong", was_set) and all(p is None for _, p in answers[:-1]), f"and how the password was set, beside that answer and never before: {answers[-3:]}")
         c.accounts.says, c.accounts.takes = "its answer", 0
         # The time comes: no line is sent for it, and the next state has the same time, now past.
         time.sleep(max(0, (t["until"] or 0) - time.clock_gettime(time.CLOCK_BOOTTIME)) + 0.1)
@@ -27114,6 +27118,7 @@ def lock_line(renderer, target, work):
         c.type(right[:3])
         ok = until(d, lambda t: t["typed"] == 3)
         say(ok and over == t and d.told()["until"] == t["until"], f"a wait that is over is told by no line of its own, and is in the next: {t}, {over}, {d.told()}")
+        say("password_set" not in d.told(), f"how the password was set goes as something is typed: {d.told()}")
         d.says(*[{"submit": "now"}] * 1000)
         time.sleep(0.4)
         say(len(c.accounts.asked) == n and c.stage() == "locked", f"a thousand times Return with no press: nothing is asked: {len(c.accounts.asked) - n}")
@@ -27123,6 +27128,7 @@ def lock_line(renderer, target, work):
         d.says({"submit": "now"})
         ok = until(d, lambda t: t["check"] == "wrong")
         say(ok and c.accounts.asked[n:] == [right[:3].encode()], f"and after it Return is asked for: asked {len(c.accounts.asked) - n} times")
+        say("password_set" not in d.told(), f"an answer that says nothing of how it was set has nothing of the one before: {d.told()}")
         click(c, d)
         d.says({"submit": "now"})
         time.sleep(0.3)

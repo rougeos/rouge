@@ -40,6 +40,7 @@ First `{"lock":1}`, the version. Then the whole state each time it changes, with
 | `check` | `ready`, `checking`, `wrong`, `wait`, `cannot`. `wait` with no `until`: the service is still busy with another check |
 | `until` | When the next password can be tried, in seconds since the machine started, sleeps included. It needs no line for each second, nor for its end: a time that is past is a wait that is over |
 | `keys` | How many of the keys below it was told of so far. Nothing is drawn for it |
+| `password_set` | Only beside `wrong`, and only where the account service said it: how the password that counts now was set, as it is in [specs/34](../../../../specs/34-session.md), section 2.1. `what`, `time` in seconds since 1970, and `by` (`name`, `display_name`) for an administrator's. It goes with its sign: at the next key, or as somebody else is chosen (T2499) |
 
 Where the account service knows of a change between people, a locked state has four more (T2315;
 [between-people-line.md](between-people-line.md)):
@@ -55,7 +56,7 @@ At the sign-in screen, and only there, a state has four more (T2326):
 
 | Word | Meaning |
 | --- | --- |
-| `people` | Everyone with an account, in the list's order: `user` (the sign-in name), `name` (the full name, or null), `state` as the account service says it (`active`: signed in; `closing`: just being signed out), `unsaved` (the last sign-out could not save everything) |
+| `people` | Everyone with an account, in the list's order: `user` (the sign-in name), `name` (the full name, or null), `state` as the account service says it (`active`: signed in, with a desktop that can be brought forward; `closing`: just being signed out; **any other, one that is not known too: they sign in with their password**, so that a new word needs no new screen first. `open` is one: the folder is open, with no desktop to bring forward, T2507), `unsaved` (the last sign-out could not save everything) |
 | `chosen` | The `user` whose password the field takes. Null: nobody, and then there is no field: there is nobody at all, or, for 2 s at most, who was picked on the screen before is not in the list yet. There is none either while everyone is `closing`, but for a sign-in that runs |
 | `step` | Of a sign-in that runs, once the service has said it: `checking`, `starting` (the password was right, the desktop starts), `showing`. Else null |
 | `why` | Of a sign-in too. Beside `cannot` and `wait`, where there is a reason: the service's (`memory`, `space`, `closing`, `image`, `repair`, `account`, `error`, `request`), or `desktop` for one that did not start. Else null |
