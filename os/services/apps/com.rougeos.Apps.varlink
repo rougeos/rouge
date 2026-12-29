@@ -437,20 +437,7 @@ method About(id: string) -> (
   # never where the image itself confirms the app.
   publisher: ?string,
   # false also when it is not known.
-  running: bool,
-  # The reasons that its package gives. Left out when there are none, or when they
-  # cannot be read. That a word is not here says nothing of what the app asks for.
-  reasons: ?[]Why
-)
-
-# Why an app wants something, in its own words.
-type Why (
-  # files, notifications, microphone, camera, location
-  word: string,
-  # One line of at most 120 characters, in the first of the person's languages
-  # that the package has, else in English (D450). Nobody has checked it, so
-  # never show it as the system's.
-  text: string
+  running: bool
 )
 
 # Fetches the source's catalogue. With `more`, an answer for each step, at

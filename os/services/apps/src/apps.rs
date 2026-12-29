@@ -3,7 +3,7 @@
 use crate::flatpak::{self, Act, Build, Error, Installation, Installed, KeyFile, Kind, Offered, Operation, Piece, Remote};
 use crate::failure::{is_offline, reason};
 use crate::names::{self, Listed, Names};
-use crate::{bus, changed, framework, languages, reasons, reserved, rules, settings};
+use crate::{bus, changed, framework, reserved, rules, settings};
 use crate::sources::{self, Folders, Source};
 use crate::open::{self, Running, Took};
 use crate::wire::{AboutAnswer, AccessAnswer, App, Ask, Brought, Can, Catalogue, ListAnswer, LookAnswer, Maker, Open, Or, Other, Place, Reason, SourceState};
@@ -43,8 +43,6 @@ pub struct Apps {
     pub settings: PathBuf,
     /// Where the graphics cards are told of.
     pub cards: PathBuf,
-    /// The accounts' file for this person, with their languages.
-    pub person: PathBuf,
     /// The service's own state folder; empty in the units that have none.
     pub state: PathBuf,
 }
@@ -62,8 +60,6 @@ impl Apps {
             reserved: reserved::LIST.into(),
             settings: settings::LIST.into(),
             cards: settings::CARDS.into(),
-            // SAFETY: a call with no memory of ours, which cannot fail.
-            person: Path::new(languages::ACCOUNTS).join(format!("{}.json", unsafe { libc::getuid() })),
             state: PathBuf::new(),
         }
     }
@@ -714,8 +710,6 @@ impl Apps {
             maker,
             publisher,
             running: open::now().is_ok_and(|all| all.iter().any(|r| r.id == id)),
-            // What cannot be read gives none, as an app that has none.
-            reasons: app.metadata().map(|m| reasons::of(&m, &languages::read_by_person(&self.person))).unwrap_or_default(),
         })
     }
 

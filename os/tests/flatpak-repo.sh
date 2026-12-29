@@ -12,7 +12,7 @@
 # holds the machine's python3 and its library.
 #
 # With "wayland" (the session test, integrity G3; spec 34), there is also
-# org.rouge.Test.Sound (G24) and .Listen (G39), and the runtime also
+# org.rouge.Test.Sound (G24), and the runtime also
 # holds our Wayland test client (rouge-gfx-client, TEST image), the
 # libraries it links and libwayland-client, which it loads, and an app org.rouge.Test.Wayland runs it with the
 # Wayland socket and nothing else.
@@ -341,16 +341,13 @@ if [ "$with_wayland" = wayland ]; then
   rm -rf "$wl"
   # An app whose id the menu registrar's name begins with, which asks to own that name (integrity G36).
   named com.canonical.AppMenu "com.canonical.AppMenu.Registrar=own\n"
-  # Two apps with the sound permission and nothing else (integrity G24, G39).
-  # They say why they want the microphone, as a package of ours would.
-  for app in Sound Listen; do
-    snd="$dir/sound"
-    mkdir -p "$snd/files" "$snd/export"
-    printf '[Application]\nname=org.rouge.Test.%s\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=bash\n\n[Context]\nsockets=pulseaudio;\n\n[X-Rouge-Permissions]\nmicrophone=To test the microphone\n' \
-      "$app" "$arch" "$arch" > "$snd/metadata"
-    flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$snd" stable >/dev/null
-    rm -rf "$snd"
-  done
+  # An app with the sound permission and nothing else (integrity G24).
+  snd="$dir/sound"
+  mkdir -p "$snd/files" "$snd/export"
+  printf '[Application]\nname=org.rouge.Test.Sound\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=bash\n\n[Context]\nsockets=pulseaudio;\n' \
+    "$arch" "$arch" > "$snd/metadata"
+  flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$snd" stable >/dev/null
+  rm -rf "$snd"
 fi
 flatpak build-update-repo --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" >/dev/null
 

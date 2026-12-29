@@ -353,10 +353,8 @@ test("About: a name and where it came from, independently of who was confirmed",
   assert.deepEqual(read({}), {
     id: APP.id, name: { kind: "value", value: { text: APP.name, from: "source" } },
     source: APP.source, title: { kind: "value", value: SOURCE.title },
-    maker: "confirmed", publisher: ABOUT.publisher, isRunning: false, reasons: [],
+    maker: "confirmed", publisher: ABOUT.publisher, isRunning: false,
   });
-  const reasons = [{ word: "microphone", text: "To join calls" }];
-  assert.deepEqual(read({ reasons }).reasons, reasons);
   for (const maker of ["ours", "confirmed", "not_confirmed", "later"]) {
     for (const name_from of ["source", "app", "later"]) {
       const about = read({ maker, name_from });
@@ -374,7 +372,6 @@ test("About: a name and where it came from, independently of who was confirmed",
   for (const bad of [
     { name: undefined }, { name_from: undefined }, { name_from: false }, { name_missing: "not-given" },
     { title_missing: "unknown-source" }, { maker: null }, { publisher: 1 }, { running: 1 },
-    { reasons: "To join calls" }, { reasons: [{ word: "microphone" }] },
   ]) assert.throws(() => read(bad));
 });
 

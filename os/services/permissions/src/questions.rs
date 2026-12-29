@@ -1,6 +1,5 @@
 //! The questions that wait, in their order: which one the person sees, and
-//! how long a start waits for it. One for a word alone waits as long as the app
-//! does. Nothing here reads a clock or a socket.
+//! how long a start waits for it. Nothing here reads a clock or a socket.
 
 use crate::messages::{Question, Start};
 use std::time::{Duration, Instant};
@@ -23,41 +22,10 @@ pub enum End {
     Closed,
     /// It did not come on the screen.
     TakenBack,
-    /// What was said could not be kept: one for a word alone comes again later.
-    Failed,
-}
-
-/// What a question is put for.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum For {
-    Start(Start),
-    /// An app that wants one thing now.
-    Alone { app: String, word: String },
-}
-
-impl For {
-    pub fn app(&self) -> &str {
-        match self {
-            For::Start(start) => &start.app,
-            For::Alone { app, .. } => app,
-        }
-    }
-
-    fn is_alone(&self) -> bool {
-        matches!(self, For::Alone { .. })
-    }
-
-    /// One question is enough for both.
-    fn is_like(&self, other: &For) -> bool {
-        match (self, other) {
-            (For::Start(a), For::Start(b)) => (&a.app, &a.words, &a.asked) == (&b.app, &b.words, &b.asked),
-            _ => self == other,
-        }
-    }
 }
 
 struct Entry {
-    what: For,
+    start: Start,
     question: Question,
     came: Instant,
     /// When it came to the front, where it is the one to show.
@@ -99,23 +67,24 @@ impl Questions {
         self.answered
     }
 
-    /// A start waits, or an app: for the question that another one like it
-    /// waits for already, or for this one. The answer is its number, to be
-    /// given back with `leave`. None: a question was answered since the
+    /// A start waits: for the question that another start of the same app
+    /// waits for already, or for this one. The answer is its number, which the
+    /// start gives back with `leave`. None: a question was answered since the
     /// start read what is kept (`answered`), so that it has to read it again.
-    pub fn join(&mut self, what: &For, question: Question, answered: u64, now: Instant) -> Option<String> {
+    pub fn join(&mut self, start: &Start, question: Question, answered: u64, now: Instant) -> Option<String> {
         self.look(now);
         if self.answered != answered {
             return None;
         }
-        if let Some(e) = self.line.iter_mut().find(|e| e.end.is_none() && e.what.is_like(what)) {
+        let same = |e: &&mut Entry| e.end.is_none() && (&e.start.app, &e.start.words, &e.start.asked) == (&start.app, &start.words, &start.asked);
+        if let Some(e) = self.line.iter_mut().find(same) {
             e.waiting += 1;
             return Some(e.question.number.clone());
         }
         self.made += 1;
         let number = format!("{}-{}", self.first_half, self.made);
         let question = Question { number: number.clone(), ..question };
-        self.line.push(Entry { what: what.clone(), question, came: now, turn: None, shown: None, is_saving: false, waiting: 1, end: None });
+        self.line.push(Entry { start: start.clone(), question, came: now, turn: None, shown: None, is_saving: false, waiting: 1, end: None });
         self.look(now);
         Some(number)
     }
@@ -136,33 +105,24 @@ impl Questions {
     }
 
     /// Takes back what had its time, before anything else changes: what is over
-    /// is not joined, and does not come to the front any more. With a dialog
-    /// there, each has its own from when it came to the front. Without one
-    /// nobody waits for a longer time than that. However often the dialog
-    /// begins anew, one that it does not show ends in time.
-    ///
-    /// One for a word alone holds nobody up: it goes behind the others, and
-    /// stands there with its number for as long as the app waits.
+    /// is not joined, and does not come to the front any more. With a dialog there, each has its own from
+    /// when it came to the front. Without one nobody waits for a longer time
+    /// than that. However often the dialog begins anew, one that it does not
+    /// show ends in time.
     fn look(&mut self, now: Instant) {
         let has_dialog = self.watch.is_some();
-        while let Some(at) = self.line.iter().position(|e| e.end.is_none()) {
-            let first = &mut self.line[at];
+        while let Some(first) = self.line.iter_mut().find(|e| e.end.is_none()) {
             let turn = *first.turn.get_or_insert(now);
             let since = if has_dialog { turn } else { first.came };
             let end = (since.max(self.anew) + self.times.to_be_shown).min(turn + self.times.in_line);
             if first.shown.is_some() || first.is_saving || now < end {
                 break;
             }
-            if first.what.is_alone() {
-                (first.came, first.turn) = (now, None);
-                self.line[at..].rotate_left(1);
-            } else {
-                first.end = Some(End::TakenBack);
-            }
+            first.end = Some(End::TakenBack);
         }
         let in_line = self.times.in_line;
         for e in self.line.iter_mut().filter(|e| e.end.is_none()).skip(1) {
-            if now >= e.came + in_line && !e.what.is_alone() {
+            if now >= e.came + in_line {
                 e.end = Some(End::TakenBack);
             }
         }
@@ -227,33 +187,24 @@ impl Questions {
         self.standing(number, now).filter(|_| has_dialog).map(|e| e.shown = e.shown.or(Some(now))).is_some()
     }
 
-    /// Whether this one is for a word alone, and the word.
-    pub fn alone(&self, number: &str) -> Option<String> {
-        self.line.iter().find(|e| e.question.number == number).and_then(|e| match &e.what {
-            For::Alone { word, .. } => Some(word.clone()),
-            For::Start(_) => None,
-        })
-    }
-
-    /// The person answered: what it is for, and the question. It stands
-    /// still while the answer is kept, and `saved` says what came of it: its
-    /// end, or none, and it is to be answered again.
-    pub fn answered(&mut self, number: &str, now: Instant) -> Option<(For, Question)> {
+    /// The person answered: the start it is about, and the question. It stands
+    /// still while the answer is kept, and `saved` says how that went.
+    pub fn answered(&mut self, number: &str, now: Instant) -> Option<(Start, Question)> {
         let e = self.standing(number, now).filter(|e| e.shown.is_some())?;
         e.is_saving = true;
-        Some((e.what.clone(), e.question.clone()))
+        Some((e.start.clone(), e.question.clone()))
     }
 
-    pub fn saved(&mut self, number: &str, end: Option<End>, now: Instant) {
+    pub fn saved(&mut self, number: &str, is_kept: bool, now: Instant) {
         self.look(now);
-        let Some(e) = self.line.iter_mut().find(|e| e.question.number == number && e.is_saving) else { return };
+        let Some(e) = self.line.iter_mut().find(|e| e.question.number == number) else { return };
         e.is_saving = false;
-        e.end = end;
-        if end == Some(End::Answered) {
-            let app = e.what.app().to_string();
+        if is_kept {
+            e.end = Some(End::Answered);
+            let app = e.start.app.clone();
             self.answered += 1;
-            self.line.iter_mut().filter(|e| e.end.is_none() && e.what.app() == app).for_each(|e| e.end = Some(End::Overtaken));
-        } else if end.is_none() && e.shown.is_none() {
+            self.line.iter_mut().filter(|e| e.end.is_none() && e.start.app == app).for_each(|e| e.end = Some(End::Overtaken));
+        } else if e.shown.is_none() {
             // Another dialog came meanwhile, and hears of it only now.
             e.turn = Some(now);
         }
@@ -289,7 +240,7 @@ mod tests {
         fn join(&mut self, app: &str, s: u32) -> String {
             let now = self.at(s);
             let answered = self.0.answered_so_far();
-            self.0.join(&For::Start(start(app)), question(app), answered, now).unwrap()
+            self.0.join(&start(app), question(app), answered, now).unwrap()
         }
         fn end(&mut self, number: &str, s: u32) -> Option<End> {
             let now = self.at(s);
@@ -318,7 +269,7 @@ mod tests {
         fn answer(&mut self, number: &str, s: u32) -> bool {
             let now = self.at(s);
             let stood = self.0.answered(number, now).is_some();
-            self.0.saved(number, stood.then_some(End::Answered), now);
+            self.0.saved(number, stood, now);
             stood
         }
         fn leave(&mut self, number: &str, s: u32) {
@@ -415,7 +366,7 @@ mod tests {
         let mut other = start("a.b.C");
         other.asked.commit = "other".into();
         let now = t.at(5);
-        let b = t.0.join(&For::Start(other.clone()), question("a.b.C"), 0, now).unwrap();
+        let b = t.0.join(&other, question("a.b.C"), 0, now).unwrap();
         assert_ne!(b, a);
         t.shown(&a, 5);
         t.leave(&a, 6);
@@ -428,7 +379,7 @@ mod tests {
         // start that read what is kept before the answer.
         assert_eq!(t.end(&b, 7), Some(End::Overtaken));
         let now = t.at(7);
-        assert_eq!(t.0.join(&For::Start(other.clone()), question("a.b.C"), 0, now), None);
+        assert_eq!(t.0.join(&other, question("a.b.C"), 0, now), None);
         assert_eq!(t.0.answered_so_far(), 1);
     }
 
@@ -468,12 +419,12 @@ mod tests {
         // Not while its answer is being kept: that is said to the end.
         t.shown(&b, 69);
         let now = t.at(70);
-        assert_eq!(t.0.answered(&b, now).unwrap().0.app(), "a.b.B");
+        assert_eq!(t.0.answered(&b, now).unwrap().0.app, "a.b.B");
         assert!(t.0.answered(&b, now).is_none() && !t.closed(&b, 70) && !t.shown(&b, 70));
         t.leave(&b, 71);
         assert_eq!(t.current(200), Some(b.clone()));
         let now = t.at(200);
-        t.0.saved(&b, Some(End::Answered), now);
+        t.0.saved(&b, true, now);
         assert_eq!(t.current(200), None);
         assert!(t.0.line.is_empty());
     }
@@ -486,7 +437,7 @@ mod tests {
         t.shown(&a, 1);
         let now = t.at(300);
         assert!(t.0.answered(&a, now).is_some());
-        t.0.saved(&a, None, now);
+        t.0.saved(&a, false, now);
         assert_eq!((t.end(&a, 400), t.current(400)), (None, Some(a.clone())));
         // Another dialog comes while it is being kept: there is nothing for it
         // to show, unless that fails.
@@ -496,7 +447,7 @@ mod tests {
         t.watch(402);
         assert_eq!((t.current(420), t.end(&a, 420)), (None, None));
         let now = t.at(420);
-        t.0.saved(&a, None, now);
+        t.0.saved(&a, false, now);
         assert_eq!((t.current(429), t.end(&a, 429)), (Some(a.clone()), None));
         assert!(!t.answer(&a, 429) && t.shown(&a, 429) && t.answer(&a, 500));
         // The other dialog has ten seconds for it, however long it stands.
@@ -510,7 +461,7 @@ mod tests {
         assert!(t.0.answered(&a, now).is_some());
         t.watch(717);
         let now = t.at(719);
-        t.0.saved(&a, None, now);
+        t.0.saved(&a, false, now);
         assert_eq!((t.current(728), t.end(&a, 728), t.end(&a, 729)), (Some(a.clone()), None, Some(End::TakenBack)));
     }
 
@@ -561,42 +512,7 @@ mod tests {
         let now = t.at(119);
         assert!(t.0.answered(&a, now).is_some());
         let now = t.at(120);
-        t.0.saved(&a, Some(End::Answered), now);
+        t.0.saved(&a, true, now);
         assert_eq!((t.end(&a, 120), t.end(&b, 120)), (Some(End::Answered), Some(End::TakenBack)));
-    }
-
-    /// One for a word alone is never taken back, and holds nobody up.
-    #[test]
-    fn one_for_a_word_alone_stands() {
-        let alone = |t: &mut T, app: &str, s: u32| {
-            let now = t.at(s);
-            let answered = t.0.answered_so_far();
-            t.0.join(&For::Alone { app: app.into(), word: "microphone".into() }, question(app), answered, now).unwrap()
-        };
-        let mut t = T::new();
-        let a = alone(&mut t, "a.b.A", 0);
-        assert_eq!((alone(&mut t, "a.b.A", 1), t.0.alone(&a), t.0.alone("1f-9")), (a.clone(), Some("microphone".into()), None));
-        t.leave(&a, 1);
-        // Without a dialog, and with one that does not show it.
-        assert_eq!((t.end(&a, 500), t.current(500)), (None, Some(a.clone())));
-        t.watch(500);
-        assert_eq!((t.end(&a, 1000), t.current(1000)), (None, Some(a.clone())));
-        // A start comes to the front when its time is over, and it goes on after.
-        let b = t.join("a.b.B", 1001);
-        assert_eq!((t.0.alone(&b), t.current(1009), t.current(1010)), (None, Some(a.clone()), Some(b.clone())));
-        assert_eq!((t.current(1019), t.current(1020), t.end(&b, 1020)), (Some(b.clone()), Some(a.clone()), Some(End::TakenBack)));
-        t.leave(&b, 1020);
-        // On the screen it stays. An answer that cannot be kept ends it.
-        assert!(t.shown(&a, 1021));
-        let now = t.at(5000);
-        assert!(t.0.answered(&a, now).is_some());
-        t.0.saved(&a, Some(End::Failed), now);
-        assert_eq!((t.end(&a, 5000), t.current(5000), t.0.answered_so_far()), (Some(End::Failed), None, 0));
-        // It goes with the last that wants it.
-        t.leave(&a, 5001);
-        let a = alone(&mut t, "a.b.A", 5030);
-        assert_eq!(t.current(5030), Some(a.clone()));
-        t.leave(&a, 5031);
-        assert_eq!(t.current(5031), None);
     }
 }

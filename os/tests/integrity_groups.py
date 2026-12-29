@@ -174,11 +174,10 @@ GROUPS = {
     "graphics": [
         # Anvil and the test clients on a virtual screen; records G1 and G2.
         "G1",
-        # A signed-in user's session with ours (spec 34); records G3, G4, G5, G24, G31 and G39.
+        # A signed-in user's session with ours (spec 34); records G3, G4, G5, G24 and G31.
         # And G32: what the portal's front end set for an app's connection stands
         # (T2057), beside G24's sound servers; about 5 s.
         # And G36: only the desktop reaches an app's menu (T2367).
-        # And G39: the microphone and the person's answers (T2299); about two minutes.
         "G3",
         # Anvil in a user's session, by option.
         "G6",
