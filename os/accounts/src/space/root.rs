@@ -493,7 +493,10 @@ fn a_folder_full_of_tiny_files_is_given_room_before_others_read_short() {
                          j=0; while [ $j -lt $i ]; do rm -f b$j; j=$((j+3)); done; sync", at("ty"))));
     // The other has about as much free, so the shares move nothing.
     assert!(free("un") > free("ty"), "{} {}", free("un"), free("ty"));
-    assert!(sh(&format!("fallocate -l {} {}/b && sync", free("un") - free("ty"), at("un"))));
+    // In small pieces, so that the rest stays in no chunk: what it can give
+    // must (`books`).
+    let pieces = (free("un") - free("ty")) / (32 * M);
+    assert!(sh(&format!("cd {} && for i in $(seq {pieces}); do fallocate -l 32M b$i && sync -f . || exit 1; done", at("un"))));
     // Nothing left on the partition above what it keeps.
     let (psize, pfree) = partition().unwrap();
     let by = pfree.saturating_sub(Floor::now(psize).kept() + 4 * M);
