@@ -988,7 +988,7 @@
     "H09FjAtE": {
       "source": "Menu bar",
       "where": [
-        "src/topBar.tsx:112"
+        "src/topBar.tsx:113"
       ],
       "state": "draft",
       "translation": "Barra dei menu"
@@ -996,7 +996,7 @@
     "uAQUqIoZ": {
       "source": "Status",
       "where": [
-        "src/topBar.tsx:121"
+        "src/topBar.tsx:122"
       ],
       "state": "draft",
       "translation": "Stato"

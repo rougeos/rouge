@@ -31,6 +31,15 @@ interface AppMenusProps {
 }
 
 //
+// Constants.
+//
+
+/** The id of the menu under the app's name: the app's own are numbers. */
+const NAME = "name";
+/** As many letters of the app's name as a row of its menu shows. */
+const NAME_MOST = 32;
+
+//
 // Style.
 //
 
@@ -64,15 +73,6 @@ const Title = tiwi.text`
 const Name = tiwi(Title)`
   font-semibold
 `;
-
-//
-// Constants.
-//
-
-/** The id of the menu under the app's name: the app's own are numbers. */
-const NAME = "name";
-/** As many letters of the app's name as a row of its menu shows. */
-const NAME_MOST = 32;
 
 //
 // Entries.
