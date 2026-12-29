@@ -465,7 +465,8 @@ def with_the_rule(desk):
         checks["it still plays"] = plays(TWO)
 
         # What the computer plays, with a yes to the microphone and with a no.
-        player = subprocess.Popen(AS + ["pw-play", f"{WORK}/{OTHER}.wav"], stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        # On the test's own speakers by name: the machine has a sound card too (G24), which comes first.
+        player = subprocess.Popen(AS + ["pw-play", "--target", "g39-speakers", f"{WORK}/{OTHER}.wav"], stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         played = [recording(app, "--device=g39-speakers.monitor") for app in (None, ONE, TWO)]
         # The apps' silence says something only while a program outside hears it: before it and after it.
         played[0].first("other", 0, 15)
