@@ -100,6 +100,11 @@ line in one of `tests/programs/`. `anything.c` throws senseless values at
 most numbers; its two lists say which it leaves out, and of which it compares only that they fail.
 `options.c` reads and sets every option of the usual sockets by its number, but those that it names.
 
+On the image's kernel, against the same programs run outside a sandbox by the kernel itself (2026-12-29):
+as a user outside a sandbox 25 of 29 are the same, in a Flatpak sandbox 24 of 34. What differs there is
+partly the sandbox (its process numbers, its devices, its network) and partly the list below. On the
+hosted runner all are the same.
+
 ## Known limits
 
 What a program can notice. Refused things are in `requests/rows.rs` with their reasons, and the first
@@ -149,5 +154,8 @@ four are the ones worth knowing.
 - **Old programs whose file says nothing of its stack** may run code from whatever they may read, as on
   the kernel alone. Where the kernel may not be told so (a sandbox), the translator adds the permission
   itself, to what the program maps, protects, attaches and grows its heap by.
+- **Signals in a stream:** on the image's kernel the test of two signals arriving in a stream (`edges`,
+  `two_in_a_stream`) has ended the translated program with SIGSEGV. 350 runs on a hosted runner did not
+  show it, and the cause is not known.
 - **It needs** a kernel with Syscall User Dispatch, and a processor that lets programs set the base of
   a segment (FSGSBASE). Without them it says so and ends.
