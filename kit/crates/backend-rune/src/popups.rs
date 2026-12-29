@@ -539,6 +539,14 @@ pub(crate) fn route(h: &Host, fx: Effect) -> Option<Effect> {
             }
             None
         }
+        // What is open in popups of their own, and the window as ever.
+        Effect::Rest => {
+            let shown: Vec<NodeId> = of(h.slot).state.try_borrow().map(|s| s.shown.keys().copied().collect()).unwrap_or_default();
+            for overlay in shown {
+                ask(h.slot, overlay, Effect::Rest);
+            }
+            None
+        }
         _ => None,
     };
     let is_focus = matches!(fx, Effect::Focus(_) | Effect::FocusFirst(..));

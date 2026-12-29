@@ -451,6 +451,7 @@ impl Host {
         }
         // Drawn even if nothing in it changed: it is waited for.
         let is_awaited = share.effects.iter().any(|e| matches!(e, Effect::PresentedIn(..)));
+        let comes_to_rest = share.effects.contains(&Effect::Rest);
         self.carry_out(share.effects, &share.lost, tx);
         match share.closes {
             Some(Drawer::Surface(o)) => {
@@ -476,7 +477,8 @@ impl Host {
         // the interface is neither, so it says. What then moves is each element's own choice
         // (motion.rs). Unmarked batches stay instant, as Rune treats them; what they changed in a frame
         // that another one marks is told so by itself (at_once.rs).
-        if share.is_animated {
+        // One that comes to rest lands as a whole (`Effect::Rest`), whatever else is in it.
+        if share.is_animated && !comes_to_rest {
             tx.animated();
             self.motion.was_asked.set(true);
         }
@@ -488,7 +490,7 @@ impl Host {
             });
         }
         let is_drawn_again = !crate::shell::active() && crate::windows::heed(self, tx);
-        share.is_changed || is_drawn_again || is_awaited
+        share.is_changed || is_drawn_again || is_awaited || comes_to_rest
     }
 
     /// In the behaviour checks' build only: while the file that KIT_TEST_HOLD_SHARES names is there, no
@@ -893,6 +895,11 @@ impl Host {
             Effect::AutoFocusCreated(_) => {}
             // Asked once each surface has its share (`apply_batch`).
             Effect::Handed(_) => {}
+            // Of the whole frame that draws it. A list stays where it was scrolled to.
+            Effect::Rest => {
+                tx.settle_keep_scroll();
+                self.motion.was_asked.set(false);
+            }
             // What is bound to the value follows in this frame, laid out again with no view run
             // (a table's column widths during a resize, bound by every row).
             Effect::Value(name, v) => shared().set_value(&name, v, true),
