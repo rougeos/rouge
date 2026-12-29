@@ -9,7 +9,7 @@ ours whose windows say what has run in them (packages/components/test/app/export
 - `.runs`: a press on a row runs it once, in the window that has the keyboard again, and the menu is away.
   `.a-menu-in-it`: so does a row of a menu in the menu. `.cannot-run`: one that cannot run now does nothing, and the menu stays.
 - `.changes-while-open`: what the app changes meanwhile is there at once.
-- `.keys`: from the system menu Right goes on to the app's, title by title, and to what is after them; Return runs the
+- `.keys`: from the system menu Right goes on to the app's name and its menus, title by title, and to what is after them; Return runs the
   row that is chosen. `.escape`: the window has the keyboard again, and nothing ran.
 - `.of-the-window-in-front`: with two windows the menus are of the one in front, and run in it.
 - `.another-in-front`: another window comes to the front while a menu is open: it closes, and nothing runs.
@@ -164,6 +164,9 @@ def an_app(d):
 
         # The keys.
         walked, chosen = [d.from_the_keys()], []
+        # (The menu under the app's name is the first of them.)
+        d.key(RIGHT)
+        walked.append(bool(wait_for(lambda: d.node("menu-bar-app-menu-name-menu"), 5, 0.01)))
         for name in ("Text", "Edit"):
             d.key(RIGHT)
             walked.append(bool(wait_for(lambda: d.open() == [name] and not d.node(f"{SYSTEM}-menu"), 5, 0.01)))
@@ -175,6 +178,8 @@ def an_app(d):
         wait_for(lambda: len(w.ran()) == 4, 5, 0.02)
         check("app-menus.keys", all(walked) and shut and w.ran()[3:] == ["a bold"], {"walked": walked, "rows": chosen, "shut": shut, "ran": w.ran()})
         d.from_the_keys()
+        d.key(RIGHT)
+        wait_for(lambda: d.node("menu-bar-app-menu-name-menu"), 5, 0.01)
         d.key(RIGHT)
         wait_for(lambda: d.open() == ["Text"], 5, 0.01)
         d.key(ESC)
