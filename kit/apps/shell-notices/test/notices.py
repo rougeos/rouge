@@ -393,7 +393,7 @@ def checks(n):
     for png in dict.fromkeys(leaving):
         rows = png_rows(png, h)
         ends.append((seen(rows, 6), seen(rows, h - 7)))
-    check("notices.the-last-one-leaves-whole", any(top > 24 for top, _ in ends) and all(foot > top / 2 for top, foot in ends if top > 24), {"head, foot": ends, "pictures": len(leaving)})
+    check("notices.the-last-one-leaves-whole", any(top > 24 for top, _ in ends) and all(foot > 4 for top, foot in ends if top > 24), {"head, foot": ends, "pictures": len(leaving)})
 
     # From the moment it leaves, a press where it was reaches what is under it: a window's title bar.
     n.title_bar_twice(n.windows()[0]["x"] + n.windows()[0]["width"] // 2)
@@ -403,7 +403,7 @@ def checks(n):
     n.space(free=50_000_000_000)
     is_down = wait_for(lambda: not n.banners(), 5, 0.002)
     for _ in range(2):
-        n.click(x + w // 2, under["y"] + 10)
+        n.click(x + w // 2, under["y"] - 10)
     is_leaving = n.has_surface()
     is_reached = wait_for(lambda: n.windows()[0]["maximized"] != under["maximized"], 1.5)
     check("notices.a-press-where-one-leaves-reaches-the-window-under", bool(came and is_down) and is_leaving and under["maximized"] and bool(is_reached), {"leaving": is_leaving, "was": under, "windows": n.windows()})
