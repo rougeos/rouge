@@ -121,7 +121,7 @@ CHECKS = [
     check("self-test of os/tools/mac-firmware-check", PY + ["os/tools/mac-firmware-check", "self-test"]),
     check("self-test of os/tests/dev-start.py", PY + ["os/tests/dev-start.py", "self-test"]),
     # rouge-update's decisions (T262).
-    check("self-test of rouge-update", PY + ["os/files/update/rouge-update", "self-test"],
+    check("unit tests of rouge-update", PY + ["os/tests/rouge-update-unit.py"],
           timed=True),
     # Game mode: what it refuses, sets and gives back (T1955).
     check("self-test of rouge-game", PY + ["os/files/game-mode/rouge-game", "self-test"]),
