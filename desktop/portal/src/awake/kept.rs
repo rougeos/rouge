@@ -33,9 +33,9 @@ impl Kept {
         (kept, if is_of_now { open } else { Vec::new() })
     }
 
-    /// Another front end has the name, or none.
-    pub async fn follow(&mut self, bus: &Connection) {
-        self.of = Self::now(bus).await;
+    /// Another front end has the name, or none ("").
+    pub fn follow(&mut self, front_end: String) {
+        self.of.1 = front_end;
     }
 
     pub fn write(&mut self, open: &[(&str, &str)]) {
@@ -56,5 +56,21 @@ impl Kept {
         let id = bus.call_method(Some(BUS), path, Some(BUS), "GetId", &()).await;
         let front_end = bus.call_method(Some(BUS), path, Some(BUS), "GetNameOwner", &FRONT_END).await;
         (text(id), text(front_end))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_is_kept_is_of_the_front_end_that_was_told_last() {
+        let file = std::env::temp_dir().join(format!("rouge-portal-kept-{}", std::process::id()));
+        let mut kept = Kept { file: Some(file.clone()), of: ("a bus".into(), ":1.3".into()) };
+        kept.follow(":1.9".into());
+        kept.write(&[("/a", "org.a.A")]);
+        let text = std::fs::read_to_string(&file).expect("the file");
+        let _ = std::fs::remove_file(file);
+        assert_eq!(text, r#"[["a bus",":1.9"],[["/a","org.a.A"]]]"#);
     }
 }

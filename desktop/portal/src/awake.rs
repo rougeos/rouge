@@ -62,8 +62,8 @@ pub enum Event {
     Elsewhere(String),
     /// The front end ends the request of this path, which may be another portal's.
     Closed(String),
-    /// Another front end has the name, or none.
-    FrontEnd,
+    /// Another front end has the name: its connection's, or "" where none has it.
+    FrontEnd(String),
     /// This connection to the bus has ended. With a number, it is that watch that found it gone.
     Gone(String, Option<u64>),
     /// The bus does not take the watch of this number, for this connection.
@@ -96,9 +96,9 @@ impl Gate {
             }
             Type::Signal if is_from_bus(message) && header.member()? == "NameOwnerChanged" => {
                 let body = message.body();
-                let (name, ..) = body.deserialize::<(&str, &str, &str)>().ok()?;
+                let (name, _, owner) = body.deserialize::<(&str, &str, &str)>().ok()?;
                 match name {
-                    FRONT_END => Some(Event::FrontEnd),
+                    FRONT_END => Some(Event::FrontEnd(owner.into())),
                     // Whatever comes of it: who has a connection's name after a change is not who asked.
                     _ => name.starts_with(':').then(|| Event::Gone(name.into(), None)),
                 }
@@ -351,9 +351,6 @@ impl Awake {
                 return format!("the requests to keep the screen on ended: {error}");
             }
             let Some(event) = self.events.recv().await else { return "nothing more is heard of the bus".into() };
-            if let (Event::FrontEnd, Some(kept)) = (&event, &mut self.kept) {
-                kept.follow(&self.bus).await;
-            }
             done = self.take(event, Instant::now());
         }
     }
@@ -383,7 +380,10 @@ impl Awake {
             Event::Elsewhere(path) => self.requests.refuse(&path, now),
             Event::Closed(path) => self.requests.close(&path, now),
             // Nobody could close them any more.
-            Event::FrontEnd => {
+            Event::FrontEnd(owner) => {
+                if let Some(kept) = &mut self.kept {
+                    kept.follow(owner);
+                }
                 self.requests = Requests { has_changed: true, ..Requests::default() };
                 let followed: Vec<String> = self.followed.keys().cloned().collect();
                 followed.iter().try_for_each(|name| self.follow(name))?;
@@ -547,6 +547,16 @@ mod tests {
             "/org/freedesktop/portal/desktop/request/142/a", "/org/freedesktop/portal/desktop/request/_42/a",
             "/org/freedesktop/portal/desktop/request/1_4_2/a", "/org/freedesktop/portal/desktop/request/org_example/a", "/org/freedesktop/portal/desktop/session/1_42/a"] {
             assert_eq!(connection_of(other), None, "{other}");
+        }
+    }
+
+    #[test]
+    fn a_new_front_end_comes_with_its_name() {
+        let gate = Gate::default();
+        for owner in [":1.9", ""] {
+            let signal = Message::signal("/org/freedesktop/DBus", BUS, "NameOwnerChanged").and_then(|signal| signal.sender(BUS)).and_then(|signal| signal.build(&(FRONT_END, ":1.3", owner)));
+            let event = gate.admit(&signal.expect("a signal"), Some(":1.3"));
+            assert!(matches!(&event, Some(Event::FrontEnd(new)) if new == owner), "{event:?}");
         }
     }
 
