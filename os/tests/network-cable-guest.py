@@ -529,7 +529,7 @@ def part_two():
 
 def part_unsaid():
     """A cable that is put back, where the routers do not say the addresses of
-    their cards. Without IPV6_ROUTER_PREF (T1917) our kernel takes such a router
+    their cards. A kernel without IPV6_ROUTER_PREF (T1917) takes such a router
     only when there is no other: IPv6 stays on the second cable."""
     begin(networks=2, routers=[{"last": 1, "preference": "medium", "lifetime": 1800, "card": False}])
     for k in (1, 2):
