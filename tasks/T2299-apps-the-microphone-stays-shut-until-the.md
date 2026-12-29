@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T05:03Z
+updated: 2026-12-29T06:43Z
 parent: T1733
 ---
 
@@ -201,3 +201,4 @@ First a trial, since two things are only read and not tried: what well-known app
 - 2026-12-29T01:55Z Correction: the earlier entries saying that a person's first yes did not reach the rule on an image were wrong. It did. The sound check gave its yes before the app had ever been started, and a first start drops what was said before, as the answers' service says it does. The check now gives its yes after that start and also judges that an earlier one does not count. Not yet run on an image.
 - 2026-12-29T02:15Z The corrected check is green on an image (part G3, run 52429073352), in the right order now: the app starts for the first time, records silence, and hears the microphone after the person's yes. A yes given before the first start does not count, and the check says so. All eight rows of that part pass. The microphone goes into the twenty-fourth joint branch.
 - 2026-12-29T05:03Z assigned: os-coordinator
+- 2026-12-29T06:43Z On the twenty-fourth image the sound checks pass (G24, run 52449855772). The longer check G39 has one row to run again: the test listened before the sound had begun. That is repaired in the test.

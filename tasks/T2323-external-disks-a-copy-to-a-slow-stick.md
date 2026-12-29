@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T05:03Z
+updated: 2026-12-29T06:43Z
 parent: T2305
 ---
 
@@ -52,3 +52,4 @@ The kernel has such a limit for each disk. It is one rule for external disks, in
 - 2026-12-29T00:02Z On main (463cddb27f, full run 52404729987). At most 16 MiB of a copy wait in memory for an external disk, a card too (G29). Files' coordinator is told. Left: that a fast disk is not slowed, for which no disk of that speed was at hand.
 - 2026-12-29T01:42Z Nobody works on this now. The last point needs a fast external disk, and none is at hand.
 - 2026-12-29T05:03Z assigned: os-coordinator
+- 2026-12-29T06:43Z Waits for a fast external disk to measure with. Nobody works on it now.

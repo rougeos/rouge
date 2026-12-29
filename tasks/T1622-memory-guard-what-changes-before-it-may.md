@@ -5,7 +5,7 @@ status: in-progress
 owner: t1622-guard
 area: os
 created: 2026-12-26
-updated: 2026-12-29T04:44Z
+updated: 2026-12-29T06:47Z
 parent: T1308
 ---
 
@@ -57,3 +57,11 @@ The desktop's dialog (T1485) and this come before the switch. The switch itself 
 - 2026-12-29T04:29Z The first outside reading is in. The coordinator's decision from it: a person's apps are paused only while that person has a desktop that is connected and can ask. With nobody to ask, the guard only watches.
   - That also settles what was open for an image for people: somebody signed in without a desktop. Review points are being sorted; the second reading is still running.
 - 2026-12-29T04:44Z assigned: t1622-guard
+- 2026-12-29T05:46Z Tried on a machine of our image: pausing with and without telling the person's service manager. The answer is with the coordinator; no code changed.
+- 2026-12-29T05:46Z Tried on our image: the guard does not have to tell a person's service manager that it pauses an app. That part is taken out, about 950 lines.
+  - Review points are being repaired. Pausing stays switched off until then.
+- 2026-12-29T05:47Z Taking the helper out; the rules for pausing are tried on a test VM first.
+- 2026-12-29T05:59Z Tried the three repair rules on a test VM: they work, but one needs a different check than the one ordered (that one would take a new right). Code unchanged; the coordinator decides.
+- 2026-12-29T05:59Z The rules for pausing were shown to work on a machine. They need no new right for the guard. The code is changed now.
+- 2026-12-29T06:21Z Memory guard, local commits: units are frozen and thawed by their file alone (the helper is gone), and a unit that its manager is busy with is not left frozen. Unit tests pass. Trying the binary on a test machine next.
+- 2026-12-29T06:47Z Memory guard checked on a test machine: the memory test's parts pass but one line that the way of installing explains, and a paused app now sees its end signal at a sign-out. Two local commits wait for the coordinator's reading; nothing is pushed.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1619-beside
 area: os
 created: 2026-12-28
-updated: 2026-12-29T05:32Z
+updated: 2026-12-29T06:15Z
 parent: T1619
 ---
 
@@ -72,3 +72,6 @@ The list is there at every start, whichever system is chosen. It shows the other
 - 2026-12-29T04:44Z Review points repaired: running the source checks, the runs with power cuts and the virtual machine's cases on the local commit.
 - 2026-12-29T04:44Z assigned: t1619-beside
 - 2026-12-29T05:32Z Run on the local commit with the review points repaired, all right: each repair taken out is seen red (94) and the controls are green; the virtual machine's four cases; the start-up partition's cuts; source checks, 37 on the Mac and 41 on Linux, 0 failed. The installer's engine with cuts is still running.
+- 2026-12-29T05:40Z The installer's engine with power cuts is right on the local commit too: 871 cuts and every partial write between them, none wrong. Nothing needed a change. Not run on it: an image and the update tests' parts.
+- 2026-12-29T06:05Z main (with the twenty-third) is merged into base/start-up-loader as a commit of its own, both sides kept; unit tests, source checks on Mac and Linux and the cut trials pass. Not pushed.
+- 2026-12-29T06:15Z Brought up to date with the image of today and in the branch of the twenty-fifth image. The first image that carries our own start-up loader comes from it.

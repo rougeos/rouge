@@ -5,7 +5,7 @@ status: in-progress
 owner: t1619-beside
 area: os
 created: 2026-12-26
-updated: 2026-12-29T04:51Z
+updated: 2026-12-29T05:40Z
 parent: T1558
 ---
 
@@ -214,3 +214,4 @@ Lean: 1
 - 2026-12-29T04:22Z Image run 52437851829 of base/start-up-loader is green (image, products, lint). The installer's test groups run on that image now: 52448088538 (IW, IG, I).
 - 2026-12-29T04:40Z Review points repaired: the seven small ones and the check of a label on real volumes are one local commit on the work branch, not pushed. Source checks: 41 passed on Linux, 37 on the Mac, 0 failed. Not run on it yet: the runs with power cuts and the virtual machine's cases. The work goes on with a new agent.
 - 2026-12-29T04:51Z The installer's tests IW, IG and I passed on this branch's image (run 52448088538). The repairs made since then are being tried on their own.
+- 2026-12-29T05:40Z The trials of the installation beside another system were run again on the work branch's local commit with the review points repaired: all right (details in T2351).

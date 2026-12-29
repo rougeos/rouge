@@ -190,7 +190,7 @@ The open upstream pull request flatpak#6230 (a configured default data directory
 | `reserved` | `ROUGE_RESERVED_DIR` |
 | `home` | its Home, in the place of the person's ([D448](../decisions/D448-every-app-has-a-home-of-its-own.md), T2297) |
 
-`cache`, `tmp` and `reserved` are btrfs subvolumes, so history and backups leave them out. `reserved` is also marked no-copy-on-write, to hold room set aside for the small database that remembers windows ([D554](../decisions/D554-window-state-reserve.md)). `tmp` is emptied at sign-in and loses files untouched for 30 days. `/tmp` stays private and in memory.
+`cache`, `tmp` and `reserved` are btrfs subvolumes, so history and backups leave them out. `reserved` is also marked no-copy-on-write, to hold room set aside for the small database that remembers windows ([D554](../decisions/D554-window-state-reserve.md)). `tmp` is emptied at sign-in and loses files untouched for 30 days. `/tmp` stays private and in memory. **Decided, not built (D474, owner, 2026-12-29):** a sandboxed app's `/tmp` becomes its `tmp` folder too; the folder is emptied only at the first sign-in after a restart, and files untouched for 10 days go ([D474](../decisions/D474-temporary-files-in-one-folder-for-ten-days.md)).
 
 **Ids kept for the image's own apps (T527).** Every id under `com.rougeos` is ours ([D227](../decisions/D227-app-ids-under-com-rougeos.md)). The list is a file of the image, `/usr/share/rouge/flatpak/reserved-ids`. A Flatpak under such an id starts only from the installation that the image carries; a copy from anywhere else is neither installed nor started, and the person reads why. The rule and what it means for tests and developers are in [os/docs/apps.md](../os/docs/apps.md#the-ids-kept-for-the-images-own-apps).
 
@@ -277,7 +277,7 @@ So two of these are each a complete way out of the sandbox, the session bus and 
 
 **Decided (D143).** The record is [D143](../decisions/D143-one-permission-dialog-at-first-launch.md); the owner calls it something to try.
 
-- The first time an app is launched, one dialog shows where the app comes from, whether there is a potential risk, and every permission it requests. The user can block each one. The switches start on when the app's publisher is confirmed and off when not; the microphone, the camera and the location always start off (D196, D443).
+- The first time an app is launched, one dialog shows where the app comes from, whether there is a potential risk, and every permission it requests. The user can block each one. The switches start on when the app's publisher is confirmed and off when not; the microphone, the camera and the location always start off (D196, D443), and asking whether it is you starts on (D475).
 - It asks for everything the app's package declares, the microphone and the camera included ([D443](../decisions/D443-what-the-first-dialog-asks.md)). Flatpak has no word for either, so a package says it in a section of ours, `[X-Rouge-Permissions]`, with the reason ([D450](../decisions/D450-a-package-names-the-microphone-in-a-section-of-ours.md)). Other systems pass over that section, so the package stays an ordinary Flatpak. The system carries a list of the well-known apps that do not say it. An app in neither asks once, when it first wants one.
 - **Its look (D269):** the warning stands with the app, before the switches. Each permission is one line, with the app's reason under it in quotation marks. A press counts half a second after the dialog appears, and Return opens the app only when the person started it and the publisher is confirmed ([D269](../decisions/D269-the-first-dialogs-look.md)).
 - It warns when nobody has confirmed who publishes the app. An app that asks for nothing opens without a dialog, unless there is a risk to tell (D443).
@@ -286,6 +286,7 @@ So two of these are each a complete way out of the sandbox, the session bus and 
   - an app may ask once more, by itself and at the moment it needs it, for one permission that was blocked.
 - "Files" is one yes/no switch for the app's access to the `user` folder (D26's default). It replaces the "files only through the picker" switch in the table above.
 - The microphone must be blockable on its own.
+- **Asking whether it is you (D475, owner, 2026-12-29; not built).** An app whose package declares that it talks to polkit has a line for it, and its switch starts on, also where nobody has confirmed the publisher. The computer asks for the account's password in its own prompt and tells the app yes or no ([D475](../decisions/D475-apps-may-ask-whether-it-is-you.md)).
 - The file picker is outside all of this: opening a file or folder the user chose is the user's own act.
 - **An app may state why it wants each permission, and the dialog shows the reason beside it when the app gives one (D204, owner, 2026-12-21: "Yes, when provided").** The reason stands in the package's section of ours (D450). How the dialog marks it as the app's own words is part of T1734.
 - Apps verified in our own registry (D144) are treated differently in the dialog and in the store. How is open (Q142). Possible, not decided: Flathub's own mark shown as a lower tier.

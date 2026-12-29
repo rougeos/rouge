@@ -5,7 +5,7 @@ status: in-progress
 owner: t878-question
 area: os
 created: 2026-12-23
-updated: 2026-12-29T04:44Z
+updated: 2026-12-29T06:43Z
 ---
 
 ## Goal
@@ -291,3 +291,12 @@ A firmware update being written always holds a restart, whatever you choose here
   - This agent ends here; the work goes on with a new one, with a hand-off page.
 - 2026-12-29T04:43Z Third piece taken over by a new agent: the leave suite whole, the rules taken out that are left, four tests.
 - 2026-12-29T04:44Z assigned: t878-question
+- 2026-12-29T05:43Z Third piece: suites green (leave 56, accounts 483, shared crate 61), every new rule seen to turn its test red, the sign-in screen's last test change merged. Local; next: the coordinator's reading, an image run, both outside readings.
+- 2026-12-29T05:44Z The third piece, an administrator is asked at Restart and Shut Down, is read whole by the coordinator, with its tests: no change wanted.
+  - A yes counts for one call, for the people it named, on the connection it was asked for, and ends at a lock, a sleep or a change of who is in front.
+  - Every rule was taken out once and turned a test red. The readings that a service like this needs come next, then an image.
+- 2026-12-29T05:58Z The third piece: review points are being repaired. Then it goes into an image.
+- 2026-12-29T06:15Z Leave service: review points repaired and tested, committed on the work branch, not pushed. Leave, peer and accounts tests pass.
+- 2026-12-29T06:16Z Review points repaired, each with a test that fails without the repair, and read by the coordinator.
+  - Next it is joined with the twenty-fifth image and tried there.
+- 2026-12-29T06:43Z base/joint-25 merged into base/admin-question (a37761fda8, local, not pushed): accounts, leave and peer suites and check-sources pass.

@@ -5,9 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T05:42Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-29T06:46Z
 priority: high
 ---
 
@@ -55,6 +53,10 @@ I lean to a). A yes is worth little to a bad app, since it counts once and opens
 
 Lean: 1
 
+## Answer
+
+- 2026-12-29T06:43Z option 3: Every app, after a yes at its first start; This is a portal in the appstream right? In which case, it can be part of standard permissions? And we default it to on? If it's too annoying after some use we can always move to A instead later.
+
 ## Done when
 
 - [ ] polkitd and Rouge's Polkit Authentication Agent prompt for password or biometric reauthentication through PAM when a sandboxed Flatpak calls org.freedesktop.PolicyKit1
@@ -93,3 +95,7 @@ Lean: 1
 - 2026-12-29T05:36Z The list of names is built and read by the coordinator: five names, the polkit file made from the list, a check that refuses anything wider, and a row for the image test.
   - 33 planted faults were all refused. It goes into the twenty-fifth image. Nothing answers these questions yet.
 - 2026-12-29T05:42Z priority: high
+- 2026-12-29T06:43Z answered: option 3 (Every app, after a yes at its first start); This is a portal in the appstream right? In which case, it can be part of standard permissions? And we default it to on? If it's too annoying after some use we can always move to A instead later.
+- 2026-12-29T06:46Z The owner chose: every app may ask, as one of the ordinary permissions in the dialog at its first start, with the switch on. Written as D475.
+  - It is no portal, and the store's description file does not hold it. But an app has to declare in its package that it talks to polkit, so the dialog can list it before the app runs.
+  - Next: the base's half, so that a no is really a no.

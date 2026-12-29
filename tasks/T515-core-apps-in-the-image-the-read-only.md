@@ -5,7 +5,7 @@ status: in-progress
 owner: t515-signin
 area: os
 created: 2026-12-22
-updated: 2026-12-29T04:44Z
+updated: 2026-12-29T06:15Z
 ---
 
 ## Goal
@@ -95,3 +95,7 @@ It waits for a first app of ours that exists as a Flatpak, and for where apps ar
   - An outside reader has it now. After that: the whole source check, an image, and an update with two images.
 - 2026-12-29T04:40Z The outside reading is in. The rule that decides which copy is newer was found right. The cleaning-up after a removal does more than it needs, so the first question for the next agent is what can be left out of it. Review points are sorted for them.
 - 2026-12-29T04:44Z assigned: t515-signin
+- 2026-12-29T06:08Z Stage 3: the step at sign-in now leaves the clearing up to Flatpak's own removal; review points repaired. It also gives back the removed copy's room, which the earlier form did not.
+  - Checked here: unit tests (170 passed), 12 rows in a booted container, both elements' builds (the image repository with stand-in pieces), check-sources. Local; the image run is next.
+- 2026-12-29T06:15Z The step at sign-in is smaller now, read whole by the coordinator and in the branch of the twenty-fifth image. An older copy of one of our apps in an account goes before the session starts, and the image's runs; the person's data stays.
+  - Tried in a virtual machine: ten copies gone in 0.15 seconds. A sign-in waits 5 seconds for it at most. Still to see: the same on a real image.
