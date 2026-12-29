@@ -2,7 +2,7 @@
 # One CI job's work, as stages (tests/ci/stage.sh), in the container that tests/ci/box.sh started.
 # Every stage runs even when an earlier one failed, except where a later one cannot (no
 # packages installed, nothing built); the exit status is non-zero when any stage failed.
-#   kit/tests/ci/suite.sh build|unit|behaviour|behaviour-SHARD|pictures|conformance|conformance-frames|autocorrect|debug-check|apps-screens
+#   kit/tests/ci/suite.sh build|unit|unit-first|behaviour|behaviour-SHARD|pictures|conformance|conformance-frames|autocorrect|debug-check|apps-screens
 # behaviour runs every behaviour suite; behaviour-SHARD only the parts that declare that shard
 # (tests/ci/shards.py parts SHARD), in one session for the components' parts.
 # The commands are the ones the full check runs on the build machine (kit/docs/ci.md).
@@ -17,6 +17,39 @@ setup() {
   # from before (the remote machine's slots keep ignored files) would make npm take kit/ for it.
   stage setup "rm -rf node_modules && npm ci --no-audit --no-fund" || exit 1
   set_up=1
+}
+# The packages whose tests load the native module or start the system helper. The tests of every other
+# package, and the checks of our own tools, need nothing built (T1394): in the workflow they are a job
+# that starts with the run, `unit-first`. A package whose tests come to need the module is red there
+# ("kit_node_host.node not found"), and goes into this list.
+needs_module=(apps/files apps/preview kit/packages/apps kit/packages/fs kit/packages/system)
+unit_first() {
+  stage typecheck "npm run typecheck" || failed=1
+  # No translation file of the library or an app is broken (kit-react intl; docs/making-an-app.md).
+  stage translations "node packages/cli/node/cli.mjs intl check --all" || failed=1
+  # Which earlier run's artifact a run takes (tests/ci/renderer.sh, find).
+  stage artifact-source "python3 tests/ci/unittest-lines.py ci.artifact tests/ci/renderer_test.py" || failed=1
+  # Which native module for macOS a worktree takes without compiling it (apps/canvas/dev/addon-prebuilt).
+  stage mac-module "python3 tests/ci/unittest-lines.py ci.mac-module tests/ci/mac_module_test.py" || failed=1
+  # The answer about GitHub's runs that all waiting loops share (tests/tools/github_runs.py, T918).
+  stage github-runs "python3 tests/ci/unittest-lines.py ci.github-runs tests/ci/github_runs_test.py" || failed=1
+  # An agent's job on a hosted runner, as the tool starts and reads it (tests/tools/remote, T886).
+  stage hosted-job "python3 tests/ci/unittest-lines.py ci.hosted-job tests/ci/hosted_job_test.py" || failed=1
+  # The build machine makes room when its disk is too full for a run (tests/tools/remote, T2498).
+  stage remote-disk "python3 tests/ci/unittest-lines.py ci.remote-disk tests/ci/remote_disk_test.py" || failed=1
+  # How the behaviour shards are evened, and what says that they are not (tests/ci/shards.py, T1127).
+  stage shards "python3 tests/ci/unittest-lines.py ci.shards tests/ci/shards_test.py" || failed=1
+  # Every picture check runs, whatever the one before it said (packages/components/test/snapshots.sh, T2415).
+  stage every-picture-check "python3 tests/ci/unittest-lines.py ci.every-picture-check tests/ci/snapshots_test.py" || failed=1
+  # A wait that runs out says so, and the summary counts it (tests/lib/waits.py, T419).
+  stage waits "python3 tests/ci/unittest-lines.py ci.waits tests/ci/waits_test.py" || failed=1
+  # Importing the checks' library makes no folder on the machine (tests/lib/kitapp.py, T1171).
+  stage run-folder "python3 tests/ci/unittest-lines.py ci.run-folder tests/ci/run_folder_test.py" || failed=1
+  # What starts the workflow is what its plan job counts as its own (.github/workflows/kit.yml).
+  stage plan "python3 tests/ci/unittest-lines.py ci.plan tests/ci/plan_test.py" || failed=1
+  # The image's own package resolver accepts this commit's workspace (T257): npm skips a folder
+  # under apps/* with no package.json, the image's build refuses it.
+  stage image-resolver "bash tests/ci/image-resolver.sh" || failed=1
 }
 suite() {
 case "$1" in
@@ -60,38 +93,26 @@ build)
   # What the unit-rust job's cargo needs, so that it runs offline (tests/ci/cargo-offline.sh).
   stage cargo-offline "bash tests/ci/cargo-offline.sh pack target/cargo-offline.tar.zst" || failed=1
   ;;
+# What of the unit tests needs nothing built.
+unit-first)
+  setup
+  # Each package has two minutes: a test that waits for what is not built here would never end.
+  stage npm-test "node tests/tools/lock-check.mjs && python3 tests/ci/packages.py ${needs_module[*]}" || failed=1
+  unit_first
+  ;;
 # The unit tests in two jobs, side by side (T2140): `unit` is what needs no cargo, `unit-rust` what
 # does, with the task tool. The checks on real volumes are steps of the workflow after them: the file
 # operations after `unit-rust`, an app's small state after `unit`.
+# With KIT_UNIT_FIRST, `unit` leaves out what `unit-first` runs in a job of its own (T1394).
 unit)
   setup
-  stage typecheck "npm run typecheck" || failed=1
-  stage npm-test "npm test" || failed=1
-  # No translation file of the library or an app is broken (kit-react intl; docs/making-an-app.md).
-  stage translations "node packages/cli/node/cli.mjs intl check --all" || failed=1
-  # Which earlier run's artifact a run takes (tests/ci/renderer.sh, find).
-  stage artifact-source "python3 tests/ci/unittest-lines.py ci.artifact tests/ci/renderer_test.py" || failed=1
-  # Which native module for macOS a worktree takes without compiling it (apps/canvas/dev/addon-prebuilt).
-  stage mac-module "python3 tests/ci/unittest-lines.py ci.mac-module tests/ci/mac_module_test.py" || failed=1
-  # The answer about GitHub's runs that all waiting loops share (tests/tools/github_runs.py, T918).
-  stage github-runs "python3 tests/ci/unittest-lines.py ci.github-runs tests/ci/github_runs_test.py" || failed=1
-  # An agent's job on a hosted runner, as the tool starts and reads it (tests/tools/remote, T886).
-  stage hosted-job "python3 tests/ci/unittest-lines.py ci.hosted-job tests/ci/hosted_job_test.py" || failed=1
-  # The build machine makes room when its disk is too full for a run (tests/tools/remote, T2498).
-  stage remote-disk "python3 tests/ci/unittest-lines.py ci.remote-disk tests/ci/remote_disk_test.py" || failed=1
-  # How the behaviour shards are evened, and what says that they are not (tests/ci/shards.py, T1127).
-  stage shards "python3 tests/ci/unittest-lines.py ci.shards tests/ci/shards_test.py" || failed=1
-  # Every picture check runs, whatever the one before it said (packages/components/test/snapshots.sh, T2415).
-  stage every-picture-check "python3 tests/ci/unittest-lines.py ci.every-picture-check tests/ci/snapshots_test.py" || failed=1
-  # A wait that runs out says so, and the summary counts it (tests/lib/waits.py, T419).
-  stage waits "python3 tests/ci/unittest-lines.py ci.waits tests/ci/waits_test.py" || failed=1
-  # Importing the checks' library makes no folder on the machine (tests/lib/kitapp.py, T1171).
-  stage run-folder "python3 tests/ci/unittest-lines.py ci.run-folder tests/ci/run_folder_test.py" || failed=1
-  # What starts the workflow is what its plan job counts as its own (.github/workflows/kit.yml).
-  stage plan "python3 tests/ci/unittest-lines.py ci.plan tests/ci/plan_test.py" || failed=1
-  # The image's own package resolver accepts this commit's workspace (T257): npm skips a folder
-  # under apps/* with no package.json, the image's build refuses it.
-  stage image-resolver "bash tests/ci/image-resolver.sh" || failed=1
+  if [ -z "${KIT_UNIT_FIRST:-}" ]; then
+    stage npm-test "npm test" || failed=1
+    unit_first
+  else
+    # From the root: npm takes a folder as from where it runs.
+    stage npm-test "cd .. && npm test ${needs_module[*]/#/-w }" || failed=1
+  fi
   ;;
 unit-rust)
   setup
