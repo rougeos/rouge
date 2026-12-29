@@ -12,6 +12,9 @@
 - nothing is shown while the screen is locked, and what came meanwhile is in the column after;
 - Do Not Disturb holds back all but the critical, and is still on after the program ended.
 
+And the external disks' (T2580), from the disk service's file: a failed write, a removal and an eject that
+failed after sleep, one notice a disk, and none again after the program ended.
+
 And the apps' (T1832), given by a stand-in for the portal's receiver on its socket (`Receiver`):
 
 - an app's is a banner with the app's name and its words, one banner an app, and a press on it opens the
@@ -160,7 +163,11 @@ class Notices:
             "KIT_SYSTEM_HELPER": os.path.join(FAKES, "kit-system-fake-helper"),
             "KIT_FAKE_UNITS": os.path.join(self.stand, "units"), "KIT_FAKE_SPACE": os.path.join(self.stand, "space"),
             "KIT_FAKE_SPACE_OWNER": str(os.getuid()), "KIT_FAKE_NOTICES": os.path.join(self.stand, "notices"),
+            # The disk service is its file alone: nothing here asks anything of it.
+            "ROUGE_DISKS_FILE": os.path.join(self.stand, "disks.json"), "ROUGE_DISKS_SOCKET": os.path.join(self.stand, "disks.sock"),
         }
+        self.written = 0
+        self.disks()
         self.files_command = None
 
         def prepare(desktop):
@@ -213,6 +220,29 @@ class Notices:
         with open(path + ".new", "w") as f:
             json.dump(what, f)
         os.rename(path + ".new", path)
+
+    def disks(self, attached=(), ejected=(), vanished=()):
+        """The disk service's file."""
+        self.written += 1
+        path = os.path.join(self.stand, "disks.json")
+        with open(path + ".new", "w") as f:
+            json.dump({"version": 1, "written": self.written, "disks": list(attached), "ejected": list(ejected), "vanished": list(vanished)}, f)
+        os.rename(path + ".new", path)
+
+    def disk_rows(self):
+        """The disks' notices in the file, as their attachments: read from a copy."""
+        copy = tempfile.mkdtemp(prefix="copy-", dir=self.stand)
+        for path in glob.glob(self.d.at("home", "config", "cache", "desktop", "notices.db*")):
+            shutil.copy(path, copy)
+        file = sqlite3.connect(os.path.join(copy, "notices.db"))
+        try:
+            return sorted(key for key, in file.execute("SELECT appKey FROM notices WHERE kind = 'disk'"))
+        finally:
+            file.close()
+
+    def disk_says(self, words, timeout=8):
+        """The banner of a disk that has these words, once it is there."""
+        return next(iter(wait_for(lambda: [b for b in self.banners("disk") if words in json.dumps(b, ensure_ascii=False)], timeout, 0.05) or []), None)
 
     def space(self, free):
         self.put("space", {"version": 1, "serial": 1, "taken": int(time.clock_gettime(time.CLOCK_BOOTTIME)), "view": "own",
@@ -769,6 +799,49 @@ def heard():
         n.stop()
 
 
+def checks_of_disks(n):
+    """External disks (T2580)."""
+    d = n.d
+    named = {"name": {"text": "Atlas", "is_exact": True}, "number": 1, "kind": "stick", "size": 16_000_000_000}
+    volume = {"volume": "boot-1-p1", "number": 1, "size": 16_000_000_000, "state": "open", "opening": 5, "read_only": "fault"}
+    n.disks(attached=[{"attachment": "boot-1", **named, "volumes": [volume]}])
+    failed = n.disk_says("Couldn’t write to")
+    check("notices.disk.a-failed-write", bool(failed) and "may be missing" in json.dumps(failed) and n.disk_rows() == ["boot-1"],
+          {"banner": failed, "rows": n.disk_rows()})
+
+    gone = [{"attachment": "boot-1", **named, "volumes": [], "vanished": 6, "was_open": True, "was_writing": "not_known", "during_sleep": False}]
+    n.disks(vanished=gone)
+    removed = n.disk_says("was disconnected")
+    check("notices.disk.a-removal-takes-its-place", bool(removed) and "may be missing" in json.dumps(removed) and len(n.banners("disk")) == 1
+          and n.disk_rows() == ["boot-1"], {"banner": removed, "rows": n.disk_rows()})
+
+    slept = [{"attachment": "boot-2", **named, "volumes": [], "eject": 7, "asked_by": "person", "end": "failed", "after_sleep": True}]
+    closed = {**volume, "volume": "boot-2-p1", "state": "closed"}
+    del closed["opening"], closed["read_only"]
+    n.disks(attached=[{"attachment": "boot-2", **named, "volumes": [closed]}], ejected=slept, vanished=gone)
+    advised = n.disk_says("open it and eject it again")
+    check("notices.disk.an-eject-that-fails-after-sleep", bool(advised) and n.disk_rows() == ["boot-1", "boot-2"], {"banner": advised, "rows": n.disk_rows()})
+
+    opened = {**volume, "volume": "boot-2-p1", "opening": 8}
+    del opened["read_only"]
+    n.disks(attached=[{"attachment": "boot-2", **named, "volumes": [opened]}], ejected=slept, vanished=gone)
+    over = wait_for(lambda: not n.disk_says("eject it again", 0.1), 5)
+    text = json.dumps(n.banners("disk"), ensure_ascii=False)
+    check("notices.disk.opened-again-the-advice-goes", bool(over) and "after sleep" in text and n.disk_rows() == ["boot-1", "boot-2"],
+          {"banners": n.banners("disk")})
+    check("notices.disk.nothing-says-unplug", "unplug" not in text.lower() and "remove" not in text.lower(), {"banners": text[:600]})
+
+    # Seen: a notice told again would now have a banner.
+    n.open_column()
+    n.close_column()
+    pid = d.pid()
+    os.kill(pid, signal.SIGKILL)
+    restarted = wait_for(lambda: d.pid() != pid and d.node("menu-bar-clock"), 30, 0.2)
+    time.sleep(2)
+    check("notices.disk.a-program-started-again-tells-nothing-twice", bool(restarted) and not n.banners("disk") and n.disk_rows() == ["boot-1", "boot-2"],
+          {"restarted": bool(restarted), "banners": n.banners("disk"), "rows": n.disk_rows()})
+
+
 def main():
     needed = [os.path.join(FAKES, f"kit-system-fake-{name}") for name in ("helper", "units", "power")]
     if not os.path.exists(BUNDLE):
@@ -786,6 +859,7 @@ def main():
             checks(n)
             checks_of_apps(n)
             checks_of_a_game(n)
+            checks_of_disks(n)
         finally:
             if failures:
                 print(n.d.text()[-3000:], flush=True)
