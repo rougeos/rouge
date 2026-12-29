@@ -7,6 +7,10 @@
 // still compiling it, as the gauge read before T438. Prints one JSON line:
 // {"jsMs", "reactMs", "reactColdMs", "node", "arch"}.
 //
+// With `--serve` it stays: warmed, it answers each line on its standard input with the median of
+// three renders (`{"reactMs"}`), for a measurement that takes the runner's speed beside each thing
+// it times (tests/bench/switch.py, T2600).
+//
 // Sixteen, not two (T438): the render takes about twelve runs to reach its steady time, each run
 // faster as the engine compiles it (on the remote build machine: 14, 8, 7.5, 7, 6.3, 4.6, 3.3 ms,
 // and then about 2.7, with one slower run near the twelfth), so seven runs after two sat on that
@@ -17,9 +21,10 @@
 // figure is kept beside it, and conformance judges x86_64 by the larger of the two ratios
 // (tests/conformance/speed.py).
 //
-//   node tests/lib/speed.mjs        (from kit/, so that React resolves)
+//   node tests/lib/speed.mjs [--serve]   (from kit/, so that React resolves)
 import { act, createElement as h } from "react";
 import TestRenderer from "react-test-renderer";
+import { createInterface } from "node:readline";
 
 const RUNS = 15;
 const WARM = 16;
@@ -66,9 +71,25 @@ function median(t) {
   return Math.round(s[s.length >> 1] * 100) / 100;
 }
 
-const jsMs = median(times(loop).slice(WARM));
-const renders = times(render);
-// The cold figure is the first gauge's window: seven runs after two (T252).
-const reactColdMs = median(renders.slice(2, 9));
-const reactMs = median(renders.slice(WARM));
-console.log(JSON.stringify({ jsMs, reactMs, reactColdMs, node: process.version, arch: process.arch }));
+function sample(n) {
+  const t = [];
+  for (let i = 0; i < n; i++) {
+    const t0 = performance.now();
+    render();
+    t.push(performance.now() - t0);
+  }
+  return median(t);
+}
+
+if (process.argv.includes("--serve")) {
+  times(render);
+  console.log("ready");
+  createInterface({ input: process.stdin }).on("line", () => console.log(JSON.stringify({ reactMs: sample(3) })));
+} else {
+  const jsMs = median(times(loop).slice(WARM));
+  const renders = times(render);
+  // The cold figure is the first gauge's window: seven runs after two (T252).
+  const reactColdMs = median(renders.slice(2, 9));
+  const reactMs = median(renders.slice(WARM));
+  console.log(JSON.stringify({ jsMs, reactMs, reactColdMs, node: process.version, arch: process.arch }));
+}

@@ -18109,6 +18109,9 @@ def stuck(renderer, target, work):
         p1, i1 = new()
         r = p1("extra 199 120 90 5533aa", timeout=90)
         ws = ask(ctl, {"cmd": "windows"})["windows"]
+        time.sleep(0.3)
+        ask(ctl, {"cmd": "bench", "frames": 10}, timeout=60)
+        answering = sorted(ask(ctl, {"cmd": "bench", "frames": 100}, timeout=60)["ms"])
         marked = stop_answering(ctl, p1, i1)
         ok = wait_for(lambda: all(w.get("answering") is False for w in ask(ctl, {"cmd": "windows"})["windows"]), 3)
         check(r == "extras 199" and len(ws) == 200 and marked and ok,
@@ -18126,6 +18129,7 @@ def stuck(renderer, target, work):
         a = cpu_sample(comp_pid[0])
         ms = sorted(ask(ctl, {"cmd": "bench", "frames": 100}, timeout=60)["ms"])
         b = cpu_sample(comp_pid[0])
+        print(f"REPORT {name}: two hundred windows that answer, p95 {answering[94]:.2f} ms; stuck, p95 {ms[94]:.2f} ms", flush=True)
         judge_frames(name, FRAME_P95_BOUND_MS[renderer], "two hundred stuck windows", ms, a, b, "D202 2, S4")
         p1("thaw")
         back = wait_for(lambda: all(w.get("answering") is not False for w in ask(ctl, {"cmd": "windows"})["windows"]), 3)

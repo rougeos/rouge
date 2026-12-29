@@ -2440,6 +2440,14 @@ def edge_verdict_checks():
           {n: [v, s.get("spring", {}).get("slack needed (ms)"), (s.get("faults") or [""])[0][:90]] for n, (v, s) in results.items()})
 
 
+# The share of real time at which the column's motions are recorded (inspect `motion_scale`). At
+# real time a hosted runner drew 4 to 7 frames of a fade of 0.25 s, under the 8 that `edge_verdict`
+# needs, so six checks were never judged (T2600); at this scale each motion, and the wait before
+# one, takes 3.3 times as long and has 3.3 times as many frames. A spring is judged over the
+# time it takes on that clock (`standard(name) / ON_BLACK_SCALE`), with the same slack in wall time.
+ON_BLACK_SCALE = 0.3
+
+
 def fade_verdict(frames, end, seconds, blur):
     """Whether something drawn at each frame as (time, opacity, scale, blur) comes (`end` 1) or goes
     (`end` 0) on the standard's Appear with a blur: its opacity on a spring of `seconds` (judged as
@@ -2471,14 +2479,22 @@ def on_black_checks(a):
     inside = lambda: {n.get("id") for n in walk(node(a, "ob-panel"))}
     is_open = lambda: bool(node(a, "ob-shield"))
 
-    def record(act, wait=1.0):
-        """Each frame drawn while `act` runs and what it starts settles: (time, {id: node})."""
+    def record(act):
+        """Each frame drawn while `act` runs and what it starts settles, on the slowed clock:
+        (time, {id: node})."""
         a.inspect.idle(5)
+        a.inspect.call("motion_scale", scale=ON_BLACK_SCALE)
         a.inspect.call("lists", record=True)
         act()
-        time.sleep(wait)
-        a.inspect.idle(5)
-        return [(f.get("at"), f.get("nodes") or {}) for f in a.inspect.call("lists", record=False).get("drawn") or []]
+        # For the app to answer the press: from then on the motion is what `idle` waits for.
+        time.sleep(0.3)
+        a.inspect.idle(10)
+        drawn = a.inspect.call("lists", record=False).get("drawn") or []
+        a.inspect.call("motion_scale", scale=None)
+        return [(f.get("at"), f.get("nodes") or {}) for f in drawn]
+
+    def on_clock(name):
+        return standard(name) / ON_BLACK_SCALE
 
     def fades(frames, id):
         """How `id` is drawn in each frame. One that leaves is taken away when the renderer's spring
@@ -2545,9 +2561,9 @@ def on_black_checks(a):
     check("onblack.clear-one", "Calendar: Design review" in was and "Calendar: Design review" not in now
           and len(now) == len(was) - 1, [was, now])
     # It leaves where it is, on Appear with its blur, and the next one follows on Resize.
-    judge("onblack.a-cleared-notice-fades-and-blurs", *fade_verdict(fades(frames, "ob-panel-event"), 0, standard("motion-appear-out"), max(2, min(12, min(size[2:]) / 8))))
+    judge("onblack.a-cleared-notice-fades-and-blurs", *fade_verdict(fades(frames, "ob-panel-event"), 0, on_clock("motion-appear-out"), max(2, min(12, min(size[2:]) / 8))))
     tops = [(t, n["ob-panel-c-b2"]["rect"][1]) for t, n in frames if (n.get("ob-panel-c-b2") or {}).get("rect")]
-    judge("onblack.the-rest-closes-the-gap", *edge_verdict(tops, size[1], standard("motion-resize")))
+    judge("onblack.the-rest-closes-the-gap", *edge_verdict(tops, size[1], on_clock("motion-resize")))
 
     # Cropped, not moved: the window behind keeps its place and size.
     after = list(node(a, "ob-messages-cover").get("bounds") or [])
@@ -2606,12 +2622,12 @@ def on_black_checks(a):
     # and so the delay: 40 ms is among the delays they allow, and none at all is not. Where they
     # allow both, on slow frames, they tell nothing. The column has just closed: its own motion is let
     # finish first.
-    time.sleep(1.5)
+    a.inspect.idle(5)
     width = lambda frames: [(t, n["ob-area"]["rect"][2]) for t, n in frames if (n.get("ob-area") or {}).get("rect")]
-    opening = record(lambda: click(a, "ob-clock"), 1.2)
-    edge_in, edge_seen = edge_verdict(width(opening), 1440 - 392, standard("motion-move"))
+    opening = record(lambda: click(a, "ob-clock"))
+    edge_in, edge_seen = edge_verdict(width(opening), 1440 - 392, on_clock("motion-move"))
     judge("onblack.edge-opens-on-the-standard", edge_in, edge_seen)
-    content_in, content_seen = fade_verdict(fades(opening, "ob-reveal"), 1, standard("motion-appear"), 12)
+    content_in, content_seen = fade_verdict(fades(opening, "ob-reveal"), 1, on_clock("motion-appear"), 12)
     judge("onblack.content-comes-with-its-blur", content_in, content_seen)
     # The notices come with the column, as a whole, with no entrance of their own inside its own: one
     # that has none is recorded as faded and as blurred as the column that holds it.
@@ -2628,15 +2644,16 @@ def on_black_checks(a):
         not_judged("onblack.content-starts-40-ms-behind", "one of the two motions was not judged", {})
     else:
         (edge_from, edge_to), (content_from, content_to) = edge_seen["spring"]["between"], content_seen["spring"]["between"]
-        least, most = content_from - edge_to - EDGE_SLACK, content_to - edge_from + EDGE_SLACK
+        # The frames' times are the wall's; the delay is the slowed clock's, so scaled back.
+        least, most = (content_from - edge_to - EDGE_SLACK) * ON_BLACK_SCALE, (content_to - edge_from + EDGE_SLACK) * ON_BLACK_SCALE
         seen = {"the delay lies between (ms)": [round(least, 1), round(most, 1)]}
         if least <= 0 and most >= 40:
             not_judged("onblack.content-starts-40-ms-behind", "the frames allow a start with the edge too", seen)
         else:
             check("onblack.content-starts-40-ms-behind", least <= 40 <= most, seen)
-    closing = record(lambda: click(a, "ob-clock"), 1.2)
-    judge("onblack.edge-closes-on-the-standard", *edge_verdict(width(closing), 1440, standard("motion-move-out")))
-    judge("onblack.content-goes-with-its-blur", *fade_verdict(fades(closing, "ob-reveal"), 0, standard("motion-appear-out"), 12))
+    closing = record(lambda: click(a, "ob-clock"))
+    judge("onblack.edge-closes-on-the-standard", *edge_verdict(width(closing), 1440, on_clock("motion-move-out")))
+    judge("onblack.content-goes-with-its-blur", *fade_verdict(fades(closing, "ob-reveal"), 0, on_clock("motion-appear-out"), 12))
 
     # A banner comes and goes in its place, on Appear with its blur: it grows from its top end
     # corner by 4% of its 360 pt, and never travels in from the screen's edge.
@@ -2646,8 +2663,8 @@ def on_black_checks(a):
     going = record(lambda: a.inspect.act("banner-ob-open", "press"))
     at = banner.get("bounds") or [0, 0, 0, 0]
     blur = max(2, min(12, min(at[2:]) / 8))
-    judge("onblack.banner-comes-with-its-blur", *fade_verdict(fades(coming, "banner-ob"), 1, standard("motion-appear"), blur))
-    judge("onblack.banner-goes-with-its-blur", *fade_verdict(fades(going, "banner-ob"), 0, standard("motion-appear-out"), blur))
+    judge("onblack.banner-comes-with-its-blur", *fade_verdict(fades(coming, "banner-ob"), 1, on_clock("motion-appear"), blur))
+    judge("onblack.banner-goes-with-its-blur", *fade_verdict(fades(going, "banner-ob"), 0, on_clock("motion-appear-out"), blur))
     starts = [n["banner-ob"]["rect"][0] for _, n in coming + going if (n.get("banner-ob") or {}).get("rect")]
     check("onblack.banner-stays-in-its-place", at[0] + at[2] == 1440 - 8 and len(starts) > 1 and at[0] - 0.5 <= min(starts) and max(starts) <= at[0] + 0.04 * at[2] + 0.5
           and not node(a, "banner-ob"), {"its place": at, "its start edge": [round(min(starts), 1), round(max(starts), 1)] if starts else None})
@@ -2667,7 +2684,8 @@ def on_black_checks(a):
     do.settle()
     do.click("ob-clock")
     wait_for(lambda: node(a, "ob-panel-empty"))
-    time.sleep(0.8)
+    time.sleep(0.3)
+    a.inspect.idle(5)
     arriving = record(lambda: a.inspect.act("ob-post", "press"))
     empty = next((n["ob-panel-empty"]["rect"] for _, n in arriving if n.get("ob-panel-empty")), [0, 0, 0, 0])
     between = lambda id: sum(0.02 < n[id]["opacity"] < 0.98 for _, n in arriving if n.get(id))
@@ -2675,7 +2693,7 @@ def on_black_checks(a):
         # The banner posted with it was drawn coming in, so there were frames to show it leaving.
         check("onblack.empty-goes-with-its-blur", False, {"why": "gone at once", "frames of the banner's fade": between("banner-ob"), "its place": empty})
     else:
-        judge("onblack.empty-goes-with-its-blur", *fade_verdict(fades(arriving, "ob-panel-empty"), 0, standard("motion-appear-out"), max(2, min(12, min(empty[2:]) / 8))))
+        judge("onblack.empty-goes-with-its-blur", *fade_verdict(fades(arriving, "ob-panel-empty"), 0, on_clock("motion-appear-out"), max(2, min(12, min(empty[2:]) / 8))))
     a.inspect.act("banner-ob-open", "press")
     do.key("Escape")
     wait_for(lambda: not node(a, "ob-panel"), tries=20)

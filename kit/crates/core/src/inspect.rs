@@ -141,6 +141,13 @@ pub trait Inspector: Send + Sync {
     fn reduced_motion(&self, _on: Option<bool>) -> Result<(), String> {
         Err("this backend cannot override reduced motion".into())
     }
+    /// In the checks' build only: the window's animation clock runs at `scale` of real time
+    /// (`None`: at real time), so that a check sees more frames of a motion on a slow machine
+    /// (T2600).
+    #[cfg(feature = "test-hooks")]
+    fn motion_scale(&self, _scale: Option<f32>) -> Result<(), String> {
+        Err("this backend cannot slow its animation clock".into())
+    }
     /// Tests only: `set` stands in for the desktop's word on the accent (`Some(None)` follows the
     /// desktop again). Answers the accent in light as it is, and as it was in the program's first
     /// frame.
@@ -305,6 +312,15 @@ pub fn handle(ins: &dyn Inspector, line: &str) -> Value {
                     Some(o) => return Err(format!("reduced_motion: on is true, false or null, not {o}")),
                 };
                 ins.reduced_motion(on)?;
+                Ok(json!(true))
+            }
+            #[cfg(feature = "test-hooks")]
+            "motion_scale" => {
+                let scale = match v.get("scale") {
+                    None | Some(Value::Null) => None,
+                    Some(k) => Some(k.as_f64().filter(|k| (0.05..=1.0).contains(k)).ok_or("motion_scale: scale is from 0.05 to 1, or null")? as f32),
+                };
+                ins.motion_scale(scale)?;
                 Ok(json!(true))
             }
             "accent" => {
