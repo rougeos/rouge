@@ -166,7 +166,7 @@ mod tests {
     fn a_package_s_menus_need_the_entry() {
         let at = Folders::new("entry");
         std::fs::write(at.package(), GOOD).unwrap();
-        let name = |length: usize| format!("[Desktop Entry]\nName=Boxed\n#{}", "x".repeat(length - 29));
+        let name = |length: usize| format!("[Desktop Entry]\nName=Boxed\n#{}", "x".repeat(length - 28));
         std::fs::write(at.entry(), name(MOST_ENTRY_BYTES as usize)).unwrap();
         assert_eq!(at.find(), Ok(Some("File".into())));
         for (text, rule) in [(name(MOST_ENTRY_BYTES as usize + 1), ENTRY_TOO_LARGE), ("[Desktop Entry]\nExec=x\n".into(), ENTRY_UNREADABLE)] {

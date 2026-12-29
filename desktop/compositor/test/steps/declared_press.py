@@ -177,6 +177,7 @@ def step(hc, renderer, target, work):
         c = hc.Probe(target, cenv)
         probes.append(c)
         c(f"d import i {handle}")
+        c("d open ask 200 150 445566 modal via=i later")
         b("pong-delay 700")
         b("kevents")
         got(b)
@@ -184,7 +185,7 @@ def step(hc, renderer, target, work):
         n = says(on_b, ["Control", "T"])
         for _ in range(2):
             hc.press(ctl, 30)
-        c("d open ask 200 150 445566 modal via=i")
+        c("d show ask")
         is_early, kept = answers(n) == [], b("kevents")
         said = answer(n)
         time.sleep(0.2)
