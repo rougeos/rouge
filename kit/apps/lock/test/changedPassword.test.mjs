@@ -11,10 +11,10 @@ const NOW = "2026-12-29T12:00:00Z";
 const at = text => Date.parse(text) / 1000;
 
 /** What is said for each of these, in a process with the person's formats. */
-const said = (sets, formats = "en_US.UTF-8") => JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", `
+const said = (sets, { formats = "en_US.UTF-8", now = NOW } = {}) => JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", `
   const { changedPasswordMessage } = await import(${JSON.stringify(MODULE)});
   const sets = JSON.parse(process.argv[1]);
-  process.stdout.write(JSON.stringify(sets.map(set => String(changedPasswordMessage(set, new Date(${JSON.stringify(NOW)}))))));
+  process.stdout.write(JSON.stringify(sets.map(set => String(changedPasswordMessage(set, new Date(${JSON.stringify(now)}))))));
 `, JSON.stringify(sets)], { env: { ...process.env, LANGUAGE: "", LANG: "en_US.UTF-8", LC_ALL: formats, TZ: "UTC" }, encoding: "utf8" }));
 
 test("each way has its sentence, and one that is not known says that a new password was set", () => {
@@ -25,7 +25,7 @@ test("each way has its sentence, and one that is not known says that a new passw
     "Your password was changed in a repair of the account on Monday at 2:05 PM.",
     "A new password was set on Monday at 2:05 PM.",
   ]);
-  assert.deepEqual(said([{ how: "administrator", time, by: "Eve" }], "en_GB.UTF-8"), ["Your password was changed by Eve on Monday at 14:05."]);
+  assert.deepEqual(said([{ how: "administrator", time, by: "Eve" }], { formats: "en_GB.UTF-8" }), ["Your password was changed by Eve on Monday at 14:05."]);
 });
 
 test("a day's name is said while it is one day alone, and from then on the date", () => {
@@ -35,6 +35,11 @@ test("a day's name is said while it is one day alone, and from then on the date"
     "Your password was changed by Eve on Wednesday at 12:00 PM.",
     "Your password was changed by Eve on December 23.",
     "Your password was changed by Eve on January 1.",
+  ]);
+  // The year where it is another one, and never beside a day's name.
+  assert.deepEqual(said([eve("2026-12-28T14:05:00Z"), eve("2026-12-23T12:00:00Z")], { now: "2027-01-01T12:00:00Z" }), [
+    "Your password was changed by Eve on Monday at 2:05 PM.",
+    "Your password was changed by Eve on December 23 2026.",
   ]);
 });
 

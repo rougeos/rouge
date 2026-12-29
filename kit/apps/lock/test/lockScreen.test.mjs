@@ -124,6 +124,8 @@ test("after a wrong password the line says who changed it, once, and nothing of 
   const line = () => String(s.host("lock-message")["aria-label"]);
   const says = () => s.words().split(" | ").filter(w => w.includes("Eve") || w.includes("Incorrect"));
   assert.deepEqual([line(), says()], ["", []]);
+  s.now({ passwordSet });
+  assert.deepEqual([line(), says()], ["", []]);
   s.now({ check: "wrong" });
   assert.equal(line(), "Incorrect password. Try again.");
   s.now({ check: "wrong", passwordSet });
