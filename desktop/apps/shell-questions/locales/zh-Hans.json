@@ -272,7 +272,7 @@
       "source": "Not Now",
       "where": [
         "src/diskQuestionDialog.tsx:96",
-        "src/questionCard.tsx:225"
+        "src/questionCard.tsx:233"
       ],
       "state": "draft",
       "translation": "以后再说"
@@ -492,7 +492,7 @@
     "rXGUnqLF": {
       "source": "Packaged by {$source}.",
       "where": [
-        "src/questionCard.tsx:190"
+        "src/questionCard.tsx:192"
       ],
       "state": "draft",
       "translation": "由 {$source} 打包。"
@@ -500,7 +500,7 @@
     "OrOk7wt_": {
       "source": "From {$source}.",
       "where": [
-        "src/questionCard.tsx:190"
+        "src/questionCard.tsx:192"
       ],
       "state": "draft",
       "translation": "来自 {$source}。"
@@ -508,7 +508,7 @@
     "CR_YbTWR": {
       "source": "Published by {$publisher}, confirmed.",
       "where": [
-        "src/questionCard.tsx:191"
+        "src/questionCard.tsx:193"
       ],
       "state": "draft",
       "translation": "发布者：{$publisher}（已确认）。"
@@ -516,7 +516,7 @@
     "wVp7Rkbx": {
       "source": "Asks for no permissions.",
       "where": [
-        "src/questionCard.tsx:192"
+        "src/questionCard.tsx:194"
       ],
       "state": "draft",
       "translation": "未请求任何权限。"
@@ -524,23 +524,15 @@
     "QIif0z7M": {
       "source": "Its ID is {$appId}.",
       "where": [
-        "src/questionCard.tsx:193"
+        "src/questionCard.tsx:195"
       ],
       "state": "draft",
       "translation": "其 ID 为 {$appId}。"
     },
-    "vkQaoOdi": {
-      "source": "This app can use your files the next time you open it.",
-      "where": [
-        "src/questionCard.tsx:194"
-      ],
-      "state": "draft",
-      "translation": "下次打开此应用时，它可以使用你的文件。"
-    },
     "6jcTK3Fa": {
       "source": "The app calls itself {$name}.",
       "where": [
-        "src/questionCard.tsx:195",
+        "src/questionCard.tsx:196",
         "src/questionNotice.tsx:105"
       ],
       "state": "draft",
@@ -549,7 +541,7 @@
     "vPGvwLVU": {
       "source": "This App Asks for More",
       "where": [
-        "src/questionCard.tsx:197"
+        "src/questionCard.tsx:198"
       ],
       "state": "draft",
       "translation": "此应用请求更多权限"
@@ -557,15 +549,23 @@
     "hNuXh_ME": {
       "source": "Open New App",
       "where": [
-        "src/questionCard.tsx:197"
+        "src/questionCard.tsx:198"
       ],
       "state": "draft",
       "translation": "打开新应用"
     },
+    "vkQaoOdi": {
+      "source": "This app can use your files the next time you open it.",
+      "where": [
+        "src/questionCard.tsx:202"
+      ],
+      "state": "draft",
+      "translation": "下次打开此应用时，它可以使用你的文件。"
+    },
     "HjrY_s-5": {
       "source": "Packaged by {$source}",
       "where": [
-        "src/questionCard.tsx:210"
+        "src/questionCard.tsx:218"
       ],
       "state": "draft",
       "translation": "由 {$source} 打包"
@@ -573,7 +573,7 @@
     "EdYkfkUc": {
       "source": "From {$source}",
       "where": [
-        "src/questionCard.tsx:210"
+        "src/questionCard.tsx:218"
       ],
       "state": "draft",
       "translation": "来自 {$source}"
@@ -581,7 +581,7 @@
     "n5SCNUEL": {
       "source": "Published by {$publisher}, confirmed",
       "where": [
-        "src/questionCard.tsx:211"
+        "src/questionCard.tsx:219"
       ],
       "state": "draft",
       "translation": "发布者：{$publisher}（已确认）"
@@ -589,7 +589,7 @@
     "HXzdwiyU": {
       "source": "{$name} can use your files the next time you open it.",
       "where": [
-        "src/questionCard.tsx:219"
+        "src/questionCard.tsx:227"
       ],
       "state": "draft",
       "translation": "下次打开时，{$name}即可使用你的文件。"
@@ -597,7 +597,7 @@
     "P2p6E97G": {
       "source": "Asks for no permissions",
       "where": [
-        "src/questionCard.tsx:221"
+        "src/questionCard.tsx:229"
       ],
       "state": "draft",
       "translation": "未请求任何权限"
@@ -605,7 +605,7 @@
     "DoPI_oIz": {
       "source": "Don’t Open",
       "where": [
-        "src/questionCard.tsx:225"
+        "src/questionCard.tsx:233"
       ],
       "state": "draft",
       "translation": "不打开"
@@ -613,7 +613,7 @@
     "DPfwMqDW": {
       "source": "Done",
       "where": [
-        "src/questionCard.tsx:229"
+        "src/questionCard.tsx:237"
       ],
       "state": "draft",
       "translation": "完成"
@@ -621,7 +621,7 @@
     "1TNIigcr": {
       "source": "Open",
       "where": [
-        "src/questionCard.tsx:229"
+        "src/questionCard.tsx:237"
       ],
       "state": "draft",
       "translation": "打开"
