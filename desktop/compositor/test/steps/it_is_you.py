@@ -66,7 +66,7 @@ def step(hc, renderer, target, work):
             shortcuts(hc, c, q, say, unlock, other)
             missed(hc, c, q, say, unlock, window)
             early(hc, c, q, say, unlock, window)
-            elsewhere(hc, c, q, say, unlock, window, rt, target)
+            elsewhere(hc, c, q, say, unlock, window)
             not_whole(q, say, unlock)
             nobody(hc, c, q, say, unlock, window)
             logged = c.logged()
@@ -539,7 +539,7 @@ def early(hc, c, q, say, ask, window):
     q.ends(n)
 
 
-def elsewhere(hc, c, q, say, ask, window, rt, target):
+def elsewhere(hc, c, q, say, ask, window):
     """Who has the keyboard beside a question without the keys, and after it."""
     stranger = {**ask, "app": "com.example.Stranger"}
 
@@ -547,26 +547,25 @@ def elsewhere(hc, c, q, say, ask, window, rt, target):
     beneath = window("123456")
     for kind in ("exclusive", "ondemand"):
         beneath.focus()
-        shell = hc.Probe(target, c.cenv)
-        try:
-            shell(f"layer dialog-{kind} top 200 100 654321 anchor=tl keyboard={kind}")
-            if kind == "ondemand":
-                hc.told_to(c.ctl, {"cmd": "test_click", "x": 50, "y": 50})
-            count = lambda: int(shell("keys").split()[1])
-            n0 = count()
-            hc.press(c.ctl, hc.KEYS["v"])
-            assert hc.wait_for(lambda: count() == n0 + 1, 2), f"the {kind} surface has not the keys"
-            n = q.stands(stranger)
-            had, below = count(), beneath.keys()
-            c.type("vex")
-            ok = hc.wait_for(lambda: count() == had + 3, 2)
-            say(ok and beneath.keys() == below, f"a surface of the shell's ({kind}) keeps what is typed, and the window beneath gets none: {count() - had}, {beneath.keys() - below}")
-            q.ends(n, "time")
-            q.is_gone()
-            hc.press(c.ctl, hc.KEYS["v"])
-            say(hc.wait_for(lambda: count() == had + 4, 2), f"and has them after it ({kind}): {count() - had}")
-        finally:
-            shell.close()
+        # (The surface is the shell's own piece's, which alone is offered such a thing.)
+        shell, name = c.menu, f"dialog-{kind}"
+        shell(f"layer {name} top 200 100 654321 anchor=tl keyboard={kind}")
+        if kind == "ondemand":
+            hc.told_to(c.ctl, {"cmd": "test_click", "x": 50, "y": 50})
+        count = lambda: int(shell("keys").split()[1])
+        n0 = count()
+        hc.press(c.ctl, hc.KEYS["v"])
+        assert hc.wait_for(lambda: count() == n0 + 1, 2), f"the {kind} surface has not the keys"
+        n = q.stands(stranger)
+        had, below = count(), beneath.keys()
+        c.type("vex")
+        ok = hc.wait_for(lambda: count() == had + 3, 2)
+        say(ok and beneath.keys() == below, f"a surface of the shell's ({kind}) keeps what is typed, and the window beneath gets none: {count() - had}, {beneath.keys() - below}")
+        q.ends(n, "time")
+        q.is_gone()
+        hc.press(c.ctl, hc.KEYS["v"])
+        say(hc.wait_for(lambda: count() == had + 4, 2), f"and has them after it ({kind}): {count() - had}")
+        shell(f"layer-destroy {name}")
         time.sleep(1)
 
     # A list that the person is choosing from is closed, and the keys meant for it are nobody's.
