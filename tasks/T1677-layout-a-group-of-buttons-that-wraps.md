@@ -1,11 +1,11 @@
 ---
 id: T1677
 title: Layout: a group of buttons that wraps inside a row that wraps gets its own line first
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-29T08:32Z
+updated: 2026-12-29T10:59Z
 parent: T1664
 ---
 
@@ -56,3 +56,8 @@ Until then the pair does not wrap: labels that are too long together run past th
 - 2026-12-29T08:32Z assigned: kit-coordinator
 - 2026-12-29T08:32Z Ready for the 71st build: a group of buttons that wraps keeps its own width, so the pair of a dialog stands beside each other where there is room. Its whole framework run passed on both processors and on macOS; the pictures show no other change.
   - One red line of that run was the renderer's own debug check, of an older renderer. It is green with the renderer the 70th build has.
+- 2026-12-29T10:59Z done
+
+## Result
+
+On main with the desktop's 71st build (7fa4482bd6). A dialog's buttons that do not fit beside each other keep Cancel and the default together on a line of their own, and stack when the two alone do not fit.

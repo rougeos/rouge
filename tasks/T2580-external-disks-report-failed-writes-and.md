@@ -1,11 +1,11 @@
 ---
 id: T2580
 title: External disks — Report failed writes and removal through system notifications
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t2580-disk-notices
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T10:00Z
+updated: 2026-12-29T10:43Z
 parent: T2031
 ---
 
@@ -32,3 +32,6 @@ A delayed success must never tell someone to unplug a disk that has reopened. Se
   - Say that the latest changes may be missing where that is not certain.
   - After sleep, suggest to open the drive and eject it again, if it is still connected.
   - Only the row of a connected drive in Files says that it is safe to unplug, after a fresh question to the service.
+- 2026-12-29T10:36Z assigned: t2580-disk-notices
+- 2026-12-29T10:38Z started
+- 2026-12-29T10:43Z Code on kit/t2580-disk-notices (ef67f2e538): the desktop's notices of a failed write, a failed eject and a vanished disk; 49 node tests pass. Hosted jobs running: 52503491597 (arm64), 52503503573 (x86_64), 52503518577 (translations).

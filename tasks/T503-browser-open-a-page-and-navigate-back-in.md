@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T08:50Z
+updated: 2026-12-29T11:03Z
 blocked: Waiting for Kit to provide the proposed WebPage lifetime and navigation state through the supported sandboxed web view. The summary in T1658 is on main.
 parent: T118
 ---
@@ -123,3 +123,4 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
   - Use a site already allowed by the current profile and start without a saved system answer. Require speech on that same recording after the first approval, without reopening the call. Test later changes separately.
 - 2026-12-29T08:50Z Correction to the first-approval report. T2299 found that the early test saved an answer before the app’s first launch, which clears that answer. The corrected OS test started recording first and heard a tone on the same recording after approval.
   - Image 24 reached main in 9f1333da64. This was an OS test, not a Cosmos call. The browser trial must still start with site permission, verify the first approval on that call and check withdrawal and re-enabling.
+- 2026-12-29T11:03Z Kit confirmed a drag selects page text on Linux arm64, but Ctrl+C leaves the system clipboard unchanged (T2342). The fix depends on T2054. No first-party app uses Kit’s web view in an image yet. Tell Kit before the first one ships and check pasting copied page text into another app.

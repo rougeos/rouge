@@ -2,10 +2,10 @@
 id: T2570
 title: Repo org (D477): move desktop shell, lock, system helper, and internal tools out of kit/
 status: queued
-owner: kit-coordinator
+owner: t2570-prep
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T09:12Z
+updated: 2026-12-29T10:49Z
 ---
 
 ## Goal
@@ -37,3 +37,5 @@ Sequence `T2563` (D477 root/kit/desktop license flip) right behind these two sta
   - Both macOS and Linux use entriesDir. Keep the canvas paths under kit/ and the output under build/website-shots.
   - Update the comment at line 2 and the Tasks and screenshot locations in specs/39-website.md (lines 68, 84, 128 and 129). The component package currently sits beside demo and prototypes. That description also changes with the move.
 - 2026-12-29T09:12Z One folder more for stage 2: kit/apps/installer (T2445), which comes with the 71st build. It ships in our image only.
+- 2026-12-29T10:36Z assigned: t2570-prep
+- 2026-12-29T10:49Z t2570-prep: move and rewrite scripts for stage 1 written (102 files, all pure renames; 91 files of paths, no old path left outside os/, tasks/, decisions/, reports/). Running the Mac checks on the unmoved tree as a baseline, then stage 1 and stage 2.

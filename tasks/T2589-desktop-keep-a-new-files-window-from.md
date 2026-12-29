@@ -1,11 +1,11 @@
 ---
 id: T2589
 title: Desktop — Keep a new Files window from completely covering another window
-status: queued
+status: in-progress
 owner: t2589-placement
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T10:46Z
+updated: 2026-12-29T10:50Z
 parent: T1709
 ---
 
@@ -25,3 +25,5 @@ Both times the new 980 × 600 window began at Home’s top left and hid it compl
 ## Log
 
 - 2026-12-29T10:46Z assigned: t2589-placement
+- 2026-12-29T10:50Z started
+- 2026-12-29T10:50Z Written on a2ac14fac6: uncovered.rs steps a new or borrowed place aside; steps/covered.py. Read from the code: the cascade gives a step that a moved or restored window no longer holds. Hosted runs next.
