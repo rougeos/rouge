@@ -242,6 +242,9 @@ def step(hc, renderer, target, work):
         home = named(p, "a", "home", SMALL)
         move(home, corner)
         large = named(p, "b", "doc", LARGE)
+        # (What comes back is what a person has seen.)
+        is_seen = lambda: all(w["seen"] for w in windows())
+        assert hc.wait_for(is_seen, 5), f"they were not seen: {windows()}"
         move(large, corner)
         before = at(home), at(large)
         assert hc.wait_for(lambda: not ask("test_places")["due"], 5), "the places are not written"

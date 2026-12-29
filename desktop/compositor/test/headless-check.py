@@ -7896,7 +7896,7 @@ def windows_return(renderer, target, work):
         drag("n", 60, 90)
         was = at("n")
         r = o("s unname n"), at("n"), o("s open n2 " + OPEN + "freed"), at("n2")
-        under = (was[0], was[1] + 32, was[2], was[3])  # (T2589, as above)
+        under = (was[0] + 32, was[1] - 32, was[2], was[3])  # (T2589, as above; no room below, so aslant)
         says(r[0] == "" and r[1] == was and r[2].endswith("window-restored") and r[3] == under, f"named no more, it stays, and another opened by its name is where it was: {r}, was {was}")
         drag("n2", 30, -40)
         moved = at("n2")
