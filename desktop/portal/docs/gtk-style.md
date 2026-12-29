@@ -15,7 +15,7 @@ This page is about the program that raises it, `rouge-gtk-style`, and the switch
 
 It runs again whenever the person changes how the system looks: `rouge-portal-gtk-style.path` watches `~/config/desktop/appearance.json`. The switch is then there all along, because our text stays in the files.
 
-`rouge-gtk-style off` takes the switch away, then our part. A file with nothing else in it goes too.
+`rouge-gtk-style off` takes the switch away, then our part. A file with nothing else in it goes too. Qt's file below is written all the same: off is for GTK's text size.
 
 It has no name on the bus, and nothing of an app's reaches it. The one word in its unit, `rouge-portal-gtk-style.service`, is what turns the scale on or off.
 
