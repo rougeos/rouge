@@ -16,6 +16,8 @@ failed = 0
 REGISTRAR = "com.canonical.AppMenu.Registrar"
 READER = "com.rougeos.Menus"
 DENIED = "org.freedesktop.DBus.Error.AccessDenied"
+# The declared menus' file in a package, under its files (menus/src/package.rs).
+PACKAGE_FILE = "share/rouge/menus.json"
 
 
 def report(ok, name, detail=""):
@@ -78,7 +80,7 @@ class Bus:
         daemon = subprocess.run(["dbus-daemon", f"--config-file={self.config}", "--fork", "--print-address=1", "--print-pid=1"],
                                 capture_output=True, text=True, check=True)
         self.pid = int(daemon.stdout.split()[1])
-        self.env = dict(os.environ, DBUS_SESSION_BUS_ADDRESS=self.address, XDG_RUNTIME_DIR=state, KIT_FAKE_GROUPS=groups, MALLOC_ARENA_MAX="2")
+        self.env = dict(os.environ, DBUS_SESSION_BUS_ADDRESS=self.address, XDG_RUNTIME_DIR=state, KIT_FAKE_GROUPS=groups, KIT_FAKE_MENUS=os.path.join(state, "image"), MALLOC_ARENA_MAX="2")
 
     def limit(self, limits):
         with open(self.config, "w") as f:
@@ -270,13 +272,13 @@ def sandbox(instance, app_id="org.example.Boxed", engine="org.flatpak"):
     return {"sandbox": {"engine": engine, "app": app_id, "instance": str(instance)}}
 
 
-def put_in(instance, app, app_id="org.example.Boxed", facts=True):
+def put_in(instance, app, app_id="org.example.Boxed", facts=True, files=None):
     """Puts the app's process in a sandbox's own control group, with the sandbox's facts."""
     scope = f"{SLICE}/app-flatpak-{app_id}-{instance}.scope"
     if facts:
         folder = os.path.join(state, ".flatpak", str(instance))
         os.makedirs(folder)
-        for name, content in (("info", f"[Application]\nname={app_id}\n"), ("pid", str(app.pid))):
+        for name, content in (("info", f"[Application]\nname={app_id}\n" + (f"\n[Instance]\napp-path={files}\n" if files else "")), ("pid", str(app.pid))):
             with open(os.path.join(folder, name), "w") as f:
                 f.write(content)
     with open(groups, "a") as f:
@@ -1120,6 +1122,136 @@ def the_readers_name(desk, b):
     report(got == ([DENIED] * 3, ["refused"]), "the-reader-answers-nobody", got)
 
 
+def write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as f:
+        f.write(text)
+
+
+def declared(title, *rows):
+    return json.dumps({"version": 1, "menus": [{"title": {"en": title}, "items": list(rows)}]})
+
+
+def declared_menus():
+    """A stand-in instance whose package declares menus (T2542)."""
+    app_id, build = "org.example.Declared", os.path.join(state, "build")
+    files, image = os.path.join(build, "files"), os.path.join(state, "image")
+    file = os.path.join(files, PACKAGE_FILE)
+    entry = os.path.join(build, "export/share/applications", app_id + ".desktop")
+    open_row = {"title": {"en": "Open"}, "shortcut": ["Control", "O"]}
+    action = lambda name: {"title": {"en": name}, "action": name}
+    text = declared("Declared", open_row, action("new-window"), action("missing"))
+    write(file, text)
+    write(entry, "[Desktop Entry]\nName=Stand-in\nActions=new-window;\n[Desktop Action new-window]\nExec=true\n")
+    a, other = App([]), App(MENU)
+    put_in(81, a, app_id, files=files)
+    desk, client = Program(), sandbox(81, app_id)
+
+    got = desk.front(101, client)
+    desk.ask(101, open=1)
+    one = desk.until(lambda l: l.get("menu") == 1)
+    desk.ask(101, all=7)
+    whole = desk.until(lambda l: l.get("all") == 7)
+    rows = [(r["title"], r.get("shortcut"), r.get("isDisabled")) for r in (one or {}).get("items", [])]
+    desk.ask(101, press=2)
+    refused = desk.until(lambda l: "press" in l)
+    report(titles(got) == ["Declared"] and got["items"][0] == {"id": 1, "title": "Declared", "isMenu": True}
+           and rows == [("Open", ["Control", "O"], True), ("new-window", None, True)] and whole["items"][0]["items"] == one["items"]
+           and state_of(refused) == "refused" and a.calls() == [], "declared-for-an-app-with-none", f"{got}, {one}, {whole}, {refused}")
+
+    # It names a menu that has nothing yet: the declared ones, until a reading has a menu and none of theirs is open.
+    got = desk.front(102, client, a.name)
+    early, declared_at = desk.rest(), desk.binding[102]
+    desk.ask(102, open=1)
+    desk.until(lambda l: l.get("menu") == 1)
+    a.calls()
+    a.tell({"menu": MENU, "isSaid": True})
+    while_open, calls = desk.rest(1.2), a.calls()
+    desk.ask(102, close=1)
+    then = desk.top(102)
+    report(titles(got) == ["Declared"] and early == [] and while_open == [] and "GetLayout 0 1" in calls,
+           "declared-until-the-apps-own", f"{got}, {early}, {while_open}, {calls}")
+    report(titles(then) == TOP and then["binding"] > declared_at, "its-own-take-over-whole", f"{then} after {declared_at}")
+    desk.ask(102, declared_at, press=2)
+    stale = desk.until(lambda l: "press" in l)
+    calls = a.calls()
+    report(state_of(stale) == "refused" and not [c for c in calls if c.startswith("Event")], "a-press-of-the-declared-after", f"{stale}, {calls}")
+
+    got = desk.front(103, client, a.name)
+    then = desk.top(103)
+    later = desk.rest()
+    report((titles(got), titles(then), later) == (["Declared"], TOP, []), "its-own-are-never-mixed", f"{got}, {then}, {later}")
+
+    # Bound again while its own are shown: they stay until the new reading answers; the declared ones if it has none.
+    a.tell({"take": "org.example.Again"})
+    again = desk.front(103, client, "org.example.Again")
+    later = desk.rest()
+    gone = desk.front(103, client, other.name)
+    report((titles(again), later, titles(gone)) == (TOP, [], ["Declared"]), "its-own-stay-when-bound-again", f"{again}, {later}, {gone}")
+
+    a.tell({"slow": 1500})
+    got = desk.front(104, client, a.name)
+    then = desk.top(104)
+    report(titles(got) == ["Declared"] and state_of(then) == "silent", "its-own-that-does-not-answer", f"{got}, {then}")
+    a.tell({"slow": 0})
+
+    other.calls()
+    got = desk.front(105, client, other.name)
+    later = desk.rest()
+    desk.ask(105, press=2)
+    refused = desk.until(lambda l: "press" in l)
+    calls = other.calls()
+    report(titles(got) == ["Declared"] and later == [] and state_of(refused) == "refused" and calls == [],
+           "another-programs-menu-is-not-the-apps", f"{got}, {later}, {refused}, {calls}")
+
+    # The image's file, for a package with none; the package's wins; what is there as a window comes to the front.
+    write(os.path.join(image, app_id + ".json"), declared("Image", open_row))
+    seen = [titles(desk.front(106, client))]
+    write(file, declared("Changed", open_row))
+    seen.append(titles(desk.front(107, client)))
+    os.remove(file)
+    seen.append(titles(desk.front(108, client)))
+    os.remove(os.path.join(image, app_id + ".json"))
+    last = desk.front(109, client)
+    report(seen == [["Declared"], ["Changed"], ["Image"]] and state_of(last) == "none", "the-package-then-the-image", f"{seen}, {last}")
+
+    write(file, declared("Xylophone", {"title": {"en": "Xylophone"}}))
+    before = os.path.getsize(log)
+    got = [desk.front(110, client), desk.front(111, client)]
+    with open(log) as f:
+        f.seek(before)
+        said = f.read().splitlines()
+    report([state_of(g) for g in got] == ["none"] * 2
+           and said == [f"rouge-menus: {app_id}: {PACKAGE_FILE}: a command has exactly one of `shortcut` and `action`: left out"],
+           "a-broken-file-is-left-out", f"{got}, {said}")
+    write(os.path.join(image, app_id + ".json"), "[]")
+    os.remove(file)
+    before = os.path.getsize(log)
+    desk.front(112, client)
+    with open(log) as f:
+        f.seek(before)
+        said = f.read().splitlines()
+    report(said == [f"rouge-menus: {app_id}: {os.path.join(image, app_id + '.json')}: the file is an object: left out"],
+           "a-broken-image-file-is-named", said)
+    os.remove(os.path.join(image, app_id + ".json"))
+    desk.end(), a.end(), other.end()
+
+    def check(*args):
+        env = {name: value for name, value in bus.env.items() if name != "DBUS_SESSION_BUS_ADDRESS"}
+        done = subprocess.run([os.path.join(target, "kit-system-fake-menus"), "check", *args], env=env, capture_output=True, text=True, timeout=20)
+        return done.returncode, done.stdout.splitlines()
+
+    write(file, text)
+    alone, with_entry = check(file), check(file, "--entry", entry)
+    write(file, declared("Stand-in", {"isSeparator": True}, open_row))
+    two = check(file, "--entry", entry)
+    report(alone == (0, []) and with_entry == (1, ["menus[0].items[2]: the desktop entry has no such action"])
+           and two == (1, ["menus[0]: a top menu has the app's own name", "menus[0].items[0]: a separator is first or after another one"]),
+           "check-for-a-packager", f"{alone}, {with_entry}, {two}")
+    code, _ = check()
+    report(code == 1 and check(file + ".none")[0] == 1, "check-of-nothing", code)
+
+
 try:
     bus = Bus("bus")
     desk = Program()
@@ -1234,6 +1366,8 @@ try:
         said = f.read()
     secret = [w for w in ("Secret", "File", "Recent", "Twin", "Other", "Delete", "/menu") if w in said]
     report("another program's" in said and "org.example.Boxed" in said and not secret, "the-log-says-why-and-no-title", f"{len(said)} bytes, of the apps' own: {secret}")
+
+    declared_menus()
 
     # On another bus: a subscription that it refuses is made later, and the registrar is another program.
     narrow = Bus("narrow", {"max_match_rules_per_connection": 1})

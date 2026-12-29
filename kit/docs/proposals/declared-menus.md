@@ -1,6 +1,6 @@
 # Menus declared by a package (T2537)
 
-**Status: the format is settled (the desktop's coordinator, 2026-12-29). Nothing of it is built yet.** It is for whoever packages an app that shows no menus in the desktop's
+**Status: the format is settled (the desktop's coordinator, 2026-12-29). Of it, the reader is built (step 1 of section 6).** It is for whoever packages an app that shows no menus in the desktop's
 menu bar. The package adds one file, `menus.json`. The desktop draws those menus, and a row presses the app's own
 shortcut for the person. It builds on [app-commands-on-the-desktop.md](app-commands-on-the-desktop.md).
 
@@ -56,7 +56,8 @@ UTF-8 JSON. Rows have the names that `rouge-menus` already hands to the bar and 
 ```
 
 - **A title** is a map from a language tag to text. `en` is required. The desktop takes the person's language, then the
-  same language without its region, then `en`.
+  same language without its region, then `en`. For Chinese, before `zh`: `zh-Hant` for `zh_TW`, `zh_HK` and `zh_MO`,
+  `zh-Hans` for the others.
 - **A row** is a separator, a submenu (`items`), or a command with exactly one of `shortcut` and `action`.
 - **A switch** is a command with `"isSwitch": true`. It is told as `"mark": "checkmark"` with no `isMarked`, because
   the desktop cannot know whether it is on. The bar draws no tick. Name it so that this reads well ("Show or Hide
@@ -95,8 +96,8 @@ What holds, and is checked by the compositor, not by whoever read the file:
 - **Only the window that was in front** when the menu was opened. If the keyboard is elsewhere, nothing is pressed.
 - **Never text.** A shortcut needs `Control` or `Alt`, unless its key is `F1` to `F12`. There is no `Return`, `Escape`,
   `space` or `Backspace`.
-- **Never the desktop's keys.** `Command` cannot be written. Refused too: `Control-Escape`, `Alt-Tab`, `Alt-F4`, and
-  `Control-Alt` with an `F` key or `Delete`.
+- **Never the desktop's keys.** `Command` cannot be written. Refused too, with and without `Shift`: `Control-Escape`, `Alt-Tab`,
+  `Alt-F4`, and `Control-Alt` with an `F` key or `Delete`.
 - The key is looked up in the person's keyboard layouts (the active one first). `Shift` is added where a sign needs it
   there, as `plus` does on many. A key that no layout of theirs gives leaves the row gray.
 
@@ -213,7 +214,7 @@ A packager's build runs it, and `rouge-menus` applies the same rules again.
 3. Every title has `en`. No menu is empty. A separator is not first, last or after another one.
 4. A command has exactly one of `shortcut` and `action`.
 5. A shortcut: modifiers of `Control`, `Alt`, `Shift`, each once, then one key of the list; `Control` or `Alt` unless the
-   key is an `F` key; none of the refused chords of section 3, and not `Control-Q`.
+   key is an `F` key; none of the refused chords of section 3 (with or without `Shift`), and not `Control-Q`.
 6. An `action` is a name the desktop entry has (the build's check only, where the entry is at hand).
 7. No top menu has the app's own name.
 
