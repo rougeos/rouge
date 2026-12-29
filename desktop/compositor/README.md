@@ -3226,6 +3226,15 @@ which pixman does directly, while llvmpipe runs a GL pipeline on the CPU for the
 This is to be measured again when the compositor draws effects (shadows, blur), where pixman
 may no longer be enough.
 
+### The recording dot
+
+The shell shows that a program records as an orange item in its bar, and where that bar is not seen,
+as a small dot in a surface of the overlay layer with the namespace `recording-dot` (T110). The
+compositor draws that surface only on a screen whose front window is full screen, so that the dot
+goes and the bar's sign is seen in one frame: the shell is told nothing about full screen, and a
+program that draws the dot learns no app's name by it. Another surface of that name is drawn no
+differently. It takes no press.
+
 ## Check
 
 `test/headless-check.py` checks it without a screen; what it checks, step by step, and the checks

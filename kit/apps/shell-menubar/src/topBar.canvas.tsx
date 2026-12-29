@@ -22,6 +22,7 @@ import { BatteryStatus } from "./batteryStatus.tsx";
 import { Clock } from "./clock.tsx";
 import { BAR_SURFACE_HEIGHT, VOLUME_STEPS, overlayBoxes, type SystemChange } from "./overlay.ts";
 import { TopBar } from "./topBar.tsx";
+import { useRecording, type RecordingController } from "./useRecording.ts";
 import { useDoNotDisturb, useHasNewNotices } from "@rouge-kit/shell-notices";
 import { useAppName } from "./useAppName.ts";
 import { useAppStatusIcons } from "./useAppStatusIcons.ts";
@@ -208,7 +209,14 @@ const PLAYING_LABELS: Readonly<Record<Playing, string>> = {
 
 /** The fakes that make a case: the clock fixed in UTC, the app and the battery as the case says,
  *  what plays, the desktops, and the middle of the bar at rest or showing a change. */
-const fakesOf = (state: State, center: Center, player: NowPlayingController, desktops = 1, inSight = 1, levels: readonly number[] = VISUALIZERS.middle): readonly Fake[] => [
+const QUIET: RecordingController = { state: "quiet", recorders: [], spoken: undefined };
+
+const RECORDINGS: readonly (readonly [label: string, recording: RecordingController])[] = [
+  ["An app records", { state: "recording", recorders: [{ key: TASKS.appId, label: "Tasks", app: { file: undefined }, open: () => undefined }], spoken: undefined }],
+  ["Not known", { state: "notKnown", recorders: [], spoken: undefined }],
+];
+
+const fakesOf = (state: State, center: Center, player: NowPlayingController, desktops = 1, inSight = 1, levels: readonly number[] = VISUALIZERS.middle, recording: RecordingController = QUIET): readonly Fake[] => [
   fake(useDesktops, () => ({ row: { all: Array.from({ length: desktops }, (_, i) => i + 1), inSight }, go: () => undefined })),
   fake(useFocusedApp, () => ({ app: state.app })),
   fake(useAppName, (appId) => ({ name: appId && (INSTALLED.get(appId) ?? appId) })),
@@ -219,6 +227,7 @@ const fakesOf = (state: State, center: Center, player: NowPlayingController, des
     failure: undefined, question: undefined, setOn: () => undefined, join: () => undefined,
   })),
   fake(useAppStatusIcons, () => ({ icons: [] })),
+  fake(useRecording, () => recording),
   fake(useBluetooth, () => bluetoothFixture([fixtureHeadphones])),
   fake(useSound, () => soundFixture()),
   fake(useDoNotDisturb, () => ({ isOn: false, set: () => undefined })),
@@ -250,6 +259,8 @@ interface ScreenProps {
   /** How many desktops there are, one if not said, and the one shown, from 1. */
   readonly desktops?: number;
   readonly inSight?: number;
+  /** Who uses the microphone; nobody if not said. */
+  readonly recording?: RecordingController;
 }
 
 //
@@ -454,7 +465,7 @@ const Note = tiwi.text`
 //
 
 const Screen: FC<ScreenProps> = props => {
-  const { state, wallpaper, height, hasExtras, center, playing, desktops, inSight } = props;
+  const { state, wallpaper, height, hasExtras, center, playing, desktops, inSight, recording } = props;
   // The player's buttons work on the fake: next and previous go through the prototype's songs,
   // from the case's own.
   const [step, setStep] = useState(0);
@@ -487,7 +498,7 @@ const Screen: FC<ScreenProps> = props => {
 
   return (
     <ScreenBox role="none" style={{ h: height }}>
-      <Fakes fakes={fakesOf(state, center, player, desktops, inSight)}>
+      <Fakes fakes={fakesOf(state, center, player, desktops, inSight, undefined, recording)}>
         <TopBar shape={PLAIN_BAR} status={extras} />
         <Area role="none" $wallpaper={wallpaper} />
         <BarCenter shape={PLAIN_BAR} />
@@ -605,6 +616,16 @@ export const SeveralDesktops = entry("Menu bar: several desktops", () => (
     ])}
   </Page>
 ), { group: GROUP, size: [SCREEN[0] + 48, ROWS.length * (18 + 64 + 2 * 12) + 48], padding: 24, background: "sunken" });
+
+export const Recording = entry("Menu bar: microphone in use", () => (
+  <Page>
+    {RECORDINGS.flatMap(([label, recording]) => [
+      <Label key={`${label}-label`}>{label}</Label>,
+      <Screen key={`${label}-dark`} state={CASES.tasks} wallpaper="dark" height={64} hasExtras={false} center="rest" playing="none" recording={recording} />,
+      <Screen key={`${label}-light`} state={CASES.tasks} wallpaper="light" height={64} hasExtras={false} center="rest" playing="none" recording={recording} />,
+    ])}
+  </Page>
+), { group: GROUP, size: [SCREEN[0] + 48, RECORDINGS.length * (18 + 2 * 64 + 3 * 12) + 48], padding: 24, background: "sunken" });
 
 export const CapsLock = entry("Menu bar: Caps Lock overlay", () => (
   <Page>
