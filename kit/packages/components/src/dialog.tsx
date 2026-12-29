@@ -106,7 +106,8 @@ export interface DialogProps {
 // (--shadow-dialog: 24 down, blurred by 80).
 const Scrim = tiwi.view`
   absolute
-  inset-x-0
+  start-0
+  end-0
   flex
   items-center
   justify-center
