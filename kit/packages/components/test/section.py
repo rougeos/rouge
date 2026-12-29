@@ -15,6 +15,17 @@
 - `section.ring`: a click leaves no ring on a row; the keyboard draws one.
 - `section.marked`: a marked row's texts and its neighbors stand where they stood, on a tint.
 
+And in test/app/sectionParts.tsx (T1630):
+
+- `section.part.lines`, `.inset`, `.corners`: a part that is no row has the line above it but the
+  first, its content 12 pt inside the panel on every side, and the panel's corners where it is first
+  or last.
+- `section.action.*`: a row that acts ends where an opening row has its chevron, is read as a button
+  and is pressed.
+- `section.status.*`: what runs beside a status is not announced; the status that changes is
+  announced once, in a detail and in a label alone; a line that comes in a switch's row is
+  announced once, and its going is not; so is the section's note.
+
 Linux, in the headless session: python3 section.py. Exit status: the number of failures."""
 import os, subprocess, sys, time
 
@@ -29,6 +40,7 @@ from checks import check, failures  # noqa: E402
 from description import linux_reader, until  # noqa: E402
 from driving import key, wait_for  # noqa: E402
 from reading import focused, out  # noqa: E402
+from atspi import Announced  # noqa: E402
 
 BUTTON = "43"  # AT-SPI's number for the role
 
@@ -63,6 +75,75 @@ def picture(a, rect, name):
 def reading(is_on):
     """Whether apps started from now on keep a tree for assistive technology."""
     subprocess.run([os.path.join(KIT, "tests", "lib", "session.sh"), "assistive", "on" if is_on else "off"], check=is_on, capture_output=True, timeout=10)
+
+
+def parts(a):
+    """What is no row, a row that acts and rows that say how something stands (T1630)."""
+    a.wait_first_frame()
+    a.wait_sockets()
+    a.inspect.idle(5)
+    a.inspect.call("appearance", dark=False)
+
+    names = ["first", "middle", "last", "only"]
+    over = {p: round(line(a, p), 2) for p in names}
+    check("section.part.lines", over == {"first": 0, "middle": 1, "last": 1, "only": 0}, over)
+
+    def inset(part, panel):
+        outer, inner, around = drawn(a, part), drawn(a, f"{part}-inside"), drawn(a, f"{panel}-panel")
+        return [round(inner[0] - around[0], 2), round(around[0] + around[2] - inner[0] - inner[2], 2),
+                round(inner[1] - outer[1], 2), round(outer[1] + outer[3] - inner[1] - inner[3], 2)]
+
+    got = {p: inset(p, "one" if p == "only" else "parts") for p in names}
+    check("section.part.inset", all(v == [12, 12, 12, 12] for v in got.values()), got)
+
+    # The tint is see-through: over a rounded corner of the panel it looks other than over the panel
+    # whether the part rounds its own corner or not. So a corner is told apart by both colors: the
+    # page's beside the panel (nothing of the part is there) and the part's tint.
+    def corners(part):
+        x, y, w, h = drawn(a, part)
+        px, py = drawn(a, f"{'one' if part == 'only' else 'parts'}-panel")[:2]
+        tint, page = picture(a, (x + 4, y + h / 2, 1, 1), "tint"), picture(a, (px, py - 3, 1, 1), "page")
+        return [{tint: "tinted", page: "page"}.get(picture(a, (x, at, 1, 1), "corner"), "other") for at in (y, y + h - 1)]
+
+    got = {p: corners(p) for p in names}
+    check("section.part.corners", got == {"first": ["page", "tinted"], "middle": ["tinted", "tinted"], "last": ["tinted", "page"], "only": ["page", "page"]}, got)
+
+    def end(row):
+        value, around = drawn(a, f"{row}-value"), drawn(a, "rows-panel")
+        return round(around[0] + around[2] - value[0] - value[2], 2)
+
+    got = {row: end(row) for row in ("acts", "opens")}
+    check("section.action.no-chevron", got["acts"] == 12 and got["opens"] > 24, got)
+    seen = until(linux_reader(a.p.pid), lambda s: any(e.name == "Join Harbor" for e in s))
+    said = [(e.role, e.description) for e in seen if e.name == "Join Harbor"]
+    check("section.action.read", said == [(BUTTON, "Saved")], said)
+    a.action("acts")
+    wait_for(lambda: int(out(a, "acted")) == 1)
+    check("section.action.pressed", int(out(a, "acted")) == 1, out(a, "acted"))
+
+    def announced(*ids):
+        a.inspect.idle(5)
+        time.sleep(1.5)  # what was on the screen as it came has been said
+        with Announced() as heard:
+            for id in ids:
+                a.action(id)
+                a.inspect.idle(5)
+                time.sleep(0.3)
+        return heard.count
+
+    got = announced("step", "step", "step")
+    check("section.status.quiet", got == 0, {"announced while the value ran": got})
+    got = announced("state", "step")
+    check("section.status.detail", got == 1, {"announced": got})
+    got = announced("done")
+    check("section.status.label", got == 1, {"announced": got})
+    # A switch's row: its line comes (told once), stays through another reading (quiet) and goes
+    # (quiet: the switch's own label is not a status).
+    came, stayed, gone = announced("save"), announced("save", "step"), announced("saved")
+    check("section.status.comes", (came, stayed, gone) == (1, 0, 0), {"came": came, "stayed": stayed, "gone": gone})
+    # The section's note: it comes, changes, stays through another reading and goes.
+    got = [announced("send"), announced("send", "step"), announced("refuse"), announced("clear")]
+    check("section.status.note", got == [1, 0, 1, 0], {"came, stayed, changed, gone": got})
 
 
 def main():
@@ -201,6 +282,9 @@ def main():
         a.inspect.idle(5)
         got = lines(a, ["alpha", "beta", "gamma", "all"])
         check("section.lines.after-removal", got == {"alpha": 0, "beta": 1, "gamma": 1, "all": 1}, got)
+        a.stop()
+        a = App(bundle=os.path.join(HERE, "app", "dist", "sectionParts.mjs"), size="600x900")
+        parts(a)
     finally:
         a.stop()
         reading(False)
