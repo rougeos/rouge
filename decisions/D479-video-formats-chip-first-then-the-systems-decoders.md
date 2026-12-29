@@ -39,7 +39,6 @@ Nearly every video then plays on every computer, and the framework keeps its lic
 
 - The system's decoder runs as a program of its own. An app hands it the compressed video and gets pictures back. No GPL code is loaded into the app, which matters for a closed one: [D444](D444-our-own-translator-to-a-macs-video-decoder.md) set aside a GPL library for that reason.
 - A damaged or hostile video then meets a small program with no access to anything, and not the app.
-- It decodes sound in AAC too, which most phones and cameras record with the picture. The runtime's own plugin for it would load the GPL build into the app where that extension is installed. So the program is needed on every computer, also where the chip decodes the picture. The owner was told on 2026-12-29.
 - The runtime that apps share has an extension with the same decoders, which would be loaded into the app by itself. The framework's player leaves it out.
 
 ## What it costs
