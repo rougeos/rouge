@@ -98,6 +98,9 @@ concurrency:
 
 env:
   KIT_CI_LOGS: ${{ github.workspace }}/build/ci-logs
+  # A checkout whose connection stands still is given up after 30 s and asked for again (T1394).
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 30
 
 jobs:
   build-arm64:

@@ -973,12 +973,14 @@ jobs now start from an image that already holds all of that.
   only the unit-rust job downloads it, and runs cargo with `CARGO_NET_OFFLINE=true`.
   Without it (no file made, the artifact expired or not downloaded), cargo fetches as before:
   about 17 s a job, nearly all of it the renderer's git repository from github.com.
-- **Bounds on what still downloads:** the pulls, 4 minutes a try, twice for the prepared image and
-  three times for the base; dnf (fall-back only) drops a mirror slower than 256 KB/s for 20 s and
-  stops an attempt after 5 minutes, once more after that; the tools of the steps `small state`
-  and `disks on real mounts`, the same with 150 s and 80 s an attempt
-  (`tests/ci/install-tools.sh`); the Node download, 20 s to connect, 2 minutes and at least 100
-  KB/s an attempt, three attempts; the renderer, the
+- **Bounds on what still downloads:** the checkout, where git gives up a connection under 1 KB/s
+  for 30 s and the step asks again, three times in all (`GIT_HTTP_LOW_SPEED_*` in our workflows: 7
+  of about 1,850 checkouts on 2026-12-28 stood still for 5 to 8 minutes); the pulls, 4 minutes a
+  try, twice for the prepared image and three times for the base; dnf (fall-back only) drops a
+  mirror slower than 256 KB/s for 20 s and stops an attempt after 5 minutes, once more after that;
+  the tools of the steps `small state` and `disks on real mounts`, the same with 150 s and 80 s an
+  attempt (`tests/ci/install-tools.sh`); the Node download, 20 s to connect, 2 minutes and at
+  least 100 KB/s an attempt, three attempts; the renderer, the
   built files and our compositor come with `os/tools/ci-get-artifact`, which opens a connection
   again that is silent or slow for 30 s and gives up after 15 minutes; the other artifacts with the
   ready-made step, stopped after 5; the whole container step after 25. The tool asks GitHub's API
