@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T19:00Z
+updated: 2026-12-29T22:05Z
 blocked: Waiting for review of the local player and unsupported file in iteration 1. Real Linux playback, package sound and installed checks follow approval.
 waiting: the owner
 parent: T118
@@ -56,3 +56,10 @@ Start with a local file. Identify the required decoding, audio and video surface
   - Use playsSound for the package after design approval. The installed checks still need a real file, audio and video together, seeking, and a reading of the decoder in use.
 - 2026-12-29T18:55Z blocked: Waiting for review of the local player and unsupported file in iteration 1. Real Linux playback, package sound and installed checks follow approval.
 - 2026-12-29T19:00Z Saved iteration 1 at ac8138d178 on kit/t504-video for the task preview. The branch stays local during review.
+- 2026-12-29T19:29Z Desktop 75 includes T2636 at cbceefe867. The player interface is unchanged. After the review include a portrait recording, pixel proportions and silent playback with no audio device in the installed check. The still used in iteration 1 cannot verify these.
+- 2026-12-29T22:03Z OS settled decoder protocol version 2 in T2628. Kit is adapting the client under T2642 for desktop 78. The service has been tried on arm64 with a stand-in. A real Flatpak client, the player-only grant and x86_64 still need checking. OS is aiming for TEST image 31 or 32.
+  - The current preview would call a busy decoder an unreadable file. Once Kit exposes busy, explain that too many videos are open. Offer a manual retry that reopens the player. Keep unsupported formats and unreadable files separate. No automatic retry.
+  - Asked OS and Kit to agree on the app ID for the grant before the first package. Iteration 1 stays available for review.
+- 2026-12-29T22:05Z OS and Kit confirmed com.rougeos.Videos for the first player package. Kit plans to add kit.decodesVideo in T2642 for desktop 78. Earlier packagers reject this field.
+  - Set it to true alongside playsSound and the document types once supported. Check that it adds only xdg-run/rouge-media/decode:ro. The image must separately grant that socket to the player (T2628). Decoding needs no network access.
+  - Check H.264 and H.265 with AAC on both architectures in the installed Flatpak. Record which decoder handled the picture and verify sound stays in sync after a seek. Iteration 1 still awaits review.

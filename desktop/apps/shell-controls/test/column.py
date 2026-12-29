@@ -16,7 +16,9 @@ file as `kit-react shell-piece` writes it. How the compositor moves the edge is 
   the menu stops one; a covered window and one that has quit are not named; no line of the log names an app;
 - the brightness bar sets the power service's display and follows it; the volume bar sets the sound
   server's output; with no power service and no sound server their bars are not there, and the
-  battery's tile is not there with no UPower.
+  battery's tile is not there with no UPower;
+- with UPower, a screen reader is told of the battery in one text, which no named group under the column's
+  dialog holds: a reader says a named group's texts again as it goes in (T2644);
 
 The desktop is the launcher's check's (../desktop/apps/shell-launcher/test/launcher.py), the power and sound
 stand-ins the menu bar's (../desktop/apps/shell-menubar/test/menubar.py). The compositor's binary as for the
@@ -32,7 +34,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
 for folder in (("tests", "lib"), ("packages", "components", "test"), ("..", "desktop", "apps", "shell-launcher", "test"), ("..", "desktop", "apps", "shell-menubar", "test")):
     sys.path.insert(0, os.path.join(KIT, *folder))
+from assistive import assistive  # noqa: E402
+from atspi import Client  # noqa: E402
 from checks import check, failures  # noqa: E402
+from upower import UPower  # noqa: E402
 from painter import COMPOSITOR, ask, near, pixel, png_rows, wait_for  # noqa: E402
 from shell import window  # noqa: E402
 from launcher import BUNDLE, HELPER, HELPERS, Desktop, ask_ok  # noqa: E402
@@ -49,6 +54,39 @@ if not os.path.exists(PROBE):
 HOLD_MS = 6000
 
 
+def battery_heard():
+    """The battery as a screen reader meets it as the column opens."""
+    upower = UPower()
+    upower.start()
+    c = None
+    try:
+        c = Column(services=True, system_bus=upower.address)
+        assistive(True)
+        wait_for(lambda: c.d.node("menu-bar-clock"), 30)
+        c.press_clock()
+        c.is_in()
+        reader = Client(c.d.pid())
+
+        def told():
+            """The names above each text of the battery's, from the dialog down."""
+            above, found = [], []
+            for n in reader.walk():
+                del above[n["depth"]:]
+                if n["name"].startswith("Battery, 57%"):
+                    at = next((i for i, name in enumerate(above) if name.startswith("Controls and Notifications")), None)
+                    found.append(None if at is None else [name for name in above[at + 1:] if name])
+                above.append(n["name"])
+            return found
+
+        heard = wait_for(told, 10) or []
+        check("column.the-battery-is-told-once", heard == [[]], {"named above each": heard})
+    finally:
+        assistive(False)
+        if c:
+            c.stop("column-battery")
+        upower.close()
+
+
 def find_words(node, words):
     """The node of the tree, at or under `node`, whose label is `words`."""
     if node.get("label") == words:
@@ -59,9 +97,11 @@ def find_words(node, words):
 class Column:
     """The desktop with a maximized window, and the column in it."""
 
-    def __init__(self, services, compositor_env=None):
+    def __init__(self, services, compositor_env=None, system_bus=None):
         self.power = self.sound = None
         env = {"KIT_SYSTEM_TOOLS": STANDIN}
+        if system_bus:
+            env["DBUS_SYSTEM_BUS_ADDRESS"] = system_bus
         if services:
             self.sound = sound_state()
             env["FAKE_SOUND"] = self.sound
@@ -494,6 +534,7 @@ def main():
     else:
         with_services()
         without_services()
+        battery_heard()
         if os.access(PROBE, os.X_OK):
             keep_awake()
         elif os.path.exists(os.path.join(KIT, "target", "compositor", "required")):

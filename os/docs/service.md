@@ -258,6 +258,8 @@ Use `rouge_peer::state` for these files; each helper is there because a first ve
 
 Change memory only after a save: the skeleton builds the new counters apart, saves them, then takes them (a user who had no counter still has none after a failed save).
 
+Add your service's row to [What the computer's services keep](what-services-keep.md): what it keeps, how large at most, who may change it and whether it goes into a backup. The computer's services keep small files, and no database ([D281](../../decisions/D281-the-computers-services-keep-small-files.md)).
+
 Never write: anything under `/usr`; `/etc`; `/var` outside the machine area; the boot partition; the root of a person's folder; a file outside your `StateDirectory=`.
 
 ## The test you bring

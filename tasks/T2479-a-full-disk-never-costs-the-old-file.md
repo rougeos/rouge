@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T08:51Z
+updated: 2026-12-29T19:34Z
 parent: T178
 ---
 
@@ -27,7 +27,7 @@ Nothing that is in use today is known to have lost a file.
 - [ ] A person is told in time that their disk is nearly full, in our own words, with the way to Settings' page on disk space
 - [ ] In a person's folder on our image a save keeps the old file where a copy fills the disk and stops when it is refused, also with the ways of saving that lost it before; seen red without the change. (A spare handed over at the last moment was built and measured on 2026-12-29 and does not keep this: see the log. It waits for GLib's repair, the last item, or for a better idea.)
 - [x] The same question is answered for external disks: what Files does before it replaces a file on a volume with no room left
-- [ ] GLib's release with the repair is in our base and in the runtime that apps use, or a note says when it is expected
+- [x] GLib's release with the repair is in our base and in the runtime that apps use, or a note says when it is expected
 
 ## Log
 
@@ -100,3 +100,6 @@ Nothing that is in use today is known to have lost a file.
 - 2026-12-29T02:00Z Spec 26 says what was tried and why it was left out: in 17 of 18 rounds no save after the spare arrived lost its file, in one the copy took it. The rounds with a copy that tries again gave no figure, and one save a second was never tried.
   - Pushed with the rule on base/full-folder, for the twenty-fourth.
 - 2026-12-29T08:51Z checked: The same question is answered for external disks: what Files does before it replaces a file on a volume with no room left
+- 2026-12-29T19:22Z The note on GLib's repair is in os/docs/upstream.md (base/papers 6aabb7ea92): first released in 2.91.1, a development release; no stable release has it yet; our base and the apps' Platform 26.08 get it only by a backport, else with the next freedesktop-sdk.
+- 2026-12-29T19:34Z Coordinator: the upstream list on main says where the repair stands: only in GLib's development release 2.91.1.
+- 2026-12-29T19:34Z checked: GLib's release with the repair is in our base and in the runtime that apps use, or a note says when it is expected

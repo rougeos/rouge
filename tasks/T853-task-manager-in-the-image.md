@@ -1,11 +1,11 @@
 ---
 id: T853
 title: Task Manager in the image
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-29T19:05Z
+updated: 2026-12-29T19:22Z
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ It reads the processor and memory use of this account's running apps from the ke
 
 - [x] Task Manager is among the image's apps, with its entry and its icon, in the desktop's pin that first has it
 - [x] In the image, it shows a running installed app and an app of the image with figures that agree with the service manager's
-- [ ] It shows only the signed-in account's own apps, shown by a test with two people signed in
+- [x] It shows only the signed-in account's own apps, shown by a test with two people signed in
 
 ## Log
 
@@ -64,3 +64,13 @@ It reads the processor and memory use of this account's running apps from the ke
 - 2026-12-29T18:20Z The trial moved to hosted x86_64 runners (the coordinator's word): two runs on image 28 started, one for figures and two accounts, one for installed apps and Quit.
 - 2026-12-29T18:41Z Figures run (52584496997) done: rows agree with the cgroups and top for test units and image apps, two accounts stay apart. The installed-apps run stopped at the first-start question; started again with that answered.
 - 2026-12-29T19:05Z Apps run (52588356026): Quit answered 'Couldn't ask ... to quit' for Text Editor, Calculator and Demo, each with a window on the screen; Force Quit ended only the chosen app or copy, also a hung one, and left the other account's. Third run started for Quit, the helper and X11.
+- 2026-12-29T19:21Z Trial on image 28 finished (hosted runs 52584496997, 52588356026, 52592534972).
+  - FAULT, desktop (Kit): Quit answers 'Couldn't ask ... to quit' for every app tried. No app unit's control group carries user.invocation_id, which the compositor reads to find a copy's windows.
+  - Seen right: Force Quit (also a hung app, with its helper, one copy of two), two accounts apart, figures against the cgroups, churn, five minutes.
+  - Not tried: an X11 window (none opened), disk and network (no such columns).
+- 2026-12-29T19:21Z checked: It shows only the signed-in account's own apps, shown by a test with two people signed in
+- 2026-12-29T19:22Z Coordinator: tried on image 28, on virtual machines.
+  - Right: the figures beside the service manager's and top's, two accounts kept apart, Force Quit (a hung app, a helper, one of two copies), many short programs, five minutes open.
+  - Quit asks no app: a fault of the desktop, T2648.
+  - Not tried: a window of an app that knows only X11; that comes with T919.
+- 2026-12-29T19:22Z done

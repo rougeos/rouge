@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T18:44Z
+updated: 2026-12-29T19:51Z
 ---
 
 ## Goal
@@ -34,3 +34,9 @@ To find out first: whether a write into room that is already set aside can need 
 - 2026-12-29T18:44Z Read whole by the coordinator. The trial at the size of a real disk shows the fault, and shows it gone with the room kept: all 100,000 writes succeed, where the folder turned read-only after 20,608.
   - One round for what it costs everybody: less to read at each start, a look each second only when the room runs short, nothing made in the first minute.
   - Then the root tests on x86_64 and a booted system. Meant for image 31.
+- 2026-12-29T19:24Z Costs cut for those who never meet the case: the first look at a start reads 1.4 MiB instead of 258 MiB (6 ms instead of 455). Public branch base/books-room (02e5c2eaa7); hosted root run 52595951435 and base run 52595956588 with the account tests are under way.
+- 2026-12-29T19:51Z Hosted root run 52595951435 passed on x86_64. Base run 52595956588 (account tests in a booted system) is still under way and not read.
+- 2026-12-29T19:51Z Coordinator: the repair is read and accepted for image 31 (base/books-room 02e5c2eaa7).
+  - Found on a real size of 600 GB: when the system's own programs fill the disk to its last byte, a person's open folder could turn read-only. The system now keeps a little room for that moment, 256 MB at most.
+  - The cost is small: 6 ms at a start, and no work in the first minute.
+  - The root test passes on x86_64 and on arm64. The run in a whole system (52595956588) is still to be read.

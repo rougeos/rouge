@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-29T19:11Z
+updated: 2026-12-29T19:55Z
 parent: T1694
 ---
 
@@ -34,3 +34,4 @@ Keep both checks useful when advancing the image’s Kit and Files pins. In f5f5
 - 2026-12-26T18:14Z On main with the twenty-ninth desktop: full run 51980180771, 273 results, 267 pass, 6 recorded, none red. The check of Files (G8) reads its windows from the copy: a reading with no windows says so, and one that failed says that instead.
   - Item 2 is half done: the image's tests run on x86_64 only. On arm64 the reader was tried by itself against a locked database, not yet under the installed app.
 - 2026-12-29T19:11Z arm64 rows begin on a Mac virtual machine, with the TEST image of base run 52568480452.
+- 2026-12-29T19:55Z Files' window checks were not run on aarch64 tonight: the time ran out. The commands are in the handoff.
