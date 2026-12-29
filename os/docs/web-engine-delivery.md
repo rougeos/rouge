@@ -1,6 +1,6 @@
 # Delivering the web engine
 
-Design for T1662, 2026-12-27. Built: the extension, its test app, the packaging, the service's changes, tests DL6 to DL8. It follows [app delivery](app-delivery.md) and the [engine's plan](../../kit/docs/proposals/web-view-engine.md).
+Design for T1662, 2026-12-27. Built: the extension, its test app, the packaging, the service's changes, tests DL6 to DL8 and DL10. It follows [app delivery](app-delivery.md) and the [engine's plan](../../kit/docs/proposals/web-view-engine.md).
 
 **[read]** in source (ours, or Flatpak 1.18.6), **[tried]** with Flatpak 1.18.6 in a Linux build machine with stand-in packages, **[inf]** inferred.
 
@@ -85,7 +85,7 @@ The old checkout goes at the next install, update or removal after the app close
 
 ## Tests on an image
 
-A second test app, `com.rougeos.TestWeb`, shows one page. The sample app keeps no web view. These run in a job of their own, `web-engine.yml`, only when something of the engine, the delivery or the apps service changed (`os/tools/ci-plan`; `[web-engine]` or `[integrity:DL6]` asks for it). DL6 to DL8 are built. DL9 is no test of its own: DL8's machine writes down its sizes. In CI the Platform is a stand-in; libraries that the engine needs and the image lacks come beside it from freedesktop-sdk, as `flatpak-spawn` does.
+A second test app, `com.rougeos.TestWeb`, shows one page. The sample app keeps no web view. These run in a job of their own, `web-engine.yml`, only when something of the engine, the delivery or the apps service changed (`os/tools/ci-plan`; `[web-engine]` or `[integrity:DL6]` asks for it). DL6 to DL8 and DL10 are built. DL9 is no test of its own: DL8's machine writes down its sizes. In CI the Platform is a stand-in; libraries that the engine needs and the image lacks come beside it from freedesktop-sdk, as `flatpak-spawn` does.
 
 | Test | Exists | Shows | Red when |
 | --- | --- | --- | --- |
@@ -93,6 +93,7 @@ A second test app, `com.rougeos.TestWeb`, shows one page. The sample app keeps n
 | DL7 | yes | the web app's page is drawn and reports its title; a page that crashes leaves the app | `kit-run` sets no `KIT_WEB_ENGINE` |
 | DL8 | yes | with the app open, a new engine is installed (by `flatpak update`; the service waits while the app is open, D540); the open app still has its old files and sees `.updated`; the next start has the new one; no app was rebuilt | the extension ships no `lib/web-engine/.ref` |
 | DL9 | in DL8 | the disk of two accounts, and of one with an old engine open, written down; after the app closes and the next operation nothing waits to be removed | the old checkout is still there |
+| DL10 | yes | a new engine is published and nothing asks for it: with the app open and somebody there the service's round puts it off (D540), with nobody there the service fetches it; the open app keeps its old files; the next start has the new one (T2378) | updates turned off |
 
 The apps service's own test (`two_apps_share_an_engine`) holds what the service says and does when an engine is replaced: `update`, `restart`, the marks, and that the extension is vital. It fakes the open starts, so it says nothing of an open app's files: those are DL8's.
 
