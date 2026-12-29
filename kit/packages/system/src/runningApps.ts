@@ -111,6 +111,7 @@ function inAThread<T>(
   const stopStarts = watchStarts?.(tell);
   // A helper that says nothing must not keep the apps from being shown.
   const startsLate = watchStarts && setTimeout(() => worker.postMessage("late"), STARTS_WITHIN_MS);
+  startsLate?.unref();
   return () => {
     isOver = true;
     clearTimeout(startsLate);
