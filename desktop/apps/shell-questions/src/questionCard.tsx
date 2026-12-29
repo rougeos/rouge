@@ -102,6 +102,21 @@ const Nothing = tiwi.text`
   whitespace-normal
 `;
 
+// Read by assistive technology alone: the card's words in one text. The words that are drawn are not told
+// again: a reader says a dialog's own texts, and of its description it says it twice where the dialog is
+// what it comes to (Orca 50.3 and 51.2).
+const Heard = tiwi.text`
+  absolute
+  size-px
+  overflow-hidden
+  text-transparent
+`;
+
+// What is drawn and not told.
+const Untold = tiwi(Column)`
+  shrink-0
+`;
+
 // The switches scroll when the screen is too low; what is above and below them stays in sight.
 const Middle = tiwi.scroll`
   flex
@@ -177,13 +192,14 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
   const isPackaged = isPackagedBySource === true;
   const publisher = givenPublisher === undefined || isPackagedBySource === true ? undefined : plain(givenPublisher);
   const hasNote = isRunning && allowed.has("files");
+  const note = t.string`This app can use your files the next time you open it.`;
   const appId = plain(id);
   const isIdShown = nameFrom === "app" && givenName !== id;
   const failure = t`Not saved. Try again.`;
-  // For who hears the card: with a description a screen reader says that and none of the card's texts, and
-  // without one it leaves out the short ones, the app's name too. So all of them are in it, a sentence each.
-  // The name is the app's own text: it is last, after words that say so, and nothing of ours comes after it.
-  // A screen reader says it all again when it changes: so the note, which comes and goes, has no role.
+  // For who hears the card: of the card's own texts a screen reader leaves out the short ones, the app's name
+  // too. So all of them are in one, a sentence each. The name is the app's own text: it is last, after words
+  // that say so, and nothing of ours comes after it. A text that changes is not said again: the note that a
+  // switch brings is announced as the switch is turned on.
   const heard = [
     ...(isFailed ? [String(failure)] : []),
     ...riskLines(risks, false).map(({ text }) => String(text)),
@@ -191,34 +207,43 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
     ...(publisher !== undefined ? [t.string`Published by ${publisher}, confirmed.`] : []),
     ...(permissions.length ? [] : [t.string`Asks for no permissions.`]),
     ...(isIdShown ? [t.string`Its ID is ${appId}.`] : []),
-    ...(hasNote ? [t.string`This app can use your files the next time you open it.`] : []),
+    ...(hasNote ? [note] : []),
     t.string`The app calls itself ${name}.`,
   ].join(" ").replace(/[\u2068\u2069]/g, "");
   const title = isUpdate ? t`This App Asks for More` : t`Open New App`;
+  const change = (word: string, isAllowed: boolean) => {
+    if (isRunning && word === "files" && isAllowed && inside.current) {
+      native.say(inside.current, note);
+    }
+    onChange(word, isAllowed);
+  };
 
   return (
-    <Panel isWindowMaterial role="dialog" aria-label={title} aria-description={heard} testID="question-card" takesPointer keys={["Escape"]} onKeyDown={onClose}
+    <Panel isWindowMaterial role="dialog" aria-label={title} testID="question-card" takesPointer keys={["Escape"]} onKeyDown={onClose}
       // The library gives a press to the innermost that listens: a control keeps its own.
       onTrack={e => e.phase === "down" ? onMove() : undefined}>
       {isTakingFocus ? <Stop role="none" focusable onFocus={() => void (last.current && native.focusFirst(last.current))} /> : undefined}
       <Inside ref={inside} role="none">
-        <Title role="heading">{title}</Title>
+        <Heard testID="question-heard">{heard}</Heard>
+        <Title role="heading" aria-hidden>{title}</Title>
         <Identity role="none">
           <AppIcon icon={icon} size={48} />
-          <Names role="group">
+          <Names role="group" aria-hidden>
             <Name>{name}</Name>
             {givenSource !== "" ? <Fact>{isPackaged ? <Tr>Packaged by {source}</Tr> : <Tr>From {source}</Tr>}</Fact> : undefined}
             {publisher !== undefined ? <Fact><Tr>Published by {publisher}, confirmed</Tr></Fact> : undefined}
             {isIdShown ? <Fact>{appId}</Fact> : undefined}
           </Names>
         </Identity>
-        <RiskWarning risks={risks} isAlone={false} isInset />
+        <Untold role="none" aria-hidden>
+          <RiskWarning risks={risks} isAlone={false} isInset />
+        </Untold>
         {permissions.length ? (
           <Middle testID="question-middle">
-            <AskedList permissions={permissions} allowed={allowed} onChange={onChange} />
-            {hasNote ? <Note><Tr>{name} can use your files the next time you open it.</Tr></Note> : undefined}
+            <AskedList permissions={permissions} allowed={allowed} onChange={change} />
+            {hasNote ? <Note aria-hidden><Tr>{name} can use your files the next time you open it.</Tr></Note> : undefined}
           </Middle>
-        ) : <Nothing><Tr>Asks for no permissions</Tr></Nothing>}
+        ) : <Nothing aria-hidden><Tr>Asks for no permissions</Tr></Nothing>}
         <Actions role="none" $failed={isFailed}>
           {isFailed ? <Failed role="alert" testID="question-failed">{failure}</Failed> : undefined}
           <Pair role="none">

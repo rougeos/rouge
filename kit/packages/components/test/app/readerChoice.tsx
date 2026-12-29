@@ -7,7 +7,7 @@ import { fileText, folder } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { Column, IconGrid, List, Table, type TableColumn } from "../../src/index.ts";
+import { Button, Column, IconGrid, List, Table, type TableColumn } from "../../src/index.ts";
 
 //
 // Types.
@@ -61,6 +61,7 @@ const Browser: FC = () => {
   useCommandHandler(Back, () => setPlace({ name: "Home", selected: [place.name.toLowerCase()] }), { isEnabled: place.name !== "Home" });
   return (
     <Layout>
+      <Button>Before</Button>
       {process.env.KIT_CHOICE === "list" ? (
         <List label={place.name} contentKey={place.name} selected={place.selected} onSelectionChange={select} shouldAutoFocus testID="choice" className="grow" items={entries.map((e) => ({ id: e.id, title: e.name, icon: e.isFolder ? folder : fileText }))} selectionMode="multiple" />
       ) : process.env.KIT_CHOICE === "grid" ? (

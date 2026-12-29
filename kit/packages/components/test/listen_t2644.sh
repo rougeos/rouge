@@ -7,7 +7,7 @@ export LD_LIBRARY_PATH=$T/build/compositor-libs/root/usr/lib64
   (cd $here/app && node "$CLI" build --entry listened.tsx --css app.css --out dist/listened.mjs)
   (cd $here/app && node "$CLI" build --entry shell.tsx --css app.css --out dist/shell.mjs)
 ) > /tmp/apps.log 2>&1 || { tail -20 /tmp/apps.log; echo "FAIL build of the apps"; exit 1; }
-git fetch -q --depth 1 origin kit/reader-audit && git show FETCH_HEAD:kit/tests/tools/orca-walk.py > $K/tests/tools/orca_walk_t2644.py
+git fetch -q --depth 1 origin kit/reader-audit && git show FETCH_HEAD:kit/tests/tools/orca-walk.py | sed 's/text, re.M)$/text, re.M | re.S)/' > $K/tests/tools/orca_walk_t2644.py
 git show FETCH_HEAD:kit/tests/tools/orca-walk.sh | sed -n '/^# Orca from Fedora/,/^echo "Orca:/p' > /tmp/orca.sh
 . /tmp/orca.sh
 rpm -q at-spi2-core orca 2>&1 | tr '\n' ' '; echo; uname -m

@@ -746,18 +746,30 @@ def heard():
         check("questions.heard.each-control-at-tab", [m[-1:] for m in moves] == [[name] for name in controls[1:]], {"told": moves})
 
         def described():
+            """The card's words in one text, as the client has it."""
+            return next((n["name"] for n in reader.walk() if "The app calls itself" in n["name"]), None)
+
+        def once(warning):
+            """That the dialog has no description, and `warning` stands in one text the client is told."""
             dialog = reader.find("Open New App", 16)
-            return dialog and reader.prop(dialog["path"], "Accessible", "Description")
+            about = dialog and reader.prop(dialog["path"], "Accessible", "Description")
+            having = [n["name"] for n in reader.walk() if warning in n["name"]]
+            return about == "(<''>,)" and len(having) == 1, {"description": about, "told in": having}
 
         about, surfaces = described(), [n["name"] for n in reader.walk() if n["depth"] == 1]
-        check("questions.heard.whose-question-it-is", bool(about) and about == "(<'From Flathub. Published by mail.example, confirmed. The app calls itself Mail.'>,)" and bool(surfaces) and set(surfaces) == {"Desktop"},
+        check("questions.heard.whose-question-it-is", bool(about) and about == "From Flathub. Published by mail.example, confirmed. The app calls itself Mail." and bool(surfaces) and set(surfaces) == {"Desktop"},
               {"description": about, "surfaces": surfaces})
 
         # What the card says of the maker (T2598). A package that the source made and the maker did not verify
         # is said to be packaged by the source, on one line and with no publisher; a verified maker is named; where
         # the service does not say, or calls the maker confirmed and names nobody, nothing is said of the maker.
         # The switches start as the service says, on here.
-        texts = lambda: [re.sub("[\u2068\u2069]", "", n["name"]) for n in reader.walk()]
+        def texts():
+            """The card's drawn words, as the app's own tree has them: a reader is not told these."""
+            def walk(node):
+                return [re.sub("[\u2068\u2069]", "", str(node.get("label") or "")), *(t for child in node.get("children") or [] for t in walk(child))]
+            return walk(q.d.node("question-card") or {})
+
         both = [{"word": "files", "on": True}, {"word": "notifications", "on": True}]
         cases = [
             ("packaged", {"is_packaged_by_source": True, "source": "Flatport"}, ["Packaged by Flatport"]),
@@ -776,10 +788,10 @@ def heard():
                 time.sleep(1.0)
                 with open(os.path.join(saved, f"question-maker-{case}.png"), "wb") as f:
                     f.write(ask(q.d.ctl, {"cmd": "picture"})["png"])
-            said_of_it = [t for t in seen if t.startswith(("From ", "Packaged by ", "Published by ")) or "confirmed" in t.lower()]
+            said_of_it = [t for t in seen if (t.startswith(("From ", "Packaged by ", "Published by ")) or "confirmed" in t.lower()) and "The app calls itself" not in t]
             check(f"questions.maker.{case}-is-shown", came and said_of_it == lines, {"lines": said_of_it, "texts": seen})
             heard_as = " ".join([*(f"{line}." for line in lines), "The app calls itself Mail."])
-            check(f"questions.maker.{case}-is-heard", came and about == f"(<'{heard_as}'>,)", {"description": about})
+            check(f"questions.maker.{case}-is-heard", came and about == heard_as, {"description": about})
             on = {w: "checked" in q.states(f"question-{w}-switch") for w in ("files", "notifications")}
             check(f"questions.maker.{case}-switches-start-on", came and all(on.values()), {"switches": on})
             q.service.ask(None)
@@ -788,7 +800,8 @@ def heard():
         q.service.ask(question("2", q.token(), maker="not_confirmed", publisher=None, risks=["maker-not-confirmed", "unknown-source"], source="", name_from="app"))
         came = q.comes() and q.shown("2")
         about = wait_for(described, 5)
-        check("questions.heard.what-is-warned-of", came and bool(about) and about == "(<'The publisher of this app isn\u2019t confirmed. Where this app comes from isn\u2019t known. Its ID is org.example.Mail. The app calls itself Mail.'>,)", {"description": about})
+        check("questions.heard.what-is-warned-of", came and about == "The publisher of this app isn\u2019t confirmed. Where this app comes from isn\u2019t known. Its ID is org.example.Mail. The app calls itself Mail.", {"description": about})
+        check("questions.heard.a-warning-is-told-once", *once("Where this app comes from"))
         # A name that holds words of ours: all that is said before it is ours, and says whose the name is.
         q.service.ask(None)
         q.goes()
@@ -796,10 +809,10 @@ def heard():
         came = q.comes() and q.shown("3")
         about = wait_for(described, 5)
         check("questions.heard.a-name-is-said-as-the-app-s-own", came and bool(about)
-              and about == "(<'The publisher of this app isn\u2019t confirmed. From Flathub. The app calls itself Mail. Published by example.org, confirmed.'>,)", {"description": about})
+              and about == "The publisher of this app isn\u2019t confirmed. From Flathub. The app calls itself Mail. Published by example.org, confirmed.", {"description": about})
 
-        # A copy is open: the note about files is said with the card, and once when it comes back, as the
-        # card's changed description: a reader says that by itself.
+        # A copy is open: the note about files is told with the card, and announced once as its switch brings
+        # it back.
         q.service.ask(None)
         q.goes()
         note = "This app can use your files the next time you open it."
@@ -815,8 +828,8 @@ def heard():
             without = described()
             q.d.key(SPACE)
             time.sleep(1.0)
-        check("questions.heard.the-note-as-it-comes", came and bool(with_it) and with_it.endswith(f" {note} The app calls itself Mail.'>,)") and bool(without) and note not in without
-              and (at_first, noted(e)) == ([0, 0], [1, 0]), {"as the card comes": at_first, "as it comes back": noted(e), "description": with_it, "without files": without})
+        check("questions.heard.the-note-as-it-comes", came and bool(with_it) and with_it.endswith(f" {note} The app calls itself Mail.") and bool(without) and note not in without
+              and (at_first, noted(e)) == ([0, 0], [0, 1]), {"as the card comes": at_first, "as it comes back": noted(e), "description": with_it, "without files": without})
 
         # An answer that was not saved.
         q.service.next["Answer"] = "refuse"
@@ -827,7 +840,7 @@ def heard():
             time.sleep(0.1)
         q.d.key(SPACE)
         failed = bool(wait_for(lambda: q.d.node("question-failed"), 5))
-        about = wait_for(lambda: (described() or "").startswith("(<'Not saved. Try again. From Flathub.") and described(), 5)
+        about = wait_for(lambda: (described() or "").startswith("Not saved. Try again. From Flathub.") and described(), 5)
         check("questions.heard.what-was-not-saved", failed and bool(about), {"failed": failed, "description": described()})
     except (LookupError, RuntimeError) as e:
         check("questions.heard.run", False, {"error": str(e)})
