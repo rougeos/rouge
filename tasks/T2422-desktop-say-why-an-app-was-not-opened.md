@@ -5,7 +5,7 @@ status: in-progress
 owner: t2414-reader-press
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T23:16Z
+updated: 2026-12-29T01:04Z
 parent: T1733
 ---
 
@@ -85,3 +85,6 @@ The base's side is on its way (test G38). Nothing here holds the switch for the 
   - A real flatpak run, for items 2 and 3 too, waits for the image.
 - 2026-12-28T23:16Z Found by reading while looking for the red line: an app that ended before the desktop heard of its launch was told of by nobody. The two come from two programs, in either order, and an end was judged once.
   - Repaired on kit/t2422-late-opening, with a unit test that was red before it (14 of 14 now). Whether this is what made dock.nobody-could-be-asked red is not known yet: three trials run (gh-52406461331, gh-52406473264, gh-52406484698).
+- 2026-12-29T01:04Z Found why the dock's line `nobody-could-be-asked` is red now and then: it is the check, not the dock (gh-52417492710).
+  - In the check an app has 1.2 s to open, and its start was told only once the check had read that it opens. Where that reading waits, the launch is over before the start is told, and then nothing is said.
+  - Held for 1.3 s at that place, the old check gives exactly the values of the red runs; with the start told first and the real 10 s it is green. A first form of the repair could take the launch before for the new one, so the start is now told once it was asked for (kit/t2422-dock-start). Runs on both processors go on: gh-52422038411, gh-52422057833.

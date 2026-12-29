@@ -5,7 +5,7 @@ status: in-progress
 owner: t2305-disks
 area: os
 created: 2026-12-28
-updated: 2026-12-29T00:02Z
+updated: 2026-12-29T01:35Z
 parent: T2305
 ---
 
@@ -45,3 +45,5 @@ A name that was already saved garbled stays as it is: the stick has the wrong le
 - 2026-12-28T20:37Z Decided anew by the lead coordinator, 2026-12-28 20:37Z: the option stays off, so that saving over a file can never lose it; Files refuses such names itself (T2468).
 - 2026-12-28T22:17Z Read and approved. It waits for the twenty-third joint branch, after which its last item is read on an image.
 - 2026-12-29T00:02Z Nothing to do on it for now: it waits for the twenty-third joint branch. Meanwhile the work is on T2305 and T2467.
+- 2026-12-29T00:38Z Nothing to do on it for now: it still waits for the twenty-third joint branch. The work on T2305 meanwhile is ready to be read.
+- 2026-12-29T01:35Z At work on the points of the last review, in T2305. The code and its tests are ready; a trial in a virtual machine comes next, when there is memory for one.

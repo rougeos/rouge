@@ -1,11 +1,11 @@
 ---
 id: T111
 title: An app's "in use" error: the shell draws the message and names the holder (D88)
-status: queued
-owner: kit coordinator
+status: in-progress
+owner: t111-disk-in-use
 area: kit
 created: 2026-12-18
-updated: 2026-12-28T08:30Z
+updated: 2026-12-29T01:02Z
 ---
 
 ## Goal
@@ -69,3 +69,12 @@ It waits for the base's proposal on what is known of a disk in use (T2305). The 
   - A drive that another person of this computer uses too: the dialog names that person, leaves their work alone, and offers nothing against their apps (D456).
   - Apps that were given a file on the drive and still run are named as a warning, not as a refusal: such an app may still have it open, and a later save could fail. Cancel, and an explicit choice to go on.
   - Cancel sends no eject, and a save after it still works.
+- 2026-12-29T00:38Z assigned: t111-disk-in-use
+- 2026-12-29T00:38Z Begun: the first case, a disk that cannot be ejected yet. The other person's name comes from the disk service (held_by); the app's name comes from a library of the base that runs in the desktop's own helper, agreed on 2026-12-29. A working version goes to main with what the goal says; its look stays open for the owner.
+- 2026-12-29T00:39Z started
+- 2026-12-29T00:40Z Read the disk service, the desktop's dialogs and the compositor's closing. The flow is written on a page for the coordinator. Found: the desktop has no ordinary Quit for one app yet; only Force Quit, and the closing of all windows before a session ends. Next: the dialog with its canvas entries.
+- 2026-12-29T01:02Z Flow, dialog and the quit word are on kit/t111-disk-in-use (330ae20f17..58ec542bb5).
+  - Pictures of the twelve cases looked at, light and dark (job gh-52419297202).
+  - Unit tests of the flow pass here (45 in apps/shell-questions, 2 for the look's line).
+  - First compositor run (gh-52419682013) was red: clippy, and the step's apps did not say their ids. Repaired; running again (gh-52421774895), with the behaviour check and its faults (gh-52421789743).
+  - The helper's part (kit-system holders) waits for the crate rouge-who on a pushed branch.

@@ -55,7 +55,7 @@ Use Kit’s shared field error (T1900) for refused names in New Folder and both 
 
 The eighteenth joint image is the first candidate for a test app to request a dialog from Files through Kit (T659). Verify which desktop it includes before testing. Sandboxed callers also need the portal front end in T1701.
 
-When checking app permissions (T498, T503), compare the installed app’s requests with the switches in Settings. In the [microphone trial](17-first-party-apps.md#app-permissions-in-settings) for image 23, check the first recording, withdrawal during a call, another attempt after restoring access, and removal and reinstallation. A playback-only app should never prompt. Check the [D450](../decisions/D450-a-package-names-the-microphone-in-a-section-of-ours.md) launch question and camera separately when available.
+When checking app permissions (T498, T503), compare the installed app’s requests with the switches in Settings. In the [microphone trial](17-first-party-apps.md#app-permissions-in-settings) planned for image 24 (T2299), verify that the first approval changes silence to live input on the same recording. Check withdrawal during a call, another attempt after restoring access, and removal and reinstallation. A playback-only app should never prompt. Check the [D450](../decisions/D450-a-package-names-the-microphone-in-a-section-of-ours.md) launch question and camera separately when available.
 
 The sixteenth base image uses desktop 47. Check window restoration across a restart (T1678), automatic locking and the language and region that apps receive after signing in again (T498).
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1118-zoom
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T23:59Z
+updated: 2026-12-29T00:30Z
 parent: T643
 preview: canvas kit/t1118-zoom-view: Zoom view: a large picture; Zoom view: a page; Zoom view: a small picture
 ---
@@ -313,3 +313,5 @@ Give apps a shared Kit primitive using T1025 and T134. Keep zoom about the gestu
 - 2026-12-28T23:44Z The proof of pin-2026-12-28h ran the wrong parts: gh-52405085011 and gh-52405108547 are green, but on the list of the 67th, as a line of the old script overrode the new one. They show that the pin builds and that those nine parts hold, nothing about T1603, and the backend's tests did not run.
   - The right parts and those tests run now: gh-52410761618 (arm64), gh-52410785553 (x86_64). The coordinator is told.
 - 2026-12-28T23:59Z The 68th's last pin: pin-2026-12-28i (04443baa), on h: T2195's four commits and T2346's one. kit/pin-68 13d70901fc, on kit/joint-68 942c0086d9, with both framework halves. Runs: gh-52412940524 (arm64), gh-52412957952 (x86_64).
+- 2026-12-29T00:06Z pin-2026-12-28h (T1603) with the right parts, green on both processors: gh-52410761618 (arm64), gh-52410785553 (x86_64). truncate-middle and seven other parts, and the backend's 142 tests.
+- 2026-12-29T00:30Z The 68th's last pin (pin-2026-12-28i, kit/pin-68 13d70901fc) is green on both processors: gh-52412940524 (arm64), gh-52412957952 (x86_64). Nine parts and the backend's 144 tests.

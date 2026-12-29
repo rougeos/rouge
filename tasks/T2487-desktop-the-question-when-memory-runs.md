@@ -5,7 +5,7 @@ status: in-progress
 owner: t2200-system-menu
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T23:55Z
+updated: 2026-12-29T01:28Z
 parent: T1485
 ---
 
@@ -93,3 +93,36 @@ First a canvas entry over made-up apps, in light and dark: two apps, twelve apps
   - The fault 'keyboard before the picture' was not seen: the check read one picture before it took the next, too slow for a short bare frame. Repaired, and with it the time until the question is seen, whose 1.25 s are mostly the check's own reading.
   - In the run with 'an order for the first unit only' the compositor's connection to the stand-in guard broke before that fault could matter. The cause is not known; the next job runs the check six times as it is and keeps the compositor's log.
   - The program's own check there has the same two red lines as before, both repaired since.
+- 2026-12-29T00:07Z gh-52410129870 (0d9a897edd, arm64): launcher.py 0 failures, memory.py 0 failures (19 lines), the tree's tests pass, four faults red for their reason.
+  - Ready after the start, medians of 12: before this change bar and launcher at 1959 ms; now bar at 1585, launcher at 1614.5. Why the program before is slower there is not explained.
+  - One line of the permission question's check is red there: questions.stands-again-with-the-next-program, the press 0.8 s after the card stood again was no answer. Not known yet whether it comes from this change; a job repeats it with both programs.
+  - The "guard's line that was closed" of gh-52408635401 was misread: it was the stand-in guard answering a second order that the fault (first unit only) never sends. Repeated with the stand-in alone. Nothing is wrong in the compositor there.
+- 2026-12-29T00:25Z gh-52412272665 (0d9a897edd, x86_64): launcher.py and memory.py 0 failures; questions.stands-again-with-the-next-program red, as on arm64, so it is this change's.
+  - Cause, by the code: where the compositor does not know the surface's name it is an ordinary one above everything. One that lets the pointer through hides the other surfaces of its layer from a press (Comp::surface_under), and after a new start of the program it lies over a permission question that stands. gh-52416559665 measures it.
+  - Ready after the start, medians of 12, before and now: x86_64 1828.5 and 1800 ms.
+- 2026-12-29T00:28Z kit/t2487-press-through 3ff3fc210c (compositor alone, on kit/joint-68 3439876bad): a surface that lets the pointer through leaves the press to the next one of its layer. Four lines in the compositor's own check. Not run yet.
+  - By kit-coordinator's word this joins by itself once green, and the question's two branches only together: in the 68th if handed in by 07:30Z, else in the 69th.
+  - Merged into kit/t2487-memory-question (2e9162bfd5) and kit/t2487-switch-on (2cf1c2a513).
+- 2026-12-29T00:36Z gh-52413763160 (trial 6edc76f3ce with T1485 at 0c5e22a314, arm64): the start and all of memoryGuarded.py green six times of six; memory.py 0 failures.
+  - The question is in the first picture with a dimmed screen, 21 to 52 ms after the guard's word (30 rounds).
+  - All five faults are seen, also "the keyboard before the picture", red for the first time (nine dimmed pictures with no question) now that the pictures are taken first and read after.
+  - "An order for the first unit only" stops the check instead of a red line: the stand-in guard answers an order that does not come.
+- 2026-12-29T00:43Z gh-52416559665 (arm64): after the desktop's program ended, the first press on a question that stands counts 25 of 25 times with the program before this change, 0 of 25 with it.
+  - The cause written here before is wrong: the press reaches the question, and the compositor says that it began too soon. So the question's picture comes late.
+  - The guess now, to be measured: the launcher's slow first picture is drawn before the question's, since it is made sooner.
+  - kit/t2487-press-through is right for itself and does not repair this.
+- 2026-12-29T00:44Z The base of kit/t2487-memory-question is kit/joint-68 at 433bd1eff7, merged with 3624b6a4bb. 3439876bad, named here before, is the base of kit/t2487-press-through alone.
+- 2026-12-29T00:54Z gh-52418290260 (kit/t2487-press-through 3ff3fc210c, arm64): 632 unit tests and 46 steps pass, both renderers. Its faults did not run (a mistake in the job), so the new lines are not seen red yet.
+- 2026-12-29T00:59Z gh-52419007766 (kit/t2487-press-through 3ff3fc210c, x86_64): 632 unit tests and 46 steps pass, both renderers. The faults run by themselves in gh-52421335556 (arm64).
+- 2026-12-29T01:11Z gh-52420657796 (arm64, four programs, 11 rounds each): the permission question is on the screen as soon as before. After the program ended 413 ms before this change and 416 with it, standing at the start 1612 and 1606 ms.
+  - So the launcher's new wait delays nothing, and the red line has another cause. By the log's times it was the second press that "began too soon"; the first did not reach the question. gh-52423016862 tries the same program over the compositor with and without kit/t2487-press-through.
+- 2026-12-29T01:12Z gh-52421335556 (3ff3fc210c, arm64): the faults of kit/t2487-press-through. With the old rule back, both lines of the question's step are red; with a surface that is away reached, the dock's is.
+  - The launcher's line stayed green with the old rule: its panel lay over the see-through surface. Written anew in af4d85b992 (that check alone); gh-52423125454 runs it.
+  - Settled by gh-52420657796: the launcher made at the hand-over (47ffacb8e0) delays no question, so no other wait is to be built for it (kit-coordinator).
+- 2026-12-29T01:26Z gh-52423125454 (kit/t2487-press-through af4d85b992, x86_64): the three steps green on both renderers; with the old rule back the launcher's new line is red too. Handed in to be joined by itself.
+- 2026-12-29T01:27Z Both branches stand on kit/joint-68 1a34907251, which has T1485's compositor: kit/t2487-memory-question 702d8adea5, kit/t2487-switch-on b7b2162448.
+  - Conflicts with T741 (the launcher's list of shortcuts), T2431 (the key to what waits: the feed, bannerSurface, the piece file, seven translations) are resolved by keeping both sides. Types pass; the plain Node tests of the feed, the questions and the piece file pass.
+  - gh-52425243573 runs the whole way on x86_64: the start six times, the launcher's, the memory question's and the permission question's checks, five faults.
+- 2026-12-29T01:28Z gh-52423016862 (2e9162bfd5, arm64): the red line's cause is seen. After the desktop's program ended, the first press on Allow counts 10 of 10 times over the compositor with kit/t2487-press-through, 0 of 10 without it.
+  - The memory question's surface is made after the permission question and lies over it; without the fix the press goes past the question.
+  - questions.py, launcher.py and memory.py have 0 failures there. The whole way runs on b7b2162448 on both processors: gh-52425243573 (x86_64) and gh-52425346857 (arm64).
