@@ -277,6 +277,30 @@
       "state": "draft",
       "translation": "데스크탑 {$number}"
     },
+    "dCEcob-q": {
+      "source": "Game Mode is on",
+      "where": [
+        "src/gameStatus.tsx:30"
+      ],
+      "state": "draft",
+      "translation": "게임 모드 켜짐"
+    },
+    "Z_v2W-RK": {
+      "source": "Game Mode is off",
+      "where": [
+        "src/gameStatus.tsx:30"
+      ],
+      "state": "draft",
+      "translation": "게임 모드 꺼짐"
+    },
+    "J6qa-xyJ": {
+      "source": "Game Mode",
+      "where": [
+        "src/gameStatus.tsx:35"
+      ],
+      "state": "draft",
+      "translation": "게임 모드"
+    },
     "FvwIfE9k": {
       "source": "Now Playing: {$title}",
       "where": [

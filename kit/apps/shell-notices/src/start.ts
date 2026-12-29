@@ -8,7 +8,7 @@
 // helper ends.
 import { log } from "@rouge-kit/react/platform";
 import { giveTables } from "@rouge-kit/shell-db";
-import { sayOfOffer, watchAppsOffered, watchDesktopArea, watchLocked } from "@rouge-kit/shell-feed";
+import { sayOfOffer, watchAppsOffered, watchDesktopArea, watchGameMode, watchLocked } from "@rouge-kit/shell-feed";
 import { apps, current, notices as said, power, storage, takeAppNotices, watch, type Source } from "@rouge-kit/system";
 import { followApps } from "./appNotices.ts";
 import { createNotices, NOTICE_TABLES, type Notices } from "./rules.ts";
@@ -43,7 +43,11 @@ async function start(): Promise<Notices> {
   const store = await giveTables(NOTICE_TABLES);
   const notices = createNotices(store, Date.now, sayOfOffer);
 
-  // The lock first: until the compositor has said, nothing is shown or counted as seen.
+  // A game with game mode before all: once neither that nor the lock is there, what waited comes.
+  if (watchGameMode(game => notices.setGameMode(game?.isOn === true)).now?.isOn) {
+    notices.setGameMode(true);
+  }
+  // Then the lock: until the compositor has said, nothing is shown or counted as seen.
   notices.setLocked(watchLocked(notices.setLocked).now !== false);
   watchDesktopArea(area => notices.setColumnOpen((area?.end ?? 0) > 0));
 

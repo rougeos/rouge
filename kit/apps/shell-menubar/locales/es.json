@@ -279,6 +279,30 @@
       "state": "draft",
       "translation": "Escritorio {$number}"
     },
+    "dCEcob-q": {
+      "source": "Game Mode is on",
+      "where": [
+        "src/gameStatus.tsx:30"
+      ],
+      "state": "draft",
+      "translation": "El modo Juego está activado"
+    },
+    "Z_v2W-RK": {
+      "source": "Game Mode is off",
+      "where": [
+        "src/gameStatus.tsx:30"
+      ],
+      "state": "draft",
+      "translation": "El modo Juego está desactivado"
+    },
+    "J6qa-xyJ": {
+      "source": "Game Mode",
+      "where": [
+        "src/gameStatus.tsx:35"
+      ],
+      "state": "draft",
+      "translation": "Modo Juego"
+    },
     "FvwIfE9k": {
       "source": "Now Playing: {$title}",
       "where": [
