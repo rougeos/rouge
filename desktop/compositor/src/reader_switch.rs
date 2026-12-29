@@ -593,7 +593,8 @@ mod tests {
     #[test]
     fn quick_presses_settle_on_the_last() {
         let mut switch = switch();
-        let mut known = Known::default();
+        // (One that we started, and that runs.)
+        let mut known = Known { is_ours: true, is_started: true, ..Known::default() };
         for is_on in [true, false, true, false, true] {
             switch.says(is_on);
             known.takes(switch.moves(false).unwrap());
@@ -648,8 +649,9 @@ mod tests {
         assert!(!pressed.takes_file(false, 0) && pressed.is_on(), "what the file said before a key undoes it");
         assert!(pressed.takes_file(false, 1) && !pressed.is_on(), "another's later word is not taken");
         let mut nobody = Switch::default();
-        nobody.takes_file(true, 0);
-        assert!(nobody.moves(false).is_none_or(|wish| !wish.0), "it runs where nobody is");
+        nobody.keeps_keys_for_nobody();
+        assert!(nobody.takes_file(true, 0) && nobody.is_on());
+        assert_eq!(nobody.moves(false), None, "it runs where nobody is");
     }
 
     #[test]

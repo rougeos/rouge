@@ -2396,7 +2396,7 @@ impl Comp {
             self.reader.says(code.raw(), pressed, sym, modifiers, is_readers);
         }
         if hushes {
-            self.voice_cancel();
+            self.voice_hush();
         }
         if switches_reader {
             self.reader_switch_toggle();

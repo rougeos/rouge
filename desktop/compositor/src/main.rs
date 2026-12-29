@@ -157,6 +157,7 @@ mod udev;
 mod waiting;
 mod waiting_key;
 mod voice;
+mod voice_machine;
 mod wallpaper;
 mod way;
 mod word_list;

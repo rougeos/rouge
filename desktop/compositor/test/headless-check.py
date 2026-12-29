@@ -27105,11 +27105,15 @@ BACKSPACE, ENTER, ESCAPE, CONTROL, SHIFT, SUPER, CAPS = 14, 28, 1, 29, 42, 125, 
 class Voice:
     """The voice's stand-in (voice.rs): a server that speaks its protocol (SSIP) and keeps every byte that it is
     told (`told`). `mode`: ok; hang (takes the connection and no more); drip (an answer a byte at a time, for
-    ever); close; nonsense; flood; no (every request refused). `ends`: how long after a sentence it says that it
-    ended, to whoever asked to be told; None: never."""
+    ever); close; nonsense; flood; no (every request refused); code (every request answered with the same code);
+    cut (it takes a sentence and ends without an answer). `ends`: how long after a sentence it says that it ended,
+    to whoever asked to be told; None: never. `held`: cleared, `SPEAK` waits for its answer. `refuses`: a request
+    that begins so is refused. `pad`: the first answer is so many bytes long. `is_stray`: events of an earlier
+    sentence come before answers, once they were asked for."""
 
     def __init__(self, path):
         self.path, self.mode, self.conns, self.held, self.ends = path, "ok", [], threading.Event(), 0
+        self.refuses, self.pad, self.is_stray = None, 0, False
         self.held.set()
         self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.listener.bind(path)
@@ -27144,7 +27148,9 @@ class Voice:
                 for _ in lines():  # it reads to see the other end go, and answers nothing
                     pass
                 return
-            text = None
+            text, is_notified = None, False
+            # (speech-dispatcher's own lines of an event: the message's number, the client's, the event.)
+            event = lambda code, number, name: f"{code}-{number}\r\n{code}-1\r\n{code} {name}\r\n".encode()
             for line in lines():
                 line = line.decode(errors="replace").removesuffix("\r")
                 if text is not None:
@@ -27152,7 +27158,11 @@ class Voice:
                         text.append(line[1:] if line.startswith("..") else line)
                         continue
                     one["texts"].append("\n".join(text))
-                    text, answer = None, "225-7\r\n225 OK MESSAGE QUEUED"
+                    if one["mode"] == "cut":
+                        conn.shutdown(socket.SHUT_RDWR)
+                        return
+                    number = len(one["texts"]) + 20
+                    text, answer = None, f"225-{number}\r\n225 OK MESSAGE QUEUED"
                 else:
                     one["asked"].append(line)
                     if mode == "drip":
@@ -27168,15 +27178,26 @@ class Voice:
                     if line == "SPEAK":
                         self.held.wait(5)
                         text, answer = [], "230 OK RECEIVING DATA"
+                    elif line.startswith("SET self CLIENT_NAME"):
+                        answer = "208 OK CLIENT NAME SET"
+                        if self.pad:
+                            answer = "208-" + "x" * (self.pad - len("208-\r\n208 OK\r\n")) + "\r\n208 OK"
                     else:
+                        answer = {"CANCEL": "213 OK CANCELED", "SET": "201 OK LANGUAGE SET"}.get(line.split()[0], "400 ERR")
+                        if line.startswith("SET self NOTIFICATION"):
+                            answer = "220 OK NOTIFICATION SET"
+                    if mode == "code":
                         answer = "208 OK"
-                    if mode == "no":
+                    if mode == "no" or (self.refuses and line.startswith(self.refuses)):
                         text, answer = None, "514 ERR"
+                if self.is_stray and is_notified:
+                    conn.sendall(event(703, 3, "CANCELED"))
+                is_notified = is_notified or answer.startswith("220")
                 conn.sendall((answer + "\r\n").encode())
-                if answer.endswith("QUEUED") and "SET self NOTIFICATION END on" in one["asked"] and self.ends is not None:
+                if answer.endswith("QUEUED") and is_notified and self.ends is not None:
                     time.sleep(self.ends)
                     one["ended"] = time.monotonic()
-                    conn.sendall(b"702-7\r\n702-1\r\n702 END\r\n")
+                    conn.sendall(event(702, number, "END"))
         except OSError:
             pass
         finally:

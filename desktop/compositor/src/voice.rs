@@ -1,123 +1,101 @@
 //! The words that the compositor itself has said aloud (T2603; kit/docs/proposals/speech-before-sign-in.md,
 //! sections 2 and 5): at the locked screen, the sign-in screen and in setup, where no screen reader runs. The
-//! voice is speech-dispatcher, spoken to in its own text protocol (SSIP) on its socket.
+//! voice is speech-dispatcher, spoken to in its own text protocol (SSIP) on its socket. What the thread does is
+//! voice_machine.rs; here are the compositor's side, the socket and the service manager.
 //!
-//! - **Only there, and only with the reader on** (`Comp::voice_speaks_here`, reader_switch.rs). Elsewhere the
-//!   socket is not opened.
-//! - **Nothing waits for it.** One thread owns the socket. The compositor's side puts an order in a place for
-//!   one and goes on: the newest wins.
-//! - **Cancel** (`CANCEL self`) goes before each sentence, at Control alone, at a sleep, with another session
-//!   in front, as the screen opens and as the reader is turned off.
-//! - **An order has `LIMIT`** for all it does: the connection, and each thing written and answered. Then the
-//!   connection is dropped. One that was there from before is tried once more, anew.
+//! - **Only there, and only with the reader on** (`Comp::voice_speaks_here`, reader_switch.rs), but for the
+//!   farewell. While the reader is off there is no connection.
+//! - **Nothing waits for it.** The compositor leaves an order and goes on. Its thread never blocks on the
+//!   socket, so a newer order is taken at once, whatever the voice does.
+//! - **A sentence's text leaves only while its order is the newest**: it is written under the lock that the
+//!   orders are given under.
+//! - **What a person hears at worst:** a sentence starts within `LIMIT` of the key or not at all. A newer order
+//!   stops it, as fast as the voice falls silent; a voice that keeps talking after `CANCEL` cannot be stopped
+//!   from here. "Screen reader off" is over, or cut off with the voice's target, `FAREWELL` after the keys,
+//!   and it may be missing where the voice had to be started first.
 //! - **The other end is not trusted:** at the lock any program of the person's may have put it there. No more
-//!   than `REPLY_MOST` bytes of an answer are read, only what the protocol's answers look like is taken, nothing
-//!   that it says is kept or written to the log, and nothing is read between orders.
+//!   than `REPLY_MOST` bytes of a reply are read, each request takes its one code, and nothing that is said
+//!   there is kept or written to the log.
 //! - **No words in the log**: one line, with no words, when it first fails.
 //!
-//! **Units.** In a person's session (the lock) the voice's socket unit is started before connecting, and nothing
-//! else. Where nobody is signed in `TARGET` is started as the reader comes on and stopped as it goes off, after
-//! the farewell was said (the voice's word for that, `END` or `CANCEL`), `FAREWELL` at most. The installer's
-//! stick has no person's service manager: `STICK` in the environment of the setup's session, and of no other,
-//! names the voice's socket, and `TARGET` is then the system's. One thread gives the orders, on one connection,
-//! so a start that comes after a stop wins whenever their answers come. A unit that is not there: one line.
+//! **Units**, ordered by a second thread on one connection. In a person's session (the lock) the voice's socket
+//! unit is asked for before connecting, and nothing else. Where nobody is signed in `TARGET` is wanted while the
+//! reader is on and until its farewell is over. An order that fails or is not answered within `LIMIT` is given
+//! again after `PAUSE`, `TRIES` times in all, and anew at each change of the reader. The installer's stick has no
+//! person's service manager: `STICK` in the environment of the setup's session, and of no other, names the
+//! voice's socket, and `TARGET` is then the system's.
 
 use std::{
+    collections::VecDeque,
     io::{self, ErrorKind, Read, Write},
     os::{
         fd::{AsRawFd, FromRawFd, OwnedFd},
         unix::{ffi::OsStrExt, net::UnixStream},
     },
     path::{Path, PathBuf},
-    sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError},
+    sync::{
+        Arc, Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
     thread,
     time::{Duration, Instant},
 };
 
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use zbus::Connection;
 
-use crate::state::Comp;
+use crate::{
+    state::Comp,
+    voice_machine::{Act, Input, LIMIT, Machine, Order, REPLY_MOST, Said, reply},
+};
 
-const LIMIT: Duration = Duration::from_secs(1);
-/// Between two tries to connect to a unit that was just started.
-const AGAIN: Duration = Duration::from_millis(20);
-/// The longest answer that is read.
-const REPLY_MOST: usize = 4096;
 /// The longest sentence that is said.
 const SAID_MOST: usize = 1000;
 const UNIT: &str = "speech-dispatcher.socket";
 const TARGET: &str = "rouge-voice.target";
 /// Where the voice's socket is on the installer's stick. Read in the setup's session only: in a person's it
 /// would let their environment choose whom the lock speaks to.
-pub const STICK: &str = "ROUGE_VOICE_SOCKET";
-/// How long the voice's units stay for the farewell.
-const FAREWELL: Duration = Duration::from_secs(2);
-/// Between two looks, in a farewell, at whether something newer is asked.
-const LOOK: Duration = Duration::from_millis(50);
+const STICK: &str = "ROUGE_VOICE_SOCKET";
 const SOCKET: &str = "speech-dispatcher/speechd.sock";
+/// The target's orders: how often one is given until the manager takes it, and how long between.
+const TRIES: u32 = 5;
+const PAUSE: Duration = Duration::from_secs(1);
 
-#[derive(Debug, PartialEq)]
-enum Order {
-    Say { text: String, lang: String },
-    /// Stop what is said.
-    Cancel,
-    /// And leave.
-    Close,
-}
-
+/// The newest order that the thread has not taken, and how many were given.
 #[derive(Default)]
-struct Next {
+struct Mail {
+    given: u64,
     order: Option<Order>,
-    /// Whether `TARGET` is to run: where nobody is signed in, and the reader is on.
-    runs: bool,
 }
 
-#[derive(Default)]
-struct Slot {
-    next: Mutex<Next>,
-    more: Condvar,
+struct Post {
+    mail: Mutex<Mail>,
+    wake: UnixStream,
 }
 
-impl Slot {
-    fn lock(&self) -> MutexGuard<'_, Next> {
-        self.next.lock().unwrap_or_else(PoisonError::into_inner)
+impl Post {
+    fn mail(&self) -> MutexGuard<'_, Mail> {
+        self.mail.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// The newest wins; but to leave is more than to cancel. Both are put at once: a farewell is not taken
-    /// without the word that the unit is to stop.
-    fn put(&self, order: Option<Order>, runs: Option<bool>) {
-        let mut next = self.lock();
-        if let Some(order) = order
-            && !(order == Order::Cancel && next.order == Some(Order::Close))
-        {
-            next.order = Some(order);
-        }
-        next.runs = runs.unwrap_or(next.runs);
-        self.more.notify_one();
-    }
-
-    /// The next order, or none where only the unit is to move; and whether it is to run. `has_run`: as last
-    /// ordered.
-    fn take(&self, has_run: bool) -> (Option<Order>, bool) {
-        let mut next = self.lock();
-        while next.order.is_none() && next.runs == has_run {
-            next = self.more.wait(next).unwrap_or_else(PoisonError::into_inner);
-        }
-        (next.order.take(), next.runs)
-    }
-
-    /// Something newer than a farewell is asked.
-    fn has_more(&self) -> bool {
-        let next = self.lock();
-        next.order.is_some() || next.runs
+    fn give(&self, order: Order) {
+        let mut mail = self.mail();
+        mail.given += 1;
+        mail.order = Some(match mail.order.take() {
+            Some(older) => order.after(older),
+            None => order,
+        });
+        drop(mail);
+        // (A full pipe has its wake in it already.)
+        _ = (&self.wake).write(&[0]);
     }
 }
 
 /// The compositor's side.
 #[derive(Default)]
 pub struct Voice {
-    /// None until the first sentence or unit, and where there is no thread.
-    slot: Option<Arc<Slot>>,
+    /// None until something is to be said or started, and where there is no thread.
+    post: Option<Arc<Post>>,
     /// The voice's socket on the installer's stick (`STICK`).
     stick: Option<PathBuf>,
 }
@@ -128,13 +106,12 @@ impl Voice {
         self.stick = std::env::var_os(STICK).filter(|path| !path.is_empty()).map(PathBuf::from);
     }
 
-    /// `is_persons`: in a person's session, where the socket's unit is asked for.
-    fn put(&mut self, order: Option<Order>, runs: Option<bool>, is_persons: bool) {
-        if self.slot.is_none() && (matches!(order, Some(Order::Say { .. })) || runs == Some(true)) {
-            self.slot = start(is_persons, self.stick.clone());
+    fn give(&mut self, order: Order, is_nobodys: bool) {
+        if self.post.is_none() && (order.said.is_some() || (is_nobodys && order.is_on)) {
+            self.post = start(is_nobodys, self.stick.clone());
         }
-        if let Some(slot) = &self.slot {
-            slot.put(order, runs);
+        if let Some(post) = &self.post {
+            post.give(order);
         }
     }
 }
@@ -147,36 +124,48 @@ impl Comp {
         switch.is_enabled() && !self.is_behind() && (self.lock.is_shut() || switch.is_nobodys())
     }
 
+    fn voice_order(&mut self, said: Option<Said>, leaves: bool, changed: bool) {
+        let is_on = self.reader_switch.is_on();
+        let order = Order { said, leaves, is_on, changed, was_on: is_on != changed, at: Instant::now() };
+        self.voice.give(order, self.reader_switch.is_nobodys());
+    }
+
     /// `text` in the language `lang`, if the reader is on and the screen is one that speaks. False: it is not.
     pub fn voice_say(&mut self, text: &str, lang: &str) -> bool {
         let is_said = self.reader_switch.is_on() && self.voice_speaks_here();
-        if is_said && let Some(order) = say(text, lang) {
-            self.voice.put(Some(order), None, !self.reader_switch.is_nobodys());
+        if is_said && let Some(said) = said(text, lang) {
+            self.voice_order(Some(said), false, false);
         }
         is_said
     }
 
     /// The reader was turned on or off. (English until the sentences of the screens come with their language.)
     pub fn voice_reader_moved(&mut self) {
-        let (is_on, is_nobodys) = (self.reader_switch.is_on(), self.reader_switch.is_nobodys());
-        let text = if is_on { "Screen reader on" } else { "Screen reader off" };
-        let order = if self.voice_speaks_here() { say(text, "en") } else { None };
-        self.voice.put(order, is_nobodys.then_some(is_on), !is_nobodys);
+        let text = if self.reader_switch.is_on() { "Screen reader on" } else { "Screen reader off" };
+        let said = if self.voice_speaks_here() { said(text, "en") } else { None };
+        self.voice_order(said, false, true);
+    }
+
+    /// Control alone: the thread is woken only where this screen speaks.
+    pub fn voice_hush(&mut self) {
+        if self.voice_speaks_here() {
+            self.voice_cancel();
+        }
     }
 
     /// Stop what is said.
     pub fn voice_cancel(&mut self) {
-        self.voice.put(Some(Order::Cancel), None, false);
+        self.voice_order(None, false, false);
     }
 
     /// The screen that spoke is left.
     pub fn voice_close(&mut self) {
-        self.voice.put(Some(Order::Close), None, false);
+        self.voice_order(None, true, false);
     }
 }
 
-fn say(text: &str, lang: &str) -> Option<Order> {
-    Some(Order::Say { text: clean(text)?, lang: language(lang).into() })
+fn said(text: &str, lang: &str) -> Option<Said> {
+    Some(Said { text: clean(text)?, lang: language(lang).into() })
 }
 
 /// What may go into a request: one line, of `SAID_MOST` bytes at most, that does not end the text by itself.
@@ -200,319 +189,285 @@ fn language(lang: &str) -> &str {
     if is_one { lang } else { "en" }
 }
 
-fn start(is_persons: bool, stick: Option<PathBuf>) -> Option<Arc<Slot>> {
+fn start(is_nobodys: bool, stick: Option<PathBuf>) -> Option<Arc<Post>> {
     let is_systems = stick.is_some();
     let socket = stick.or_else(|| std::env::var_os("XDG_RUNTIME_DIR").map(|dir| PathBuf::from(dir).join(SOCKET)))?;
-    let slot = Arc::new(Slot::default());
-    let orders = slot.clone();
-    let units = Units { is_systems, bus: None };
-    let speaks = move || Speaker { socket, is_persons, units, link: None, is_started: false, is_told: false }.serve(&orders);
-    match thread::Builder::new().name("voice".into()).spawn(speaks) {
-        Ok(_) => Some(slot),
-        Err(e) => {
-            tracing::warn!("nothing is said aloud: no thread ({e})");
-            None
+    let started = || -> io::Result<Arc<Post>> {
+        let (wake, woken) = UnixStream::pair()?;
+        wake.set_nonblocking(true)?;
+        woken.set_nonblocking(true)?;
+        let post = Arc::new(Post { mail: Mutex::default(), wake });
+        // One line in the log for as long as it goes on failing, whichever thread sees it.
+        let is_told = Arc::new(AtomicBool::new(false));
+        let (units, wanted) = unbounded_channel();
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+        let told = is_told.clone();
+        let units_run = move || {
+            runtime.block_on(orders_units(wanted, is_systems, &told));
+            // (Not waiting for what a bus that hangs still has under way.)
+            runtime.shutdown_background();
+        };
+        thread::Builder::new().name("voice-unit".into()).spawn(units_run)?;
+        let now = Instant::now();
+        let speaker = Speaker {
+            post: post.clone(),
+            woken,
+            socket,
+            is_persons: !is_nobodys,
+            units,
+            is_told,
+            machine: Machine::new(is_nobodys, now),
+            stream: None,
+            read: Vec::new(),
+            unsent: VecDeque::new(),
+            taken: 0,
+        };
+        thread::Builder::new().name("voice".into()).spawn(move || speaker.serve())?;
+        Ok(post)
+    };
+    started().inspect_err(|e| tracing::warn!("nothing is said aloud: no thread ({e})")).ok()
+}
+
+/// What the units' thread is asked.
+enum Unit {
+    /// Whether `TARGET` is to run.
+    Target(bool),
+    /// The voice's socket, in a person's session.
+    Socket,
+}
+
+async fn order(bus: &mut Option<Connection>, is_systems: bool, member: &str, unit: &str) -> Result<(), String> {
+    let asks = async {
+        if bus.is_none() {
+            let new = if is_systems { Connection::system().await } else { Connection::session().await };
+            *bus = Some(new.map_err(|_| "no bus".to_owned())?);
         }
+        let Some(bus) = bus else { return Err("no bus".into()) };
+        let systemd = "org.freedesktop.systemd1";
+        match bus.call_method(Some(systemd), "/org/freedesktop/systemd1", Some("org.freedesktop.systemd1.Manager"), member, &(unit, "replace")).await {
+            Ok(_) => Ok(()),
+            Err(zbus::Error::MethodError(name, ..)) => Err(name.to_string()),
+            Err(_) => Err("no bus".into()),
+        }
+    };
+    let done = tokio::time::timeout(LIMIT, asks).await.unwrap_or_else(|_| Err("no answer".into()));
+    // (One whose bus is gone is made anew.)
+    if done.as_ref().is_err_and(|e| e == "no bus") {
+        *bus = None;
     }
+    done
 }
 
-/// The service manager: the person's, or on the stick the system's. One connection, so that its orders arrive
-/// in the order they were given in.
-struct Units {
-    is_systems: bool,
-    bus: Option<(tokio::runtime::Runtime, Connection)>,
-}
-
-impl Units {
-    /// Err: the manager's name for what is wrong. Waited for `LIMIT` at most.
-    fn order(&mut self, member: &str, unit: &str) -> Result<(), String> {
-        let until = Instant::now() + LIMIT;
-        let (runtime, bus) = match self.bus.take() {
-            Some(there) => there,
-            None => {
-                let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.kind().to_string())?;
-                let is_systems = self.is_systems;
-                let connects = async move { if is_systems { Connection::system().await } else { Connection::session().await } };
-                match runtime.block_on(async { tokio::time::timeout(LIMIT, connects).await }) {
-                    Ok(Ok(bus)) => (runtime, bus),
-                    _ => return Err("no bus".into()),
+/// The one thread that gives the manager orders: what is wanted and what it took are two things.
+async fn orders_units(mut wanted: UnboundedReceiver<Unit>, is_systems: bool, is_told: &AtomicBool) {
+    let tells = |why: String| {
+        if !is_told.swap(true, Ordering::Relaxed) {
+            tracing::warn!("the voice's unit is not ordered: {why}");
+        }
+    };
+    let mut bus = None;
+    // None: an order failed, and nothing is known.
+    let (mut target, mut took, mut tries) = (false, Some(false), 0);
+    loop {
+        let pause = match (took == Some(target) || tries >= TRIES, tries) {
+            (true, _) => None,
+            (false, 0) => Some(Duration::ZERO),
+            (false, _) => Some(PAUSE),
+        };
+        let asked = match pause {
+            None => Ok(wanted.recv().await),
+            Some(pause) => tokio::time::timeout(pause, wanted.recv()).await,
+        };
+        match asked {
+            Ok(Some(Unit::Target(is_wanted))) => (target, tries) = (is_wanted, 0),
+            Ok(Some(Unit::Socket)) => {
+                if let Err(why) = order(&mut bus, is_systems, "StartUnit", UNIT).await {
+                    tells(why);
                 }
             }
-        };
-        let order = async {
-            let systemd = "org.freedesktop.systemd1";
-            bus.call_method(Some(systemd), "/org/freedesktop/systemd1", Some("org.freedesktop.systemd1.Manager"), member, &(unit, "replace")).await
-        };
-        let done = runtime.block_on(async { tokio::time::timeout(until.saturating_duration_since(Instant::now()), order).await });
-        let done = match done {
-            Ok(Ok(_)) => Ok(()),
-            Ok(Err(zbus::Error::MethodError(name, ..))) => Err(name.to_string()),
-            Ok(Err(_)) => Err("no bus".into()),
-            Err(_) => Err("no answer".into()),
-        };
-        // (One whose bus is gone is made anew.)
-        if done.as_ref().err().is_none_or(|e| e != "no bus") {
-            self.bus = Some((runtime, bus));
+            Ok(None) => return,
+            Err(_) => {
+                let member = if target { "StartUnit" } else { "StopUnit" };
+                match order(&mut bus, is_systems, member, TARGET).await {
+                    Ok(()) => (took, tries) = (Some(target), 0),
+                    // (There is nothing to stop.)
+                    Err(why) if !target && why == "org.freedesktop.systemd1.NoSuchUnit" => (took, tries) = (Some(false), 0),
+                    Err(why) => {
+                        (took, tries) = (None, tries + 1);
+                        tells(why);
+                    }
+                }
+            }
         }
-        done
     }
 }
 
-/// The thread's side.
+/// The thread's side of the socket.
 struct Speaker {
+    post: Arc<Post>,
+    woken: UnixStream,
     socket: PathBuf,
     is_persons: bool,
-    units: Units,
-    link: Option<Link>,
-    /// A unit was just started, and may not listen yet.
-    is_started: bool,
-    /// The log has the line for the failure that goes on.
-    is_told: bool,
+    units: UnboundedSender<Unit>,
+    is_told: Arc<AtomicBool>,
+    machine: Machine,
+    stream: Option<UnixStream>,
+    /// Of a reply that is not whole yet.
+    read: Vec<u8>,
+    /// What has not left, and whether it is a sentence's text.
+    unsent: VecDeque<(Vec<u8>, bool)>,
+    /// How many orders were given when the last was taken.
+    taken: u64,
 }
 
 impl Speaker {
-    fn serve(mut self, slot: &Slot) {
-        let mut has_run = false;
+    fn serve(mut self) {
         loop {
-            let (order, runs) = slot.take(has_run);
-            if runs && !has_run {
-                has_run = true;
-                match self.units.order("StartUnit", TARGET) {
-                    Ok(()) => self.is_started = true,
-                    Err(why) => self.tells(&format!("the voice's unit is not started: {why}")),
-                }
+            let wait = self.machine.wake().map_or(-1, |at| at.saturating_duration_since(Instant::now()).as_micros().div_ceil(1000) as i32);
+            let writes = if self.unsent.is_empty() { 0 } else { libc::POLLOUT };
+            let stream = self.stream.as_ref().map_or(-1, AsRawFd::as_raw_fd);
+            let mut polls = [libc::pollfd { fd: self.woken.as_raw_fd(), events: libc::POLLIN, revents: 0 }, libc::pollfd { fd: stream, events: libc::POLLIN | writes, revents: 0 }];
+            // SAFETY: two entries of a local array; a descriptor below 0 is passed over.
+            unsafe { libc::poll(polls.as_mut_ptr(), 2, wait) };
+            // What the voice has said goes before what is asked next.
+            if polls[1].revents & (libc::POLLIN | libc::POLLHUP | libc::POLLERR) != 0 {
+                self.reads();
             }
-            let until = Instant::now() + LIMIT;
-            match order {
-                Some(Order::Say { text, lang }) => {
-                    // The last thing said before the unit stops.
-                    let farewell = (has_run && !runs).then(|| Instant::now() + FAREWELL);
-                    let was_there = self.link.is_some();
-                    let mut said = self.say(&text, &lang, farewell.is_some(), until);
-                    // (The server may have ended since: its socket starts it again.)
-                    if said.is_err() && was_there {
-                        said = self.say(&text, &lang, farewell.is_some(), until);
-                    }
-                    match said {
-                        Ok(after) => {
-                            self.is_told = false;
-                            if let Some(deadline) = farewell
-                                && let Some(mut link) = self.link.take()
-                            {
-                                link.hears_the_end(after, deadline, slot);
-                            }
+            let mut wakes = [0; 64];
+            // The compositor is gone.
+            if matches!((&self.woken).read(&mut wakes), Ok(0)) {
+                return;
+            }
+            let order = {
+                let mut mail = self.post.mail();
+                self.taken = mail.given;
+                mail.order.take()
+            };
+            if let Some(order) = order {
+                let unsent = !self.unsent.is_empty();
+                self.run(Input::Order { order, unsent });
+            }
+            self.run(Input::Tick);
+            self.writes();
+        }
+    }
+
+    fn run(&mut self, input: Input) {
+        let mut inputs = VecDeque::from([input]);
+        while let Some(input) = inputs.pop_front() {
+            for act in self.machine.step(input, Instant::now()) {
+                match act {
+                    Act::Connect => {
+                        if self.is_persons {
+                            _ = self.units.send(Unit::Socket);
                         }
-                        Err(e) => self.tells(&format!("the voice does not say it: {}", e.kind())),
+                        match connect(&self.socket) {
+                            Ok(stream) => {
+                                self.stream = Some(stream);
+                                inputs.push_back(Input::Connected);
+                            }
+                            Err(e) => inputs.push_back(Input::NotConnected(e.kind())),
+                        }
+                    }
+                    Act::Send { bytes, is_text } => self.unsent.push_back((bytes, is_text)),
+                    Act::Drop => {
+                        self.writes();
+                        self.stream = None;
+                        self.read.clear();
+                        self.unsent.clear();
+                    }
+                    Act::Target(is_wanted) => _ = self.units.send(Unit::Target(is_wanted)),
+                    Act::Heard => self.is_told.store(false, Ordering::Relaxed),
+                    Act::Failed(kind) => {
+                        if !self.is_told.swap(true, Ordering::Relaxed) {
+                            tracing::warn!("the voice does not say it: {kind}");
+                        }
                     }
                 }
-                Some(Order::Cancel) => self.cancel(until),
-                Some(Order::Close) => {
-                    self.cancel(until);
-                    self.link = None;
-                }
-                None if has_run && !runs => {
-                    has_run = false;
-                    self.is_started = false;
-                    self.link = None;
-                    // (One that is not there had its line as it was started.)
-                    _ = self.units.order("StopUnit", TARGET);
-                }
-                None => {}
             }
         }
     }
 
-    /// One line in the log for as long as it goes on failing.
-    fn tells(&mut self, line: &str) {
-        if !std::mem::replace(&mut self.is_told, true) {
-            tracing::warn!("{line}");
-        }
-    }
-
-    fn cancel(&mut self, until: Instant) {
-        if let Some(link) = &mut self.link
-            && link.ask(b"CANCEL self\r\n", until).is_err()
-        {
-            self.link = None;
-        }
-    }
-
-    /// The connection is dropped at any failure. `is_farewell`: the voice is asked to say when it has ended;
-    /// what came after its last answer is given back.
-    fn say(&mut self, text: &str, lang: &str, is_farewell: bool, until: Instant) -> io::Result<Vec<u8>> {
-        let mut link = match self.link.take() {
-            Some(link) => link,
-            None => self.connect(until)?,
-        };
-        link.ask(b"CANCEL self\r\n", until)?;
-        // (A language that it does not have is no failure.)
-        link.ask(format!("SET self LANGUAGE {lang}\r\n").as_bytes(), until)?;
-        if is_farewell {
-            link.ask(b"SET self NOTIFICATION END on\r\n", until)?;
-            link.ask(b"SET self NOTIFICATION CANCEL on\r\n", until)?;
-        }
-        link.takes(b"SPEAK\r\n", until)?;
-        let (is_yes, after) = link.answer(format!("{text}\r\n.\r\n").as_bytes(), until)?;
-        if !is_yes || (!is_farewell && !after.is_empty()) {
-            return Err(ErrorKind::InvalidData.into());
-        }
-        self.link = Some(link);
-        Ok(after)
-    }
-
-    fn connect(&mut self, until: Instant) -> io::Result<Link> {
-        let is_started = if self.is_persons { self.units.order("StartUnit", UNIT).is_ok() } else { self.is_started };
-        let stream = loop {
-            match connect(&self.socket, until) {
-                Ok(stream) => break stream,
-                // A unit that was just started may not listen yet.
-                Err(e) if is_started && matches!(e.kind(), ErrorKind::NotFound | ErrorKind::ConnectionRefused) && Instant::now() + AGAIN < until => {
-                    thread::sleep(AGAIN);
-                }
-                Err(e) => return Err(e),
+    /// Writes what it can without waiting. A sentence's text only while no newer order was given.
+    fn writes(&mut self) {
+        while let (Some(stream), Some((bytes, is_text))) = (&mut self.stream, self.unsent.front_mut()) {
+            let mail = self.post.mail();
+            if *is_text && mail.given != self.taken {
+                return;
             }
-        };
-        self.is_started = false;
-        let mut link = Link { stream };
-        link.takes(b"SET self CLIENT_NAME rouge:screen:main\r\n", until)?;
-        Ok(link)
+            let written = stream.write(bytes);
+            drop(mail);
+            match written {
+                Ok(n) if n == bytes.len() => _ = self.unsent.pop_front(),
+                Ok(n) if n > 0 => _ = bytes.drain(..n),
+                Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted) => return,
+                // (The read tells that the other end is gone.)
+                _ => return self.unsent.clear(),
+            }
+        }
+    }
+
+    fn reads(&mut self) {
+        let Some(stream) = &mut self.stream else { return };
+        let mut part = [0; 512];
+        let room = part.len().min(REPLY_MOST - self.read.len());
+        match stream.read(&mut part[..room]) {
+            Ok(0) => return self.run(Input::Broken(ErrorKind::UnexpectedEof)),
+            Ok(n) => self.read.extend_from_slice(&part[..n]),
+            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted) => return,
+            Err(e) => return self.run(Input::Broken(e.kind())),
+        }
+        // (A connection that is dropped on the way takes what was read with it.)
+        loop {
+            match reply(&self.read) {
+                Ok(Some((code, first, length))) => {
+                    self.read.drain(..length);
+                    self.run(Input::Reply { code, first });
+                }
+                Ok(None) if self.read.len() < REPLY_MOST => return,
+                _ => return self.run(Input::Broken(ErrorKind::InvalidData)),
+            }
+        }
     }
 }
 
-/// How long is left, as a socket's limit takes it.
-fn left(until: Instant) -> io::Result<Duration> {
-    let left = until.saturating_duration_since(Instant::now());
-    if left.is_zero() { Err(ErrorKind::TimedOut.into()) } else { Ok(left) }
-}
-
-/// A connection that is given up at `until`, also where nobody takes it: the standard library's has no limit,
-/// and waits as long as the listener's line is full.
-fn connect(path: &Path, until: Instant) -> io::Result<UnixStream> {
+/// A connection that nothing waits for: where the listener's line is full it says so at once, where the standard
+/// library's waits.
+fn connect(path: &Path) -> io::Result<UnixStream> {
     let name = path.as_os_str().as_bytes();
     // SAFETY: all zeroes is an address of no family.
     let mut address: libc::sockaddr_un = unsafe { std::mem::zeroed() };
     address.sun_family = libc::AF_UNIX as libc::sa_family_t;
-    if name.len() >= address.sun_path.len() {
+    // (An empty name, or one that begins with a zero, would be an abstract socket's.)
+    if name.is_empty() || name.contains(&0) || name.len() >= address.sun_path.len() {
         return Err(ErrorKind::InvalidInput.into());
     }
     for (to, from) in address.sun_path.iter_mut().zip(name) {
         *to = *from as libc::c_char;
     }
     // SAFETY: a plain libc call.
-    let fd = unsafe { libc::socket(libc::AF_UNIX, libc::SOCK_STREAM | libc::SOCK_CLOEXEC, 0) };
+    let fd = unsafe { libc::socket(libc::AF_UNIX, libc::SOCK_STREAM | libc::SOCK_CLOEXEC | libc::SOCK_NONBLOCK, 0) };
     if fd < 0 {
         return Err(io::Error::last_os_error());
     }
     // SAFETY: a new descriptor, nobody else's.
     let stream = UnixStream::from(unsafe { OwnedFd::from_raw_fd(fd) });
-    // (The limit of a write is the limit of a connect too.)
-    stream.set_write_timeout(Some(left(until)?))?;
     // SAFETY: an address of the size given.
     let done = unsafe { libc::connect(stream.as_raw_fd(), (&raw const address).cast(), size_of::<libc::sockaddr_un>() as libc::socklen_t) };
     if done < 0 { Err(io::Error::last_os_error()) } else { Ok(stream) }
 }
 
-struct Link {
-    stream: UnixStream,
-}
-
-impl Link {
-    /// A request that has to be taken.
-    fn takes(&mut self, request: &[u8], until: Instant) -> io::Result<()> {
-        if self.ask(request, until)? { Ok(()) } else { Err(ErrorKind::InvalidData.into()) }
-    }
-
-    /// Writes it and reads the answer: whether it says yes. Nothing may follow it.
-    fn ask(&mut self, request: &[u8], until: Instant) -> io::Result<bool> {
-        match self.answer(request, until)? {
-            (is_yes, after) if after.is_empty() => Ok(is_yes),
-            _ => Err(ErrorKind::InvalidData.into()),
-        }
-    }
-
-    /// The same, and what came after the answer.
-    fn answer(&mut self, mut request: &[u8], until: Instant) -> io::Result<(bool, Vec<u8>)> {
-        self.is_quiet()?;
-        while !request.is_empty() {
-            self.stream.set_write_timeout(Some(left(until)?))?;
-            match self.stream.write(request)? {
-                0 => return Err(ErrorKind::WriteZero.into()),
-                n => request = &request[n..],
-            }
-        }
-        let (mut answer, mut part) = (Vec::new(), [0; 512]);
-        loop {
-            self.stream.set_read_timeout(Some(left(until)?))?;
-            let n = self.stream.read(&mut part)?;
-            if n == 0 {
-                return Err(ErrorKind::UnexpectedEof.into());
-            }
-            answer.extend_from_slice(&part[..n]);
-            if answer.len() > REPLY_MOST {
-                return Err(ErrorKind::InvalidData.into());
-            }
-            if let Some((is_yes, end)) = says_yes(&answer)? {
-                return Ok((is_yes, answer.split_off(end)));
-            }
-        }
-    }
-
-    /// Reads until the voice says that the sentence ended or was cancelled (`702`, `703`), until `deadline`, until
-    /// something newer is asked, or until the other end is gone or says too much.
-    fn hears_the_end(&mut self, mut heard: Vec<u8>, deadline: Instant, slot: &Slot) {
-        let is_end = |line: &[u8]| line.starts_with(b"702 ") || line.starts_with(b"703 ");
-        let mut part = [0; 512];
-        while !heard.split(|b| *b == b'\n').any(is_end) && heard.len() <= REPLY_MOST && !slot.has_more() {
-            let Ok(left) = left(deadline) else { return };
-            if self.stream.set_read_timeout(Some(left.min(LOOK))).is_err() {
-                return;
-            }
-            match self.stream.read(&mut part) {
-                Ok(0) => break,
-                Ok(n) => heard.extend_from_slice(&part[..n]),
-                Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted) => {}
-                Err(_) => break,
-            }
-        }
-    }
-
-    /// Nothing is there that was not asked for.
-    fn is_quiet(&self) -> io::Result<()> {
-        let mut byte = 0u8;
-        // SAFETY: one byte of room, and no wait.
-        let n = unsafe { libc::recv(self.stream.as_raw_fd(), (&raw mut byte).cast(), 1, libc::MSG_PEEK | libc::MSG_DONTWAIT) };
-        match n {
-            0 => Err(ErrorKind::UnexpectedEof.into()),
-            1.. => Err(ErrorKind::InvalidData.into()),
-            _ => match io::Error::last_os_error() {
-                e if e.kind() == ErrorKind::WouldBlock => Ok(()),
-                e => Err(e),
-            },
-        }
-    }
-}
-
-/// An answer is lines of three digits, `-` on each but the last, which has a space. Whether the first one says
-/// yes, and where it ends. None: not whole yet.
-fn says_yes(answer: &[u8]) -> io::Result<Option<(bool, usize)>> {
-    let mut end = 0;
-    for line in answer.split_inclusive(|b| *b == b'\n') {
-        let Some(line) = line.strip_suffix(b"\n") else { break };
-        end += line.len() + 1;
-        let line = line.strip_suffix(b"\r").unwrap_or(line);
-        let is_numbered = line.len() >= 4 && line[..3].iter().all(u8::is_ascii_digit);
-        match line.get(3).filter(|_| is_numbered) {
-            Some(b'-') => {}
-            Some(b' ') => return Ok(Some((line[0] == b'2', end))),
-            _ => return Err(ErrorKind::InvalidData.into()),
-        }
-    }
-    Ok(None)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_name_that_is_no_file_is_refused() {
+        for name in [&b""[..], b"\0rouge", b"a\0b", &[b'a'; 200]] {
+            let path = Path::new(std::ffi::OsStr::from_bytes(name));
+            assert_eq!(connect(path).err().map(|e| e.kind()), Some(ErrorKind::InvalidInput), "{name:?}");
+        }
+    }
 
     #[test]
     fn a_sentence_cannot_end_the_text_or_add_a_request() {
@@ -524,45 +479,5 @@ mod tests {
         for (lang, is) in [("de", "de"), ("pt-BR", "pt-BR"), ("zh_CN", "zh_CN"), ("e", "en"), ("de\r\nQUIT", "en"), ("", "en"), (&"a".repeat(17), "en")] {
             assert_eq!(language(lang), is, "{lang:?}");
         }
-    }
-
-    #[test]
-    fn only_an_answer_of_the_protocol_is_taken() {
-        let is = |a: &str| says_yes(a.as_bytes()).map_err(|e| e.kind());
-        assert_eq!(is("230 OK RECEIVING DATA\r\n"), Ok(Some((true, 23))));
-        assert_eq!(is("225-21\r\n225 OK\r\n"), Ok(Some((true, 16))));
-        assert_eq!(is("514 ERR PARAMETER INVALID\r\n"), Ok(Some((false, 27))));
-        // (What follows an answer is the caller's to refuse.)
-        assert_eq!(is("230 OK\r\njunk\r\n"), Ok(Some((true, 8))));
-        assert_eq!(is("230 OK"), Ok(None));
-        assert_eq!(is("225-21\r\n"), Ok(None));
-        for nonsense in ["\r\n", "hello\r\n", "20 OK\r\n", "junk\r\n230 OK\r\n", "2300 OK\r\n"] {
-            assert_eq!(is(nonsense), Err(ErrorKind::InvalidData), "{nonsense:?}");
-        }
-    }
-
-    #[test]
-    fn the_newest_order_wins_and_to_leave_is_not_undone_by_a_cancel() {
-        let slot = Slot::default();
-        let say = |text: &str| Order::Say { text: text.into(), lang: "en".into() };
-        let take = |slot: &Slot| slot.take(false).0;
-        for order in [say("one"), say("two")] {
-            slot.put(Some(order), None);
-        }
-        assert_eq!(take(&slot), Some(say("two")));
-        slot.put(Some(say("three")), None);
-        slot.put(Some(Order::Cancel), None);
-        assert_eq!(take(&slot), Some(Order::Cancel));
-        slot.put(Some(Order::Close), None);
-        slot.put(Some(Order::Cancel), None);
-        assert_eq!(take(&slot), Some(Order::Close));
-        // The unit's wish is not lost to a newer order.
-        slot.put(None, Some(true));
-        slot.put(Some(say("four")), None);
-        assert_eq!(slot.take(false), (Some(say("four")), true));
-        assert!(slot.has_more());
-        slot.put(None, Some(false));
-        assert_eq!(slot.take(true), (None, false));
-        assert!(!slot.has_more());
     }
 }

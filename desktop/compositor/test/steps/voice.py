@@ -2,17 +2,15 @@
 the screen reader on. The voice is a stand-in that speaks its protocol (SSIP), writes down what it is told, and can
 be wrong in every way that the other end of that socket can be.
 
-Each of these is a fault that was put back and seen here: said on the open desktop; said with the reader off; no word
-of the reader turned on; the oldest order winning; no cancel at Control, at a sleep, as the screen opens; said behind
-another session; a connection that was there not tried anew; no limit on a connect or on an answer's time; no limit on
-its length; nonsense taken for yes; a sentence that ends its own text; the log's line said each time, and the words in
-it."""
+FAULTS
+"""
 
 import os
+import select
 import socket
 import time
 
-SECONDS = (30, 0)
+SECONDS = (50, 0)
 F5, META, ALT, CTRL, SHIFT, ESCAPE = 63, 125, 56, 29, 42, 1
 WORD = "Zanzibar"  # in every sentence of the check's own: in no line of the log
 SECRET = "vexqjypzwkbm"  # the password typed
@@ -58,19 +56,35 @@ def person(hc, renderer, target, work, say):
         event = lambda name: hc.told_to(ctl, {"cmd": "test_lock", "event": name})
         said = lambda text, lang="en": hc.told_to(ctl, {"cmd": "voice_say", "text": text, "lang": lang})["said"]
         heard = lambda text, within=3: bool(hc.wait_for(lambda: text in voice.texts(), within, 0.02))
+        times = lambda text, n, within=3: bool(hc.wait_for(lambda: voice.texts().count(text) >= n, within, 0.02))
         cancels = lambda n, within=3: bool(hc.wait_for(lambda: voice.asked("CANCEL self") > n, within, 0.02))
         quiet = lambda: (time.sleep(0.4), voice.asked("CANCEL self"))[1]
+        last = lambda: voice.conns[-1]
+        gone = lambda conn, within=3: bool(hc.wait_for(lambda: conn["gone"], within, 0.02))
+        failed = lambda: logged().count("the voice does not say it")
+        # The one thread that speaks, and how often it was woken.
+        def wakes():
+            for task in os.listdir(f"/proc/{comp.pid}/task"):
+                with open(f"/proc/{comp.pid}/task/{task}/comm") as f:
+                    if f.read().strip() == "voice":
+                        with open(f"/proc/{comp.pid}/task/{task}/status") as g:
+                            return next(int(l.split()[1]) for l in g if l.startswith("voluntary_ctxt_switches"))
 
-        chord(F5, META)
-        say(hc.wait_for(lambda: reader() is True), "the reader turned on at the desktop")
+        def lock():
+            hc.told_to(ctl, {"cmd": "lock"})
+            hc.wait_for(lambda: hc.lock_state(ctl)["stage"] == "locked")
+
+        def reads(is_on):
+            chord(F5, META)
+            return bool(hc.wait_for(lambda: reader() is is_on))
+
+        say(reads(True), "the reader turned on at the desktop")
         is_said = said(f"{WORD} desktop")
         time.sleep(0.5)
         say(not is_said and voice.conns == [], f"on the open desktop nothing is said and the socket is not opened: {is_said}, {len(voice.conns)}")
-        chord(F5, META)
-        hc.wait_for(lambda: reader() is False)
+        say(reads(False), "and off again")
 
-        hc.told_to(ctl, {"cmd": "lock"})
-        hc.wait_for(lambda: hc.lock_state(ctl)["stage"] == "locked")
+        lock()
         is_said = said(f"{WORD} off")
         time.sleep(0.5)
         say(not is_said and voice.conns == [], f"locked, with the reader off, neither: {is_said}, {len(voice.conns)}")
@@ -86,53 +100,99 @@ def person(hc, renderer, target, work, say):
         say(said_dot and heard(".") and voice.asked("QUIT") == 0, f"no sentence and no language ends the text or asks anything: {voice.texts()[-2:]}")
         say(len(voice.conns) == 1, f"all on one connection: {len(voice.conns)}")
 
-        # The newest wins: the voice takes its time with one, and four come meanwhile.
-        voice.held.clear()
-        n = voice.asked("SPEAK")
-        said(f"{WORD} 1")
-        hc.wait_for(lambda: voice.asked("SPEAK") > n)
-        for i in range(2, 6):
-            said(f"{WORD} {i}")
-        voice.held.set()
-        heard(f"{WORD} 5")
-        time.sleep(0.3)
-        got = [t for t in voice.texts() if t[-1].isdigit()]
-        say(got == [f"{WORD} 1", f"{WORD} 5"], f"the newest sentence wins: {got}")
+        # What no longer counts never reaches the socket: the answer to SPEAK is held, something newer is asked,
+        # and only then the answer comes.
+        def unlocked():
+            hc.told_to(ctl, {"cmd": "unlock"})
 
-        n = quiet()
-        hc.press(ctl, CTRL)
-        say(cancels(n), "Control alone stops what is said")
-        n = quiet()
+        newer = (("unlock", unlocked), ("a newer sentence", lambda: said(f"{WORD} newer")), ("a sleep", lambda: event("sleep")),
+                 ("Control", lambda: hc.press(ctl, CTRL)), ("another session in front", lambda: event("away")), ("the reader off", lambda: chord(F5, META)))
+        for n, (what, does) in enumerate(newer):
+            old = f"{WORD} stale {n}"
+            voice.held.clear()
+            asked = voice.asked("SPEAK")
+            said(old)
+            is_held = bool(hc.wait_for(lambda: voice.asked("SPEAK") > asked, 3, 0.01))
+            conn = last()
+            does()
+            let_go = gone(conn, 0.5)
+            voice.held.set()
+            time.sleep(0.5)
+            say(is_held and let_go and old.encode() not in voice.told(), f"held at SPEAK, then {what}: the sentence never leaves, and its connection goes at once: {is_held}, {let_go}")
+            if what == "a newer sentence":
+                say(heard(f"{WORD} newer"), "and the newer one is said")
+            if what == "unlock":
+                lock()
+            if what == "another session in front":
+                say(not said(f"{WORD} behind"), "nothing is said behind it")
+                event("front")
+                hc.wait_for(lambda: said(f"{WORD} front"))
+                heard(f"{WORD} front")
+            if what == "the reader off":
+                say(heard("Screen reader off"), f"and \"off\" is said: {voice.texts()[-2:]}")
+                say(reads(True) and times("Screen reader on", 2), "and it is on again")
+
+        # What was sent is cancelled on the connection that has it.
+        for what, does in (("Control", lambda: hc.press(ctl, CTRL)), ("a sleep", lambda: event("sleep"))):
+            said(f"{WORD} {what}")
+            heard(f"{WORD} {what}")
+            conn, n = last(), last()["asked"].count("CANCEL self")
+            does()
+            say(hc.wait_for(lambda: conn["asked"].count("CANCEL self") > n), f"{what} stops what was sent, on its own connection")
+        conns, n = len(voice.conns), quiet()
         hc.press(ctl, CTRL, held=(SHIFT,))
         hc.press(ctl, CTRL, held=(META,))
         say(quiet() == n, "not with Shift or Command held")
-        n = quiet()
+
+        # The screen left, and locked again at once: nothing more on the connection of the first.
+        said(f"{WORD} first lock")
+        heard(f"{WORD} first lock")
+        conn = last()
         event("sleep")
-        say(cancels(n), "a sleep stops it")
-        n = quiet()
-        event("away")
-        say(cancels(n) and not said(f"{WORD} behind"), "another session in front stops it, and nothing is said behind it")
-        event("front")
-        hc.wait_for(lambda: said(f"{WORD} front"))
-        heard(f"{WORD} front")
-        n = quiet()
-        chord(F5, META)
-        say(heard("Screen reader off") and voice.asked("CANCEL self") > n and not said(f"{WORD} after"), "turned off: stopped, \"off\" said once, and nothing after")
-        chord(F5, META)
-        hc.wait_for(lambda: voice.texts().count("Screen reader on") == 2)
-        n = quiet()
         hc.told_to(ctl, {"cmd": "unlock"})
-        say(cancels(n) and hc.wait_for(lambda: all(c["gone"] for c in voice.conns)), "as the screen opens it stops, and the connection is left")
         hc.told_to(ctl, {"cmd": "lock"})
-        hc.wait_for(lambda: hc.lock_state(ctl)["stage"] == "locked")
+        said(f"{WORD} second lock")
+        is_heard = heard(f"{WORD} second lock")
+        say(is_heard and gone(conn) and f"{WORD} second lock" not in conn["texts"], f"locked again, it speaks on a new connection: {is_heard}, {len(voice.conns) - conns}")
+
+        # The farewell: its own event ends it, among those of other sentences; and it is cancelled like any other.
+        voice.ends, voice.is_stray = 0.6, True
+        n, offs = len(voice.conns), voice.texts().count("Screen reader off")
+        chord(F5, META)
+        is_heard = times("Screen reader off", offs + 1)
+        conn = last()
+        time.sleep(0.3)
+        # (The stand-in has not said that it ended: an end of the connection now would show as something to read.)
+        is_open = select.select([conn["conn"]], [], [], 0)[0] == []
+        is_closed = gone(conn)
+        say(is_heard and is_open and is_closed and failed() == 0,
+            f"\"off\" is said once, and another sentence's end does not end its connection, its own does: {is_heard}, {is_open}, {is_closed}, {failed()} failures")
+        voice.ends, voice.is_stray = None, False
+        time.sleep(0.3)
+        say(not said(f"{WORD} after") and voice.texts().count("Screen reader off") == offs + 1, "off said once, and nothing after")
+        n = len(voice.conns)
+        hc.press(ctl, CTRL)
+        event("sleep")
+        time.sleep(0.4)
+        say(len(voice.conns) == n and all(c["gone"] for c in voice.conns), "with the reader off there is no connection, and Control opens none")
+        say(reads(True) and times("Screen reader on", 3), "on")
+        offs = voice.texts().count("Screen reader off")
+        chord(F5, META)
+        times("Screen reader off", offs + 1)
+        conn = last()
+        hc.press(ctl, CTRL)
+        say(hc.wait_for(lambda: conn["asked"][-1:] == ["CANCEL self"]) and gone(conn, 0.5), "Control stops the farewell too, on its connection")
+        voice.ends = 0
+        say(reads(True) and times("Screen reader on", 4), "on once more")
 
         # Row 1 of the list: the lock's field, with the reader turned off and on while a password is typed.
+        offs = voice.texts().count("Screen reader off")
         types(SECRET[:5])
         chord(F5, META)
-        heard("Screen reader off")
+        times("Screen reader off", offs + 1)
         types(SECRET[5:])
         chord(F5, META)
-        hc.wait_for(lambda: voice.texts().count("Screen reader on") == 3)
+        times("Screen reader on", 5)
         hc.press(ctl, CTRL)
         time.sleep(0.4)
         found = hc.never_said(voice, logged(), [SECRET])
@@ -143,12 +203,37 @@ def person(hc, renderer, target, work, say):
         say("marker 0 told to the voice" in found and "the length of marker 0 said" in found, f"and the check would see it: {found}")
         hc.press(ctl, ESCAPE)
 
-        # A server that was started again.
+        # A server that was started again; one that refuses to cancel; one that ends with the sentence taken.
         said(f"{WORD} before")
         heard(f"{WORD} before")
         voice.drop()
         said(f"{WORD} again")
         say(heard(f"{WORD} again"), "a server that was started again hears the next sentence")
+        said(f"{WORD} kept")
+        heard(f"{WORD} kept")
+        conn, n = last(), failed()
+        voice.refuses = "CANCEL"
+        hc.press(ctl, CTRL)
+        say(gone(conn) and hc.wait_for(lambda: failed() == n + 1), f"a refused CANCEL ends the connection, with one line: {failed() - n}")
+        voice.refuses = None
+        time.sleep(1.1)
+        said(f"{WORD} fine")
+        heard(f"{WORD} fine")
+        last()["mode"] = "cut"
+        said(f"{WORD} cut")
+        time.sleep(1.2)
+        say(voice.texts().count(f"{WORD} cut") == 1, f"a sentence that may have been taken is not sent again: {voice.texts().count(f'{WORD} cut')}")
+        voice.mode = "ok"
+
+        # The longest answer that is read, to the byte.
+        for length, is_taken in ((4096, True), (4097, False)):
+            voice.drop()
+            time.sleep(1.2)
+            voice.pad = length
+            said(f"{WORD} {length}")
+            is_heard = heard(f"{WORD} {length}", 1.5)
+            say(is_heard is is_taken, f"an answer of {length} bytes is {'taken' if is_taken else 'too long'}: {is_heard}")
+        voice.pad = 0
 
         # An end that is wrong in every way. Each time the compositor answers, its keys work, and the voice that
         # is right again is heard.
@@ -160,41 +245,35 @@ def person(hc, renderer, target, work, say):
             began = time.monotonic()
             for _ in range(5):
                 hc.ask(ctl, {"cmd": "lock_state"})
-            hc.press(ctl, CTRL)
             return time.monotonic() - began
 
-        failed = lambda: logged().count("the voice does not say it")
+        voice.drop()
+        said(f"{WORD} well")
+        heard(f"{WORD} well")
         before = rss()
-        for n, mode in enumerate(("hang", "drip", "close", "nonsense", "flood", "no"), 1):
+        for mode in ("hang", "drip", "close", "nonsense", "flood", "no", "code"):
             voice.mode = mode
             voice.drop()
             time.sleep(0.1)
-            came = len(voice.conns)
+            n, came = failed(), len(voice.conns)
+            began = time.monotonic()
             said(f"{WORD} {mode}")
-            hc.wait_for(lambda: len(voice.conns) > came, 3, 0.01)
-            took = []
-            for i in range(30):
-                said(f"{WORD} {mode} {i}")
-                took.append(answers())
-            logs = hc.wait_for(lambda: failed() == n, 5, 0.05)
-            over = hc.wait_for(lambda: all(c["gone"] for c in voice.conns), 5, 0.05)
-            lived = max((c["gone"] or time.monotonic()) - c["came"] for c in voice.conns[came:])
-            say(max(took) < 0.5 and logs and over and lived < 1.6,
-                f"an end that is wrong ({mode}): the compositor answers ({max(took):.2f} s), one line in the log ({failed()}), "
-                f"the connection is given up ({lived:.2f} s)")
-            if mode == "flood":
-                say(lived < 0.5, f"and no more than so much of it is read: given up after {lived:.2f} s")
+            took = [answers() for _ in range(5)]
+            logs = hc.wait_for(lambda: failed() == n + 1, 5, 0.02)
+            after = time.monotonic() - began
+            over = hc.wait_for(lambda: all(c["gone"] for c in voice.conns[came:]), 5, 0.05)
+            say(max(took) < 0.5 and logs and over and after < 1.6,
+                f"an end that is wrong ({mode}): the compositor answers ({max(took):.2f} s), one line in the log ({failed() - n}), "
+                f"the connection is given up ({after:.2f} s)")
             if mode in ("hang", "drip"):
-                say(lived > 0.8, f"and not before its second ({mode}: {lived:.2f} s)")
+                say(after > 0.8, f"and not before its second ({mode}: {after:.2f} s)")
             voice.mode = "ok"
-            time.sleep(1.2)
             said(f"{WORD} back from {mode}")
             say(heard(f"{WORD} back from {mode}"), f"the voice that is right again is heard after {mode}")
         grown = rss() - before
         say(grown < 16000, f"none of it costs memory: {grown} KiB more")
 
         # No socket, and one whose line is full.
-        voice.mode = "ok"
         voice.drop()
         time.sleep(0.1)
         os.rename(voice.path, voice.path + ".gone")
@@ -214,15 +293,40 @@ def person(hc, renderer, target, work, say):
         except BlockingIOError:
             pass
         said(f"{WORD} full")
-        say(answers() < 0.5, "a socket whose line is full holds nothing up")
-        time.sleep(1.3)
-        # (The full one stays, without its name: whoever waits on it waits on.)
+        time.sleep(0.2)
+        is_answering = answers() < 0.5
+        # Room is made: the thread that was turned away comes, within its second.
+        full.settimeout(0.5)
+        taken, got = [], b""
+        try:
+            while b"CLIENT_NAME" not in got:
+                conn, _ = full.accept()
+                taken.append(conn)
+                conn.settimeout(0.1)
+                try:
+                    got = conn.recv(100)
+                except OSError:
+                    pass
+        except OSError:
+            pass
+        say(is_answering and b"CLIENT_NAME" in got, f"a socket whose line is full holds nothing up, and is tried until there is room: {is_answering}, {got[:20]}")
+        for c in (*taken, *waits, full):
+            c.close()
         os.unlink(voice.path)
         os.rename(voice.path + ".gone", voice.path)
+        time.sleep(1.2)
         said(f"{WORD} at last")
-        say(heard(f"{WORD} at last"), "and the thread was not left waiting on it")
-        for s in (*waits, full):
-            s.close()
+        say(heard(f"{WORD} at last"), "and the voice is heard again")
+
+        # On the open desktop Control wakes nothing.
+        hc.told_to(ctl, {"cmd": "unlock"})
+        hc.wait_for(lambda: hc.lock_state(ctl)["stage"] == "open")
+        time.sleep(1.2)
+        n = wakes()
+        for _ in range(20):
+            hc.press(ctl, CTRL)
+        time.sleep(0.2)
+        say(n is not None and wakes() == n, f"on the open desktop Control does not wake the thread: {n}, {wakes()}")
         say(WORD not in logged() and "Screen reader on" not in logged(), "no word of what is said is in the log")
     finally:
         voice.held.set()
