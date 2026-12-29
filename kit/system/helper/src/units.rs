@@ -1078,6 +1078,7 @@ fn answer(id: Option<u64>, mut result: Json) -> Json {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicBool, Ordering};
     use zbus::zvariant::ObjectPath;
 
     /// The manager as the image's says things (systemd 261, each start and end recorded there): what
@@ -1186,12 +1187,15 @@ mod tests {
     fn a_start_names_the_sandbox_that_its_main_process_is_in_until_its_end() {
         const CALC: &str = "app-org.example.Office.calc@1.service";
         const SCOPE: &str = "app-flatpak-org.example.Office-7.scope";
-        let group_of: GroupOf = |pid| (pid == 42).then(|| format!("/user.slice/app.slice/{SCOPE}"));
+        // `flatpak run` has moved itself, or not yet.
+        static HAS_MOVED: AtomicBool = AtomicBool::new(false);
+        let group_of: GroupOf = |pid| (pid == 42 && HAS_MOVED.load(Ordering::Relaxed)).then(|| format!("/user.slice/app.slice/{SCOPE}"));
         let mut m = Manager { model: Model { has_listed: true, group_of: Some(group_of), ..Model::default() }, count: 0 };
         let pid = Properties::from([("MainPID".into(), owned(Value::from(42u32)))]);
         m.model.changed(&path(CALC), place(), SERVICE, &pid);
         let start = m.starts(CALC);
         assert_eq!(m.model.value()["runs"][0].get("sandbox"), None, "not before the scope is there");
+        HAS_MOVED.store(true, Ordering::Relaxed);
         m.says(SCOPE, ("success", 0, 0), ("active", "running", 100, 0));
         let value = m.model.value();
         assert_eq!(value["runs"][0]["sandbox"], "org.example.Office");
