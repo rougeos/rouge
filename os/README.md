@@ -178,7 +178,7 @@ Spec 22's promises are also called P1 to P10; they are not test IDs.
 - **A script that runs inside a test's machine:** `os/tests/<name>-guest.py`, with what it shares with the others in `os/tests/guest_lib.py`: the `Verdicts` of its checks, and `test_machine_only()`, which one that powers off, restarts, partitions or formats begins with. `Box.push` and `push_file` take `guest_lib.py` along.
 - **A new suite:** `os/tests/<name>.py`, a workflow of its own that `base.yml` calls, and a row in the table below.
 - **A tool:** `os/tools/`, if a workflow or a person runs it. A library used only by tests belongs in `os/tests/`, even though `vmtest.py` is not there yet.
-- **A workflow step:** in the workflow that owns the job. Checks of the built image now sit in `base.yml`'s "Lint and measure" step, as shell.
+- **A workflow step:** in the workflow that owns the job. A new check of the built image goes into [`os/tools/lint-images`](tools/lint-images), which `base.yml`'s lint job runs, not into the workflow.
 - **A lab tool:** `lab/`, with a line in [lab/README.md](../lab/README.md).
 
 ## Tests
