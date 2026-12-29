@@ -813,7 +813,7 @@ mod tests {
             assert!(line(op, u64::MAX).len() <= 256);
         }
         let ask = serde_json::from_value(json!({"question": u64::MAX, "what": "restart"})).unwrap();
-        let mut asking = Asking { question: Some((ask, At::Shown)), stand: None };
+        let mut asking = Asking { question: Some((ask, At::Shown)), ..Default::default() };
         let Ok(Does::Sends(start)) = asking.on(Event::Return { by: 9 }) else { panic!("it is not sent") };
         assert!(format!("{start},\"length\":1024}}\n").len() <= crate::password::LINE);
     }

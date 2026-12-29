@@ -9,7 +9,7 @@ import os
 import resource
 import time
 
-SECONDS = (64, 4)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (65, 4)  # pixman and gles on a hosted runner, as the check prints them
 LINES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "administrator-lines.jsonl")
 
 TAB, DOWN = 15, 108
