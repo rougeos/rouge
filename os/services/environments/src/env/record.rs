@@ -66,6 +66,11 @@ impl Person {
         self.run_of(id).with_file_name(format!("why-{id}"))
     }
 
+    /// There while the engine has ended for want of containers.
+    pub fn idle_of(&self, id: &str) -> PathBuf {
+        self.run_of(id).with_file_name(format!("idle-{id}"))
+    }
+
     /// The engine's socket, which the person's service manager listens on.
     pub fn socket_of(&self, id: &str) -> PathBuf {
         self.runtime
@@ -90,6 +95,22 @@ impl Person {
         Ok(record)
     }
 
+    /// Held while an environment is started or removed, so that the two do not
+    /// cross: one command waits for the other. Let go when dropped, or at exec.
+    pub fn lock(&self, id: &str) -> Res<File> {
+        check_id(id)?;
+        let path = self.folder_of(id);
+        let folder = File::open(&path).map_err(|e| match e.kind() {
+            ErrorKind::NotFound => format!("there is no environment {id}"),
+            _ => format!("{}: {e}", path.display()),
+        })?;
+        // SAFETY: a descriptor that is open.
+        if unsafe { libc::flock(folder.as_raw_fd(), libc::LOCK_EX) } < 0 {
+            return Err(format!("{}: {}", path.display(), Error::last_os_error()));
+        }
+        Ok(folder)
+    }
+
     /// Makes the folders of a new environment and writes its record.
     pub fn save(&self, record: &Record) -> Res<()> {
         let folder = self.folder_of(&record.id);
@@ -107,8 +128,17 @@ impl Person {
             .mode(0o700)
             .create(folder.join("store"))
             .map_err(made)?;
+        self.replace(record)
+    }
+
+    /// Writes the record of an environment that has its folder.
+    pub fn replace(&self, record: &Record) -> Res<()> {
+        let folder = self.folder_of(&record.id);
+        let made = |e: Error| format!("{}: {e}", folder.display());
         let text = serde_json::to_vec_pretty(record).map_err(|e| e.to_string())?;
         let new = folder.join("environment.json.new");
+        // What a write that was cut off left.
+        let _ = std::fs::remove_file(&new);
         std::fs::OpenOptions::new()
             .write(true)
             .create_new(true)
@@ -212,6 +242,14 @@ pub fn new_id() -> Res<String> {
     )
     .map_err(|e| e.to_string())?;
     Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// Whether dev mode is on for `uid` now.
+pub fn dev_mode_of(uid: u32) -> Option<bool> {
+    std::fs::read(format!("/run/rouge/accounts-list/{uid}.json"))
+        .ok()
+        .as_deref()
+        .and_then(dev_mode)
 }
 
 /// Whether dev mode is on, by the account's own row of the file that the

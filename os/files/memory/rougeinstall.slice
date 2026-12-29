@@ -1,0 +1,33 @@
+# Where apps are downloaded and put in place: rouge-apps-pull@ and
+# rouge-apps-place@ (os/services/apps), in each person's service manager (spec
+# 32 section 2.1; task T2605). Between the desktop's services and the apps:
+#
+# - Not in session.slice: there this work had ten times the processor share of
+#   all apps together, and the memory the desktop's services are kept.
+# - Not in app.slice: the memory guard pauses what is there and offers it to
+#   the person to end, and systemd-oomd ends it. The guard walks app.slice,
+#   user.slice and background.slice and no other (os/memory-guard), so nothing
+#   here is paused, listed or offered. A frozen download would be ended by the
+#   service's own time limit, and would hold Flatpak's lock meanwhile.
+#
+# No dash in the name: rouge-install.slice would be a slice inside rouge.slice.
+#
+# The service that answers the desktop, rouge-apps.service, stays in
+# session.slice: a limit here never slows an answer.
+[Unit]
+Description=Apps being downloaded and installed
+
+[Slice]
+# Processor time: as much as all apps together (100), against the desktop's
+# services' 1000.
+CPUWeight=100
+# The disk: no line. user@.service delegates no io controller, so a weight here
+# would do nothing (spec 32, C6): the disk is shared as between any processes.
+#
+# Memory, the downloads' and what is put in place together, files read and
+# written included. Past High the kernel takes the slice's own pages back first
+# and slows it; past Max it ends a process of it, which is a cut that the
+# service takes back (os/services/apps/README.md). Each unit has its own
+# MemoryMax=2G, and MemorySwapMax=0.
+MemoryHigh=20%
+MemoryMax=40%

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! What is kept of each account, in one small file of the machine area: whether
 //! it has Wi-Fi off (D462; one that is not in it has it on), and which networks
 //! it saved first (D465; one that is not in it was saved by nobody knows whom).

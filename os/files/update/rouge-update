@@ -21,6 +21,8 @@
     rouge-update boot check|fallback|clear|good|start|restart
                                     for the system's own units only (see "A
                                     version on trial" below)
+    rouge-update start-choice WORD  for rouge-start-choice@.service only: what
+                                    starts by itself, as chosen in Settings
     rouge-update keys               for rouge-update-keys.service only (see
                                     "The signing key" below)
 
@@ -994,6 +996,33 @@ def record_again(rec, dep, queued, when):
 
 # -- a version on trial (spec 08) ----------------------------------------------
 
+# Held around every read-change-write of the loader's variables, so that no two
+# of this program's callers write between each other's steps. Short: never
+# while anything is fetched or installed.
+CHOICE_FOLDER = "/run/rouge/start-choice"
+VARIABLES_LOCK = CHOICE_FOLDER + "/lock"
+
+
+def holding_variables(function):
+    """`function` with VARIABLES_LOCK held; none of these calls another. Where
+    the lock cannot be had it is said and the step runs all the same: at a
+    start and at the end of one it must not be left out."""
+    def held(*args, **kwargs):
+        fd = None
+        try:
+            fd = open_lock(VARIABLES_LOCK)
+            fcntl.flock(fd, fcntl.LOCK_EX)
+        except OSError as e:
+            say(4, f"the start-up variables cannot be locked ({str(e)[:TEXT_MAX]})")
+        try:
+            return function(*args, **kwargs)
+        finally:
+            if fd is not None:
+                os.close(fd)
+    held.__doc__ = function.__doc__
+    return held
+
+
 def efivar(name, efivars=None):
     """The loader's variable `name` as text, None when it is not there."""
     try:
@@ -1024,6 +1053,7 @@ def on_trial(efivars=None, complete=None):
 COUNTED = re.compile(r"(?P<stem>.+)\+(?P<left>[0-9]+)(?:-(?P<done>[0-9]+))?(?P<suffix>(?:\.[^+]*)?)")
 
 
+@holding_variables
 def boot_good(efivars=None, esp=None, sync=None):
     """`boot good`: the counter off the entry this start was counted by, so
     that the loader takes it for good. In place of `systemd-bless-boot good`
@@ -1075,12 +1105,12 @@ def say(level, message):
         pass
 
 
-def boot_entries(folder):
+def boot_entries(folder, strict=False):
     """The boot entries in `folder` that start a version of bootc's: name, the
     name without its counter ("base"), the tries left (None: not counted), the
     composefs digest its UKI is named by ("files") and its sort key ("key").
-    What is not a regular file, or cannot be read, is passed over. OSError: the
-    folder cannot be listed."""
+    What is not a regular file is passed over, and so is one that cannot be
+    read, unless `strict`. OSError: the folder cannot be listed."""
     out = []
     for name in os.listdir(folder):
         m = ENTRY.fullmatch(name)
@@ -1093,6 +1123,8 @@ def boot_entries(folder):
             with open(path, "rb") as f:
                 t = f.read(65536).decode(errors="replace")
         except OSError:
+            if strict:
+                raise
             continue
         uki = re.search(r"^uki\s+\S*bootc_composefs-([0-9a-f]+)\.efi\s*$", t, re.M)
         if uki:
@@ -1357,21 +1389,34 @@ def mark(name, entry):
         raise OSError(f"bootctl {verb}: {r}")
 
 
-def windows_first(folder=None):
-    """Whether a person chose that Windows starts by itself. The key d of the
-    loader's list writes that as Preferred: moved to Default, first there. The
-    same key on a version of ours takes that choice back: what we name there
-    is on trial, so one without a counter was named by a person."""
+def chosen_windows(folder=None):
+    """The id of the Windows that a person chose to start by itself, or None.
+    The key d of the loader's list writes that as Preferred. The same key on a
+    version of ours takes the choice back: what we name there is on trial, so
+    one without a counter was named by a person. Writes nothing."""
     first = (efivar(PREFERRED) or "").lower()
     if ANY_WINDOWS.fullmatch(first):
-        mark(DEFAULT, first)
-        mark(PREFERRED, "")
-        return True
-    if not ANY_WINDOWS.fullmatch((efivar(DEFAULT) or "").lower()):
-        return False
+        return first
+    default = (efivar(DEFAULT) or "").lower()
+    if not ANY_WINDOWS.fullmatch(default):
+        return None
     if first and any(e["left"] is None and e["name"].lower() == first for e in boot_entries(folder or ENTRIES)):
-        mark(DEFAULT, "")
+        return None
+    return default
+
+
+def windows_first(folder=None, instead=""):
+    """Whether a person chose that Windows starts by itself (chosen_windows),
+    with the variables put in order: the choice in Default, and a choice taken
+    back removed."""
+    choice = chosen_windows(folder)
+    if choice is None:
+        if ANY_WINDOWS.fullmatch((efivar(DEFAULT) or "").lower()):
+            mark(DEFAULT, "")
         return False
+    if ANY_WINDOWS.fullmatch((efivar(PREFERRED) or "").lower()):
+        mark(DEFAULT, choice)
+        mark(PREFERRED, instead)
     return True
 
 
@@ -1380,7 +1425,7 @@ def prefer(entry, folder=None):
     tries, or nothing does (None). Else nothing is changed. Whether that stands
     now; a failure is said."""
     try:
-        if windows_first(folder) and (efivar(PREFERRED) or "").lower() != (entry or "").lower():
+        if windows_first(folder, entry or "") and (efivar(PREFERRED) or "").lower() != (entry or "").lower():
             mark(PREFERRED, entry or "")
         return True
     except OSError as e:
@@ -1402,22 +1447,51 @@ def still_first(entry):
                       f"and that cannot be changed ({str(e)[:TEXT_MAX]})") from e
 
 
-def boot_start(folder=None):
+def trial_entry(entries, running):
+    """The entry of a version that is on trial or waits for its first start,
+    None where there is none for certain. OSError: that cannot be told."""
+    if not entries:
+        raise OSError("no boot entry can be read")
+    first = min(entries, key=lambda e: (e["left"] == 0, e["key"]))
+    # Not the version that runs where the loader did not count this start: it
+    # would not count the next one either, and Windows would never start.
+    if first["left"] and (efivar("LoaderBootCountPath") is not None or first["files"] != running()):
+        return first
+    return None
+
+
+def trial_now(folder, running):
+    """The name of the entry that goes before a Windows chosen by default, in
+    this run of the system, or None where there is no trial for certain.
+    OSError: that cannot be told."""
+    entries = boot_entries(folder, strict=True)
+    this = None
+    if efivar("LoaderBootCountPath") is not None:
+        selected = (efivar(SELECTED) or "").lower()
+        this = next((e for e in entries if e["base"].lower() + ".conf" == selected), None)
+        if this is None:
+            raise OSError("the entry of this start is not there")
+    if this and this["left"] is not None:
+        found = this if this["left"] and f"+{this['left']}-" in this["name"] else None
+    else:
+        found = trial_entry(entries, running)
+    return found and found["base"] + ".conf"
+
+
+@holding_variables
+def boot_start(folder=None, running=None):
     """`boot start`, early in every start where one of the two is there: in a
     counted one, the next try comes to this version too, however this one
     ends. Only where this try is written down on the partition and one is left:
-    what is preferred has to use its tries up. In any other nothing is on
-    trial. Where that cannot be read, what is there stays."""
-    entry = None
+    what is preferred has to use its tries up. In any other start what waits
+    for its trial goes first. Where neither can be told, what is there stays.
+    Whether what goes first is as it should be."""
     try:
-        if efivar("LoaderBootCountPath") is not None:
-            this = (efivar(SELECTED) or "").lower()
-            entry = next((e["base"] + ".conf" for e in boot_entries(folder or ENTRIES)
-                          if e["base"].lower() + ".conf" == this and e["left"] and f"+{e['left']}-" in e["name"]), None)
+        entry = trial_now(folder or ENTRIES, running or running_files)
     except OSError as e:
-        say(4, f"whether this version is on trial cannot be told ({str(e)[:TEXT_MAX]})")
-        return
-    prefer(entry, folder)
+        say(4, f"whether a version is on trial cannot be told ({str(e)[:TEXT_MAX]})")
+        return False
+    return prefer(entry, folder)
 
 
 def restarting():
@@ -1433,25 +1507,36 @@ def running_files():
         return rouge_signer.named_by(f.read())
 
 
+@holding_variables
 def boot_restart(folder=None, again=restarting, running=running_files):
     """`boot restart`, the last step of a system that ends, after bootc has put
-    a new version's entry in its place. Where Windows starts by itself, the
-    version that the loader has first of ours goes before it: while it has
-    tries if it is on trial, and once if `back` goes to it. Not where the
-    computer is switched off, nor where something else is asked for once, nor
-    the version that runs if the loader did not count this start: it would not
-    count the next one either, and Windows would never start."""
-    entry = None
+    a new version's entry in its place. Where Windows starts by itself:
+
+    A restart of ours that continues an update, a trial or a going back comes
+    to that version first; after a switch-off, or where a start was asked for
+    once, what the person said starts.
+
+    A version that waits loses nothing by that: its tries are counted when it
+    starts, and boot_start puts it first again when ours runs. Where what
+    waits cannot be told, what goes first stays as it is."""
     try:
-        if again() and efivar(ONESHOT) is None:
-            first = min(boot_entries(folder or ENTRIES), key=lambda e: (e["left"] == 0, e["key"]), default=None)
-            if first and first["left"]:
-                if efivar("LoaderBootCountPath") is not None or first["files"] != running():
-                    entry = first["base"] + ".conf"
-            elif first and first["files"] == going_back() and windows_first(folder):
-                mark(ONESHOT, first["base"] + ".conf")
+        entries = boot_entries(folder or ENTRIES, strict=True)
+        trial = trial_entry(entries, running)
+        ours = again() and efivar(ONESHOT) is None
     except (OSError, subprocess.TimeoutExpired) as e:
         say(4, f"which version starts next cannot be told ({str(e)[:TEXT_MAX]})")
+        return
+    entry = None
+    if ours:
+        if trial:
+            entry = trial["base"] + ".conf"
+        else:
+            first = min(entries, key=lambda e: (e["left"] == 0, e["key"]))
+            try:
+                if not first["left"] and first["files"] == going_back() and windows_first(folder):
+                    mark(ONESHOT, first["base"] + ".conf")
+            except OSError as e:
+                say(4, f"which version starts next cannot be told ({str(e)[:TEXT_MAX]})")
     prefer(entry, folder)
 
 
@@ -1464,17 +1549,175 @@ def going_back():
         return None
 
 
+# -- what a person chooses in Settings (task T2351) ----------------------------
+#
+# `start-choice`, for rouge-start-choice@.service only: rouge-idle-guard answers
+# the call (com.rougeos.StartChoice) and writes nothing; this writes, and takes
+# nothing from the listener but the unit's one word, which it judges itself.
+
+OURS = "ours"
+CHOICE_WORD = re.compile(rf"look|default-({OURS}|{ANY_WINDOWS.pattern})|seconds-([1-9]|[1-5][0-9]|60)")
+SET_DEFAULT, SET_TIMEOUT = "set-default", "set-timeout"
+# The list's time where nobody set one and a Windows is in it (the loader's).
+LIST_SECONDS = 5
+# The most of the loader's list that is read.
+LIST_MAX = 65536
+# Exit statuses that the listener tells apart.
+NOT_LISTED, DISK_GONE = 3, 4
+
+
+def listed_windows():
+    """The Windows in the loader's own list at this start, by id. An entry
+    that the reading cut is not one: each ends in a 0."""
+    try:
+        with open(os.path.join(EFIVARS, f"LoaderEntries-{LOADER_GUID}"), "rb") as f:
+            data = f.read(4 + LIST_MAX)
+    except FileNotFoundError:
+        return []
+    names = data[4:].decode("utf-16-le", errors="replace").split("\0")[:-1]
+    return [n for n in (x.lower() for x in names) if ANY_WINDOWS.fullmatch(n)]
+
+
+def list_seconds():
+    """How long the list stays: 0 until somebody chooses (the list's own keys).
+    A time of 0 and a hidden list count as not set (the loader, with a Windows)."""
+    value = efivar("LoaderConfigTimeout") or ""
+    if value in ("menu-force", "4294967295"):
+        return 0
+    return int(value) if re.fullmatch(r"[0-9]{1,9}", value) and int(value) else LIST_SECONDS
+
+
+def disk_there(entry, by_uuid="/dev/disk/by-partuuid"):
+    """Whether the partition of a Windows on another disk is still there: its
+    id ends in the first 8 hex digits of that partition's GUID."""
+    if entry == WINDOWS:
+        return True
+    try:
+        return any(n.lower().startswith(entry[len(WINDOWS) + 1:] + "-") for n in os.listdir(by_uuid))
+    except FileNotFoundError:
+        return False
+
+
+def publish_choice(folder=None, out=None):
+    """What the listener reads: the loader's list and what holds now."""
+    # "partition": the one our loader started from, for that disk's name.
+    state = {"windows": listed_windows(), "default": chosen_windows(folder), "seconds": list_seconds(),
+             "partition": (efivar("LoaderDevicePartUUID") or "").lower()}
+    path = os.path.join(out or CHOICE_FOLDER, "state.json")
+    with open(path + ".new", "w", encoding="ascii") as f:
+        os.fchmod(f.fileno(), 0o644)
+        json.dump(state, f)
+    os.replace(path + ".new", path)
+
+
+def set_timeout(seconds):
+    r = subprocess.run(["bootctl", SET_TIMEOUT, str(seconds)], stdin=subprocess.DEVNULL, check=False, timeout=BOOTCTL_LIMIT)
+    if r.returncode:
+        raise OSError(f"bootctl {SET_TIMEOUT}: {r.returncode}")
+
+
+def keep(name, entry):
+    """The variable `name` is `entry` ("": not there), written where it is not
+    so, and read back. OSError: it is not so."""
+    if (efivar(name) or "").lower() != entry.lower():
+        mark(name, entry)
+        if (efivar(name) or "").lower() != entry.lower():
+            raise OSError(f"{name} is not kept")
+
+
+def arm():
+    """The unit whose stop puts an update before Windows. OSError: it is not
+    there."""
+    # Its conditions hold only now, and its stop is the work (the unit).
+    r = subprocess.run(["systemctl", "start", "rouge-boot-restart.service"], stdin=subprocess.DEVNULL, check=False,
+                       timeout=BOOTCTL_LIMIT)
+    if r.returncode or not unit_active("rouge-boot-restart.service"):
+        raise OSError("rouge-boot-restart.service does not start")
+
+
+def choose_default(entry):
+    """`entry` (ours, or a listed Windows) starts by itself. Whether the
+    variables, read again, say so.
+
+    THE ORDER OF WRITES. At no moment, between any two writes, may Windows go
+    before a version on trial: the power can go after each of them.
+    - To a Windows: the trial is told first (where it cannot be, nothing is
+      written), its name is written as Preferred and read back, then Default.
+    - To ours: Default goes first, then Preferred. Without a Default a trial
+      needs no name before it, and a name left would hold a good version.
+    - A step that fails, the unit that puts a later update first too, takes
+      Windows back in that same order, or leaves the choice of before."""
+    try:
+        if entry == OURS:
+            keep(DEFAULT, "")
+            keep(PREFERRED, "")
+            return True
+        before = chosen_windows()
+        trial = trial_now(ENTRIES, running_files) or ""
+        keep(PREFERRED, trial)
+        try:
+            keep(DEFAULT, entry)
+            arm()
+        except (OSError, subprocess.TimeoutExpired):
+            keep(DEFAULT, before or "")
+            if not before:
+                keep(PREFERRED, "")
+            raise
+        return True
+    except (OSError, subprocess.TimeoutExpired) as e:
+        say(4, f"what starts by itself cannot be set ({str(e)[:TEXT_MAX]})")
+        return False
+
+
+def start_choice(word, out=None):
+    """The exit status for the unit's one word. What the listener reads is
+    taken away first, and written anew only from what could be read."""
+    m = CHOICE_WORD.fullmatch(word)
+    if not m:
+        return 2
+    out = out or CHOICE_FOLDER
+    lock = open_lock(os.path.join(out, "lock"))
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(os.path.join(out, "state.json"))
+        entry, seconds = m[1], m[3]
+        code = 0
+        if entry and entry != OURS:
+            if entry not in listed_windows():
+                code = NOT_LISTED
+            elif not disk_there(entry):
+                code = DISK_GONE
+        if seconds and not any(disk_there(w) for w in listed_windows()):
+            code = NOT_LISTED
+        if not code and entry:
+            code = 0 if choose_default(entry) else 1
+        if not code and seconds:
+            try:
+                set_timeout(seconds)
+                code = 0 if efivar("LoaderConfigTimeout") == seconds else 1
+            except (OSError, subprocess.TimeoutExpired) as e:
+                say(4, f"the list's time cannot be set ({str(e)[:TEXT_MAX]})")
+                code = 1
+        publish_choice(out=out)
+        return code
+    finally:
+        os.close(lock)
+
+
+@holding_variables
 def remove_default():
     """A default boot entry would override the trial: remove it, and say what
     became of it. The loader's list writes it under two names: its key d the
     preferred entry, which goes first, and D the default one. Windows stays
-    (windows_first), and what was ours beside it goes."""
+    (windows_first), and so does a name that goes before it."""
     try:
         if windows_first():
-            prefer(None)
             return
     except OSError as e:
+        # Whether Windows stays is not known: nothing is taken away.
         say(4, f"what starts by itself cannot be set ({str(e)[:TEXT_MAX]})")
+        return
     for name in (PREFERRED, DEFAULT):
         try:
             entry = efivar(name)
@@ -3538,6 +3781,8 @@ def parse_args(args):
     as JSON)."""
     if args == ["keys"]:
         return "keys", None
+    if len(args) == 2 and args[0] == "start-choice" and CHOICE_WORD.fullmatch(args[1]):
+        return "start-choice", args[1]
     if len(args) == 2 and args[0] == "boot" and args[1] in ("check", "fallback", "clear", "good", "start", "restart"):
         return "boot", args[1]
     if not args:
@@ -3578,6 +3823,10 @@ def main():
         if what == "status":
             run_status(arg, lock_busy(LOCK))
             return 0
+        # A lock of its own: an update holds the other for long, and the
+        # variables of a choice are not its (remove_default leaves a Windows).
+        if what == "start-choice":
+            return start_choice(arg)
         # The check only looks, and waits for long: no lock. The fallback waits
         # its turn for it.
         if what == "boot" and arg == "check":

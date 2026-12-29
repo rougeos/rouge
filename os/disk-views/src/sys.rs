@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! The kernel's calls. A mount is made without a path: from an open folder onto an open folder.
 //! (os/accounts/src/sys.rs does it the same way.)
 

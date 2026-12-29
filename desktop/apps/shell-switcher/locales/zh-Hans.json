@@ -9,6 +9,14 @@
       "state": "draft",
       "translation": "切换应用"
     },
+    "m8oFkQAU": {
+      "source": "Switch Apps: {$name}",
+      "where": [
+        "src/switcherSaid.tsx:45"
+      ],
+      "state": "draft",
+      "translation": "切换应用：{$name}"
+    },
     "qkqfXnlP": {
       "source": "Unnamed App",
       "where": [

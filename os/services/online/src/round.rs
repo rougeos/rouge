@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! The round of questions: whom to ask when, and what the replies say together.
 //!
 //! Each server is asked over HTTPS, which a network cannot answer in its place.

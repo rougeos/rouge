@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "license": "MIT",
+  "license": "MIT OR Apache-2.0",
   "description": "A development aid for the dev/TEST image only (T299): a strip at the bottom of the screen with one plain button per app of the play set, each opening another window of it. Not the dock, and not designed",
   "kit": {
     "id": "com.rougeos.DevStrip",

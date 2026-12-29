@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! `rouge-audio-dsp` — Stage 1 signal-path speaker protection library (`T600`).
 
 /// `eprintln!` that drops a line it cannot write: whoever reads our log can be gone before us, and

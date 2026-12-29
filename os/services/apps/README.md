@@ -40,6 +40,7 @@ It runs as the person, in their own service manager. It is there from the sign-i
 
 - The first hands over its whole plan, each part with its build and its languages. The second does that and nothing else, and looks at the end whether it is in place.
 - They cannot be in the service's own unit, for the reason below.
+- Both run in `rougeinstall.slice` (T2605): normal weight, a limit on memory, never paused by the memory guard nor offered to the person, and ended by the kernel before an app when the computer's memory is used up. The service itself stays in `session.slice`.
 - Each takes one job, and a second one waits for it: the sockets allow one process each.
 - The first holds Flatpak's `repo-lock` from before it shuts itself in. Flatpak takes the file away when nobody holds it, and a Landlock rule is for the file it was made with.
 - What nobody put in place is taken away at the end of the job, never between the halves. Flatpak's repository is then pointed at the builds that are in place again, so that the next update is a small one.

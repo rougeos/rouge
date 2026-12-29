@@ -1,6 +1,12 @@
-# Sound: the names of outputs and inputs, and which output is taken
+# Sound: the outputs there are, their names, and which one is taken
 
-For the desktop and apps that show an output or an input (task T2477). The settings are in `os/files/sound/`, the element is `os/elements/rouge/sound.bst`, and integrity G24 checks what is said here.
+For the desktop and apps that show an output or an input (tasks T2477, T2478). The settings are in `os/files/sound/`, the element is `os/elements/rouge/sound.bst`, and integrity G24 checks what is said here.
+
+## The speakers and the screens of one card
+
+A card's outputs come from its active setting (profile). PipeWire's own settings offer one output of a card at a time, so on a computer whose speakers and screen sockets are one card, a connected screen was not listed. `rouge-outputs-together.conf` adds settings with the analog output, up to four screens and the digital output together, and the session manager takes the largest one that the card can open. PCI cards get it (`50-rouge-outputs.conf`). A card with a UCM description already offers its outputs together and does not read it.
+
+**A screen socket with nothing connected is an output too.** Its route says `available: no`. It is not taken by itself. Whoever shows a list leaves out an output whose routes all say so.
 
 ## Names
 

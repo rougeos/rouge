@@ -1,6 +1,6 @@
 # rouge-sep
 
-Zero-dependency, MIT-licensed Rust implementation of the Apple hardware
+Zero-dependency, `GPL-3.0-only`-licensed Rust implementation of the Apple hardware
 variant's `machine-secret` keeper (`rouge-machine-secret-apple`) for the Apple
 Silicon Secure Enclave (`apple-sep`) driver.
 

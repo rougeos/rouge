@@ -2,7 +2,7 @@
 # its own virtual terminal and runs the test clients and kmscube, for the
 # VM test and the lab; and rouge-test-gpu-driver, the lab's switch between
 # Nvidia's driver and nouveau at the next boot.
-# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
+# License texts: none. Only our own files (GPL-3.0-only): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! Strict persistence of user preferences and remembered manual brightness levels
 //! in `$XDG_STATE_HOME/rouge-power/state.json` using `rouge_peer::state::{load, save}`.
 //!

@@ -2,7 +2,7 @@
 name = "rouge-bus"
 version = "0.1.0"
 edition = "2024"
-license = "MIT"
+license = "GPL-3.0-only"
 description = "A connection to the session's bus that knows a message's size before it is kept (os/bus/README.md)"
 publish = false
 

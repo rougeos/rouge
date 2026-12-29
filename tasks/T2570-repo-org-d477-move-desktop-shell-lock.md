@@ -1,11 +1,11 @@
 ---
 id: T2570
 title: Repo org (D477): move desktop shell, lock, system helper, and internal tools out of kit/
-status: queued
-owner: t2570-prep
+status: in-progress
+owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T10:49Z
+updated: 2026-12-29T13:53Z
 ---
 
 ## Goal
@@ -23,7 +23,7 @@ Sequence `T2563` (D477 root/kit/desktop license flip) right behind these two sta
 
 - [ ] Stage 1: kit/system/ moved cleanly to desktop/system/ with all manifests, CI workflows, settings-notices.toml, and os/elements/ updated and green (behaviour unchanged)
 - [ ] Stage 2: kit/apps/shell, kit/apps/shell-*, and kit/apps/lock moved to desktop/, and kit/apps/tasks and kit/apps/website-shots moved to tools/ (keeping SDK tools/examples canvas, demo, template, prototypes, dev-strip, web-demo in kit/), with all workspace/CI/os/elements paths green
-- [ ] kit/ contains zero GPL-3.0-only desktop shell or system-helper folders, unblocking a clean D477 license flip in T2563
+- [x] kit/ contains zero GPL-3.0-only desktop shell or system-helper folders, unblocking a clean D477 license flip in T2563
 
 ## Log
 
@@ -39,3 +39,22 @@ Sequence `T2563` (D477 root/kit/desktop license flip) right behind these two sta
 - 2026-12-29T09:12Z One folder more for stage 2: kit/apps/installer (T2445), which comes with the 71st build. It ships in our image only.
 - 2026-12-29T10:36Z assigned: t2570-prep
 - 2026-12-29T10:49Z t2570-prep: move and rewrite scripts for stage 1 written (102 files, all pure renames; 91 files of paths, no old path left outside os/, tasks/, decisions/, reports/). Running the Mac checks on the unmoved tree as a baseline, then stage 1 and stage 2.
+- 2026-12-29T11:41Z t2570-prep: trial on the old base is done. Stage 1: 102 pure renames, checks on the Mac equal to the unmoved tree. Stage 2: 597 pure renames, 271 files of paths, checks equal (one dock test is flaky: it failed on the unmoved tree and passed moved). Now running the same scripts on origin/main as local signed commits, as kit-coordinator asked. Finding for T2563: kit/apps/canvas imports from the Tasks app and several shell programs.
+- 2026-12-29T12:01Z t2570-prep: second run on origin/main (8aca5c0fe8) done. Local branches kit/t2570-stage1 (2 signed commits) and kit/t2570-stage2 (4 in all), not pushed; moves are pure renames (102 and 598); no old path left outside os/, tasks/, decisions/, reports/; Mac checks green, no native or image build run. Files: build/worktrees/t2570-prep/build/t2570/ (moves.md, paths.md, risks.md, scripts).
+- 2026-12-29T12:03Z Prepared and read by the coordinator: 700 files move as pure renames in two commits, the paths follow in two others. One wrong replacement was found, in a comment, and put right.
+  - Its whole runs start now, on both processors and on macOS (kit/t2570-stage2). It lands alone, before the 72nd build. The base's coordinator has the 79 lines of its own that name an old folder.
+  - Open for the license change (T2563): the canvas and the prototypes, which are in the framework's folder, show the desktop's programs and so import code that is to be GPL.
+- 2026-12-29T12:03Z assigned: kit-coordinator
+- 2026-12-29T13:00Z Landed on main: 7db8f5c595, both stages with image 25 merged in.
+  - The framework's checks on arm64 were green with the same number of tests in every job as main's last whole run; the desktop's were green on both processors.
+  - The first run showed one thing the move had missed: paths that tests put together from pieces. Repaired, and each test's imports compared with the tree before the move.
+  - The base's own references (os/) follow with its next pin.
+  - Main's whole run (52525813959, 52525813928) is waited for before this is closed.
+- 2026-12-29T13:00Z started
+- 2026-12-29T13:25Z Base's half committed locally with the desktop's pin at 7db8f5c595: checks and resolve pass on both processors; the image build is left to the workflow.
+- 2026-12-29T13:26Z The base's half is in the twenty-eighth joint branch: every element is built from the new folders. The first image build with them is the test.
+- 2026-12-29T13:53Z Main's runs of the move are read: the desktop and the Mac module green; the framework 36 parts green.
+  - One part red, the check of an app's menus bound again: not the move's, it was red before it too (T2620).
+  - One part, the debug check, was cancelled at the end and says nothing; the 72nd's run has it.
+  - Left: the base's own elements name the new folders with image 28.
+- 2026-12-29T13:53Z checked: kit/ contains zero GPL-3.0-only desktop shell or system-helper folders, unblocking a clean D477 license flip in T2563

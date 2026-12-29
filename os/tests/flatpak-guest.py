@@ -3439,6 +3439,8 @@ def main():
     step("scope", lambda: scope(user))
     step("portal", lambda: portal(user))
     step("message_size", lambda: message_size(user))
+    shutil.copyfile("/run/ag/bus-limits-guest.py", f"{WORK}/bus-limits-guest.py")
+    os.chmod(f"{WORK}/bus-limits-guest.py", 0o644)
     step("bus_limits", lambda: as_user(user, f"python3 -I {WORK}/bus-limits-guest.py", timeout=240))
     step("aside", lambda: aside(user))
     # Signs the user out and in again.

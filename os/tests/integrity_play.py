@@ -2909,10 +2909,16 @@ def t_play():
             return r if isinstance(r, dict) else {"ok": False, "error": "not an object"}
         # Files is pressed where no other window covers it, so that it has the
         # keyboard at the end: only the window that had it may take it again.
-        seen = {w.get("app_id"): w.get("frame") or w for w in windows()}
-        covers = [f for a, f in seen.items() if a != "com.rougeos.Files"]
-        f_at = seen.get("com.rougeos.Files")
-        free = uncovered(f_at, covers) if f_at else []
+        # Messages may lie over all that the demo leaves of it: it goes first.
+        def free_of_others():
+            seen = {w.get("app_id"): w.get("frame") or w for w in windows()}
+            f_at = seen.pop("com.rougeos.Files", None)
+            return uncovered(f_at, list(seen.values())) if f_at else []
+        free = free_of_others()
+        if not free:
+            v.run(f"{mgr} systemctl --user stop 'app-com.rougeos.prototypes.Messages@*'", timeout=60)
+            time.sleep(1)
+            free = free_of_others()
         if free:
             press(qsock, *free[0])
             time.sleep(2)

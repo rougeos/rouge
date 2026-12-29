@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <protocol name="rouge_awake_v1">
-  <copyright>SPDX-License-Identifier: MIT</copyright>
+  <copyright>SPDX-License-Identifier: MIT OR Apache-2.0</copyright>
 
   <interface name="rouge_awake_manager_v1" version="1">
     <description summary="an app asks, through a service, to keep the screen on">

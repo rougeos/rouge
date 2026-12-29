@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! Deterministic unit and adversarial verification suite for Stage 1
 //! `rouge_audio_dsp::limiter` (`T600`, `S1`).
 //! Pure library tests only — zero `/dev/snd` or OS device access.

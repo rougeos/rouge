@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "license": "MIT",
+  "license": "MIT OR Apache-2.0",
   "description": "The template app: the smallest app that follows kit/docs/app-structure.md, which kit-react create copies (kit/docs/making-an-app.md)",
   "kit": {
     "id": "com.rougeos.Template",

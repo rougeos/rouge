@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! Pure deterministic integer-math power and brightness state machine.
 //!
 //! Zero floating-point arithmetic. All brightness levels are integer basis

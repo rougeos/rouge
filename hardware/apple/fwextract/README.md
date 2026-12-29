@@ -1,6 +1,6 @@
 # Apple Silicon Per-Machine Vendor Firmware Extractor
 
-Pure-MIT, Python 3 standard-library-only, read-only extractor for Apple Silicon
+Pure Python 3 standard-library-only (`GPL-3.0-only`, `D477`), read-only extractor for Apple Silicon
 Macs. Stages strictly allowlisted per-machine vendor firmware into
 `/run/rouge-apple-firmware/firmware` fresh on every boot without bundling vendor
 firmware in the repository or OCI images and without ever opening internal NVMe
@@ -171,6 +171,16 @@ Packaged by `os/elements/variants/apple/fwextract.bst` and
   `/run/rouge-apple-firmware/firmware` with its own
   `/run/rouge-apple-firmware/manifest-isp.json`, `MemoryMax=128M`,
   `MemorySwapMax=0`)
+
+### Start Timing
+
+Measured on an Apple Silicon laptop (`TimeoutStartSec=30s` for each unit):
+
+- **macOS System volume source** (dual-boot): ~0.51 s for the core run
+  (`rouge-apple-fwextract.service`) and ~0.50 s for the camera tuning run
+  (`rouge-apple-fwextract-isp.service`).
+- **Recovery source** (Rouge-only, D302): ~0.49 s for the core run and ~0.24 s
+  for the camera tuning run.
 
 ### Camera Driver Timing (`apple-isp`)
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! From the callers' threads to the one that works. What has begun goes on
 //! without its caller: the file tells how it ends. What has not is dropped.
 

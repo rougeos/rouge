@@ -630,6 +630,10 @@ mod tests {
     fn the_service_never_asks_libc_for_a_locale() {
         for f in std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/src")).unwrap() {
             let f = f.unwrap().path();
+            // A module's folder: its tests (space/).
+            if f.is_dir() {
+                continue;
+            }
             let text = std::fs::read_to_string(&f).unwrap();
             let service = text.split("#[cfg(test)]").next().unwrap();
             assert!(!service.contains("newlocale(") && !service.contains("setlocale("), "{}", f.display());

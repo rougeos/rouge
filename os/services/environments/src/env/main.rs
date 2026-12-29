@@ -6,13 +6,16 @@
 //!     rouge-env stop ID
 //!     rouge-env list
 //!     rouge-env remove ID
+//!     rouge-env rename ID NAME
+//!     rouge-env folders ID --folder DIR [--folder DIR...]
 //!
 //! `engine` and `wipe` are its own, run through `rouge-person-net podman`.
 
+mod life;
 mod record;
 mod view;
 
-use record::{Person, Record, Res, check_id, new_id};
+use record::{Person, Record, Res, check_id, dev_mode_of, new_id};
 use std::io::{IsTerminal, Write};
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
@@ -25,6 +28,10 @@ const PERSON_NET: &str = "/usr/libexec/rouge-person-net/rouge-person-net";
 const MAIN: &str = "main";
 /// How long an engine has to answer. The launcher waits 30 s for the network.
 const START: Duration = Duration::from_secs(45);
+/// The main container's label of the folders it was made with.
+const FOLDERS: &str = "rouge.folders";
+/// The main container as it was, where it is made anew with other folders.
+const KEPT: &str = "localhost/rouge-env-main";
 
 fn unit(id: &str, kind: &str) -> String {
     format!("rouge-environments-engine@{id}.{kind}")
@@ -50,9 +57,12 @@ fn systemctl(words: &[&str]) -> Res<String> {
     }
 }
 
-fn state(id: &str) -> Res<&'static str> {
+fn state(person: &Person, id: &str) -> Res<&'static str> {
     Ok(
         match systemctl(&["is-active", &unit(id, "service")])?.as_str() {
+            // The unit stays when the engine ends for want of containers, and
+            // is still there for a moment when it says why it ends.
+            "active" if person.idle_of(id).exists() || said_why(person, id).is_some() => "stopped",
             "active" | "activating" | "reloading" => "running",
             "failed" => "failed",
             _ => "stopped",
@@ -60,10 +70,16 @@ fn state(id: &str) -> Res<&'static str> {
     )
 }
 
+/// Why the engine was ended or did not start, where it left that.
+fn said_why(person: &Person, id: &str) -> Option<String> {
+    std::fs::read_to_string(person.why_of(id))
+        .ok()
+        .filter(|why| !why.is_empty())
+}
+
 /// Dev mode has to be on for anything to begin (spec 43 section 1).
 fn dev_mode_is_on(person: &Person) -> Res<()> {
-    let file = std::fs::read(format!("/run/rouge/accounts-list/{}.json", person.uid)).ok();
-    match file.as_deref().and_then(record::dev_mode) {
+    match dev_mode_of(person.uid) {
         Some(true) => Ok(()),
         Some(false) => Err("dev mode is off for this account".into()),
         None => Err("whether dev mode is on for this account is not known".into()),
@@ -108,7 +124,7 @@ fn answers(person: &Person, id: &str) -> Res<bool> {
     let why = person.why_of(id);
     let failed = || {
         Ok::<_, String>(
-            std::fs::metadata(&why).is_ok_and(|m| m.len() > 0) || state(id)? == "failed",
+            std::fs::metadata(&why).is_ok_and(|m| m.len() > 0) || state(person, id)? == "failed",
         )
     };
     loop {
@@ -146,14 +162,21 @@ fn start(person: &Person, record: &Record) -> Res<()> {
         person.open_folder(folder)?;
     }
     network()?;
+    // One that already runs keeps running, whatever this command finds.
+    let ran = state(person, &record.id)? == "running";
     let why = person.why_of(&record.id);
     // What an earlier start left.
-    let _ = std::fs::remove_file(&why);
+    if !ran {
+        let _ = std::fs::remove_file(&why);
+    }
     let (socket, service) = (unit(&record.id, "socket"), unit(&record.id, "service"));
     // What failed before may work now.
     let _ = systemctl(&["reset-failed", &socket, &service]);
     systemctl(&["start", &socket, &service])?;
     if !answers(person, &record.id)? {
+        if ran {
+            return Err("the engine runs and does not answer (rouge-env stop ends it)".into());
+        }
         let said = std::fs::read_to_string(&why).unwrap_or_default();
         stop(&record.id)?;
         let said = if said.is_empty() {
@@ -191,33 +214,87 @@ fn main_state(person: &Person, id: &str) -> Res<Option<String>> {
         .map(str::to_owned))
 }
 
-/// Makes or starts the main container.
-fn main_container(person: &Person, record: &Record) -> Res<()> {
+/// One answer of a client, or why there is none.
+fn ask(mut command: Command, what: &str) -> Res<String> {
+    let done = command.output().map_err(|e| format!("podman: {e}"))?;
+    if !done.status.success() {
+        return Err(format!(
+            "{what}: {}",
+            String::from_utf8_lossy(&done.stderr).trim()
+        ));
+    }
+    Ok(String::from_utf8_lossy(&done.stdout).trim().to_owned())
+}
+
+/// The folders that the main container was made with.
+fn folders_of_main(person: &Person, id: &str) -> Res<Vec<PathBuf>> {
+    let mut command = client(person, id);
+    let label = format!("{{{{index .Config.Labels \"{FOLDERS}\"}}}}");
+    command.args(["container", "inspect", MAIN, "--format", &label]);
+    let said = ask(command, "podman inspect")?;
+    // Made before there was a note: not known, and so made anew at the next start.
+    if said.is_empty() {
+        return Ok(Vec::new());
+    }
+    serde_json::from_str(&said).map_err(|e| format!("the main container's folders: {e}"))
+}
+
+/// Makes or starts the main container, and gives the folders it has. Folders
+/// cannot be added to a container: one that does not run and has others than
+/// the record is kept as an image and made anew from it.
+fn main_container(person: &Person, record: &Record) -> Res<Vec<PathBuf>> {
+    let mut image = record.image.as_str();
     let mut command = client(person, &record.id);
-    match main_state(person, &record.id)?.as_deref() {
-        Some("running") => return Ok(()),
-        Some(_) => {
-            command.args(["start", MAIN]);
+    let mut made = main_state(person, &record.id)?;
+    if let Some(state) = &made {
+        let had = folders_of_main(person, &record.id)?;
+        if state == "running" {
+            return Ok(if had.is_empty() {
+                record.folders.clone()
+            } else {
+                had
+            });
         }
-        None => {
-            // The network of the engine, which is the person's: what listens
-            // in the container is on the localhost of their apps.
-            command.args([
-                "run",
-                "-d",
-                "--name",
-                MAIN,
-                "--init",
-                "--network=host",
-                "--log-driver=k8s-file",
-                "--pull=missing",
-            ]);
-            for folder in &record.folders {
-                let folder = folder.display();
-                command.arg("-v").arg(format!("{folder}:{folder}"));
-            }
-            command.args([record.image.as_str(), "sleep", "infinity"]);
+        if had != record.folders {
+            let mut keep = client(person, &record.id);
+            keep.args(["commit", "--quiet", MAIN, KEPT]);
+            ask(keep, "the main container could not be kept")?;
+            let mut gone = client(person, &record.id);
+            gone.args(["rm", MAIN]);
+            ask(gone, "podman rm")?;
+            made = None;
         }
+    }
+    // There from the moment it is kept until its container is made anew, so
+    // that one that was cut off is taken up again.
+    let mut exists = client(person, &record.id);
+    exists.args(["image", "exists", KEPT]);
+    let kept = made.is_none() && exists.status().is_ok_and(|s| s.success());
+    if kept {
+        image = KEPT;
+    }
+    if made.is_some() {
+        command.args(["start", MAIN]);
+    } else {
+        // The network of the engine, which is the person's: what listens in
+        // the container is on the localhost of their apps.
+        command.args([
+            "run",
+            "-d",
+            "--name",
+            MAIN,
+            "--init",
+            "--network=host",
+            "--log-driver=k8s-file",
+            "--pull=missing",
+        ]);
+        let folders = serde_json::to_string(&record.folders).map_err(|e| e.to_string())?;
+        command.arg("--label").arg(format!("{FOLDERS}={folders}"));
+        for folder in &record.folders {
+            let folder = folder.display();
+            command.arg("-v").arg(format!("{folder}:{folder}"));
+        }
+        command.args([image, "sh", "-c", life::KEEP]);
     }
     let done = command
         .stdout(Stdio::null())
@@ -229,6 +306,74 @@ fn main_container(person: &Person, record: &Record) -> Res<()> {
             "the main container did not start: {}",
             String::from_utf8_lossy(&done.stderr).trim()
         ));
+    }
+    if kept {
+        let mut done_with = client(person, &record.id);
+        done_with.args(["untag", KEPT]);
+        ask(done_with, "podman untag")?;
+    }
+    folders_of_main(person, &record.id)
+}
+
+/// A name, if it may be an environment's.
+fn checked_name(name: String) -> Res<String> {
+    if name.is_empty() || name.chars().count() > 64 || name.chars().any(char::is_control) {
+        return Err("a name has 1 to 64 characters and no control characters".into());
+    }
+    Ok(name)
+}
+
+/// The folders, if an environment may have them.
+fn checked_folders(person: &Person, mut folders: Vec<PathBuf>) -> Res<Vec<PathBuf>> {
+    if folders.is_empty() {
+        return Err("an environment needs a --folder".into());
+    }
+    // Where the way to the person's folder has a link in it, theirs is resolved.
+    if let Some(home) = std::env::var_os("HOME") {
+        for folder in &mut folders {
+            if let Ok(rest) = folder.strip_prefix(&home) {
+                *folder = person.home.join(rest);
+            }
+        }
+    }
+    for folder in &folders {
+        person.open_folder(folder)?;
+    }
+    // Named twice, it would be mounted twice, which Podman refuses.
+    let mut seen = std::collections::HashSet::new();
+    folders.retain(|f| seen.insert(f.clone()));
+    Ok(folders)
+}
+
+fn rename(person: &Person, id: &str, mut words: impl Iterator<Item = String>) -> Res<()> {
+    let (Some(name), None) = (words.next(), words.next()) else {
+        return Err("usage: rouge-env rename ID NAME".into());
+    };
+    let _lock = person.lock(id)?;
+    let mut record = person.load(id)?;
+    record.name = checked_name(name)?;
+    dev_mode_is_on(person)?;
+    person.replace(&record)
+}
+
+fn set_folders(person: &Person, id: &str, mut words: impl Iterator<Item = String>) -> Res<()> {
+    let mut folders = Vec::new();
+    while let Some(word) = words.next() {
+        let value = words.next().ok_or(format!("{word} needs a value"))?;
+        match word.as_str() {
+            "--folder" => folders.push(PathBuf::from(value)),
+            _ => return Err(format!("unknown option {word}")),
+        }
+    }
+    let _lock = person.lock(id)?;
+    let mut record = person.load(id)?;
+    dev_mode_is_on(person)?;
+    record.folders = checked_folders(person, folders)?;
+    person.replace(&record)?;
+    if state(person, id)? == "running" {
+        rouge_peer::log!(
+            "rouge-env: the engine runs with the folders it had; the new ones take effect when it next starts (rouge-env stop {id})"
+        );
     }
     Ok(())
 }
@@ -244,32 +389,16 @@ fn create(person: &Person, mut words: impl Iterator<Item = String>) -> Res<()> {
             _ => return Err(format!("unknown option {word}")),
         }
     }
-    let name = name.ok_or("create needs --name")?;
+    let name = checked_name(name.ok_or("create needs --name")?)?;
     let image = image.ok_or("create needs --image")?;
-    if name.is_empty() || name.chars().count() > 64 || name.chars().any(char::is_control) {
-        return Err("a name has 1 to 64 characters and no control characters".into());
-    }
     if image.is_empty()
         || image.starts_with('-')
         || image.chars().any(|c| c.is_control() || c.is_whitespace())
     {
         return Err("not the name of an image".into());
     }
-    if folders.is_empty() {
-        return Err("create needs --folder".into());
-    }
     dev_mode_is_on(person)?;
-    // Where the way to the person's folder has a link in it, theirs is resolved.
-    if let Some(home) = std::env::var_os("HOME") {
-        for folder in &mut folders {
-            if let Ok(rest) = folder.strip_prefix(&home) {
-                *folder = person.home.join(rest);
-            }
-        }
-    }
-    for folder in &folders {
-        person.open_folder(folder)?;
-    }
+    let folders = checked_folders(person, folders)?;
     let record = Record {
         id: new_id()?,
         name,
@@ -297,9 +426,15 @@ fn list(person: &Person) -> Res<()> {
         let Ok(record) = person.load(&id) else {
             continue;
         };
-        let engine = state(&id)?;
+        let engine = state(person, &id)?;
         let mut row = serde_json::json!({"id": record.id, "name": record.name, "image": record.image,
                                          "folders": record.folders, "engine": engine, "containers": []});
+        // Why it was ended, or did not start.
+        if engine != "running"
+            && let Some(why) = said_why(person, &id)
+        {
+            row["why"] = why.into();
+        }
         // Asking an engine that is stopped would start it.
         if engine == "running" {
             let done = client(person, &id)
@@ -328,9 +463,11 @@ fn list(person: &Person) -> Res<()> {
 /// The store has files of the person's subordinate IDs, so it is deleted
 /// inside their user namespace.
 fn remove(person: &Person, id: &str) -> Res<()> {
+    let _lock = person.lock(id)?;
     person.load(id)?;
     stop(id)?;
     let _ = std::fs::remove_file(person.why_of(id));
+    let _ = std::fs::remove_file(person.idle_of(id));
     let own = std::env::current_exe().map_err(|e| format!("our own path: {e}"))?;
     let status = Command::new(PERSON_NET)
         .arg("podman")
@@ -342,25 +479,22 @@ fn remove(person: &Person, id: &str) -> Res<()> {
     }
     let folder = person.folder_of(id);
     std::fs::remove_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
-    match std::fs::remove_dir_all(person.run_of(id)) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-            Err(format!("{}: {e}", person.run_of(id).display()))
-        }
-        _ => Ok(()),
-    }
+    Ok(())
 }
 
-/// Deletes the store. No symbolic link in it is followed.
+/// Deletes the store and the runtime folder. No symbolic link in it is followed.
 fn wipe(id: &str) -> Res<()> {
     check_id(id)?;
     let person = Person::of(0)?;
-    let store = person.folder_of(id).join("store");
-    match std::fs::remove_dir_all(&store) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-            Err(format!("{}: {e}", store.display()))
+    for folder in [person.folder_of(id).join("store"), person.run_of(id)] {
+        match std::fs::remove_dir_all(&folder) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                return Err(format!("{}: {e}", folder.display()));
+            }
+            _ => {}
         }
-        _ => Ok(()),
     }
+    Ok(())
 }
 
 fn command() -> Res<i32> {
@@ -376,7 +510,7 @@ fn command() -> Res<i32> {
     }
     let id = words
         .next()
-        .ok_or("usage: rouge-env create|run|socket|stop|list|remove")?;
+        .ok_or("usage: rouge-env create|run|socket|stop|list|remove|rename|folders")?;
     check_id(&id)?;
     match verb.as_str() {
         "engine" => return view::engine(&id),
@@ -386,14 +520,16 @@ fn command() -> Res<i32> {
             stop(&id)?;
         }
         "remove" => remove(&Person::of(uid())?, &id)?,
+        "rename" => rename(&Person::of(uid())?, &id, words)?,
+        "folders" => set_folders(&Person::of(uid())?, &id, words)?,
         "socket" => {
             let person = Person::of(uid())?;
+            let _lock = person.lock(&id)?;
             start(&person, &person.load(&id)?)?;
             say(&format!("unix://{}", person.socket_of(&id).display()));
         }
         "run" => {
             let person = Person::of(uid())?;
-            let record = person.load(&id)?;
             let mut words: Vec<String> = words.collect();
             if words.first().is_some_and(|w| w == "--") {
                 words.remove(0);
@@ -401,14 +537,18 @@ fn command() -> Res<i32> {
             if words.is_empty() {
                 return Err("run needs a command".into());
             }
+            let lock = person.lock(&id)?;
+            let record = person.load(&id)?;
             start(&person, &record)?;
-            main_container(&person, &record)?;
+            let folders = main_container(&person, &record)?;
+            // Not held while the command runs.
+            drop(lock);
             let mut exec = client(&person, &id);
             exec.args(["exec", "-i"]);
             if std::io::stdin().is_terminal() && std::io::stdout().is_terminal() {
                 exec.arg("-t");
             }
-            if let Some(folder) = record.folders.first() {
+            if let Some(folder) = folders.first() {
                 exec.arg("-w").arg(folder);
             }
             return Err(format!("podman: {}", exec.arg(MAIN).args(words).exec()));

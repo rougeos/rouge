@@ -266,7 +266,12 @@ class Dialog:
             raise RuntimeError(f"{self.user}: no dialog: {sh('journalctl -b -n 30 --no-pager')[1]}")
 
     def close(self):
-        must(f"systemctl --user -M {self.user}@ stop rp-dialog")
+        """It ends by itself once the service it watches has stopped, and its
+        unit is forgotten then: gone already is as good as stopped (5)."""
+        cmd = f"systemctl --user -M {self.user}@ stop rp-dialog"
+        rc, out = sh(cmd)
+        if rc not in (0, 5):
+            raise RuntimeError(f"{cmd}: {rc}: {out[-800:]}")
 
     def do(self, **plan):
         with open(self.plan + ".new", "w") as f:

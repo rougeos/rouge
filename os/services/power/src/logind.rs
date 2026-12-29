@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! System-bus `org.freedesktop.login1` writer task and session/lid watcher.
 //!
 //! - Runs as a dedicated async task beside the main loop so the main loop

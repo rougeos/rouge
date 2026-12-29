@@ -5,7 +5,7 @@ status: in-progress
 owner: dev-keys
 area: os
 created: 2026-12-28
-updated: 2026-12-29T12:45Z
+updated: 2026-12-29T15:59Z
 parent: T1546
 priority: high
 ---
@@ -46,7 +46,7 @@ Until you delete the file, any program on your Mac can read it, agents included.
 ## Done when
 
 - [x] A page says how each of the two signatures is issued by an offline root, how a signing key is replaced and an old one refused, and what the test PC needs to move; read by the coordinator
-- [ ] One script makes the two roots and the first signing key, puts the latter into GitHub's secrets without writing it anywhere, and is tried from end to end with throwaway keys
+- [x] One script makes the two roots and the first signing key, puts the latter into GitHub's secrets without writing it anywhere, and is tried from end to end with throwaway keys
 - [ ] A branch's rehearsal seals, signs and reads back an image with keys of the new layout, and an image signed by a key that no root issued is refused
 - [ ] The owner has run the script, the first image signed by the new key is published and runs on the test PC, and the old keys are gone from GitHub and from disk
 
@@ -104,3 +104,8 @@ Until you delete the file, any program on your Mac can read it, agents included.
   - Then: the landing, an image signed by the new keys, the test PC. The old keys go last.
 - 2026-12-29T11:41Z Waits for its rehearsal run, which builds the images with throwaway keys. A fault of the tool on Linux is repaired and goes up when that run has ended.
 - 2026-12-29T12:45Z Image 25 is on main. The keys' rehearsal stopped at a check that only worked on a Mac; repaired, brought up to today's main and running again.
+- 2026-12-29T14:25Z The rehearsal with the new keys runs in GitHub: images and tests. It lands alone when it is green.
+- 2026-12-29T14:44Z checked: One script makes the two roots and the first signing key, puts the latter into GitHub's secrets without writing it anywhere, and is tried from end to end with throwaway keys
+- 2026-12-29T14:44Z On main. A branch's rehearsal sealed, signed and read back both images with keys of the new layout, and the image's own policy accepted them. Main's run now signs with the real ones for the first time; then the test PC moves over.
+- 2026-12-29T15:54Z The first image signed with the new keys is published, and every test of its run is green. The last step, which reads the published image back as a computer would, stopped on a fault of the checking tool: it wrote one setting twice, and only for the real name, so the rehearsal could not show it. It is repaired and being tried on the published image. Until it is through, computers are still offered the earlier image.
+- 2026-12-29T15:59Z The published images are accepted by the rule inside them, on both architectures, and the index carries a signature of the new keys. The repaired check is on main; its run moves the version that computers are offered. Then the test PC changes over.

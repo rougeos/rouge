@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "sideEffects": false,
-  "license": "MIT",
+  "license": "MIT OR Apache-2.0",
   "description": "Pictures and PDF pages an app did not make: decoded by the base's confined helper, never in the app's process",
   "exports": {
     ".": "./src/index.ts"

@@ -51,10 +51,10 @@ class Rows(unittest.TestCase):
 
     def test_a_start_counts_only_as_it_should_be(self):
         link = integrity_links.LINK.format(1)
-        good = [integrity_links.A, link, "yes", "no", "0::/user.slice/app.slice/x.scope"]
-        is_right = lambda opened: integrity_links.opened_is(opened, integrity_links.A, link)  # noqa: E731
+        good = [integrity_links.FIRST, link, "yes", "no", "0::/user.slice/app.slice/x.scope"]
+        is_right = lambda opened: integrity_links.opened_is(opened, integrity_links.FIRST, link)  # noqa: E731
         self.assertTrue(is_right([good]))
-        for bad in ([], [good, good], [[integrity_links.B, *good[1:]]], [[good[0], link + "x", *good[2:]]],
+        for bad in ([], [good, good], [[integrity_links.SECOND, *good[1:]]], [[good[0], link + "x", *good[2:]]],
                     [[*good[:2], "no", *good[3:]]], [[*good[:3], "yes", good[4]]],
                     [[*good[:4], f"0::/app-flatpak-{integrity_links.APP}-1.scope"]]):
             self.assertFalse(is_right(bad), bad)

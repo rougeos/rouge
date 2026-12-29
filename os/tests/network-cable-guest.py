@@ -117,7 +117,9 @@ def networkd_runs():
 
 def clean():
     """What an earlier part has left."""
-    sh("systemctl", "stop", "systemd-networkd.service", "rouge-test-net*.service", check=False)
+    # Its sockets too: one that hears of a card in between would start it again, before the test's own
+    # settings are written, and the start below would then be none.
+    sh("systemctl", "stop", "systemd-networkd*.socket", "systemd-networkd.service", "rouge-test-net*.service", check=False)
     for ns in sh("ip", "netns", "list").splitlines():
         if ns.startswith("rouge-test-net"):
             sh("ip", "netns", "del", ns.split()[0])
@@ -148,7 +150,8 @@ def begin(late=False, networks=1, **settings):
     for n in range(1, networks + 1):
         nets.network(n, late, **settings)
         nets.cable(n, n)
-    sh("systemctl", "start", "systemd-networkd.service", "systemd-resolved.service")
+    sh("systemctl", "restart", "systemd-networkd.service")
+    sh("systemctl", "start", "systemd-resolved.service")
 
 
 def again(k=1, seconds=2):
@@ -687,7 +690,10 @@ def part_away():
             others.append((round(now() - away), addresses("cable1", 4)))
         time.sleep(1)
     # This card's alone: the machine has one of its own, which may be set up in between.
-    asked = sh("journalctl", "--since", f"@{wall:.0f}", "--no-pager", "-o", "cat", "-u", "systemd-networkd", check=False).count("cable1: Reconfiguring with")
+    # By each line's own time: --since takes whole seconds, and the word's own
+    # setting up of the card is less than one before.
+    lines = sh("journalctl", "--since", f"@{int(wall)}", "--no-pager", "-o", "short-unix", "-u", "systemd-networkd", check=False).splitlines()
+    asked = sum(1 for line in lines if "cable1: Reconfiguring with" in line and float(line.split()[0]) > wall)
     c("while the router is away the card keeps its address", had and not others, others[:3])
     c("and is asked again, once or twice", 1 <= asked <= 2, asked)
     nets.tell(1)

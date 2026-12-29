@@ -200,6 +200,16 @@ const Chevron = tiwi(Pressable)`
   }}
 `;
 
+// Read by assistive technology alone: a tile that is no control is one sentence there. A reader takes
+// a text's own words, whatever its label says, and passes over one of a word or two, as the name is.
+// What is drawn with no opacity is not told, so it is its ink that is clear.
+const Heard = tiwi.text`
+  absolute
+  size-px
+  overflow-hidden
+  text-transparent
+`;
+
 // What a tile that is no control shows, laid out as a toggle's.
 const Fact = tiwi(Row)`
   grow
@@ -219,6 +229,8 @@ export const QuickTile: FC<QuickTileProps> = props => {
   const { label, status, icon, filledIcon, state, menuLabel, menu, isMenuInitiallyOpen, menuOpenRequest, toggleRef, isFixedWidth, testID, onToggle, onMenu, onMenuOpenChange } = props;
   const isOn = state === "on";
   const isDisabled = state === "unavailable";
+  // A toggle's pressed state is told by itself: a line that only says it is not part of the name.
+  const isStatusTheState = String(status) === (isOn ? t.string`On` : t.string`Off`);
   if (onToggle === undefined) {
     return (
       <Tile role="none" $look="off" $width={isFixedWidth ? "fixed" : "shared"} testID={testID}>
@@ -227,16 +239,17 @@ export const QuickTile: FC<QuickTileProps> = props => {
             {filledIcon ? <Icon icon={filledIcon} isFilled size={16} /> : <Icon icon={icon} size={16} stroke={1.75} />}
           </Disc>
           <Texts role="none">
-            <Name>{label}</Name>
-            <Status>{status}</Status>
+            <Name aria-hidden>{label}</Name>
+            <Status aria-hidden>{status}</Status>
           </Texts>
+          <Heard>{t`${label}, ${status}`}</Heard>
         </Fact>
       </Tile>
     );
   }
   return (
     <Tile role="group" aria-label={label} $look={state} $width={isFixedWidth ? "fixed" : "shared"}>
-      <Toggle ref={toggleRef} label={t`${label}, ${status}`} isPressed={isOn} isDisabled={isDisabled} testID={testID} $look={isOn ? "on" : "off"} onPress={onToggle}>
+      <Toggle ref={toggleRef} label={isStatusTheState ? label : t`${label}, ${status}`} isPressed={isOn} isDisabled={isDisabled} testID={testID} $look={isOn ? "on" : "off"} onPress={onToggle}>
         <Disc role="none" $look={isOn ? "on" : "off"}>
           {filledIcon ? <Icon icon={filledIcon} isFilled size={16} /> : <Icon icon={icon} size={16} stroke={1.75} />}
         </Disc>

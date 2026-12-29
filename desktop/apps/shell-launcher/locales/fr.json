@@ -27,10 +27,19 @@
       "state": "draft",
       "translation": "Applications"
     },
+    "Z4huGL_H": {
+      "source": "Command",
+      "context": "key",
+      "where": [
+        "src/commandRow.tsx:81"
+      ],
+      "state": "draft",
+      "translation": "Commande"
+    },
     "ctMUMwJF": {
       "source": "{$place}, {$keys}",
       "where": [
-        "src/commandRow.tsx:80"
+        "src/commandRow.tsx:82"
       ],
       "state": "draft",
       "translation": "{$place}, {$keys}"
@@ -38,7 +47,7 @@
     "WtWFJ-Mv": {
       "source": "In {$name}",
       "where": [
-        "src/commandRow.tsx:81",
+        "src/commandRow.tsx:83",
         "src/launcherResults.tsx:72"
       ],
       "state": "draft",
@@ -47,7 +56,7 @@
     "eDdN7pnI": {
       "source": "In {$name}, {$inMenus}",
       "where": [
-        "src/commandRow.tsx:83"
+        "src/commandRow.tsx:85"
       ],
       "state": "draft",
       "translation": "Dans {$name}, {$inMenus}"
@@ -55,7 +64,7 @@
     "KHZ426Yw": {
       "source": "On, {$where}",
       "where": [
-        "src/commandRow.tsx:88"
+        "src/commandRow.tsx:90"
       ],
       "state": "draft",
       "translation": "Activé, {$where}"

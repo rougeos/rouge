@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! Direct `/dev/sep-bio` v5 backend (`SepBioBackend`) talking directly to the
 //! Linux 7.4.0 kernel ioctl interface without any external helper process,
 //! plus a deterministic `MockBiometricsBackend` gated behind `#[cfg(feature = "mock")]`.

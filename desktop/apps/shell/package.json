@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "license": "MIT",
+  "license": "GPL-3.0-only",
   "description": "The desktop's one program (T809): its parts, the menu bar first, each a component of its own folder, started by the compositor",
   "kit": {
     "id": "com.rougeos.Shell",

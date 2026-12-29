@@ -59,7 +59,7 @@ const useOpened = (menu: string): BarKeysController => {
   const menuKeys = useRef(null);
   const [number, setNumber] = useState(0);
   useEffect(() => setNumber(1), []);
-  return { keys: { stop: menu, request: { stop: menu, number }, menuKeys, room: SCREEN, onOpenChange: noop }, menu };
+  return { keys: { stop: menu, request: { stop: menu, number }, menuKeys, room: SCREEN, onOpenChange: noop }, menu, highlight: undefined };
 };
 
 const fakes = [

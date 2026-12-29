@@ -10,11 +10,12 @@ __all__ = ["g46_links"]
 from integrity_lib import *  # noqa: E402,F401,F403
 
 APP = "org.rouge.Test.Wayland"
-A, B = "org.example.BrowserA", "org.example.BrowserB"
+# Not A: integrity.py gives every module its arguments under that name.
+FIRST, SECOND = "org.example.BrowserA", "org.example.BrowserB"
 LINK = "https://example.invalid/t2055/{}?a=1&b=%20x#part"
 REFUSED = "error org.freedesktop.portal.Error.NotAllowed"
-NO_WEB = [["OpenURI", "mailto:someone@example.invalid"], ["OpenURI", "file:///usr/lib/os-release"], ["OpenURI", "t2055-unknown://x"],
-          ["OpenURI", "HTTPS://example.invalid/upper"], ["OpenFile", "/usr/lib/os-release"], ["OpenDirectory", "/usr/lib/os-release"]]
+NO_WEB = [["OpenURI", "mailto:someone@example.invalid"], ["OpenURI", "file:///.flatpak-info"], ["OpenURI", "t2055-unknown://x"],
+          ["OpenURI", "HTTPS://example.invalid/upper"], ["OpenFile", "/.flatpak-info"], ["OpenDirectory", "/.flatpak-info"]]
 
 title46 = "A sandboxed app opens a web link in the person's browser, only right after a press in it"
 crit46 = ("os/tests/integrity_links.py and links-guest.py, in the signed-in user's second session: the tests' Flatpak app asks "
@@ -87,13 +88,13 @@ def g46_links(v, qsock, user, checks, ev):
         opens("with no press nothing starts, and the app is told", None, "response 1")
         time.sleep(1)  # an app that asked with no press is not asked about for a moment
         press_in("app", "other")
-        opens("right after a press in the app the browser gets the address", A)
+        opens("right after a press in the app the browser gets the address", FIRST)
         opens("a second link from the same press: nothing", None, "response 1")
-        guest("choose", B)
+        guest("choose", SECOND)
         time.sleep(1)
         press_in("app", "other")
         time.sleep(3)
-        opens("3 s after a press: the browser that the person chose", B)
+        opens("3 s after a press: the browser that the person chose", SECOND)
         press_in("app", "other")
         time.sleep(11)
         opens("more than 10 s after a press: nothing", None, "response 1")
@@ -104,7 +105,7 @@ def g46_links(v, qsock, user, checks, ev):
         time.sleep(1)
         press_in("app", "other")
         row("no web link, no file and no folder is opened", NO_WEB, [REFUSED] * len(NO_WEB))
-        opens("and the same press still opens a web link", B)
+        opens("and the same press still opens a web link", SECOND)
         ev.append(f"browsers: {json.dumps(guest('browsers', 'off'))}")
         press_in("app", "other")
         opens("with no browser the app is told", None, "response 1")

@@ -30,17 +30,17 @@ Scripts in `lab/`, run from the owner's Mac:
 
 ### 2.1 Where they come from
 
-`lab.yml` is called by `base.yml` after every build pushed to `main` with our kernel (during week five, to `base/week5`), or when `base.yml` is run by hand with `lab-disk=true`. It takes the run's TEST image and does the following:
+`dev-seal.yml` is called by `base.yml` after every build pushed to `main` with our kernel (during week five, to `base/week5`), or when `base.yml` is run by hand with `dev-seal=true`. It takes the run's TEST image and does the following:
 
-1. Seals the image with the lab's long-lived test keys (D133).
+1. Seals the image with the development version's long-lived test keys (D133), whose certificates are in `os/files/image-policy/keys/`.
 2. Seals it a second time, to check that sealing with a fixed key is deterministic.
-3. Checks that no lab private key is inside the sealed image (section 2.3).
+3. Checks that no private key is inside the sealed image (section 2.3).
 4. Installs it with `os/tools/make-disk-subvol` into a 12 GB raw disk in the D101 layout.
 5. Publishes two things:
    - The disk, compressed with zstd: artifact `lab-disk-x86_64`, kept 7 days, with the db certificate as PEM, DER and an EFI signature list.
-   - The same sealed image in the registry as `ghcr.io/rougeos/rouge-lab`, tagged by commit as soon as it exists. It has no moving tag: the lab machine follows the public signed image, `rouge-dev:latest` (section 6.3), so nothing reads a tag `lab`, and the job that moved one was removed (T1571). A disk made by the lab job follows a name it can pull from its first start: on `main` the TEST/dev image's moving tag, `rouge-dev:latest`, whose x86_64 image is this one, signed (section 6.3); on a work branch its own commit's tag under `rouge-lab`. It is never published under the product name.
+   - The same sealed image in the registry as `ghcr.io/rougeos/rouge-lab`, tagged by commit as soon as it exists. It has no moving tag: the lab machine follows the public signed image, `rouge-dev:latest` (section 6.3), so nothing reads a tag `lab`, and the job that moved one was removed (T1571). A disk made by `dev-seal` follows a name it can pull from its first start: on `main` the TEST/dev image's moving tag, `rouge-dev:latest`, whose x86_64 image is this one, signed (section 6.3); on a work branch its own commit's tag under `rouge-lab`. It is never published under the product name.
 
-`lab.yml` is the only job that names the `lab-signing` environment; the integrity and repro jobs keep their per-run throwaway keys.
+`dev-seal.yml` is the only job that seals with the `lab-signing` environment's keys; the integrity and repro jobs keep their per-run throwaway keys.
 
 How the private keys are handled:
 - They are written from the environment's secrets into the job's temporary directory with mode 600.
@@ -48,7 +48,7 @@ How the private keys are handled:
 - They are deleted after sealing, in a step that always runs and fails if a key file is left.
 - The registry push uses the job's own `GITHUB_TOKEN`, with `packages: write` on that job only.
 
-The first attempt failed: the environment's secrets arrived empty in the called workflow. A reusable workflow gets them only when the caller passes secrets on (`secrets: inherit` on the `lab` job in `base.yml`). The step now stops with a clear message if they are empty.
+The first attempt failed: the environment's secrets arrived empty in the called workflow. A reusable workflow gets them only when the caller passes secrets on (`secrets: inherit` on the job that calls it in `base.yml`). The step now stops with a clear message if they are empty.
 
 The first lab disk was made before D133, inside the integrity job of base run 49407424231, sealed with that run's throwaway test key. Milestones 2 to 4 used it.
 
@@ -68,7 +68,7 @@ The image is the TEST image, sealed. It holds:
 - a root account without a password and automatic root login on the consoles. These are the TEST image's properties, and the reason it must never be installed outside the lab;
 - the lab's public certificates (the module certificate in the kernel, the db certificate's signatures on the boot files).
 
-It holds no private key, no token, no host name or address of the lab, no SSH key and no personal detail. The lab's SSH key is put in at run time through the KVM and lives in memory only. The CI job checks for the lab private keys before the push: it searches every file of the sealed image for a line of each key and fails if one is found. It also lists any file holding a private key of any kind (`report-lab-x86_64`, `image-private-key-files.txt`).
+It holds no private key, no token, no host name or address of the lab, no SSH key and no personal detail. The lab's SSH key is put in at run time through the KVM and lives in memory only. The CI job checks for the lab private keys before the push: it searches every file of the sealed image for a line of each key and fails if one is found. It also lists any file holding a private key of any kind (`report-dev-seal-x86_64`, `image-private-key-files.txt`).
 
 ## 3. Booting from the KVM's virtual media (milestone 2)
 
@@ -182,7 +182,7 @@ Both scripts can be rehearsed against the same image in QEMU. Set `LAB_HOST`, `L
 ### 6.3 What is not checked on this path
 
 **A signature is checked for `rouge-dev` only** (spec 21 section 8, T1546): a machine whose image holds that policy stages from it only what is signed with a TEST image key. The first update to such an image is not checked, and nothing under `rouge-lab` is. For those the lab relies on:
-- TLS to ghcr.io, and the registry's access control on who can push `rouge-lab`. Only the lab job, through its own `GITHUB_TOKEN`, can push.
+- TLS to ghcr.io, and the registry's access control on who can push `rouge-lab`. Only the job `dev-seal`, through its own `GITHUB_TOKEN`, can push.
 - The image's own seal, at boot:
   - With Secure Boot on, the firmware would refuse a UKI not signed by a key in db.
   - The UKI's signed command line names the composefs digest, and composefs with fs-verity refuses any file that does not match it.
@@ -230,7 +230,7 @@ How it is built (T325):
 - **The label is set at sealing.** `os/tools/seal-image` takes it as `SEAL_VERSION` and writes it as `org.opencontainers.image.version` (the label bootc 1.17.6 reads for `bootc status`), after the sealed layers are written: `os/tools/oci-labels` rewrites the config, the manifest and `index.json` of the sealed layout, and reads no layer. So the image's files and its composefs digest do not depend on the version, BuildStream's cache keys do not move with each commit, and sealing twice with one version gives the same config and manifest (the lab job seals twice and compares both). Sealing is where every published image takes its final form: the lab job's image (`rouge-lab`, and the x86_64 half of `rouge-dev`, copied registry to registry under one digest), the aarch64 dev image, and a hardware variant's. The images the tests seal for themselves carry no version, except the update tests' parts MS and R, which give made-up ones.
 - **The boot entry, too (T568).** Sealing also puts `VERSION_ID=<version>` into the `os-release` inside the signed boot image, so the boot menu names each version; the image's own `os-release` names none (spec 08 section 2.1). Test R1 checks that the boot entry of what runs, `bootc status` and `rouge-update status` show one version.
 - **The files' digest, too.** Every sealed image also carries `org.rouge.composefs.digest`, the digest signed into its UKI. With a version per commit, a commit that changes no file of the image publishes a new manifest with the same files, and bootc refuses to stage it ("Target image has the same fs-verity digest as the existing Booted deployment"). `rouge-update` reads the update's config, and takes a version with the files of one on the disk as that one: there is nothing to update, it says so with both numbers, and asks no room.
-- **The tags.** `os/tools/lab-tag` gets the version in the job `dev tag`. When the run may move the moving tag (a run of `main` with every job passed), it first checks that the image's label (each architecture's, for the dev index) is the version, then tags `rouge-dev:<version>` (the index), before the moving tag moves, and whether or not it then moves: a build that a newer commit's run overtook is still published. A version tag is never changed: one that already names another image (another run of the same commit) is kept. `check` prints what would be pushed, and the dev rehearsal of a `[dev]` branch writes it to the runner's registry.
+- **The tags.** `os/tools/dev-tag` gets the version in the job `dev tag`. When the run may move the moving tag (a run of `main` with every job passed), it first checks that the image's label (each architecture's, for the dev index) is the version, then tags `rouge-dev:<version>` (the index), before the moving tag moves, and whether or not it then moves: a build that a newer commit's run overtook is still published. A version tag is never changed: one that already names another image (another run of the same commit) is kept. `check` prints what would be pushed, and the dev rehearsal of a `[dev]` branch writes it to the runner's registry.
 - **The Release.** `os/tools/dev-publish release` titles the rolling Release `rouge-dev YYYY-MM-DD.N` and names the version and its tag in the notes. The dev package's pruning treats a version tag beside an old commit's tag as that commit's.
 - **The updater.** `rouge-update` shows each version as its number and the start of its digest (`1.20261222.2787 (sha256:1e6751c3…)`), or "unversioned", in its status, staging, `back`, `--again` and the notices. It orders versions by number where a rule needs it (T265, second stage): no update moves a machine to an older version under the name it follows, and an unversioned image is older than every version. The lab's update script names a branch's image by hand, which is not ordered by number (D185), and it stops with the command's own words when an image it named is not staged.
 

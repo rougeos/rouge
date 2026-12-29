@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! End-to-end Varlink integration tests for `com.rougeos.Biometrics` over real
 //! Unix domain sockets (requires `--features mock`).
 

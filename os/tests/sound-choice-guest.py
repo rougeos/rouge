@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Integrity G24 (task T2477): outputs and inputs have names that people know
 (os/files/sound/rouge-output-names.lua), the identifiers that apps keep are not changed by that, and a digital output, of which nobody knows whether anything is
-connected, is not taken while a screen is connected (os/files/sound/rouge-output-choice.lua).
+connected, is not taken while a screen is connected (os/files/sound/rouge-output-choice.lua). And the speakers and a screen of one card are both outputs
+(os/files/sound/rouge-outputs-together.conf, T2478).
 
 Run as the signed-in person in the TEST image, beside their sound servers:
 
@@ -20,6 +21,7 @@ that each is above any real output of the machine.
 """
 import json
 import os
+import re
 import select
 import subprocess
 import sys
@@ -119,6 +121,12 @@ def restart_session_manager(without_our_names):
 def names():
     """The names of what the machine's own sound cards give (T2477)."""
     ours = all_nodes()
+    cards_ = [p for o in json.loads(run("pw-dump") or "[]")
+              if (p := (o.get("info") or {}).get("props") or {}).get("media.class") == "Audio/Device"
+              and p.get("device.api") == "alsa" and p.get("device.bus") == "pci"]
+    seen["sets of the machine's cards"] = [p.get("device.profile-set") for p in cards_]
+    checks["the machine's sound cards are given our set of settings"] = bool(cards_) and all(
+        p.get("device.profile-set") == TOGETHER for p in cards_)
     out = [p for p in ours.values() if p["media.class"] == "Audio/Sink"]
     into = [p for p in ours.values() if p["media.class"] == "Audio/Source"]
     seen["names"] = [(n, p.get("node.description"), p.get("rouge.sound.kind"), p.get("rouge.sound.number"))
@@ -187,6 +195,47 @@ def kinds():
     checks["a screen's output has the screen's own name"] = got.get("3") == SCREEN_NAME
 
 
+TOGETHER = "rouge-outputs-together.conf"
+def together():
+    """A connected screen is in the list beside the speakers of the same card (T2478). QEMU has no screen: the
+    machine's card is read with made-up names for its devices, which give no sound: an analog output, an input,
+    a digital output and two screens. The image's own set of settings is asked for them."""
+    args = '@args [ CARD DEV ] @args.CARD { type string default "0" } @args.DEV { type integer default 0 }'
+    with tempfile.TemporaryDirectory() as d:
+        with open(f"{d}/asound.conf", "w") as f:
+            f.write("</usr/share/alsa/alsa.conf>\npcm.fake0 { type null }\npcm.fake1 { type null }\n")
+            for name in ("front", "iec958"):
+                f.write(f"pcm.!{name} {{ {args} type null }}\n")
+            f.write(f'pcm.!hdmi {{ {args} type empty slave.pcm {{ @func concat strings [ "fake" $DEV ] }} }}\n')
+            for name in ("surround21", "surround40", "surround41", "surround50", "surround51", "surround71",
+                         "a52", "dca", "dcahdmi"):
+                f.write(f"pcm.!{name} {{ {args} type empty slave.pcm nothing }}\n")
+        # PipeWire's own tool reads the card as the session manager would, and needs no sound server.
+        with open(f"{d}/said", "w+") as said:
+            p = subprocess.Popen(["spa-acp-tool", "-c", "0", "-p", f'{{ device.profile-set = "{TOGETHER}" }}'],
+                                 stdin=subprocess.PIPE, stdout=said, stderr=said, text=True,
+                                 env={**os.environ, "ALSA_CONFIG_PATH": f"{d}/asound.conf"})
+            try:
+                # One line at a time: the tool loses what comes with it in one read.
+                p.stdin.write("list-profiles\n")
+                p.stdin.flush()
+                time.sleep(3)
+                p.stdin.write("quit\n")
+                p.stdin.flush()
+                p.wait(timeout=20)
+            finally:
+                p.kill()
+                p.wait()
+            said.seek(0)
+            all_said = said.read()
+    got = re.findall(r'name:"((?:output|input):[^"]+)"', all_said)
+    seen["settings of a made-up shared card"] = got or all_said[-1500:]
+    wanted = {"output:analog-stereo", "output:iec958-stereo", "output:hdmi-stereo", "output:hdmi-stereo-extra1",
+              "input:analog-stereo"}
+    checks["speakers and screens of one card are outputs at the same time"] = any(
+        set(name.split("+")) == wanted for name in got)
+
+
 def set_aside():
     """The machine's own card gives no output for the steps of the choice: its line out would, rightly, come
     before a digital output."""
@@ -199,6 +248,7 @@ def set_aside():
 def judge():
     names()
     kinds()
+    together()
     set_aside()
     board, board_id = card("g24-board", "5:spdif:unknown:0:Digital Output (S/PDIF)")
     gpu, gpu_id = card("g24-gpu", "4:hdmi:yes:5900:HDMI / DisplayPort")

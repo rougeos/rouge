@@ -1,0 +1,16 @@
+The app framework in this folder (kit/) is licensed under either of
+
+- the MIT license (LICENSE-MIT in this folder), or
+- the Apache License, Version 2.0 (LICENSE-APACHE in this folder),
+
+at your option.
+
+SPDX-License-Identifier: MIT OR Apache-2.0
+
+Two folders are an exception for a time: apps/canvas and apps/prototypes are
+tools of the project's own, not parts of the framework, and are GPL-3.0-only
+(LICENSE at the repository's root) until they move out of this folder.
+
+Code of others that is kept here (vendored, patched or derived, and the fonts
+and drawings) keeps its own license and notice, in the file beside it or at its
+head.

@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T12:49Z
+updated: 2026-12-29T15:33Z
 ---
 
 ## Goal
@@ -25,3 +25,11 @@ Waiting for something before they go in: screens in the list of sound outputs (T
 
 - [ ] A full run is green, on both architectures
 - [ ] It is on `main`, and the coordinators whose work it touches are told
+
+## Log
+
+- 2026-12-29T13:58Z In the branch now: the disk list's rows, files on trial images, Windows on another disk, small files, the bus limits, the folder move, crash reports, development environments' engine, the translator after its reviews (off), and the maker's label. It is pushed when image 27's builds are through.
+- 2026-12-29T13:59Z Pushed: the full run has begun. It builds everything from the desktop's new folders for the first time.
+- 2026-12-29T14:46Z Image 27 goes to main together with this one. Its first full run was red in five parts; all were the tests' own, behind two changes of the image or too early by a moment. They are repaired here.
+- 2026-12-29T15:21Z The first build of this image failed at one element, which builds on PCs only and lacked a tool in its sandbox. It is repaired, and what was already built is kept. The full run starts when the other architecture's build has ended.
+- 2026-12-29T15:33Z The full run of image 28, with all of image 27 in it, has started.
