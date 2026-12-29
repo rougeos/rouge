@@ -44,6 +44,7 @@ APP = os.path.join(KIT, "apps", "lock")
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from checks import check, failures  # noqa: E402
 from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
+from kitapp import Inspect  # noqa: E402
 from pixels import near, pixel, png_rows  # noqa: E402
 from upower import FAKE_POWER, UPower  # noqa: E402
 
@@ -201,7 +202,7 @@ def run(work, built):
     upower.start()
     with open(os.path.join(folder, "lock.shell"), "w") as f:
         # The compositor hands a shell part a few variables alone: the bus's address goes in its command.
-        f.write(f"command = /usr/bin/env DBUS_SYSTEM_BUS_ADDRESS={upower.address} {shutil.which('node')} {CLI} start --app {APP} --bundle {BUNDLE}\nlock = yes\n")
+        f.write(f"command = /usr/bin/env DBUS_SYSTEM_BUS_ADDRESS={upower.address} KIT_INSPECT={work}/inspect {shutil.which('node')} {CLI} start --app {APP} --bundle {BUNDLE}\nlock = yes\n")
     with open(os.path.join(work, "desktop.py"), "w") as f:
         f.write(DESKTOP)
     with open(os.path.join(folder, "desktop.shell"), "w") as f:
@@ -337,6 +338,9 @@ def run(work, built):
         check("lock.has-the-accessibility-bus", "unix:" in address.stdout, {"it is at": address.stdout.strip() or address.stderr.strip()})
         check("lock.rests-while-open", lock()["stage"] == "open" and p["shown"] == 0 and drawn_frames() == frames and program()["told"] == p["told"] and sum(woke.values()) < 40,
               {"stage": lock()["stage"], "program": p, "frames": drawn_frames() - frames, "wakes in 5 s": woke})
+        # What it took for its start and no longer uses goes back to the system a few seconds after its last frame.
+        said = Inspect(os.path.join(work, "inspect")).call("memory")["malloc"]
+        check("lock.gives-memory-back-at-rest", said["last_release_ms"] is not None, said)
 
         # Locked: each picture from the first locked one on is the program's.
         told(cmd="lock")
