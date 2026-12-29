@@ -85,7 +85,7 @@ What the menu does then depends on whether it has sent the call:
 `Prepare` finds others signed in and nothing of the system's in the way. Then, for a restart or a shutdown at a person's own desktop:
 
 1. It says "asking" and asks the account service ([com.rougeos.Question](../../accounts/com.rougeos.Question.varlink)), with everybody else who is signed in. The desktop puts the question and the account service checks the password ([spec 26](../../../specs/26-account-service.md), section 18.4). No password comes to this service.
-2. The question is taken back when the caller closes its connection or another program of the person's prepares.
+2. The question is taken back when the caller closes its connection or another program of the person's prepares. Once the call that was prepared has arrived, another `Prepare` ends nothing of it.
 3. After a yes it looks at all of it anew, and says "ready". The ten minutes begin then.
 4. The call that was prepared goes past those people and nobody else. With one more signed in, it is `AdministratorNeeded` again, with everybody's names. Somebody who has signed out since changes nothing.
 

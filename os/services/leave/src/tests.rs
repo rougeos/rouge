@@ -1141,8 +1141,10 @@ fn a_yes_ends_with_a_lock_a_sleep_a_change_in_front_and_its_time() {
         std::thread::sleep(Duration::from_millis(1600));
         says(question, YES);
         let is_ready = read_message(&mut mine, 4096, Duration::from_secs(60)).is_ok_and(|m| m == READY);
+        // "Ready" alone says nothing: it is written before the wait.
+        let ready = Instant::now();
         assert!(rest(mine).is_empty());
-        is_ready
+        is_ready && ready.elapsed() >= Duration::from_secs(1)
     }));
 }
 
@@ -1169,7 +1171,87 @@ fn a_question_is_taken_back_when_nobody_waits_for_it() {
     assert!(f.orders().is_empty() && svc.prepared.lock().unwrap().is_empty());
 }
 
-/// No test by itself: the service of the next three, in a process of its own
+/// The looks after the yes have their own time, not what the question left of
+/// theirs, and without an answer nothing is ready.
+#[test]
+fn a_login_service_that_says_nothing_after_the_yes_is_not_ready() {
+    let f = Fake::new().with_marie();
+    let (accounts, svc) = (Accounts::of(&f), Arc::new(Service { ask_time: Duration::from_secs(2), ..f.service(30) }));
+    assert!(once_in_five(|| {
+        let (mut mine, question) = accounts.asked(&svc, &RESTART);
+        std::thread::sleep(svc.ask_time + Duration::from_millis(100));
+        says(question, YES);
+        read_message(&mut mine, 4096, Duration::from_secs(60)).is_ok_and(|m| m == READY)
+    }));
+    let (mine, question) = accounts.asked(&svc, &RESTART);
+    f.says(LINES, &[&[HANGS]]);
+    says(question, YES);
+    assert_eq!(rest(mine), [failed("unknown")]);
+    assert!(f.orders().is_empty() && svc.prepared.lock().unwrap().is_empty());
+}
+
+/// Nothing would tell of a lock any more: the yes is over.
+#[test]
+fn a_yes_ends_when_its_session_cannot_be_watched_any_more() {
+    let f = Fake::new().with_marie();
+    let (accounts, svc) = (Accounts::of(&f), Arc::new(f.service(30)));
+    let sessions = f.dir.join("sessions");
+    // While it waits for the call.
+    let mine = accounts.said_yes(&svc, &RESTART);
+    std::fs::remove_dir(&sessions).unwrap();
+    assert!(rest(mine).is_empty());
+    // While the question stands.
+    std::fs::create_dir(&sessions).unwrap();
+    let (mine, question) = accounts.asked(&svc, &RESTART);
+    std::fs::remove_dir(&sessions).unwrap();
+    says(question, YES);
+    assert!(rest(mine).is_empty());
+    // Where it cannot be watched from the start, no question is put: the
+    // connection is closed with nothing on it.
+    assert_eq!(replies(&svc, 1000, true, sent(&preparing(&RESTART))).0, [failed("unknown")]);
+    is_taken_back(accounts.waits());
+    assert!(f.orders().is_empty() && svc.prepared.lock().unwrap().is_empty());
+}
+
+/// Once the call has arrived, what another program prepares does not end it.
+#[test]
+fn a_second_prepare_after_the_call_does_not_end_the_yes() {
+    let f = Fake::new().with_marie().ends_soon();
+    let (accounts, svc) = (Accounts::of(&f), Arc::new(f.service(30)));
+    let mine = accounts.said_yes(&svc, &RESTART);
+    f.asked.lock().unwrap().clear();
+    f.says(LINES, &[&[&format!("{SLOW}{{}}")]]);
+    let heard = std::thread::spawn(move || then(mine, &message(&RESTART)));
+    while !f.has_asked("ListInhibitors") {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let _other = prepared(&svc, &Call::SignOut);
+    assert_eq!(heard.join().unwrap(), [begun(), failed("takenBack")]);
+}
+
+/// The question is nothing to wait for: it goes with the service.
+#[test]
+fn told_to_stop_while_a_question_stands_it_ends_at_once() {
+    let f = Fake::new().with_marie();
+    let accounts = Accounts::of(&f);
+    let call = [&preparing(&RESTART)[..], b"\0"].concat();
+    assert!(once_in_five(|| {
+        let question = std::cell::RefCell::new(None);
+        let (r, t) = told_to_stop(&f, &call, |s| {
+            assert_eq!(read_message(s, 4096, Duration::from_secs(60)).unwrap(), ASKING);
+            let mut asked = accounts.waits();
+            read_message(&mut asked, 4096, Duration::from_secs(60)).unwrap();
+            *question.borrow_mut() = Some(asked);
+            true
+        });
+        assert!(r.is_empty(), "{r:?}");
+        is_taken_back(question.into_inner().unwrap());
+        t < Duration::from_secs(1)
+    }));
+    assert!(f.orders().is_empty());
+}
+
+/// No test by itself: the service of the tests of the stop, in a process of its own
 /// because it ends. Its one caller is on its standard input.
 #[test]
 #[ignore = "started by the tests of the stop"]
