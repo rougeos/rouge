@@ -1,0 +1,30 @@
+---
+id: T2646
+title: Preview: PDF files in the packaged viewer
+status: in-progress
+owner: apps-coordinator
+area: apps
+created: 2026-12-29
+updated: 2026-12-29T19:14Z
+blocked: Waiting for OS T2647 to report current sizes and licenses, then deliver the shared decoder. Check a two-page PDF in packaged Preview with the read-only document grant from T844.
+---
+
+## Goal
+
+The packaged picture viewer opens PDF files too.
+
+The way a confined helper gets one file is settled and seen (T701). For PDF the framework's package lacks the two commands of Poppler that the helper calls.
+
+- What the package needs, its size and its license are written before it is added.
+- kit/docs/proposals/pictures.md names this task instead of T701.
+
+## Log
+
+- 2026-12-29T19:10Z started: T701 answered the file access question. Checking what the confined PDF reader needs beyond the image decoders in T1017 and where to measure the added size on both architectures.
+- 2026-12-29T19:12Z The extension already ships the picture helper. It omits the page decoder, and the helper returns unsupported for every PDF in a Flatpak. The decoder currently runs the two image commands by absolute path.
+  - T675 measured 5.2 MB of Poppler files on arm64. That excludes the existing image readers. Checking the pinned builds for page, the two commands, their library and any further files the stock Platform needs.
+- 2026-12-29T19:14Z Verified the December 27 arm64 test image, manifest 062bdb24817c. Its freedesktop-sdk pin selects Poppler 26.11.0. The two GPL programs run separately from the MIT page decoder.
+  - pdfinfo was 137,256 bytes, pdftoppm 70,952 and libpoppler.so.166.0.0 was 4,960,824. The three total 5,169,032 bytes. That revision of page added 484,944 for 5,653,976 bytes of files.
+  - The decoder changed after this build. This excludes notices and any other missing libraries. Sent OS the figures and the absolute link from Poppler’s COPYING to the common license directory. The package needs the actual text.
+- 2026-12-29T19:14Z Updated the Apps plan, T103 and the picture proposal to distinguish delivered images from packaged PDF support. OS accepted T2647 to measure the current package on both architectures. Lead has the preliminary size and license information.
+- 2026-12-29T19:14Z blocked: Waiting for OS T2647 to report current sizes and licenses, then deliver the shared decoder. Check a two-page PDF in packaged Preview with the read-only document grant from T844.
