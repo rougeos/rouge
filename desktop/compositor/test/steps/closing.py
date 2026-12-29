@@ -4,6 +4,7 @@ import os
 import socket
 import time
 
+DOCK = "org.rouge.Shell.dock"
 SECONDS = (29, 29)  # pixman and gles on a hosted runner
 
 BAR = "org.rouge.Shell.menu-bar"
@@ -169,6 +170,12 @@ def quitting(hc, renderer, target, work):
     listener.listen(4)
     with open(os.path.join(folder, "desk.shell"), "w") as f:
         f.write(f"command = {probe} --connect {path}\nfeed = yes\napps = yes\nends = yes\n")
+    # A window is minimized only where a dock stands (minimize.rs).
+    docks = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    docks.bind(os.path.join(rt, "dock.sock"))
+    docks.listen(4)
+    with open(os.path.join(folder, "dock.shell"), "w") as f:
+        f.write(f"command = {probe} --connect {os.path.join(rt, 'dock.sock')}\norder = 10\nfeed = yes\ndock = {DOCK}\n")
     comp, ctl, cenv, log = hc.start(renderer, target, rt, f"wayland-quitting-{renderer}", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}, ("--shell-folders", folder))
     probes, desk = [], None
     say = lambda ok, what: hc.check(ok, f"{renderer}: {what} (T111)")
@@ -205,8 +212,10 @@ def quitting(hc, renderer, target, work):
         time.sleep(0.3)
 
     try:
-        desk = hc.ShellProbe(listener)
+        desk, dock = hc.ShellProbe(listener), hc.ShellProbe(docks)
+        probes.append(dock)
         desk(f"layer {BAR} top 0 28 222222 anchor=tlr exclusive=28 keyboard=none")
+        dock(f"layer {DOCK} top 400 50 222222 anchor=b exclusive=50 keyboard=none")
         film, draw, term = window(FILM), window(DRAW), window(TERM)
         asked_about(draw)
         time.sleep(0.3)
@@ -229,21 +238,8 @@ def quitting(hc, renderer, target, work):
         time.sleep(0.5)
         say(closes(film, draw, term) == [1, 1, 0], f"the dialog gone, its window is asked, once: {closes(film, draw, term)}")
 
-        # The app asks about unsaved work, the person says no and goes to another app; a dialog that
-        # the first one opens later is none of the order's, and does not take the keyboard.
-        def focused():
-            return next((w["id"] for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["focused"]), None)
-
-        term_id = next(w["id"] for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["app_id"] == TERM)
+        # The app asks about unsaved work, and the person says no.
         asked_about(draw)
-        asked = focused()
-        draw("d close dlg")
-        time.sleep(0.3)
-        hc.ask(ctl, {"cmd": "test_focus", "id": term_id})
-        went = focused()
-        asked_about(draw)
-        then = focused()
-        say(asked != term_id and went == term_id and then == term_id, f"an app asked once, and whose question was brought forward, is left alone: asked {asked}, gone to {went} of {term_id}, then {then}")
         draw("d close dlg")
         time.sleep(3)
         early = told("kept")
@@ -258,6 +254,32 @@ def quitting(hc, renderer, target, work):
 
         def counts(*windows, before):
             return [now - was for now, was in zip(closes(*windows), before)]
+
+        def focused():
+            return next((w["id"] for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["focused"]), None)
+
+        def goes_to_term_then_draw_asks():
+            """Who has the keyboard after each."""
+            hc.ask(ctl, {"cmd": "test_focus", "id": next(w["id"] for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["app_id"] == TERM)})
+            went = focused()
+            asked_about(draw)
+            then = focused()
+            draw("d close dlg")
+            time.sleep(0.3)
+            return went, then
+
+        # The person says no to an app's question and goes to another app: a dialog that the first one
+        # opens later does with the keyboard what it does with no order.
+        press()
+        alone = goes_to_term_then_draw_asks()
+        press()
+        quit_apps(DRAW)
+        asked_about(draw)
+        draw("d close dlg")
+        time.sleep(0.3)
+        after = goes_to_term_then_draw_asks()
+        say((alone[0] == alone[1]) == (after[0] == after[1]), f"an app asked once, and whose question was brought forward, is left alone: with no order {alone}, after one {after}")
+        quit_apps()
 
         asked_about(term)
         before = closes(film, term)
@@ -299,15 +321,17 @@ def quitting(hc, renderer, target, work):
         # A window that came back for the order and then had its question is the person's: not minimized again.
         draw("minimize")
         time.sleep(0.3)
+        was_away = is_minimized(DRAW)
         press()
         quit_apps(DRAW)
         asked_about(draw)
         draw("d close dlg")
         time.sleep(0.3)
         quit_apps()
-        say(is_minimized(DRAW) is False, f"a window that had its question stays when the order is taken back: {is_minimized(DRAW)}")
+        say(was_away is True and is_minimized(DRAW) is False, f"a window that had its question stays when the order is taken back: {was_away}, {is_minimized(DRAW)}")
         film("minimize")
         time.sleep(0.3)
+        away = minimized()
         press()
         quit_apps(FILM)
         back = minimized()
@@ -316,24 +340,26 @@ def quitting(hc, renderer, target, work):
         feed({"end": "begins"})
         feed({"end": "back"})
         say(len(told("refused")) == was + 1, f"an order that stands as an end begins is told as refused: {was}, {told('refused')}")
-        say(back is False and minimized() is True, f"an end takes an order to quit back first: the window that came for it is minimized again: {back}, {minimized()}")
+        say(away is True and back is False and minimized() is True, f"an end takes an order to quit back first: the window that came for it is minimized again: {away}, {back}, {minimized()}")
 
         asked_about(term)
+        before = closes(term)
         press()
         quit_apps(TERM)
         quit_apps()
         term("d close dlg")
         time.sleep(0.5)
-        say(closes(term) == [0], f"an order taken back asks no more, though the dialog has gone: {closes(term)}")
+        say(counts(term, before=before) == [0], f"an order taken back asks no more, though the dialog has gone: {counts(term, before=before)}")
 
         asked_about(term)
+        before = closes(term)
         press()
         quit_apps(TERM)
         desk("feed-close")
         time.sleep(0.5)
         term("d close dlg")
         time.sleep(0.5)
-        say(closes(term) == [0], f"the piece's feed gone, its order is over: {closes(term)}")
+        say(counts(term, before=before) == [0], f"the piece's feed gone, its order is over: {counts(term, before=before)}")
     finally:
         for p in probes + ([desk] if desk else []):
             p.close()
