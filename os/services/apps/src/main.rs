@@ -26,6 +26,7 @@ mod hold;
 mod jobs;
 mod landlock;
 mod languages;
+mod links;
 mod lock;
 mod names;
 mod open;

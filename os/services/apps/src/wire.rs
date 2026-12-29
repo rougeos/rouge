@@ -53,6 +53,7 @@ pub enum Call {
     Look { id: String, source: String },
     Access { id: String },
     About { id: String },
+    Links { scheme: String },
     Refresh { source: String, more: bool },
     Change(Ask),
     Cancel { job: String },
@@ -148,6 +149,12 @@ struct Nothing {}
 #[serde(deny_unknown_fields)]
 struct OneApp {
     id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OneScheme {
+    scheme: String,
 }
 
 #[derive(Deserialize)]
@@ -276,6 +283,7 @@ fn call(method: &str, frame: &Frame) -> Result<Call, BadCall> {
         "Look" => object::<AppOfSource>(parameters).and_then(|p| Ok(Call::Look { id: id(p.id)?, source: source(p.source)? })),
         "Access" => object::<OneApp>(parameters).and_then(|p| Ok(Call::Access { id: id(p.id)? })),
         "About" => object::<OneApp>(parameters).and_then(|p| Ok(Call::About { id: id(p.id)? })),
+        "Links" => object::<OneScheme>(parameters).and_then(|p| if crate::links::is_scheme(&p.scheme) { Ok(Call::Links { scheme: p.scheme }) } else { Err(BadCall::Malformed) }),
         "Refresh" => object::<OneSource>(parameters).and_then(|p| Ok(Call::Refresh { source: source(p.source)?, more: frame.more == Some(true) })),
         "Install" => object::<OneBuild>(parameters).and_then(|p| {
             let commit = if is_commit(&p.commit) { Ok(p.commit) } else { Err(BadCall::Malformed) };
@@ -645,6 +653,48 @@ pub enum Maker {
     Ours,
     Confirmed,
     NotConfirmed,
+}
+
+/// Whose a kind of link is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum KindOf {
+    App,
+    System,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct LinksAnswer {
+    pub scheme: String,
+    pub kind: KindOf,
+    pub apps: Vec<Claimant>,
+}
+
+/// An installed app that declares a kind of link.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Claimant {
+    pub id: String,
+    pub name: Or<String>,
+    pub source: String,
+    pub place: Place,
+    /// As `App`'s.
+    pub installation: Or<String>,
+    /// The desktop entries that declare it, without `.desktop`.
+    pub entries: Vec<String>,
+}
+
+impl Serialize for Claimant {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut m = s.serialize_map(None)?;
+        m.serialize_entry("id", &self.id)?;
+        or_missing!(m, "name" => self.name);
+        m.serialize_entry("source", &self.source)?;
+        m.serialize_entry("place", &self.place)?;
+        or_missing!(m, "installation" => self.installation);
+        m.serialize_entry("entries", &self.entries)?;
+        m.end()
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -1111,6 +1161,36 @@ mod tests {
         assert!(!["", "../x", ".x", "-x", "a/b", "a b", "a\"]"].iter().any(|s| is_source_name(s)));
     }
 
+    // The exchanges that the page gives the desktop (os/docs/apps-service.md,
+    // "Links()"), each request and answer a line.
+    #[test]
+    fn the_pages_examples_of_links_are_of_this_code() {
+        let page = include_str!("../../../docs/apps-service.md");
+        let part = page.split_once("## Links(scheme)").unwrap().1;
+        let lines: Vec<serde_json::Value> = part.split_once("```jsonl\n").unwrap().1.split_once("```").unwrap().0.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+        assert_eq!(lines.len(), 3);
+        for line in lines {
+            let (request, given) = (line["request"].to_string(), &line["answer"]);
+            let ours: serde_json::Value = match p(&request) {
+                Ok(Call::Links { scheme }) => {
+                    let text = |v: &serde_json::Value| v.as_str().unwrap().to_string();
+                    let apps: Vec<Claimant> = given["parameters"]["apps"].as_array().unwrap().iter().map(|a| Claimant {
+                        id: text(&a["id"]),
+                        name: Ok(text(&a["name"])),
+                        source: text(&a["source"]),
+                        place: if a["place"] == "account" { Place::Account } else { Place::Image },
+                        installation: a["installation"].as_str().map(String::from).ok_or("not-recorded"),
+                        entries: a["entries"].as_array().unwrap().iter().map(text).collect(),
+                    }).collect();
+                    let kind = if crate::links::is_system(&scheme) { KindOf::System } else { KindOf::App };
+                    serde_json::from_slice(&answer(&LinksAnswer { scheme, kind, apps }, false).unwrap()).unwrap()
+                }
+                other => panic!("{request}: {other:?}"),
+            };
+            assert_eq!(&ours, given);
+        }
+    }
+
     // The page's own examples, field by field: what is missing says why.
     #[test]
     fn answers_are_as_the_page_says() {
@@ -1402,6 +1482,16 @@ mod tests {
         code.insert("Access>".into(), seen(&[json(&access(true)), json(&access(false))]));
         code.insert("Why".into(), seen(&[json(&why())]));
         code.insert("About>".into(), seen(&[json(&about(true)), json(&about(false))]));
+        let claimant = |is_given: bool| Claimant {
+            id: "a".into(),
+            name: if is_given { Ok("A".into()) } else { Err("not-given") },
+            source: "s".into(),
+            place: Place::Account,
+            installation: if is_given { Ok("1-1".into()) } else { Err("not-recorded") },
+            entries: vec!["a".into()],
+        };
+        code.insert("Claimant".into(), seen(&[json(&claimant(true)), json(&claimant(false))]));
+        code.insert("Links>".into(), seen(&[json(&LinksAnswer { scheme: "x2".into(), kind: KindOf::App, apps: vec![] })]));
         code.insert("Refresh>".into(), seen(&steps.map(|s| json(&s))));
         code.insert("Other".into(), seen(&[json(&other(true)), json(&other(false))]));
         code.insert("Open".into(), seen(&[json(&open(true)), json(&open(false))]));
@@ -1422,11 +1512,12 @@ mod tests {
         let end = || json(&Part::End { end: End::Done });
         code.insert("Text>".into(), seen(&[json(&Part::Text { size: 1, bytes: "eA==".into() }), end()]));
         code.insert("Art>".into(), seen(&[end()].into_iter().chain(pictures().map(|picture| json(&Part::Picture { picture }))).collect::<Vec<_>>()));
-        let calls: [(&str, &[&str]); 15] = [
+        let calls: [(&str, &[&str]); 16] = [
             ("List", &[]),
             ("Look", &["id", "source"]),
             ("Access", &["id"]),
             ("About", &["id"]),
+            ("Links", &["scheme"]),
             ("Refresh", &["source"]),
             ("Install", &["id", "source", "commit"]),
             ("Update", &["id", "installations?"]),
@@ -1453,6 +1544,7 @@ mod tests {
                     "installations" => r#"["1f-2"]"#.into(),
                     "job" => r#""1f-2""#.into(),
                     "on" => "true".into(),
+                    "scheme" => r#""example""#.into(),
                     _ => r#""org.example.App""#.to_string(),
                 };
                 let given: Vec<String> = parameters.keys().filter(|k| Some(k.as_str()) != leave).map(|k| format!(r#""{k}":{}"#, value(k))).collect();
@@ -1463,6 +1555,7 @@ mod tests {
                 Call::Look { .. } => "Look",
                 Call::Access { .. } => "Access",
                 Call::About { .. } => "About",
+                Call::Links { .. } => "Links",
                 Call::Refresh { .. } => "Refresh",
                 Call::Change(Ask::Install { .. }) => "Install",
                 Call::Change(Ask::Update { .. }) => "Update",

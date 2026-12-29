@@ -15,7 +15,7 @@ use crate::jobs::Jobs;
 use crate::open::{self, Marks, Running};
 use crate::refresh::Refreshes;
 use crate::sources::{Folders, Source};
-use crate::wire::{Ask, By, Call, Can, Job, JobKind, JobStep, LookAnswer, Maker, Or, Place, Reason, Setting, Step, Updates};
+use crate::wire::{Ask, By, Call, Can, Job, JobKind, JobStep, KindOf, LookAnswer, Maker, Or, Place, Reason, Setting, Step, Updates};
 use crate::worker::{Limits, Worker};
 use crate::Service;
 use serde_json::{json, Value};
@@ -287,6 +287,47 @@ fn install(apps: &Apps, id: &str) {
 
 fn refresh(apps: &Apps) -> Result<bool, Reason> {
     apps.refresh(SOURCE, &|_| {})
+}
+
+// Two apps that declare one kind of link are both named, each with where it
+// came from, by what their installed builds export (D473).
+#[test]
+fn the_apps_that_declare_a_kind_of_link() {
+    const CHAT: &str = "org.example.Chat";
+    let repo = copied().join("repo");
+    publish(
+        &repo,
+        r#"
+linked() { # ID KINDS
+  app "$1" org.example.Platform 1
+  mkdir -p "$1/export/share/applications"
+  printf '[Desktop Entry]\nType=Application\nName=x\nExec=x %%u\nMimeType=%s\n' "$2" > "$1/export/share/applications/$1.desktop"
+  flatpak build-export repo "$1" stable
+}
+linked org.example.Editor 'x-scheme-handler/example;x-scheme-handler/mailto;x-scheme-handler/rouge-settings;'
+linked org.example.Chat 'x-scheme-handler/example;'
+"#,
+    );
+    let apps = account(&format!("{}/ok", serve(repo)));
+    let named = |scheme: &str| {
+        let answer = apps.links(scheme).unwrap();
+        let apps: Vec<(String, String, Vec<String>)> = answer.apps.into_iter().map(|a| (a.id, a.source, a.entries)).collect();
+        (answer.kind, apps)
+    };
+    let one = |id: &str| (id.to_string(), SOURCE.to_string(), vec![id.to_string()]);
+    assert_eq!(named("example"), (KindOf::App, vec![]), "nothing is installed");
+    install(&apps, EDITOR);
+    assert_eq!(named("example"), (KindOf::App, vec![one(EDITOR)]));
+    install(&apps, CHAT);
+    assert_eq!(named("example"), (KindOf::App, vec![one(CHAT), one(EDITOR)]));
+    let installation = |answer: crate::wire::LinksAnswer| answer.apps[0].installation.clone();
+    assert_eq!(installation(apps.links("example").unwrap()), apps.list().unwrap().apps[0].installation, "as List has it");
+    assert_eq!(named("other"), (KindOf::App, vec![]));
+    for kept in ["mailto", "rouge-settings"] {
+        assert_eq!(named(kept), (KindOf::System, vec![]), "{kept}: declared, and no app's");
+    }
+    sh(&apps.account, &format!("flatpak uninstall --user -y --noninteractive {CHAT}"));
+    assert_eq!(named("example"), (KindOf::App, vec![one(EDITOR)]));
 }
 
 #[test]

@@ -4,7 +4,7 @@
 
 The names and types are in the interface file, [`os/services/apps/com.rougeos.Apps.varlink`](../services/apps/com.rougeos.Apps.varlink), and the service's tests hold its code to it. This page explains them.
 
-Four calls change nothing for an app:
+These calls change nothing for an app:
 
 | Call | What it answers | Uses the network |
 | --- | --- | --- |
@@ -12,6 +12,7 @@ Four calls change nothing for an app:
 | `Look(id, source)` | one app of a source, as it would be installed now | yes |
 | `Access(id)` | what an installed app gets here now, and what it asks for and is refused | no |
 | `About(id)` | who an installed app is from: what the question at its first start says of it | no |
+| `Links(scheme)` | which installed apps declare a kind of link of their own | no |
 | `Refresh(source)` | fetches the source's catalogue, and says how far it is | yes |
 
 The others change one, or are about those that do. They are in [Installing, updating, removing](#installing-updating-removing) and [Updates by themselves](#updates-by-themselves):
@@ -457,6 +458,59 @@ microphone[fr]=Pour participer aux appels
 - **A line** is at most 120 characters. Control characters, those that turn the direction of writing and those that are not seen are taken out first. A line that is still too long, or has nothing left, is passed over and never cut; the next one that would serve is taken.
 - **It says nothing of what the app asks for:** a word that is not here may still be asked about. `asks` in `Access` has those.
 - **Nobody has checked it.** Never show it as the system's words.
+
+## Links(scheme)
+
+An app can have a kind of link of its own, such as `example://` ([D473](../../decisions/D473-a-browser-may-lead-back-into-an-app.md)). `Links` says which installed apps declare one. It reads only the machine.
+
+```
+→ {"method": "com.rougeos.Apps.Links", "parameters": {"scheme": "example"}}
+```
+
+`scheme` is in small letters, without the colon: a letter, then letters, digits, `+`, `-` or `.`, 2 to 255 in all. Anything else is `BadRequest`.
+
+| Field | What it is |
+| --- | --- |
+| `scheme` | as asked |
+| `kind` | `app`, or `system`: the kind is the system's own, and `apps` is empty whatever an app declares |
+| `apps` | each installed app that declares it, once; the account's copy before the system's |
+
+Of each app:
+
+| Field | What it is |
+| --- | --- |
+| `id`, `name`, `source`, `place` | as in `List`; `name_missing` is `not-given` |
+| `installation` | as in `List`: this install, so that a kept choice does not pass to another one; `installation_missing` is `not-recorded`, always so for a copy that comes with the system |
+| `entries` | the app's desktop entries that declare the kind, without `.desktop` |
+
+An app declares a kind with `MimeType=x-scheme-handler/SCHEME` in a desktop entry that its installed build exports and that is named for the app. What an app says while it runs counts for nothing. A `Hidden=true` entry does not count, nor does an entry in the person's own `applications` folder, which is no installed app.
+
+The system's own kinds are the web's (`http`, `https`); mail, telephone and the other common kinds, which are not decided (D473); files, a page's own content and parts of the system (`file`, `javascript`, `data`, `blob`, `about` and the like); and every name that starts with `rouge-` or `com.rougeos.`. The whole list is in [`links.rs`](../services/apps/src/links.rs), and the portal's front end refuses the same ones.
+
+Three answers, as the service writes them:
+
+```jsonl
+{"request":{"method":"com.rougeos.Apps.Links","parameters":{"scheme":"example"}},"answer":{"parameters":{"scheme":"example","kind":"app","apps":[{"id":"org.example.Chat","name":"Chat","source":"flathub","place":"account","installation":"1f-2","entries":["org.example.Chat"]}]}}}
+{"request":{"method":"com.rougeos.Apps.Links","parameters":{"scheme":"example"}},"answer":{"parameters":{"scheme":"example","kind":"app","apps":[{"id":"org.example.Chat","name":"Chat","source":"flathub","place":"account","installation":"1f-2","entries":["org.example.Chat"]},{"id":"org.example.Other","name":"Other","source":"flathub","place":"image","installation_missing":"not-recorded","entries":["org.example.Other.links"]}]}}}
+{"request":{"method":"com.rougeos.Apps.Links","parameters":{"scheme":"mailto"}},"answer":{"parameters":{"scheme":"mailto","kind":"system","apps":[]}}}
+```
+
+### For the desktop's half
+
+The portal's front end (our patch, `os/patches/xdg-desktop-portal`) takes a link of a sandboxed app that is a web link or of an app's own kind, and asks the desktop's backend each time, before anything starts:
+
+- **The call:** `org.freedesktop.impl.portal.AppChooser.ChooseApplication(handle, app_id, parent_window, choices, options)`. `app_id` is who asks (empty for a program in no sandbox that cannot be named). `options.content_type` is `x-scheme-handler/SCHEME`, `options.uri` the link. `choices` are desktop entries without `.desktop`.
+- **The answer:** `(0, {choice, activation_token})` starts `choice` with the link. `(1, {})` ends the request and nothing opens. That is what the desktop answers for an app's own kind until T2596 is built.
+- **The front end judges none of the rest.** Whether the asker is a browser (the system's own, or one that the person chose for web links), whether the person pressed just now, the question "Open Example?" and which of two apps is meant are the desktop's (D473).
+
+The front end does not check `choice`, so the desktop holds to these:
+
+- Ask `Links` anew for each request. Hand a link only to an entry that is in `choices` and in the `entries` of an app that `Links` names. `choices` also holds what the person's own files add.
+- With two apps or more, hand over nothing before the person has chosen one.
+- A choice is kept for the app's `id`, `source` and `installation`. When one of them is another, ask again.
+- On `kind: system`, on any error and on no answer, hand over nothing.
+
+`SchemeSupported` of the portal still says yes for `http` and `https` alone.
 
 ## Permissions
 

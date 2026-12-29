@@ -40,6 +40,39 @@ class Messages(unittest.TestCase):
         self.assertEqual((fields[8], fields[9], len(body)), ("sha{sv}", 1, 16))
 
 
+def request(app, choices, content):
+    """A ChooseApplication's body as the front end writes it."""
+    a, pad, text = asks, asks["pad"], asks["text"]
+    body = pad(text("/a/handle"), 4) + text(app)
+    body = pad(body, 4) + text("")
+    words = b""
+    for choice in choices:
+        words = pad(words, 4) + text(choice)
+    body = pad(body, 4) + struct.pack("<I", len(words)) + words
+    entries = b""
+    for key, value in (("last_choice", "x"), ("content_type", content), ("uri", "t2597-app://x")):
+        entries = pad(entries, 8) + pad(text(key) + b"\x01s\0", 4) + text(value)
+    body = pad(body, 4) + struct.pack("<I", len(entries))
+    return pad(body, 8) + entries
+
+
+class StandIn(unittest.TestCase):
+    def test_the_request_is_read(self):
+        got = guest.read_request(request("org.example.Ask", ["a.B", "a.B.links"], "x-scheme-handler/t2597-app"))
+        self.assertEqual(got, ("org.example.Ask", ["a.B", "a.B.links"], "x-scheme-handler/t2597-app"))
+        self.assertEqual(guest.read_request(request("", [], "x-scheme-handler/x2")), ("", [], "x-scheme-handler/x2"))
+
+    def test_only_the_browsers_link_to_the_one_app_is_handed_over(self):
+        one = {"parameters": {"kind": "app", "apps": [{"id": "a.b.C", "entries": ["a.b.C"]}]}}
+        two = {"parameters": {"kind": "app", "apps": one["parameters"]["apps"] + [{"id": "a.b.D", "entries": ["a.b.D"]}]}}
+        system = {"parameters": {"kind": "system", "apps": one["parameters"]["apps"]}}
+        self.assertEqual(guest.chosen(one, ["a.b.C", "a.b.D"], "x.Browser", "x.Browser"), "a.b.C")
+        for declaring, choices, asker, browser in (
+                (one, ["a.b.C"], "x.Other", "x.Browser"), (one, ["a.b.C"], "", None), (one, ["a.b.D"], "x", "x"),
+                (two, ["a.b.C", "a.b.D"], "x", "x"), (system, ["a.b.C"], "x", "x"), ({"error": "no"}, ["a.b.C"], "x", "x")):
+            self.assertIsNone(guest.chosen(declaring, choices, asker, browser), (declaring, choices, asker, browser))
+
+
 class Rows(unittest.TestCase):
     def test_a_place_to_press_is_clear_of_the_other_window(self):
         app, other = [320, 250, 640, 300], [490, 80, 300, 640]

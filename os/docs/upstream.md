@@ -92,7 +92,7 @@ Changes that are a design of ours and not a fault of the project. Each could be 
 | Orca (51.2) | `os/patches/orca/0003-no-percentage-over-value-text.patch` | A slider with a value text was said twice, the text and then a percentage Orca works out; the percentage is left out then (T2423). 2 places, 2026-12-29. Not reported; the owner decides. |
 | Orca (51.2) | `os/patches/orca/0004-no-look-for-another-by-name.patch` | Orca looks for another one by the name of its process at its start; here a unit starts it, so the look is left out. | 2 added lines | 2026-12-29 | Not reported; the owner has not been asked. |
 | Orca (51.2) | `os/patches/orca/0005-no-echo-of-modifier-and-action-keys.patch` | Orca says every key by default, "left shift" or "left super" before what the controls say; the echo of modifier and action keys is off by default here (a choice of ours, the person's own stays). | 4 changed lines | 2026-12-29 | Ours alone: not for the project. |
-| xdg-desktop-portal (1.22.2) | `os/patches/xdg-desktop-portal/0001-open-uri-web-links-only.patch` | Of what an app may open through the portal, web links alone, and the backend is asked for each, so that the desktop can hold to a press (T2055, D255). Files, folders and other links are refused. 36 changed lines, since 2026-12-28. |
+| xdg-desktop-portal (1.22.2) | `os/patches/xdg-desktop-portal/0001-open-uri-web-links-only.patch` | Of what an app may open through the portal, web links and links of an app's own kind alone, and the backend is asked for each, so that the desktop can hold to a press and to who is a browser (T2055, T2597, D255, D473). Files, folders, mail and other kinds of the system's own are refused. 89 changed lines, since 2026-12-28; app links since 2026-12-29. |
 
 ## Dropped
 

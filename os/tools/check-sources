@@ -161,6 +161,8 @@ CHECKS = [
     check("self-test of rouge-cable-write (test_cable_write.py)", PY + ["os/tests/test_cable_write.py"]),
     # G46's own parts, with no machine (T2055).
     check("self-test of the web link rows (test_links.py)", PY + ["os/tests/test_links.py"]),
+    # Which links the portal's front end lets through, from our patch (T2597).
+    check("unit tests of the portal patch's judging of links (test_portal_links.py)", PY + ["os/tests/test_portal_links.py"]),
     # GitHub refuses a workflow with a step's script over 21,000 characters.
     check("no step of base.yml is too long for GitHub",
           PY + ["os/tools/workflow-step-length", ".github/workflows/base.yml"]),

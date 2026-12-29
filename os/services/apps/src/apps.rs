@@ -3,10 +3,10 @@
 use crate::flatpak::{self, Act, Build, Error, Installation, Installed, KeyFile, Kind, Offered, Operation, Piece, Remote};
 use crate::failure::{is_offline, reason};
 use crate::names::{self, Listed, Names};
-use crate::{bus, changed, framework, languages, reasons, reserved, rules, settings};
+use crate::{bus, changed, framework, languages, links, reasons, reserved, rules, settings};
 use crate::sources::{self, Folders, Source};
 use crate::open::{self, Running, Took};
-use crate::wire::{AboutAnswer, AccessAnswer, App, Ask, Brought, Can, Catalogue, ListAnswer, LookAnswer, Maker, Open, Or, Other, Place, Reason, SourceState};
+use crate::wire::{AboutAnswer, AccessAnswer, App, Ask, Brought, Can, Catalogue, Claimant, KindOf, LinksAnswer, ListAnswer, LookAnswer, Maker, Open, Or, Other, Place, Reason, SourceState};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -361,6 +361,38 @@ impl Apps {
             Reason::BadSignature
         })?;
         Ok((source, remote))
+    }
+
+    /// Which installed apps declare a kind of link (D473): each app once, the
+    /// account's copy before the image's, by what its installed build exports.
+    /// It fails when the image's apps cannot be read: a second app that
+    /// declares the kind could be one of them.
+    pub fn links(&self, scheme: &str) -> Result<LinksAnswer, Reason> {
+        let answer = |kind, apps| Ok(LinksAnswer { scheme: scheme.into(), kind, apps });
+        if links::is_system(scheme) {
+            return answer(KindOf::System, Vec::new());
+        }
+        let (account, image) = (self.in_account()?, self.in_image().map_err(|_| Reason::Failed)?);
+        let (ours, theirs) = (current(&account), current(&image));
+        let ids: BTreeSet<&str> = ours.keys().chain(theirs.keys()).copied().collect();
+        let claimant = |id: &str| {
+            let (app, place) = ours.get(id).map_or_else(|| (theirs[id], Place::Image), |app| (*app, Place::Account));
+            let installation = if place == Place::Account { &self.account } else { &self.image };
+            let exported = installation.join(app.piece.to_string()).join(&app.commit).join("export/share/applications");
+            let entries = links::declaring(&exported, id, scheme);
+            (!entries.is_empty()).then(|| Claimant {
+                id: id.into(),
+                name: app.name.as_deref().and_then(names::clean).ok_or("not-given"),
+                source: app.source.clone(),
+                place,
+                installation: match place {
+                    Place::Account => install_of(&self.folder(&app.piece)).map(|(name, _)| name),
+                    Place::Image => Err("not-recorded"),
+                },
+                entries,
+            })
+        };
+        answer(KindOf::App, ids.into_iter().filter_map(claimant).collect())
     }
 
     pub fn list(&self) -> Result<ListAnswer, Reason> {
