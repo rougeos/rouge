@@ -29,6 +29,9 @@ const TIME: Duration = Duration::from_secs(5);
 /// Seconds for the making of one, which takes some hundredths, and for the wait before the end of
 /// one. rouge-disks gives a making up a little later (os/services/disks/src/views.rs).
 const MOST: u32 = 15;
+/// From one writing out of a volume to the next: what is written is this old on the disk at
+/// most, and the time that the writing takes.
+const EVERY: i32 = 5_000;
 
 /// The signal ends the process, whatever it waits for, unless the kernel lets nothing end it. 0:
 /// it does not come.
@@ -43,13 +46,28 @@ fn attend(call: &mut UnixStream) -> Result<(), String> {
         return Err(format!("a caller that is not {CALLER}: {}", caller.class()));
     }
     call.set_read_timeout(Some(TIME)).and_then(|()| call.set_write_timeout(Some(TIME))).map_err(|e| e.to_string())?;
-    let mut line = Vec::new();
-    (&*call).take(ask::MOST).read_to_end(&mut line).map_err(|e| format!("nothing was asked: {e}"))?;
+    let not = |e: std::io::Error| format!("nothing was asked: {e}");
+    let (mut line, mut byte) = (Vec::new(), [0]);
+    while (line.len() as u64) < ask::MOST && !line.ends_with(b"\n") && (&*call).read(&mut byte).map_err(not)? == 1 {
+        line.push(byte[0]);
+    }
+    // The call for a writing out lasts: its caller says at its end that it has said everything.
+    // Every other has said it with its one line.
+    if !line.starts_with(b"write-out ") {
+        (&*call).take(ask::MOST).read_to_end(&mut line).map_err(not)?;
+    }
     let ask = Ask::read(&line).ok_or("it was asked something else")?;
     let places = Places::real().map_err(|e| format!("where things are: {e}"))?;
     let people = Real { call: call.as_fd() };
-    ends_after(MOST);
+    if ask.what != What::WriteOut {
+        ends_after(MOST);
+    }
     let answer = match ask.what {
+        // With no limit: a slow disk takes as long as it takes, and only its own process waits.
+        What::WriteOut => {
+            let _ = call.write_all(b"begun\n");
+            views::write_out(&places, &people, &ask, &mut || sys::is_over(call.as_fd(), EVERY))
+        }
         What::Make { person } => views::make(&places, &people, (&ask, person), &mut |_| {}),
         // With the last one of a volume the kernel writes out, for as long as that takes.
         What::TakeAway => views::take_away(&places, &ask, &mut |now| {

@@ -8,7 +8,7 @@ use std::os::unix::fs::FileExt;
 use std::rc::Rc;
 
 use rouge_peer::log;
-use tokio::sync::Notify;
+use tokio::sync::{Notify, oneshot};
 use tokio::task::spawn_blocking;
 use tokio::time::Instant;
 
@@ -112,6 +112,10 @@ impl Base for Real {
                 None => Err(Fault::Refused("that is no view".into())),
             },
         }
+    }
+
+    async fn keep_written(&self, seq: u64, place: u32, stop: oneshot::Receiver<()>) -> Result<(), Fault> {
+        views::keep_written(views::SOCKET, seq, place, stop).await
     }
 
     async fn clear(&self, listed: &BTreeSet<u64>) -> bool {

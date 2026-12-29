@@ -135,6 +135,33 @@ fn put(
     Ok(Answer::Done)
 }
 
+/// Writes out what is written to the volume, after each `pause` that does not say that the
+/// caller has had enough. The volume is held only while that is under way, so nothing else is
+/// kept from closing it in between; and each time it is looked at anew. With nothing written,
+/// nothing is written.
+pub fn write_out(places: &Places, people: &impl People, ask: &Ask, pause: &mut dyn FnMut() -> bool) -> Answer {
+    let once = || -> Result<(), End> {
+        let all = places.kept_written(ask)?;
+        let media = sys::top(&places.media).map_err(at("the folder for media"))?;
+        let (top, person) = all.iter().find_map(|o| Some((top(media.as_fd(), &format!("{}/{}", o.person, o.folder), o.id)?, &o.person))).ok_or(No::Changed)?;
+        let uid = people.number(person).ok_or(No::Person)?;
+        // Not an error of the volume, if it cannot be opened: then nothing was asked of it.
+        let folder = sys::folder_as(top.as_fd(), uid).map_err(|e| {
+            rouge_peer::log!("rouge-disk-views: opening the volume: {e}");
+            No::NotKnown
+        })?;
+        sys::write_out(folder.as_fd()).map_err(at("writing it out"))
+    };
+    loop {
+        if pause() {
+            return Answer::Done;
+        }
+        if let Err(end) = once() {
+            return answer(Err(end));
+        }
+    }
+}
+
 pub fn take_away(places: &Places, ask: &Ask, step: &mut dyn FnMut(Step)) -> Answer {
     answer(try_take_away(places, ask, step))
 }

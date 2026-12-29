@@ -13,7 +13,7 @@ use std::rc::{Rc, Weak};
 use std::time::Duration;
 
 use rouge_peer::log;
-use tokio::sync::{Mutex, Notify, mpsc::UnboundedReceiver, watch};
+use tokio::sync::{Mutex, Notify, mpsc::UnboundedReceiver, oneshot, watch};
 use tokio::task::spawn_local;
 use tokio::time::{Instant, MissedTickBehavior, interval, sleep, sleep_until};
 
@@ -60,6 +60,11 @@ const JUST: Duration = Duration::from_secs(2);
 const QUIET: Duration = Duration::from_secs(5);
 const LONGEST: Duration = Duration::from_secs(30);
 const AGAIN: Duration = Duration::from_secs(30);
+/// After a writing out that has ended by itself, until the next is begun.
+const WRITE_AGAIN: Duration = Duration::from_secs(30);
+/// Volumes that are kept written at once. Each is a process of the small program, whose socket
+/// has room for them and for the folders (os/disk-views/units).
+const WRITERS: usize = 16;
 /// From the word that it is about to rest until it is closed.
 const SOON: Duration = Duration::from_secs(1);
 /// After a rest that was given up, until the next word of one. The last of them holds
@@ -173,6 +178,16 @@ struct Moves {
     since: Instant,
     /// Or only since it is looked at.
     is_written: bool,
+}
+
+/// What is written to a volume is being written out every few seconds.
+struct Writer {
+    /// None: it was told to end.
+    stop: Option<oneshot::Sender<()>>,
+    /// Nothing of it holds the volume any more.
+    done: watch::Receiver<bool>,
+    /// When it ended without having been told to.
+    ended: Option<Instant>,
 }
 
 /// A closing under way.
@@ -433,6 +448,8 @@ struct Inner {
     /// The openings under way, by the device's name: udisks opens what has it by then. There is
     /// one at most of each, as it has the turn.
     opens: BTreeMap<String, Opening>,
+    /// By the disk's number and the volume's place.
+    writers: BTreeMap<(u64, u32), Writer>,
     /// The turn of each device by its name, for as long as anything has it.
     locks: BTreeMap<String, Weak<Mutex<()>>>,
     /// As they were kept last.
@@ -590,6 +607,7 @@ impl<B: Base> Disks<B> {
             woke: None,
             records: remembered.clone().map_or_else(Records::not_known, Records::taken_over),
             opens: BTreeMap::new(),
+            writers: BTreeMap::new(),
             locks: BTreeMap::new(),
             remembered,
         };
@@ -640,7 +658,10 @@ impl<B: Base> Disks<B> {
                 }
                 () = self.moved.notified() => {}
                 _ = moves.tick(), if is_closing => self.move_on(),
-                _ = looks.tick(), if is_open => self.look_for_rest(),
+                _ = looks.tick(), if is_open => {
+                    self.look_for_rest();
+                    self.keep_written();
+                }
                 _ = faults.tick(), if is_writable => {
                     if self.has_fault() {
                         look_at = Some(Instant::now());
@@ -1237,12 +1258,91 @@ impl<B: Base> Disks<B> {
             })
         };
         self.say();
+        if let Some(seq) = now {
+            self.stop_writing(seq, volume.place).await;
+        }
         let is_it = |base: &B| base.seq(&disk.device) == now;
         self.close_one(&attachment, volume, person, view, Instant::now(), &is_it).await;
         self.look().await;
         self.inner_mut().disks.iter_mut().filter(is_other).filter(|d| !d.open.contains_key(&whose)).for_each(|d| {
             d.failed.remove(&whose);
         });
+    }
+
+    // ---- Written out ----
+
+    /// While a volume is open for writing, what is written to it is written out every few
+    /// seconds: a disk that is pulled out while something holds it loses a few seconds' work,
+    /// and not up to a minute's. Of what is written nothing shows from outside before the
+    /// kernel writes it by itself, so this does not wait for a sign. With nothing written it
+    /// writes nothing.
+    fn keep_written(self: &Rc<Self>) {
+        let mut new = Vec::new();
+        {
+            let mut inner = self.inner_mut();
+            let Inner { disks, writers, people, .. } = &mut *inner;
+            let is_written_to = |d: &Disk, v: &base::Volume| v.is_kept_written() && d.open.iter().any(|((place, _), o)| *place == v.place && !o.is_read_only);
+            let of = |d: &Disk| d.at.volumes.iter().filter(|v| is_written_to(d, v)).map(|v| (d.at.seq, v.place)).collect::<Vec<_>>();
+            let wanted: BTreeSet<(u64, u32)> = disks.iter().filter(|_| !people.is_shutting_down).flat_map(of).collect();
+            writers.retain(|key, writer| {
+                let is_wanted = wanted.contains(key);
+                if !is_wanted {
+                    writer.stop = None;
+                }
+                !*writer.done.borrow() || (is_wanted && writer.ended.is_some_and(|at| at.elapsed() < WRITE_AGAIN))
+            });
+            // Not while something of the disk is being opened or closed: a closing has ended
+            // them, and finds none.
+            let is_free = |seq| disks.iter().any(|d| d.at.seq == seq && d.under.is_none() && d.resting.is_none() && d.opening.is_none());
+            for key in wanted {
+                if writers.len() >= WRITERS || writers.contains_key(&key) || !is_free(key.0) {
+                    continue;
+                }
+                let ((stop, stopped), (tell, done)) = (oneshot::channel(), watch::channel(false));
+                writers.insert(key, Writer { stop: Some(stop), done, ended: None });
+                new.push((key, stopped, tell));
+            }
+        }
+        for ((seq, place), stopped, tell) in new {
+            let this = self.clone();
+            spawn_local(async move {
+                let end = this.base.keep_written(seq, place, stopped).await;
+                {
+                    let mut inner = this.inner_mut();
+                    let Inner { disks, records, writers, people, .. } = &mut *inner;
+                    if let Some(writer) = writers.get_mut(&(seq, place)) {
+                        writer.ended = writer.stop.is_some().then(Instant::now);
+                    }
+                    // The kernel says once that it could not write something, and this can be
+                    // when it did. (When the computer is switched off, systemd ends it.)
+                    match end {
+                        Err(Fault::Lost(why)) if !people.is_shutting_down => {
+                            log!("rouge-disks: disk {seq}, partition {place}: not written out: {why}");
+                            records.is_lost(seq);
+                            disks.iter_mut().filter(|d| d.at.seq == seq).for_each(|d| d.is_only_counted = false);
+                        }
+                        Err(Fault::Refused(why)) => log!("rouge-disks: disk {seq}, partition {place}: not kept written: {why}"),
+                        _ => {}
+                    }
+                }
+                this.say();
+                tell.send_replace(true);
+            });
+        }
+    }
+
+    /// Before a volume is closed: comes back once nothing of the writing out holds it.
+    async fn stop_writing(&self, seq: u64, place: u32) {
+        let done = self.inner_mut().writers.get_mut(&(seq, place)).map(|writer| {
+            writer.stop = None;
+            writer.done.clone()
+        });
+        let Some(mut done) = done else { return };
+        let _ = done.wait_for(|is_done| *is_done).await;
+        let mut inner = self.inner_mut();
+        if inner.writers.get(&(seq, place)).is_some_and(|w| *w.done.borrow()) {
+            inner.writers.remove(&(seq, place));
+        }
     }
 
     // ---- Rest ----
@@ -1372,6 +1472,7 @@ impl<B: Base> Disks<B> {
             (at, held, volume, open.view(), records.closes(disk.at.seq))
         };
         self.say();
+        self.stop_writing(at.seq, volume.place).await;
         let closed = self.base.close(&volume, view.as_deref()).await;
         let is_known = match &closed {
             Err(Fault::Busy) => true,
@@ -1603,6 +1704,10 @@ impl<B: Base> Disks<B> {
             (disk.at.clone(), open)
         };
         let Some(held) = self.base.hold(&at).await.map(Rc::new) else { return not(Ended::Gone) };
+        // What is being written out is let finish: a volume is not held by that.
+        for (volume, _) in &open {
+            self.stop_writing(at.seq, volume.place).await;
+        }
         let began = Instant::now();
         // What one person holds does not keep the others' open.
         let close = |(volume, of): (base::Volume, Vec<(String, Option<String>)>)| {

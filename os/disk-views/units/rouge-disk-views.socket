@@ -13,8 +13,10 @@ DirectoryMode=0711
 # A process for each call, gone with its answer.
 Accept=yes
 # rouge-disks waits for no more than 16 things of all disks at once (FOR_DISKS in
-# its main.rs). As many again may be left of one that has just ended.
-MaxConnections=32
+# its main.rs). As many again may be left of one that has just ended. And the
+# calls that keep a volume written last as long as it is open: 16 at most
+# (WRITERS in its disks.rs).
+MaxConnections=48
 # A burst makes the socket wait, a second at most, and never breaks it.
 # systemd's other limit, 200 starts in two seconds, would close it until the
 # next start of the machine. Refused connections count in both.

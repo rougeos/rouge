@@ -53,6 +53,13 @@ struct World {
     after_hold: Option<fn(&mut World)>,
     /// How often the views of disks that have gone were asked away.
     cleared: u32,
+    /// Each writing out that was begun.
+    done_written: Vec<(u64, u32)>,
+    /// The volumes that are being written out, by disk and place.
+    written_out: BTreeSet<(u64, u32)>,
+    /// The writing out ends this long after it is told to, or after this long by itself, so.
+    write_out_takes: Duration,
+    write_out_ends: Option<(Duration, Fault)>,
     /// So many tries leave something. And the disks that were listed at the last one.
     not_cleared: u32,
     listed: BTreeSet<u64>,
@@ -265,7 +272,33 @@ impl Base for Rc<Fake> {
         if self.world.borrow().loses_answer { Err(Fault::Lost("a test".into())) } else { Ok(folder) }
     }
 
+    async fn keep_written(&self, seq: u64, place: u32, stop: oneshot::Receiver<()>) -> Result<(), Fault> {
+        assert!(self.world.borrow_mut().written_out.insert((seq, place)), "it is written out once at a time");
+        self.world.borrow_mut().done_written.push((seq, place));
+        let ends = self.world.borrow().write_out_ends.clone();
+        let end = match ends {
+            Some((after, how)) => {
+                sleep(after).await;
+                Err(how)
+            }
+            None => {
+                let _ = stop.await;
+                let takes = self.world.borrow().write_out_takes;
+                sleep(takes).await;
+                Ok(())
+            }
+        };
+        self.world.borrow_mut().written_out.remove(&(seq, place));
+        end
+    }
+
     async fn close(&self, volume: &Volume, view: Option<&str>) -> Result<(), Fault> {
+        // In every test: nothing of a writing out holds what is being closed.
+        {
+            let world = self.world.borrow();
+            let of = world.disks.iter().filter_map(|d| Some((d.seq, d.volumes.iter().find(|v| v.path == volume.path)?.place))).next();
+            assert!(of.is_none_or(|of| !world.written_out.contains(&of)), "closed while it is written out: {}", volume.path);
+        }
         if let Some(folder) = view {
             return self.close_view(volume, folder).await;
         }
@@ -4350,4 +4383,69 @@ fn the_system_stops_the_writing_for_everybody() {
         assert_eq!((looks, t.file(ANN).disks[0].volumes[0].read_only), (1, Some(ReadOnly::Hibernated)));
         assert!(is_done(&t.eject(BOB, "boot-41").await));
     });
+}
+
+/// A stick that is pulled out while something holds it loses what the kernel has not written yet.
+#[test]
+fn what_is_open_for_writing_is_kept_written() {
+    let written = |t: &Trial| t.fake.world.borrow().written_out.iter().copied().collect::<Vec<_>>();
+    let begun = |t: &Trial| std::mem::take(&mut t.fake.world.borrow_mut().done_written);
+    // FAT and exFAT that are open for writing, and nothing else.
+    trial(|| async {
+        let mut other = stick(42, "sdb", &["LINUX", "SWITCH", "CLOSED"]);
+        other.volumes[0].file_system = Some("ext4".into());
+        other.volumes[1].is_locked = true;
+        let mut fat = stick(41, "sda", &["HOLIDAY"]);
+        fat.volumes[0].file_system = Some("vfat".into());
+        let t = Trial::new(vec![fat, other]);
+        t.change(|_| {}).await;
+        assert_eq!(written(&t), []);
+        for volume in ["boot-41-p1", "boot-42-p1", "boot-42-p2"] {
+            opened(t.open(ANN, volume).await);
+        }
+        sleep(Duration::from_secs(3)).await;
+        assert_eq!((written(&t), begun(&t)), (vec![(41, 1)], vec![(41, 1)]));
+        // Closed by somebody else: it ends.
+        t.fake.volume("sda1", |v| v.mounts.clear());
+        t.change(|_| {}).await;
+        sleep(Duration::from_secs(3)).await;
+        assert_eq!(written(&t), []);
+    });
+    // An eject waits for what is being written out, and asks udisks only then.
+    trial(|| async {
+        let t = Trial::new(vec![stick(41, "sda", &["HOLIDAY"])]);
+        t.change(|w| w.write_out_takes = Duration::from_secs(20)).await;
+        opened(t.open(ANN, "boot-41-p1").await);
+        sleep(Duration::from_secs(3)).await;
+        t.done();
+        let eject = t.eject_later(ANN, "boot-41");
+        sleep(Duration::from_secs(10)).await;
+        assert!(!eject.is_finished() && !t.done().iter().any(|d| d.starts_with("close")));
+        assert!(is_done(&eject.await.unwrap()), "not busy, and not failed");
+        assert_eq!(written(&t), []);
+    });
+    // Busy: it goes on as before.
+    trial(|| async {
+        let t = Trial::new(vec![stick(41, "sda", &["HOLIDAY"])]);
+        t.change(|w| drop(w.held_until.insert("sda1".into(), Instant::now() + Duration::from_secs(30)))).await;
+        opened(t.open(ANN, "boot-41-p1").await);
+        sleep(Duration::from_secs(3)).await;
+        assert!(!is_done(&t.eject(ANN, "boot-41").await));
+        sleep(Duration::from_secs(3)).await;
+        assert_eq!(written(&t), [(41, 1)]);
+    });
+    // It could not be written out: the kernel says that once, so the eject has to.
+    for (how, is_lost) in [(Fault::Lost("a test".into()), true), (Fault::Refused("a test".into()), false)] {
+        trial(|| async {
+            let t = Trial::new(vec![stick(41, "sda", &["HOLIDAY"])]);
+            t.change(|w| w.write_out_ends = Some((Duration::from_secs(5), how))).await;
+            opened(t.open(ANN, "boot-41-p1").await);
+            sleep(Duration::from_secs(10)).await;
+            assert_eq!(begun(&t).len(), 1, "not again at once");
+            sleep(Duration::from_secs(40)).await;
+            assert!(!begun(&t).is_empty(), "and again after a while");
+            let end = t.eject(ANN, "boot-41").await;
+            assert_eq!(if is_lost { has_failed(&end) } else { is_done(&end) }, true, "{end:?}");
+        });
+    }
 }

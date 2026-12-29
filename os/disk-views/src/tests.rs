@@ -45,6 +45,10 @@ impl People for Three {
         Some(Person { name: name.into(), uid, gid: uid })
     }
 
+    fn number(&self, name: &str) -> Option<u32> {
+        [(ANN, "ann"), (BOB, "bob"), (EVE, "eve")].into_iter().find(|(_, n)| *n == name).map(|(uid, _)| uid)
+    }
+
     fn at_screen(&self) -> Option<u32> {
         self.at_screen.get()
     }
@@ -170,6 +174,11 @@ fn what_can_be_asked() {
         assert_eq!(Ask::read(wrong.as_bytes()), None, "{wrong:?}");
     }
     assert_eq!(Ask::read(b"make 41 1 1002 \xff\n"), None);
+    let written = Ask { what: What::WriteOut, number: 0, ..ask(7) };
+    assert_eq!((Ask::read(b"write-out 41 1\n"), written.to_string().as_str()), (Some(written), "write-out 41 1"));
+    for wrong in ["write-out 41\n", "write-out 41 1 7\n", "write-out 41 01\n", "write-out 41 1"] {
+        assert_eq!(Ask::read(wrong.as_bytes()), None, "{wrong:?}");
+    }
 }
 
 #[test]
@@ -899,4 +908,47 @@ fn what_was_left_of_another_volume() {
     let mut left = real.folders("bob").unwrap();
     left.sort();
     assert_eq!(left, ["0123abcd-40-p1-v3", "0123abcd-41-p1-4", "0123abcd-41-p1-v7", "0123abcd-41-p11-v3"]);
+}
+
+/// As a stick that is pulled out now: what is on the disk itself, mounted apart.
+fn is_on_the_disk(real: &Real1, file: &str) -> bool {
+    let (dir, kind) = (real.fake.dir.display().to_string(), "pulled");
+    sh(&format!("cp {dir}/img {dir}/{kind}; mkdir -p {dir}/at; mount -o loop,ro {dir}/{kind} {dir}/at"));
+    let is_there = fs::read(format!("{dir}/at/{file}")).is_ok_and(|text| text == b"saved\n");
+    sh(&format!("umount {dir}/at; rm {dir}/{kind}"));
+    is_there
+}
+
+#[test]
+#[ignore = "root"]
+fn what_is_written_is_on_the_disk_after_a_round() {
+    let of = Ask { what: What::WriteOut, number: 0, ..ask(7) };
+    for kind in ["vfat", "exfat"] {
+        let real = Real1::new("written", kind);
+        let first = real.fake.folder(FIRST);
+        by(ANN, &format!("echo saved > {first}/a")).unwrap();
+        assert!(!is_on_the_disk(&real, "a"), "{kind}: the kernel has not written it yet");
+        let mut rounds = 0;
+        let end = views::write_out(&real.places(), &at_screen(BOB), &of, &mut || {
+            rounds += 1;
+            // Nothing of the round before holds the volume.
+            if rounds == 2 {
+                assert!(is_on_the_disk(&real, "a"), "{kind}");
+                real.is_anns_alone(kind);
+            }
+            rounds == 3
+        });
+        // It was closed in between: nothing is left to write out.
+        assert_eq!(end, Answer::Refused(No::Closed), "{kind}");
+    }
+    let real = Real1::new("written-on", "vfat");
+    let mut rounds = 0;
+    let end = views::write_out(&real.places(), &at_screen(BOB), &of, &mut || {
+        rounds += 1;
+        rounds == 3
+    });
+    assert_eq!(end, Answer::Done, "it goes on until the caller has had enough");
+    real.is_anns_alone("vfat");
+    let real = Real1::new("written-kind", "ext4");
+    assert_eq!(views::write_out(&real.places(), &at_screen(BOB), &of, &mut || false), Answer::Refused(No::Kind));
 }

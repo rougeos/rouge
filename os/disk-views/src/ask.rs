@@ -12,11 +12,13 @@ pub enum What {
     Make { person: u32 },
     /// Whoever's it is: the account can be gone by then.
     TakeAway,
+    /// What is written to the volume, every few seconds, for as long as the caller is there.
+    WriteOut,
 }
 
-/// `make 41 1 1001 812300417`, `take-away 41 1 812300417`: the disk's number (the kernel's
+/// `make 41 1 1001 812300417`, `take-away 41 1 812300417`, `write-out 41 1`: the disk's number (the kernel's
 /// `diskseq`), the partition's (0: the disk has none), the person's, and a new one, which no other
-/// view has: the folder's name ends with it.
+/// view has: the folder's name ends with it. (0 where no folder is named.)
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ask {
     pub what: What,
@@ -36,6 +38,7 @@ impl Ask {
         let (what, [disk, partition, last]) = match words[..] {
             ["make", disk, partition, person, last] => (What::Make { person: number(person)? }, [disk, partition, last]),
             ["take-away", disk, partition, last] => (What::TakeAway, [disk, partition, last]),
+            ["write-out", disk, partition] => (What::WriteOut, [disk, partition, "0"]),
             _ => return None,
         };
         Some(Ask { what, disk: number(disk)?, partition: number(partition)?, number: number(last)? })
@@ -59,6 +62,7 @@ impl fmt::Display for Ask {
         match self.what {
             What::Make { person } => write!(f, "make {} {} {person} {}", self.disk, self.partition, self.number),
             What::TakeAway => write!(f, "take-away {} {} {}", self.disk, self.partition, self.number),
+            What::WriteOut => write!(f, "write-out {} {}", self.disk, self.partition),
         }
     }
 }
