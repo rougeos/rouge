@@ -1239,10 +1239,10 @@ Kim is in front and wants to restart. Marie is signed in too. Kim's program call
 
 - **polkit's agent** is `rouge-accounts reauth-agent UID` (`rouge-reauth-agent@UID.service`), root with no capability, in the person's slice. It registers for their graphical session, passes polkit's call to the account service and returns. No PAM, no setuid program.
 - **The socket** `/run/rouge/accounts-reauth` is root's alone, one call a connection (`src/reauth.rs` has the lines). A connection closed takes the question back.
-- **No** to: an action that is not on the image's list; an app's own action from another app or from outside its sandbox; a caller that cannot be told, or of another user; a person who is not in front with an open screen; a question while another stands; a desktop that cannot show it.
-- **The question** is the administrator's (section 18.5 where it has one), with `by` the person alone and `own`, their lock count for wrong tries, and pauses counted for each app, apart from the administrator's questions. The lines are `os/accounts/reauthentication-examples.jsonl`. An older desktop does not know the words and declines: no.
+- **No** to: an action that is not on the image's list; an app's own action from another app or from outside its sandbox; a caller that cannot be told, or of another user; an app for which the person's answer is not yes at this call (read from `rouge-answers` each time, so that a later no in Settings counts for a running app; an answer that cannot be read is no); a person who is not in front with an open screen; a question while another stands; a desktop that cannot show it.
+- **The question** is the administrator's (section 18.5 where it has one), with `by` the person alone and `own`, their lock count for wrong tries, and pauses counted for each app, apart from the administrator's questions. An administrator's question ends a standing app question: the desktop is told `ended`, `behind`, before the new `ask`, the app hears no, and a password on its way counts for neither. The lines are `os/accounts/reauthentication-examples.jsonl`. An older desktop does not know the words and declines: no.
 - **A yes** is told polkit by the account service, for that person, once. It gives nothing on the system.
-- **Open:** `sure` is never `catalogue` yet; the person's later no in Settings is not read at each question (it holds from the app's next start).
+- **Open:** `sure` is never `catalogue` yet.
 
 ## 19. The reviews of 2026-12-15
 
