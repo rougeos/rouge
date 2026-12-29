@@ -75,8 +75,9 @@ import fnmatch, os, re, sys
 mode, root, listfile = sys.argv[1:4]
 # What Kit's build for people no longer knows (desktop/compositor,
 # src/test_hooks.rs): its options, each not followed by more of a word, and the
-# names of its variables, or their beginnings.
-OPTIONS = ["--headless", "--size", "--physical-size", "--internal", "--scale-way", "--control", "--control-path"]
+# names of its variables, or their beginnings. --size as the usage text has it:
+# every build gives bubblewrap an option of that name (engine_limits.rs, T1922).
+OPTIONS = ["--headless", "--size WxH", "--physical-size", "--internal", "--scale-way", "--control", "--control-path"]
 NAMES = ["ROUGE_COMPOSITOR_TEST_", "ROUGE_COMPOSITOR_SCREENS_TEST_", "ROUGE_SCANOUT_CHECK_", "ROUGE_KEYBOARD_FOLDER",
          "ROUGE_KEYBOARD_REFUSE", "ROUGE_IDLE_AFTER_FILE", "ROUGE_CURSOR_DEBUG"]
 # A name that every build of the compositor holds: a file without it is not the
@@ -263,15 +264,16 @@ self_test_image() {
   one "no environment file to look at" fail "rm usr/lib/environment.d/own.conf"
   one "an environment file that is a link to nothing counts" pass "rm usr/lib/environment.d/own.conf && ln -s ../../../etc/environment usr/lib/environment.d/99-environment.conf"
   one "no script to look at" fail "rm usr/bin/own-test"
-  # The compositor's program, made up: people's, then one with each hook.
-  printf '\177ELF\0--scale\0--shell-folders\0ROUGE_COMPOSITOR_LOG\0' > "$t/people"
+  # The compositor's program, made up: people's (with bubblewrap's --size, which
+  # some builds have before a word and some before a digit), then one with each hook.
+  printf '\177ELF\0--scale\0--shell-folders\0--size--perms\0--size4194304\0ROUGE_COMPOSITOR_LOG\0' > "$t/people"
   is() { # name, expected exit, file
     local rc; program "$3" >/dev/null 2>&1; rc=$?
     if [ $rc = "$2" ]; then echo "self-test: program: $1: ok"; else echo "self-test: program: $1: FAILED (exit $rc)"; ok=1; fi
   }
   is "the people's build passes" 0 "$t/people"
   local h
-  for h in --headless --size --physical-size --internal --scale-way --control --control-path \
+  for h in --headless "--size WxH" --physical-size --internal --scale-way --control --control-path \
     ROUGE_COMPOSITOR_TEST_INPUT ROUGE_COMPOSITOR_SCREENS_TEST_BUSY ROUGE_SCANOUT_CHECK_SEE ROUGE_KEYBOARD_FOLDER \
     ROUGE_KEYBOARD_REFUSE ROUGE_IDLE_AFTER_FILE ROUGE_CURSOR_DEBUG; do
     cp "$t/people" "$t/hooked"; printf '%s\0' "$h" >> "$t/hooked"
