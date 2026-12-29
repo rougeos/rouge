@@ -5,15 +5,14 @@
 import { useState, type FC } from "react";
 import { entry, isSnapshot } from "@rouge-kit/canvas";
 import { fake, Fakes } from "@rouge-kit/react";
-import { changedPasswordMessage } from "./changedPassword.ts";
 import type { LockState, PasswordSet, SignIn, SignInPerson } from "./lockLine.ts";
 import { LockScreen } from "./lockScreen.tsx";
 import { lockTimeAt } from "./lockTimeAt.ts";
 import { useBattery } from "./useBattery.ts";
-import { useChangedPassword } from "./useChangedPassword.ts";
 import { useFieldHint } from "./useFieldHint.ts";
 import { useLockTime } from "./useLockTime.ts";
 import { useNetwork } from "./useNetwork.ts";
+import { useNow } from "./useNow.ts";
 import { useSceneMotion } from "./useSceneMotion.ts";
 import { useSlowCheck } from "./useSlowCheck.ts";
 import { useWait } from "./useWait.ts";
@@ -47,7 +46,7 @@ const fakes = [
   fake(useBattery, () => ({ battery: { level: 82, state: "discharging" as const } })),
   fake(useNetwork, () => ({ connection: { kind: "wifi" as const, bars: 3 as const } })),
   fake(useLockTime, (isShown: boolean) => (isShown ? lockTimeAt(NOW) : undefined)),
-  fake(useChangedPassword, (set: PasswordSet | undefined) => ({ changed: set && changedPasswordMessage(set, NOW) })),
+  fake(useNow, () => ({ now: NOW })),
   fake(useSceneMotion, () => ({ isMoving: !isSnapshot() })),
   fake(useWait, (until: number | undefined) => ({ left: until, isUnknown: false })),
   fake(useSlowCheck, () => ({ isSlow: false })),

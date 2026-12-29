@@ -6,10 +6,11 @@ import { LockField, LockPerson, LockPrompt, LockSubmit, PROMPT } from "@rouge-ki
 import { Column, CrossFade, Row } from "@rouge-kit/components";
 import { tiwi } from "@rouge-kit/style";
 import { besideName, calledName } from "./calledName.ts";
+import { changedPasswordMessage } from "./changedPassword.ts";
 import type { LockState } from "./lockLine.ts";
 import type { LockedPerson } from "./usePerson.ts";
-import { useChangedPassword } from "./useChangedPassword.ts";
 import { useFieldHint } from "./useFieldHint.ts";
+import { useNow } from "./useNow.ts";
 import { PERSON_FADE_MS, usePersonFade } from "./usePersonFade.ts";
 import { useSlowCheck } from "./useSlowCheck.ts";
 import { useWait } from "./useWait.ts";
@@ -106,7 +107,7 @@ export const LockPassword: FC<LockPasswordProps> = props => {
   const hasField = (signIn ?? between)?.hasField !== false;
   const { left, isUnknown } = useWait(until, hasField && !isResting);
   const { isSlow } = useSlowCheck(isChecking && !isResting);
-  const { changed } = useChangedPassword(passwordSet);
+  const { now } = useNow();
   const { restKey, fadeKey } = usePersonFade(user, typings);
   const isChanging = between?.isChanging === true;
   const { isShown: isHintShown } = useFieldHint(!hasField && !signIn && !isChanging && !isResting);
@@ -119,7 +120,7 @@ export const LockPassword: FC<LockPasswordProps> = props => {
     : left !== undefined ? waitMessage(left)
     : isUnknown && check !== "ready" ? t`Too many attempts. Try again later.`
     : isCapsLock ? t`Caps Lock is on`
-    : check === "wrong" ? changed ?? t`Incorrect password. Try again.`
+    : check === "wrong" ? passwordSet ? changedPasswordMessage(passwordSet, now) : t`Incorrect password. Try again.`
     : check === "wait" && (signIn ?? between)?.why === "closing" ? t`Still signing out. Try again in a moment.`
     // The line has one word for another check that runs and for another change.
     : check === "wait" && until === undefined ? (between ? t`Try again in a moment.` : t`Another check is going on. Try again in a moment.`)

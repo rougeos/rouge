@@ -8,20 +8,19 @@ import { SIGN_IN } from "@rouge-kit/lock-look";
 import { fake, Fakes } from "@rouge-kit/react";
 import type { WifiRow } from "@rouge-kit/shell-controls/wifiModel";
 import type { SystemChange } from "@rouge-kit/shell-menubar/overlay";
-import { changedPasswordMessage } from "./changedPassword.ts";
 import type { Between, LockState, PasswordSet } from "./lockLine.ts";
 import { LockScreen } from "./lockScreen.tsx";
 import { lockTimeAt } from "./lockTimeAt.ts";
 import { useRecording } from "@rouge-kit/shell-menubar/useRecording";
 import { SCREEN, useBarKeys, type BarKeysController } from "./useBarKeys.ts";
 import { useBattery } from "./useBattery.ts";
-import { useChangedPassword } from "./useChangedPassword.ts";
 import { useFieldHint } from "./useFieldHint.ts";
 import { useKnownNetworks, type KnownNetworksController } from "./useKnownNetworks.ts";
 import { useLockMove } from "./useLockMove.ts";
 import { useLockTime } from "./useLockTime.ts";
 import { useLevel } from "./useLevel.ts";
 import { useNetwork } from "./useNetwork.ts";
+import { useNow } from "./useNow.ts";
 import { usePerson } from "./usePerson.ts";
 import { useSceneMotion } from "./useSceneMotion.ts";
 import { useSlowCheck } from "./useSlowCheck.ts";
@@ -66,7 +65,7 @@ const fakes = [
   fake(useBattery, () => ({ battery: { level: 82, state: "discharging" as const } })),
   fake(useNetwork, () => ({ connection: { kind: "wifi" as const, bars: 3 as const } })),
   fake(useLockTime, (isShown: boolean) => (isShown ? lockTimeAt(NOW) : undefined)),
-  fake(useChangedPassword, (set: PasswordSet | undefined) => ({ changed: set && changedPasswordMessage(set, NOW) })),
+  fake(useNow, () => ({ now: NOW })),
   fake(useSceneMotion, () => ({ isMoving: !isSnapshot() })),
   fake(useWait, (until: number | undefined) => ({ left: until, isUnknown: false })),
   fake(useSlowCheck, () => ({ isSlow: false })),
