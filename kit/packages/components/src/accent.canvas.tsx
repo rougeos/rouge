@@ -26,7 +26,7 @@ import { WindowControl } from "./windowControl.tsx";
 
 const ACCENTS = ["#f0b100", "#00c950", "#00bba7", "#2b7fff", "#8e51ff", "#fb2c36"] as const;
 const APPEARANCES = ["light", "dark"] as const;
-const SHEET = { width: 420, height: 176 };
+const SHEET = { width: 420, height: 162 };
 
 //
 // Props.
@@ -145,7 +145,7 @@ const Sheet: FC = () => (
         <Third><ProgressBar label="Waiting" value={undefined} /></Third>
       </Line>
       <Line>
-        <Third><TextInput label="Name" value="Focused" forceState={["focus"]} /></Third>
+        <Third><TextInput label="Name" value="" forceState={["focus"]} /></Third>
         <SelectedText>Selected text</SelectedText>
       </Line>
       <Line>

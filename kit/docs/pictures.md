@@ -30,7 +30,8 @@ choice of accents does.
   finished, a microtask later: React does not render a second tree in the middle of a commit, and
   the picture came out blank before (T258, found with the canvas's window frame pieces).
 - **The scale.** `useDisplayScale` in the tree gives the picture's `scale`, not the window's.
-- **Not yet:** image elements in a picture (their loading belongs to the window, `docs/images.md`).
+- **Not yet:** image elements in a picture (their loading belongs to the window, `docs/images.md`), and
+  the words in a field, which comes out empty (seen in T1530).
 
 ## How it is drawn
 
