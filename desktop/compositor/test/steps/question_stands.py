@@ -252,10 +252,13 @@ def answers(hc, c, q, say, asks, secret):
     # The person writes with another layout, where some of the password's letters are elsewhere.
     layout = lambda: c.win("typed").split(" ", 7)[7]
     switches = lambda to: hc.press(c.ctl, SPACE, held=(hc.CONTROL,)) or bool(hc.wait_for(lambda: layout() == to, 3, 0.02))
-    is_other = switches("French")
+    is_other, names = switches("French"), lambda: (q.d.told().get("layouts") or {}).get("names")
+    before = names()
     n, keys = q.stands(ask), c.keys()
     own = hc.wait_for(lambda: layout() == "English (US)", 3, 0.02)
+    c.press(SPACE, held=(hc.CONTROL,))
     ok = q.types(secret)
+    say(before == ["English (US)", "French"] and names() is None and layout() == "English (US)", f"with it the program is told of no other layout, and the key for the next does nothing: {before}, {names()}, {layout()}")
     at = hc.found_in(c.comp.pid, secret)
     say(ok and len(at) == 2, f"twelve characters are told as a number, and are in the memory once: {q.told().get('typed')}, {at}")
     c.press(hc.CAPS)

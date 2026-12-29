@@ -60,7 +60,7 @@ const Across = tiwi(Column)`
 
 export const LockScreen: FC<LockScreenProps> = props => {
   const { w, h, state, isMain, onSubmit, onChoose } = props;
-  const { isResting, join, leave, number, signIn } = state;
+  const { hasMoves, isResting, join, leave, number, signIn } = state;
   const { person } = usePerson(signIn);
   const color = person?.color ?? NOBODY;
   const { battery } = useBattery(!isResting);
@@ -75,7 +75,7 @@ export const LockScreen: FC<LockScreenProps> = props => {
         background: <LockGold w={w} h={h} color={color} isMoving={isMoving} part={isMain ? "behind" : "whole"} motion={motion} />,
         clock: now ? (
           <Across role="none" style={{ abs: [0, clockTop(h), 0, null] }}>
-            <LockClock label={t`${now.time}, ${now.date}`} timeID={TIME} minutes={now.minutes} />
+            <LockClock label={t`${now.time}, ${now.date}`} timeID={TIME} minutes={now.minutes} hasMoves={hasMoves} />
           </Across>
         ) : undefined,
         day: now ? (

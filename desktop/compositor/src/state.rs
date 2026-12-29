@@ -332,6 +332,8 @@ pub struct Comp {
     /// The window a move or resize grab of ours is on (grabs.rs): ended
     /// when that window changes mode, unmaps or goes.
     pub grab_window: Option<Window>,
+    /// A window is moved from the dock (dock_move.rs).
+    pub dock_move: Option<crate::dock_move::DockMove>,
     /// It is held at a side of the screen (carried.rs).
     pub dwell: Option<crate::carried::Dwell>,
     /// A row moved under a drag.
@@ -513,6 +515,7 @@ pub struct Comp {
     pub tint: crate::fill::Tint,
     /// The popups and the windows that have gone and are still seen (leaving.rs).
     pub leaving: crate::leaving::Leaving,
+    pub ways: crate::to_dock::Ways,
     /// The small pictures of the minimized windows, and where the dock has them (pictures.rs).
     pub window_pictures: crate::pictures::WindowPictures,
     /// The windows on their way in (entering.rs).
@@ -695,6 +698,7 @@ impl Comp {
             behind: Default::default(),
             pointer_moved: false,
             grab_window: None,
+            dock_move: None,
             dwell: None,
             drag_passed: false,
             client_grab: None,
@@ -771,6 +775,7 @@ impl Comp {
             material_global,
             tint: Default::default(),
             leaving,
+            ways: Default::default(),
             window_pictures,
             entering: Default::default(),
             finished: None,
@@ -1137,19 +1142,17 @@ impl Comp {
         let corner = self.output_rect(screen).loc;
         // The layer map is locked for each look only: what is under a
         // window asks for it too (the usable area), and it is not reentrant.
-        // (As the map's own `layer_under`, but among those asked for.)
+        // (Not the map's own `layer_under`: that stops at the first surface that is there, also one that
+        // lets the pointer through, and those below it in the layer would have no press.)
         let layer_hit_among = |layer: Layer, is_asked: &dyn Fn(&LayerSurface) -> bool| {
             let map = layer_map_for_output(&self.screens[screen].output);
             let on_screen = pos - corner.to_f64();
-            let (l, geo) = map.layers_on(layer).rev().filter(|l| is_asked(l)).find_map(|l| {
+            map.layers_on(layer).rev().filter(|l| is_asked(l)).find_map(|l| {
                 let mut geo = map.layer_geometry(l)?;
                 geo.loc.y += self.hiding.of(l.wl_surface())?.round() as i32;
-                let mut all = l.bbox_with_popups();
-                all.loc += geo.loc - l.bbox().loc;
-                all.to_f64().contains(on_screen).then_some((l, geo))
-            })?;
-            l.surface_under(on_screen - geo.loc.to_f64(), WindowSurfaceType::ALL)
-                .map(|(s, p)| (s, (p + geo.loc + corner).to_f64()))
+                l.surface_under(on_screen - geo.loc.to_f64(), WindowSurfaceType::ALL)
+                    .map(|(s, p)| (s, (p + geo.loc + corner).to_f64()))
+            })
         };
         // What lies beside the desktop's area has its own place, below.
         let layer_hit = |layer: Layer| layer_hit_among(layer, &|l| !self.edge.is_it(l.wl_surface()));
@@ -2116,6 +2119,8 @@ impl Comp {
         let mut desktop = None;
         // What the key that switches apps asks (switcher.rs).
         let mut switch = None;
+        // What it does to a window that is moved from the dock (dock_move.rs).
+        let mut moves = None;
         // The typing method is switched (typing.rs), and whether by Control-Space.
         let mut turns = None;
         // The window that Alt-F4 is to close (shortcut_key.rs).
@@ -2161,7 +2166,7 @@ impl Comp {
                 KeyFate::Dropped
             } else if (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12).contains(&sym) {
                 KeyFate::Vt
-            } else if let Some(view) = crate::launcher::view_of_key(first, sym, held).filter(|_| !is_taken && data.launcher_key_kept()) {
+            } else if let Some(view) = crate::launcher::view_of_key(first, sym, held).filter(|_| !is_taken && data.dock_move.is_none() && data.launcher_key_kept()) {
                 launcher = Some(view);
                 KeyFate::Launcher
             } else if let Some(way) = crate::desktops::way_of_key(first, held).filter(|_| !is_taken) {
@@ -2171,6 +2176,11 @@ impl Comp {
                 && data.system_keys_kept()
             {
                 KeyFate::System(key)
+            } else if is_locked && crate::typing::switch_of(first, held) == Some(true) && data.typing_may_switch() {
+                // (Control-Space alone: the key 한/영 is for Korean, which is not there.)
+                data.lock_program.any_key(None);
+                turns = Some(true);
+                KeyFate::Locked
             } else if is_locked || is_asked && !crate::lock::is_key(|| crate::layout::letter_of(&keysym), held) {
                 let one = [keysym.modified_sym()];
                 let xkb = keysym.xkb().lock().unwrap();
@@ -2184,10 +2194,14 @@ impl Comp {
             } else if crate::lock::is_key(|| crate::layout::letter_of(&keysym), held) {
                 is_lock = true;
                 KeyFate::Locked
+            } else if data.dock_move.is_some() {
+                let act = crate::dock_move::act_of(sym, held);
+                moves = Some(act);
+                if matches!(act, crate::dock_move::Act::Step(_)) { KeyFate::Moves } else { KeyFate::Dropped }
             } else if let Some(act) = crate::switcher::act_of(number, first, held, data.shortcut_key, data.switching()) {
                 switch = Some(act);
                 KeyFate::Dropped
-            } else if let Some(is_held) = crate::typing::switch_of(first, held).filter(|_| data.typing.has_choice()) {
+            } else if let Some(is_held) = crate::typing::switch_of(first, held).filter(|_| data.typing_may_switch()) {
                 turns = Some(is_held);
                 KeyFate::Dropped
             } else if crate::shortcut_key::closes(first, held, data.shortcut_key)
@@ -2241,7 +2255,7 @@ impl Comp {
                     }
                     FilterResult::Intercept(0)
                 }
-                KeyFate::Launcher | KeyFate::Dropped | KeyFate::Locked | KeyFate::Typed => FilterResult::Intercept(0),
+                KeyFate::Launcher | KeyFate::Dropped | KeyFate::Locked | KeyFate::Typed | KeyFate::Moves => FilterResult::Intercept(0),
                 KeyFate::Forwarded => {
                     if modifier == Some(false)
                         && let Some(c) = &keyed
@@ -2332,12 +2346,22 @@ impl Comp {
         if let Some(act) = switch {
             self.switcher_act(act, number);
         }
+        match moves {
+            Some(crate::dock_move::Act::Step(by)) => {
+                self.dock_move_step(by);
+                self.key_repeat_start(code, Repeats::Moves(by));
+            }
+            Some(crate::dock_move::Act::PutDown) => self.dock_move_ends(),
+            Some(crate::dock_move::Act::PutBack) => self.dock_move_back(),
+            Some(crate::dock_move::Act::Nothing) | None => {}
+        }
         if let Some(is_held) = turns {
             self.typing_switches(is_held);
         }
         let held = kb.modifier_state();
         self.switcher_modifiers(&held);
         self.typing.is_choosing &= held.ctrl;
+        self.typing.has_lit = held.ctrl && (self.typing.has_lit || self.unused.only_lights);
         // (A window held by a dialog is not closed, as by its button.)
         if let Some(w) = closes
             && self.holder(&w).is_none()
@@ -2454,7 +2478,7 @@ impl Comp {
         let t = self.handle.insert_source(Timer::from_duration(delay), move |_, _, state: &mut Comp| {
             // Ours still (the same press), or it ends.
             if !state.key_repeat.as_ref().is_some_and(|r| r.code == code && r.since == since)
-                || !matches!(state.key_fates.get(&code), Some(KeyFate::System(_) | KeyFate::Typed))
+                || !matches!(state.key_fates.get(&code), Some(KeyFate::System(_) | KeyFate::Typed | KeyFate::Moves))
             {
                 return TimeoutAction::Drop;
             }
@@ -2468,6 +2492,7 @@ impl Comp {
             let goes_on = match what {
                 Repeats::System(key) => state.feed_key(key, true),
                 Repeats::Typed(key) => state.typing_repeats(key),
+                Repeats::Moves(by) => state.dock_move_step(by),
             };
             if !goes_on {
                 return TimeoutAction::Drop;
@@ -2621,6 +2646,13 @@ impl Comp {
             && let Some(i) = self.kept_presses.iter().position(|b| *b == button)
         {
             self.kept_presses.remove(i);
+            return;
+        }
+        // A window that is moved from the dock is put down by a press, which does nothing else
+        // (dock_move.rs).
+        if state == smithay::backend::input::ButtonState::Pressed && self.dock_move.is_some() {
+            self.dock_move_ends();
+            self.press_kept(button);
             return;
         }
         // While an app is chosen a press ends the choice, and goes on as any press (one held
@@ -3093,6 +3125,8 @@ pub enum KeyFate {
     Locked,
     /// Kept for a typing method, which is asked about it (typing.rs).
     Typed,
+    /// An arrow that moves a window (dock_move.rs).
+    Moves,
 }
 
 /// The release of `code`, decided from where its press went (`fates`, whose
@@ -3109,7 +3143,7 @@ fn release_decision(
 ) -> (bool, bool) {
     match fates.remove(&code) {
         Some(KeyFate::Vt | KeyFate::Launcher | KeyFate::Dropped | KeyFate::Locked) => (true, false),
-        Some(KeyFate::System(_) | KeyFate::Typed) => (true, repeating == Some(code)),
+        Some(KeyFate::System(_) | KeyFate::Typed | KeyFate::Moves) => (true, repeating == Some(code)),
         Some(KeyFate::Forwarded) | None => (false, false),
     }
 }
@@ -3127,6 +3161,7 @@ pub const REPEAT_LIMIT: std::time::Duration = std::time::Duration::from_secs(10)
 enum Repeats {
     System(crate::feed::SystemKey),
     Typed(crate::typing::Key),
+    Moves(Point<i32, Logical>),
 }
 
 /// A held key's repeat: the key, its timer, and when it was pressed
@@ -3669,6 +3704,7 @@ impl Comp {
         self.restore_window_goes(window);
         self.session_window_leaves(window);
         self.picture_ends(window);
+        self.way_ends(window);
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
             // What it kept for the stuck look goes with its picture (S4);
             // its next first place is judged again.
@@ -4319,6 +4355,7 @@ impl XdgShellHandler for Comp {
         self.restore_window_goes(&window);
         self.session_window_gone(&window);
         self.picture_ends(&window);
+        self.way_ends(&window);
         self.space.unmap_elem(&window);
         self.tidy_desktops();
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {

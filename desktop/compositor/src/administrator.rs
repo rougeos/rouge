@@ -467,7 +467,7 @@ impl Comp {
         stand.has_input = true;
         self.lock.question_comes();
         self.take_from_all(had);
-        self.typing_lays();
+        self.typing_at_lock_forgets();
         self.schedule_redraw();
     }
 
@@ -488,7 +488,7 @@ impl Comp {
         if stand.has_input {
             self.asking.quiet = (!stand.is_answered).then(Instant::now);
             self.give_back_to_all();
-            self.typing_lays();
+            self.typing_at_lock_forgets();
             self.schedule_redraw();
         }
     }

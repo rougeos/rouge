@@ -121,7 +121,7 @@ const Shown: FC<ShownProps> = props => {
     <Fakes
       fakes={[
         ...approvedIconFakes(),
-        fake(useDockApps, () => ({ apps, minimized, onLauncher: nothing, onPress: nothing, onAsk: nothing, onBring: nothing, onKeep: nothing, onDismiss: nothing, onForceQuit: nothing })),
+        fake(useDockApps, () => ({ apps, minimized, movingApp: undefined, onLauncher: nothing, onPress: nothing, onAsk: nothing, onBring: nothing, onMove: nothing, onKeep: nothing, onDismiss: nothing, onForceQuit: nothing })),
         fake(useDockFolders, () => ({ folders, onOpenItem: nothing, onOpenFolder: nothing, onView: nothing, onRemove: nothing })),
       ]}
     >

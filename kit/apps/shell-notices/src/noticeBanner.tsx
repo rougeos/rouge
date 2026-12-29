@@ -54,6 +54,7 @@ export const NoticeBanner: FC<NoticeBannerProps> = props => {
       tile={<NoticeTile kind={notice.kind} icon={notice.icon} isCritical={notice.isCritical} />}
       actions={notice.actions}
       place="banner"
+      isOverDesktop
       controls="hover"
       motion="both"
       isAnnounced

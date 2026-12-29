@@ -949,6 +949,30 @@
         "other many": "Troppi tentativi. Riprova tra {$hours} ore e {$minutes} minuti.",
         "other other": "Troppi tentativi. Riprova tra {$hours} ore e {$minutes} minuti."
       }
+    },
+    "GSVM8t8D": {
+      "source": "Microphone in use",
+      "where": [
+        "src/lockStatus.tsx:107"
+      ],
+      "state": "draft",
+      "translation": "Microfono in uso"
+    },
+    "7sI1Vtxm": {
+      "source": "Microphone use not known",
+      "where": [
+        "src/lockStatus.tsx:107"
+      ],
+      "state": "draft",
+      "translation": "Uso del microfono sconosciuto"
+    },
+    "jWIftGiA": {
+      "source": "Keyboard Layout",
+      "where": [
+        "src/lockStatus.tsx:138"
+      ],
+      "state": "draft",
+      "translation": "Layout di tastiera"
     }
   }
 }

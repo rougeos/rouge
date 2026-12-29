@@ -937,6 +937,30 @@
         "other one": "Zu viele Versuche. Weiter in {$hours} Stunden {$minutes} Minute.",
         "other other": "Zu viele Versuche. Weiter in {$hours} Stunden {$minutes} Minuten."
       }
+    },
+    "GSVM8t8D": {
+      "source": "Microphone in use",
+      "where": [
+        "src/lockStatus.tsx:107"
+      ],
+      "state": "draft",
+      "translation": "Mikrofon wird verwendet"
+    },
+    "7sI1Vtxm": {
+      "source": "Microphone use not known",
+      "where": [
+        "src/lockStatus.tsx:107"
+      ],
+      "state": "draft",
+      "translation": "Mikrofonnutzung unbekannt"
+    },
+    "jWIftGiA": {
+      "source": "Keyboard Layout",
+      "where": [
+        "src/lockStatus.tsx:138"
+      ],
+      "state": "draft",
+      "translation": "Tastaturbelegung"
     }
   }
 }

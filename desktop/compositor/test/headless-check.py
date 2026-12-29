@@ -24285,6 +24285,22 @@ def launcher(renderer, target, work):
         ask(ctl, {"cmd": "test_click", "x": on_window[0], "y": on_window[1]})
         check(count(o, "pointer") > n, f"{renderer}: the next press is the window's (T972)")
 
+        # The same under another piece's surface that lets the pointer through.
+        prompt("layer over overlay %d %d 000000 keyboard=none" % SIZE)
+        prompt("layer-input over 0 0 1 1")
+        n, m = count(o, "pointer"), count(desk, "pointer")
+        ask(ctl, {"cmd": "test_click", "x": MIDDLE[0], "y": MIDDLE[1]})
+        away = count(desk, "pointer")
+        ask(ctl, {"cmd": "test_click", "x": on_window[0], "y": on_window[1]})
+        reached = count(o, "pointer")
+        chord()
+        ask(ctl, {"cmd": "test_click", "x": MIDDLE[0], "y": MIDDLE[1]})
+        inside, stands = count(desk, "pointer"), now()["open"]
+        ask(ctl, {"cmd": "test_click", "x": on_window[0], "y": on_window[1]})
+        check(away == m and reached > n and inside > m and stands and not now()["open"] and count(o, "pointer") == reached,
+              f"{renderer}: under a surface that lets the pointer through the panel has its presses while it is open, and none while it is away: {m}, {away}, {inside}, {stands}, {now()}, the window's {n}, {reached}, {count(o, 'pointer')} (T2487)")
+        prompt("layer-destroy over")
+
         # Which of its frames a picture is, for whoever judges its first one.
         frame = lambda: ask(ctl, {"cmd": "picture"})["launcher_frames"]
         away = frame()

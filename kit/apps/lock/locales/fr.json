@@ -949,6 +949,30 @@
         "other many": "Trop d’essais. Réessayez dans {$hours} heures et {$minutes} minutes.",
         "other other": "Trop d’essais. Réessayez dans {$hours} heures et {$minutes} minutes."
       }
+    },
+    "GSVM8t8D": {
+      "source": "Microphone in use",
+      "where": [
+        "src/lockStatus.tsx:107"
+      ],
+      "state": "draft",
+      "translation": "Micro en cours d’utilisation"
+    },
+    "7sI1Vtxm": {
+      "source": "Microphone use not known",
+      "where": [
+        "src/lockStatus.tsx:107"
+      ],
+      "state": "draft",
+      "translation": "Utilisation du micro inconnue"
+    },
+    "jWIftGiA": {
+      "source": "Keyboard Layout",
+      "where": [
+        "src/lockStatus.tsx:138"
+      ],
+      "state": "draft",
+      "translation": "Disposition du clavier"
     }
   }
 }

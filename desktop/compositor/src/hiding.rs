@@ -127,6 +127,11 @@ impl Hiding {
         Some(self.down()).filter(|d| *d < self.far)
     }
 
+    /// `of`, for one that is off the screen too.
+    pub fn below(&self, surface: &WlSurface) -> f64 {
+        if self.is_it(surface) { self.down() } else { 0.0 }
+    }
+
     fn sets_off(&mut self, is_out: bool, at_once: bool) {
         let at = self.down();
         self.is_out = is_out;

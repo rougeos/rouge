@@ -19,12 +19,19 @@ test("the first line of such a one says how it is, and Keep in Dock is checked w
 
 test("one that runs offers its windows in place of Open, the one in front checked; one that hangs does not (T2390)", () => {
   const windows = [{ window: 12, title: "Plans", isInFront: true }, { window: 4, title: " ", isInFront: false, isMinimized: true }, { window: 9, title: "\u{1f600}".repeat(61), isInFront: false }];
-  assert.deepEqual(values("running", true, windows), ["window:12", "window:4", "window:9", "keep"]);
-  assert.deepEqual(values("stuck", true, windows), ["quit", "keep"]);
+  assert.deepEqual(values("running", true, windows), ["window:12", "window:4", "window:9", "move", "keep"]);
+  assert.deepEqual(values("stuck", true, windows), ["move", "quit", "keep"]);
   const lines = appMenu({ name: "Notes", isKept: true, windows }, "running").slice(0, 3);
   assert.deepEqual(lines.map(l => l.isChecked), [true, false, false]);
   // One with no title goes by the app's name, a minimized one says so, and a long one is cut between characters.
   assert.deepEqual(lines.map(l => l.label.message ?? l.label), ["Plans", "{$_0} (minimized)", `${"\u{1f600}".repeat(59)}…`]);
+});
+
+test("Move Window is there while the app has a window that can be moved, also as it hangs (T2456)", () => {
+  const window = (number, more) => ({ window: number, title: "Plans", isInFront: false, isMinimized: false, isFullscreen: false, ...more });
+  const away = [window(1, { isMinimized: true }), window(2, { isFullscreen: true })];
+  const has = (condition, windows) => values(condition, true, windows).includes("move");
+  assert.deepEqual(["running", "late", "stuck"].map(c => [has(c, away), has(c, [...away, window(3)]), has(c, [])]), Array(3).fill([false, true, false]));
 });
 
 test("nothing is said of one that does not run", () => {

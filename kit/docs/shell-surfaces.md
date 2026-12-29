@@ -241,12 +241,16 @@ export const Launcher: FC = () => (
 - **The corners are the element's own**, as no window's outline cuts them. The compositor draws
   continuous corners of one radius, of whole points and at most 32: `corner-continuous` with
   `rounded-*`. With other corners the whole surface keeps its opaque form, and one line says so.
+- **An element with an entrance or an exit** (`enter-*`, `exit-*`) has the blur as far as it is painted, in
+  each frame on the way: half faded in, it is half the plate over half of what is behind, sharp. Nothing is
+  to be written for it. Such an element may have any corners, and every marked element of its surface paints
+  its own background then, which the wallpaper does not tint.
 - **Its shadow is round it and never under it**, so it does not darken what shows through.
 - Nothing opaque of the surface's own may lie under it, as in a window. At most 16 elements of a surface
   are the material.
 - The inspect interface's `window` request has, in `material`, what was told of each surface that has
-  some, by the surface's name: `rects` (x, y, width, height, radius), `fill`, `late`, whether the
-  compositor draws the blur (`drawn`), and the number of the surface it was told for (`surface`), another
+  some, by the surface's name: `rects` (x, y, width, height, radius), `fill`, `tint` (the opacity of 255 that
+  the blur follows, for parts that come and go), `late`, whether the compositor draws the blur (`drawn`), and the number of the surface it was told for (`surface`), another
   one each time a surface is made.
 
 How it is asked, and what is the compositor's to paint, is in [protocol.md](protocol.md), "The window's
@@ -684,6 +688,9 @@ The compositor dismisses every popup of the piece, so the menu is drawn in the s
 the display's whole size. What is to be pressed there says `takesPointer`, as everywhere on a surface with
 `pointer="regions"`: the bar, the question, and the whole display while a menu is open, so that its rows
 take a press, and one beside them closes it and does nothing else.
+
+For a person with several keyboard layouts (T2485) `state.layouts` has their names and which one is on, the bar says
+it always, and `askToType` goes to another, by its place. The names come in English (`useLayoutNames`).
 
 What is started there, Sleep, Restart, Shut Down and a saved network and nothing else, it asks the compositor for
 (`askToStart`, `askToJoin`), and the state says what became of it (`state.leave`, `state.join`). The names of the

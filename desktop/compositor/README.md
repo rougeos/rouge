@@ -707,6 +707,8 @@ shares no build with the renderer.
       (step file `lock_leave`).
       - A network is named by its id, whose form alone is looked at (`{"join":"<id>","n":5}`, `{"joins":"done","n":5}`),
         and 5 s lie between two (step file `lock_join`).
+      - The keyboard layout is changed from there too (`{"layout":1}`, by its place), and by Control-Space, for a person
+        who has several (T2485; step file `lock_layouts`). It is no order to the desktop's program: `src/typing.rs`.
       - Each order says by when it has to have begun, `"by":81234567`, 5 s from the press, in milliseconds of the
         monotonic clock (Node's `process.hrtime`). The desktop's program begins none that it reads later.
       - **What the list does not hold:** the lock's program runs as the person, and the services answer it without the
@@ -1285,6 +1287,20 @@ shares no build with the renderer.
     picture in the wrong place of its own surface, and no more. A window has none, and the dock shows its app's
     icon, where its fade has none: it was not in sight, or was full screen, or more went at once than a quarter of a
     second has room for.
+  - *Its way to the dock* (T2464, `src/to_dock.rs`; the path in `src/way.rs`, the design T1941's): the picture that
+    its fade has goes to the place that the dock names, in front of the other windows and of the dock. It gets narrow
+    before it gets low, and its path bends outward, the more the further from the screen's middle it stands. Back, the
+    picture of a window that enters comes the same way. Its dialogs lie on it all along. The dock names the place some
+    frames later: until then it heads for the end of the dock's bar, and with no place after 250 ms it goes no further
+    and fades. Called back on its way it turns round, from where it is and at the speed it has. At most four are on
+    their way at once, and each has ended after two seconds, with the screen off too.
+  - *For all else it is there already:* away, it is minimized from the first moment, and a press on its picture is for
+    what lies under it; back, it is at its place with the keyboard. Its app is told nothing more, and draws no frame
+    for it.
+  - *A fade in place instead:* with reduced motion, for a window with no small picture, and from another screen than
+    the dock's. The lock, a change of desktop, and a screen that goes or has another scale end it at once.
+  - *Its cost:* of a picture that gets small, the smallest of its halves with enough pixels is drawn, so that a pass
+    reads about as many pixels as it shows.
 - **A window's shape** (task T120, stage 4, the compositor's half; `rouge_window_shape_v1` in
   [protocols/rouge-window-shape-v1.xml](protocols/rouge-window-shape-v1.xml), all of its handling
   in `src/shape.rs`). Offered to every client, it describes only the client's own window: its
@@ -1371,6 +1387,26 @@ shares no build with the renderer.
     headless compositor of its own, and prints one table. On a card that draws in tiles a query
     round one step may mislead: the table holds the steps' sum against one query round the whole
     pass. A software painter's times say nothing about a card.
+- **A blur that follows what is painted** (task T2491; `set_tint`, version 3 of the same protocol;
+  `src/blur.rs`, `Follow`). For what fades, scales and leaves within a surface of the shell, as the
+  banners do: rectangles would show the blur whole behind a card that is hardly there. The surface
+  tells once where such parts may be (the whole of it) and its tint's opacity at rest, t. At each pixel
+  the blur's share over what is behind, sharp, is a·(1 − t) / (t·(1 − a)), 1 from t on, with a the
+  opacity of the surface's own pixel. A part painted at a strength of k is then exactly k of the part
+  at rest and 1 − k of what is behind, for a fade, a scale and a blurred edge alike.
+  - The opacity is read from the picture of the surface that the same frame draws over it, so the two
+    are never a frame apart. The blur is kept as any other and only cut again when the surface draws.
+  - Only the shell's surfaces may ask (`not_shell`, a protocol error, for any other client).
+  - On pixman the cut is made on the CPU, by the share at each pixel. Those are made from the surface drawn
+    alone, once for each of its pictures, so a film behind it costs the cut only. What three banners
+    over one cost there is in T2491.
+  - Once the last five blurs of one, each with its cut, took more than a quarter of a frame there
+    (`FREEZE_OVER_MS`, their median) while something played behind it, the surfaces that come after have the tint alone, for the
+    session. A caret that blinks is not something that plays. No surface changes while it is seen, so a
+    film loses frames under the first one only.
+  - It holds a second picture beside the blur's, which the bound on the materials' pictures does not count
+    (the stats' `bytes` do). It goes with the blur: a blur that fails leaves the tint alone.
+    It is the shell's alone, so there is one for each of its surfaces at the most.
 - **The material's fill** (task T816; `set_fill`, version 2 of the same protocol; `src/fill.rs`).
   A client may leave the color over its material to the compositor: it tells the color and its
   opacity, and paints nothing there. The compositor draws it over the blur and under the surface,
@@ -2130,7 +2166,22 @@ What a client can and cannot do today:
     with it, and is minimized no more. It needs a press of the person's on the piece, and each is good for
     one. It does nothing where the key that switches windows would not (the screen is locked, a question of the
     system's has the keyboard, or Command-Tab is held), nor for a number that no window has.
-  - Its other word is `{"dock":"look"}`, for an app that could not open: a dock that hides (below) is shown for
+  - By the same rules it may write `{"move":12}` (T2456, D202, `src/dock_move.rs`): that window comes forward and is
+    moved, with no button held. It asks nothing of the app, so it works for one that has stopped answering. Not
+    for a window that is minimized or full screen: that one has `"fullscreen":true` in the line.
+    - *The pointer goes to the middle of the window's top edge* and has the window as a drag of its title bar has:
+      it lines up, goes to other screens and desktops, and its dialogs go along. It is the one place where the
+      desktop moves the person's pointer. It would else stand in the dock, at the screen's end, from where a
+      window can only go up.
+    - *A press or Return puts it down. Escape puts it back:* its place, its desktop, and maximized if it was. The
+      arrow keys move it by 10 points, with Shift by 1, and nothing holds it at a line then.
+    - *No app gets* the press, its release or any key meanwhile. The keys for the desktops, for sound and light,
+      the lock and another terminal do as ever; every other key does nothing.
+    - *What ends a drag ends it*, and the window stays where it is, in reach: the lock, the session that goes
+      behind, a screen that goes or changes, a window that closes, is minimized or changes its mode.
+    - The window has `"moving":true` in the line while it lasts. The dock's program has a screen reader say that it
+      has begun, and the keys that end it.
+  - Its last word is `{"dock":"look"}`, for an app that could not open: a dock that hides (below) is shown for
     4 s. It needs no press, and is heard once in 10 s.
   - The feed goes to the process that the compositor started, as a descriptor. Another that runs the same command
     has none, and is an ordinary client. The limit is the one named at the focused window's feed, below.
@@ -2469,7 +2520,11 @@ What a client can and cannot do today:
   - **Keyboard layouts stand in the same list** (T2485; step `layouts`): `{"layout": "ch", "variant": "fr"}`.
     - A switch gives every app another keymap, with the layout in force. So no app is told which others the person
       has. It is one for the whole desktop, and not one for each window.
-    - With a method on, and on a locked screen, the account's own holds. After the way in, the one before is on again.
+    - With a method on the account's own holds. So it does as a screen locks, until the person goes to another
+      there: the locked screen says which one the keys have, and has the layouts alone. After a sleep or another
+      session, and with the cover on the main screen, which cannot say it, the account's own holds again. Control-Space
+      counts there while a password can be typed, on a screen that is lit; the key 한/영 does nothing. After the way
+      in, the one before is on again (step `lock_layouts`).
     - They are compiled as the file is read, on that thread. One that is no layout is passed over, with a line in
       the log, and the account's own is not there a second time.
     - With layouts alone in the list no method runs, and no app is offered text input for it.
@@ -2984,6 +3039,10 @@ What a client can and cannot do today:
   - Frozen is only for a move by the compositor's own grab: a client that moves its own
     rectangles is blurred again, within the same caps. A frozen drag held still asks for no
     frame, and its end asks for one.
+- **A blur that follows what is painted** (T2491, `set_tint`; for the two outside readers). The request is
+  refused to every client but the shell's processes, which the compositor starts itself (`is_shell`). The
+  opacity is one number from 0 (none) to 255, and any other is refused. What it reads is the client's own
+  surface, in the compositor alone.
 - **The material's fill** (T816, `set_fill`; for the two outside readers). Any client can ask for
   one, and nothing comes back to it: no event says that a fill is tinted, by what, or that the
   tint changed.
@@ -3056,7 +3115,7 @@ it (`mod_drag`), and docs/window-frames.md describes it as interim.
 
 The wallpaper's change as a motion, a picture for each screen or for light and dark; panels; animations; the shape protocol (a window's own radius); several outputs; hot-plug;
 Xwayland; the lock's program; screen capture protocols; input injection; the pointer path of T106;
-the reserved action of T107; a minimized window's way to its place in the dock (T1941); a server frame's hover look; a fade from the start-up
+the reserved action of T107; a server frame's hover look; a fade from the start-up
 picture; a configuration file for the shell's processes; the rule for a new window without an
 activation token (designed in `docs/activation.md`, T511); per-client quotas; a BuildStream element.
 
@@ -3240,6 +3299,15 @@ The scene of this stage (windows and a cursor, no effects) is copies of shared-m
 which pixman does directly, while llvmpipe runs a GL pipeline on the CPU for the same copies.
 This is to be measured again when the compositor draws effects (shadows, blur), where pixman
 may no longer be enough.
+
+### The recording dot
+
+The shell shows that a program records as an orange item in its bar, and where that bar is not seen,
+as a small dot in a surface of the overlay layer with the namespace `recording-dot` (T110). The
+compositor draws that surface only on a screen whose front window is full screen, so that the dot
+goes and the bar's sign is seen in one frame: the shell is told nothing about full screen, and a
+program that draws the dot learns no app's name by it. Another surface of that name is drawn no
+differently. It takes no press.
 
 ## Check
 

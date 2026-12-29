@@ -62,6 +62,9 @@ const TOKENS_A_MAKER: usize = 16;
 const TOKENS: usize = 1024;
 /// How long a token is remembered, for the attention it may still ask.
 const TOKEN_KEPT: Duration = Duration::from_secs(60);
+/// What a piece of the shell names in an app's place for a press that may open no window, as one on a
+/// row of an app's own menu. It is no app's id.
+const CAN_OPEN_NOTHING: &str = "can-open-nothing";
 /// The serials kept of one press: its own, its release's, and those of the
 /// modifiers and releases that followed it to the same client.
 const SERIALS: usize = 16;
@@ -1039,8 +1042,10 @@ impl XdgActivationHandler for Comp {
             Err(why) => tracing::debug!("a token that opens nothing, to {client:?}: {why:?}"),
         }
         // The person opens an app from the shell: nobody has the keyboard until
-        // its window is there (opening.rs).
-        let opens = press.ok().filter(|_| answer.is_none() && known.shell.is_some());
+        // its window is there (opening.rs). Where maybe none comes, what is typed
+        // is for the window in front.
+        let can_open_nothing = data.app_id.as_deref() == Some(CAN_OPEN_NOTHING);
+        let opens = press.ok().filter(|_| answer.is_none() && known.shell.is_some() && !can_open_nothing);
         let mut grant = Grant { press: press.ok(), answer, maker: crate::clients::key_of(known), gone: known.gone.clone(), launch: None, later: Default::default() };
         // Only one that opens something for sure names an app, and none that an
         // app in a sandbox asked for.

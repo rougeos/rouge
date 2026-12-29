@@ -927,6 +927,30 @@
         ],
         "other other": "시도 횟수가 너무 많습니다. {$hours}시간 {$minutes}분 후 다시 시도하세요."
       }
+    },
+    "GSVM8t8D": {
+      "source": "Microphone in use",
+      "where": [
+        "src/lockStatus.tsx:107"
+      ],
+      "state": "draft",
+      "translation": "마이크 사용 중"
+    },
+    "7sI1Vtxm": {
+      "source": "Microphone use not known",
+      "where": [
+        "src/lockStatus.tsx:107"
+      ],
+      "state": "draft",
+      "translation": "마이크 사용 여부를 알 수 없음"
+    },
+    "jWIftGiA": {
+      "source": "Keyboard Layout",
+      "where": [
+        "src/lockStatus.tsx:138"
+      ],
+      "state": "draft",
+      "translation": "키보드 배열"
     }
   }
 }
