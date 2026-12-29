@@ -72,6 +72,8 @@
 //!   {"cmd":"hold_entering","ms":53}  each of them held as it is that long
 //!                       after its first frame; null: let run from its start.
 //!                       Only with test input on
+//!   {"cmd":"shares"}    what each app has now of what is limited, and the most it
+//!                       was seen with (shares.rs)
 //!   {"cmd":"window_pictures"}  the small pictures of the minimized windows
 //!                       (pictures.rs): their sizes in pixels, the bytes of them all,
 //!                       and how long the last one took to make

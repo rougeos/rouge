@@ -2760,18 +2760,24 @@ What a client can and cannot do today:
   the same turn of the loop. What is kept for it:
   the store, 32 KiB at most, and the kernel's buffer (about 210 KiB as the kernel counts it); for
   an app's 512 connections, 16 MiB of store. Commits to surfaces that are not shown draw
-  nothing, and a frame with nothing to draw is paced at the output's rate. What is not bounded:
-  the number of objects a client creates (surfaces, subsurfaces, buffers, popups) and the memory
-  they hold; per-client quotas are a later stage. A window's subsurfaces cost linear work a frame
+  nothing, and a frame with nothing to draw is paced at the output's rate. What an app may have at
+  once is bounded too (below, "What an app may have"). A window's subsurfaces cost linear work a frame
   (T377, T563: 6,000 opaque ones stacked over a rounded corner draw within twice the time of the
   same in the middle of the window; one wholly behind an opaque one of its window is left out of
-  the scene). Each commit walks the windows' list and the popups' list, so a client with
-  thousands of windows makes every commit slower (not measured).
+  the scene). Each commit walks the windows' list and the popups' list, which that bounds.
   - The lists a surface sends are bounded, and the lists an app's surfaces send are bounded
     together (`src/damage.rs`).
   - The list of types a copy or a drag announces is bounded: the first 256, and of those as many as
     come to 16 KiB with their names (`src/copied.rs`, T1008; step `copied_types`). It still pastes.
     The longest lists found in real apps are 30 types and 1,076 bytes.
+- **Each app has its turn** (T109, `CLIENTS_TURN` in `src/main.rs`; step `turns`). One client's socket is read
+  once, some 4 KB, then the next one's that waits, and after 4 ms what is left waits until input, drawing and
+  the heartbeat had theirs. The reading itself is the library's, which is in the tree for this with one change
+  (`crates/wayland-backend/NOTICE`; `test/crate-check.py` holds it to its release).
+- **Nobody is waited for who should take the log** (`src/lines.rs`; step `turns`). A line that there is no room
+  for is left out, and a later one says how many were.
+- **The numbers of an app's places and rectangles** (a menu's place, damage, regions) are cut to 16 million on
+  each side of the origin as they come in (`src/numbers.rs`; step `shares`).
 - No panic a client can cause is known: arithmetic on client numbers saturates. The check runs
   the `checked` build, with overflow checks on, so that an overflow we missed fails the check;
   the product binary is the release build, where such an overflow wraps, so a client that caused
@@ -3016,7 +3022,7 @@ The wallpaper's change as a motion, a picture for each screen or for light and d
 Xwayland; the lock's program; screen capture protocols; input injection; the pointer path of T106;
 the reserved action of T107; a minimized window's way to its place in the dock (T1941); a server frame's hover look; a fade from the start-up
 picture; a configuration file for the shell's processes; the rule for a new window without an
-activation token (designed in `docs/activation.md`, T511); per-client quotas; a BuildStream element.
+activation token (designed in `docs/activation.md`, T511); a BuildStream element.
 
 An agent's own desktop (T1927, D437) is designed, and nothing of it is built:
 [docs/proposals/an-agents-desktop.md](docs/proposals/an-agents-desktop.md) has every place that goes through all
@@ -3103,7 +3109,7 @@ and is read only with `test-hooks`.
 The control socket alone changes the touchpad's settings and the scale while the compositor runs: the build
 for people has no way to do either yet.
 
-Logs go to stderr (the journal under systemd). The filter is `ROUGE_COMPOSITOR_LOG`, by default
+Logs go to stderr (the journal under systemd), which nobody waits for (`src/lines.rs`). The filter is `ROUGE_COMPOSITOR_LOG`, by default
 `warn,rouge_compositor=info`. Whatever it says, the libraries' modules that handle keys (Smithay's
 keyboard input, xkbcommon) write nothing below a warning (`log_to` in `src/main.rs`). `STATE_DIRECTORY`, one folder by its whole path, is where the windows' places
 are kept, if whoever starts the compositor sets it. Else, in a session (`NOTIFY_SOCKET`), they are in its own,

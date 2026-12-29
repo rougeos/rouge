@@ -29,7 +29,7 @@ use std::{
 
 use smithay::{
     backend::renderer::utils::with_renderer_surface_state,
-    reexports::wayland_server::{Client, Resource, backend::ObjectId, protocol::wl_surface::WlSurface},
+    reexports::wayland_server::{Client, Resource, backend::{ClientId, ObjectId}, protocol::wl_surface::WlSurface},
     wayland::{
         compositor::with_states,
         shm::with_buffer_contents,
