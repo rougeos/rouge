@@ -779,6 +779,9 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     // The screen reader's two keys (reader_switch.rs). Its unit and the kept choice are a person's alone.
     if is_nobodys {
         state.reader_switch.keeps_keys_for_nobody();
+        if is_setup {
+            state.voice.is_setup();
+        }
     } else if let Err(e) = reader_switch::start(&mut state, test_hooks::var_os(Hook::ShortcutKeyFolder)) {
         tracing::warn!("whether the screen reader is on is not kept: {e}");
     }

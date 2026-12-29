@@ -646,7 +646,9 @@ shares no build with the renderer.
 - **What the compositor has said aloud** (T2603; `src/voice.rs`, whose top has the rules; step `voice`):
   at the locked screen, the sign-in screen and in setup, with the reader on, it speaks to the voice's
   socket itself (`$XDG_RUNTIME_DIR/speech-dispatcher/speechd.sock`). So far "Screen reader on" and "off";
-  the screens' sentences follow. A voice that is missing or wrong costs silence alone.
+  the screens' sentences follow. A voice that is missing or wrong costs silence alone. Where nobody is signed
+  in, `rouge-voice.target` runs while the reader is on (the system's on the installer's stick, whose unit names the
+  voice's socket in `ROUGE_VOICE_SOCKET`; read in the setup's session alone).
 - **The lock** (T1360; `src/lock.rs`, `docs/proposals/lock-and-sign-in.md`). Whether the screen is locked is a
   state of the compositor and of nobody else: open, locking (1.2 s), locked, opening (1 s).
   - **It holds from the order on**, not from the end of the move. No client gets a key, the pointer or a

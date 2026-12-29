@@ -27105,10 +27105,11 @@ BACKSPACE, ENTER, ESCAPE, CONTROL, SHIFT, SUPER, CAPS = 14, 28, 1, 29, 42, 125, 
 class Voice:
     """The voice's stand-in (voice.rs): a server that speaks its protocol (SSIP) and keeps every byte that it is
     told (`told`). `mode`: ok; hang (takes the connection and no more); drip (an answer a byte at a time, for
-    ever); close; nonsense; flood; no (every request refused)."""
+    ever); close; nonsense; flood; no (every request refused). `ends`: how long after a sentence it says that it
+    ended, to whoever asked to be told; None: never."""
 
     def __init__(self, path):
-        self.path, self.mode, self.conns, self.held = path, "ok", [], threading.Event()
+        self.path, self.mode, self.conns, self.held, self.ends = path, "ok", [], threading.Event(), 0
         self.held.set()
         self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.listener.bind(path)
@@ -27172,6 +27173,10 @@ class Voice:
                     if mode == "no":
                         text, answer = None, "514 ERR"
                 conn.sendall((answer + "\r\n").encode())
+                if answer.endswith("QUEUED") and "SET self NOTIFICATION END on" in one["asked"] and self.ends is not None:
+                    time.sleep(self.ends)
+                    one["ended"] = time.monotonic()
+                    conn.sendall(b"702-7\r\n702-1\r\n702 END\r\n")
         except OSError:
             pass
         finally:

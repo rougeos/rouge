@@ -226,7 +226,7 @@ impl Comp {
         if was != is_on {
             tracing::info!("the screen reader is {}", if is_on { "on" } else { "off" });
             self.feed_update();
-            self.voice_says_reader();
+            self.voice_reader_moved();
         }
         self.reader_switch_settle();
     }

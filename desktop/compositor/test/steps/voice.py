@@ -30,11 +30,12 @@ def begin(hc, renderer, target, work, name, extra, how, args=("--no-shell-folder
     desktop = os.path.join(rt, "desktop")
     for d in (rt, desktop):
         os.mkdir(d, 0o700)
-    voice = hc.Voice(os.path.join(rt, "voice.sock"))
+    os.mkdir(os.path.join(rt, "speech-dispatcher"), 0o700)
+    voice = hc.Voice(os.path.join(rt, "speech-dispatcher", "speechd.sock"))
     # Somebody to sign in, so that the sign-in screen has a field.
     people = [{"user": "annwyl", "name": "Ann", "state": "inactive", "unsaved": False}] if name == "sign-in" else []
     accounts = hc.Accounts(os.path.join(rt, "accounts"), "right", None if name == "person" else people)
-    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_SHORTCUT_KEY_FOLDER": desktop, "ROUGE_COMPOSITOR_TEST_VOICE": voice.path,
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_SHORTCUT_KEY_FOLDER": desktop,
            "DBUS_SESSION_BUS_ADDRESS": f"unix:path={rt}/no-bus", "ROUGE_COMPOSITOR_TEST_CHECK": os.path.join(rt, "accounts"),
            "ROUGE_COMPOSITOR_LOG": "trace", **extra}
     comp, ctl, _, log = hc.lock_start(renderer, target, rt, f"wayland-voice-{name}", None, env, args, how=how)
