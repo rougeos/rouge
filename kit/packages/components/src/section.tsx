@@ -1,7 +1,7 @@
 // A titled group of rows, for settings and forms: an optional title, the rows on a rounded panel
 // with a hairline between them, and an optional note under it. The look the owner saw on Settings'
 // Storage page and asked for in the library (2026-12-26, T1589; first piece of T279's forms). The
-// rows are SectionRow (sectionRow.tsx). The title and the note start where the rows' text does, 12 pt
+// rows are SectionRow (sectionRow.tsx), and what is no row is a SectionPart (sectionPart.tsx). The title and the note start where the rows' text does, 12 pt
 // in from the panel's edge: one left edge down a page (owner, 2026-12-26, T372).
 //
 // The section tells each row its place, so no row is told that it is the first, also when a row
@@ -26,7 +26,7 @@ export interface SectionProps {
   /** Under the panel, in the secondary ink. */
   readonly note?: Text;
   readonly testID?: string;
-  /** SectionRow elements, or components that draw one row or a `<SectionRows>`. */
+  /** SectionRow and SectionPart elements, or components that draw one of them or a `<SectionRows>`. */
   readonly children: ReactNode;
 }
 
