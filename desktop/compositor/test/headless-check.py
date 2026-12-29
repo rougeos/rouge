@@ -13179,6 +13179,9 @@ def scale_ways(renderer, target, work):
             # pixels (D205). The bar's last row is unbroken on both sides of
             # the title, the content on the next.
             pc, c = open_probe(ctl, cenv, probes, "toplevel 201 101 3355aa whole")
+            # (It says it is light: by its first rows, dark at the left and bright at the
+            # right, its bar would be either; T1534.)
+            pc("shape appearance 0")
             pc("decoration server")
             pc("frame 500")
             c = byid(ctl, c["id"]) if c else None
@@ -13234,6 +13237,7 @@ def scale_ways(renderer, target, work):
         # D205), the bar's last row is unbroken on both sides of the title,
         # and the content starts on the next.
         pc, c = open_probe(ctl, cenv, probes, "toplevel 201 101 3355aa whole")
+        pc("shape appearance 0")
         pc("decoration server")
         pc("frame 500")
         c = byid(ctl, c["id"]) if c else None
@@ -13476,6 +13480,8 @@ def scale_follow(renderer, target, work):
             # (No title: the test painter's is solid and has no line.)
             pr, w = open_probe(ctl, cenv, probes, "toplevel 201 101 3355aa fractional")
             pr("title")
+            # (It says it is light, as in scale_ways.)
+            pr("shape appearance 0")
             pr("decoration server")
             pr("frame 500")
             seen, faults, ref = [], [], None

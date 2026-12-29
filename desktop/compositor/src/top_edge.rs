@@ -10,7 +10,7 @@
 //!   own (a calculator's dark display in a light window).
 //! - **What it says** (`judged`): a pixel is dark when none of its colors is bright, so a strip in a
 //!   strong color is not a dark app. The bar turns dark from three quarters of dark pixels on, and light
-//!   from one quarter down; between the two it stays as it is.
+//!   from one quarter down; between the two it stays as it is (the first time, the greater part decides).
 //! - **When:** in the pass that first shows the window, and after that only once the rows have stood
 //!   still for `REST` since something was drawn into them. While a page scrolls there or a video plays
 //!   they never do, and the bar keeps its tone; a change of an app's theme is one picture and then rest.

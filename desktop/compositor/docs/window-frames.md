@@ -374,7 +374,8 @@ the check's `server_frames` step proves it on both renderers).
     rows were of one tone, 239 to 245 of 255 in light and 35 to 53 in dark, from the very first picture
     on. Further down is text, and content with a tone of its own.
   - **What it says:** a pixel is dark when none of its three colors reaches 112 of 255. The bar turns dark
-    from three quarters of dark pixels on and light from one quarter down. Between the two it stays.
+    from three quarters of dark pixels on and light from one quarter down. Between the two it stays;
+    the first time, the greater part decides.
   - **When:** as the window is first drawn, then only once nothing was drawn into those rows for 150 ms,
     and a second at least between two changes. A page that scrolls there or a video never rests, so the
     bar keeps its tone. A change of theme is one picture and then rest. An app that draws there without
