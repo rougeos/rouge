@@ -274,6 +274,7 @@ A part of the accounts test (`os/tests/accounts.py`, as part `SV` runs `os/tests
 8. A per-user half: nothing written when the person's folder is not mounted, the folder seen whole before and after (`SV10`).
 9. No machine area, no service, and nothing written on `/var`: each case's socket, start job, process and folder proven (`SV11`).
 10. One user's flood of connections does not keep root out, and the service's tasks stay at its fixed number (`SV12`).
+11. A start that fails costs next to nothing and the service comes back by itself: made to fail by a drop-in, called without pause for a minute, then mended and called once, the socket never touched (`SV17`).
 
 Every command's status is read before its output, and a check that cannot run fails.
 
