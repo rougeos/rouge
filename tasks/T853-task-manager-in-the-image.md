@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-29T18:20Z
+updated: 2026-12-29T19:05Z
 ---
 
 ## Goal
@@ -62,3 +62,5 @@ It reads the processor and memory use of this account's running apps from the ke
 - 2026-12-29T05:25Z Apps has approved its half of Quit and Force Quit (T2544). The rows for the image wait for the desktop version that has it together with T1151.
 - 2026-12-29T18:16Z Trial of Task Manager on image 28 (run 52568480452, arm64) in an own virtual machine started: making the disk.
 - 2026-12-29T18:20Z The trial moved to hosted x86_64 runners (the coordinator's word): two runs on image 28 started, one for figures and two accounts, one for installed apps and Quit.
+- 2026-12-29T18:41Z Figures run (52584496997) done: rows agree with the cgroups and top for test units and image apps, two accounts stay apart. The installed-apps run stopped at the first-start question; started again with that answered.
+- 2026-12-29T19:05Z Apps run (52588356026): Quit answered 'Couldn't ask ... to quit' for Text Editor, Calculator and Demo, each with a window on the screen; Force Quit ended only the chosen app or copy, also a hung one, and left the other account's. Third run started for Quit, the helper and X11.

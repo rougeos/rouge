@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T18:14Z
+updated: 2026-12-29T19:11Z
 parent: T1694
 ---
 
@@ -33,3 +33,4 @@ Keep both checks useful when advancing the image’s Kit and Files pins. In f5f5
 - 2026-12-26T18:14Z checked: Confirm the installed folder open and the separation of the two apps’ window data. Keep the checks of keys, paths, selected items and row counts. Do not ask the app to open its database as a plain file or switch off its single-process setting.
 - 2026-12-26T18:14Z On main with the twenty-ninth desktop: full run 51980180771, 273 results, 267 pass, 6 recorded, none red. The check of Files (G8) reads its windows from the copy: a reading with no windows says so, and one that failed says that instead.
   - Item 2 is half done: the image's tests run on x86_64 only. On arm64 the reader was tried by itself against a locked database, not yet under the installed app.
+- 2026-12-29T19:11Z arm64 rows begin on a Mac virtual machine, with the TEST image of base run 52568480452.

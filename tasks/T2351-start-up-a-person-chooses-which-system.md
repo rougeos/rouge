@@ -5,7 +5,7 @@ status: in-progress
 owner: t1619-beside
 area: os
 created: 2026-12-28
-updated: 2026-12-29T17:25Z
+updated: 2026-12-29T19:05Z
 parent: T1619
 ---
 
@@ -94,3 +94,4 @@ The list is there at every start, whichever system is chosen. It shows the other
 - 2026-12-29T14:44Z The choice is written and read back on an image in a virtual machine, and somebody who is no administrator is refused. In image 29 now, whose full test covers restarts and switching off.
 - 2026-12-29T16:24Z Waits for image 29's full test, which restarts and switches off with a chosen system. Its first build is going on now.
 - 2026-12-29T17:25Z In image 29. Its first build is ending; the full run comes right after.
+- 2026-12-29T19:05Z In image 29, whose full run began at 18:34Z; it goes on with that run's result.

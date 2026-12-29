@@ -1,11 +1,11 @@
 ---
 id: T2454
 title: Image: the program that reads the apps' menus stands beside the desktop's helper
-status: queued
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T05:19Z
+updated: 2026-12-29T19:01Z
 parent: T741
 ---
 
@@ -25,11 +25,15 @@ What it needs:
 
 ## Done when
 
-- [ ] The image has the program `rouge-menus` beside `kit-system`, owned by root, 0755
-- [ ] The license step's list of our own packages names it, and the comment about bus names is true of each program
+- [x] The image has the program `rouge-menus` beside `kit-system`, owned by root, 0755
+- [x] The license step's list of our own packages names it, and the comment about bus names is true of each program
 
 ## Log
 
 - 2026-12-28T19:42Z assigned: os-coordinator
 - 2026-12-28T19:42Z Taken: it goes into the image with the change that moves the desktop's pin to the sixty-sixth version (the twenty-third joint branch).
 - 2026-12-29T05:19Z On main with the twenty-third joint branch (145881156f), after its full run 52448023589. The points still open above stay open.
+- 2026-12-29T19:01Z checked: The image has the program `rouge-menus` beside `kit-system`, owned by root, 0755
+- 2026-12-29T19:01Z checked: The license step's list of our own packages names it, and the comment about bus names is true of each program
+- 2026-12-29T19:01Z On main since the twenty-third joint branch: the program is beside the desktop's helper, owned by root, 0755 (rows G7 and G9), and the license list names it.
+- 2026-12-29T19:01Z done

@@ -1,11 +1,11 @@
 ---
 id: T316
 title: Hardware-agnostic speaker DSP and IV-sense protection service (os/services/audio-dsp)
-status: in-progress
+status: done
 owner: mac-coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-23T03:49Z
+updated: 2026-12-29T19:09Z
 ---
 
 ## Goal
@@ -179,3 +179,5 @@ Fail-safe on crash/exit (`panic = "abort"`): on Apple Silicon `snd-soc-macaudio`
 - 2026-12-23T03:49Z Selective [lint] [aarch64] base.yml run 51234613621 on base/audio-dsp (b1dc380e83) passed 100% green in 39.2 min:
   - image (x86_64, kernel rouge): 24.6 min, image products (x86_64): 35.1 min, image (aarch64): 16.4 min, lint (aarch64): 4.6 min, lint (x86_64): 3.8 min — all green.
   - Combined with full run 51227520701 (all images + all 24 VM jobs green on 8504fb123), handing base/audio-dsp (b1dc380e83) to os-coordinator for merge onto main.
+- 2026-12-29T19:09Z Closed: the service is on main and its rows pass. Switching it on for a computer, with its profiles, is T595.
+- 2026-12-29T19:09Z done
