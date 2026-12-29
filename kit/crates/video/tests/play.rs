@@ -373,7 +373,7 @@ mod linux {
     /// The chip's way where there is no chip: a decoder of the processor's is sent down it.
     fn chips(dir: &Path) {
         for (what, caps) in [
-            ("a decoder that gives no dmabufs after all", c"video/x-raw(memory:DMABuf),format=DMA_DRM"),
+            ("a decoder that cannot be linked to the chip's sink", c"video/x-raw(memory:DMABuf),format=DMA_DRM"),
             ("pictures that turn out to be no dmabufs", c"video/x-raw"),
         ] {
             kit_video::take_chip_way(Some(caps));

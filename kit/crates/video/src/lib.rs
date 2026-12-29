@@ -315,10 +315,8 @@ impl Shared {
                 }
                 (gst.gst_mini_object_unref)(message.cast());
             }
-            for element in self.made.lock().unwrap().drain(..) {
-                (gst.gst_element_set_state)(element, gst::STATE_NULL);
-                (gst.gst_bin_remove)(self.pipeline, element);
-            }
+            let made = self.made.lock().unwrap().clone();
+            self.take_out(&made);
             self.has_picture.store(false, Ordering::SeqCst);
             self.has_sound.store(false, Ordering::SeqCst);
             self.is_dmabuf.store(false, Ordering::SeqCst);
@@ -580,17 +578,9 @@ impl Shared {
     }
 
     fn picture_way(&self, pad: Ptr) -> Result<(), String> {
-        // The tags that pass tell how the picture is turned, ahead of the pictures that they are for.
-        let queue = self.add("queue")?;
-        let data = (&raw const *self).cast_mut().cast::<c_void>();
-        // SAFETY: the pad of an element of this pipeline, whose data outlives it.
-        unsafe {
-            let first = (self.gst.gst_element_get_static_pad)(queue, c"sink".as_ptr());
-            (self.gst.gst_pad_add_probe)(first, gst::PAD_PROBE_EVENT_DOWNSTREAM, passing, data, std::ptr::null_mut());
-            (self.gst.gst_object_unref)(first);
-        }
         let forced = forced_chip_caps();
         if !self.is_memory_only.load(Ordering::SeqCst) && (forced.is_some() || self.gives_dmabufs(pad)) && chip::get().is_some() {
+            let queue = self.picture_queue()?;
             // A buffer that waits here is one that the decoder cannot use.
             for (limit, value) in [(c"max-size-buffers", "3"), (c"max-size-bytes", "0"), (c"max-size-time", "0")] {
                 self.set(queue, limit, value);
@@ -608,8 +598,14 @@ impl Shared {
                 spare: [0; 6],
             });
             self.is_dmabuf.store(true, Ordering::SeqCst);
-            return self.join(pad, &[queue, sink]);
+            if self.join(pad, &[queue, sink]).is_ok() {
+                return Ok(());
+            }
+            // The decoder cannot give such pictures for this stream after all: the way through memory.
+            self.is_dmabuf.store(false, Ordering::SeqCst);
+            self.take_out(&[queue, sink]);
         }
+        let queue = self.picture_queue()?;
         let convert = self.add("videoconvert")?;
         let format = self.add("capsfilter")?;
         // The planes as the renderer takes them: it makes the colours, and nothing here does.
@@ -625,6 +621,32 @@ impl Shared {
             spare: [0; 6],
         });
         self.join(pad, &[queue, convert, format, sink])
+    }
+
+    /// The first element of the pictures' way. The tags that pass it tell how the picture is turned, ahead of
+    /// the pictures that they are for.
+    fn picture_queue(&self) -> Result<Ptr, String> {
+        let queue = self.add("queue")?;
+        let data = (&raw const *self).cast_mut().cast::<c_void>();
+        // SAFETY: the pad of an element of this pipeline, whose data outlives it.
+        unsafe {
+            let first = (self.gst.gst_element_get_static_pad)(queue, c"sink".as_ptr());
+            (self.gst.gst_pad_add_probe)(first, gst::PAD_PROBE_EVENT_DOWNSTREAM, passing, data, std::ptr::null_mut());
+            (self.gst.gst_object_unref)(first);
+        }
+        Ok(queue)
+    }
+
+    /// Takes these of the elements that were made out of the pipeline, stopped.
+    fn take_out(&self, elements: &[Ptr]) {
+        self.made.lock().unwrap().retain(|made| !elements.contains(made));
+        for &element in elements {
+            // SAFETY: an element of this pipeline, which lets it go.
+            unsafe {
+                (self.gst.gst_element_set_state)(element, gst::STATE_NULL);
+                (self.gst.gst_bin_remove)(self.pipeline, element);
+            }
+        }
     }
 
     fn sound_way(&self, pad: Ptr) -> Result<(), String> {
