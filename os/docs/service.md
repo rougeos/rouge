@@ -249,10 +249,10 @@ On Rouge, `/var` and `/etc` are in memory and are new at every start. The machin
 | Folder | Limit | |
 | --- | --- | --- |
 | `shared/` | 4 MiB | `shared/bluetooth/` takes at most 2 MiB of it, `shared/networkmanager/` 1 MiB, `shared/networkmanager-state/` 256 KiB |
-| `services/` | 6 MiB | every service's folder together |
+| `services/` | what is declared inside it, and 1 MiB | every service's folder together; computed at each start (T2653) |
 | `services/<service>/` | what you declare, at most 4 MiB | ask for what you need: the example takes 1 MiB |
 | `crash/` | 6 MiB | |
-| everything else, the accounts first | none | at least 16 MiB stay theirs |
+| everything else, the accounts first | none | at least 8 MiB stay theirs; the source checks fail when the limits above would leave less (`os/tests/test_area_limits.py`) |
 
 Declare it in a file your element installs, `/usr/lib/rouge/area.d/<service>.conf`, one line, and list that path in your `allowed-paths`:
 
