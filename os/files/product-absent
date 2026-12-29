@@ -11,6 +11,9 @@ rouge/typing.bst      # fcitx5 and its typing methods (T2308): TEST/dev image on
 # Taking it out of this list adds about 52 MB to /usr and 38,000,000 bytes packed to every product image
 # (Korean and pinyin): the same change raises the four pairs of lines in files/image-size-limits.
 rouge/compositor.bst  # our compositor (T240): TEST/dev image only until it is a deliberate change
+reader/espeak-ng.bst  # the screen reader's voice (T2423): TEST/dev image only until the reader is in and reviewed
+reader/dotconf.bst    # what speech-dispatcher reads its settings with (T2423): only with it
+reader/speech-dispatcher.bst  # what a program asks to have a line spoken (T2423): as the voice
 test/compositor-hooks.bst  # its build with the checks' hooks (T1915, T1995): TEST/dev image only, for good
 kit/node-host.bst     # the framework's native module (T257): TEST/dev image only for now
 services/example/example.bst  # the skeleton of a service (T213): TEST/dev image only, copied, never shipped
