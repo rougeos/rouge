@@ -18,8 +18,8 @@ use std::time::{Duration, Instant};
 
 use kit_core::apps::{Disks, Places, Reason, kinds};
 use kit_core::entries;
+use rouge_bus::send;
 use rouge_portal::app::is_app_id;
-use rouge_portal::bus::send;
 use tokio::sync::{Semaphore, mpsc, oneshot};
 use tokio::task::AbortHandle;
 use zbus::message::Type;
