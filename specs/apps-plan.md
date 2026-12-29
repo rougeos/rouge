@@ -31,7 +31,9 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 
 ## Integration and review
 
-**Video (T504).** Desktop 74 supplies [local playback](../kit/docs/video.md). Iteration 1 uses a still and a simulated clock to review play, pause, seeking and replay. A second entry shows an unsupported file. After approval, check a read-only document launch, the sound permission, playback and seeking on Linux, then the installed player. Include a portrait video and an unavailable sound device with desktop 75 (T2636). Server libraries remain separate (T1685).
+**Video (T504).** Iteration 1 uses a still and a simulated clock to review play, pause, seeking and replay. A second entry shows an unsupported file. Once Kit reports a busy decoder, explain how to free it by closing another video and retry only when the person asks. Server libraries remain separate (T1685).
+
+After approval, check [local playback](../kit/docs/video.md) from a read-only document launch. The [player package](17-first-party-apps.md#video-player) needs Kit’s decoder declaration (T2642, planned for desktop 78) and the matching OS grant (T2628). On both architectures, seek in H.264 and H.265 recordings with AAC in the installed player. Verify sound stays in sync and record the decoder in use. Include portrait video, non-square pixels and playback without a sound device (T2636).
 
 **When a service restarts (T2609, T2574).** Image 27 can close a waiting call. Resume the Settings automatic updates watch and interrupted Software catalog reads after a pause. Discard incomplete results and stop when the reader leaves. Never repeat a setting change or an install. Coordinate the shared desktop checks with Kit T2608.
 
