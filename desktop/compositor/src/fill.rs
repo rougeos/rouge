@@ -11,7 +11,8 @@
 //!   In each such frame (`Cache::settle`) it is opaque: its color over the one color nearest to a
 //!   blur of the wallpaper there (wallpaper.rs, `Ground::even`). It follows the window's place, a
 //!   little at a time, with no frame of its own. A client that paints its material itself has that
-//!   color alone, under its own. While the blur is off for the whole desktop its clients know, and
+//!   color alone, under its own; but for one whose blur follows its own pixels (blur.rs, `Follow`),
+//!   which would show it where it paints nothing. While the blur is off for the whole desktop its clients know, and
 //!   give an opaque fill, or paint their opaque form: there is nothing to add to either.
 //! - **Its cut** is the material's: the same parts, the same outline, the same coverage rule.
 //!   Inside, a plain color. At the corners, OpenGL ES draws one white pixel, stretched, through
@@ -56,6 +57,7 @@ use smithay::{
 
 use crate::blur::{Key, MaterialDraw, PIECES_MAX, PxPart, clip, covered, cpu, cut_to, guard_of, merge, once, pieces, rects, rows, usual};
 use crate::damage::{App, Claims};
+use crate::material::tint_of;
 use crate::render::{OutElem, OutElems, RoundDraw};
 use crate::state::Comp;
 use crate::wallpaper::Ground;
@@ -267,7 +269,7 @@ impl<T> FillElement<T> {
     /// or a frame's.
     pub fn new(surface: &WlSurface, fill: Option<Tone>, parts: Vec<PxPart>, outline: Option<PxPart>, colors: &Colors<'_>) -> Option<FillElement<T>> {
         let of = parts.iter().map(|p| p.rect).reduce(merge)?;
-        let is_needed = fill.map_or(colors.is_offered, |f| f.a < 255);
+        let is_needed = fill.map_or(colors.is_offered && tint_of(surface).is_none(), |f| f.a < 255);
         let even = is_needed.then(|| Even { under: colors.ground.even(of), of });
         (fill.is_some() || even.is_some()).then(|| FillElement {
             key: Key::of(surface),
