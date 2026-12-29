@@ -1,6 +1,7 @@
 """What an app may have here at once (T109, shares.rs; README, "What an app may have"): a program that makes
 without end is ended at the limit, what it had goes, and every other app goes on. Its requests are written here
 by hand, as no library of a real app would send them."""
+import datetime
 import multiprocessing
 import os
 import socket
@@ -10,6 +11,7 @@ SECONDS = (18, 18)  # pixman and gles on a hosted runner, as the check prints th
 
 SURFACES, WINDOWS, OBJECTS, WAITS, RECTS = 2048, 512, 16384, 4096, 4096
 PICTURES_MB = 64
+LOOK = 1024  # an app is looked at after so many requests
 
 
 def ending(hc, path, does):
@@ -255,6 +257,23 @@ def too_much_together(hc, renderer, target, work, say):
         say(len(its) == 1 and "process" in its[0], f"all together too much: one line in the log says who: {[l[-120:] for l in its]}")
         say(small("sync") == "synced" and piece("sync") == "synced" and comp.poll() is None, "all together too much: an app that has little and the desktop's own program go on")
         say(len(none) == 1, f"all together too much: with nobody left who has a large part, the log says so once: {len(none)}")
+        # One comes past a limit of its own between two looks, and one with a large part beside it.
+        path = os.path.join(rt, "wayland-together")
+        over = hc.HandWritten(path)
+        for _ in range(SURFACES + LOOK // 2):
+            over.surface()
+        over.flush()
+        *_, goes = ending(hc, path, heavy)
+        goes()
+        try:
+            over.answered()
+            how = None
+        except hc.WireEnded as e:
+            how = str(e)
+        when = [datetime.datetime.fromisoformat(l.split()[0]) for l in lines(": disconnected")[1:]]
+        apart = (when[-1] - when[0]).total_seconds() if when else 0
+        say(how == f"it has more than {SURFACES} surfaces" and len(when) == 2 and apart > 1.5,
+            f"all together too much: where one was past its own limit, nobody else is ended before that one had time to go: {how!r}, {apart:.1f} s apart")
     finally:
         small.close()
         if piece:

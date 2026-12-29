@@ -305,13 +305,13 @@ impl Comp {
         self.look_at_everyone();
     }
 
-    fn look_at_everyone(&mut self) -> Vec<Arc<Peer>> {
+    /// Everyone who is within their limits, and whether that is all: those who are not are ended.
+    fn look_at_everyone(&mut self) -> (Vec<Arc<Peer>>, bool) {
         let everyone = self.everyone();
-        let look = |(peer, connections)| {
-            self.look_at(&peer, connections);
-            peer
-        };
-        everyone.into_iter().map(look).collect()
+        let there = everyone.len();
+        let within: Vec<_> = everyone.into_iter().filter_map(|(peer, connections)| self.look_at(&peer, connections).then_some(peer)).collect();
+        let is_all = within.len() == there;
+        (within, is_all)
     }
 
     /// The last guard, also at the end of a turn: each app within its limits, they may still be too much
@@ -327,7 +327,13 @@ impl Comp {
             unsafe { libc::malloc_trim(0) };
         }
         let (has, most) = (own_memory().unwrap_or(0), heavy_here());
-        let peers = if has > most { self.look_at_everyone() } else { self.peers.all() };
+        let (peers, is_all) = if has > most { self.look_at_everyone() } else { (self.peers.all(), true) };
+        if !is_all {
+            // Without that one it may be enough.
+            self.weighed.has_ended = true;
+            self.weighed.next = now + GOES;
+            return;
+        }
         let shares: Vec<&Share> = peers.iter().map(|p| &*p.share).collect();
         match judge(has, most, &shares) {
             Weight::Fine => self.weighed.is_told = false,
@@ -343,15 +349,18 @@ impl Comp {
         }
     }
 
-    fn look_at(&mut self, peer: &Arc<Peer>, connections: Vec<ClientId>) {
+    /// Whether it is within its limits; else it is ended.
+    fn look_at(&mut self, peer: &Arc<Peer>, connections: Vec<ClientId>) -> bool {
         let mut has = Has::default();
         for id in connections {
             let _ = self.dh.backend_handle().with_all_objects_for(id, |o| has.add(o.interface().name));
         }
         peer.share.seen(has);
-        if let Some(why) = has.too_many() {
-            self.end_app(peer, &why);
+        let why = has.too_many();
+        if let Some(why) = &why {
+            self.end_app(peer, why);
         }
+        why.is_none()
     }
 
     /// Ends every connection of an app that has gone past a limit. Asked again in the same request, as by a
@@ -441,7 +450,7 @@ impl Comp {
 
     /// For the check, and for what real apps have: each app's numbers.
     pub fn shares_report(&mut self) -> serde_json::Value {
-        let peers = self.look_at_everyone();
+        let (peers, _) = self.look_at_everyone();
         let of = |p: &Arc<Peer>| {
             let s = &p.share;
             let [objects, surfaces, windows] = [0, 1, 2].map(|i| s.most[i].load(Relaxed));

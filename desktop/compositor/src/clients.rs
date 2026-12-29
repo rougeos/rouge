@@ -480,7 +480,7 @@ impl Comp {
         ids
     }
 
-    /// Everyone there is, each with its connections: one pass over these for all.
+    /// Everyone with a connection that is not ended yet, and which those are: one pass over them for all.
     pub fn everyone(&self) -> Vec<(Arc<Peer>, Vec<ClientId>)> {
         let handle = self.dh.backend_handle();
         let mut ids = Vec::new();
@@ -492,7 +492,8 @@ impl Comp {
                 of.entry(peer.number).or_default().push(id);
             }
         }
-        self.peers.all().into_iter().map(|p| (of.remove(&p.number).unwrap_or_default(), p)).map(|(ids, p)| (p, ids)).collect()
+        // (The library names none that it has disconnected, though what that one had goes a little later.)
+        self.peers.all().into_iter().filter_map(|p| of.remove(&p.number).map(|ids| (p, ids))).collect()
     }
 
     /// Whether programs went: looked at after each turn of theirs.
