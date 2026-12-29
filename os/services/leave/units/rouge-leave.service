@@ -17,6 +17,10 @@ ExecStart=/usr/libexec/rouge-leave/rouge-leave
 # this user may do beyond nothing is in os/files/leave-rights.
 User=rouge-leave
 Group=rouge-leave
+# For the account service's question to an administrator (spec 26 section 18.4),
+# which answers this unit and this user, both. Nothing else is open
+# to this group.
+SupplementaryGroups=rouge-question
 UMask=0077
 # No capability at all.
 CapabilityBoundingSet=
