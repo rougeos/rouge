@@ -7,11 +7,15 @@
 use std::any::Any;
 
 use smithay::reexports::{
-    wayland_protocols::xdg::shell::server::xdg_positioner,
-    wayland_server::protocol::{wl_region, wl_surface},
+    wayland_protocols::{
+        wp::viewporter::server::wp_viewport,
+        xdg::shell::server::{xdg_positioner, xdg_surface},
+    },
+    wayland_server::protocol::{wl_region, wl_subsurface, wl_surface},
 };
 
-/// Far past any screen and any picture (which has 16,384 at most, times a scale).
+/// Far past any screen and any picture (which has 16,384 at most, times a scale). The places of as many parts as
+/// one can be in, each in the next (`SURFACE_PARENTS_MAX`), still add up within 32 bits.
 const FAR: i32 = 1 << 24;
 
 /// Before the library is given the request.
@@ -41,6 +45,17 @@ pub fn within(request: &mut dyn Any) {
             }
             _ => {}
         }
+    } else if let Some(wl_subsurface::Request::SetPosition { x, y }) = request.downcast_mut() {
+        near(x);
+        near(y);
+    } else if let Some(xdg_surface::Request::SetWindowGeometry { x, y, width, height }) = request.downcast_mut() {
+        // (As above: its size stays one.)
+        for n in [x, y, width, height] {
+            near(n);
+        }
+    } else if let Some(wp_viewport::Request::SetDestination { width, height }) = request.downcast_mut() {
+        near(width);
+        near(height);
     }
 }
 
@@ -79,5 +94,19 @@ mod tests {
         let mut asked = xdg_positioner::Request::SetAnchorRect { x: i32::MIN, y: 7, width: i32::MAX, height: 0 };
         within(&mut asked);
         assert!(matches!(asked, xdg_positioner::Request::SetAnchorRect { x, y: 7, width: FAR, height: 0 } if x == -FAR));
+    }
+
+    #[test]
+    fn the_places_of_parts_and_of_a_windows_edges_are_near() {
+        let mut asked = wl_subsurface::Request::SetPosition { x: i32::MIN, y: 7 };
+        within(&mut asked);
+        assert!(matches!(asked, wl_subsurface::Request::SetPosition { x, y: 7 } if x == -FAR));
+        assert!(i64::from(FAR) * (crate::state::SURFACE_PARENTS_MAX as i64 + 4) < i64::from(i32::MAX), "and all of them together");
+        let mut asked = xdg_surface::Request::SetWindowGeometry { x: i32::MAX, y: -7, width: i32::MAX, height: 1 };
+        within(&mut asked);
+        assert!(matches!(asked, xdg_surface::Request::SetWindowGeometry { x: FAR, y: -7, width: FAR, height: 1 }));
+        let mut asked = wp_viewport::Request::SetDestination { width: i32::MAX, height: -1 };
+        within(&mut asked);
+        assert!(matches!(asked, wp_viewport::Request::SetDestination { width: FAR, height: -1 }));
     }
 }
