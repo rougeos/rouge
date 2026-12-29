@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T18:00Z
+updated: 2026-12-29T19:28Z
 parent: T1749
 ---
 
@@ -33,3 +33,4 @@ A video decoded by the video chip reaches the screen without a copy through the 
 - 2026-12-29T17:58Z Result on kit/t2636-video-true at ec152226c0, not landed. Player check 17.8 s to 24.5 s (30 to 43 checks), window part 10 s to 18 s.
   - Items 1 and 2 need a machine with a video chip; the commands are in kit/docs/video.md, 'On a machine with a video chip'.
 - 2026-12-29T18:00Z Read by the coordinator and in the seventy-fifth's joint branch (ec152226c0). Still to see: a real video chip, on the test PC and on a Mac, once an image has it (kit/docs/video.md, 'On a machine with a video chip'); and a phone's own file.
+- 2026-12-29T19:28Z On main (cbceefe867). Left: a real video chip, on the test computer and on a Mac.
