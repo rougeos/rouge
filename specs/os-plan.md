@@ -28,12 +28,12 @@ One test decides what comes next: **does it unblock someone who builds on top of
 
 | # | What | What it unblocks or repairs |
 | --- | --- | --- |
-| 1 | The twenty-third joint branch | NTFS names and a sleeping Windows' disk (T2459, T2467), starts counted right (T2436), installs with three sources (T1987), the cable for our own network manager, not started yet (T2345), the sign-in screen's look (T2398), our start-up keys (T2361), printers at home (T2333), the dev mode switch (T2352). |
-| 2 | The twenty-fourth joint branch (T2513) | The microphone's yes (T2299), a full folder (T2479), Restart and Shut Down on the sign-in screen (T2455), who holds a disk (T113). If ready: two people at one disk (T2305), the installer's screen (T2512), changing between people (T1940), an administrator's password (T878). |
-| 3 | The kernel's options, on a branch alone (T1917) | Routes on the PC, which VPN needs (T1114); the test radio leaves the product. |
-| 4 | Our boot loader, and installing beside another system (T2351, T1619, D463) | A person with Windows. Offered to nobody before a trial on a real PC. |
-| 5 | Changing between two signed-in people, whole (T1940, T2307) | A shared computer. |
-| 6 | The memory guard may pause apps (T1308, T1542, T1622, T1485, T2487) | A full memory asks instead of ending an app. |
+| 1 | The twenty-third joint branch | NTFS names and a sleeping Windows' disk (T2459, T2467), starts counted right (T2436), installs with three sources (T1987), sound to what is connected (T2477), a word while a start is slow (T2452), printers at home (T2333), the dev mode switch (T2352), our start-up keys (T2361), the cable for our own network manager, not started yet (T2345). |
+| 2 | The kernel's options, on a branch alone (T1917) | Routes on the PC, which VPN needs (T1114); the test radio leaves the product. |
+| 3 | The twenty-fourth joint branch (T2513), with the desktop's sixty-eighth version | The microphone's yes (T2299), a full folder (T2479), Restart and Shut Down on the sign-in screen (T2455), two people at one disk (T2305), the installer's screen (T2512). |
+| 4 | The twenty-fifth, with the desktop's sixty-ninth | Which app holds a disk (T113), our colors in GTK apps (T482). As they are ready: changing between two people (T1940), a full memory asks instead of ending an app (T1622), the newest copy of a core app runs (T515), an administrator's password (T878). |
+| 5 | Our boot loader, and installing beside another system (T2351, T1619, D463) | A person with Windows. Offered to nobody before a trial on a real PC. |
+| 6 | Folders on a server (T104) | Files on a NAS. |
 | 7 | New keys for the development image (T2294, the owner) | Trust in what a test machine follows. |
 
 ## In work or open, by area
@@ -44,11 +44,12 @@ Beside the bricks. Each line is one state.
 
 - Hardening before a first release, and a full disk: in work (T178, T2479, T2494, T2508, D155).
 - The switch for changes of one's own app data: in work (T1607).
-- A person's language and keyboard in their session: on `main`, open on the board (T1776, T1774).
+- A person's language and keyboard in their session: on `main`; the sign-in screen's own keyboard is left (T1776, T1774).
 - Trash kept from sandboxed apps: the first half is on `main` (T783, D415).
 - Deleting an app's folder removes the app: queued (T770).
-- A person's parts out of the test session: on `main`, open on the board (T1994).
+- A person's parts out of the test session: on `main`; the check on an image for people is left (T1994).
 - The front end over systemd-homed: removed (T1503).
+- Changing between two signed-in people: in work (T1940, T2307).
 - Sign-out, restart and shut-down in one call: the administrator's password is left (T878, D422).
 - Changing one's own password in Settings on an installed image: in work (T2447).
 - Settings reads a live system setting: in work (T498).
@@ -72,7 +73,7 @@ Beside the bricks. Each line is one state.
 - The store as a sandboxed app, and the apps' read-only installation: in work (T516, T515).
 - Our apps' updates between releases: after that, and after a source of ours (T2312).
 - A download checked again when it is taken over: queued (T1241).
-- The framework's package says which steps it serves: on `main`, open on the board (T1183).
+- The framework's package says which steps it serves: on `main`; its last rule comes with installing (T1183, T516).
 - Flathub's key: our copy before June 2027, and a changed key for old accounts (T1172, T2343).
 - Files' list of apps: the apps side (T771).
 
@@ -112,6 +113,7 @@ Beside the bricks. Each line is one state.
 
 **Sleep, memory and speed**
 
+- Pausing apps when memory runs out: the desktop's half is on `main`, ours is in work (T1622, T1308, T1542, T1485, T2487).
 - Sleep rules: on `main`, a trial on real hardware left (T090).
 - A closed lid with a monitor: a question for the owner (T1569). An address lost after sleeps: waits (T1547).
 - Swap and hibernation: a design and a trial, no code (T086).
@@ -129,14 +131,14 @@ Beside the bricks. Each line is one state.
 - Copy and paste in a terminal of an environment: the desktop's design (T1031).
 - Network shares: in work, nothing on `main` (T104).
 - VPN apps: after the kernel's options (T1114).
-- Bus limits, and the caller check's read of many mounts: queued (T2443, T2503).
+- Bus limits, and the caller check: queued (T2443, T2503).
 - 32-bit programs: a trial with our own translator; goes on only with the owner's answer (T1954, T2408).
 
 **Build, test and routine**
 
 - Cache entries from their own inputs, and `main` taking what a branch built: (T321, T2107).
 - A newer freedesktop-sdk release: lands alone when there is one (T1693).
-- Tests and workflows tidied: (T1389, T1499, T1501).
+- Tests, tools and workflows tidied: (T1389, T1499, T1501, T2528, T2529).
 - Checks of the installed Files and Settings, and a comparison on arm64: in work (T1704, T1709, T1312).
 - A word on the screen for a slow start: in work (T2452).
 - Stress testing by agents: queued (T072).

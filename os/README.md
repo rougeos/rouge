@@ -30,7 +30,7 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | `files/splash/` | The picture of start-up: the script that writes the placeholder, installed by `bootc-config.bst` ([docs/sealing.md](docs/sealing.md) section 2.7). |
 | `include/` | YAML shared by several elements: `oci-image.yml` (the body of every image element), `accounts-sources.yml` and `graphics-test-sources.yml` (a crate's source plus its pinned crate list), `aliases.yml` (source URL aliases). |
 | `plugins/` | Our local BuildStream plugins: `file-owners`, which records which element installed each file, for layerkeep ([29](../specs/29-image-layers.md)); `cargo-vendor`, a source that gives an element the crates of a Cargo workspace, vendored by Cargo and pinned by digest ([docs/cargo-source.md](docs/cargo-source.md)). |
-| `accounts/` | The account service, a Rust crate ([26](../specs/26-account-service.md)). `own/` holds the unit, PAM service and drop-ins of the service). |
+| `accounts/` | The account service, a Rust crate ([26](../specs/26-account-service.md)). `own/` holds the unit, PAM service and drop-ins of the service. |
 | `picture-helper/` | The program that gives the pixels of a picture or a PDF page nobody vouches for, and the decoders it starts in a sandbox, a Rust crate ([docs/picture-helper.md](docs/picture-helper.md)). |
 | `layerkeep/` | The tool that cuts the image into layers, a Rust crate ([29](../specs/29-image-layers.md) section 11). |
 | `memory-guard/` | The memory guard, a Rust crate: when memory runs out it pauses apps for the person to choose; as shipped pausing is off ([its README](memory-guard/README.md), [32](../specs/32-guarantees-base-system.md) section 2.2). |
