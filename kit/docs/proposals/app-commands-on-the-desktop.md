@@ -234,11 +234,11 @@ side.
    The list of shortcuts, in the same panel at Command-?: written. It has the shortcuts of the app in front and those of
    the desktop that it can run.
 7. **Bar:** menus that open and follow changes (D80, T2369). Written, for our own apps. What is chosen goes the launcher's
-   way. The titles of the window before stay for a moment, up to 100 ms, while those of the next one are on their way, so that
-   the bar is not empty for a frame; nothing opens in them. A menu that takes longer than that says "Loading…", and
-   "Not Answering" after a second. A menu in a menu that an app fills only as it opens (Electron) is filled as the one
-   around it opens, so that its rows are there before the person gets to them (T2516). Before the registrar's name is taken it
-   needs one thing more: a place for the titles that have no room.
+   way. The titles of the window before stay for a moment, up to 100 ms, while those of the next one are on their way, so
+   that the bar is not empty for a frame; nothing opens in them. A menu that takes longer than that says "Loading…", and
+   "Not Answering" after a second. A menu in a menu that an app fills only as it opens, or some time after the one around
+   it (Electron), is filled as the one around it opens, so that its rows are there before the person gets to them (T2516).
+   Before the registrar's name is taken it needs one thing more: a place for the titles that have no room.
 8. Menus in Preview and our other apps (apps). Files has its own.
 9. Later: apps that register several windows' menus, X11 windows, GTK menus, `xdg-dbus-annotation`, icons.
 

@@ -878,11 +878,12 @@ lines, in and out, are at the top of `menus/src/lib.rs`.
 - **What did not work is tried again** after 1, 2, 4 and 8 seconds, and then no more: the reading of a menu, since an app may be on
   the bus before its menu is, the subscription to its changes, and a question that the bus did not answer in time. A change that the app
   tells of does not go round those pauses, and after the last one it has the menu read again 8 seconds after the last time at the earliest.
-- **A menu that the person opens** is read with the menus in it, and again as the app changes it, four times a second at the
-  most. The app is told that it opened, and not of a menu in it. A menu in it that comes empty is asked for (`AboutToShow`), once
-  an opening and again if the app empties it: Electron fills one only then. The menu waits 50 ms for that, and then is told
-  as it is, and once more when they are filled. It is closed in the app whatever happens: also if the app was slow, if it could not
-  be read, or if another window came to the front.
+- **A menu that the person opens** is read with the menus in it, and again as the app changes it, four times a second at
+  the most. The app is told that it opened, and not of a menu in it. A menu in it that comes empty is asked for
+  (`AboutToShow`), once an opening and again if the app empties it: some apps fill one only then, and Electron only some
+  time after the menu around it opened. The menu waits 50 ms for that, and then is told as it is, and once more when
+  they are filled. It is closed in the app whatever happens: also if the app was slow, if it could not be read, or if
+  another window came to the front.
 - **A press** is sent once, to the window in front only, and never again. One that surely was not sent is answered `refused`.
 - **It ends** with its input, and with the bus. A menu that is open as its input ends is closed in its app first, if that
   takes no longer than 200 ms. What a connection has registered is told to the shell within a second of a
