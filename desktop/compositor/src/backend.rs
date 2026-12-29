@@ -868,6 +868,7 @@ impl Comp {
             self.handle.remove(token.0);
         }
         self.lock.screen_goes(screen);
+        self.keep_awake_look();
         self.let_go_head(screen, true);
         self.ready_unseen("no screen is lit");
         let tick = Timer::from_duration(crate::render::FRAME_THROTTLE);
