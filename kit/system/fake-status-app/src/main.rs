@@ -107,7 +107,9 @@ async fn answer(conn: Connection, state: Shared) {
             continue;
         }
         if header.member().is_some_and(|name| name == "ProvideXdgActivationToken") {
-            println!("token {path} {}", message.body().deserialize::<(String,)>().expect("a token").0);
+            // (In a task, as what a menu prints: so the two are printed as they came.)
+            let token = message.body().deserialize::<(String,)>().expect("a token").0;
+            tokio::spawn(async move { println!("token {path} {token}") });
             continue;
         }
         let name = message.body().deserialize::<(String, String)>().map(|(_, name)| name).unwrap_or_default();
