@@ -57,7 +57,7 @@ use crate::{
 
 /// How long a window's first configure waits for the answer.
 const WAIT: Duration = Duration::from_millis(100);
-/// And a connection, before it is let in. Longer: on a busy computer a read takes over 100 ms, and what is not known
+/// And a connection, before it is let in. Longer: on a busy computer a read can take over 100 ms, and what is not known
 /// by then never is, for as long as the app runs. Nobody waits but that app.
 const WAIT_TO_COME: Duration = Duration::from_secs(1);
 /// Reads in progress at most, of everyone and of one app.
