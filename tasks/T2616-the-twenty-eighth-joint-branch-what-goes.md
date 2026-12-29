@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T15:33Z
+updated: 2026-12-29T16:53Z
 ---
 
 ## Goal
@@ -33,3 +33,8 @@ Waiting for something before they go in: screens in the list of sound outputs (T
 - 2026-12-29T14:46Z Image 27 goes to main together with this one. Its first full run was red in five parts; all were the tests' own, behind two changes of the image or too early by a moment. They are repaired here.
 - 2026-12-29T15:21Z The first build of this image failed at one element, which builds on PCs only and lacked a tool in its sandbox. It is repaired, and what was already built is kept. The full run starts when the other architecture's build has ended.
 - 2026-12-29T15:33Z The full run of image 28, with all of image 27 in it, has started.
+- 2026-12-29T16:35Z The full run is in its tests. One row is red so far, about a router that is away for three minutes: the test counted a step from before the router went away. Repaired in image 29; that one job runs again when the run has ended.
+- 2026-12-29T16:53Z The full run has ended: five groups were red, each through a fault of its test and none of the image. All are repaired, and a second full run is going.
+  - The place in the console's record was counted in bytes and used in letters, so the beginning of some records was lost. This was in ten places of the tests.
+  - One test overwrote a name that the whole suite uses; that now stops the suite at the start.
+  - A window that was to be pressed lay behind two others, a script was looked for in the wrong folder, and two rules were too strict.
