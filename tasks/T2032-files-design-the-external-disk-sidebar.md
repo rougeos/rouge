@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-29T09:58Z
+updated: 2026-12-29T10:16Z
+blocked: Waiting for the joint desktop build and landing on main. The approved design and its checks are with Kit, and T2031 carries the installed trials.
 parent: T2031
 preview: canvas kit/t2032-external-disks: Apps/Files/External disks/Browse and eject; Apps/Files/External disks/Matching disks; Apps/Files/External disks/Disk in use
 priority: high
@@ -58,11 +59,12 @@ Use generated data in a focused canvas. Include a disk with two volumes and anot
   - Do these shorter labels work for you?
 - 2026-12-29T09:51Z owner: Yes. Good. Ship it.
 - 2026-12-29T09:52Z agent, state: I’ll keep iteration 6 as approved, verify it on both Linux architectures and carry it into the Files integration in T2031.
+- 2026-12-29T10:16Z agent: I verified the approved labels and eject controls in light and dark on both Linux architectures. I also fixed the loss of keyboard focus when switching volumes. The branch is with Kit for integration. T2031 tracks the installed checks with two accounts and disposable drives.
 
 ## Done when
 
 - [x] The design opens from the task and shows the actions and outcomes. The owner reviews the proposed interaction.
-- [ ] After design approval, verify the chosen design and hand it back for integration with the system in T2031.
+- [x] After design approval, verify the chosen design and hand it back for integration with the system in T2031.
 
 ## Log
 
@@ -143,3 +145,18 @@ Use generated data in a focused canvas. Include a disk with two volumes and anot
 - 2026-12-29T09:55Z The Files behavior test can open the three approved canvas entries directly in Kit’s headless Linux session. Its 120-second limit leaves room for both eject waits. The previous complete Files part took 55 seconds and 58 seconds on the two architectures.
 - 2026-12-29T09:58Z Ported the three approved entries to the current Files canvas. Each volume has a separate root. The other previews have no disk service. The editing checks passed 28 of 28, along with Files types and component structure.
   - An in-memory React trial passed Home, whole-drive eject with Travel still usable, Disk 2 surviving Disk 1, cancelling Save, Save and Quit, and Show Photos followed by a deliberate eject. Linux pictures and installed media remain with the coordinator.
+- 2026-12-29T10:00Z The existing Files Linux check now exercises Browse and eject, Matching disks, and Disk in use through the canvas entries. It checks keyboard selection, spoken labels, ejecting both partitions, keeping Disk 2 open, and cancelling the simulated Photos save.
+  - The test entry built with no warnings and passed a focused TypeScript check. Python syntax and whitespace checks passed. Hosted Linux behavior and picture review remain with Apps.
+- 2026-12-29T10:00Z The three scenes now render the current Files controls. The browser uses a separate folder root and temporary selection for each volume opening. All 49 focused Files checks for Columns, editing and tables passed. The full Linux trials and picture review remain.
+- 2026-12-29T10:05Z Signed c18b94bdd1 on kit/t2032-files-disks. Hosted Linux trials 52497354372 (arm64) and 52497363239 (x86_64) use desktop 70 and Kit modules from 52495125885. Both will capture the approved scenes in light and dark appearances and exercise Files with the disk service stand-in.
+- 2026-12-29T10:08Z Both hosted jobs have been running for three minutes. I’ve added a follow-up check for Up and Down after a volume switch, since opening a new folder root replaces the browser view.
+- 2026-12-29T10:10Z The x86_64 trial passed 864 tests and all 18 disk checks. The sole macOS-only test passed locally. Reading the tree after one Down showed Archive selected but nothing focused. The next revision restores focus in Places and tests two more arrow presses.
+- 2026-12-29T10:11Z The first arm64 trial also passed 864 tests and 18 disk checks, with the same focus loss. Signed df51840afd adds consecutive arrow checks, the slow-open check and a card that remains connected after eject so both rows must show fresh removal advice. All 67 focused local tests, types and the bundle passed.
+- 2026-12-29T10:11Z Hosted follow-up on df51840afd is running in 52498270873 (arm64) and 52498280090 (x86_64). The two first runs matched pixel for pixel on all three canvas scenes in light and dark and on the remaining drive after eject.
+- 2026-12-29T10:14Z Three minutes into the second Linux trials. The first pair took 129 and 148 seconds for the commands themselves, with another 43 and 89 seconds of runner preparation. Both follow-up runs are still within the expected time.
+- 2026-12-29T10:16Z I reviewed the trees, logs and pictures from df51840afd. Both architectures passed 865 Files tests and 183 behavior checks, including 21 for disks. The macOS-only check passed locally. All nine pictures matched across architectures.
+  - Down, Up, Down kept the sidebar focused. The second Archive stayed open after ejecting Disk 1. Cancel in the simulated Save question kept Studio open. The connected test card showed Safe to unplug on both partitions after the checks.
+  - Handed c18b94bdd1 and df51840afd to Kit for the joint build and T2031 for the installed trial. Both the drives and the Photos dialog in this design check were simulated.
+- 2026-12-29T10:16Z checked: After design approval, verify the chosen design and hand it back for integration with the system in T2031.
+- 2026-12-29T10:16Z blocked: Waiting for the joint desktop build and landing on main. The approved design and its checks are with Kit, and T2031 carries the installed trials.
+- 2026-12-29T10:16Z Kit accepted c18b94bdd1 and df51840afd for desktop 72 after the T2570 move. Kit will send the combined revision and run for review. The desktop keeps the busy dialog in T111 and the system notices in T2580.

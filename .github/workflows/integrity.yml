@@ -101,26 +101,7 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - name: Prepare runner
       run: |
-        echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
-        # No cleanup: measured in base run 50170158209 (task T084), a test
-        # job uses at most about 41 GB more than at its start, so it peaks
-        # near 105 of the disk's 155 GB without one.
-        CLEANUP=skip MIN_FREE_GB=50 os/tools/ci-prepare
-        sudo os/tools/disk-sampler start /tmp/disk
-        os/tools/ci-apt-install qemu-system-x86 qemu-utils ovmf swtpm swtpm-tools btrfs-progs \
-          dosfstools fsverity sbsigntool skopeo zstd e2fsprogs python3-venv python3-cryptography python3-pefile
-        echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
-        sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-        # Ubuntu's AppArmor profile for swtpm refuses sockets in our work
-        # directory ("Could not open UnixIO socket: Permission denied").
-        if [ -e /etc/apparmor.d/usr.bin.swtpm ]; then
-          sudo apparmor_parser -R /etc/apparmor.d/usr.bin.swtpm || true
-        fi
-        # virt-fw-vars writes our test certificates into OVMF's variable store.
-        python3 -m venv --system-site-packages "$RUNNER_TEMP/venv"
-        "$RUNNER_TEMP/venv/bin/pip" install -q --no-deps virt-firmware==26.12
-        echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
-        mkdir -p out
+        os/tools/ci-prepare-vm 50 fsverity e2fsprogs
         echo "group=${{ matrix.group }} tests=$TESTS needs=${NEEDS:-none} once=$ONCE testdisk=$TESTDISK" | tee out/group.txt
     - name: Fetch image-x86_64
       env:
@@ -250,7 +231,8 @@ jobs:
           sudo podman run --rm localhost/rouge-test:sealed bootc container lint 2>&1 | tee out/lint-sealed.txt
         fi
         if [[ " $NEEDS " == *" imageold "* ]]; then
-          sudo SEAL_OUT=out/seal-test-old os/tools/seal-image /var/tmp/seal-tools-old localhost/rouge-test-old:unsigned localhost/rouge-test-old:sealed "$RUNNER_TEMP/keys" "image of main" 2>&1 | tee out/seal-test-old.log
+          # Main's image may be from before the boot loader was our own (T2351).
+          sudo SEAL_LOADER_NOT_OURS=1 SEAL_OUT=out/seal-test-old os/tools/seal-image /var/tmp/seal-tools-old localhost/rouge-test-old:unsigned localhost/rouge-test-old:sealed "$RUNNER_TEMP/keys" "image of main" 2>&1 | tee out/seal-test-old.log
           sudo rm -rf /var/tmp/seal-tools-old
         fi
         if [[ " $NEEDS " == *" imageb "* ]]; then

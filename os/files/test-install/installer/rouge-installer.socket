@@ -11,5 +11,8 @@ SocketMode=0600
 DirectoryMode=0755
 # A burst of calls never closes the socket: it waits.
 TriggerLimitIntervalSec=0
+# A start that fails costs one try for each caller (os/docs/service.md,
+# "A start that fails").
+FlushPending=yes
 PollLimitIntervalSec=1s
 PollLimitBurst=50

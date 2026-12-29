@@ -50,8 +50,7 @@ use halves::Halves;
 use jobs::Jobs;
 use open::Marks;
 use refresh::Refreshes;
-use rouge_peer::{read_message, write_message, Caller, Slots};
-use std::os::fd::AsRawFd;
+use rouge_peer::{has_left, read_message, write_message, Caller, Slots};
 use std::os::unix::fs::MetadataExt;
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
@@ -239,14 +238,6 @@ impl Service {
             }
         }
     }
-}
-
-/// Whether the other end is closed. One that only said it will send no more
-/// is still there.
-fn has_left(s: &UnixStream) -> bool {
-    let mut p = libc::pollfd { fd: s.as_raw_fd(), events: 0, revents: 0 };
-    // SAFETY: one pollfd, for a descriptor that is open; it does not wait.
-    unsafe { libc::poll(&mut p, 1, 0) > 0 && p.revents & (libc::POLLHUP | libc::POLLERR) != 0 }
 }
 
 fn die(what: &str, e: impl std::fmt::Display) -> ! {

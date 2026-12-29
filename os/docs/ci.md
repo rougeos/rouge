@@ -15,7 +15,7 @@ It asks GitHub for nothing by itself: all agents read one answer, the hundred ne
 
 ## Getting a run on a work branch
 
-`base.yml` runs on pushes to `main`, on pushes to a work branch (`base/<name>`) and on pull requests; `accounts-root.yml` runs on the same pushes when they change `os/accounts`. A branch adds nothing to a workflow to get its runs (until 2026-12-24 each added its own name to the push trigger, which was the largest single source of merge conflicts, task T1389).
+`base.yml` runs on pushes to `main`, on pushes to a work branch (`base/<name>`) and on pull requests; `accounts-root.yml` runs on the same pushes when they change `os/accounts`, `os/metadata-room`, `os/disk-views`, `os/peer` or that workflow. A branch adds nothing to a workflow to get its runs (until 2026-12-24 each added its own name to the push trigger, which was the largest single source of merge conflicts, task T1389).
 
 **So a push to any `base/` branch whose head commit names no job runs everything.** Agents push once, when the work is ready, and otherwise say what they want:
 
@@ -28,7 +28,7 @@ A branch's runs restore `main`'s cache entries and save their own (below); a bra
 
 ## Naming the jobs a push wants
 
-A push to a work branch runs every job (about 50, 45 to 60 minutes) unless its head commit's message names the jobs it wants, with words in square brackets anywhere in the message (task T327):
+A push to a work branch runs every job (about 70, 45 to 60 minutes; a full run of `main` ran 78 in run 52484587034, and a branch leaves out those that publish) unless its head commit's message names the jobs it wants, with words in square brackets anywhere in the message (task T327):
 
 | Word | Runs, beside the x86_64 image (which always runs) |
 | --- | --- |
@@ -36,6 +36,7 @@ A push to a work branch runs every job (about 50, 45 to 60 minutes) unless its h
 | `[integrity:T1,tamper-2]` | only those integrity tests or groups (`os/tests/integrity_groups.py`); an unknown name fails the run at its first job. NW0, a measurement of 15 minutes that judges nothing, runs only when it is named here or in a run by hand (`only=NW0`), never in a full run |
 | `[updates]` | the update tests (`updates.yml`) |
 | `[accounts]` | the accounts tests (`accounts.yml`) |
+| `[web-engine]` | the web engine's job (`web-engine.yml`), which otherwise runs only when its files changed |
 | `[lint]` | the lint and measurements of the x86_64 images (of both architectures, with `[aarch64]`) |
 | `[aarch64]` | the aarch64 image and its lint |
 | `[image]` | nothing more: the x86_64 images alone (the TEST image, and the product images' job) |
@@ -53,7 +54,7 @@ A selective run is a way to iterate, not a verdict: **the last run before a merg
 
 A push starts a run only where it changes a file that `base.yml` watches. An empty commit that names jobs starts none.
 
-One exception, since 2026-12-22 (asked by the desktop coordinator after a one-file fix to a session test cost a second full run of 50 minutes): **a fix to a test's own code after a full run that was red on that test only.** When the full run on the branch failed in one test group and nowhere else, and the commit after it changes nothing but that test's code under `os/tests/` (the OS coordinator reads the diff: no helper another group calls, no element, no file of the image), the fix is pushed with that group's word (`[integrity:graphics,play]` for the G tests) and the merge is made on the two runs together: the full one for everything else, the selective one for the fixed test. Such a run builds no new image (every element comes from the cache) and runs 4 jobs where a full run has about 38; measured on two branches of 2026-12-21, 29 and 39 minutes against 50 to 76. `main`'s own run after the merge is full and is what moves the tags, so a mistake in this judgment costs a red run on `main`, never a published image. The same holds for two groups (2026-12-24, T1110): each failure is explained by a fault in that group's own test, each fix changes only that test, and the push names both groups. Three or more, or one that is not explained, is a second full run.
+One exception, since 2026-12-22 (asked by the desktop coordinator after a one-file fix to a session test cost a second full run of 50 minutes): **a fix to a test's own code after a full run that was red on that test only.** When the full run on the branch failed in one test group and nowhere else, and the commit after it changes nothing but that test's code under `os/tests/` (the OS coordinator reads the diff: no helper another group calls, no element, no file of the image), the fix is pushed with that group's word (`[integrity:graphics,play]` for the G tests) and the merge is made on the two runs together: the full one for everything else, the selective one for the fixed test. Such a run builds no new image (every element comes from the cache) and runs 8 jobs (`plan`, `lint (sources)`, the x86_64 image, `cache housekeeping`, and the integrity call's plan, two groups and verdict) where a full run of a branch has about 70; measured on two branches of 2026-12-21, 29 and 39 minutes against 50 to 76. `main`'s own run after the merge is full and is what moves the tags, so a mistake in this judgment costs a red run on `main`, never a published image. The same holds for two groups (2026-12-24, T1110): each failure is explained by a fault in that group's own test, each fix changes only that test, and the push names both groups. Three or more, or one that is not explained, is a second full run.
 
 ## The x86_64 product images, in a job of their own
 
@@ -129,7 +130,7 @@ Every machine of the image tests times itself, so no test starts one for this (t
 
 The image's build runs `cargo test` for the account service, and that leaves out the tests that need root, dm-crypt and btrfs: they are listed as "ignored", so a green base run says nothing about them (found on 2026-12-23, task T617; until then they had run on one build machine only).
 
-`accounts-root.yml` runs the ones of `os/accounts/src/space.rs` on hosted runners when a push changes `os/accounts`. It is a run of its own beside the base run, so a merge reads both. The kernel and the tools are the runner's, not ours.
+`accounts-root.yml` runs the ones of `os/accounts/src/space.rs` on hosted runners when a push changes `os/accounts` or one of the other paths it watches (above). It is a run of its own beside the base run, so a merge reads both. The kernel and the tools are the runner's, not ours.
 
 Its jobs run side by side, one test at a time in each. The longest tests are named in the workflow (`ALONE`) and have a job each; every other test, a new one too, is in the part `others`. A name there that is no test fails the run.
 

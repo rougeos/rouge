@@ -24,6 +24,8 @@ ConditionPathExistsGlob=|%h/config/flatpak/runtime/com.rougeos.*
 ConditionPathExists=|%h/config/flatpak/.rouge-sweep
 
 [Service]
+# Beside the desktop, not among the apps, as rouge-apps.service (spec 32).
+Slice=session.slice
 # It says it is ready when it is done, or after 5 s, and goes on.
 Type=notify
 RemainAfterExit=yes

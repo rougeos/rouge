@@ -221,7 +221,7 @@ impl Comp {
             .windows()
             .rev()
             .filter(|w| w.alive() && root_of(w) == **w)
-            .filter_map(|w| Some((who.get(&w.toplevel()?.wl_surface().client()?.id())?.clone(), w.clone())))
+            .filter_map(|w| Some((self.shown_as(w, &who)?, w.clone())))
             .collect();
         windows.sort_by_key(|(_, w)| Reverse(used(w)));
         windows

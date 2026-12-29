@@ -152,5 +152,9 @@ out=$(PATH="$t/bin:${PATH}" "${here}/seal-image" "$t/tools" image sealed "$t/key
 if ! grep -q 'the boot loader in this image is not our build' <<<"${out}" || grep -q 'sealing went on' <<<"${out}"; then
   echo "BAD the platform's loader: expected refused, got:"; echo "${out}"; failed=$((failed + 1))
 fi
+out=$(SEAL_LOADER_NOT_OURS=1 PATH="$t/bin:${PATH}" "${here}/seal-image" "$t/tools" image sealed "$t/keys" 2>&1) || true
+if ! grep -q 'sealing went on' <<<"${out}"; then
+  echo "BAD the platform's loader, said to be another's: expected goes-on, got:"; echo "${out}"; failed=$((failed + 1))
+fi
 [ "${failed}" = 0 ] || { echo "seal-image self-test: ${failed} case(s) wrong"; exit 1; }
 echo "seal-image self-test: pass"

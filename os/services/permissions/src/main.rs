@@ -17,9 +17,10 @@ use calls::Calls;
 use messages::{Call, Error, Kind, Maker, NameFrom, Now, Permission, Question, Recording, Said, Start};
 use others::{About, Kept, Others, While};
 use questions::{End, For, Questions, Times};
-use rouge_peer::{write_message, ReadError, Slots};
+use rouge_peer::{has_left, write_message, ReadError, Slots};
 use std::collections::BTreeMap;
 use std::net::Shutdown;
+#[cfg(test)]
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::MetadataExt;
 use std::os::unix::net::UnixStream;
@@ -517,14 +518,6 @@ fn running_time() -> i64 {
     // SAFETY: a timespec of ours; this clock is always there.
     unsafe { libc::clock_gettime(libc::CLOCK_BOOTTIME, &mut t) };
     t.tv_sec
-}
-
-/// Whether the other end is closed. One that only said it will send no more
-/// is still there.
-fn has_left(s: &UnixStream) -> bool {
-    let mut p = libc::pollfd { fd: s.as_raw_fd(), events: 0, revents: 0 };
-    // SAFETY: one pollfd, for a descriptor that is open; it does not wait.
-    unsafe { libc::poll(&mut p, 1, 0) > 0 && p.revents & (libc::POLLHUP | libc::POLLERR) != 0 }
 }
 
 fn begin() -> Result<std::io::Error, String> {

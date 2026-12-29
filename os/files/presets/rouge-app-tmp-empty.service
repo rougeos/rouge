@@ -13,6 +13,8 @@ Before=basic.target shutdown.target
 Conflicts=shutdown.target
 
 [Service]
+# A helper of the desktop, not an app: never paused or offered to end (spec 32).
+Slice=session.slice
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/bin/systemd-tmpfiles --user --remove --create /usr/share/rouge/app-tmp/empty.conf

@@ -16,10 +16,13 @@
 # takes no key of the image's folder for the source, so ours do not count for
 # it, nor its keys for ours.
 #
-# Any other .flatpakrepo remote that the installation already has, enabled or
-# disabled, is not touched: not even through remote-add --if-not-exists, which
-# would still reset the remote's filter from the file. A remote the user
-# removed is added again at the next sign-in.
+# Of any other .flatpakrepo remote that the installation already has, enabled or
+# disabled, only the key is the image's (T2343, see `renew_key`): the account's
+# key file is put right, so that a system update replaces or withdraws a key, at
+# whatever address the source is. Its entry is never written: a mirror, a filter
+# and a switched-off source stay. Not even through remote-add --if-not-exists,
+# which would reset the remote's filter from the file. A remote the user removed
+# is added again at the next sign-in.
 #
 # One file that fails does not stop the others; the script then exits
 # non-zero. With a fault in the order of the sources none of someone else's is
@@ -84,6 +87,66 @@ checked() {
   fi
 }
 
+# What the source gave so far, its list and its catalogue, goes, and is asked
+# for anew.
+put_away() {
+  lists=$repo/tmp/cache/summaries
+  rm -f -- "$lists/$1" "$lists/$1.sig" "$lists/$1.idx" "$lists/$1.idx.sig" "$lists/$1"-*.sub &&
+  rm -rf -- "${repo%/repo}/appstream/$1" || {
+    say "$1: what it gave before cannot be put away"
+    return 1
+  }
+}
+
+# Of a file of keys, what counts: each key and subkey, whether it is revoked or
+# ended, until when, and what it may do. Not the bytes: ostree adds notes of its
+# own when it writes a key, so what `flatpak remote-add` left in an account is
+# never equal to the image's, and must not be written anew for that.
+key_facts() {
+  gpg --batch --no-options --no-autostart --homedir "$2" --show-keys --with-colons -- "$1" 2>/dev/null |
+    grep -E '^(pub|sub|fpr):' | cut -d: -f1,2,5,7,10,12
+}
+
+# renew_key NAME FILE: the account's key file of NAME holds the keys of the
+# GPGKey line of FILE and no others, none when that line is empty (all
+# withdrawn). Nothing else of the source is changed. A file with no such line
+# says nothing of keys, and one that cannot be read changes nothing.
+renew_key() {
+  own=$repo/$1.trustedkeys.gpg
+  new=$repo/$1.keys-new
+  grep -q '^GPGKey=' "$2" || return 0
+  if ! sed -n 's/^GPGKey=//p' "$2" | base64 -d > "$new"; then
+    rm -f -- "$new"
+    say "$1: the image's key cannot be read"
+    return 1
+  fi
+  scratch=$(mktemp -d) || {
+    rm -f -- "$new"
+    say "$1: its key cannot be looked at"
+    return 1
+  }
+  want=$(key_facts "$new" "$scratch")
+  has=
+  if [ -f "$own" ] && [ ! -L "$own" ]; then has=$(key_facts "$own" "$scratch"); fi
+  rm -rf -- "$scratch"
+  if [ -s "$new" ] && [ -z "$want" ]; then
+    rm -f -- "$new"
+    say "$1: the image's key cannot be read"
+    return 1
+  fi
+  if [ -f "$own" ] && [ ! -L "$own" ] &&
+    { if [ -s "$new" ]; then [ "$has" = "$want" ]; else [ ! -s "$own" ]; fi; }; then
+    rm -f -- "$new"
+    return 0
+  fi
+  if ! put_away "$1" || ! mv -fT -- "$new" "$own"; then
+    rm -f -- "$new"
+    say "$1: its keys cannot be written"
+    return 1
+  fi
+  say "$1: its key was not the image's: put right"
+}
+
 # keep NAME URL TITLE [KEYS]. Three steps, and a sign-in that is cut between two
 # of them leaves the source unchecked or unused, so that the next begins again:
 #
@@ -104,12 +167,7 @@ keep() {
   checked "$1" "$2" "$3" "$nodeps" "${4:-}" && return 0
   disabled=$(option "$1" xa.disable)
   [ -z "$(option "$1" url)" ] || say "$1 was not as the image has it: put right"
-  lists=$repo/tmp/cache/summaries
-  rm -f -- "$lists/$1" "$lists/$1.sig" "$lists/$1.idx" "$lists/$1.idx.sig" "$lists/$1"-*.sub &&
-  rm -rf -- "${repo%/repo}/appstream/$1" || {
-    say "$1: what it gave before cannot be put away"
-    return 1
-  }
+  put_away "$1" || return 1
   if [ -z "${4:-}" ]; then
     rm -f -- "$repo/$1.trustedkeys.gpg"
   elif ! cp -- "$4" "$repo/$1.keys-new" || ! mv -fT -- "$repo/$1.keys-new" "$repo/$1.trustedkeys.gpg"; then
@@ -166,6 +224,17 @@ for f in "$dir"/*.flatpakrepo; do
     continue
   fi
   keep "$name" "$url" "$title" "$keys/$name.gpg" || rc=1
+done
+
+# Of the others that are there, the keys. Before any is added: that needs the
+# network.
+for f in "$dir"/*.flatpakrepo; do
+  [ -e "$f" ] || continue
+  name=$(basename -- "$f" .flatpakrepo)
+  if is_kept "$name" || ! printf '%s\n' "$have" | grep -qxF -- "$name"; then
+    continue
+  fi
+  renew_key "$name" "$f" || rc=1
 done
 
 for f in "$dir"/*.flatpakrepo; do

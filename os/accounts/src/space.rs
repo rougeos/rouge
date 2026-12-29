@@ -1257,6 +1257,71 @@ pub fn dev_info(dir: &File) -> Res<(u64, u64)> {
     Ok((le(&b, 32), le(&b, 24)))
 }
 
+/// What is left of a folder's file system for its own bookkeeping (btrfs's
+/// metadata), as BTRFS_IOC_SPACE_INFO and DEV_INFO give it to any program.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Books {
+    /// Bytes of the device in no chunk yet.
+    pub unallocated: u64,
+    /// The metadata chunks: their room and what lies in it, counted once.
+    pub total: u64,
+    pub used: u64,
+    /// The global reserve, which the room left holds too.
+    pub reserve: u64,
+    /// How often a byte of metadata is kept: 2 as folders are made.
+    pub copies: u64,
+}
+
+/// Whether the folder can take no new file, whatever `statfs` says is free
+/// (task T2494): data may lie in its chunks with all of the device given out
+/// and the metadata chunks full. btrfs means to report 0 free then, but
+/// compares the bytes of both copies with the reserve's one, and so says that
+/// hundreds of MB are free. This is its own rule, the copies counted once.
+pub fn books_full(b: &Books) -> bool {
+    // The first MiB of a device is in no chunk.
+    let still = b.unallocated.saturating_sub(1 << 20) / b.copies;
+    b.total.saturating_sub(b.used).saturating_add(still) < b.reserve.saturating_add(4 << 20)
+}
+
+/// `dir`'s file system; None if it cannot be read, or keeps data and
+/// metadata in the same chunks (then `statfs` counts both).
+pub fn books(dir: &File) -> Option<Books> {
+    const BTRFS_IOC_SPACE_INFO: libc::c_ulong = 0xC010_9414;
+    const DATA: u64 = 1;
+    const METADATA: u64 = 4;
+    const DUP: u64 = 32;
+    const RESERVE: u64 = 1 << 49;
+    // Two u64 (slots, filled), then three for each kind of chunk.
+    let mut b = [0u64; 2 + 3 * 16];
+    b[0] = 16;
+    // SAFETY: the kernel writes at most `b[0]` entries behind the two u64.
+    if unsafe { libc::ioctl(dir.as_raw_fd(), BTRFS_IOC_SPACE_INFO, b.as_mut_ptr()) } != 0 {
+        return None;
+    }
+    let (size, given) = dev_info(dir).ok()?;
+    let mut books = Books { unallocated: size.saturating_sub(given), total: 0, used: 0, reserve: 0, copies: 1 };
+    for entry in b[2..].chunks_exact(3).take(b[1] as usize) {
+        let (flags, total, used) = (entry[0], entry[1], entry[2]);
+        if flags & RESERVE != 0 {
+            books.reserve = total;
+        } else if flags & METADATA != 0 {
+            if flags & DATA != 0 {
+                return None;
+            }
+            books.total = books.total.saturating_add(total);
+            books.used = books.used.saturating_add(used);
+            books.copies = if flags & DUP != 0 { 2 } else { books.copies };
+        }
+    }
+    (books.total > 0).then_some(books)
+}
+
+/// What a person is told is free in the folder at `dir`, of which `statfs`
+/// says `free`: nothing, where no new file can be made there.
+pub fn told_free(dir: &File, free: u64) -> u64 {
+    if books(dir).is_some_and(|b| books_full(&b)) { 0 } else { free }
+}
+
 /// Where the chunks of a mounted file system lie on its one device.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Layout {
@@ -2178,7 +2243,7 @@ pub fn inside(user: &str, wait: Duration) -> Option<Inside> {
     use std::os::unix::fs::MetadataExt;
     let id = state().open.get(user)?.0;
     let read = |o: &Open| match (o.image.metadata(), statfs(&o.dir)) {
-        (Ok(m), Ok((_, free))) => Inside::Read { holds: m.blocks() * 512, free },
+        (Ok(m), Ok((_, free))) => Inside::Read { holds: m.blocks() * 512, free: told_free(&o.dir, free) },
         _ => Inside::Unread,
     };
     Some(with_folder_within(user, id, wait, read).unwrap_or(Inside::Busy))
@@ -4179,6 +4244,18 @@ mod tests {
         Have { size, free, max: 1000 * G }
     }
 
+    #[test]
+    fn a_folder_is_full_when_its_bookkeeping_is() {
+        // Measured on a 4 GiB folder (task T2494): the last new file, and a
+        // little before it.
+        let at = |unallocated, total, used| Books { unallocated, total, used, reserve: 58 * M / 10, copies: 2 };
+        assert!(books_full(&at(M, 262 * M, 2525 * M / 10)));
+        assert!(!books_full(&at(M, 262 * M, 2473 * M / 10)));
+        // Room on the device that a chunk can still be taken from.
+        assert!(!books_full(&at(65 * M, 262 * M, 2525 * M / 10)));
+        assert!(!books_full(&at(3560 * M, 256 * M, M)));
+    }
+
     // Task T354: what a plan asks of folders one of which was not measured.
     #[test]
     fn a_folder_not_measured_is_asked_nothing_and_lowers_no_share() {
@@ -5748,6 +5825,51 @@ mod root {
         assert_ne!(shared(), 0, "udev could probe the loop device before its volume is open");
         dev.activate_with_key(&folder::new_dm_name("lo").unwrap(), &vk).unwrap();
         assert_eq!(shared(), 0, "the loop device is still locked with its volume open");
+    }
+
+    // Task T2494: tiny files fill the folder's bookkeeping while its free
+    // data chunks still read as free. No new file can be made, and what the
+    // account is told is free is 0; before, and for large files, it is what
+    // statfs says.
+    #[test]
+    #[ignore = "root, private mount namespace, dm-crypt and btrfs"]
+    fn a_folder_full_of_tiny_files_is_not_told_as_free() {
+        let _torn = Torn(setup("tiny", "4G"));
+        let vk = create("ty", 768 << 20);
+        sign_in("ty", &vk).unwrap();
+        let at = format!("{}/ty/user", folder::HOMES);
+        let told = || match inside("ty", Duration::from_secs(5)).unwrap() {
+            Inside::Read { free, .. } => free,
+            other => panic!("{other:?}"),
+        };
+        let statfs_says = || statfs_path(&at).unwrap().1;
+        // Ordinary use: the figure is statfs's own.
+        assert_eq!(told(), statfs_says());
+        // All of the device into data chunks, then every third piece away, so
+        // that no chunk empties.
+        assert!(sh(&format!("cd {at} && i=0; while fallocate -l 4M b$i 2>/dev/null; do i=$((i+1)); done; \
+                             j=0; while [ $j -lt $i ]; do rm -f b$j; j=$((j+3)); done; sync")));
+        let before = (told(), statfs_says());
+        assert!(before.0 == before.1 && before.0 > 100 * M, "{before:?}");
+        let mut made = 0u32;
+        let stopped = loop {
+            match std::fs::write(format!("{at}/t{made}"), [7u8; 1500]) {
+                Ok(()) => made += 1,
+                Err(e) => break e,
+            }
+        };
+        assert_eq!(stopped.raw_os_error(), Some(libc::ENOSPC), "after {made} files");
+        sh("sync");
+        let (now, raw) = (told(), statfs_says());
+        rouge_peer::log!("refused after {made} files: statfs {} MiB free, told {} MiB", raw >> 20, now >> 20);
+        // If btrfs says 0 itself one day, this shows nothing and may go.
+        assert!(raw > 100 * M, "statfs reads {raw}");
+        assert_eq!(now, 0, "told as free with no new file possible");
+        // Room made: told again.
+        assert!(sh(&format!("cd {at} && find . -name 't*' -delete && sync")));
+        assert_eq!(told(), statfs_says());
+        assert!(std::fs::write(format!("{at}/again"), [7u8; 1500]).is_ok());
+        sign_out("ty");
     }
 
     // D155, the new Part C in miniature: the partition full (data and

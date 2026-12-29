@@ -64,12 +64,15 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 321a7949e82c3e9d4087b136cc23313824ab7b9a
+  ref: 7fa4482bd65d6c6988dc75451156e47e3edb0f90
 - kind: cargo-vendor
   manifest: desktop/portal/Cargo.toml
   ref: 64c7b8b3dd202d60f77f0a1c8b453068393f0c98de82a37181d297c16f5c7890
 - kind: local
   path: files/services/portal/rouge-portals.conf
+  directory: image
+- kind: local
+  path: files/services/portal/50-rouge-one-command.conf
   directory: image
 - kind: local
   path: files/license-texts/collect
@@ -111,6 +114,7 @@ config:
   install-commands:
   - install -Dm755 -t "%{install-root}%{libexecdir}/%{name}" desktop/portal/target/release/rouge-portal desktop/portal/target/release/rouge-gtk-style desktop/portal/target/release/rouge-portal-notices
   - install -Dm644 -t "%{install-root}%{userunitdir}" desktop/portal/units/rouge-portal.service desktop/portal/units/rouge-portal-gtk-style.service desktop/portal/units/rouge-portal-gtk-style.path desktop/portal/units/rouge-portal-notices.service desktop/portal/units/rouge-portal-notices.socket
+  - install -Dm644 image/50-rouge-one-command.conf "%{install-root}%{userunitdir}/rouge-portal.service.d/50-rouge-one-command.conf"
   - install -d "%{install-root}%{userunitdir}/graphical-session.target.wants"
   - ln -s ../rouge-portal.service "%{install-root}%{userunitdir}/graphical-session.target.wants/rouge-portal.service"
   - ln -s ../rouge-portal-gtk-style.service "%{install-root}%{userunitdir}/graphical-session.target.wants/rouge-portal-gtk-style.service"

@@ -1850,8 +1850,9 @@ AC = {
              "signed out: the files of both say so at the reply, the third person's is not written, and what is so already changes nothing; off "
              "holds with an old revision, and the old press for on is then refused as changed; the service killed while it is set: the next one "
              "has set it, and the others are as they were"),
-    "AC12": ("Anybody else switches it off for themselves alone", "refused with nothing changed: their own on, an administrator's off, another's on "
-             "or off, an account that there is not, and their own off from a sandbox; their own off is done; a second administrator sets another's, "
+    "AC12": ("Anybody else switches it off for themselves alone", "refused with nothing changed: an administrator's off, another's on "
+             "or off, an account that there is not, and their own off from a sandbox; their own on, as it is, stays; their own off is done, and "
+             "not on again with no desktop to ask at; a second administrator sets another's, "
              "and none from the moment that the right is taken, when their own stays as it is"),
     "AC13": ("The switch is in the account's record alone", "the folder's copy of the record and the header's do not have it; written into the "
              "folder's by hand, it counts for nothing when the account is taken back in, and the display name beside it does; set by an "

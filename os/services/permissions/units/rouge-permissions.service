@@ -15,6 +15,9 @@ StartLimitIntervalSec=0
 
 [Service]
 ExecStart=/usr/libexec/rouge-permissions/rouge-permissions
+# Beside the desktop, not among the apps: those are paused when memory runs out,
+# and offered to the person to end (spec 32, T1622).
+Slice=session.slice
 UMask=0077
 NoNewPrivileges=yes
 # The user manager runs these in a user namespace of their own.
@@ -49,3 +52,5 @@ MemorySwapMax=0
 TasksMax=50
 Restart=on-failure
 RestartSec=1
+RestartSteps=3
+RestartMaxDelaySec=5

@@ -35,8 +35,8 @@
 // Cancel and the default together at the right. In a row too narrow for that the second choice has
 // a line of its own above them; the layout decides it in the first frame. The focus at the opening
 // stays where it is without it, so that Space does not take the second choice unasked.
-// Cancel and the default stay on one line even when too long for it: the layout gives a wrapping
-// box inside a wrapping row only about its widest child's width, so the two would not stay together.
+// Cancel and the default stay together, on a line of their own when the three do not fit, and stack
+// only when the two alone do not fit.
 //
 // The buttons are outside that part, so their row passes it Up and Down. The paging keys, Home and
 // End reach it by themselves: the renderer gives one that nothing took to the first area in the
@@ -249,12 +249,14 @@ const Second = tiwi.view`
   max-w-full
 `;
 
-// Cancel and the default, kept together and at the right.
+// Cancel and the default, kept together and at the right. `flex-auto`, not `grow`: the pair's own
+// width decides which line it takes.
 const Pair = tiwi.view`
   flex
   flex-row
+  flex-wrap
   justify-end
-  grow
+  flex-auto
   gap-controls
 `;
 

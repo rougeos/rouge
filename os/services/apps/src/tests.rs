@@ -835,6 +835,84 @@ fn both_keys_of_a_source_that_the_image_keeps_are_replaced_at_once() {
     }
 }
 
+/// Of a source that the image does not keep, as Flathub is, a system update
+/// changes the key in an account that has the old one, and nothing else.
+#[test]
+fn a_new_key_reaches_an_account_of_a_source_that_the_image_does_not_keep() {
+    let source = copied();
+    let repo = source.join("repo");
+    sign(&repo, &["good"]);
+    let served = serve(repo.clone());
+    let images = |apps: &Apps, keys: &str| {
+        let key = format!("$(cat {keys} /dev/null | base64 -w0)");
+        sh(base(), &format!("printf '[Flatpak Repo]\\nTitle=The Shop\\nUrl=https://shop.invalid/\\nGPGKey=%s\\n' \"{key}\" > {}/{SOURCE}.flatpakrepo", apps.folders.others.display()));
+    };
+    let own = |apps: &Apps| apps.account.join(format!("repo/{SOURCE}.trustedkeys.gpg"));
+    let config = |apps: &Apps| std::fs::read_to_string(apps.account.join("repo/config")).unwrap();
+    for was_off in [false, true] {
+        sign(&repo, &["good"]);
+        // At an address of the person's own, as a mirror: the image's is another.
+        let apps = account(&format!("{served}/ok"));
+        images(&apps, "good.gpg");
+        assert_eq!(refresh(&apps), Ok(true));
+        change(&apps, &asked(&apps, EDITOR));
+        let list = apps.account.join(format!("repo/tmp/cache/summaries/{SOURCE}.idx"));
+        // The key as ostree wrote it has other bytes than the image's, and is
+        // not written anew for that.
+        let first = (std::fs::read(own(&apps)).unwrap(), config(&apps));
+        assert_ne!(first.0, std::fs::read(base().join("good.gpg")).unwrap());
+        sign_in(&apps);
+        assert!(list.is_file());
+        assert_eq!((std::fs::read(own(&apps)).unwrap(), config(&apps)), first);
+
+        if was_off {
+            sh(&apps.account, &format!("flatpak remote-modify --user --disable {SOURCE}"));
+        }
+        let entry = config(&apps);
+        images(&apps, "other.gpg");
+        sign_in(&apps);
+        assert_eq!(std::fs::read(own(&apps)).unwrap(), std::fs::read(base().join("other.gpg")).unwrap());
+        assert_eq!(config(&apps), entry, "the mirror, and the switch");
+        assert!(!list.exists(), "asked for anew");
+        if was_off {
+            assert_eq!(apps.look(EDITOR, SOURCE).err(), Some(Reason::SourceOff));
+            sh(&apps.account, &format!("flatpak remote-modify --user --enable {SOURCE}"));
+        }
+        // What the old key signs is refused, and with the new one the app is
+        // updated.
+        assert_eq!(refresh(&apps), Err(Reason::BadSignature));
+        publish(&repo, &format!("app org.example.Editor org.example.Platform {}", if was_off { 3 } else { 2 }));
+        sign(&repo, &["other"]);
+        assert!(refresh(&apps).is_ok());
+        let update = Ask::Update { id: EDITOR.into(), installations: None };
+        change(&apps, &update);
+        assert_eq!(apps.look(EDITOR, SOURCE).unwrap().commit, build(&apps, EDITOR));
+
+        // A file that is gone or damaged is written again; an image file that
+        // cannot be read changes nothing; an empty line withdraws the key.
+        for damage in ["rm", "echo nonsense >", "ln -sfn /dev/null"] {
+            sh(&apps.account, &format!("{damage} {}", own(&apps).display()));
+            sign_in(&apps);
+            assert!(own(&apps).symlink_metadata().unwrap().is_file());
+            assert_eq!(std::fs::read(own(&apps)).unwrap(), std::fs::read(base().join("other.gpg")).unwrap(), "{damage}");
+        }
+        let file = apps.folders.others.join(format!("{SOURCE}.flatpakrepo"));
+        // With no such line there is nothing to say of keys.
+        std::fs::write(&file, "[Flatpak Repo]\n").unwrap();
+        sign_in(&apps);
+        assert_eq!(std::fs::read(own(&apps)).unwrap(), std::fs::read(base().join("other.gpg")).unwrap(), "no line");
+        for bad in ["[Flatpak Repo]\nGPGKey=!!\n", "[Flatpak Repo]\nGPGKey=bm9uc2Vuc2U=\n"] {
+            std::fs::write(&file, bad).unwrap();
+            assert!(!run(&apps.account, &script(&apps)).status.success(), "{bad}");
+            assert_eq!(std::fs::read(own(&apps)).unwrap(), std::fs::read(base().join("other.gpg")).unwrap(), "{bad}");
+        }
+        images(&apps, "");
+        sign_in(&apps);
+        assert_eq!(std::fs::read(own(&apps)).unwrap(), b"");
+        assert_eq!(refresh(&apps), Err(Reason::BadSignature));
+    }
+}
+
 /// Keys that are all withdrawn, with none in their place: it is no source of the
 /// image's any more, and what is installed stays.
 #[test]

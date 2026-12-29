@@ -7,11 +7,13 @@ there, also under `python3 -I`:
     import guest_lib  # noqa: E402
 
 A new guest script uses it. One that powers off, restarts, partitions or
-formats begins with test_machine_only().
+formats begins with test_machine_only(). One that waits, waits with wait_for().
 """
+import collections
 import os
 import subprocess
 import sys
+import time
 
 # Only the TEST image carries this folder (os/elements/test).
 TEST_IMAGE = "/usr/libexec/rouge-test"
@@ -29,6 +31,36 @@ def test_machine_only():
         virtual = False
     if not virtual:
         sys.exit(f"{os.path.basename(sys.argv[0])}: refused: not a test's virtual machine (os/tests/guest_lib.py)")
+
+
+class Waited(collections.namedtuple("Waited", "held state seconds")):
+    """What wait_for() saw last. True if it was right; str() says what it was."""
+
+    def __bool__(self):
+        return self.held
+
+    def __str__(self):
+        said = repr(self.state)
+        said = said if len(said) <= 600 else "..." + said[-600:]
+        return f"{'seen' if self.held else 'NOT seen'} after {self.seconds:.1f} s: {said}"
+
+
+def wait_for(read, right=bool, seconds=30, every=0.2):
+    """Calls `read` until `right` holds for what it gave, or `seconds` have
+    passed. The result's `state` is the very reading that was judged: judge
+    that, and do not read it again. `read` gives everything that is judged, in
+    one value. A wait that fails is also said on standard error. The end is
+    looked at between readings, so `read` needs a time limit of its own."""
+    began = time.monotonic()
+    while True:
+        state = read()
+        held = bool(right(state))
+        waited = Waited(held, state, time.monotonic() - began)
+        if held or waited.seconds >= seconds:
+            if not held:
+                print(f"guest_lib.wait_for: {waited}", file=sys.stderr, flush=True)
+            return waited
+        time.sleep(every)
 
 
 def _owner(pid):

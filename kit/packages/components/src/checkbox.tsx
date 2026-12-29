@@ -30,7 +30,7 @@ export interface CheckboxProps {
   /** The accessible name when there is no visible label. */
   readonly label?: Text;
   /** The visible label; it is part of the click target. Too long for its row, it wraps. */
-  readonly children?: string;
+  readonly children?: Text;
   readonly isChecked?: boolean;
   readonly isInitiallyChecked?: boolean;
   /** Neither on nor off (some of a group); a press turns it on. */

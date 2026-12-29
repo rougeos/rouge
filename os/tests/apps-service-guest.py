@@ -37,6 +37,7 @@ import traceback
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fg  # noqa: E402
+import guest_lib  # noqa: E402
 import jobs  # noqa: E402
 import software  # noqa: E402
 
@@ -696,17 +697,19 @@ def run(user):
         return fg.sh(f"pgrep -u {user} -f '^/usr/libexec/rouge-apps/'")[1].split()
     fg.sh("systemctl kill -s STOP as-web")
     fg.as_user(user, f"systemd-run --user --quiet --unit=as-refresh {s.client('Refresh', test)}")
-    time.sleep(3)
+    started = guest_lib.wait_for(workers, lambda pids: len(pids) == 2)
+    time.sleep(3)  # for the kill to fall in the fetch; nothing is judged on it
     during, main = workers(), s.show("MainPID")
     fg.sh(f"kill -9 {main}")
-    time.sleep(3)
-    left = [p for p in workers() if p in during]
+    # Short: a worker that outlives the service may end by itself later.
+    gone = guest_lib.wait_for(lambda: [p for p in workers() if p in during], lambda left: not left, 15)
+    left = gone.state
     fg.sh("systemctl kill -s CONT as-web")
     after = {x["name"]: x for x in s.one("List")[0].get("sources", [])}.get(SOURCE, {}).get("catalogue", {}).get("path", "")
     again = s.one("Refresh", test)
     note("the service killed in a refresh leaves no process and the catalogue whole", main in during and len(during) == 2 and not left
          and after == path and os.path.exists(f"{after}/appstream.xml.gz") and again == ({"step": "done", "changed": False}, None),
-         (during, main, left, after, again))
+         (str(started), during, main, str(gone), after, again))
 
     # Which source supplied a catalogue (T1765), with a second one beside.
     two = f"{SOURCE}-two"

@@ -32,6 +32,9 @@ def check(name, *commands, linux=None, timed=False):
 
 
 CHECKS = [
+    # AGENTS.md is read whole by every harness (T2585).
+    check("AGENTS.md is short enough to be read whole",
+          PY + ["os/tools/agents-size", "self-test"], PY + ["os/tools/agents-size"]),
     # The services checker against its planted faults (T213), as a user (an
     # unreadable folder) and as root (a device node, a file capability).
     check("self-test of the services checker, as a user", PY + ["os/tools/service-check-test"]),
@@ -107,6 +110,8 @@ CHECKS = [
     check("unit tests of the stick's text without a screen", ["python3", "-B", "os/tests/test_setup_screen_failed.py"]),
     # Every part of the accounts test has its row in the table (T1498).
     check("every part of the accounts test has a row in its table", ["python3", "-B", "os/tests/accounts.py", "check"]),
+    # And of the updates test (T2583).
+    check("every part of the updates test has a row in its table", ["python3", "-B", "os/tests/updates.py", "check"]),
     # What main may take from a branch's run instead of compiling it (T1491).
     check("self-test of os/tools/kit-module", PY + ["os/tools/kit-module", "self-test"]),
     # Which cache entries are deleted (T2107).
@@ -121,7 +126,7 @@ CHECKS = [
     check("self-test of os/tools/mac-firmware-check", PY + ["os/tools/mac-firmware-check", "self-test"]),
     check("self-test of os/tests/dev-start.py", PY + ["os/tests/dev-start.py", "self-test"]),
     # rouge-update's decisions (T262).
-    check("self-test of rouge-update", PY + ["os/files/update/rouge-update", "self-test"],
+    check("unit tests of rouge-update", PY + ["os/tests/rouge-update-unit.py"],
           timed=True),
     # Game mode: what it refuses, sets and gives back (T1955).
     check("self-test of rouge-game", PY + ["os/files/game-mode/rouge-game", "self-test"]),
@@ -132,6 +137,8 @@ CHECKS = [
           linux="needs Linux (seal-image refuses a Mac's architecture)"),
     # The comparison of a unit's locks with its process (test G22, T1692).
     check("self-test of os/tests/unit-locks-guest.py", PY + ["os/tests/test_unit_locks.py"]),
+    # The wait that the scripts inside a test's machine share (T2587).
+    check("self-test of os/tests/guest_lib.py's wait", PY + ["os/tests/test_guest_lib.py"]),
     # A wait takes the attempt asked for, and says when a rerun was never
     # queued (T2110), over recorded answers.
     check("self-test of os/tools/ci-wait", PY + ["os/tools/ci-wait", "self-test"]),
