@@ -53,7 +53,7 @@ def step(hc, renderer, target, work):
         window("scrolled-reset")
         before = asked()
         for n in range(6):
-            do("test_scroll", source="finger", dx=dx if n < 5 else 0, dy=dy if n < 5 else 0, device=0, **pad)
+            do("test_scroll", source="finger", dx=dx if n < 5 else 0, dy=dy if n < 5 else 0, **{"device": 0, **pad})
         time.sleep(0.1)
         return scrolled(), asked() - before
 
