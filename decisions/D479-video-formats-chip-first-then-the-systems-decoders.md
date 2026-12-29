@@ -1,0 +1,57 @@
+---
+id: D479
+title: Video plays on the video chip where there is one, and otherwise with decoders that the system provides
+status: decided
+date: 2026-12-29
+decided_by: owner
+supersedes: []
+superseded_by: []
+refined_by: []
+refines: [D442]
+specs:
+  - kit/docs/proposals/video-playback.md
+---
+
+# D479: The chip first, then the system's decoders
+
+An app built on our framework plays the free formats and also H.264 and H.265, which most phones and cameras record. The computer's video chip decodes them where it can. Where it cannot, as in a virtual machine, the processor does, with decoders that belong to the system. The framework holds no code under the GPL and loads none.
+
+**Status:** decided on 2026-12-29 by the owner, in answer to task T1749. Not built.
+
+## The question
+
+[D442](D442-apps-decode-video-in-hardware.md) says that every app that plays video should decode it in hardware. A virtual machine, and a computer without such a chip, can then not play what phones record. The free programs that decode H.264 and H.265 on the processor come to us in a build under the GPL, and [D477](D477-gpl3-with-permissive-kit-and-cla.md) keeps the GPL out of the framework.
+
+## Options considered
+
+1. Free formats only (WebM, AV1, VP9).
+2. Also H.264 and H.265, on the video chip only. The coordinator leaned to this one.
+3. Also H.264 and H.265 on the processor, with the GPL code loaded into each app that plays video.
+4. The owner's own (chosen): the chip where there is one, and decoders of the system for the processor.
+
+## Why this one
+
+The owner's words: "Could we do on processor when available, and have the system and not the framework provide the GPL codecs for the CPU?" The coordinator reads "on processor when available" as the video chip, since the second half names the CPU apart from it, and told the owner so.
+
+Nearly every video then plays on every computer, and the framework keeps its license.
+
+## How, as the coordinator proposes it
+
+- The system's decoder runs as a program of its own. An app hands it the compressed video and gets pictures back. No GPL code is loaded into the app, which matters for a closed one: [D444](D444-our-own-translator-to-a-macs-video-decoder.md) set aside a GPL library for that reason.
+- A damaged or hostile video then meets a small program with no access to anything, and not the app.
+- The runtime that apps share has an extension with the same decoders, which would be loaded into the app by itself. The framework's player leaves it out.
+
+## What it costs
+
+- One more service to write and to keep safe: any app can reach it, so it is read by outside reviewers before it lands.
+- Pictures cross from one process to another. What that costs is to be measured.
+- Decoding on the processor takes more power than on the chip.
+
+## What it does not settle
+
+- **Patents.** H.264 and H.265 are covered by patents in some countries, whoever supplies the decoder. A lawyer's word is needed before the first release.
+- Apps that are not built on our framework bring or find their decoders as they do today.
+
+## Links
+
+- [The study](../kit/docs/proposals/video-playback.md); task T1749.
