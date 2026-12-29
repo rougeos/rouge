@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "sideEffects": ["*.css"],
-  "license": "MIT",
+  "license": "MIT OR Apache-2.0",
   "description": "Styling: styled components in Tiwi's form and Tailwind classes, compiled at build time into the core's style properties; the resolver, the build step and its Vite, esbuild and Bun plugins, the run-time merge, and the class checker for editors",
   "exports": {
     ".": "./src/index.ts",

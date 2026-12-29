@@ -8,13 +8,17 @@ and its lock files (kit/docs/notices.md).
 
 Fails when a license or notice file of the repository is on no line, when a lock file is not named,
 when a file that a line names is gone, and when a license is outside the set (desktop/system/tests/spdx.py)
-with no decision of its own. Needs git and, but for --files, cargo, which fetches what a lock names.
+with no decision of its own, and when the border between the repository's two licenses is crossed
+(border.py). Needs git and, but for --files, cargo, which fetches what a lock names.
 """
 import glob, json, os, re, subprocess, sys, tomllib
 
 root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 sys.path.insert(0, os.path.join(root, "desktop", "system", "tests"))
 from spdx import has_allowed_choice  # noqa: E402
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import border  # noqa: E402
 
 listing = "--list" in sys.argv
 files_only = "--files" in sys.argv
@@ -54,6 +58,12 @@ for line in notices:
             failed.append(f"{name}: {line['license']} is not in the allowed set and the line names no decision")
     if line.get("image"):
         told.append(f"NOT IN IMAGE notices: {name}: {line['image']}")
+
+# The repository's own licenses (D477), but where one folder's packages are asked for.
+if not under:
+    crossed, state = border.check(root, tracked)
+    failed += crossed
+    told += state
 
 # License and notice files that no line names. Documents, decisions, tasks, reports and specs only talk
 # of them.

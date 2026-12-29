@@ -1,10 +1,10 @@
-// Where a notice's words stand (test/card_side.py; T1889): the desktop's own card, as a banner and
+// Where a notice's words stand (../card_side.py; T1889): the desktop's own card, as a banner and
 // as a row of the column, with words in Latin, Hebrew and Arabic.
 //   ns-ID          a card (CARDS), ns-col-ID the same in the column.
 import type { FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { NoticeCard } from "../../../../../desktop/apps/shell-notices/src/noticeCard.tsx";
+import { NoticeCard } from "../../src/noticeCard.tsx";
 
 //
 // Constants.

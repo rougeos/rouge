@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <protocol name="rouge_popup_exit_v1">
-  <copyright>SPDX-License-Identifier: MIT</copyright>
+  <copyright>SPDX-License-Identifier: MIT OR Apache-2.0</copyright>
 
   <interface name="rouge_popup_exit_manager_v1" version="2">
     <description summary="how a popup leaves once it has gone">

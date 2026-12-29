@@ -2,7 +2,7 @@
 name = "rouge-compositor"
 version = "0.1.0"
 edition = "2024"
-license = "MIT"
+license = "GPL-3.0-only"
 publish = false
 description = "Rouge's Wayland compositor (first stage: one output, one window of ours)"
 
