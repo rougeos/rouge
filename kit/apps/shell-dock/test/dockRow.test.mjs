@@ -35,6 +35,11 @@ test("each condition as the dock shows it, how an app ended too, kept or not", (
   assert.deepEqual(row(["a"], installed("a", "helper"), [state("a", "quitUnexpectedly", 0), state("helper", "couldNotOpen", 0)], undefined), [["a", "ended"], ["helper", "unopened"]]);
 });
 
+test("whether an app is a part of the system is the installed apps' word; one that is not installed is none", () => {
+  const apps = { ...installed("a", "b"), apps: new Map([["a", { isSystem: true, isUnlisted: false }], ["b", { isSystem: false, isUnlisted: false }]]) };
+  assert.deepEqual(dockRow(["a", "b", "gone"], apps, [state("gone")], undefined, []).map(({ id, isSystem }) => [id, isSystem]), [["a", true], ["b", false], ["gone", false]]);
+});
+
 test("with no window, an app is there only if the launcher lists it; a program that is no app never is", () => {
   assert.deepEqual(row([], installed("a", "helper"), [state("a", "open", 0), state("helper", "open", 0), state("unknown", "open", 0)], undefined), [["a", "running"]]);
   assert.deepEqual(row([], installed("helper"), [state("helper"), state(undefined)], undefined), [["helper", "running"]]);

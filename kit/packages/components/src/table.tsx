@@ -144,7 +144,7 @@ import { DrawnIconPicture } from "./drawnIconPicture.tsx";
 import type { FocusRingPlacement } from "./focus.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { type ControlSize, DEFAULT_SIZE, labelStyle, useMetrics } from "./scale.ts";
-import { MENU_KEY, useRowMenu } from "./row-menu.ts";
+import { KEYS_WITH_MENU, MENU_KEY, MENU_KEYS, noMenu, useRowMenu } from "./row-menu.ts";
 import { runPosition, SELECTABLE_KEYS, useSelectable } from "./selectable.ts";
 import { rowInk, selectionFamily, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 import type { SelectionMode } from "./selection.ts";
@@ -344,14 +344,6 @@ const ROW_INSET = 8;
 const TREE_KEYS = [...SELECTABLE_KEYS, "ArrowLeft", "ArrowRight"];
 // The same inside a menu for its rows.
 const TREE_KEYS_WITH_MENU = [...TREE_KEYS, MENU_KEY];
-// The table's keys inside a menu for its rows.
-const KEYS_WITH_MENU = [...SELECTABLE_KEYS, MENU_KEY];
-// The menu's own, over something other than rows, whose controls keep theirs.
-const MENU_KEYS = [MENU_KEY];
-
-// A secondary press that opens nothing, and that nothing around it hears.
-const noMenu = () => {};
-
 function widthStyle(c: TableColumn<unknown>, extra = 0) {
   return c.width != null ? { w: c.width + extra, shrink: 0 } : { w: 0, grow: c.flex ?? 1, min_w: 0 };
 }
@@ -1021,16 +1013,12 @@ export function Table<T>(props: TableProps<T>) {
   const editing = editIndex >= 0 && cols.some((c) => c.id === edit!.column) ? edit : undefined;
   const isEditing = useRef(false);
   isEditing.current = !!editing;
-  const focusOnTable = useCallback(() => {
-    if (s.wrapRef.current) {
-      native.focus(s.wrapRef.current);
-    }
-  }, []);
   const menu = useRowMenu({
     order, disabled, selected: s.state.selected, cursor: s.state.cursor,
     elementOf: (row) => `${testID}-${row}`,
     isFocused: s.focused,
-    focus: focusOnTable,
+    holder: s.wrapRef,
+    isEditing,
     keep: s.keep,
     blankPlace: () => {
       const r = s.bodyRef.current ? native.rect(s.bodyRef.current) : undefined;
@@ -1343,14 +1331,7 @@ export function Table<T>(props: TableProps<T>) {
   // A row, written once for the template and for the one row React draws (`editing`).
   const drawRow = (v: RowValues, field?: { readonly column: string; readonly content: ReactNode }) => {
     const r = v.record;
-    const onContextMenu = !menu ? undefined : field ? noMenu : (at: { x: number; y: number }) => {
-      // The other button's press leaves the field, and the app says whether the edit ends.
-      if (isEditing.current) {
-        focusOnTable();
-        return;
-      }
-      menu.onPress(String(r.key), at);
-    };
+    const onContextMenu = !menu ? undefined : field ? noMenu : (at: { x: number; y: number }) => menu.onPress(String(r.key), at);
     return (
       <RowFrame role="none" style={{ h: rowHeight }} onContextMenu={onContextMenu}>
         <Outer role="none">

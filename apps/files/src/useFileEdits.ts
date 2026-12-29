@@ -2,6 +2,7 @@ import { useContext, useLayoutEffect, useRef, useState } from "react";
 import { controller } from "@rouge-kit/react";
 import { isTextName } from "./byteNames.ts";
 import type { FolderEntry, FolderSnapshot } from "./folderCache.ts";
+import { renameTarget } from "./folderRows.ts";
 import { FolderCacheContext } from "./useFolder.ts";
 import type { NavigationController } from "./useNavigation.ts";
 import { FilesWindowContext } from "./useWindowState.ts";
@@ -17,7 +18,7 @@ export interface FileEditsController {
   readonly isSaving: boolean;
   readonly problem: FileEditProblem | undefined;
   readonly beginCreate: () => boolean;
-  readonly beginRename: () => boolean;
+  readonly beginRename: (keys?: readonly string[]) => boolean;
   readonly confirm: (name: string) => void;
   readonly cancel: () => void;
   readonly clearProblem: () => void;
@@ -55,14 +56,14 @@ export const useFileEdits = controller(function useFileEdits(
   const edits = cache && !("volumeOpening" in cache) ? cache.edits : undefined;
   const { path, selected } = state;
   const { search } = navigation;
-  const row = selected.length === 1 ? byName.get(selected[0]) : undefined;
+  const row = renameTarget(byName, selected);
   const [editor, setEditor] = useState<Editor>();
   const [problem, setProblem] = useState<FileEditProblem>();
   const result = useRef<{ path: string; search: string; old?: FolderEntry; next: string } | undefined>(undefined);
   const latest = useRef<Editor | undefined>(undefined);
   const mounted = useRef<typeof begin | undefined>(undefined);
   const canCreate = !!window?.isOpen && !!edits && !!snapshot && !snapshot.error && !editor && !problem;
-  const canRename = canCreate && (row?.kind === "file" || row?.kind === "directory");
+  const canRename = canCreate && !!row;
 
   // Claim the request synchronously. Return, focus loss and dismissal can
   // all arrive before the first change reaches the screen.
@@ -109,13 +110,24 @@ export const useFileEdits = controller(function useFileEdits(
   }, [editor, window, path, search, selected, navigation]);
 
   function begin(item: Editor["item"] | undefined) {
-    if (!item || !canCreate || (item !== "newFolder" && !canRename) || !edits || !snapshot ||
+    if (!item || !canCreate || !edits || !snapshot ||
       mounted.current !== begin || latest.current || !window?.isOpen) return false;
     try {
       if (window.get() !== state || cache?.get(path) !== snapshot) return false;
+      // A secondary press keeps the old selection until Rename is chosen.
+      // The request and editor must then follow the same saved selection.
+      let origin = state;
+      if (item !== "newFolder" && item !== row) {
+        navigation.select([item.name]);
+        origin = window.get();
+        if (origin.path !== path || origin.selected.length !== 1 || origin.selected[0] !== item.name ||
+          cache.get(path) !== snapshot) {
+          return false;
+        }
+      }
       const request = item === "newFolder" ? window.beginCreateFolder(edits, snapshot)
         : window.beginRename(edits, snapshot, item.name);
-      show({ item, request, origin: state, search, isSaving: false });
+      show({ item, request, origin, search, isSaving: false });
       void request.ready.catch(error => {
         if (latest.current?.request === request && window.isOpen) show(undefined, failure(error));
       });
@@ -172,7 +184,7 @@ export const useFileEdits = controller(function useFileEdits(
   return {
     canCreate, canRename, editing: editor?.item, isSaving: !!editor?.isSaving, problem,
     beginCreate: () => begin("newFolder"),
-    beginRename: () => begin(row),
+    beginRename: (keys = selected) => begin(renameTarget(byName, keys)),
     confirm, cancel,
     clearProblem: () => { if (mounted.current === begin) setProblem(undefined); },
   };

@@ -12,9 +12,11 @@
 //!   the one, if there are two; the other is told `closed`.
 //! - **Kept off the screen** means out of the output's layer map: it is not
 //!   drawn, hit, given the keyboard or counted as shown. It is still told its
-//!   size, the scale and that it is on the output, and it gets its frame
-//!   callbacks: a refresh apart at the most, and only for what it commits. So
-//!   what it shows at the key is not old. Presentation feedback is answered
+//!   size and the scale, and it gets its frame callbacks: a refresh apart at the
+//!   most, and only for what it commits. So what it shows at the key is not old.
+//!   Its program is told which output that is for, and that the panel is not on
+//!   it (`tell_drawn_for`): a screen reader hears of what is in the panel that it
+//!   is there and not showing (T2524). Presentation feedback is answered
 //!   `discarded`, and a popup is dismissed at once.
 //! - **Its place** is the middle of the output, whatever edges it asks for and
 //!   whatever space the bar keeps: who shows it places it. Its size is what it
@@ -70,6 +72,7 @@
 //!   panel's callbacks come with its next commit. Both are said in the log.
 
 use std::{
+    cell::RefCell,
     collections::VecDeque,
     time::{Duration, Instant},
 };
@@ -77,7 +80,7 @@ use std::{
 use smithay::{
     backend::{input::InputTime, renderer::element::RenderElementStates},
     desktop::{LayerSurface, PopupManager, layer_map_for_output},
-    output::Output,
+    output::{Output, WeakOutput},
     input::keyboard::{ModifiersState, keysyms},
     reexports::{
         calloop::{
@@ -206,12 +209,30 @@ pub fn in_the_middle(surface: &WlSurface, size: Size<i32, Logical>) {
     });
 }
 
-/// What a layer surface that is off the screen is owed: (frame callbacks went out, some wait for
-/// `due`). Its surfaces are told that they are on the output, and feedback is `discarded`.
-pub fn call_off_screen(l: &LayerSurface, output: &Output, time: Duration, due: Duration) -> (bool, bool) {
-    let (mut sent, mut owed) = (false, false);
+/// The output that a surface which is off the screen was on or told of last.
+#[derive(Default)]
+struct DrawnFor(RefCell<WeakOutput>);
+
+/// The surfaces of `l`, which is off the screen, are told that they came on `output` and left it, once until it is
+/// another one. A program goes by the last output that a surface was on, and closes the surface as that one is gone.
+/// `was_on`: they are off the screen since now, and were told so as they left it.
+pub fn tell_drawn_for(l: &LayerSurface, output: &Output, was_on: bool) {
     l.with_surfaces(|s, states| {
-        output.enter(s);
+        states.data_map.insert_if_missing(DrawnFor::default);
+        let last = states.data_map.get::<DrawnFor>().unwrap().0.replace(output.downgrade());
+        if !was_on && last != *output {
+            output.enter(s);
+            output.leave(s);
+        }
+    });
+}
+
+/// What a layer surface that is off the screen is owed: (frame callbacks went out, some wait for
+/// `due`). Its surfaces are told which output they are drawn for, and feedback is `discarded`.
+pub fn call_off_screen(l: &LayerSurface, output: &Output, time: Duration, due: Duration) -> (bool, bool) {
+    tell_drawn_for(l, output, false);
+    let (mut sent, mut owed) = (false, false);
+    l.with_surfaces(|_, states| {
         let mut feedback = states.cached_state.get::<PresentationFeedbackCachedState>();
         feedback.current().callbacks.drain(..).for_each(|f| f.discarded());
         let mut attrs = states.cached_state.get::<SurfaceAttributes>();
@@ -549,8 +570,9 @@ impl Comp {
         fitted(self.launcher.asked, self.output_rect(self.main_screen()).size)
     }
 
-    /// The output changed: the kept panel is told its size on it, once it has
-    /// had its first; the open one has its own when the layer map is arranged,
+    /// The output changed, or is another one: the kept panel is told its size on
+    /// it, once it has had its first, and which one it is while the old one is
+    /// there still; the open one has its own when the layer map is arranged,
     /// which is next.
     pub fn launcher_lay(&mut self) {
         let Some(l) = self.launcher.surface.clone().filter(IsAlive::alive) else { return };
@@ -558,13 +580,14 @@ impl Comp {
             in_the_middle(l.wl_surface(), self.launcher_size());
         } else if is_configured(l.wl_surface()) {
             tell_size(&l, self.launcher_size(), false);
+            tell_drawn_for(&l, &self.screens[self.main_screen()].output, false);
         }
     }
 
-    /// What the kept panel is owed. Its surfaces are told that they are on the
-    /// output (once each): they are drawn for it. The feedback of a picture that
-    /// is not on the screen is `discarded`. The frame callbacks go at once, or a
-    /// refresh after the last ones: there is one only for what it committed.
+    /// What the kept panel is owed. Its surfaces are told which output they are
+    /// drawn for. The feedback of a picture that is not on the screen is
+    /// `discarded`. The frame callbacks go at once, or a refresh after the last
+    /// ones: there is one only for what it committed.
     fn launcher_call(&mut self) {
         let Some(l) = self.launcher.kept().cloned() else { return };
         let time = self.start.elapsed();
@@ -735,6 +758,7 @@ impl Comp {
         }
         let output = self.screens[self.main_screen()].output.clone();
         layer_map_for_output(&output).unmap_layer(l);
+        tell_drawn_for(l, &output, true);
         self.feed_launcher();
         self.layers_changed();
     }

@@ -101,3 +101,20 @@ test("Calc closed with a Writer window open, each started from its own icon: Wri
   // And an icon of the program keeps both.
   assert.deepEqual(left([0, both], [1000, { told: told(app({ id: box })), icons: icons(icon({ appId: box })) }], [100_000, {}]), [[], [], []]);
 });
+
+test("no start of a package is left while any row of it has a window or one on its way", () => {
+  const box = "org.example.Office";
+  const calc = run({ id: `${box}.calc`, start: "c", sandbox: box });
+  const whole = (more) => app({ id: box, ...more });
+  const open = { told: told(whole({ windows: 1 }), app({ id: `${box}.calc`, windows: 1, of: box })), runs: runs(calc) };
+  // A part that no start here is of; a launch of an entry with a start; the package's window on its way.
+  const writer = app({ id: `${box}.writer`, windows: 1, of: box });
+  assert.deepEqual(left([0, open], [1000, { told: told(writer) }], [100_000, {}]), [[], [], []]);
+  const draw = run({ id: `${box}.draw`, start: "d", sandbox: box });
+  const opening = app({ id: `${box}.draw`, opening: { since: 900, isLate: false } });
+  assert.deepEqual(left([0, open], [1000, { told: told(whole(), opening), runs: runs(calc, draw) }], [100_000, {}]), [[], [], []]);
+  assert.deepEqual(left([0, open], [1000, { told: told(whole({ waitingSince: 900 })) }], [30_000, {}]), [[], [], []]);
+  // Where the service manager does not say the sandbox, the row of the start does.
+  const unsaid = { ...open, runs: runs(run({ id: `${box}.calc`, start: "c" })) };
+  assert.deepEqual(left([0, unsaid], [1000, { told: told(writer) }], [100_000, {}]), [[], [], []]);
+});

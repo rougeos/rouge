@@ -143,6 +143,8 @@ pub struct WinData {
     /// It is minimized: the desktop that it goes back to, and the number of the person's last press by then
     /// (minimize.rs).
     pub minimized_from: Option<(crate::desktops::DesktopId, u64)>,
+    /// Hiding its app was what last took it off the screen (minimize.rs).
+    pub is_hidden: bool,
     /// It asks for attention: its app wanted it forward and the person did
     /// not ask for it (activation.rs). Until it has the keyboard, or is no
     /// longer shown.
@@ -617,6 +619,7 @@ impl Comp {
         let contexts = crate::sandbox::Contexts::new(&dh);
         let idle = crate::idle::Idle::new(&dh);
         let awake = crate::awake::Awake::new(&dh);
+        crate::press_asked::create(&dh);
         let text = crate::text_input::TextInputs::new(&dh);
 
         let mut seat_state = SeatState::new();
@@ -2153,6 +2156,8 @@ impl Comp {
         let mut closes = None;
         // The one that Command-M minimizes (minimize.rs).
         let mut minimizes = None;
+        // The window whose app Command-H hides, or with Option every other one (minimize.rs).
+        let mut hides = None;
         // Where the key that goes to what waits leads (waiting_key.rs).
         let mut waiting = None;
         // An app opens, and nobody has the keyboard, or still the launcher it
@@ -2239,6 +2244,11 @@ impl Comp {
                 && let Some(w) = focus.as_ref().and_then(|f| data.window_of(f))
             {
                 minimizes = Some(w);
+                KeyFate::Dropped
+            } else if let Some(others) = crate::minimize::hide_key(|| crate::layout::letter_of(&keysym), held)
+                && let Some(w) = focus.as_ref().and_then(|f| data.window_of(f))
+            {
+                hides = Some((w, others));
                 KeyFate::Dropped
             } else if data.drag.is_some() && sym == keysyms::KEY_Escape && !(held.ctrl || held.alt || held.logo) {
                 ends_drag = true;
@@ -2396,6 +2406,9 @@ impl Comp {
         }
         if let Some(w) = minimizes {
             self.minimize(&w);
+        }
+        if let Some((w, others)) = hides {
+            self.hide_app(&w, others);
         }
         if let Some(goes) = waiting {
             self.waiting_key(goes);
@@ -3418,6 +3431,8 @@ pub struct ClientState {
     /// The app of the image that the unit it ran in when it connected is named
     /// after, for a program of the person's (awake.rs).
     pub app_by_unit: Option<String>,
+    /// It runs in the unit of the desktop's portal service (globals.rs).
+    pub is_portal: bool,
     /// The unit that the guard may pause it with, as it was when it connected; and whether it has
     /// (paused.rs).
     pub unit: Option<String>,
@@ -3589,6 +3604,8 @@ impl CompositorHandler for Comp {
         // After an unmap the client commits again to ask for its initial
         // configure; it is not sent with the unmap.
         let hides = had_buffer && !has_buffer(surface);
+        // Before the arranging: a question the person moved stays where they put it.
+        self.question_place_commit(surface);
         if !unmapped && !self.lock_program_commit(surface, &root, hides) && !self.launcher_commit(surface) && !self.kept_commit(surface) {
             ensure_initial_configure(self, surface, hides);
         }
@@ -4369,7 +4386,7 @@ impl XdgShellHandler for Comp {
         let window = Window::new_wayland_window(surface);
         let id = self.next_window_id;
         self.next_window_id += 1;
-        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, wants_frame, waiting: Some(crate::apps::now()), step: None, was_on: None, radius: None, frame: Default::default(), passes: Default::default(), fit: None, drawing: None, taken: None, placed_size: None, touched: false, home: None, opened_by: None, minimized_from: None, attention: false, unasked: false, modal: false, over: None, dialogs: Vec::new(), belonged: None, session: Default::default(), used: 0 }));
+        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, wants_frame, waiting: Some(crate::apps::now()), step: None, was_on: None, radius: None, frame: Default::default(), passes: Default::default(), fit: None, drawing: None, taken: None, placed_size: None, touched: false, home: None, opened_by: None, minimized_from: None, is_hidden: false, attention: false, unasked: false, modal: false, over: None, dialogs: Vec::new(), belonged: None, session: Default::default(), used: 0 }));
         self.unmapped.push(window);
     }
 
@@ -4379,7 +4396,7 @@ impl XdgShellHandler for Comp {
         // (What it is shown as, parts.rs: the one change of a sandbox's window that the line of
         // the apps says.)
         if self.apps.parts.look(surface.wl_surface(), &crate::feed::app_id_of(surface.wl_surface())) {
-            self.feed_apps();
+            self.parts_changed();
         }
         self.feed_changed(surface.wl_surface());
     }
@@ -4943,6 +4960,7 @@ impl WaylandDndGrabHandler for Comp {
 impl OutputHandler for Comp {
     fn output_bound(&mut self, output: Output, bound: WlOutput) {
         self.hiding_bound(&output, &bound);
+        self.kept_bound(&output, &bound);
     }
 }
 impl smithay::wayland::pointer_constraints::PointerConstraintsHandler for Comp {}

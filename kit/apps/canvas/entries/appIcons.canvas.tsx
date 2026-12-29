@@ -46,7 +46,7 @@ const ICONS = new Map(APPS.map(name => [idOf(name), approvedIconFile(name)]));
 const NOW = new Date(2026, 0, 15, 12, 0).getTime();
 
 const DOCK_APPS: readonly DockApp[] = APPS.map(name => ({
-  id: idOf(name), name, icon: approvedIconFile(name), condition: "running", isKept: true, isInFront: false, state: undefined, windows: [],
+  id: idOf(name), name, icon: approvedIconFile(name), condition: "running", isKept: true, isSystem: true, isInFront: false, state: undefined, windows: [],
 }));
 const BANNERS = APPS.map((name, i) => noticeView({
   id: i + 1, kind: null, app: idOf(name), appKey: "", title: name, body: "A notice of this app.", data: "{}",
@@ -65,7 +65,7 @@ const FAKES = [
   fake(useLauncherApps, () => ({ apps: APPS.map(name => ({ id: idOf(name), name, icon: approvedIconFile(name) })), failed: undefined, start: nothing })),
   fake(useAppCommands, () => ({ front: undefined, desktopCommands: [], run: nothing })),
   fake(useIconsAhead, nothing),
-  fake(useDockApps, () => ({ apps: DOCK_APPS, minimized: [], movingApp: undefined, onLauncher: nothing, onPress: nothing, onAsk: nothing, onBring: nothing, onMove: nothing, onKeep: nothing, onDismiss: nothing, onForceQuit: nothing })),
+  fake(useDockApps, () => ({ apps: DOCK_APPS, minimized: [], movingApp: undefined, onLauncher: nothing, onPress: nothing, onAsk: nothing, onBring: nothing, onMove: nothing, onKeep: nothing, onDismiss: nothing, onQuit: nothing, onForceQuit: nothing })),
   fake(useDockFolders, () => ({ folders: [], onOpenItem: nothing, onOpenFolder: nothing, onView: nothing, onRemove: nothing })),
   fake(useQuestionIcon, id => ({ icon: ICONS.get(id) })),
 ];
@@ -177,10 +177,12 @@ const Asked: FC = () => (
               question: { number: name, kind: "first", id: idOf(name), name, nameFrom: "source", source: "Rouge", maker: "ours", risks: [], isRunning: false, permissions: [] },
               isAsked: false, isSaid: false, reached: 0, isDefault: false, allowed: new Set(), isFailed: false, drawing: 1,
             }}
+            words={undefined}
             onChange={nothing}
             onAnswer={nothing}
             onRefuse={nothing}
             onClose={nothing}
+            onMove={nothing}
           />
         ))}
       </Grid>

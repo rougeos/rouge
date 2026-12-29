@@ -248,6 +248,13 @@ pub fn app_of_unit(unit: &str) -> Option<String> {
     is_app_id(&id).then_some(id)
 }
 
+/// Whether the control group is that of the portal service's unit, in a person's own manager
+/// (desktop/portal/units/rouge-portal.service).
+pub fn is_portal_unit(group: &str) -> bool {
+    let below = group.split_once("/user@").and_then(|(_, rest)| rest.split_once('/'));
+    below.is_some_and(|(_, unit)| unit == "session.slice/rouge-portal.service")
+}
+
 /// The app that the unit of a control group is named after; None too if the image has no such app.
 pub fn app_by_unit(group: &str, places: &Places) -> Option<String> {
     app_of_group(group).filter(|id| places.entries.join(format!("{id}.desktop")).is_file())
@@ -413,6 +420,12 @@ pub fn id_of(client: &ClientState) -> Option<&str> {
         (Some(app), _) => app.id.as_deref().filter(|id| is_app_id(id)),
         (None, by_unit) => by_unit.as_deref(),
     }
+}
+
+/// Whether the client is in Flatpak's sandbox and `id` is the one the sandbox gave. A unit's name
+/// says nothing here: a program in no sandbox may run in a unit of any name.
+pub fn is_flatpak_app(client: &ClientState, id: &str) -> bool {
+    client.app.as_ref().is_some_and(|app| app.engine.as_deref() == Some(crate::translate::FLATPAK) && app.id.as_deref() == Some(id))
 }
 
 impl Comp {
@@ -620,6 +633,16 @@ mod tests {
     use super::*;
 
     const SLICE: &str = "/user.slice/user-1000.slice/user@1000.service/app.slice";
+
+    #[test]
+    fn the_portal_service_is_known_by_its_unit() {
+        const MANAGER: &str = "/user.slice/user-1000.slice/user@1000.service";
+        assert!(is_portal_unit(&format!("{MANAGER}/session.slice/rouge-portal.service")));
+        for other in ["app.slice/rouge-portal.service", "session.slice/rouge-portal-notices.service", "session.slice/rouge-portal.service/child"] {
+            assert!(!is_portal_unit(&format!("{MANAGER}/{other}")), "{other}");
+        }
+        assert!(!is_portal_unit("/system.slice/rouge-portal.service"));
+    }
 
     #[test]
     fn an_app_is_named_by_its_unit() {

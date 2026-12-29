@@ -99,6 +99,7 @@ mod sandbox;
 mod scale;
 mod pace;
 mod pasted;
+mod press_asked;
 mod paused;
 mod schedule;
 mod speed;
@@ -480,7 +481,9 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         None => Backend::Headless(Headless::new(args.renderer, mode.size, &output)?),
     };
 
-    let display: Display<Comp> = Display::new().map_err(|e| e.to_string())?;
+    let mut display: Display<Comp> = Display::new().map_err(|e| e.to_string())?;
+    // One client's long read does not take more than the turn of them all (T2520).
+    display.backend().turn_lasts(CLIENTS_TURN);
     let dh = display.handle();
     // A compositor killed before it could clean up leaves wayland-N and its
     // lock behind. The name is taken back when nobody holds the lock (the

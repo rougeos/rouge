@@ -17,7 +17,7 @@ REGISTRAR = "com.canonical.AppMenu.Registrar"
 READER = "com.rougeos.Menus"
 DENIED = "org.freedesktop.DBus.Error.AccessDenied"
 # The declared menus' file in a package, under its files (menus/src/package.rs).
-PACKAGE_FILE = "share/rouge/menus.json"
+PACKAGE_FILE = "share/desktop-menus/menus.json"
 
 
 def report(ok, name, detail=""):

@@ -56,7 +56,7 @@ fn is_exported(installations: &[PathBuf], package: &str, name: &str) -> bool {
 impl Parts {
     /// The entry that a window of `package` which calls itself `said` is shown as. None: the
     /// package's own.
-    fn named<'a>(&self, package: &str, said: &'a str) -> Option<&'a str> {
+    pub fn named<'a>(&self, package: &str, said: &'a str) -> Option<&'a str> {
         // (Both are names in a path: nothing is looked up that is not an app's id by its letters.)
         let is_below = said.strip_prefix(package).is_some_and(|rest| rest.starts_with('.'));
         if !is_below || !awake::is_app_id(package) || !awake::is_app_id(said) {
@@ -79,6 +79,17 @@ impl Parts {
         is_one.then_some(said)
     }
 
+    /// Whether `id` is what `package` is, or an entry of its own: what a launch of an entry counts
+    /// the package's program by.
+    pub fn is_of(&self, package: &str, id: &str) -> bool {
+        package == id || self.named(package, id).is_some()
+    }
+
+    /// Whether any window of `package` was ever shown as a part: else nothing is looked for in it.
+    pub fn has_any(&self, package: &str) -> bool {
+        self.known.borrow().get(package).is_some_and(|names| names.values().any(|&is_one| is_one))
+    }
+
     /// Looks at what the window of `surface` calls itself now; whether what it is shown as changed.
     pub fn look(&self, surface: &WlSurface, said: &str) -> bool {
         let client = surface.client();
@@ -99,6 +110,12 @@ impl Parts {
 /// The part that the window of `surface` is shown as.
 pub fn of(surface: &WlSurface) -> Option<String> {
     with_states(surface, |s| s.data_map.get::<Shown>().and_then(|p| p.0.lock().unwrap_or_else(|e| e.into_inner()).clone()))
+}
+
+/// The part named by the nearest of the windows over one, of those of its own package: `over`,
+/// the nearest first, with each one's package and the part that it names.
+pub fn nearest<'a>(package: &str, over: impl Iterator<Item = (Option<&'a str>, Option<String>)>) -> Option<String> {
+    over.filter(|(its, _)| *its == Some(package)).find_map(|(_, part)| part)
 }
 
 #[cfg(test)]
@@ -146,6 +163,17 @@ mod tests {
         // No letters that are not a name's.
         assert_eq!(p.named(OFFICE, &format!("{OFFICE}./../{calc}")), None);
         fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_dialog_takes_the_nearest_part_of_its_own_package() {
+        let part = |name: &str| Some(format!("{OFFICE}.{name}"));
+        // The nearest that names one, not the outermost.
+        let over = [(Some(OFFICE), None), (Some(OFFICE), part("calc")), (Some(OFFICE), part("writer"))];
+        assert_eq!(nearest(OFFICE, over.into_iter()), part("calc"));
+        // A window of another package, though its name is below this one's, gives nothing.
+        let over = [(Some(OTHER), Some(format!("{OTHER}.view"))), (None, part("draw"))];
+        assert_eq!(nearest(OFFICE, over.into_iter()), None);
     }
 
     #[test]
