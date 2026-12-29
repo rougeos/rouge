@@ -253,6 +253,12 @@ static void ids(void)
     HOLDS(syscall(SYS_sched_getaffinity, 0, sizeof set, &set) > 0);
     HOLDS(CPU_COUNT(&set) == sysconf(_SC_NPROCESSORS_ONLN));
     SHOW(syscall(SYS_sched_getaffinity, 0, 3, &set));
+    /* The room must hold every processor that the computer could have, not only the ones of this thread. */
+    cpu_set_t first;
+    CPU_ZERO(&first);
+    CPU_SET(0, &first);
+    SHOW(sched_setaffinity(0, sizeof first, &first));
+    SHOW(syscall(SYS_sched_getaffinity, 0, 4, &set));
     CPU_ZERO(&set);
     CPU_SET(0, &set);
     SHOW(sched_setaffinity(0, sizeof set, &set));
