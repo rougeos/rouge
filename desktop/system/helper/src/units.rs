@@ -1302,7 +1302,7 @@ mod tests {
     fn what_a_start_waits_in_is_flatpak_run_or_what_has_not_run_it_yet() {
         assert!(is_not_started(FLATPAK_RUN, false));
         assert!(is_not_started(b"flatpak\0run\0org.example.Office\0", false));
-        for other in [&b"/usr/bin/flatpak\0update\0"[..], b"/usr/bin/bwrap\0--args\040\0", b"/usr/bin/rouge-files\0run\0", b"/opt/flatpak/app\0run\0", b""] {
+        for other in [&b"/usr/bin/flatpak\0update\0"[..], b"/usr/bin/bwrap\0--args\x0040\0", b"/usr/bin/rouge-files\0run\0", b"/opt/flatpak/app\0run\0", b""] {
             assert!(!is_not_started(other, true), "{other:?}");
         }
         let executor = b"/usr/lib/systemd/systemd-executor\0--deserialize\x003\0";
