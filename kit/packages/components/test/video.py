@@ -73,6 +73,12 @@ class Sound:
         said = subprocess.run(["pactl", "list", "short", "sink-inputs"], env=dict(os.environ, **self.env), capture_output=True, text=True, check=True, timeout=10).stdout
         return [line.split()[0] for line in said.splitlines()]
 
+    def is_held_back(self):
+        """Whether all that plays into it has stopped for now."""
+        said = subprocess.run(["pactl", "list", "sink-inputs"], env=dict(os.environ, **self.env, LC_ALL="C"), capture_output=True, text=True, check=True, timeout=10).stdout
+        corked = [line.split()[-1] for line in said.splitlines() if "Corked:" in line]
+        return bool(corked) and all(word == "yes" for word in corked)
+
     def stop(self):
         self.p.terminate()
         self.p.wait(10)
@@ -178,8 +184,11 @@ def judge(a, folder, sound):
     says(a, "playing", "no")
     time.sleep(0.3)
     stopped = number(a, "position")
-    time.sleep(0.8)
-    check("video.plays.pause", out(a, "playing") == "no" and number(a, "position") == stopped > 2.5, (stopped, number(a, "position")))
+    # Longer than a color lasts: what the player went on showing would be another by then, whatever the app says.
+    time.sleep(1.5)
+    is_shown, last = shows(a, COLORS[min(max(int(stopped), 0), SECONDS - 1)], seconds=0)
+    silent = within(5, sound.is_held_back)
+    check("video.plays.pause", out(a, "playing") == "no" and number(a, "position") == stopped > 2.5 and is_shown and silent, (stopped, number(a, "position"), silent, last))
 
     a.inspect.act("near-end")
     a.inspect.act("play")
