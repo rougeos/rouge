@@ -9,12 +9,12 @@
   "counts": {
     "events": 56,
     "examples": 114,
-    "fields": 334,
+    "fields": 335,
     "kinds": 13,
     "listen": 20,
     "operations": 25,
     "requests": 23,
-    "words": 124
+    "words": 127
   },
   "events": {
     "accent": [
@@ -622,6 +622,7 @@
       "w": "as style::values::Length or null",
       "weight": "number or null",
       "wrap": "bool or null",
+      "wrap_style": "style::values::WrapStyle or null",
       "wrap_text": "bool or null",
       "xl": "style::Style or null",
       "xxl": "style::Style or null"
@@ -879,6 +880,11 @@
       "end": "",
       "right": "",
       "start": ""
+    },
+    "style::values::WrapStyle": {
+      "auto": "",
+      "balance": "",
+      "pretty": ""
     },
     "surface::Cursor": {
       "alias": "",
