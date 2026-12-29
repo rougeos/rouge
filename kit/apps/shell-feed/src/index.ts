@@ -1064,10 +1064,20 @@ export function endProgram(program: number): void {
   sayBack("a program could not be ended", { apps: "end", program });
 }
 
+/** The longest line that the compositor hears, in bytes (feed.rs, `HEARD_MAX`). At a longer one it
+ *  hears nothing more of this program. */
+const HEARD_MAX = 512;
+
 /** Has the compositor ask every window of these apps to close, at a press of the person's on this
- *  program; with none, takes that order back. An app's unsaved question comes forward by itself. */
-export function quitApps(ids: readonly string[]): void {
-  sayBack("the apps could not be asked to quit", { apps: "quit", ids });
+ *  program; with none, takes that order back. An app's unsaved question comes forward by itself.
+ *  Returns the apps of the order: those that fit in one line, as one press is one order. */
+export function quitApps(ids: readonly string[]): readonly string[] {
+  const sent = [...ids];
+  while (Buffer.byteLength(JSON.stringify({ apps: "quit", ids: sent })) > HEARD_MAX) {
+    sent.pop();
+  }
+  sayBack("the apps could not be asked to quit", { apps: "quit", ids: sent });
+  return sent;
 }
 
 /** The person's windows, the one used last first (undefined: the compositor does not say, as behind the

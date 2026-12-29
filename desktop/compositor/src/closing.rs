@@ -207,8 +207,9 @@ impl Comp {
         let began = !self.restore.is_ending();
         self.end_told("the desktop's program", false, std::time::Duration::ZERO, Box::new(|| {}));
         self.restore.stands |= began;
-        // It asks them all, so an order to quit has nothing left to do.
-        self.quitting = None;
+        // An order to quit is taken back first: what it brought up or left waiting is put back, and the
+        // end asks for itself.
+        self.quit_back();
         let of: Vec<Window> = self.windows().filter(|w| w.alive() && !names_its_windows(w)).cloned().collect();
         let apps = of.iter().filter_map(client_id).collect();
         let asked = self.ask_from_now(of);
@@ -248,6 +249,16 @@ impl Comp {
         if let Some(mut quitting) = self.quitting.take() {
             let open: Vec<Window> = self.windows().filter(|w| w.alive()).cloned().collect();
             self.ask_to_close(&mut quitting.asked, &open);
+            // A window that was asked, and whose question was then brought forward, leaves the order: what
+            // the person does with it, and with a dialog it opens later, is theirs.
+            let Asked { windows, shown, minimized } = &mut quitting.asked;
+            windows.retain(|(w, is_asked)| {
+                let is_answered = *is_asked && shown.iter().any(|d| parent_of(d).as_ref() == Some(w));
+                if is_answered {
+                    minimized.retain(|m| m != w);
+                }
+                !is_answered
+            });
             self.quitting = Some(quitting).filter(|q| !q.asked.windows.is_empty());
         }
         let Some(mut closing) = self.closing.take() else { return };

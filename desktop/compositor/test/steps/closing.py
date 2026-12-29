@@ -213,9 +213,25 @@ def quitting(hc, renderer, target, work):
         say(closes(film, draw, term) == [1, 0, 0],
             f"with a press, the named apps' windows are asked, but not one that a dialog holds, and no other app: {closes(film, draw, term)}")
 
+        quit_apps(TERM)
+        say(closes(term) == [0], f"a press is good for one order: {closes(term)}")
+
         draw("d close dlg")
         time.sleep(0.5)
         say(closes(film, draw, term) == [1, 1, 0], f"the dialog gone, its window is asked, once: {closes(film, draw, term)}")
+
+        # The app asks about unsaved work, the person cancels and goes to another app; a dialog that the
+        # first one opens later is none of the order's.
+        front = lambda: next((w["app_id"] for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["focused"]), None)
+        asked_about(draw)
+        asked = front()
+        draw("d close dlg")
+        time.sleep(0.3)
+        hc.ask(ctl, {"cmd": "test_focus", "id": next(w["id"] for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["app_id"] == TERM)})
+        asked_about(draw)
+        say(asked == DRAW and front() == TERM, f"an app asked once, and whose question was brought forward, is left alone: {asked}, {front()}")
+        draw("d close dlg")
+        time.sleep(0.3)
 
         asked_about(term)
         press()

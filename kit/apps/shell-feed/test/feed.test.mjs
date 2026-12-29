@@ -138,6 +138,17 @@ if (process.argv[2] === "area") {
       endProgram(told.programs[0].program);
     }
   });
+} else if (process.argv[2] === "quit") {
+  globalThis.__kitShellFeed = 3;
+  const { quitApps, watchApps } = await import("../src/index.ts");
+  let isAsked = false;
+  watchApps(() => {
+    if (!isAsked) {
+      isAsked = true;
+      process.stdout.write(`SAW ${JSON.stringify(quitApps(Array.from({ length: 40 }, (_, i) => `org.example.App${100 + i}`)))}\n`);
+      quitApps([]);
+    }
+  });
 } else if (process.argv[2] === "windows") {
   globalThis.__kitShellFeed = 3;
   const { bringWindow, showDock, watchWindows } = await import("../src/index.ts");
@@ -372,6 +383,16 @@ if (process.argv[2] === "area") {
       undefined,
     ].map((told) => (told === undefined ? null : { apps: [told[0]], programs: told[1], focus: told[2] })));
     assert.equal(back, '{"apps":"ask"}\n{"apps":"ask","id":"com.example.Notes"}\n{"apps":"end","program":7}\n');
+  });
+
+  test("an order to quit more apps than one line holds is cut, and says which are in it (T111)", async () => {
+    const lines = [{ feed: 1 }, { focus: null, apps: [], programs: [] }];
+    const { saw, back } = await seen(lines.map((l) => `${JSON.stringify(l)}\n`), "quit");
+    const [order, takenBack] = back.trimEnd().split("\n");
+    assert.ok(Buffer.byteLength(order) <= 512 && Buffer.byteLength(order) > 512 - 24, `${Buffer.byteLength(order)} bytes`);
+    assert.deepEqual(JSON.parse(order).ids, saw[0]);
+    assert.equal(saw[0][0], "org.example.App100");
+    assert.equal(takenBack, '{"apps":"quit","ids":[]}');
   });
 
   test("the person's windows come at each change, one is brought by its number, and no title is logged (T2390)", async () => {

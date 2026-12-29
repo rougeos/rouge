@@ -30,7 +30,7 @@ function desktop() {
       return { holders: d.held[attachment], isNotWhole: d.isNotWhole };
     },
     eject: (attachment) => new Promise((resolve) => (d.calls.push(`eject ${attachment}`), d.ejects.push(resolve))),
-    quitWindows: (ids) => d.calls.push(`quit [${ids.join(" ")}]`),
+    quitWindows: (ids) => (d.calls.push(`quit [${ids.join(" ")}]`), ids.slice(0, d.fits)),
     stop: (id) => d.calls.push(`stop ${id}`),
     after: (ms, then) => {
       const timer = { at: d.clock + ms, then };
@@ -241,4 +241,15 @@ test("a look that fails after the windows went ends in still open, with no eject
   await d.pass(LET_GO + LOOK_AGAIN);
   assert.equal(d.kind(), "stillOpen");
   assert.deepEqual(d.asked("eject"), []);
+});
+
+test("apps that do not fit in one order are not waited for", async () => {
+  const other = "org.example.Film";
+  const d = await asking([app(PHOTOS), app(other)], new Map([[PHOTOS, 1], [other, 1]]));
+  d.fits = 1;
+  await d.press("quitAndEject");
+  assert.deepEqual(d.flow.view().stage, { kind: "waiting", appIds: [PHOTOS] });
+  d.held.a = [app(other)];
+  await d.tell("windows", new Map([[other, 1]]));
+  assert.deepEqual(d.asked("eject"), ["eject a"]);
 });

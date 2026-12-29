@@ -58,8 +58,9 @@ export interface DiskSurroundings {
   readonly watchLocked: (listener: (isLocked: boolean) => void) => void;
   readonly look: (attachment: string) => Promise<DiskHolders>;
   readonly eject: (attachment: string) => Promise<EjectDiskResult>;
-  /** The compositor asks their windows to close, with the person's press; none takes the order back. */
-  readonly quitWindows: (appIds: readonly string[]) => void;
+  /** The compositor asks their windows to close, with the person's press; none takes the order back.
+   *  Returns the apps of the order, which may be fewer. */
+  readonly quitWindows: (appIds: readonly string[]) => readonly string[];
   /** Ends an app that has no window. */
   readonly stop: (appId: string) => void;
   readonly after: (ms: number, then: () => void) => () => void;
@@ -296,10 +297,13 @@ export function diskFlow(system: DiskSurroundings): DiskFlow {
       turn++;
       const open = asked.filter((id) => windows === undefined || (windows.get(id) ?? 0) > 0);
       // The order first: it is good only with the press that was just made.
-      if (open.length > 0) system.quitWindows(open);
-      asked.filter((id) => !open.includes(id)).forEach(system.stop);
+      const sent = open.length > 0 ? system.quitWindows(open) : [];
+      const closed = asked.filter((id) => !open.includes(id));
+      closed.forEach(system.stop);
+      // Those that did not fit in the order are not waited for: they are named when the eject says busy.
+      asked = [...sent, ...closed];
       goneAt = undefined;
-      show({ kind: "waiting", appIds: open });
+      show({ kind: "waiting", appIds: sent });
       follow();
     },
     tryAgain: (input) => {
