@@ -400,8 +400,11 @@ impl<K: Kernel> Guard<K> {
             return then == now;
         }
         let Some((pid, manager)) = self.kernel.manager(e.unit.uid) else { return false };
-        e.processes = Some(now);
-        !processes.iter().any(|p| self.kernel.stat(*p).is_some_and(|s| s.is_before_its_program(pid, &manager)))
+        let is_waited_for = processes.iter().any(|p| self.kernel.stat(*p).is_some_and(|s| s.is_before_its_program(pid, &manager)));
+        // Known only once it may stay: where the thaw then fails, it is asked
+        // again at the next look.
+        e.processes = (!is_waited_for).then_some(now);
+        !is_waited_for
     }
 
     /// Write the list if the table changed. False if it could not be.

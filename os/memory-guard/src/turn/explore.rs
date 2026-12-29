@@ -37,6 +37,8 @@ struct Group {
     others: bool,
     /// One of them is a child of the manager before its program.
     starting: bool,
+    /// The next thaw cannot be written.
+    thaw_fails: bool,
 }
 
 thread_local! {
@@ -51,6 +53,7 @@ enum Did {
     Thaw(usize),
     Kill(usize, bool),
     KillFailed(usize),
+    ThawFailed(usize),
     Store,
 }
 
@@ -127,6 +130,10 @@ impl Kernel for Kern {
     fn freeze(&self, u: &Unit, frozen: bool) -> io::Result<()> {
         let i = self.group(u, |g| g.no_write)?;
         let mut f = self.0.borrow_mut();
+        if !frozen && std::mem::take(&mut f.group[i].thaw_fails) {
+            f.did.push(Did::ThawFailed(i));
+            return Err(io::ErrorKind::Other.into());
+        }
         if f.write(if frozen { Did::Freeze(i) } else { Did::Thaw(i) }) {
             f.group[i].frozen = frozen;
         }
@@ -191,6 +198,7 @@ enum Ev {
     /// or goes; the person's manager cannot be read, or can again.
     Others(usize),
     Starting(usize),
+    ThawFails(usize),
     NoManager(usize),
     /// Their desktop goes, or is back.
     Desktop(usize),
@@ -306,6 +314,10 @@ impl World {
             if g.there && g.frozen && !g.no_read && !g.reads_once && self.core.guard.holds_id(IDS[i]) && !listed.iter().any(|u| u.id == IDS[i]) {
                 return Err("frozen and not told");
             }
+            let is_tried = did.contains(&Did::ThawFailed(i));
+            if matches!(ev, Ev::Wait(ms) if ms >= 6000) && g.there && g.frozen && g.starting && !g.no_read && !g.no_write && !is_tried {
+                return Err("kept frozen with a child before its program");
+            }
         }
         for i in 0..2 {
             let froze = did.iter().rposition(|d| *d == Did::Freeze(i));
@@ -314,7 +326,7 @@ impl World {
                 if no_manager[i] {
                     return Err("frozen while the person's manager cannot be read");
                 }
-                if groups[i].starting && !groups[i].no_read && !groups[i].no_write && !did[froze..].contains(&Did::Thaw(i)) {
+                if groups[i].starting && !groups[i].no_read && !groups[i].no_write && !did[froze..].iter().any(|d| matches!(d, Did::Thaw(n) | Did::ThawFailed(n) if *n == i)) {
                     return Err("left frozen with a child before its program");
                 }
             }
@@ -415,7 +427,7 @@ impl World {
                 let mut f = self.fake();
                 f.no_manager[i] = !f.no_manager[i];
             }
-            Ev::NoRead(i) | Ev::ReadsOnce(i) | Ev::NoWrite(i) | Ev::NoKill(i) | Ev::Empty(i) | Ev::Vanish(i) | Ev::Others(i) | Ev::Starting(i) => {
+            Ev::NoRead(i) | Ev::ReadsOnce(i) | Ev::NoWrite(i) | Ev::NoKill(i) | Ev::Empty(i) | Ev::Vanish(i) | Ev::Others(i) | Ev::Starting(i) | Ev::ThawFails(i) => {
                 let g = &mut self.fake().group[i];
                 if !g.there {
                     return Ok(false);
@@ -428,6 +440,7 @@ impl World {
                     Ev::Empty(_) => g.populated = !g.populated,
                     Ev::Others(_) => g.others = !g.others,
                     Ev::Starting(_) => g.starting = !g.starting,
+                    Ev::ThawFails(_) => g.thaw_fails = true,
                     _ => *g = Group::default(),
                 }
             }
@@ -569,4 +582,11 @@ fn every_order_from_a_pause() {
 fn every_order_for_one_unit() {
     let one: Vec<Ev> = events().into_iter().filter(|e| !matches!(e, Ev::End(1) | Ev::Release(1) | Ev::NoRead(1) | Ev::ReadsOnce(1) | Ev::NoWrite(1) | Ev::NoKill(1) | Ev::Empty(1) | Ev::Vanish(1) | Ev::Others(1) | Ev::Starting(1) | Ev::NoManager(1) | Ev::Desktop(1))).collect();
     must_hold(&[Ev::Short], &one, 5);
+}
+
+/// The thaw of a unit that its manager waits for fails once.
+#[test]
+fn a_thaw_that_failed_is_not_forgotten() {
+    let waits = [Ev::Wait(400), Ev::Wait(1100), Ev::Wait(4800), Ev::Wait(6000), Ev::Short, Ev::ThawFails(0), Ev::Starting(0)];
+    must_hold(&[Ev::Starting(0), Ev::ThawFails(0), Ev::Short], &waits, 5);
 }
