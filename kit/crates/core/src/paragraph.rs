@@ -340,7 +340,7 @@ pub fn refused(st: &Style) -> Vec<&'static str> {
         }
     };
     f(st.w.is_some() || st.h.is_some() || st.min_w.is_some() || st.max_w.is_some() || st.min_h.is_some() || st.max_h.is_some() || st.aspect.is_some(), "a size");
-    f(st.grow.is_some() || st.shrink.is_some() || st.self_.is_some() || st.dir.is_some() || st.items.is_some() || st.justify.is_some() || st.wrap.is_some() || st.gap.is_some(), "flex layout");
+    f(st.grow.is_some() || st.shrink.is_some() || st.basis_auto.is_some() || st.self_.is_some() || st.dir.is_some() || st.items.is_some() || st.justify.is_some() || st.wrap.is_some() || st.gap.is_some(), "flex layout");
     f(st.pt.is_some() || st.pr.is_some() || st.pb.is_some() || st.pl.is_some(), "padding");
     f(st.mt.is_some() || st.mr.is_some() || st.mb.is_some() || st.ml.is_some(), "margins");
     f(st.abs.is_some(), "a position");
