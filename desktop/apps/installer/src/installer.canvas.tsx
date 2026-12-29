@@ -55,4 +55,5 @@ export const Shared = page("The last question: a disk of a set", { is: "confirm"
 export const Checking = page("Checking the stick", { is: "running", state: running({ step: "checking", percent: 40 }) });
 export const Copying = page("Copying", { is: "running", state: running({}) });
 export const Installed = page("Installed", { is: "ended", state: running({ state: "installed", step: undefined, shouldStartWindows: true }) });
+export const NotInStartList = page("Installed, not in the start list", { is: "ended", state: running({ state: "installed", step: undefined, note: { code: "start_menu", names: {}, sentence: "" } }) });
 export const Failed = page("Failed after the disk was erased", { is: "ended", state: running({ state: "failed", step: undefined, note: { code: "copying", names: {}, sentence: "" } }) });
