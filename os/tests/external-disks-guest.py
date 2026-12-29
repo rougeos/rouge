@@ -925,35 +925,39 @@ def rested():
 # Left to itself, on each kind of file system that is opened: the label of its
 # volume, and how it is checked (%s: the partition) before anything opens it.
 # NTFS has no checker on the image, so it is asked what ntfs_dirty reads.
-LEFT = {"vfat": ("RFAT", "fsck.fat -n %s"), "exfat": ("REXF", "fsck.exfat -n %s"),
-        "ext4": ("REXT", "e2fsck -fn %s"), "ntfs": ("", None)}
+ALONE = {"vfat": ("RFAT", "fsck.fat -n %s", 20), "exfat": ("REXF", "fsck.exfat -n %s", 20),
+         "ext4": ("REXT", "e2fsck -fn %s", 20), "ntfs": ("", None, 1)}  # the NTFS fixture is 2 MB
 
 
-def left_make(kind, serial):
+def alone_make(kind, serial):
     """A new stick for it. ext4 keeps owners: its top folder is ann's."""
     d = disk_of(serial)
     wait(lambda: os.path.exists(f"/dev/{d}1"))
-    label = LEFT[kind][0]
+    label = ALONE[kind][0]
     mkfs = {"vfat": f"mkfs.vfat -n {label}", "exfat": f"mkfs.exfat -L {label}",
             "ext4": f"mkfs.ext4 -q -L {label} -E root_owner={uid(ANN)}:{pwd.getpwnam(ANN).pw_gid}"}.get(kind)
     if mkfs:  # NTFS comes from another computer, with its file system
         rc, o = sh(f"{mkfs} /dev/{d}1")
-        say(f"left-{kind}-made", "the file system", f"{rc} {o[-200:] if rc else ''}")
+        say(f"alone-{kind}-made", "the file system", f"{rc} {o[-200:] if rc else ''}")
     sh("sync; udevadm settle")
 
 
-def left(kind, serial):
-    """A file is written, and nothing else is done: the desktop's own program says
-    that the volume may rest, and the service closes it. Ends the moment the disk
-    is said to be safe, for the host to pull it out."""
+def alone(kind, serial):
+    """A file is written, and the person does nothing else. The test says the word
+    of the desktop's own program (that the volume may rest), and the service closes
+    it. Ends the moment the disk is said to be safe, for the host to pull it out."""
     d, a = plugged(serial)
-    p = call(f"left-{kind}-open", ANN, "Open", volume=f"{a}-p1", rests=True)[1].get("folder", "")
-    say(f"left-{kind}-file", "ann: writes 20 MB there", person(ANN, "big", f"{p}/rested.bin", 20)[1])
+    mb = ALONE[kind][2]
+    wait(lambda: rests(a)[0] == "closed", 30)  # the file system, just made, is known to the service
+    say(f"alone-{kind}-disk", "ann's file before it", shown(of(ANN, "disks", a)))
+    p = call(f"alone-{kind}-open", ANN, "Open", volume=f"{a}-p1", rests=True)[1].get("folder", "")
+    say(f"alone-{kind}-file", "ann: writes a file there", person(ANN, "big", f"{p}/rested.bin", mb)[1])
     t = time.monotonic()
-    wait(lambda: whether(of(ANN, "disks", a)) == "safe", 30)
-    say(f"left-{kind}-safe", "the disk, with nothing done",
+    word(f"alone-{kind}", a)
+    wait(lambda: whether(of(ANN, "disks", a)) == "safe", 20)
+    say(f"alone-{kind}-safe", "the disk, with nothing done",
         f"{whether(of(ANN, 'disks', a))}, {'mounted' if mount_of(f'{d}1') else 'not mounted'}")
-    say(f"left-{kind}-after", "seconds from the file's end to that", f"{time.monotonic() - t:.1f}")
+    say(f"alone-{kind}-after", "seconds from the file's end to that", f"{time.monotonic() - t:.1f}")
 
 
 def ntfs_dirty(dev):
@@ -973,18 +977,18 @@ def ntfs_dirty(dev):
     return struct.unpack_from("<H", r, at + struct.unpack_from("<H", r, at + 20)[0] + 10)[0] & 1
 
 
-def left_after(kind, serial):
+def alone_after(kind, serial):
     """The stick that was pulled out, put in again: checked before anything opens it."""
     d, a = plugged(serial)
-    check = LEFT[kind][1]
+    check, mb = ALONE[kind][1:]
     if check:
         rc, o = sh(check % f"/dev/{d}1")
-        say(f"left-{kind}-check", "the file system", f"{rc} {o[-300:] if rc else ''}")
+        say(f"alone-{kind}-check", "the file system", f"{rc} {o[-300:] if rc else ''}")
     else:
-        say(f"left-{kind}-check", "NTFS's mark of an unclean end", str(ntfs_dirty(f"/dev/{d}1")))
-    p = open_it(f"left-{kind}-again", ANN, a)
-    say(f"left-{kind}-whole", "the 20 MB", person(ANN, "check", f"{p}/rested.bin", 20)[1])
-    eject(f"left-{kind}-eject", ANN, d, a)
+        say(f"alone-{kind}-check", "NTFS's mark of an unclean end", str(ntfs_dirty(f"/dev/{d}1")))
+    p = open_it(f"alone-{kind}-again", ANN, a)
+    say(f"alone-{kind}-whole", "the file", person(ANN, "check", f"{p}/rested.bin", mb)[1])
+    eject(f"alone-{kind}-eject", ANN, d, a)
 
 
 def named():

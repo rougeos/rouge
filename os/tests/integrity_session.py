@@ -2651,7 +2651,7 @@ def t_external_disks():
             "written out whole before `done`, and is whole with the disk pulled out at once; a copy to it lasts until it is there, but for 16 MiB; whether the whole disk can be taken out is said "
             "for it in a word, which is taken back before anything on it is opened, and is not `safe` after an eject or an opening that failed, nor while an environment has a mount of its own; a volume that nobody uses is closed when the desktop agrees, "
             "never while something holds it, and the disk is whole when it is pulled out then; "
-            "a file is written to a FAT, exFAT, ext4 and NTFS stick and nothing more is done: within seconds the disk is said to be safe, "
+            "a file is written to a FAT, exFAT, ext4 and NTFS stick and the person does nothing more: once the desktop has agreed, the disk is said to be safe within seconds, "
             "and pulled out at that moment each file system is clean and the file whole; a disk that fails to write is never `done`, nor is one "
             "that counts an error for another reason right after a writing, and after a sleep the file says that this may be why; "
             "a question that a disk does not know, asked while nothing is written, changes nothing where the disk has no memory of its own; "
@@ -2677,8 +2677,8 @@ def t_external_disks():
                         "odd": "label: dos\nsize=64MiB, type=7\ntype=83\n", "bad": "label: dos\ntype=7\n",
                         "in": f"label: gpt\ntype={data}\n", "card": "label: dos\ntype=c\n", "plain": "",
                         "ntfs": "label: dos\nstart=2048, type=7\n", "asleep": "label: dos\nstart=2048, type=7\n",
-                        "left-vfat": "label: dos\ntype=c\n", "left-exfat": "label: dos\ntype=7\n",
-                        "left-ext4": "label: dos\ntype=83\n", "left-ntfs": "label: dos\nstart=2048, type=7\n"}.items():
+                        "alone-vfat": "label: dos\ntype=c\n", "alone-exfat": "label: dos\ntype=7\n",
+                        "alone-ext4": "label: dos\ntype=83\n", "alone-ntfs": "label: dos\nstart=2048, type=7\n"}.items():
         img[name] = os.path.join(A.work, f"g29-{name}.img")
         with open(img[name], "wb") as f:
             f.truncate((3 << 30) if name == "two" else (128 << 20))
@@ -2686,14 +2686,14 @@ def t_external_disks():
             sh("sfdisk", "-q", img[name], input=table)
     ntfs = lzma.open(os.path.join(os.path.dirname(guest), "fixtures/ntfs-names/volume.img.xz")).read()
     # The first has a hibernation file that is used up, as most disks of Windows computers do.
-    for name, volume in (("ntfs", ntfs), ("asleep", ntfs.replace(b"wake\0", b"hibr\0")), ("left-ntfs", ntfs)):
+    for name, volume in (("ntfs", ntfs), ("asleep", ntfs.replace(b"wake\0", b"hibr\0")), ("alone-ntfs", ntfs)):
         with open(img[name], "r+b") as f:
             f.seek(2048 * 512)
             f.write(volume)
     img["disc"] = os.path.join(A.work, "g29-disc.img")
     disc_image(img["disc"], "FILM", "who.txt", "DSC01-1\n")
     serial = {"two": "TWO01", "a": "AAA01", "b": "BBB01", "odd": "ODD01", "bad": "BAD01", "plain": "PLN01", "disc": "DSC01", "ntfs": "NTF01", "asleep": "WIN01",
-              "left-vfat": "LFT01", "left-exfat": "LFT02", "left-ext4": "LFT03", "left-ntfs": "LFT04"}
+              "alone-vfat": "LFT01", "alone-exfat": "LFT02", "alone-ext4": "LFT03", "alone-ntfs": "LFT04"}
     said, order, t0 = {}, [], time.time()
     v = vm(overlay("G29"), "G29", usb=True, extra_args=[
         "-drive", f"file={img['in']},if=none,format=raw,id=inside", "-device", "virtio-blk-pci,drive=inside,serial=IN01",
@@ -2892,16 +2892,16 @@ def t_external_disks():
         asleep(lambda: (v.unplug("a"), plug("b", serial=serial["a"])))
         g("slept swap")
         v.unplug("b")
-        # Left to itself on each kind of file system: a file is written and nothing
-        # more is done. The stick is pulled out as soon as it is said to be safe.
+        # Left to itself on each kind of file system: a file is written and the person
+        # does nothing more. The stick is pulled out as soon as it is said to be safe.
         for kind in ("vfat", "exfat", "ext4", "ntfs"):
-            name = f"left-{kind}"
+            name = f"alone-{kind}"
             plug(name)
-            g(f"left-make {kind} {serial[name]}")
-            g(f"left {kind} {serial[name]}")
+            g(f"alone-make {kind} {serial[name]}")
+            g(f"alone {kind} {serial[name]}")
             v.unplug(name)
             plug(name)
-            g(f"left-after {kind} {serial[name]}")
+            g(f"alone-after {kind} {serial[name]}")
             v.unplug(name)
         g("after-all")
         v.poweroff()
@@ -3045,8 +3045,8 @@ def t_external_disks():
         **{f"{x}-eject{y}-file": done for x, y in (("back", ""), ("same", "-a"), ("same", "-b"), ("stale", "-b"), ("readonly", ""), ("odd", ""),
                                                    ("plain", ""), ("signout-bob", ""), ("sleep", ""), ("swap", ""))},
         "killed-again-file": r"failed, asked by person, power -; " + unsure + r"p1 DATA \d+ vfat closed; p2 MORE \d+ exfat closed", "killed-anew-eject-file": done, "handed-with-file": done, "disc-eject-file": r"done, asked by person, power on; .*",
-        **{f"left-{kind}-{k}": w for kind in ("vfat", "exfat", "ext4", "ntfs") for k, w in {
-            "safe": "safe, not mounted", "after": r"([5-9]|1\d)\.\d", "check": "0 ?",
+        **{f"alone-{kind}-{k}": w for kind in ("vfat", "exfat", "ext4", "ntfs") for k, w in {
+            "word": r'\["ok", \{"is_soon": true\}\]', "safe": "safe, not mounted", "after": r"([4-9]|1\d)\.\d", "check": "0 ?",
             "whole": r"(\d+) of \1 MB whole.*", "eject": off}.items()},
         "end-unit": "active, started again 4 times", "end-views": "0 running, 0 failed", "end-memory": r"\d+ [1-3]?\d", "end-names": "0",
     }
