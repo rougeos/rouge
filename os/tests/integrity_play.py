@@ -1106,7 +1106,8 @@ def crashes(v, drive, asked, checks):
         checks["none of our programs crashed"] = True
         return "none"
     push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "crash-guest.py"), "/run/crash-guest.py")
-    _, out = v.run("python3 -I /run/crash-guest.py /dev/disk/by-id/virtio-cores 2>&1", timeout=300)
+    spared = " ".join(sorted(p for p in asked if p and p.isdigit()))
+    _, out = v.run(f"python3 -I /run/crash-guest.py /dev/disk/by-id/virtio-cores {spared} 2>&1", timeout=300)
     with contextlib.suppress(tarfile.ReadError), tarfile.open(drive) as tar:
         for m in tar:
             if m.isfile() and re.fullmatch(r"core-\d+\.zst", m.name):
