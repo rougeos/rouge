@@ -5,8 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-27T11:51Z
-blocked: parked on base/who (green, not merged): the principle needs no service; rework as a library later
+updated: 2026-12-29T00:40Z
 ---
 
 ## Goal
@@ -175,3 +174,10 @@ Kit's part stays T111: the framework's interface for asking and its standard err
   - The agent's remaining hardening list is in its last report and matters only if the service form returns
 - 2026-12-18T23:18Z blocked: parked on base/who (green, not merged): the principle needs no service; rework as a library later
 - 2026-12-27T11:51Z Wanted again, now as a library: Kit's message "in use by …" for ejecting a disk (T2034, T111) needs the holder's name, found by the desktop's own program as the person, with no service. It starts after the trial of T2034 and lands together with the disk service.
+- 2026-12-29T00:36Z Taken up again, as a library and not as a service (the owner, 2026-12-18): the desktop's own program finds, with the person's rights, which of their apps holds a disk, a folder or a file.
+  - First a page with the form of the answer and examples, for the desktop's dialog (T111). Then the code.
+- 2026-12-29T00:39Z First page written: the form of the answer with examples, for the desktop's dialog. A Rust crate run by the desktop's own helper, as the person. No code yet: the page goes to the desktop's coordinator.
+- 2026-12-29T00:39Z started
+- 2026-12-29T00:39Z The page is written: a library inside the desktop's own helper answers with the apps that hold a disk, each once, and says when it could not look at everything. It is with the desktop's coordinator; the code comes after their answer.
+- 2026-12-29T00:39Z unblocked
+- 2026-12-29T00:40Z The desktop's coordinator agrees; the library is being written. First version: which apps hold a folder of a disk. An app that was only handed a file there is the second piece, and a question about a single file comes when a dialog needs it.

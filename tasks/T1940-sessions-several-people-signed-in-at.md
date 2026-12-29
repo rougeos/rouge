@@ -5,7 +5,7 @@ status: in-progress
 owner: t1940-between
 area: os
 created: 2026-12-27
-updated: 2026-12-28T23:57Z
+updated: 2026-12-29T00:54Z
 blocked: At work: a change of person, first by the account service alone, then with both people's programs going on (pieces 4a and 4b, which land together after both outside readings). The trial with a desktop that hangs is done: the next person comes forward in 0.14 s.
 parent: T1939
 ---
@@ -196,3 +196,6 @@ What is missing:
   - Begun: the sign-in screen as one of the two sides. What it says and hears is written down first, for the coordinator; no code yet.
 - 2026-12-28T23:57Z The sign-in screen's side of a change between two people is begun: base/sign-in-screen-side, on top of base/two-desktops.
   - Written, not yet compiled: the words on the sign-in screen's socket, the sign-in screen as either side of a change, a sign-in as a change, the refusal where there is no room for another desktop.
+- 2026-12-29T00:54Z The sign-in screen's side stands, local, not pushed: 463 unit tests pass, and each new one was seen red with its piece taken out.
+  - G45 is rewritten for the real sign-in screen, with no stand-in. It has not run yet: it needs a machine of 4096 MB, and the Mac has no room for one at the moment.
+  - Next: the coordinator reads the range.

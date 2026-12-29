@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T00:05Z
+updated: 2026-12-29T01:05Z
 parent: T178
 ---
 
@@ -72,3 +72,5 @@ Nothing that is in use today is known to have lost a file.
   - So it is built for the first case, and the second item now says what it does not cover.
 - 2026-12-28T23:52Z The last room of 96 MiB is being built: set aside for each signed-in person, handed over once when their folder is full. First the design of when it is set aside again, and how soon the service notices.
 - 2026-12-29T00:05Z The rule for the last room is read by both outside readers in its second form. It no longer goes to and fro. Review points are being repaired; the room kept back is built on top of it.
+- 2026-12-29T01:05Z The repairs of the rule that shares out the last room are read and accepted: one look for both rules, and a growth that fails is tried again after ten seconds, then less and less often.
+  - The spare room for a full folder is changed: it is handed over when the folder is really full, because a slow copy took it otherwise. It protects what is saved after that moment.

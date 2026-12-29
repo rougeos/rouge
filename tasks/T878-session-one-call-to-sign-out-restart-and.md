@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-29T00:07Z
+updated: 2026-12-29T01:04Z
 ---
 
 ## Goal
@@ -262,3 +262,7 @@ A firmware update being written always holds a restart, whatever you choose here
   - Our half begins when the change between two people is on main.
 - 2026-12-29T00:07Z The change between two people is on main since the twenty-second joint branch (463cddb27f), so our half of the administrator's question begins: first the account service's part, then the leave service's.
   - The base's part of Restart and Shut Down on the sign-in screen (T2455) goes with it: the words for the desktop first.
+- 2026-12-29T00:13Z The account service's part of the administrator's question is begun on base/admin-question: the question's states, limits and counts, its socket, and the app data switch as the first that asks.
+- 2026-12-29T00:31Z The words for Restart and Shut Down at the sign-in screen (T2455) are written, for the coordinator to pass on. The account service's part compiles, and its first tests against a stand-in for the compositor run.
+- 2026-12-29T00:42Z The account service's part of the question works against a stand-in for the desktop: 23 tests of its own, the service's other 445 still pass. Each rule is being taken out once to see its test fail. Then it is read.
+- 2026-12-29T01:04Z Restart and Shut Down at the sign-in screen, the leave service's part (T2455): written with its examples file and an addition to the image test LV2, for the coordinator to read. The question itself passes its unit tests; each of its rules is being taken out once to see its test turn red.

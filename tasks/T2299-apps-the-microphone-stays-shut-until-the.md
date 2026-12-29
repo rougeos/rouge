@@ -5,7 +5,7 @@ status: in-progress
 owner: t2299-microphone
 area: os
 created: 2026-12-28
-updated: 2026-12-28T23:46Z
+updated: 2026-12-29T01:03Z
 parent: T1733
 ---
 
@@ -179,3 +179,14 @@ First a trial, since two things are only read and not tried: what well-known app
   - Kit: the sign for who records (T110) and the switch in Settings.
   - Next versions: sound server 1.6.12 before any product image; what the computer plays as its own permission (T2320).
 - 2026-12-28T23:46Z The test repairs are committed (dab68c47c9, local): G39 shows that the microphone is gone and that the second app saw a source before its no; G24 gives its app a yes and checks for the source's sound. Lab: 36 of 36 rows with both sound servers; each new condition seen red. G24 itself has not run in a machine yet. The desktop's real dialog getting the question is left for the test PC.
+- 2026-12-29T00:08Z On an image (run 52411718460) an app gets nothing from the microphone until the person said yes to it (G39 green). One older sound check is red by its own fault, a tool that the test app does not have, and is being repaired.
+- 2026-12-29T00:12Z In an image: G39 passes. G24 was red by the test itself (the test app has no tr); the recording is now counted outside the app. Red with silence and green with the sound in the lab, not yet run in a machine.
+- 2026-12-29T00:35Z Not ready for the twenty-third yet: in the older sound check (G24) the app has the person's yes and still records silence. The check of the microphone itself (G39) is green in the same run.
+  - Being looked into: whether the test's own source makes no sound there, or the yes comes too late for an app's very first recording.
+- 2026-12-29T00:39Z G24 in an image: with the yes the app still recorded silence, cause not yet found. The row now records what the app's stream is linked to and whether the same source sounds outside the app; green in the lab. Next: one more run of G3.
+- 2026-12-29T00:46Z Seen again on the build machine with the real service that keeps a person's answers: right after a person's very first yes, the app still records silence. The cause is being looked for.
+  - So the microphone waits for the twenty-fourth joint branch, unless it is repaired before the next full run starts.
+- 2026-12-29T00:50Z Correction to the entry before: what was seen on the build machine was a fault of the test set-up there, not of the rule. With it repaired, an app hears the sound at once after a person's first yes, with the real service too.
+  - So the silence on the image has no known cause yet. The run that shows what the app's recording is connected to is under way.
+- 2026-12-29T01:03Z The run on the image says where it is: after a person's very first yes the rule did not hear of it, and the app's recording stayed on the silent microphone. All of the other microphone checks pass in the same run.
+  - So the rule leaves the twenty-third joint branch and comes with the twenty-fourth. The cause is now looked for in a virtual machine with this same image.

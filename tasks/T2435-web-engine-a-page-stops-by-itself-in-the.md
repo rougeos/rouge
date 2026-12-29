@@ -5,7 +5,8 @@ status: in-progress
 owner: t-page-stops
 area: os
 created: 2026-12-28
-updated: 2026-12-28T22:43Z
+updated: 2026-12-29T00:18Z
+blocked: The repair is in the desktop's sixty-seventh version. The check runs forty times on the first image that holds it, the twenty-third joint branch's.
 ---
 
 ## Goal
@@ -47,3 +48,4 @@ No app of the image has a web view yet, so nobody meets this today.
 - 2026-12-28T21:03Z 60 starts each: 2 pages stopped as it is, none without shared textures where the computer draws in software; the first frame takes the same time. Kit was asked to take it in for real, with a restart in software as the second step.
 - 2026-12-28T22:43Z Waits for the desktop's sixty-seventh version, which takes the change in: a page is drawn without shared textures where the computer draws in software.
   - Then the page test runs 40 times on an image that has it. Nobody works on this until then.
+- 2026-12-29T00:18Z blocked: The repair is in the desktop's sixty-seventh version. The check runs forty times on the first image that holds it, the twenty-third joint branch's.

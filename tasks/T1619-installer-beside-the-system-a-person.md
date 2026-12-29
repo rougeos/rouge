@@ -5,7 +5,7 @@ status: in-progress
 owner: t1619-beside
 area: os
 created: 2026-12-26
-updated: 2026-12-28T23:50Z
+updated: 2026-12-29T00:52Z
 parent: T1558
 ---
 
@@ -189,3 +189,13 @@ Lean: 1
   - Next: read, then the parts IW, IG and I on a new image.
 - 2026-12-28T23:50Z The repaired installer and the repaired loader are read and approved by the coordinator. One piece comes first: our start no longer checks and repairs the start-up partition that belongs to the other system.
   - Then a run on an image, and both outside readers once more.
+- 2026-12-29T00:33Z The check at our start now passes over the start-up partition that stays the other system's. Seen with the real systemd in a virtual computer, with the mark of a partition that was not unmounted on both: ours is mended, the other is byte for byte as it was.
+  - A computer with one start-up partition has it checked as before.
+  - Our loader there is replaced only where a look that writes nothing finds no damage; else it is said and the loader stays. 175 cuts and 465 partial writes again: ours whole each time, and 257 next runs right.
+  - The installer's question now says that whatever was put since into a root that only our record names is lost too.
+  - Source checks: 37 passed on the Mac, 41 on Linux. One commit, not pushed: the coordinator reads it first.
+- 2026-12-29T00:34Z The start-up partition that stays another system's is no longer checked or repaired by our start, and our loader there is replaced only where nothing is damaged. Read by the coordinator; both outside readers have the whole of it now. Next: an image and its three update groups.
+- 2026-12-29T00:48Z One of the two outside readings is back. Its points are being judged and repaired before the image is built; the second reading is still under way.
+- 2026-12-29T00:52Z Both outside readings are back. They agree on several weak places, most of them about a disk that was changed by somebody between two attempts to install.
+  - The answer is less code that decides by itself: one strict rule for a damaged start-up partition, a question where the installer used to assume, and a refusal that names the file where it is not clear whose it is.
+  - It is offered to nobody before it was tried beside a real Windows.

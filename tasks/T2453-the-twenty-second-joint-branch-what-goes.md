@@ -5,7 +5,7 @@ status: done
 owner: joint-22
 area: os
 created: 2026-12-28
-updated: 2026-12-29T00:02Z
+updated: 2026-12-29T00:57Z
 ---
 
 ## Goal
@@ -55,6 +55,11 @@ A piece whose own run is red comes out again. Others may join before the full ru
 - 2026-12-29T00:02Z checked: Every piece that needs an image run of its own has a green one, or is out again
 - 2026-12-29T00:02Z checked: A full run on the branch's head is green, and the branch is on main
 - 2026-12-29T00:02Z done
+- 2026-12-29T00:34Z The second round of the twenty-third joint branch stands locally, but for one test that waits for its run by hand.
+  - In it now: the desktop's sixty-seventh version, the names of sound outputs, and the microphone's repaired rows. The source checks pass, 42 of 42; no image has been built from it yet.
+  - The test of a shrink that is cut off was not judged because the test image has grown by 372 MB on the same disk. Its machine gets a disk of 14 GiB.
+- 2026-12-29T00:57Z The twenty-third joint branch goes on without the microphone's rule (T2299), which comes with a later branch.
+  - Its three merges are reverted on a branch of its own. The source checks pass, 42 of 42, and so do the tests of the services it touched. No image has been built from it yet.
 
 ## Result
 

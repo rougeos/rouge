@@ -5,7 +5,7 @@ status: in-progress
 owner: t104-shares
 area: os
 created: 2026-12-17
-updated: 2026-12-29T00:01Z
+updated: 2026-12-29T00:31Z
 ---
 
 ## Goal
@@ -147,3 +147,13 @@ The work, in the coordinator's reading:
 - 2026-12-29T00:01Z Begun on what the service still lacks.
   - Every part of the trial runs meanwhile on the small part as committed, in one go (about an hour).
   - Names of places are to be kept in the machine's encrypted area, as other services keep a person's state. So a folder has the same path after a restart, and a path never leads to another share.
+- 2026-12-29T00:11Z Names of places outlast a restart of the computer: written, with a test that was red before.
+  - In the machine's encrypted area lie only numbers, no list of anybody's servers.
+  - Next in the service: a new password that the system takes only after a while, and an app that is still in a folder after disconnecting.
+- 2026-12-29T00:21Z Two more parts of the service are written, each with a test that fails without it.
+  - A new password that is right is asked for once, also while the system has not used it yet.
+  - An app that still has a folder after disconnecting is named, and nobody is told before it quits that the folder is disconnected.
+  - Every part of the trial is running once more meanwhile: no failure so far, two thirds done. Next: shutting down while something is not saved yet.
+- 2026-12-29T00:31Z Every part of the trial has run once more in one go on the small part as committed: 18 parts, no failure.
+  - In the service: a shutdown is held while something is not saved, and calls are ended by force only when it is certain at that moment that nothing waits. Tests first, each seen red.
+  - Next: the service's own trial on the machine, then the guest test.
