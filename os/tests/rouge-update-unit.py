@@ -1533,7 +1533,8 @@ def self_test_default_entry(check):
         asked, tool, entries = (os.path.join(d, n) for n in ("asked", "bootctl", "entries"))
         new, old = "bootc_rouge-2-1", "bootc_rouge-1-0"
         ours, before = f"{new}.conf", f"{old}.conf"
-        short = {"P": PREFERRED, "D": DEFAULT, "O": ONESHOT, "S": SELECTED, "C": "LoaderBootCountPath"}
+        short = {"P": PREFERRED, "D": DEFAULT, "O": ONESHOT, "S": SELECTED, "C": "LoaderBootCountPath",
+                 "E": "LoaderEntries", "T": "LoaderConfigTimeout"}
 
         def after(step, marks, there=(), fails="none", back=None, stuck=False):
             """(what is set after step(), what bootctl was asked, how many
@@ -1565,13 +1566,17 @@ verb, entry = sys.argv[1:]
 open({asked!r}, "a").write(f"{{verb}}={{entry}}\\n")
 if verb in {fails!r}.split():
     sys.exit(1)
-path = os.path.join({d!r}, {{"set-oneshot": {ONESHOT!r}, "set-preferred": {PREFERRED!r}, "set-default": {DEFAULT!r}}}[verb] + "-{LOADER_GUID}")
+path = os.path.join({d!r}, {{"set-oneshot": {ONESHOT!r}, "set-preferred": {PREFERRED!r}, "set-default": {DEFAULT!r},
+                           "set-timeout": "LoaderConfigTimeout"}}[verb] + "-{LOADER_GUID}")
 if entry:
     open(path, "wb").write(b"\\7\\0\\0\\0" + (entry + "\\0").encode("utf-16-le"))
 else:
     os.unlink(path)
 """)
             os.chmod(tool, 0o755)
+            with open(os.path.join(d, "systemctl"), "w") as f:
+                f.write(f'#!/bin/sh\necho "$1=$2" >>"{asked}"\n' + ("exit 1\n" if "systemctl" in fails else ""))
+            os.chmod(os.path.join(d, "systemctl"), 0o755)
             was, path = {n: globals()[n] for n in ("EFIVARS", "GOING_BACK", "say", "ENTRIES", "make_writable")}, os.environ["PATH"]
             told = []
 
@@ -1584,7 +1589,7 @@ else:
             try:
                 with contextlib.redirect_stdout(io.StringIO()) as said:
                     step()
-                now = {n: x for n in ("O", "P", "D") if (x := efivar(short[n])) is not None}
+                now = {n: x for n in ("O", "P", "D", "T") if (x := efivar(short[n])) is not None}
             finally:
                 globals().update(was)
                 os.environ["PATH"] = path
@@ -1683,6 +1688,61 @@ else:
               lambda: ended(turned, again=False, back="1", D=WINDOWS)[0] == {"D": WINDOWS}
               and ended([ours, before], back="1", D=WINDOWS)[0] == {"D": WINDOWS})
         check("  no entry can be read: Windows", lambda: ended([], D=WINDOWS, P=ours)[0] == {"D": WINDOWS})
+
+        # What a person chooses in Settings (rouge-start-choice@.service).
+        other = WINDOWS + "-0123abcd"
+        listed = "\0".join((ours, WINDOWS.title(), other, "auto-reboot-to-firmware-setup"))
+        out, disks = os.path.join(d, "out"), os.path.join(d, "disks")
+        os.mkdir(out)
+        os.mkdir(disks)
+        open(os.path.join(disks, "0123abcd-1111-2222-3333-444444444444"), "w").close()
+        got = {}
+
+        def choose(word, there=(), fails="none", disk=True, **marks):
+            def step():
+                real = globals()["disk_there"]
+                globals()["disk_there"] = lambda e: real(e, disks if disk else os.path.join(d, "none"))
+                try:
+                    got["code"] = start_choice(word, out)
+                finally:
+                    globals()["disk_there"] = real
+                with open(os.path.join(out, "state.json")) as f:
+                    got["state"] = json.load(f)
+            got.clear()
+            now, was_asked, _ = after(step, {"E": listed, "S": ours, **marks}, there, fails)
+            return got["code"], now, was_asked
+        started_unit = "start=rouge-boot-restart.service"
+        check("choose: Windows", lambda: choose("default-auto-windows") == (
+            0, {"D": WINDOWS}, ["set-default=auto-windows", started_unit])
+            and got["state"] == {"windows": [WINDOWS, other], "default": WINDOWS, "seconds": 5, "partition": ""})
+        check("  while a version is on trial: its next try goes first", lambda: choose(
+            "default-auto-windows", [f"{new}+2-1.conf", before], C="x")[:2] == (0, {"P": ours, "D": WINDOWS}))
+        check("  a name of ours left from before is taken off first", lambda: choose(
+            "default-auto-windows", [ours, before], P=before) == (
+            0, {"D": WINDOWS}, ["set-preferred=", "set-default=auto-windows", started_unit]))
+        check("  the unit that puts an update first does not start: Windows is not left chosen", lambda: choose(
+            "default-auto-windows", fails="systemctl")[:2] == (1, {}))
+        check("  nor where the trial's name cannot be written", lambda: choose(
+            "default-auto-windows", [f"{new}+2-1.conf"], fails="set-preferred", C="x")[:2] == (1, {}))
+        check("  it cannot be written: failed, and what holds is left there", lambda: choose(
+            "default-auto-windows", fails="set-default")[:2] == (1, {}) and got["state"]["default"] is None)
+        check("  a Windows on another disk", lambda: choose(f"default-{other}")[:2] == (0, {"D": other}))
+        check("  that disk has gone: nothing is asked", lambda: choose(f"default-{other}", disk=False) == (DISK_GONE, {}, []))
+        check("  an id the loader does not list: nothing is asked", lambda: choose("default-auto-windows-ffffffff") == (
+            NOT_LISTED, {}, []) and choose("default-auto-windows", E=ours) == (NOT_LISTED, {}, []))
+        check("  ours: both names go", lambda: choose("default-ours", P=WINDOWS, D=other) == (
+            0, {}, ["set-preferred=", "set-default="]))
+        check("  ours, also where the chosen Windows is not there", lambda: choose("default-ours", D=other, E=ours)[:2] == (0, {}))
+        check("seconds", lambda: choose("seconds-3") == (0, {"T": "3"}, ["set-timeout=3"]) and got["state"]["seconds"] == 3)
+        check("  that cannot be written: failed", lambda: choose("seconds-3", fails="set-timeout", T="7")[:2] == (1, {"T": "7"})
+              and got["state"]["seconds"] == 7)
+        check("  no Windows: nothing is asked", lambda: choose("seconds-3", E=ours) == (NOT_LISTED, {}, []))
+        check("look: writes nothing", lambda: choose("look", D=WINDOWS, P=before) == (0, {"P": before, "D": WINDOWS}, []))
+        check("  the list's own times", lambda: [(choose("look", T=t), got["state"]["seconds"])[1] for t in
+                                              ("menu-force", "menu-hidden", "0", "90")] == [0, 5, 5, 90])
+        check("  only the fixed words are taken", lambda: all(parse_args(["start-choice", w]) is None for w in (
+            "seconds-0", "seconds-61", "default-bootc_rouge-1-0.conf", "default-auto-windows-zz", "look ", "default-"))
+            and parse_args(["start-choice", f"default-{other}"]) == ("start-choice", f"default-{other}"))
 
 
 def self_test_signals(check):

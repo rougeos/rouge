@@ -21,6 +21,8 @@
     rouge-update boot check|fallback|clear|good|start|restart
                                     for the system's own units only (see "A
                                     version on trial" below)
+    rouge-update start-choice WORD  for rouge-start-choice@.service only: what
+                                    starts by itself, as chosen in Settings
     rouge-update keys               for rouge-update-keys.service only (see
                                     "The signing key" below)
 
@@ -1214,21 +1216,34 @@ def mark(name, entry):
         raise OSError(f"bootctl {verb}: {r}")
 
 
-def windows_first(folder=None):
-    """Whether a person chose that Windows starts by itself. The key d of the
-    loader's list writes that as Preferred: moved to Default, first there. The
-    same key on a version of ours takes that choice back: what we name there
-    is on trial, so one without a counter was named by a person."""
+def chosen_windows(folder=None):
+    """The id of the Windows that a person chose to start by itself, or None.
+    The key d of the loader's list writes that as Preferred. The same key on a
+    version of ours takes the choice back: what we name there is on trial, so
+    one without a counter was named by a person. Writes nothing."""
     first = (efivar(PREFERRED) or "").lower()
     if ANY_WINDOWS.fullmatch(first):
-        mark(DEFAULT, first)
-        mark(PREFERRED, "")
-        return True
-    if not ANY_WINDOWS.fullmatch((efivar(DEFAULT) or "").lower()):
-        return False
+        return first
+    default = (efivar(DEFAULT) or "").lower()
+    if not ANY_WINDOWS.fullmatch(default):
+        return None
     if first and any(e["left"] is None and e["name"].lower() == first for e in boot_entries(folder or ENTRIES)):
-        mark(DEFAULT, "")
+        return None
+    return default
+
+
+def windows_first(folder=None):
+    """Whether a person chose that Windows starts by itself (chosen_windows),
+    with the variables put in order: the choice in Default, and a choice taken
+    back removed."""
+    choice = chosen_windows(folder)
+    if choice is None:
+        if ANY_WINDOWS.fullmatch((efivar(DEFAULT) or "").lower()):
+            mark(DEFAULT, "")
         return False
+    if ANY_WINDOWS.fullmatch((efivar(PREFERRED) or "").lower()):
+        mark(DEFAULT, choice)
+        mark(PREFERRED, "")
     return True
 
 
@@ -1273,8 +1288,8 @@ def boot_start(folder=None):
                           if e["base"].lower() + ".conf" == this and e["left"] and f"+{e['left']}-" in e["name"]), None)
     except OSError as e:
         say(4, f"whether this version is on trial cannot be told ({str(e)[:TEXT_MAX]})")
-        return
-    prefer(entry, folder)
+        return False
+    return prefer(entry, folder)
 
 
 def restarting():
@@ -1319,6 +1334,130 @@ def going_back():
             return f.read(TEXT_MAX)
     except (OSError, ValueError):
         return None
+
+
+# -- what a person chooses in Settings (task T2351) ----------------------------
+#
+# `start-choice`, for rouge-start-choice@.service only: rouge-idle-guard answers
+# the call (com.rougeos.StartChoice) and writes nothing; this writes, and takes
+# nothing from the listener but the unit's one word, which it judges itself.
+
+OURS = "ours"
+CHOICE_FOLDER = "/run/rouge/start-choice"
+CHOICE_WORD = re.compile(rf"look|default-({OURS}|{ANY_WINDOWS.pattern})|seconds-([1-9]|[1-5][0-9]|60)")
+SET_DEFAULT, SET_TIMEOUT = "set-default", "set-timeout"
+# The list's time where nobody set one and a Windows is in it (the loader's).
+LIST_SECONDS = 5
+# Exit statuses that the listener tells apart.
+NOT_LISTED, DISK_GONE = 3, 4
+
+
+def listed_windows():
+    """The Windows in the loader's own list at this start, by id."""
+    return [n for n in (x.lower() for x in (efivar("LoaderEntries") or "").split("\0")) if ANY_WINDOWS.fullmatch(n)]
+
+
+def list_seconds():
+    """How long the list stays: 0 until somebody chooses (the list's own keys).
+    A time of 0 and a hidden list count as not set (the loader, with a Windows)."""
+    value = efivar("LoaderConfigTimeout") or ""
+    if value in ("menu-force", "4294967295"):
+        return 0
+    return int(value) if re.fullmatch(r"[0-9]{1,9}", value) and int(value) else LIST_SECONDS
+
+
+def disk_there(entry, by_uuid="/dev/disk/by-partuuid"):
+    """Whether the partition of a Windows on another disk is still there: its
+    id ends in the first 8 hex digits of that partition's GUID."""
+    if entry == WINDOWS:
+        return True
+    try:
+        return any(n.lower().startswith(entry[len(WINDOWS) + 1:] + "-") for n in os.listdir(by_uuid))
+    except FileNotFoundError:
+        return False
+
+
+def publish_choice(folder=None, out=None):
+    """What the listener reads: the loader's list and what holds now."""
+    # "partition": the one our loader started from, for that disk's name.
+    state = {"windows": listed_windows(), "default": chosen_windows(folder), "seconds": list_seconds(),
+             "partition": (efivar("LoaderDevicePartUUID") or "").lower()}
+    path = os.path.join(out or CHOICE_FOLDER, "state.json")
+    with open(path + ".new", "w", encoding="ascii") as f:
+        os.fchmod(f.fileno(), 0o644)
+        json.dump(state, f)
+    os.replace(path + ".new", path)
+
+
+def set_timeout(seconds):
+    r = subprocess.run(["bootctl", SET_TIMEOUT, str(seconds)], stdin=subprocess.DEVNULL, check=False, timeout=BOOTCTL_LIMIT)
+    if r.returncode:
+        raise OSError(f"bootctl {SET_TIMEOUT}: {r.returncode}")
+
+
+def before_windows():
+    """What a chosen Windows needs: an update on trial, or one that waits, goes
+    before it. Whether that stands."""
+    if not boot_start():
+        return False
+    # Its conditions hold only now, and its stop is the work (the unit).
+    r = subprocess.run(["systemctl", "start", "rouge-boot-restart.service"], stdin=subprocess.DEVNULL, check=False,
+                       timeout=BOOTCTL_LIMIT)
+    return r.returncode == 0
+
+
+def choose_default(entry):
+    """`entry` (ours, or a listed Windows) starts by itself. Whether the
+    variables, read again, say so."""
+    try:
+        # First: a name left there would go before the new choice, or take it
+        # back (chosen_windows).
+        if efivar(PREFERRED) is not None:
+            mark(PREFERRED, "")
+        if entry == OURS:
+            if efivar(DEFAULT) is not None:
+                mark(DEFAULT, "")
+        else:
+            mark(DEFAULT, entry)
+            if not before_windows():
+                # A Windows that an update on trial would not go before is
+                # not left chosen.
+                mark(DEFAULT, "")
+    except (OSError, subprocess.TimeoutExpired) as e:
+        say(4, f"what starts by itself cannot be set ({str(e)[:TEXT_MAX]})")
+    return chosen_windows() == (None if entry == OURS else entry)
+
+
+def start_choice(word, out=None):
+    """The exit status for the unit's one word."""
+    m = CHOICE_WORD.fullmatch(word)
+    if not m:
+        return 2
+    out = out or CHOICE_FOLDER
+    lock = open_lock(os.path.join(out, "lock"))
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        entry, seconds = m[1], m[3]
+        code = 0
+        if entry and entry != OURS:
+            if entry not in listed_windows():
+                code = NOT_LISTED
+            elif not disk_there(entry):
+                code = DISK_GONE
+        if seconds and not listed_windows():
+            code = NOT_LISTED
+        if not code and entry:
+            code = 0 if choose_default(entry) else 1
+        if not code and seconds:
+            try:
+                set_timeout(seconds)
+            except (OSError, subprocess.TimeoutExpired) as e:
+                say(4, f"the list's time cannot be set ({str(e)[:TEXT_MAX]})")
+            code = 0 if efivar("LoaderConfigTimeout") == seconds else 1
+        publish_choice(out=out)
+        return code
+    finally:
+        os.close(lock)
 
 
 def remove_default():
@@ -3384,6 +3523,8 @@ def parse_args(args):
     as JSON)."""
     if args == ["keys"]:
         return "keys", None
+    if len(args) == 2 and args[0] == "start-choice" and CHOICE_WORD.fullmatch(args[1]):
+        return "start-choice", args[1]
     if len(args) == 2 and args[0] == "boot" and args[1] in ("check", "fallback", "clear", "good", "start", "restart"):
         return "boot", args[1]
     if not args:
@@ -3423,6 +3564,10 @@ def main():
         if what == "status":
             run_status(arg, lock_busy(LOCK))
             return 0
+        # A lock of its own: an update holds the other for long, and the
+        # variables of a choice are not its (remove_default leaves a Windows).
+        if what == "start-choice":
+            return start_choice(arg)
         # The check only looks, and waits for long: no lock. The fallback waits
         # its turn for it.
         if what == "boot" and arg == "check":

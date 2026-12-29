@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
 //! `com.rougeos.Sleep` (com.rougeos.Sleep.varlink): the idle times, read by
 //! anyone and set by an administrator. One call a connection; the threads are
-//! rouge-peer's and do nothing else.
+//! rouge-peer's and do nothing else. The same socket answers
+//! `com.rougeos.StartChoice` (choice.rs).
 
 use std::io::{Read, Write};
-use std::os::fd::{AsFd, AsRawFd, BorrowedFd};
+use std::os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -15,6 +16,7 @@ use rouge_peer::{Caller, Kind, ReadError, Slots, read_message, write_message};
 use serde::Deserialize;
 use tokio::sync::Notify;
 
+use crate::choice::{self, Choice};
 use crate::rule::{self, Stored, Times};
 
 const MESSAGE_MAX: usize = 4096;
@@ -34,6 +36,7 @@ pub struct Shared {
     /// A pipe to each watcher: a byte says that the times have changed.
     watchers: Mutex<Vec<UnixStream>>,
     saving: Mutex<()>,
+    choice: Choice,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -55,6 +58,8 @@ struct Call {
 struct Parameters {
     battery: Option<u64>,
     plugged: Option<u64>,
+    id: Option<String>,
+    seconds: Option<u64>,
 }
 
 /// What a call ends in.
@@ -62,6 +67,7 @@ struct Parameters {
 pub enum Answer {
     Reply(String),
     Watch,
+    WatchChoice,
     /// A save that may or may not be on the disk: start again.
     Restart,
 }
@@ -78,7 +84,7 @@ fn times(t: Times, may_set: bool, more: bool) -> String {
 
 impl Shared {
     pub fn new(folder: &Path, defaults: &Path, set: Arc<Notify>) -> Shared {
-        Shared { folder: folder.into(), defaults: defaults.into(), set, watchers: Mutex::new(Vec::new()), saving: Mutex::new(()) }
+        Shared { folder: folder.into(), defaults: defaults.into(), set, watchers: Mutex::new(Vec::new()), saving: Mutex::new(()), choice: Choice::new() }
     }
 
     /// Tells the watchers to read the times again.
@@ -127,7 +133,20 @@ impl Shared {
         let Ok(call) = serde_json::from_slice::<Call>(message) else {
             return error("BadRequest");
         };
-        let Parameters { battery, plugged } = call.parameters;
+        let Parameters { battery, plugged, id, seconds } = call.parameters;
+        if let Some(method) = call.method.strip_prefix("com.rougeos.StartChoice.") {
+            if battery.is_some() || plugged.is_some() {
+                return choice::error("InvalidParameter");
+            }
+            let answer = self.choice.answer(method, id.as_deref(), seconds, call.more, may_set);
+            if method.starts_with("Set") {
+                self.changed();
+            }
+            return answer;
+        }
+        if id.is_some() || seconds.is_some() {
+            return error("InvalidParameter");
+        }
         let bare = battery.is_none() && plugged.is_none();
         match call.method.as_str() {
             "com.rougeos.Sleep.GetTimes" if bare && !call.more => Answer::Reply(times(self.read(), may_set(), false)),
@@ -148,6 +167,20 @@ impl Shared {
 
     /// The times now and at each change, until the caller goes.
     fn watch(&self, stream: &mut UnixStream, may_set: &dyn Fn() -> bool) {
+        let full = || error("TooManyWatchers");
+        self.follow(stream, full, None, || self.read(), |t| times(*t, may_set(), true));
+    }
+
+    /// What `now` reads, as `say` words it, at once and at each change: a
+    /// notice of ours, or something to read on `also`.
+    fn follow<T: PartialEq>(
+        &self,
+        stream: &mut UnixStream,
+        full: impl Fn() -> Answer,
+        also: Option<OwnedFd>,
+        now: impl Fn() -> T,
+        say: impl Fn(&T) -> String,
+    ) {
         let Ok((mut notice, ours)) = UnixStream::pair() else {
             return;
         };
@@ -159,7 +192,7 @@ impl Shared {
             let mut watchers = lock(&self.watchers);
             if watchers.len() >= WATCHERS {
                 drop(watchers);
-                let Answer::Reply(r) = error("TooManyWatchers") else { return };
+                let Answer::Reply(r) = full() else { return };
                 let _ = write_message(stream, r.as_bytes(), WRITE_TIME);
                 return;
             }
@@ -167,18 +200,23 @@ impl Shared {
         }
         let mut sent = None;
         loop {
-            let now = self.read();
-            if sent != Some(now) {
-                if write_message(stream, times(now, may_set(), true).as_bytes(), WRITE_TIME).is_err() {
+            let now = now();
+            if sent.as_ref() != Some(&now) {
+                if write_message(stream, say(&now).as_bytes(), WRITE_TIME).is_err() {
                     break;
                 }
                 sent = Some(now);
             }
-            if !told(stream.as_fd(), notice.as_fd()) {
+            if !told(stream.as_fd(), notice.as_fd(), also.as_ref().map(|f| f.as_fd())) {
                 break;
             }
             let mut bytes = [0u8; 16];
             while notice.read(&mut bytes).is_ok_and(|n| n > 0) {}
+            if let Some(also) = &also {
+                let mut events = [0u8; 4096];
+                // SAFETY: reads into our own buffer; the descriptor does not block.
+                while unsafe { libc::read(also.as_raw_fd(), events.as_mut_ptr().cast(), events.len()) } > 0 {}
+            }
         }
         lock(&self.watchers).retain(|w| w.as_raw_fd() != place);
     }
@@ -186,13 +224,15 @@ impl Shared {
 
 /// Waits for a notice. False when the caller has gone, or says more than its
 /// one call.
-fn told(caller: BorrowedFd<'_>, notice: BorrowedFd<'_>) -> bool {
-    let mut both = [caller, notice].map(|fd| libc::pollfd { fd: fd.as_raw_fd(), events: libc::POLLIN, revents: 0 });
+fn told(caller: BorrowedFd<'_>, notice: BorrowedFd<'_>, also: Option<BorrowedFd<'_>>) -> bool {
+    // poll passes over a descriptor of -1.
+    let also = also.map_or(-1, |f| f.as_raw_fd());
+    let mut all = [caller.as_raw_fd(), notice.as_raw_fd(), also].map(|fd| libc::pollfd { fd, events: libc::POLLIN, revents: 0 });
     loop {
-        // SAFETY: two pollfds of ours, no time limit.
-        let r = unsafe { libc::poll(both.as_mut_ptr(), 2, -1) };
+        // SAFETY: three pollfds of ours, no time limit.
+        let r = unsafe { libc::poll(all.as_mut_ptr(), 3, -1) };
         if r > 0 {
-            return both[0].revents == 0;
+            return all[0].revents == 0;
         }
         if std::io::Error::last_os_error().kind() != std::io::ErrorKind::Interrupted {
             return false;
@@ -222,6 +262,11 @@ fn handle(shared: &Shared, mut stream: UnixStream, caller: Caller) {
             let _ = write_message(&mut stream, reply.as_bytes(), WRITE_TIME);
         }
         Answer::Watch => shared.watch(&mut stream, &may),
+        Answer::WatchChoice => {
+            let full = || choice::error("TooManyWatchers");
+            let devices = shared.choice.disks.watch();
+            shared.follow(&mut stream, full, devices, || shared.choice.view(), |s| choice::message(s.as_ref(), may(), true));
+        }
         Answer::Restart => std::process::exit(1),
     }
 }
@@ -275,7 +320,7 @@ mod tests {
         let (caller, service) = UnixStream::pair().unwrap();
         let (_notice, other) = UnixStream::pair().unwrap();
         drop(caller);
-        assert!(!told(service.as_fd(), other.as_fd()));
+        assert!(!told(service.as_fd(), other.as_fd(), None));
     }
 
     /// Whether they may is asked for each message, also on a connection that began

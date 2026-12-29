@@ -18,6 +18,7 @@
 //! It also answers who reads and sets the two times (com.rougeos.Sleep,
 //! varlink.rs), on threads of their own that do nothing for 1 and 2.
 
+mod choice;
 mod rule;
 mod varlink;
 
