@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T06:46Z
+updated: 2026-12-29T07:04Z
 priority: high
 ---
 
@@ -99,3 +99,4 @@ Lean: 1
 - 2026-12-29T06:46Z The owner chose: every app may ask, as one of the ordinary permissions in the dialog at its first start, with the switch on. Written as D475.
   - It is no portal, and the store's description file does not hold it. But an app has to declare in its package that it talks to polkit, so the dialog can list it before the app runs.
   - Next: the base's half, so that a no is really a no.
+- 2026-12-29T07:04Z Base half of the permission is written on base/reauth-permission (not pushed): the word reauthentication, the narrowed bus rules in our Flatpak. Proxy tried against a real polkit: only the asking calls pass. Flatpak builds; unit tests pass for the two services. A real run is being set up.

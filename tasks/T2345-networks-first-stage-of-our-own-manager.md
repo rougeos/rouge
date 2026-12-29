@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T05:19Z
+updated: 2026-12-29T06:59Z
 parent: T1901
 ---
 
@@ -106,3 +106,4 @@ Whoever builds it has not read NetworkManager's code (D411).
 - 2026-12-29T05:03Z assigned: os-coordinator
 - 2026-12-29T05:03Z The work is done and in the twenty-third joint branch, whose full run is 52448023589. The coordinator reads it and lands it.
 - 2026-12-29T05:19Z On main with the twenty-third joint branch (145881156f), after its full run 52448023589. The points still open above stay open.
+- 2026-12-29T06:59Z The cable's stage is on main. The kernel's options that its next checks need, a table of routes for each link, are in a full run now (52464569007, T1917). The test PC gets this version once main's own run is over.

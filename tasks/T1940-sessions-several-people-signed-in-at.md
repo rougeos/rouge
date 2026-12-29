@@ -5,7 +5,7 @@ status: in-progress
 owner: t1940-side
 area: os
 created: 2026-12-27
-updated: 2026-12-29T06:43Z
+updated: 2026-12-29T07:10Z
 blocked: At work: a change of person, first by the account service alone, then with both people's programs going on (pieces 4a and 4b, which land together after both outside readings). The trial with a desktop that hangs is done: the next person comes forward in 0.14 s.
 parent: T1939
 ---
@@ -252,3 +252,4 @@ What is missing:
 - 2026-12-29T05:28Z t1940-side: run 52450796959 read: G27 PASS; G45 red only at g27a's own window. Waiting on the shared lock for the Mac trial
 - 2026-12-29T06:03Z t1940-side: pushed 47af15a16f (test G45: dev apps masked, account picked by list place; with b59d063543), run 52461192748; G45 past g27a's own window has still never run
 - 2026-12-29T06:43Z Going from one person to another and back passes on an image with two real desktops (G45 and G27, run 52461192748). The branch goes into the twenty-fifth image next.
+- 2026-12-29T07:10Z Merged base/joint-25 into base/sign-in-screen-side locally (dd49ce81a0, not pushed). Unit tests, source checks and interface checks pass; no image run yet.
