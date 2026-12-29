@@ -123,7 +123,13 @@ rouge_boot_failed() {
     }
     # Where a person chose that Windows starts by itself (T2351), the next try
     # comes to this version before it, by its full name, while it has one left.
-    if [ "$(text LoaderEntryDefault)" = auto-windows ] && [ "$(text LoaderEntryPreferred)" != auto-windows ]; then
+    # NAME: the loader's entry for a Windows, the first or one by its partition.
+    is_windows() {
+        h='[0-9a-f]'
+        case $1 in auto-windows | auto-windows-$h$h$h$h$h$h$h$h) return 0 ;; esac
+        return 1
+    }
+    if is_windows "$(text LoaderEntryDefault)" && ! is_windows "$(text LoaderEntryPreferred)"; then
         case $base in *[!A-Za-z0-9._-]*) tries= ;; esac
         if [ -n "$tries" ]; then
             write LoaderEntryPreferred "$loader" "$(wide "$base.conf")" %b

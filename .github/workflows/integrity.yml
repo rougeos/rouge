@@ -293,6 +293,18 @@ jobs:
           --out out/cannot-start 2>&1 | tee out/cannot-start.log
         rm -f out/cannot-start/*/disk.img out/cannot-start/*/vars.fd out/cannot-start/*/qmp
         echo "cannot_start_seconds=$(( $(date +%s) - t0 ))" | tee -a out/timing.txt
+    # Our boot loader and a Windows on another disk (T2493), with the loader as
+    # the sealed TEST image holds it, taken out above; stand-ins for both
+    # systems, two disks, no Secure Boot. Once a run, about a minute.
+    - name: A Windows on another disk, in the start-up list
+      if: env.ONCE == 'true' && env.TESTDISK == 'true'
+      timeout-minutes: 10
+      run: |
+        t0=$(date +%s)
+        os/tools/ci-apt-install clang lld mtools
+        python3 -I -B os/tests/loader-disks.py "$RUNNER_TEMP/cannot-start/systemd-bootx64.efi.signed" \
+          "$RUNNER_TEMP/loader-disks" 2>&1 | tee out/loader-disks.log
+        echo "loader_disks_seconds=$(( $(date +%s) - t0 ))" | tee -a out/timing.txt
     - name: Install (ESP plus one btrfs partition, OS in a subvolume)
       run: |
         t0=$(date +%s)

@@ -269,9 +269,9 @@ No random seed for the loader is kept there, also in a start where the partition
 - Where a Windows is in the list, the list is shown for five seconds, unless a person has set the seconds. 0 seconds and a hidden list count as not set.
 - **A Windows on another disk** (T2493) is listed where the firmware's list has an active entry for `\EFI\Microsoft\Boot\bootmgfw.efi` on a partition that is there at this start and still holds that file. The loader asks anew at every start and keeps nothing, so a disk that is taken out leaves no row, and one that comes back is listed again. It is started in the same way as one beside our system. Nothing is written to that disk.
   - The firmware writes that entry, when Windows is installed or repaired. Where it has lost it, there is no row.
-  - A further Windows is named "(another disk)", and its id is `auto-windows-` and 8 hex digits of its partition's GUID. The update's rules for "Windows starts by default" know `auto-windows` alone, the first one.
+  - A further Windows is named "(another disk)", and its id is `auto-windows-` and 8 hex digits of its partition's GUID. The update's rules for "Windows starts by default" hold for each of them.
   - Not known yet: whether firmware with a fast start makes a second disk readable to a loader. Where it does not, there is no row.
-  - Checked by `os/tests/loader-disks.py` in a virtual machine with two disks, without Secure Boot.
+  - Checked in every full run, with the image's own x86_64 loader, by `os/tests/loader-disks.py` in a virtual machine with two disks, without Secure Boot.
 - Not known yet: how real firmware takes it, with one Windows or with two. All of this was tried with virtual firmware and stand-ins for Windows.
 
 **An empty partition** is one in which no file system or other signature is recognised and which holds nothing but zeros where it was looked at (its first and last MiB and 64 places between). What holds something that nothing recognised can be somebody's: an encrypted drive looks like that. So it refuses.

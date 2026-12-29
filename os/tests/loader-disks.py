@@ -4,8 +4,9 @@ with two disks, x86_64, without Secure Boot.
 
     python3 -I os/tests/loader-disks.py LOADER.efi WORKFOLDER
 
-LOADER.efi: our systemd-boot as built (os/elements/rouge/start-up-loader.bst),
-or as os/tools/hosted can build it from os/patches/systemd. Both "systems" are
+LOADER.efi: our systemd-boot as the image under test holds it
+(os/elements/rouge/start-up-loader.bst); integrity.yml runs this once a run.
+Both "systems" are
 small EFI programs made here: each says its name and the number of the
 firmware's entry that started it, then switches the machine off. The entry for
 Windows is made by the firmware's own shell, as an installer of Windows would

@@ -838,6 +838,12 @@ def self_test_failed_counter(check):
               and next_try(this, preferred=this) == (None, WINDOWS))
         disks(uuid)
         check("  chosen with the key d: left for the next good start", lambda: next_try(this, preferred=WINDOWS, default=None) == (WINDOWS, None))
+        second = WINDOWS + "-0123abcd"
+        check("  the same for a second Windows, and for nothing that only looks like one", lambda:
+              next_try(this, default=second) == (this, second)
+              and next_try(this, preferred=second, default=None) == (second, None)
+              and next_try(this, default=WINDOWS + "-0123abc") == (None, WINDOWS + "-0123abc")
+              and next_try(this, default=second + "0") == (None, second + "0"))
         check("  not chosen: nothing is written", lambda: next_try(this, default=None) == (None, None)
               and next_try(this, preferred="other.conf", default=None) == ("other.conf", None))
         selected("rouge-installer.conf")
@@ -1601,6 +1607,12 @@ else:
               lambda: left(fails="set-default", P=WINDOWS) == ({"P": WINDOWS}, ["set-default=auto-windows"], 1))
         check("  beside a version on trial before: that is no longer first",
               lambda: left(P=ours, D=WINDOWS) == ({"D": WINDOWS}, ["set-preferred="], 0))
+
+        second = WINDOWS + "-0123abcd"
+        check("  a second Windows stays too, and keeps its name where it is put back",
+              lambda: left(D=second) == ({"D": second}, [], 0)
+              and left(P=second) == ({"D": second}, [f"set-default={second}", "set-preferred="], 0)
+              and left(D=WINDOWS + "-old") == ({}, ["set-default="], 0))
 
         def started(there, fails="none", counted=True, **marks):
             return after(lambda: boot_start(entries), {"S": ours, **({"C": "x"} if counted else {}), **marks}, there, fails)

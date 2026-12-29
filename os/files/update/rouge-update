@@ -1195,7 +1195,10 @@ def loader_counts(efivars=None):
 # names the version on trial, so that its tries come before Windows. Without
 # that choice neither is there, and a trial needs nothing.
 ONESHOT, PREFERRED, DEFAULT = "LoaderEntryOneShot", "LoaderEntryPreferred", "LoaderEntryDefault"
+# The loader's entry for a Windows: the first it lists, or a further one, on
+# another disk, by 8 hex digits of its partition's id.
 WINDOWS = "auto-windows"
+ANY_WINDOWS = re.compile(WINDOWS + r"(-[0-9a-f]{8})?")
 # What `back` leaves for the restart: the files of the version it goes to.
 GOING_BACK = "/run/rouge/update.back"
 
@@ -1217,11 +1220,11 @@ def windows_first(folder=None):
     same key on a version of ours takes that choice back: what we name there
     is on trial, so one without a counter was named by a person."""
     first = (efivar(PREFERRED) or "").lower()
-    if first == WINDOWS:
-        mark(DEFAULT, WINDOWS)
+    if ANY_WINDOWS.fullmatch(first):
+        mark(DEFAULT, first)
         mark(PREFERRED, "")
         return True
-    if (efivar(DEFAULT) or "").lower() != WINDOWS:
+    if not ANY_WINDOWS.fullmatch((efivar(DEFAULT) or "").lower()):
         return False
     if first and any(e["left"] is None and e["name"].lower() == first for e in boot_entries(folder or ENTRIES)):
         mark(DEFAULT, "")
@@ -1332,7 +1335,7 @@ def remove_default():
     for name in (PREFERRED, DEFAULT):
         try:
             entry = efivar(name)
-            if entry is None or entry.lower() == WINDOWS:
+            if entry is None or ANY_WINDOWS.fullmatch(entry.lower()):
                 continue
             mark(name, "")
             r = 0
