@@ -43,7 +43,7 @@ import { tiwi } from "@rouge-kit/style";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type FC } from "react";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { MENU_KEY, useRowMenu } from "./row-menu.ts";
-import { useKeepInView } from "./selectable.ts";
+import { isFromKeyboard, useKeepInView } from "./selectable.ts";
 import { useOnMaterial } from "./material-context.ts";
 import { ROW_INKS, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 import { useSidebarEnds } from "./sidebar-ends.ts";
@@ -265,7 +265,7 @@ export interface SidebarProps {
 // ROW_FOCUS_RING), never around the sidebar: a ring around it shows at the divider's edge alone and
 // reads as the divider's. With a row selected in a look that shows the focus by itself, it draws
 // none at all (`quiet`; focus.ts, NO_FOCUS_RING), nor of its own while the keyboard stands on a row
-// that is not selected, which may be scrolled out of sight. With no row to stand on, the ring is
+// that is not selected. With no row to stand on, the ring is
 // inside the sidebar's edge, on all four sides (`empty`).
 const List = tiwi.view`
   group
@@ -850,8 +850,13 @@ export const Sidebar: FC<SidebarProps> = props => {
       // Return is the window's, but while there is a row here for it to choose.
       keys={["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft", "Home", "End", "*", ...(isUnplaced && first !== null ? ["Enter", " "] : []), ...(menu ? [MENU_KEY] : [])]}
       onKeyDown={onKey}
-      onFocus={() => {
+      onFocus={(e) => {
         setIsFocused(true);
+        // The row the keyboard comes to may be scrolled out of sight (T2571). Above the first of all
+        // is its section's title, which comes with the list's start.
+        if (isUnplaced && first !== null && isFromKeyboard(e)) {
+          keep(first, first === flat.find((f) => f.item)?.key ? "start" : undefined);
+        }
         if (isLeft.current) {
           isLeft.current = false;
           setAway(null);

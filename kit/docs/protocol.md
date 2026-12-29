@@ -627,7 +627,8 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `action` | `id`, `n`, `early`: assistive technology asked for the node's action at place `n` of its `actions` |
 | `input`, `submit` | `id`, `v` (text), `seq`; `submit` has `early` too |
 | `password` | `id`, `empty`, `same`: whether a password field holds nothing, and whether it holds the same as the one it repeats (never while empty). Sent when either changes. `expired`, present (true) only when it was emptied because nobody had touched it for five minutes |
-| `focus`, `hover` | `id`, `on` |
+| `focus` | `id`, `on`, `keyboard`: true when the focus came by the keyboard, the one a ring is drawn for; left out otherwise |
+| `hover` | `id`, `on` |
 | `focuswithin` | `id`, `on`: the focus entered the node or a descendant (true), or left the subtree (false): it moved elsewhere in the window, or the focused descendant was removed; a move between two descendants sends nothing, nor does the window losing the keyboard (the focus stays where it is in the window, as for `focus`). With the focuswithin bit only; the node does not become focusable |
 | `scroll` | `id`, `x`, `y` (with the scroll bit only); a `multiline` input's too, as its text scrolls |
 | `selection` | `id`, `start`, `end`: an input's caret moved (`start` equal to `end`) or its selection changed, however it did: typing, a key, a press, undo, a text the client gave. In the units of `initial_selection`, the ends in order. At most once a frame, after the `input` of the same edit; not as the input appears, and never for a `secure` one (with the selection bit only) |

@@ -3,6 +3,9 @@
 // selection kept as AppKit's table view keeps it (selection.ts). The table's single-column
 // sibling: the same selection, keys, insets and looks (table.tsx has what was measured).
 //
+// With no row chosen the keyboard stands on the first that can be: that row draws the ring, and Down,
+// Return or Space choose it (selectable.ts, T2571).
+//
 // Ours: rows 20, 24 and 28 pt by control size (the table's), 40 pt when any row has a subtitle
 // (a 13 pt title over a 12 pt subtitle); a 16 pt icon in a 22 pt column, as the sidebar's.
 // A person's row (a conversation, a contact): a 32 pt disc with their initials before the texts,
@@ -760,7 +763,7 @@ export const List: FC<ListProps> = props => {
   const disabled = useMemo(() => new Set(items.filter((i) => i.isDisabled).map((i) => i.id)), [items]);
   const byKey = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
   const s = useSelectable({
-    order, disabled, rowHeight, inset: ENDS, mode: selectionMode, selected, defaultSelected, onSelectionChange,
+    order, disabled, rowHeight, inset: ENDS, mode: selectionMode, selected, defaultSelected, onSelectionChange, hasFirstSpot: focusRing === "row",
     text: (k) => String(byKey.get(k)?.title ?? ""),
   });
   const isPreview = useFocusPreview();
@@ -797,7 +800,7 @@ export const List: FC<ListProps> = props => {
       const band = isAlternating && i % 2 === 1 ? "odd" : "even";
       // The cursor's row draws the ring, unless its selection already shows the focus. While a menu is
       // open there is no ring but the one on the row it is about.
-      const isCursor = s.state.cursor === it.id && !(isOn && selectionShowsFocus(look)) && !menu?.isOpen;
+      const isCursor = s.spot === it.id && !(isOn && selectionShowsFocus(look)) && !menu?.isOpen;
       const isOutlined = menu?.outlined === it.id || undefined;
       const sig = `${sel}${band}${isCursor ? "c" : ""}${isOutlined ? "o" : ""}`;
       const drawn = it.icon && isDrawnIcon(it.icon) ? it.icon : undefined;
@@ -828,7 +831,7 @@ export const List: FC<ListProps> = props => {
     });
     cache.current = next;
     return out;
-  }, [items, order, s.state.selected, s.state.cursor, menu?.isOpen, menu?.outlined, family, look, isAlternating, drawnOf]);
+  }, [items, order, s.state.selected, s.spot, menu?.isOpen, menu?.outlined, family, look, isAlternating, drawnOf]);
 
   const ends = useSidebarEnds();
   const hasPaneMargin = useContext(PaneMarginContext) && isInSidebar;
@@ -961,23 +964,29 @@ export const List: FC<ListProps> = props => {
       ref={s.wrapRef}
       // With a row selected in a look that shows the focus, no ring of the list's own, not even
       // the renderer's default (focus.ts, NO_FOCUS_RING); a cursor row off the selection keeps its.
-      $ring={menu?.isOpen || (s.state.selected.size > 0 && selectionShowsFocus(look)) ? "quiet" : focusRing}
+      $ring={menu?.isOpen || s.first !== null || (s.state.selected.size > 0 && selectionShowsFocus(look)) ? "quiet" : focusRing}
       className={className}
       role="listbox"
       aria-label={label}
       aria-multiselectable={selectionMode === "multiple"}
+      aria-activedescendant={s.first === null ? undefined : `${testID}-${s.first}`}
       testID={testID}
       focusable
       autoFocus={shouldAutoFocus}
       forceState={forced.forceState}
       // While a title is edited its field has the keys: a letter typed there selects no row. The controls of an
       // empty list keep theirs: the list would take their Space.
-      keys={editing ? EDITING_KEYS : hasEmptyContent ? (menu ? MENU_KEYS : undefined) : menu ? KEYS_WITH_MENU : SELECTABLE_KEYS}
+      // Return is the window's, but while there is a row here for it to choose.
+      keys={editing ? EDITING_KEYS : hasEmptyContent ? (menu ? MENU_KEYS : undefined)
+        : [...(menu ? KEYS_WITH_MENU : SELECTABLE_KEYS), ...(s.first !== null ? ["Enter"] : [])]}
       onKeyDown={onKey}
       // Its own focus or that of what is in it: the field of an edit gives it back without the
       // selection ever changing its color.
       onFocusWithin={s.setFocused}
-      onFocus={onEditFocus}
+      onFocus={(e) => {
+        onEditFocus();
+        s.arrive(e);
+      }}
     >
       <Body ref={s.bodyRef} $width={hasPaneMargin ? "pane" : "box"} measure role="none">
         {hasEmptyContent ? (
