@@ -10,9 +10,10 @@
 #
 #   shared-efi           what systemd-boot-update.service runs: our loader there
 #                        is replaced where it is of an older version than this
-#                        system's, put back where it is missing in our folder,
-#                        and what a cut left goes. Where this system has no /efi:
-#                        bootctl, as systemd has it.
+#                        system's, and put back where it is missing in our
+#                        folder. Nothing else opens it: what a cut left goes when
+#                        it is opened for one of these. Where this system has no
+#                        /efi: bootctl, as systemd has it.
 #   shared-efi replace   replaced by any other than this system's (rouge-update
 #                        keys)
 #   shared-efi close     shut, whatever became of what opened it (ExecStopPost=)
@@ -23,13 +24,18 @@
 # One whose version cannot be read stays too, and that is an error. So is
 # anything by one of our names that is not a file, or not a folder.
 #
+# By those two names, in our folder, a file is taken for ours whoever wrote it.
+# The installer made sure of the folder, and asks for a signature itself.
+#
 # It is opened only where fsck.vfat finds nothing broken there, which looks and
-# writes nothing: written to, damage could cost the other system a file. That
+# writes nothing: written to, damage could cost the other system a file. The
+# rule for that is one with the installer's (fat_damage in rouge_signer.py). That
 # system checks its own drive; until then the loader there stays as it is.
 # The ROUGE_TEST_ variables are for its test (rouge-update self-test).
 set -eu
 efi=${ROUGE_TEST_EFI:-/efi}
 from=${ROUGE_TEST_LOADER:-/usr/lib/systemd/boot/efi}
+signer=${ROUGE_TEST_SIGNER:-/usr/lib/rouge/update/rouge_signer.py}
 options=nosuid,nodev,noexec,noatime,nosymfollow
 how=${1:-update}
 
@@ -42,22 +48,10 @@ close() {
     esac
 }
 
-# Whether nothing is broken there, or it is said what is. Two things harm no
-# file: the mark of a partition that was not unmounted, and a wrong number of
-# free clusters (the installer's FAT_MARK, os/files/test-install/rouge-install).
-# What it says on its error output is not its answer (that it has no table for a
-# character set, say) and goes to the journal.
+# Whether nothing is broken there, or it is said what is.
 sound() {
-    found=0
-    said=$(LC_ALL=C fsck.vfat -n "$(findmnt -nro SOURCE -t vfat -M "$efi")") || found=$?
-    [ "$found" != 0 ] || return 0
-    broken=$(printf '%s\n' "$said" | grep -vxE ' *|fsck\.fat .*|There are differences between boot sector and its backup\.|This is mostly harmless\. .*|  65:01/00|  Not automatically fixing this\.|Dirty bit is set\. .*| Automatically removing dirty bit\.|Free cluster summary (wrong|uninitialized) .*|  Auto-(correcting|setting)\.|Leaving filesystem unchanged\.')
-    case $found$broken in
-    *"
-"*) ;;
-    1/dev/*": "*" files, "*" clusters") return 0 ;;
-    esac
-    echo "shared-efi: the file system at $efi is damaged, or its check did not end ($found: $(printf '%s\n' "$broken" | head -n 1)); nothing is written there until the system that uses it (Windows) has checked the drive" >&2
+    python3 -I "$signer" fat "$(findmnt -nro SOURCE -t vfat -M "$efi")" && return 0
+    echo "shared-efi: the file system at $efi is damaged, as said above, or its check did not end; nothing is written there until the system that uses it (Windows) has checked it (there, as administrator: mountvol S: /s, then chkdsk S: /f, then mountvol S: /d)" >&2
     return 1
 }
 
@@ -77,6 +71,23 @@ settle() {
 version() {
     head -c 16777216 "$1" | LC_ALL=C grep -a -o '#### LoaderInfo: systemd-boot [0-9][A-Za-z0-9.+~^-]* ####' |
         head -n 1 | sed 's/^.*systemd-boot //; s/ ####$//'
+}
+
+# Whether two files are the same. One that cannot be read is an error, not a
+# difference.
+same() {
+    if ! { one=$(sha256sum <"$1") && other=$(sha256sum <"$2"); }; then
+        echo "shared-efi: $1 and $2 cannot be compared; our boot loader is left as it is" >&2
+        exit 1
+    fi
+    [ "$one" = "$other" ]
+}
+
+# Whether what a cut left under the second name is whole and ours, by who signed
+# it: a copy that was cut has no signature, which is at a program's end.
+whole() { # HALF NEW
+    [ -e "$1" ] && by=$(python3 -I "$signer" signer "$1" 2>/dev/null) &&
+        [ "$by" = "$(python3 -I "$signer" signer "$2" 2>/dev/null)" ]
 }
 
 older() { # THERE NEW
@@ -127,15 +138,34 @@ folder=$efi/EFI/ROUGE
 half=$folder/BOOT$(printf %s "${arch%.efi.signed}" | tr '[:lower:]' '[:upper:]')
 loader=$half.EFI
 half=$half.NEW
-if { [ -e "$folder" ] && [ ! -d "$folder" ]; } || { [ -e "$loader" ] && [ ! -f "$loader" ]; } ||
+if { [ -e "$efi/EFI" ] && [ ! -d "$efi/EFI" ]; } || { [ -e "$folder" ] && [ ! -d "$folder" ]; } ||
+    { [ -e "$loader" ] && [ ! -f "$loader" ]; } ||
     { [ -e "$half" ] && [ ! -f "$half" ]; }; then
     echo "shared-efi: what is at $folder is not ours; nothing is written" >&2
     exit 1
 fi
-if { [ "$how" = replace ] && ! cmp -s "$1" "$loader"; } || { [ -d "$folder" ] && { [ ! -e "$loader" ] || older "$loader" "$1"; }; }; then
-    writable
-    mkdir -p "$folder"
-    if ! { cp "$1" "$half" && settle; }; then
+if [ ! -e "$loader" ]; then
+    # Without our folder nothing of ours was there; only a withdrawn key asks.
+    [ "$how" = replace ] || [ -d "$folder" ] || exit 0
+elif [ "$how" = replace ]; then
+    ! same "$1" "$loader" || exit 0
+else
+    older "$loader" "$1" || exit 0
+fi
+writable
+mkdir -p "$folder"
+# The only whole one keeps a name of its own before another is written.
+if [ ! -e "$loader" ] && whole "$half" "$1"; then
+    mv "$half" "$loader"
+    settle
+fi
+if [ ! -e "$loader" ] || ! same "$1" "$loader"; then
+    if [ -e "$half" ]; then
+        rm -f "$half"
+        settle
+    fi
+    # Made by us, and never one that is there.
+    if ! { (set -C && : >"$half") && cp "$1" "$half" && settle; }; then
         rm -f "$half"
         settle
         exit 1
@@ -150,9 +180,5 @@ if { [ "$how" = replace ] && ! cmp -s "$1" "$loader"; } || { [ -d "$folder" ] &&
         mv "$half" "$loader"
     fi
     settle
-    echo "shared-efi: our boot loader is replaced with this version's"
-elif [ -e "$half" ]; then
-    writable
-    rm -f "$half"
-    settle
 fi
+echo "shared-efi: our boot loader is replaced with this version's"

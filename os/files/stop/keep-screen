@@ -11,6 +11,13 @@ set -eu
 signed=${ROUGE_TEST_SCREEN:-/usr/lib/rouge/stop/cannot-start.efi.signed}
 esp=${ROUGE_TEST_ESP:-$(bootctl --print-boot-path)}
 
+# Where our own partition for them cannot be mounted, bootctl names the start-up
+# partition instead: another system's (T1619), which nothing here writes to.
+if [ "$esp" = "${ROUGE_TEST_EFI:-/efi}" ]; then
+    echo "keep-screen: the partition of our boot images is not mounted; nothing is written" >&2
+    exit 1
+fi
+
 marker=$esp/EFI/rouge/cannot-start.words
 if [ -e "$marker" ]; then
     rm -f "$marker"

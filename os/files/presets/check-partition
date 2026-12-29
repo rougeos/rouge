@@ -7,11 +7,13 @@
 #
 #   check-partition DEVICE
 #
-# It is told by the mount unit that systemd's generator made for /efi, not by a
-# name or a number of its own. A computer with one start-up partition has it at
-# /boot and no such unit: all is as systemd has it, also where systemd does not
-# answer. Where there is such a unit and no answer, nothing is checked in this
-# start, as nothing says whose the partition is.
+# It is told by the mount unit that a generator of systemd's made for /efi, which
+# is there before anything is checked: systemd itself is not asked, as it may
+# not answer in time. Both partitions have their names from that generator, so
+# another name is another partition, also where a link is not there yet. A
+# computer with one start-up partition has it at /boot and no such unit: all is
+# as systemd has it. A unit that names nothing leaves open whose the partition
+# is: then nothing is repaired in this start.
 #
 # An end without a check is a success: the unit is then active, as after a
 # check. An ExecCondition= would leave it inactive: the one start that its limit
@@ -19,16 +21,17 @@
 # not succeed.
 # The ROUGE_TEST_ variables are for its test (rouge-update self-test).
 set -u
-units=${ROUGE_TEST_UNITS:-/run/systemd/generator.late}
-if ! theirs=$(timeout 10 systemctl show -P What efi.mount); then
-    if [ -e "$units/efi.mount" ]; then
-        echo "<4>$1 is not checked in this start: systemd does not say what is mounted at /efi"
+for made in generator.early generator generator.late; do
+    unit=${ROUGE_TEST_UNITS:-/run/systemd}/$made/efi.mount
+    [ -e "$unit" ] || continue
+    theirs=$(sed -n 's/^What=//p' "$unit")
+    if [ -z "$theirs" ]; then
+        echo "<4>$1 is not checked in this start: $unit does not say what is mounted at /efi"
         exit 0
     fi
-    theirs=
-fi
-if [ -n "$theirs" ] && [ "$(readlink -f "$theirs")" = "$(readlink -f "$1")" ]; then
-    echo "$1 is another system's start-up partition: it is not checked, and never repaired, by this system"
-    exit 0
-fi
+    if [ "$(readlink -f "$theirs")" = "$(readlink -f "$1")" ]; then
+        echo "$1 is another system's start-up partition: it is not checked, and never repaired, by this system"
+        exit 0
+    fi
+done
 exec "${ROUGE_TEST_FSCK:-/usr/lib/systemd/systemd-fsck}" "$1"

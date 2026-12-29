@@ -29,6 +29,8 @@ Pure functions first (read a signed program, read signature lists, decide);
 then the one step that touches the computer.
 
     python3 -I rouge_signer.py signer FILE     the generation of a signed program
+    python3 -I rouge_signer.py fat DEVICE      whether nothing is broken on a FAT
+                                               partition; if not, what is
     python3 -I rouge_signer.py notice KEK.crt CERT... -- FILE...
                                                refused unless each FILE is a
                                                notice signed by KEK.crt that
@@ -540,9 +542,11 @@ def replace_shared(path, data):
     one program that opens it, which shuts it again. One that cannot be shut is
     NotWritten too: no key is withdrawn after it."""
     try:
-        subprocess.run([SHARED_EFI, "replace"], check=True, stdin=subprocess.DEVNULL, timeout=300)
+        # In a unit of its own, which shuts the partition whatever is killed.
+        subprocess.run(["systemd-run", "--quiet", "--wait", "--collect", f"--property=ExecStopPost={SHARED_EFI} close",
+                        SHARED_EFI, "replace"], check=True, stdin=subprocess.DEVNULL, timeout=300)
     except (OSError, subprocess.SubprocessError) as e:
-        # Where it was killed it shut nothing, and by hand no unit does either.
+        # Where the unit could not be made, or is still at it.
         with contextlib.suppress(OSError, subprocess.SubprocessError):
             subprocess.run([SHARED_EFI, "close"], stdin=subprocess.DEVNULL, timeout=300)
         raise NotWritten(f"the boot loader on the EFI partition cannot be replaced ({e})") from e
@@ -562,6 +566,49 @@ def shared(c):
     images have a partition of their own then, and our boot loader's one file
     is all that is ever written there."""
     return c["boot"] != c["esp"]
+
+
+# All that `fsck.vfat -n` (dosfstools 4.2) may say of a partition that something
+# of ours is about to write to, by its own sentences, in its own order and each
+# once: what it found and what it would do. Three things concern no file. The
+# mark of a partition that was not unmounted, which the copy of its first
+# sector does not have. Its label: Windows writes a new one to the root folder
+# alone (fatlabel(8)), and a letter past 127 counts as not valid on x86. And a
+# wrong number of free clusters, which Linux counts anew. A label is anybody's text: at most 11 letters on the one
+# line, so it can be no sentence and hide none.
+LABEL_SAID = r"'[^\x00-\x1f\x7f]{1,11}'"
+FAT_SAYS = (
+    r"fsck\.fat [0-9.]+ \([0-9-]+\)\n",
+    r"There are differences between boot sector and its backup\.\n"
+    r"This is mostly harmless\. Differences: \(offset:original/backup\)\n  65:01/00\n  Not automatically fixing this\.\n",
+    rf"Label {LABEL_SAID} stored in boot sector is not valid\.\n  Auto-removing label from boot sector\.\n",
+    rf"(?:There is no label in boot sector, but there is volume label {LABEL_SAID} stored in root directory"
+    rf"|Volume label {LABEL_SAID} stored in root directory and label {LABEL_SAID} stored in boot sector and different\.)\n"
+    r"  Auto-copying volume label from root directory to boot sector\.\n"
+    rf"|Label in boot sector is {LABEL_SAID}, but there is no volume label in root directory\.\n"
+    r"  Auto-removing label from boot sector\.\n"
+    rf"|Volume label {LABEL_SAID} stored in root directory is not valid\.\n  Auto-removing label\.\n",
+    r"Dirty bit is set\. Fs was not properly unmounted and some data may be corrupt\.\n Automatically removing dirty bit\.\n",
+    r"Free cluster summary (?:wrong \(-?\d+ vs\. really \d+\)\n  Auto-correcting\.|uninitialized \(should be \d+\))\n",
+    r"\nLeaving filesystem unchanged\.\n",
+    r"/dev/\S+: \d+ files, \d+/\d+ clusters\n")
+FAT_SOUND = re.compile(FAT_SAYS[0] + "".join(f"(?:{x})?" for x in FAT_SAYS[1:-1]) + FAT_SAYS[-1])
+FAT_SO_FAR = re.compile("".join(f"(?:{x})?" for x in FAT_SAYS))
+# And on its error output, that a character set has no table.
+FAT_WARNS = re.compile(r"Cannot initialize conversion from .*|Using internal CP850 conversion table")
+
+
+def fat_damage(status, said, warned):
+    """None where the whole answer of fsck.vfat -n says that nothing is broken
+    on a partition, else why it is not written to: words, never empty. It ends
+    with 0 too where it found something that it would not repair by itself. The
+    installer and shared-efi both go by this."""
+    more = [line for line in warned.splitlines() if not FAT_WARNS.fullmatch(line)]
+    if status in (0, 1) and not more and FAT_SOUND.fullmatch(said):
+        return None
+    rest = said[FAT_SO_FAR.match(said).end():].splitlines()
+    odd = next((line.strip() for line in (*rest, *more) if line.strip()), "its check did not end")
+    return "".join(c if c.isprintable() else "?" for c in odd)
 
 
 def loader_places(c):
@@ -873,6 +920,63 @@ def self_test():
     check("what holds back", lambda: holds_back({old}, [("x", {new})]) is None
           and "older" in holds_back({old}, [("x", {new}), ("y", {old})])
           and "read" in holds_back({old}, [("x", None)]))
+    # What fsck.vfat 4.2 says, by its own words (src/check.c, boot.c and fat.c).
+    opens, ends, all_ = "fsck.fat 4.2 (2021-01-31)\n", "\nLeaving filesystem unchanged.\n", "/dev/x1: 13 files, 5/99 clusters\n"
+    differs = ("There are differences between boot sector and its backup.\nThis is mostly harmless. Differences: "
+               "(offset:original/backup)\n  65:01/00\n  Not automatically fixing this.\n")
+    dirty = ("Dirty bit is set. Fs was not properly unmounted and some data may be corrupt.\n Automatically removing dirty bit.\n")
+    summary = "Free cluster summary wrong (94 vs. really 93)\n  Auto-correcting.\n"
+    none_ = "Free cluster summary uninitialized (should be 93)\n"
+    copies = "  Auto-copying volume label from root directory to boot sector.\n"
+    in_root = "There is no label in boot sector, but there is volume label '%s' stored in root directory\n" + copies
+    two = "Volume label '%s' stored in root directory and label '%s' stored in boot sector and different.\n" + copies
+    in_boot = "Label in boot sector is '%s', but there is no volume label in root directory.\n  Auto-removing label from boot sector.\n"
+    odd_root = "Volume label '%s' stored in root directory is not valid.\n  Auto-removing label.\n"
+    odd_boot = "Label '%s' stored in boot sector is not valid.\n  Auto-removing label from boot sector.\n"
+    labels = (in_root % "SYSTEM", two % ("SYSTEM", "NEW VOLUME"), in_boot % "ESP", odd_root % "GER\u00c4T", odd_boot % "GER_T",
+              in_root % "BOB'S DISK", in_root % "' stored in", odd_boot % "GER_T" + odd_root % "GER_T", odd_boot % "GER_T" + in_root % "SYSTEM")
+    for what, status, said in (
+            ("nothing", 0, opens + all_), ("the mark of one that was not unmounted", 1, opens + differs + dirty + ends + all_),
+            ("a wrong count of what is free", 1, opens + summary + ends + all_),
+            ("no count", 0, opens + none_ + all_), ("no count, and the mark", 1, opens + differs + dirty + none_ + ends + all_),
+            *((f"a label ({x.partition(chr(10))[0]})", 1, opens + x + ends + all_) for x in labels),
+            ("all three", 1, opens + differs + labels[0] + dirty + summary + ends + all_)):
+        check(f"a FAT with {what} is written to", lambda status=status, said=said: fat_damage(status, said, "") is None)
+    check("  also where a character set has no table", lambda: fat_damage(
+        0, opens + all_, "Cannot initialize conversion from codepage 850 to ANSI_X3.4-1968: Invalid argument\n") is None)
+    broken = (
+        "FATs differ but appear to be intact.\n  Using first FAT.\n", "Reclaimed 3 unused clusters (6144 bytes).\n",
+        "Orphaned long file name part \"notes\"\n  Auto-deleting.\n", "/EFI/x\n  Contains a free cluster (7). Assuming EOF.\n",
+        "/EFI/ROUGE/BOOTX64.EFI  and\n/EFI/ROUGE/BOOTX64.NEW\n  share clusters.\n  Truncating second to 0 bytes.\n",
+        "There is no backup boot sector.\n  Auto-creating backup boot block.\nCreated backup of boot sector in sector 6\n",
+        # These four end with 0: it repairs none of them by itself.
+        differs.replace("65:01/00", "65:01/00, 71:20/4e"), differs.replace("65:01/00", "24:20/3e"), differs.replace("65:01/00", "65:00/01"),
+        "Wrong checksum for long file name \"ab\".\n  (Short name A.TXT may have changed without updating the long name)\n"
+        "  Not auto-correcting this.\n")
+    for x in broken:
+        check(f"what is broken on a FAT is said: {x.splitlines()[-1 if x.startswith('This') else 0]}", lambda x=x: all(
+            fat_damage(status, opens + a + x + b + end + all_, "") == x.split("\n")[0].strip()
+            for status in (0, 1) for a in ("", *([] if x.startswith("There are") else [differs])) for b in ("", dirty) for end in ("", ends)))
+        check("  beside a label that differs too", lambda x=x: all(
+            isinstance(fat_damage(1, opens + "".join(both) + dirty + ends + all_, ""), str)
+            for label in labels for both in ((x, label), (label, x))))
+    # A label is anybody's text: none stands for a sentence, or hides the next.
+    for text in ("A\nB", "\n\nLeaving f", "\r", "\x1b[2K", "", "\x00", "TWELVE CHARS", "SYSTEM' stored in root directory\n" + copies + "/EFI/x",
+                 "A' stored in root directory and label 'B"):
+        check(f"a label that is none refuses: {text!r}", lambda text=text: all(
+            fat_damage(1, opens + x + ends + all_, "") for x in (in_root % text, two % ("SYSTEM", text), in_boot % text, odd_root % text)))
+    check("  one made like another line is a label, and what follows it counts", lambda: all(
+        fat_damage(1, opens + in_root % text + ends + all_, "") is None and fat_damage(1, opens + in_root % text + x + ends + all_, "")
+        for text in ("Dirty bit i", "/dev/x1: 1", "  65:01/00", "Leaving fil") for x in broken))
+    check("  a label's sentence without the line after it, or twice", lambda: all(fat_damage(1, opens + x + ends + all_, "") for x in (
+        in_root.replace(copies, "") % "A", in_root % "A" + in_root % "A", in_root.replace(copies, "  Auto-removing label.\n") % "A")))
+    for what, args in (("nothing", (1, "", "")), ("no end", (1, opens + dirty, "")), ("another status", (2, opens + all_, "")),
+                       ("a failure", (127, "", "")), ("a second end", (0, opens + all_ + all_, "")), ("a line of spaces", (0, opens + "   \n" + all_, "")),
+                       ("  and damage after it", (1, opens + "   \n" + broken[3] + ends + all_, "")),
+                       ("an end without numbers", (0, opens + "/dev/x1: some files, 5/99 clusters\n", "")),
+                       ("words on its error output", (0, opens + all_, "Warning: FAT32 root dir not in cluster chain!\n")),
+                       ("a sentence more", (0, opens + "Something new.\n" + all_, ""))):
+        check(f"an answer that is not known refuses, in words: {what}", lambda args=args: bool((fat_damage(*args) or "").strip()))
     check("a command line names one version", lambda: named_by(b"composefs.digest=v1-sha512-12:ab\0") == "ab"
           and named_by(b"quiet") is None
           and named_by(b"composefs.digest=v1-sha512-12:ab composefs.digest=v1-sha512-12:cd") is None)
@@ -1109,7 +1213,10 @@ def scenarios(d, shutil):
         calls, real_run = [], subprocess.run
 
         def run_(args, **kw):
-            if args[0] != SHARED_EFI:
+            # What writes has a unit of its own, which shuts the partition.
+            if args[:1] == ["systemd-run"] and f"--property=ExecStopPost={SHARED_EFI} close" in args and "--wait" in args:
+                args = args[-2:]
+            elif args[1:] == ["replace"] or args[0] != SHARED_EFI:
                 return real_run(args, **kw)
             calls.append(*args[1:])
             if calls[1:]:
@@ -1243,6 +1350,13 @@ if __name__ == "__main__":
         need(found is not None and found["signers"] is not None and len(found["signers"]) == 1,
              "no one signer can be read")
         print(next(iter(found["signers"])).hex())
+    elif len(sys.argv) == 3 and sys.argv[1] == "fat":
+        try:
+            r = subprocess.run(["fsck.vfat", "-n", sys.argv[2]], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                               stderr=subprocess.PIPE, text=True, errors="replace", timeout=60, env={**os.environ, "LC_ALL": "C"})
+        except (OSError, subprocess.TimeoutExpired) as e:
+            sys.exit(f"its check did not end ({e})")
+        sys.exit(fat_damage(r.returncode, r.stdout, r.stderr))
     elif sys.argv[1:2] == ["notice"] and "--" in sys.argv[3:]:
         split = sys.argv.index("--", 3)
         kek, certs = sys.argv[2], sys.argv[3:split]
