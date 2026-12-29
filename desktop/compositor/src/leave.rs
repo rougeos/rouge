@@ -78,7 +78,7 @@ impl TryFrom<String> for Saved {
 }
 
 /// Why it came to nothing.
-#[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Came {
     /// An app has work under way, or a window did not close.
