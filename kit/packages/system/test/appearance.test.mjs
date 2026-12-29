@@ -43,7 +43,7 @@ test("what is not set is undefined, and a write names one key, with null for the
   const end = Date.now() + 60_000;
   while (current(appearance.settings).kind !== "value" && Date.now() < end) await sleep(10);
   assert.deepEqual(current(appearance.settings).value,
-    { colorScheme: "dark", accentColor: "#aa0000", contrast: undefined, isMotionReduced: undefined });
+    { colorScheme: "dark", accentColor: "#aa0000", contrast: undefined, isMotionReduced: undefined, isColoringOtherApps: undefined });
   assert.deepEqual(await write(appearance.settings, { isMotionReduced: true }), { kind: "done" });
   assert.deepEqual(await write(appearance.settings, { colorScheme: undefined }), { kind: "done" });
   // The stand-in changes the keys that are written, and keeps the rest.

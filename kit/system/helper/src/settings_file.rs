@@ -214,7 +214,7 @@ fn appearance(key: &str, value: &Json) -> Option<bool> {
             .and_then(|word| word.strip_prefix('#'))
             .is_some_and(|digits| digits.len() == 6 && digits.bytes().all(|b| b.is_ascii_hexdigit())),
         "contrast" => matches!(word, Some("high" | "normal")),
-        "isMotionReduced" => value.is_boolean(),
+        "isMotionReduced" | "isColoringOtherApps" => value.is_boolean(),
         _ => return None,
     })
 }

@@ -1,10 +1,10 @@
-"""The closing of what cannot say it is unsaved, before an end (T933, closing.rs)."""
+"""Asking windows to close (closing.rs): before an end (T933), and those of apps that are to quit (T111)."""
 import json
 import os
 import socket
 import time
 
-SECONDS = (21, 21)  # pixman and gles on a hosted runner
+SECONDS = (29, 29)  # pixman and gles on a hosted runner
 
 BAR = "org.rouge.Shell.menu-bar"
 
@@ -149,7 +149,196 @@ def step(hc, renderer, target, work):
             p.close()
         listener.close()
         hc.stop(comp, log)
+    quitting(hc, renderer, target, work)
     locked(hc, renderer, target, work)
+
+
+def quitting(hc, renderer, target, work):
+    """An order to quit apps (T111) asks the windows of those apps and no other, by the same rules."""
+    rt = os.path.join(work, f"{renderer}-quitting")
+    folder, entries = os.path.join(rt, "shell.d"), os.path.join(rt, "entries")
+    for d in (rt, folder, entries):
+        os.mkdir(d, 0o700)
+    FILM, DRAW, TERM = ("org.example." + n for n in ("Film", "Draw", "Term"))
+    for app in (FILM, DRAW, TERM):
+        open(os.path.join(entries, app + ".desktop"), "w").close()
+    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    path = os.path.join(rt, "desk.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(path)
+    listener.listen(4)
+    with open(os.path.join(folder, "desk.shell"), "w") as f:
+        f.write(f"command = {probe} --connect {path}\nfeed = yes\napps = yes\nends = yes\n")
+    comp, ctl, cenv, log = hc.start(renderer, target, rt, f"wayland-quitting-{renderer}", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}, ("--shell-folders", folder))
+    probes, desk = [], None
+    say = lambda ok, what: hc.check(ok, f"{renderer}: {what} (T111)")
+
+    def press():
+        for state in ("press", "release"):
+            hc.told_to(ctl, {"cmd": "test_button", "x": 10, "y": 10, "state": state})
+        time.sleep(0.2)
+
+    def feed(word):
+        desk("feed-write " + (json.dumps(word) + "\n").encode().hex())
+        time.sleep(0.5)
+
+    def quit_apps(*ids, by="disk"):
+        feed({"apps": "quit", "by": by, "ids": list(ids)})
+
+    def told(word):
+        """The apps of each line that says `word` of an order to quit."""
+        return [v.get("id") for v in map(json.loads, json.loads(desk("feed"))["lines"]) if v.get("quit") == word]
+
+    def closes(*windows):
+        return [int(p("pings").split()[3]) for p in windows]
+
+    def window(app):
+        group = f"/user.slice/user-1000.slice/user@1000.service/app.slice/app-{app}.service"
+        hc.ask(ctl, {"cmd": "test_units", "entries": entries, "group": group})
+        p = hc.Probe(target, cenv)
+        probes.append(p)
+        p(f"toplevel 300 200 3355aa app={app}")
+        return p
+
+    def asked_about(p):
+        p("d open dlg 120 80 cc2222 over=main")
+        time.sleep(0.3)
+
+    try:
+        desk = hc.ShellProbe(listener)
+        desk(f"layer {BAR} top 0 28 222222 anchor=tlr exclusive=28 keyboard=none")
+        film, draw, term = window(FILM), window(DRAW), window(TERM)
+        asked_about(draw)
+        time.sleep(0.3)
+        say(len(hc.ask(ctl, {"cmd": "windows"})["windows"]) == 4, "three apps have a window open, one a dialog too")
+
+        quit_apps(FILM, DRAW)
+        say(closes(film, draw, term) == [0, 0, 0], f"an order to quit with no press on the piece does nothing: {closes(film, draw, term)}")
+        say(len(told("refused")) == 1, f"and is answered as refused: {told('refused')}")
+
+        press()
+        quit_apps(FILM, DRAW)
+        asked_at = time.monotonic()
+        say(closes(film, draw, term) == [1, 0, 0],
+            f"with a press, the named apps' windows are asked, but not one that a dialog holds, and no other app: {closes(film, draw, term)}")
+
+        quit_apps(TERM)
+        say(closes(term) == [0], f"a press is good for one order: {closes(term)}")
+
+        draw("d close dlg")
+        time.sleep(0.5)
+        say(closes(film, draw, term) == [1, 1, 0], f"the dialog gone, its window is asked, once: {closes(film, draw, term)}")
+
+        # The app asks about unsaved work, the person says no and goes to another app; a dialog that
+        # the first one opens later is none of the order's, and does not take the keyboard.
+        def focused():
+            return next((w["id"] for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["focused"]), None)
+
+        term_id = next(w["id"] for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["app_id"] == TERM)
+        asked_about(draw)
+        asked = focused()
+        draw("d close dlg")
+        time.sleep(0.3)
+        hc.ask(ctl, {"cmd": "test_focus", "id": term_id})
+        went = focused()
+        asked_about(draw)
+        then = focused()
+        say(asked != term_id and went == term_id and then == term_id, f"an app asked once, and whose question was brought forward, is left alone: asked {asked}, gone to {went} of {term_id}, then {then}")
+        draw("d close dlg")
+        time.sleep(3)
+        early = told("kept")
+        time.sleep(3.5)
+        say(DRAW not in early and told("kept").count(DRAW) == 1, f"a window that stays once its question has gone is told as kept, 5 s on: {early}, {told('kept')}")
+        if renderer == "pixman":
+            time.sleep(max(0, asked_at + 24 - time.monotonic()))
+            early = told("kept")
+            time.sleep(max(0, asked_at + 32 - time.monotonic()))
+            say(FILM not in early and told("kept").count(FILM) == 1, f"one that was asked and never had a question, 30 s on: {early}, {told('kept')}")
+        quit_apps()
+
+        def counts(*windows, before):
+            return [now - was for now, was in zip(closes(*windows), before)]
+
+        asked_about(term)
+        before = closes(film, term)
+        press()
+        quit_apps(TERM)
+        press()
+        quit_apps(FILM, by="dock")
+        # Many turns of the loop with a question up under two orders: the compositor answers as before.
+        try:
+            for _ in range(40):
+                hc.ask(ctl, {"cmd": "windows"})
+            start = time.monotonic()
+            hc.ask(ctl, {"cmd": "windows"})
+            took = time.monotonic() - start
+        except Exception as e:  # noqa: BLE001
+            took = repr(e)
+        say(isinstance(took, float) and took < 0.5, f"two orders and a question up, and it still answers at once: {took}")
+        term("d close dlg")
+        time.sleep(0.5)
+        got = counts(film, term, before=before)
+        say(got == [1, 1], f"orders of two senders stand side by side: {got}")
+
+        asked_about(term)
+        before = closes(term)
+        press()
+        quit_apps(TERM)
+        press()
+        quit_apps(TERM, by="dock")
+        quit_apps(by="dock")
+        term("d close dlg")
+        time.sleep(0.5)
+        got = counts(term, before=before)
+        say(got == [1], f"an empty order takes back its sender's alone, and a window that two name is asked once: {got}")
+        quit_apps()
+
+        is_minimized = lambda app: next(w["minimized"] for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["app_id"] == app)
+        minimized = lambda: is_minimized(FILM)
+
+        # A window that came back for the order and then had its question is the person's: not minimized again.
+        draw("minimize")
+        time.sleep(0.3)
+        press()
+        quit_apps(DRAW)
+        asked_about(draw)
+        draw("d close dlg")
+        time.sleep(0.3)
+        quit_apps()
+        say(is_minimized(DRAW) is False, f"a window that had its question stays when the order is taken back: {is_minimized(DRAW)}")
+        film("minimize")
+        time.sleep(0.3)
+        press()
+        quit_apps(FILM)
+        back = minimized()
+        was = len(told("refused"))
+        press()
+        feed({"end": "begins"})
+        feed({"end": "back"})
+        say(len(told("refused")) == was + 1, f"an order that stands as an end begins is told as refused: {was}, {told('refused')}")
+        say(back is False and minimized() is True, f"an end takes an order to quit back first: the window that came for it is minimized again: {back}, {minimized()}")
+
+        asked_about(term)
+        press()
+        quit_apps(TERM)
+        quit_apps()
+        term("d close dlg")
+        time.sleep(0.5)
+        say(closes(term) == [0], f"an order taken back asks no more, though the dialog has gone: {closes(term)}")
+
+        asked_about(term)
+        press()
+        quit_apps(TERM)
+        desk("feed-close")
+        time.sleep(0.5)
+        term("d close dlg")
+        time.sleep(0.5)
+        say(closes(term) == [0], f"the piece's feed gone, its order is over: {closes(term)}")
+    finally:
+        for p in probes + ([desk] if desk else []):
+            p.close()
+        listener.close()
+        hc.stop(comp, log)
 
 
 def locked(hc, renderer, target, work):
@@ -161,7 +350,7 @@ def locked(hc, renderer, target, work):
     listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     listener.bind(path)
     listener.listen(1)
-    piece = f"command = {probe} --connect {path}\nfeed = yes\nends = yes\n"
+    piece = f"command = {probe} --connect {path}\nfeed = yes\nends = yes\napps = yes\n"
     with hc.lock_with(renderer, target, rt, "wayland-closing-locked", "right", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}, pieces={"desk": piece}) as c:
         desk = hc.ShellProbe(listener)
         try:
@@ -202,6 +391,12 @@ def locked(hc, renderer, target, work):
             last = json.loads(json.loads(desk("feed"))["lines"][-1])
             got = stood, is_locked, ends(), "ending" in last
             hc.check(got == (True, True, False, False), f"{renderer}: the screen locked, the order is taken back: {got} (T933)")
+
+            press()
+            desk("feed-write " + b'{"apps":"quit","by":"disk","ids":["org.example.Draw"]}\n'.hex())
+            time.sleep(0.5)
+            said = sum(json.loads(l).get("quit") == "refused" for l in json.loads(desk("feed"))["lines"])
+            hc.check(said == 1, f"{renderer}: behind the lock an order to quit is refused: {said} (T111)")
         finally:
             desk.close()
             listener.close()
