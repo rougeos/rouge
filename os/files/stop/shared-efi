@@ -83,11 +83,27 @@ same() {
     [ "$one" = "$other" ]
 }
 
-# Whether what a cut left under the second name is whole and ours, by who signed
-# it: a copy that was cut has no signature, which is at a program's end.
+# Who signed a program, or "nobody": a copy that was cut has no signature, which
+# is at a program's end. One that cannot be read can be whole all the same.
+signed_by() {
+    said=0
+    by=$(python3 -I "$signer" signer "$1") || said=$?
+    case $said in
+    0) ;;
+    3) by=nobody ;;
+    *)
+        echo "shared-efi: $1 cannot be read; nothing is written or removed" >&2
+        exit 1
+        ;;
+    esac
+}
+
+# Whether what a cut left under the second name is whole and ours.
 whole() { # HALF NEW
-    [ -e "$1" ] && by=$(python3 -I "$signer" signer "$1" 2>/dev/null) &&
-        [ "$by" = "$(python3 -I "$signer" signer "$2" 2>/dev/null)" ]
+    signed_by "$2"
+    us=$by
+    signed_by "$1"
+    [ "$by" != nobody ] && [ "$by" = "$us" ]
 }
 
 older() { # THERE NEW
@@ -144,6 +160,15 @@ if { [ -e "$efi/EFI" ] && [ ! -d "$efi/EFI" ]; } || { [ -e "$folder" ] && [ ! -d
     echo "shared-efi: what is at $folder is not ours; nothing is written" >&2
     exit 1
 fi
+# FAT finds a file by its short name too, which its folder's list does not show:
+# then what is there has another name, and is somebody else's. Nor does its check
+# mind two entries with one long name, of which one can be somebody else's.
+for at in "$efi/EFI" "$folder" "$loader" "$half"; do
+    if [ -e "$at" ] && [ "$(find "${at%/*}" -mindepth 1 -maxdepth 1 -iname "${at##*/}" | wc -l)" -ne 1 ]; then
+        echo "shared-efi: $at leads to something with another name, or is there twice; nothing is written" >&2
+        exit 1
+    fi
+done
 if [ ! -e "$loader" ]; then
     # Without our folder nothing of ours was there; only a withdrawn key asks.
     [ "$how" = replace ] || [ -d "$folder" ] || exit 0
@@ -152,10 +177,26 @@ elif [ "$how" = replace ]; then
 else
     older "$loader" "$1" || exit 0
 fi
+only=
+if [ ! -e "$loader" ] && [ -e "$half" ] && whole "$half" "$1"; then
+    only=yes
+fi
+# Room for the copy, with what a cut left counted as free: a partition that is
+# full would else be opened and written to at every start. In bytes: df rounds
+# anything larger up. The only whole one gets its name all the same: that needs
+# no room, and happens once.
+free=$(df -P -B 1 "$efi" | sed -n '2s/.* \([0-9][0-9]*\)  *[0-9]*% .*/\1/p')
+needs=$(wc -c <"$1")
+left=0
+[ ! -e "$half" ] || left=$(wc -c <"$half")
+if [ -z "$only" ] && [ $((${free:-0} + left)) -lt $((needs)) ]; then
+    echo "shared-efi: there is no room at $efi for this version's boot loader (it needs $((needs)) bytes, and ${free:-0} are free); nothing is written" >&2
+    exit 1
+fi
 writable
 mkdir -p "$folder"
 # The only whole one keeps a name of its own before another is written.
-if [ ! -e "$loader" ] && whole "$half" "$1"; then
+if [ "$only" ]; then
     mv "$half" "$loader"
     settle
 fi

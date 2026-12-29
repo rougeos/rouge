@@ -67,7 +67,8 @@ Into given partitions (task T1876), the disk's table is never written, nor
 anything else outside them. What they are is checked by check_given, by the
 table on the disk, which must be the one the kernel knows, before any of them
 is mounted, and then by check_inside. One that holds something nothing
-recognises is given up only by an answer of its own (confirm_lost). The root
+recognises, or our boot images in a damaged file system, is given up only by
+an answer of its own (confirm_lost). The root
 has its real type from the start there, so what says that an installation did
 not finish is inside it: the file system is labelled rouge-incomplete and the
 system is in the subvolume @os-unfinished, where no start looks for it. The
@@ -214,9 +215,8 @@ SHARED_PLACES = ("loader", "EFI/systemd", "EFI/Linux")
 # are well under 1 MiB.
 SHARED_ROOM = 5 << 20
 # In a given root's top until the installation is whole: the id of the partition
-# with its boot images, and ALONE in a second line where that one held no file
-# but ours.
-ESP_NOTE, ALONE = ".start-up-partition", "alone"
+# with its boot images.
+ESP_NOTE = ".start-up-partition"
 OS_RELEASE = "/usr/lib/os-release"
 # Partitions that bootc's install, or systemd at every start, finds on the
 # system's disk by their type alone (os/docs/install.md says what each would
@@ -659,12 +659,7 @@ def left_there(given):
     """Whether an installation of ours into the given partitions was cut, by our
     own record: the unfinished root names the partition of the boot images
     (ESP_NOTE). It says that we were there, not whose a file is."""
-    return left_unfinished(given["root"]) and (given["root"]["note"] or "").partition("\n")[0] == images_on(given)["id"]
-
-
-def left_alone(given):
-    """The same where that partition held no file but ours by then."""
-    return left_there(given) and given["root"]["note"] == f"{images_on(given)['id']}\n{ALONE}"
+    return left_unfinished(given["root"]) and given["root"]["note"] == images_on(given)["id"]
 
 
 def start_parts(given):
@@ -803,7 +798,12 @@ def check_inside(given, lost=()):
     for p, kind, needed in ((shared, "start-up", SHARED_ROOM), (images, "boot" if shared else "start-up", ESP_ROOM)):
         if not p:
             continue
-        if p["damage"]:
+        if p["damage"] and p["anew"] and p["id"] not in lost:
+            return False, Why("not_blank", f"the file system on {p['name']} is damaged ({p['damage']}), so what it holds cannot "
+                                           f"be told for certain: have it repaired (fsck.vfat -a /dev/{p['name']}) first; or, "
+                                           "if nothing in it is needed, run this command on a terminal, where it asks about "
+                                           "that partition", id=p["id"])
+        if p["damage"] and not p["anew"]:
             return False, Why("damaged", f"the file system on {p['name']} is damaged ({p['damage']}): " + (
                 CHECK_IT if p is shared else
                 f"copy its files elsewhere and have it repaired (fsck.vfat -a /dev/{p['name']}) first; or, "
@@ -1894,14 +1894,15 @@ def left_by_us(path, arch, signed):
 
 def by_other_names(folder, places):
     """The parts of our paths that lead to something with another name: FAT
-    finds a file by its short name too, which its folder's list does not show."""
+    finds a file by its short name too, which its folder's list does not show.
+    And those that are there twice, which its check does not mind."""
     found = set()
     for place in places:
         at = folder
         for part in place.split("/"):
             if not os.path.lexists(f"{at}/{part}"):
                 break
-            if part.lower() not in (n.lower() for n in os.listdir(at)):
+            if [n.lower() for n in os.listdir(at)].count(part.lower()) != 1:
                 found.add(os.path.relpath(f"{at}/{part}", folder))
                 break
             at = f"{at}/{part}"
@@ -2131,13 +2132,15 @@ def look_into(t, arch):
                 return see_shared(folder, arch, images["signed"])
             return see_esp(folder, arch, left_there(given))
         p.update(look(p, check) or {"damage": "its check did not end"})
-        # What a cut of ours damaged is not repaired: where no file but ours was
-        # there before it, and none is now, the file system is made anew.
-        if not p["damage"] or p is images and left_alone(given):
+        # Damage is never repaired from here. Where no file of others is seen on
+        # the partition of the boot images it can get a new file system, but a
+        # damaged one may not show all that it holds: only a person's own
+        # answer gives that up, as with contents that nothing recognises.
+        if not p["damage"] or p is images:
             seen = look(p, lambda node: mounted_at(node, "vfat", "ro", lambda f: limited(node, lambda: see(f))))
             p.update(seen)
             if p["damage"] and seen and not seen["others"] and not seen["strange"]:
-                p.update(anew=True, damage=None, room=p["size"] - FAT_ITSELF)
+                p.update(anew=True, room=p["size"] - FAT_ITSELF)
 
 
 def take_given(t, into, arch, lost=()):
@@ -2179,7 +2182,7 @@ def show_target(t):
     if not images["holds"]:
         line("ERASED:", images, f"{kind}; " + nothing(images))
     elif images.get("anew"):
-        line("ERASED:", images, f"{kind}; an installation of ours was cut there and damaged it: what that left is erased")
+        line("ERASED:", images, f"{kind}; its file system is damaged, and whatever it holds is erased")
     else:
         # Ours, but of a system that may still be in use, unless our own record
         # says that they are of an unfinished one.
@@ -2643,12 +2646,16 @@ def confirm(t):
 
 
 def confirm_lost(p):
-    """A given partition with contents that nothing recognised is erased only by
-    an answer of its own, which names the partition by its size and place and
-    says that what is in it is lost. No option gives that answer."""
+    """A given partition with contents that nothing recognised, or with a damaged
+    file system, is erased only by an answer of its own, which names the
+    partition by its size and place and says that what is in it is lost. No
+    option gives that answer."""
     words = f"lose {p['size'] / (1 << 30):.1f} GiB at {p['start'] / (1 << 30):.1f} GiB"
+    what = (f"has a damaged file system ({p['damage']}). No file of others was seen in it, but there can be some that it does "
+            f"not show. A repair can keep them: stop here, then fsck.vfat -a /dev/{p['name']}") if p.get("damage") else (
+        "is not empty, and what is in it was not recognised. It can be somebody's: an encrypted drive looks like this")
     print(f"""
-/dev/{p['name']} is not empty, and what is in it was not recognised. It can be somebody's: an encrypted drive looks like this.
+/dev/{p['name']} {what}.
   size {p['size'] / (1 << 30):.1f} GiB, from {p['start'] / (1 << 30):.1f} GiB on, id {p['id']}
 If you go on, everything in it is lost, for good.""")
     sys.stdout.flush()
@@ -3156,7 +3163,12 @@ class Install:
     def clear_esp(self, folder):
         """What is on the partition of the boot images besides ours is noted,
         and then what an installation of ours left is removed, its boot images
-        last, each place on the disk before the next."""
+        last, each place on the disk before the next. What is there is looked
+        at again first: whole folders go."""
+        strange, _ = strangers(folder, self.arch, left_there(self.given))
+        if strange:
+            raise Refuse("the partition of the boot images is not as it was looked at, and nothing was removed from it: "
+                         "run this command again, which says what is there", detail=", ".join(strange)[:800])
         self.kept = digests(folder, under(folder, ESP_PLACES)[1])
         for place in ESP_PLACES:
             path = f"{folder}/{place}"
@@ -3226,10 +3238,10 @@ class Install:
 
     def note(self, top):
         """The root names the partition of the boot images before anything is
-        written there, and says whether it held no file but ours: what a cut
-        then leaves is known for its own (left_there, left_alone)."""
+        written there: what a cut then leaves is known for its own
+        (left_there)."""
         with open(f"{top}/{ESP_NOTE}", "w") as f:
-            f.write(f"{images_on(self.given)['id']}\n" + ("" if self.kept else f"{ALONE}\n"))
+            f.write(f"{images_on(self.given)['id']}\n")
         sh("btrfs", "filesystem", "sync", top)
         self.flush()
 

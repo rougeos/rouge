@@ -3458,7 +3458,6 @@ def t_install_beside():
         v, out = cut(v, "named")
         good, told = left(v)
         there, named = ours(v), look(v, 5, "cat .start-up-partition", "ro,subvolid=5")
-        # Others' files are there too, so it does not say that ours were alone.
         note("cut after that", good and sorted(there) == sorted((SCREEN, WORDS)) and named.upper() == ids["1"].upper()
              and "in these partitions did not finish" in out and LEFT not in out,
              f"cut once the root names it ({named}): {told}; ours: {there}\n{out.strip()[-1500:]}")
@@ -3758,7 +3757,7 @@ def t_install_windows():
         good, extra, told = left(files_of(look(v, 1, LIST)))
         names = look(v, 5, "cat .start-up-partition", "ro,subvolid=5").lower().split("\n")
         note("cut before the name", good and extra == [FOLDER, THERE] and early == [False, False, True]
-             and [n.strip() for n in names] == [ids["4"], "alone"],
+             and [n.strip() for n in names] == [ids["4"]],
              f"seen there before `bootc install`, and at the cut: {early[1:]}; {told}; the root names {names}")
 
         # Somebody else's files where a loader like ours reads, and in our own

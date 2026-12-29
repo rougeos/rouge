@@ -998,7 +998,7 @@ def given(esp=None, root=None, swap=None, types=None, arch="x86_64", sector=512,
     t = {"name": "sdb", "sector": sector, "partitions": {}, "btrfs_devices": {"sdb6": 1}, "given": {
         "esp": {"id": E_ID, "name": "sdb1", "number": 1, "size": ri.ESP_BYTES, "type": ri.ESP_TYPE, "holds": ["vfat"],
                 "held_back": False, "label": None, "version": "FAT32", "blank": None, "damage": None, "strange": [],
-                "there": [], "room": 900 << 20, **(esp or {})},
+                "there": [], "room": 900 << 20, "anew": False, **(esp or {})},
         "root": {"id": R_ID, "name": "sdb6", "number": 6, "size": 23 * GIB, "type": ri.ROOT_TYPES[arch], "holds": [],
                  "held_back": False, "label": None, "version": None, "blank": True, "has_os": None, "note": None,
                  **(root or {})}}}
@@ -1012,7 +1012,7 @@ def given(esp=None, root=None, swap=None, types=None, arch="x86_64", sector=512,
         types[8] = ri.BOOT_TYPE
         t["given"]["boot"] = {"id": B_ID, "name": "sdb8", "number": 8, "size": 1 * GIB, "type": ri.BOOT_TYPE, "holds": [],
                               "held_back": False, "label": None, "version": None, "blank": True, "damage": None,
-                              "strange": [], "there": [], "room": 1 * GIB - ri.FAT_ITSELF, **boot}
+                              "strange": [], "there": [], "room": 1 * GIB - ri.FAT_ITSELF, "anew": False, **boot}
         t["given"]["esp"].update({"size": 100 << 20, "room": 60 << 20, **(esp or {})})
     # Out of order and with gaps, as a disk that was divided again can be.
     at, rows = 1 << 20, []
@@ -1041,7 +1041,7 @@ WHOLE = {"holds": ["btrfs"], "label": "root", "has_os": True}
 OURS = list(ri.ESP_PLACES)
 THEIR_LOADER = {"there": ["EFI/BOOT/BOOTX64.EFI"], "strange": ["EFI/BOOT/BOOTX64.EFI"]}
 # Beside a start-up partition that stays another system's (task T1619).
-LEFT_BESIDE = {**LEFT, "note": f"{B_ID}\n{ri.ALONE}"}
+LEFT_BESIDE = {**LEFT, "note": B_ID}
 FAT = {"holds": ["vfat"], "version": "FAT32", "blank": None, "room": 900 << 20}
 for what, facts in (("an empty root beside another system's files", {}),
                     ("an empty start-up partition", {"esp": {"holds": [], "version": None}}),
@@ -1061,8 +1061,7 @@ for what, facts in (("an empty root beside another system's files", {}),
                     ("a boot partition with an earlier system of ours", {"boot": {**FAT, "there": OURS[-2:]}}),
                     ("an installation beside another system that did not finish", {
                         "root": LEFT_BESIDE, "boot": {**FAT, "there": OURS[-2:]}}),
-                    ("one on a boot partition that holds other files too", {"root": {**LEFT, "note": B_ID},
-                                                                            "boot": {**FAT, "there": OURS[-2:]}})):
+                    ("an unfinished root that names another partition", {"root": {**LEFT, "note": S_ID}, "boot": FAT})):
     ok, why = allowed(given(**facts), facts.get("arch", "x86_64"))
     check(f"given partitions: {what}", ok, why)
 for what, facts, code in (
@@ -1144,14 +1143,10 @@ check("each refusal of a shared start-up partition is met", set(told_of) == {
 bad = [w for ws in told_of.values() for w in ws if "sdb1" not in w or re.search(
     r"anew|empty|mkfs|fsck|wipefs|eras|alone|format", w.replace("without --into-boot", ""))]
 check("  names it, and never says to make it anew", not bad, bad)
-for what, more, want in (("nothing", {"note": None}, (False, False)), ("the boot partition", {"note": B_ID}, (True, False)),
-                         ("it, and that it held our files alone", {}, (True, True)),
-                         ("another one, and the same", {"note": f"{S_ID}\n{ri.ALONE}"}, (False, False)),
-                         ("it, and something else", {"note": f"{B_ID}\n{E_ID}"}, (True, False)),
-                         ("both, in a whole system", {"has_os": True}, (False, False)),
-                         ("both, by another name of the file system", {"label": "root"}, (False, False))):
-    t = given(boot={}, root={**LEFT_BESIDE, **more})["given"]
-    got = ri.left_there(t), ri.left_alone(t)
+for what, more, want in (("nothing", {"note": None}, False), ("the boot partition", {}, True), ("another one", {"note": S_ID}, False),
+                         ("it, and something else", {"note": f"{B_ID}\n{E_ID}"}, False), ("it, in a whole system", {"has_os": True}, False),
+                         ("it, by another name of the file system", {"label": "root"}, False)):
+    got = ri.left_there(given(boot={}, root={**LEFT_BESIDE, **more})["given"])
     check(f"an installation was cut there, by a root that names {what}: {want}", got == want, got)
 # A file in the folder of our own loader there: the refusal says which, and what
 # to do about it.
@@ -1213,6 +1208,21 @@ check("  and without a person at a terminal it refuses, and asks nothing", "sdb6
 got, _ = asked_for(["lose 23.0 GiB at 3.0 GiB", "lose 1.0 GiB at 2.0 GiB"], {**UNKNOWN, "boot": {"blank": False, "start": 2 * GIB}})
 check("  each partition has its own question", got == [R_ID, B_ID], got)
 check("  and one without such contents has none", asked_for([], {})[0] == [], got)
+BROKEN = {"boot": {**FAT, "damage": "/EFI/x", "anew": True, "start": 2 * GIB}}
+for what, root in (("", {}), (", also after a cut of ours", {"root": LEFT_BESIDE})):
+    got, said = asked_for(["lose 1.0 GiB at 2.0 GiB"], {**BROKEN, **root})
+    check(f"a damaged boot partition is given up by the same words{what}", got == [B_ID] and all(w in said for w in (
+        "/dev/sdb8 has a damaged file system (/EFI/x)", "there can be some that it does not show", "fsck.vfat -a /dev/sdb8", B_ID,
+        "is lost, for good")) and "not recognised" not in said, (got, said))
+    got, _ = asked_for(["yes"], {**BROKEN, **root})
+    check("  and by no others", got == "stopped for what is in sdb8", got)
+    got, said = asked_for([], {**BROKEN, **root}, ask=False)
+    check("  without a person at a terminal it refuses, and says what to do", "sdb8 is damaged (/EFI/x)" in got and "fsck.vfat -a" in got
+          and said == "", (got, said))
+got, said = asked_for([], {"boot": {**BROKEN["boot"], "anew": False}})
+check("  one where files of others are seen is not asked about", "sdb8 is damaged" in got and "copy its files elsewhere" in got and said == "", (got, said))
+got, said = asked_for([], {**BROKEN, "esp": {"damage": "/EFI/Microsoft"}})
+check("  nor while the other system's is damaged too", "sdb1 is damaged" in got and said == "", (got, said))
 for option in ("--lost", "--lose", "--force", "--yes"):
     refused(f"  no option gives the answer: {option}", lambda: ri.parse_args([option, *INTO]), "unknown option")
 check("  nor does anything else on the command line", ri.parse_args(INTO)["lost"] == [])
@@ -1666,9 +1676,9 @@ real_listdir = os.listdir
 
 
 def listed_as(files, shown, see):
-    """see(card) with these files, where one name of a list is another."""
+    """see(card) with these files, where one name of a list is another, or there twice."""
     fill(card, files)
-    os.listdir = lambda p: [shown.get(n, n) for n in real_listdir(p)]
+    os.listdir = lambda p: [x for n in real_listdir(p) for x in ([n] * 2 if shown.get(n) == "twice" else [shown.get(n, n)])]
     try:
         return see(card)
     finally:
@@ -1679,13 +1689,18 @@ for what, files, shown, want in (
         ("the loader's folder", {"loader/x": b"x"}, {"loader": "loader-of-somebody"}, {"loader"}),
         ("the folder of all loaders", {"EFI/BOOT/BOOTX64.EFI": b"x"}, {"EFI": "EFI folder"}, {"EFI"}),
         ("one of our boot images", {IMAGE: b"x"}, {"bootc": "bootc-of-somebody"}, {"EFI/Linux/bootc"}),
-        ("the fallback file", {"EFI/BOOT/BOOTX64.EFI": b"x"}, {"BOOTX64.EFI": "bootx64 of somebody.efi"}, {"EFI/BOOT/BOOTX64.EFI"})):
+        ("the fallback file", {"EFI/BOOT/BOOTX64.EFI": b"x"}, {"BOOTX64.EFI": "bootx64 of somebody.efi"}, {"EFI/BOOT/BOOTX64.EFI"}),
+        ("it is there twice", {"EFI/BOOT/BOOTX64.EFI": SD_BOOT}, {"BOOTX64.EFI": "twice"}, {"EFI/BOOT/BOOTX64.EFI"}),
+        ("the folder of all loaders is", {"EFI/BOOT/BOOTX64.EFI": SD_BOOT}, {"EFI": "twice"}, {"EFI"})):
     got = listed_as(files, shown, lambda folder: ri.by_other_names(folder, ri.ESP_PLACES))
     check(f"a path of ours that leads to something with another name: {what}", got == want, got)
     got = listed_as(files, shown, lambda folder: ri.strangers(folder, "x86_64", True)[0])
     check("  refused on the boot partition, also after a cut", want <= set(got), got)
 got = listed_as({**WINDOWS, OURS_THERE: SD_BOOT}, {"ROUGE": "Rouge of somebody"}, lambda folder: ri.see_shared(folder, "x86_64", ri.own_signers("x86_64")))
 check("  and our folder on a shared start-up partition", "EFI/ROUGE" in got["strange"], got)
+for n in "EFI", "ROUGE", "BOOTX64.EFI", "BOOTX64.NEW":
+    got = listed_as({**WINDOWS, OURS_THERE: SD_BOOT, HALF: SD_BOOT}, {n: "twice"}, lambda folder: ri.see_shared(folder, "x86_64", ri.own_signers("x86_64")))
+    check(f"  and {n} there twice, of which one can be somebody's", [f for f in got["strange"] if f.endswith(n)], got)
 got = listed_as({n: d for n, d in LEAVES.items()}, {"loader": "LOADER", "EFI": "efi", "BOOT": "Boot"},
                 lambda folder: ri.by_other_names(folder, ri.ESP_PLACES))
 check("  another case of letters is the same name", got == set(), got)
@@ -1718,8 +1733,6 @@ os.mkdir(f"{top}/{ri.OS_SUBVOL}")
 with open(f"{top}/{ri.ESP_NOTE}", "w") as f:
     f.write(E_ID + "\n")
 check("a system, and the start-up partition named", ri.see_root(top) == {"has_os": True, "note": E_ID}, ri.see_root(top))
-open(f"{top}/{ri.ESP_NOTE}", "w").write(f"{E_ID}\n{ri.ALONE}\n")
-check("  and that it held our files alone", ri.see_root(top)["note"] == f"{E_ID}\n{ri.ALONE}", ri.see_root(top))
 
 
 def looked(answer=None, mounts=None, holds=("btrfs",)):
@@ -1765,11 +1778,12 @@ t["given"]["esp"]["room"] = ri.ESP_ROOM - ri.FAT_ITSELF
 check("so one of 512 MiB is refused at once, not after a cut", ri.check_inside(t["given"])[1].code == "esp_room")
 
 
-def looked_damaged(note, theirs=WINDOWS, ours=LEAVES, said=(CLEAN, CLEAN), status=1):
+def looked_damaged(note, theirs=WINDOWS, ours=LEAVES, said=(CLEAN, CLEAN), status=1, lost=()):
     """A start-up partition that stays another system's with the files `theirs`,
     a boot partition with `ours`, what the check says of each (ending with
-    status where that is not CLEAN), and an unfinished root with this note, looked into -> (allowed or the refusal's code, whether
-    the boot partition is made anew, the refusal)."""
+    status where that is not CLEAN), and an unfinished root with this note,
+    looked into, with the unknown contents of `lost` given up -> (allowed or the
+    refusal's code, whether the boot partition may be made anew, the refusal)."""
     kept = ri.sh, ri.journal, ri.mounted_at, ri.zeros, ri.see_root
     folders = {n: tempfile.mkdtemp(prefix="ri-damaged-") for n in ("part1", "part8")}
     fill(folders["part1"], theirs)
@@ -1782,7 +1796,7 @@ def looked_damaged(note, theirs=WINDOWS, ours=LEAVES, said=(CLEAN, CLEAN), statu
     try:
         t = {**given(root=LEFT, boot=FAT), "diskseq": 7}
         ri.look_into(t, "x86_64")
-        ok, why = ri.check_inside(t["given"])
+        ok, why = ri.check_inside(t["given"], lost)
         return ok or why.code, t["given"]["boot"]["anew"], why
     finally:
         ri.sh, ri.journal, ri.mounted_at, ri.zeros, ri.see_root = kept
@@ -1792,30 +1806,31 @@ def looked_damaged(note, theirs=WINDOWS, ours=LEAVES, said=(CLEAN, CLEAN), statu
 
 CHAIN = DIRTY % "/x\n  Contains a free cluster (595). Assuming EOF."
 ONLY_OURS = {n: d for n, d in LEAVES.items() if n not in THEIRS}
-ALONE_ = f"{B_ID}\n{ri.ALONE}"
+OURS_BROKEN = {"note": B_ID, "ours": ONLY_OURS, "said": (CLEAN, CHAIN)}
 for what, args, want in (
-        ("nothing", {"note": ALONE_}, (True, False)),
-        ("the shared one, also after a cut of ours", {"note": ALONE_, "said": (CHAIN, CLEAN)}, ("damaged", False)),
-        ("  with our loader there", {"note": ALONE_, "theirs": {**WINDOWS, OURS_THERE: SD_BOOT}, "said": (CHAIN, CLEAN)}, ("damaged", False)),
-        ("ours, after a cut, where only our files were and are", {"note": ALONE_, "ours": ONLY_OURS, "said": (CLEAN, CHAIN)}, (True, True)),
-        ("  the same with nothing in it", {"note": ALONE_, "ours": {}, "said": (CLEAN, CHAIN)}, (True, True)),
-        ("  where others' files were", {"note": B_ID, "ours": ONLY_OURS, "said": (CLEAN, CHAIN)}, ("damaged", False)),
-        ("  where others' files are", {"note": ALONE_, "ours": {**ONLY_OURS, "m1n1/boot.bin": b"x"}, "said": (CLEAN, CHAIN)}, ("damaged", False)),
-        ("  where a boot image of another system is", {"note": ALONE_, "ours": {**ONLY_OURS, THEIR_IMAGE: boot_image("other")},
-                                                       "said": (CLEAN, CHAIN)}, ("damaged", False)),
-        ("  where a file of others is at our places", {"note": ALONE_, "ours": {**ONLY_OURS, "loader/entries/other.conf": b"x"},
-                                                       "said": (CLEAN, CHAIN)}, ("damaged", False)),
-        ("ours, by a check that ends as if all were well", {"note": B_ID, "said": (CLEAN, CHAIN), "status": 0}, ("damaged", False)),
+        ("nothing", {"note": B_ID}, (True, False)),
+        ("the shared one, also after a cut of ours", {"note": B_ID, "said": (CHAIN, CLEAN)}, ("damaged", False)),
+        ("  with our loader there", {"note": B_ID, "theirs": {**WINDOWS, OURS_THERE: SD_BOOT}, "said": (CHAIN, CLEAN)}, ("damaged", False)),
+        ("  whatever a person gives up", {"note": B_ID, "said": (CHAIN, CLEAN), "lost": [E_ID, B_ID]}, ("damaged", False)),
+        ("ours, after a cut, where only our files are seen", OURS_BROKEN, ("not_blank", True)),
+        ("  given up by a person", {**OURS_BROKEN, "lost": [B_ID]}, (True, True)),
+        ("  another one given up", {**OURS_BROKEN, "lost": [R_ID, E_ID]}, ("not_blank", True)),
+        ("  the same with nothing in it", {**OURS_BROKEN, "ours": {}}, ("not_blank", True)),
+        ("  where others' files are", {**OURS_BROKEN, "ours": {**ONLY_OURS, "m1n1/boot.bin": b"x"}, "lost": [B_ID]}, ("damaged", False)),
+        ("  where a boot image of another system is", {**OURS_BROKEN, "ours": {**ONLY_OURS, THEIR_IMAGE: boot_image("other")},
+                                                       "lost": [B_ID]}, ("damaged", False)),
+        ("  where a file of others is at our places", {**OURS_BROKEN, "ours": {**ONLY_OURS, "loader/entries/other.conf": b"x"},
+                                                       "lost": [B_ID]}, ("damaged", False)),
+        ("  where the root names none", {**OURS_BROKEN, "note": None}, ("not_blank", True)),
+        ("ours, by a check that ends as if all were well", {**OURS_BROKEN, "status": 0}, ("not_blank", True)),
         ("the shared one, by the same", {"note": B_ID, "said": (CHAIN, CLEAN), "status": 0}, ("damaged", False)),
-        ("  where the root names another partition", {"note": f"{S_ID}\n{ri.ALONE}", "ours": ONLY_OURS, "said": (CLEAN, CHAIN)}, ("damaged", False)),
-        ("  where it names none", {"note": None, "ours": ONLY_OURS, "said": (CLEAN, CHAIN)}, ("damaged", False)),
-        ("both", {"note": ALONE_, "ours": ONLY_OURS, "said": (CHAIN, CHAIN)}, ("damaged", True))):
+        ("both", {**OURS_BROKEN, "said": (CHAIN, CHAIN)}, ("damaged", True))):
     got = looked_damaged(**args)
     check(f"damage on {what}: {want}", got[:2] == want, got)
 SIGNED_SO = {**ONLY_OURS, IMAGE: signed_image("rouge", OTHERS)}
 got = [looked_damaged(None, {**WINDOWS, OURS_THERE: BY_OTHERS}, x)[0] for x in (SIGNED_SO, ONLY_OURS, {})]
 check("a loader there counts as ours by who signed our boot images beside it", got == [True, "other_loader", "other_loader"], got)
-got = looked_damaged(ALONE_, said=(CLEAN.replace("\n/dev", "\n   \n/dev"), CLEAN))
+got = looked_damaged(B_ID, said=(CLEAN.replace("\n/dev", "\n   \n/dev"), CLEAN))
 check("  a line of spaces is an answer that is not known", got[0] == "damaged" and "None" not in got[2], got)
 shutil.rmtree(top)
 
@@ -1917,9 +1932,9 @@ check("the question names what is replaced on the start-up partition",
       "which an earlier installation left and which are replaced:\n              loader\n              EFI/Linux/bootc\n" in text
       and "did not finish" in text
       and "the system goes here; what an installation left is erased, and whatever was put there since is lost too\n" in text, text)
-_, text = question(root=LEFT, esp={"anew": True})
-check("  and a start-up partition that a cut damaged as erased", re.search(
-    r"ERASED: +/dev/sdb1, .*\n.*an installation of ours was cut there and damaged it: what that left is erased\n", text)
+_, text = question(root=LEFT, esp={"anew": True, "damage": "x"})
+check("  and a damaged one that was given up as erased", re.search(
+    r"ERASED: +/dev/sdb1, .*\n.*its file system is damaged, and whatever it holds is erased\n", text)
     and "ADDED TO" not in text, text)
 _, text = question(esp={"there": ["loader", ri.ESP_OURS]})
 check("beside an empty root, it says that a system may still start from there",
@@ -1966,37 +1981,21 @@ check("the start-up partition is cleared before the root is erased",
       esp_gone < next(i for i, (n, a) in enumerate(seen) if n == "wipefs"))
 
 r, seen = drive(given={**two, "esp": {**two["esp"], "holds": ["vfat"], "version": "FAT32", "anew": True}}, esp=card)
-check("one that a cut of ours damaged is made anew", told(r, failed=False) and [
+check("a damaged one that was given up is made anew", told(r, failed=False) and [
     a[-1][-6:] for n, a in seen if n == "mkfs.vfat"] == ["/part1"], seen)
 
 
-def noted(files):
-    """The root's note of an installation where the partition of the boot images holds these files."""
-    said = []
-
-    def see(name, args):
-        if name == "btrfs" and args[:2] == ("filesystem", "sync") and os.path.exists(f"{args[2]}/{ri.ESP_NOTE}"):
-            said.append(open(f"{args[2]}/{ri.ESP_NOTE}").read())
-    on_card(files)
-    for n in THEIRS if files is ONLY_OURS else ():
-        os.unlink(f"{card}/{n}")
-    drive(see, given=two, esp=card)
-    return set(said)
-
-
-for what, files, want in (("others' files", LEAVES, f"{E_ID}\n"), ("ours alone", ONLY_OURS, f"{E_ID}\n{ri.ALONE}\n")):
-    got = noted(files)
-    check(f"the root says that its start-up partition held {what}", got == {want}, got)
-
-
 def clearing(files, node="card"):
-    """clear_esp() over these files -> what the partition held at each sync, in order."""
+    """clear_esp() over these files -> (what stays, or why it refused, what the
+    partition held at each sync, in order)."""
     inst, states = ri.Install({"name": "sdb", "diskseq": 7, "given": two}, {}, [], "x86_64", {}), []
     inst.flush, kept_sh = (lambda: None), ri.sh
     ri.sh = lambda name, *a, **kw: (states.append(set(holds(card))), ri.Ran(0, "", ""))[1]
     on_card(files)
     try:
         inst.clear_esp(card)
+    except ri.Refuse as e:
+        return e, states
     finally:
         ri.sh = kept_sh
     return inst.kept, states
@@ -2005,6 +2004,13 @@ def clearing(files, node="card"):
 kept_files, states = clearing(LEAVES)
 check("what stays is noted before anything goes", sorted(kept_files) == sorted(THEIRS), kept_files)
 check("only what is ours goes, and all of it", states[-1] == set(THEIRS), states)
+for name_ in "loader/entries/theirs.conf", "loader/theirs/x", "EFI/rouge/x", THEIR_IMAGE:
+    why, states = clearing({**LEAVES, name_: boot_image("other")})
+    check(f"somebody's file came there since the look ({name_}): nothing goes, and it is named", isinstance(why, ri.Refuse)
+          and "nothing was removed" in str(why) and name_ in why.detail and states == []
+          and {*LEAVES, *THEIRS, name_} == set(holds(card)), (why, states, sorted(holds(card))))
+on_card(LEAVES)
+kept_files, states = clearing(LEAVES)
 check("  the boot image goes last", [IMAGE in now for now in states] == [True] * (len(states) - 1) + [False], states)
 r, seen = drive(failing((lambda n, a: n == "sync" and a[0] == "--file-system", OSError(errno.EROFS, "Read-only file system"))),
                 given=two, esp=card)
@@ -2207,8 +2213,8 @@ check("beside another system: ends well", told(r, failed=False), r)
 check("  its files are as they were, and our loader is all that came", holds(parts["part1"]) == INSTALLED, sorted(holds(parts["part1"])))
 check("  the boot partition gets its file system, and the shared one none", [
     a[-1][-6:] for n, a in seen if n == "mkfs.vfat"] == ["/part8"], seen)
-check("  the root names the boot partition, and that it held our files alone", {
-    t[1] for t in tops if t[0] == "btrfs"} == {None, f"{B_ID}\n{ri.ALONE}\n"}, [t[:2] for t in tops])
+check("  the root names the boot partition", {
+    t[1] for t in tops if t[0] == "btrfs"} == {None, f"{B_ID}\n"}, [t[:2] for t in tops])
 check("  nothing of ours is left on the boot partition by a record", holds(parts["part8"]) == {}, holds(parts["part8"]))
 looks_ = [(n, a) for n, a in seen if n == "fsck.vfat" or n == "look" and a[0].endswith("/part1")]
 check("  it is looked at right before it is opened, and once it is closed", [n for n, _ in looks_] == [
@@ -2279,7 +2285,7 @@ for runs, want, ends_ in ((1, WINDOWS, 1), (2, INSTALLED, 1), (1, WINDOWS, 0), (
           r["failed"] is True and "(Windows) and let it check this partition first" in r["why"] and "chkdsk S: /f" in r["why"]
           and asked == ["-n"] * runs and holds(parts["part1"]) == want, (r, asked))
 for name_, data in ((OURS_THERE, b"M"), (OURS_THERE, b""), (HALF, BY_OTHERS), (HALF, b"theirs")):
-    for note in None, B_ID, ALONE_:
+    for note in None, B_ID:
         r, seen, tops = beside(facts={"root": {**LEFT, "note": note}}, meanwhile={name_: data})
         check(f"{name_} with {data[:6]!r} there, which nobody's signature makes ours, and a root that names {note and note[-5:]}: it stays",
               told(r, failed=True) and holds(parts["part1"]) == {**WINDOWS, name_: data}

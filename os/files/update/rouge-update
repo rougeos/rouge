@@ -4367,7 +4367,7 @@ def self_test_keep_screen(check):
                 os.chmod(folder, 0o555 if how == "ro" else 0o755)
 
         def shared(files, *args, by=None, image_has=new, mounted=True, state="ro", fails="none", more=(), tells=None, does_cp=None,
-                   does_mv=None, does_rm=None, does_sum=None, compares=None, unit="not-found", looks=0,
+                   does_mv=None, does_rm=None, does_sum=None, compares=None, unit="not-found", looks=0, room=1 << 30, hides="-", twice="-", signer=None,
                    fsck=(0, "fsck.fat 4.2 (2021-01-31)\n/dev/x1: 13 files, 5/99 clusters")):
             """(status, what was asked for, the partition's files after it)."""
             told = tells or f'echo "autofs rw,fd=1"; echo "vfat $(cat "{d}/state"),fmask=0177"'
@@ -4390,7 +4390,12 @@ def self_test_keep_screen(check):
                                *(() if shutil.which("flock") else (("flock", '[ "$*" = "-w 60 9" ]'),)),
                                ("mountpoint", f"exit {int(not mounted)}"),
                                ("systemctl", f'[ "$*" = "show -P LoadState efi.mount" ] || exit 9; echo {unit}'),
-                               ("find", f'[ "$1 $2" != "{efi} -mindepth" ] || [ {looks} = 0 ] || exit {looks}; exec /usr/bin/find "$@"'),
+                               # hides: the name in the list of its folder of what one of ours leads to is another; twice: two have it.
+                               ("find", f'[ "$1 $2" != "{efi} -mindepth" ] || [ {looks} = 0 ] || exit {looks}; '
+                                        f'[ "$6 $7" != "-iname {hides}" ] || exit 0; '
+                                        f'[ "$6 $7" != "-iname {twice}" ] || /usr/bin/find "$@"; exec /usr/bin/find "$@"'),
+                               ("df", f'[ "$*" = "-P -B 1 {efi}" ] || exit 9; echo "Filesystem 1-blocks Used Available Capacity Mounted on"; '
+                                      f'echo "/dev/x1  98304 7 {room} 93% {efi}"'),
                                ("systemd-analyze", compares or '[ "$1 $3" = "compare-versions gt" ] && [ "$2" != "$4" ] && '
                                                    '[ "$(printf "%s\\n" "$2" "$4" | sort -V | tail -n 1)" = "$2" ]')):
                 with open(os.path.join(tools, name), "w") as f:
@@ -4405,7 +4410,7 @@ def self_test_keep_screen(check):
                 with open(path, "w") as f:
                     f.write(text)
             env = dict(os.environ, ROUGE_TEST_EFI=efi, ROUGE_TEST_LOADER=image, ROUGE_TEST_KEPT=os.path.join(d, "kept"),
-                       ROUGE_TEST_SIGNER=rouge_signer.__file__,
+                       ROUGE_TEST_SIGNER=signer or rouge_signer.__file__,
                        ROUGE_TEST_LOCK=os.path.join(d, "lock"), PATH=f"{tools}:{os.environ['PATH']}")
             rc = subprocess.run(["/bin/sh", by or script, *args], env=env, check=False, stdout=subprocess.DEVNULL,
                                 stderr=subprocess.DEVNULL).returncode
@@ -4468,10 +4473,42 @@ def self_test_keep_screen(check):
             {half: by_us[0]}, does_cp="exit 1", **only)[0::2] == (0, {ours: by_us[0]}))
         check("    one that is cut, or that somebody else signed, does not get it", lambda: all(shared(
             {half: x}, does_cp='echo MZ >"$2"; exit 1', **only)[0::2] == (1, {}) for x in (by_us[1][:-9], by_others[1], b"")))
+        # Not readable is not the same as not whole.
+        fails = os.path.join(d, "signer.py")
+
+        def unread(what, half_=by_us[1]):
+            """The signer's look at what a cut left ends so: nothing is opened, and nothing goes."""
+            with open(fails, "w") as f:
+                f.write(f"import runpy, sys\nsys.path.insert(0, {os.path.dirname(rouge_signer.__file__)!r})\n"
+                        f"if sys.argv[1:2] == ['signer'] and sys.argv[2].endswith('.NEW'):\n    {what}\n"
+                        f"runpy.run_path({rouge_signer.__file__!r}, run_name='__main__')\n")
+            return shared({half: half_}, signer=fails, **only) == (1, [], {half: half_})
+        check("    one that cannot be read may be whole: said, not opened, it stays", lambda: all(
+            unread(x) for x in ("raise OSError(5, 'Input/output error')", "sys.exit(2)", "sys.exit(127)")))
+        check("    nor where the look itself is not there", lambda: shared({half: by_us[1]}, signer=fails + "x", **only) == (
+            1, [], {half: by_us[1]}))
         check("  the second name is made, and never opened where it is there", lambda: all(shared(
             {**x, half: b"theirs"}, does_rm="exit 0")[0::2] == (1, {**x, half: b"theirs"}) for x in ({ours: old}, {})))
         check("  a loader that cannot be compared is not another: said, not opened", lambda: all(
             start(x, shut=1, asks=(), does="replace", does_sum=f"echo x; exit {y}") for x in (old, new) for y in (1, 127)))
+        check("  a name of ours that leads to something with another name, or is there twice: said, not opened", lambda: all(
+            shared(x, *y, **{how: z}) == (1, [], x) for x in ({ours: old, half: b"MZ"},) for y in ((), ("replace",))
+            for z in ("EFI", "ROUGE", "BOOTX64.EFI", "BOOTX64.NEW") for how in ("hides", "twice")) and start(None, shut=1, asks=(), hides="ROUGE", besides={"EFI/ROUGE/x": b"x"}))
+        # FAT finds a name in any letters; a folder does so on a Mac, not on Linux.
+        check("    in small letters it is the same name", lambda: shared({"efi/rouge/bootx64.efi": old})[1] != []
+              or not os.path.exists(os.path.join(efi, "EFI")))
+        big = boot_loader("261.5", bytes(5000))
+        check("  no room for the copy: said, not opened", lambda: all(start(
+            old, shut=1, asks=(), image_has=big, room=x, does=y) for x in (0, len(big) - 1) for y in (None, "replace")))
+        check("    just enough", lambda: start(old, left={ours: big}, image_has=big, room=len(big)))
+        check("    with what a cut left, which goes first", lambda: shared(
+            {ours: old, half: bytes(3000)}, image_has=big, room=len(big) - 3000)[0::2] == (0, {ours: big})
+            and shared({ours: old, half: bytes(3000)}, image_has=big, room=len(big) - 3001)[:2] == (1, []))
+        larger = rouge_signer.made_program(b"x", big, key=b"ours")
+        check("    the only whole one gets its name all the same", lambda: shared(
+            {half: by_us[1]}, room=0, does_cp='echo MZ >"$2"; exit 1', image_has=larger)[0::2] == (1, {ours: by_us[1]})
+            and shared({ours: by_us[1]}, room=0, image_has=larger)[:2] == (1, []))
+        check("    how much there is cannot be told: the same as none", lambda: start(old, shut=1, asks=(), room="-"))
         check("  it cannot be opened: said, nothing written", lambda: start(old, shut=32, asks=("rw",), fails="rw"))
         check("  it cannot be shut: said", lambda: start(old, shut=1, left=anew, fails="ro"))
         check("  the copy fails: said, shut, ours as it was", lambda: start(old, shut=1, does_cp='echo MZ >"$2"; exit 1'))
@@ -4604,10 +4641,19 @@ def self_test_check_partition(check):
             open(os.path.join(d, f"nvme0n1p{n}"), "w").close()
             os.symlink(f"nvme0n1p{n}", os.path.join(d, f"7-part{n}"))
 
-        def run(device, what, by="generator.late"):
+        def run(device, what, by="generator.late", fails=0):
             """(status, whether systemd's check ran, for which partition). what:
-            what the unit for /efi says, which the generator `by` made."""
-            asked, units = os.path.join(d, "asked"), os.path.join(d, "units")
+            what the unit for /efi says, which the generator `by` made. fails:
+            which name is not followed, the first asked for or the second."""
+            asked, units, links = (os.path.join(d, n) for n in ("asked", "units", "links"))
+            with open(links, "w"):
+                pass
+            # Linux' own follows a name whose last part is not there; a Mac's fails.
+            last = "" if sys.platform == "linux" else '[ -e "$2" ] || exec echo "$2"; '
+            with open(os.path.join(d, "readlink"), "w") as f:
+                f.write(f'#!/bin/sh\necho >>"{links}"; [ $(wc -l <"{links}") != {fails} ] || exit 1; {last}'
+                        f'exec {shutil.which("readlink")} "$@"\n')
+            os.chmod(os.path.join(d, "readlink"), 0o755)
             with open(os.path.join(d, "fsck"), "w") as f:
                 f.write(f'#!/bin/sh\necho "$*" >"{asked}"; exit 3\n')
             os.chmod(os.path.join(d, "fsck"), 0o755)
@@ -4640,6 +4686,8 @@ def self_test_check_partition(check):
         check("  ours beside it is checked, and what the check says is the unit's end", lambda: run(four, f"What={one}\n") == (3, four))
         check("  the same where the other's name leads nowhere yet", lambda: run(four, f"What={d}/7-part9\n") == (3, four)
               and run(f"{d}/7-part9", f"What={d}/7-part9\n") == (0, None))
+        check("  a name that cannot be followed: nothing is repaired", lambda: all(
+            run(one, f"What={one}\n", fails=x) == (0, None) and run(four, f"What={one}\n", fails=x) == (0, None) for x in (1, 2)))
         check("  nothing is mounted at /efi: all are checked", lambda: run(one, None) == (3, one))
         check("  a mount that names nothing: nothing is repaired", lambda: all(run(x, y) == (0, None) for x in (one, four) for y in ("", "What=\n")))
 

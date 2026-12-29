@@ -28,7 +28,8 @@ signed program does not check the signature: that is the firmware's to do.
 Pure functions first (read a signed program, read signature lists, decide);
 then the one step that touches the computer.
 
-    python3 -I rouge_signer.py signer FILE     the generation of a signed program
+    python3 -I rouge_signer.py signer FILE     the generation of a signed program;
+                                               3 where no one signer is named
     python3 -I rouge_signer.py fat DEVICE      whether nothing is broken on a FAT
                                                partition; if not, what is
     python3 -I rouge_signer.py notice KEK.crt CERT... -- FILE...
@@ -574,9 +575,10 @@ def shared(c):
 # mark of a partition that was not unmounted, which the copy of its first
 # sector does not have. Its label: Windows writes a new one to the root folder
 # alone (fatlabel(8)), and a letter past 127 counts as not valid on x86. And a
-# wrong number of free clusters, which Linux counts anew. A label is anybody's text: at most 11 letters on the one
-# line, so it can be no sentence and hide none.
-LABEL_SAID = r"'[^\x00-\x1f\x7f]{1,11}'"
+# wrong number of free clusters, which Linux counts anew. A label is anybody's
+# text, and stays on its one line, so it can be no sentence and hide none: none
+# of its 11 letters where it is empty, and up to five for each past 127 (" 1/2 ").
+LABEL_SAID = r"'[^\x00-\x1f\x7f]{0,55}'"
 FAT_SAYS = (
     r"fsck\.fat [0-9.]+ \([0-9-]+\)\n",
     r"There are differences between boot sector and its backup\.\n"
@@ -850,6 +852,27 @@ def made_list(*hashes, when=bytes(16), kind=X509_SHA256):
     return b"".join(kind + struct.pack("<III", 28 + each, 0, each) + bytes(16) + h + when for h in hashes)
 
 
+# The size of the volume of made_fat: over 65525 clusters of a sector each, as
+# FAT32 has to have.
+FAT_MADE = 80000 * 512
+
+
+def made_fat(root, first, mark):
+    """[(place, bytes)] of a FAT32 that holds nothing but labels, for a file of
+    FAT_MADE bytes: 32 sectors, two tables of 640, the root folder's cluster."""
+    sector = bytearray(512)
+    sector[0:11] = b"\xeb\x58\x90mkfs.fat"
+    struct.pack_into("<HBHBHHBHHHII", sector, 11, 512, 1, 32, 2, 0, 0, 0xF8, 0, 32, 2, 0, 80000)
+    struct.pack_into("<IHHIHH", sector, 36, 640, 0, 0, 2, 1, 6)
+    struct.pack_into("<BBBI11s8s", sector, 64, 0x80, mark, 0x29, 0x12345678, first, b"FAT32   ")
+    sector[510:] = b"\x55\xaa"
+    copy = bytes(sector[:65]) + b"\0" + bytes(sector[66:])
+    info = b"RRaA" + bytes(480) + b"rrAa" + struct.pack("<II", 80000 - 32 - 2 * 640 - 1, 2) + bytes(14) + b"\x55\xaa"
+    table = struct.pack("<III", 0x0FFFFFF8, 0x0FFFFFFF, 0x0FFFFFF8)
+    return [(0, bytes(sector)), (512, info), (6 * 512, copy), (7 * 512, info), (32 * 512, table), ((32 + 640) * 512, table),
+            ((32 + 2 * 640) * 512, b"" if root is None else root + b"\x08" + bytes(20))]
+
+
 def made_notice(*hashes, date=(2027, 1, 1), **kw):
     stamp = struct.pack("<HBB", *date) + bytes(12)
     cert = struct.pack("<IHH", 24 + 4, 0x200, 0x0EF1) + PKCS7_GUID + b"sign"
@@ -934,7 +957,9 @@ def self_test():
     odd_root = "Volume label '%s' stored in root directory is not valid.\n  Auto-removing label.\n"
     odd_boot = "Label '%s' stored in boot sector is not valid.\n  Auto-removing label from boot sector.\n"
     labels = (in_root % "SYSTEM", two % ("SYSTEM", "NEW VOLUME"), in_boot % "ESP", odd_root % "GER\u00c4T", odd_boot % "GER_T",
-              in_root % "BOB'S DISK", in_root % "' stored in", odd_boot % "GER_T" + odd_root % "GER_T", odd_boot % "GER_T" + in_root % "SYSTEM")
+              in_root % "BOB'S DISK", in_root % "' stored in", odd_boot % "GER_T" + odd_root % "GER_T", odd_boot % "GER_T" + in_root % "SYSTEM",
+              # An empty one, and letters printed as five each where the C library knows them (not on every computer).
+              odd_root % "", odd_boot % "", two % ("SYSTEM", ""), odd_root % (" 1/2 " * 11), odd_boot % (" 1/2 " * 11), two % ("SYSTEM", " 1/2 " * 11))
     for what, status, said in (
             ("nothing", 0, opens + all_), ("the mark of one that was not unmounted", 1, opens + differs + dirty + ends + all_),
             ("a wrong count of what is free", 1, opens + summary + ends + all_),
@@ -961,8 +986,7 @@ def self_test():
             isinstance(fat_damage(1, opens + "".join(both) + dirty + ends + all_, ""), str)
             for label in labels for both in ((x, label), (label, x))))
     # A label is anybody's text: none stands for a sentence, or hides the next.
-    for text in ("A\nB", "\n\nLeaving f", "\r", "\x1b[2K", "", "\x00", "TWELVE CHARS", "SYSTEM' stored in root directory\n" + copies + "/EFI/x",
-                 "A' stored in root directory and label 'B"):
+    for text in ("A\nB", "\n\nLeaving f", "\r", "\x1b[2K", "\x00", "A" * 56, "SYSTEM' stored in root directory\n" + copies + "/EFI/x"):
         check(f"a label that is none refuses: {text!r}", lambda text=text: all(
             fat_damage(1, opens + x + ends + all_, "") for x in (in_root % text, two % ("SYSTEM", text), in_boot % text, odd_root % text)))
     check("  one made like another line is a label, and what follows it counts", lambda: all(
@@ -977,10 +1001,57 @@ def self_test():
                        ("words on its error output", (0, opens + all_, "Warning: FAT32 root dir not in cluster chain!\n")),
                        ("a sentence more", (0, opens + "Something new.\n" + all_, ""))):
         check(f"an answer that is not known refuses, in words: {what}", lambda args=args: bool((fat_damage(*args) or "").strip()))
+    # The same asked of the real one, on volumes made here.
+    tool = shutil.which("fsck.vfat", path=f"{os.environ.get('PATH', '')}:/usr/sbin:/sbin") if sys.platform == "linux" else None
+    if not tool:
+        print("not tried: the real fsck.vfat, which is not here")
+    none, name, umlaut = b"NO NAME    ", b"SYSTEM     ", b"BOOT\x8e\x99     "
+
+    def really(what, root, first, mark=False, harm=(), sound=True):
+        """A FAT32 with a label in its root folder (None: no entry) and one in
+        its first sector and that one's copy, the mark of one that was not
+        unmounted, and other bytes at places of its own."""
+        with tempfile.TemporaryFile() as f:
+            for at, data in (*made_fat(root, first, mark), *harm):
+                f.seek(at)
+                f.write(data)
+            f.truncate(FAT_MADE)
+            f.flush()
+            # As shared-efi asks (rouge_signer.py fat), and as the installer.
+            for asks in {"LC_ALL": "C"}, {"LANG": "C.UTF-8"}:
+                r = subprocess.run([tool, "-n", "/dev/stdin"], stdin=f, capture_output=True, text=True, errors="replace", env=asks)
+                damage = fat_damage(r.returncode, r.stdout, r.stderr)
+                if (damage is None) != sound:
+                    raise AssertionError(f"{asks}: {damage!r}, {r.stdout!r}, {r.stderr!r}")
+        return True
+    for mark in (False, True) if tool else ():
+        for what, *labels in (
+                ("a label in the root folder alone", name, none), ("in the first sector alone", None, name), ("in none", None, none),
+                ("two that differ", name, b"OTHER      "), ("one with letters past 127, and the old one in the first sector", umlaut, name),
+                ("one with letters past 127 in the root folder alone", umlaut, none), ("in the first sector alone", None, umlaut), ("in both", umlaut, umlaut),
+                *((f"eleven times {bytes([c])!r}", *x) for c in b"\xac\xe1\xff" for x in ((bytes([c]) * 11, none), (None, bytes([c]) * 11), (name, bytes([c]) * 11))),
+                *((f"an empty one of {e[:1]!r}", *x) for e in (b" " * 11, bytes(11)) for x in ((e, none), (e, name), (None, e), (name, e)))):
+            check(f"the real fsck.vfat: {what}{', and the mark' if mark else ''}", lambda what=what, labels=labels, mark=mark: really(what, *labels, mark))
+        check("  tables that differ refuse, whatever the label", lambda mark=mark: all(
+            really("", *x, mark, [(32 * 512 + 4 * 90, b"\xff\xff\xff\x0f")], False) for x in ((name, none), (umlaut, name), (None, b" " * 11), (b"\xac" * 11, none))))
     check("a command line names one version", lambda: named_by(b"composefs.digest=v1-sha512-12:ab\0") == "ab"
           and named_by(b"quiet") is None
           and named_by(b"composefs.digest=v1-sha512-12:ab composefs.digest=v1-sha512-12:cd") is None)
     d = tempfile.mkdtemp()
+
+    def asked(data, name="program"):
+        """The end of `rouge_signer.py signer FILE`, and what it prints."""
+        path = os.path.join(d, name)
+        if data is not None:
+            with open(path, "wb") as f:
+                f.write(data)
+        r = subprocess.run([sys.executable, "-I", os.path.realpath(__file__), "signer", path], stdin=subprocess.DEVNULL,
+                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        return r.returncode, r.stdout.strip()
+    check("who signed a file: its generation", lambda: asked(program) == (0, old.hex()))
+    check("  nobody, or two, or a copy that was cut: 3", lambda: all(asked(x) == (3, "") for x in (
+        made_program(b"a"), program[:-9], b"", b"MZ", made_program(b"a", key=(b"key1", b"key2")))))
+    check("  a file that cannot be read is neither: 1", lambda: asked(None, "none") == asked(None, ".") == (1, ""))
     try:
         for name, test in scenarios(os.path.join(d, "s"), shutil):
             check(name, test)
@@ -1346,10 +1417,17 @@ def scenarios(d, shutil):
 
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "signer":
-        found = inspect(sys.argv[2])
-        need(found is not None and found["signers"] is not None and len(found["signers"]) == 1,
-             "no one signer can be read")
-        print(next(iter(found["signers"])).hex())
+        # Read to its end first: an error there is no answer about a signature.
+        # That there is no one signer ends with 3, which nothing else does
+        # (Python itself has 1 and 2).
+        with open(sys.argv[2], "rb") as f:
+            while f.read(1 << 20):
+                pass
+        by = (inspect(sys.argv[2]) or {"signers": None})["signers"] or ()
+        if len(by) != 1:
+            print(f"{sys.argv[2]}: no one signer can be read", file=sys.stderr)
+            sys.exit(3)
+        print(next(iter(by)).hex())
     elif len(sys.argv) == 3 and sys.argv[1] == "fat":
         try:
             r = subprocess.run(["fsck.vfat", "-n", sys.argv[2]], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
