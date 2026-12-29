@@ -795,6 +795,20 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     // A field that corrects starts autocorrect's loads at its first focus (autocorrect.rs).
     let is_correcting = n.kind == Kind::Input && p.effective_spelling() == kit_core::props::Spelling::Correct;
     let listens_focus = p.listens(listen::FOCUS);
+    // A modifier pressed by itself is no key press: it is heard as hardware input, by what has the focus.
+    // (No focus handler beside it: one that asks for the host panics in the runtime a popup is measured in.)
+    if p.listens(listen::ALT_KEY) {
+        e = e.on_physical_input(move |_: &mut Host, input: &rune::PhysicalInput, tx: &mut Tx| {
+            let held = match input {
+                rune::PhysicalInput::Modifiers(mods) => mods.alt,
+                rune::PhysicalInput::FocusLost => false,
+                rune::PhysicalInput::Key { .. } => return false,
+            };
+            emit(Event::AltKey { id, held });
+            tx.live_only();
+            false
+        });
+    }
     // An input's initial selection is spent at its first focus, however it comes (host.rs, T639).
     let selects_initially = n.kind == Kind::Input && p.initial_selection.is_some();
     if listens_focus || n.kind == Kind::Input || is_kept {

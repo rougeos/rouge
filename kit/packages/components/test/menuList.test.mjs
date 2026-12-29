@@ -114,3 +114,63 @@ test("a pointer that comes back to a row as its submenu closes lights the row, a
   assert.deepEqual(f.state(), { lit: ["share"], open: true });
   f.end();
 });
+
+/** A menu with an alternate (T2541), its picks, and what a test does with the Option key. */
+async function alternates(t) {
+  t.mock.method(m.native, "hasSystemMenus", () => false);
+  t.mock.method(m.native, "rect", () => null);
+  const picked = [], drawn = [];
+  t.mock.method(m.native, "afterDrawn", (_node, then) => void drawn.push(then));
+  const entries = [{ value: "quit", label: "Quit", alternate: { value: "force", label: "Force Quit", isDestructive: true } }, { value: "keep", label: "Keep" }];
+  let r;
+  act(() => {
+    r = create(h(m.MenuList, {
+      label: "App", entries, role: "menu", overlay: { anchor: "app", modal: true }, size: "regular", testID: "app",
+      onPick: (v) => picked.push(v), onClose() {},
+    }), { createNodeMock: () => ({}) });
+  });
+  const host = (id) => r.root.findAll((n) => typeof n.type === "string" && n.props.testID === id)[0]?.props;
+  return {
+    picked,
+    option: (isHeld) => act(async () => host("app").onAltKey(isHeld)),
+    key: (key) => act(async () => host("app").onKeyDown({ key })),
+    press: () => act(async () => host("app-quit").onPress({})),
+    drawn: () => act(async () => drawn.splice(0).forEach((then) => then())),
+    row: () => host("app-quit")["aria-label"],
+    end: () => act(() => r.unmount()),
+  };
+}
+
+test("an alternate is shown while Option is held, and a press chooses what is shown", async (t) => {
+  const f = await alternates(t);
+  assert.equal(f.row(), "Quit");
+  await f.option(true);
+  assert.equal(f.row(), "Force Quit");
+  await f.press();
+  await f.drawn();
+  assert.deepEqual(f.picked, ["force"]);
+  f.end();
+});
+
+test("an alternate goes as Option is let go, and the item is chosen", async (t) => {
+  const f = await alternates(t);
+  await f.option(true);
+  await f.option(false);
+  assert.equal(f.row(), "Quit");
+  await f.press();
+  await f.drawn();
+  assert.deepEqual(f.picked, ["quit"]);
+  f.end();
+});
+
+test("a highlighted row changes under Option, Return chooses what it shows, and it keeps that as it leaves", async (t) => {
+  const f = await alternates(t);
+  await f.key("ArrowDown");
+  await f.option(true);
+  await f.key("Enter");
+  await f.option(false);
+  assert.equal(f.row(), "Force Quit", "the row that was chosen does not change as the menu leaves");
+  await f.drawn();
+  assert.deepEqual(f.picked, ["force"]);
+  f.end();
+});

@@ -557,6 +557,26 @@ export const MenuEntryOpen = entry("Menu", () => (
   </Stage>
 ), { group: "Components/Menu", size: [640, 540], keywords: ["dropdown"] });
 
+const ALTERNATES: MenuEntry[] = [
+  { value: "keep", label: "Keep in Dock", isChecked: true },
+  { separator: true },
+  { value: "quit", label: "Quit", alternate: { value: "forceQuit", label: "Force Quit", isDestructive: true } },
+];
+
+export const MenuAlternate = entry("Menu: Option held", () => (
+  <Stage>
+    <Note>An item may have an alternate, shown and chosen in its place while Option is held. The row is as wide as the wider of the two, so that nothing moves. Left: as it opens. Right: with Option held.</Note>
+    <Line4>
+      <Menu label="App" entries={ALTERNATES} onAction={() => {}} isInitiallyOpen testID="alternate-off" trigger={<Button>App</Button>} />
+    </Line4>
+    <MenuRoom />
+    <Line4>
+      <Menu label="App" entries={ALTERNATES} onAction={() => {}} isInitiallyOpen isInitiallyOptionHeld testID="alternate-on" trigger={<Button>App</Button>} />
+    </Line4>
+    <MenuRoom />
+  </Stage>
+), { group: "Components/Menu", size: [640, 620], keywords: ["alternate"] });
+
 export const MenuSubmenu = entry("Menu: submenu", () => (
   <Stage>
     <Note>{SUBMENU_NOTE}</Note>

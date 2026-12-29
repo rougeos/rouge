@@ -3194,6 +3194,20 @@ size.
 - **macOS**: changes it. Heard with VoiceOver on the test machine, in a table and a sidebar.
 - **In the pin** since 2026-12-28: four commits, `20fcc443` to `00f47828` (in `04443baa`, tag `pin-2026-12-28i`), on `59caf08a`.
 
+### Proposed: a popup's modifiers before it is mapped (`popup-modifiers-before-mapped.patch`)
+
+- **What**: the popup host hands a popup's content the modifiers also while the popup is not yet mapped.
+- **Why**: a popup is given the keyboard, and told the modifiers, before the host has it as mapped. The host
+  dropped them, and the wire, which holds them as sent, sends them again only at a change. A menu that
+  opens with Option held so showed no alternate (T2541). Traced in a hosted run: `alt=true`, not mapped.
+- **What could notice**: an element's `on_physical_input` in a popup can be told the modifiers before the
+  popup's first frame.
+- **To take it out**: a menu opened with Option held shows its alternate at the next change of a modifier.
+- **Tests**: none in the renderer. In the framework: with it, dock menus opened with Alt held say "Force
+  Quit" (a trial job; the check comes to `dock.py` with the pin).
+- **Upstream**: a candidate, not reported.
+- **Status**: proposed, not in the pin. Made against `41ee00b6`.
+
 ## Open
 
 - A window on the CPU painter whose frame first needs the GPU (an effect slot, a shader) paints that frame once on the CPU without it, then moves to the GPU (seen in T226 on a software adapter). Our scenes avoid it by staying plain without a real GPU (docs/scenes.md, "Without a GPU"); a later use on a machine that has a GPU but opens a window on the CPU painter may meet it: the fix would keep the previous picture until the GPU draws.
