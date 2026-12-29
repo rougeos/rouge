@@ -5,7 +5,7 @@ status: in-progress
 owner: t1138-app-names
 area: os
 created: 2026-12-27
-updated: 2026-12-29T02:01Z
+updated: 2026-12-29T02:30Z
 parent: T516
 ---
 
@@ -48,3 +48,4 @@ First it is tried with the apps service itself, which people's installs go throu
 - 2026-12-29T00:16Z Finished, and in the twenty-third joint branch, whose first full run is under way (52406749707). Nobody works on it until that is read.
 - 2026-12-29T01:58Z Its rows were green in the twenty-third's first full run (52406749707). The second one is under way (52427324947); the task is closed when that branch is on main.
 - 2026-12-29T02:01Z F14's 'no network is Offline' was red once on main (52413087791): the question was cut after 28 s with SourceDown, so a default route was there again at its end; a green run answers Offline in 3 s. Test repair on the local branch base/f14-offline: the network's device is disconnected for that question, and the routes are recorded at its end. Not run.
+- 2026-12-29T02:30Z The repaired check of an app store without a network is green on main's image (part FP, run 52430313846): the service answers 'offline' after 3 s, with the network really gone until the answer is there. All 31 rows of that part are as they should be. It goes into the twenty-fourth joint branch.

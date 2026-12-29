@@ -5,7 +5,7 @@ status: in-progress
 owner: t1901-design
 area: os
 created: 2026-12-27
-updated: 2026-12-29T01:59Z
+updated: 2026-12-29T02:14Z
 blocked: On main with the sixteenth joint branch, and green on x86_64. Left: the same Wi-Fi tests on an arm64 image.
 parent: T1901
 ---
@@ -77,3 +77,5 @@ Nothing changes for a person, for Settings or for NetworkManager.
 - 2026-12-29T01:54Z One check of NW24 was red in main's full run (52413087791): the helper wrote "TDLS: Failed to open l2_packet connection" once, and the check counts any failed opening as a refused right. The network was joined again each time, and nothing says that a right was missing. It is being read in the helper's source, and the test job runs once more.
 - 2026-12-29T01:59Z The red row of NW24 on main: by the helper's source the line comes when the card is gone at the moment it is opened, or a right is missing, and a missing right says so in words the test looks for. The run did not print the reason's line, so which card moment it was is not known.
   - A change of the test alone is a local commit on base/wifi-helper-3, not run on an image: refused rights stay red, and the reason's line is printed.
+- 2026-12-29T02:14Z The corrected check of what the Wi-Fi helper is refused is green on the image of main (run 52429467340). It now tells a card that is gone from a right that is missing.
+- 2026-12-29T02:14Z To be exact: the line that made the check red on main did not come in this run. So the run shows that the corrected check still works, not how it takes that line; that part is by reading.

@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-29T01:56Z
+updated: 2026-12-29T02:38Z
 ---
 
 ## Goal
@@ -280,3 +280,5 @@ A firmware update being written always holds a restart, whatever you choose here
   - To repair: a yes that crosses a computer going to sleep in that very moment, and the order of two messages when somebody else comes forward while a question stands.
   - One worry was tried on a real login service and does not hold: a lock is noticed.
   - Smaller points and four tests that judged too little are repaired with it.
+- 2026-12-29T02:37Z The desktop's question: review points repaired, one commit on base/admin-question (local). Whole suite green: account service 481 passed (91 root tests not run here), the shared crate 59 and 2, leave service 37, check-sources 37 of 37 run. Next: the desktop's trial again on this head.
+- 2026-12-29T02:38Z The question's two halves together, without an image: the service of the new head against a copy of the desktop's compositor, all 15 steps pass. The limits of 2 and 10 minutes are not waited out there; the unit tests move the clock.

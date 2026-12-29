@@ -347,7 +347,7 @@ Beside it, small pieces that need nobody's answer, started on 2026-12-25 while t
   - an app finds printers and players on the home network (T2333);
   - an administrator's switch for dev mode (T2352);
 - **The twenty-fourth joint branch:**
-  - the microphone stays shut until the person says yes to that app (T2299). It was planned for the twenty-third and held back over a failing sound check, which gave its yes before the app had ever started; a first start drops that yes, by design. The check is corrected, and the microphone goes in once it is green on an image;
+  - the microphone stays shut until the person says yes to that app (T2299). It was planned for the twenty-third and held back over a failing sound check, which gave its yes before the app had ever started; a first start drops that yes, by design. The check is corrected and green on an image, and the microphone goes in;
   - the boot loader built by us (T2351), and the first stage of installing beside a system that is there (T1619) if its repairs are read by then. That one is offered to nobody before it was tried beside a real Windows. A Windows on another disk in the start list is a piece of its own, later (T2493);
   - the kernel's options for routes on the PC, as the Mac has them already (T1917);
   - Restart and Shut Down on the sign-in screen (T2455), the service's half and the desktop's;

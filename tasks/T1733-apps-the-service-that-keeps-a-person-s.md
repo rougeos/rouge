@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-29T00:02Z
+updated: 2026-12-29T02:46Z
 blocked: The base's half is done. It is switched on together with the desktop version that has the dialog (T1734).
 parent: T277
 ---
@@ -323,3 +323,5 @@ Lean: 1
 - 2026-12-28T20:23Z In the twenty-second joint branch, whose full run is 52378108775 since 20:22Z. Its rows are read when that run's tests have ended.
 - 2026-12-29T00:02Z checked: Read by both outside readers before it merges
 - 2026-12-29T00:02Z On main (463cddb27f, full run 52404729987). The question at an app's first start is switched on in the development image. Read by both outside readers, twice. Left: three real apps in a VM.
+- 2026-12-29T02:46Z On the test PC, with the twenty-second image: the question came before the first start of Firefox and of Chromium, both from the store. After Don't Open nothing started and nothing was kept; after Open with one switch on, the app started and the answer was kept.
+  - Firefox was first said to be of a publisher who is not confirmed, though its source confirms it. The list of the source there was from 2026-12-23, fetched by an older image, and one whose origin is not known is not read. After the store's own fetch the service says that it is confirmed. A computer that is set up with this image has no such list.
