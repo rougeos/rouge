@@ -268,6 +268,7 @@ OUR_SLICES = ("rougeinstall.slice", "rougenet.slice")
 # Units of ours that do belong with an app, by name, each with its reason.
 WITH_AN_APP = (
     "rouge-x11@.service",  # the X server of one app: paused and ended with it (T919, D196)
+    "rouge-x11-nocard@.service",  # the same, for an app that is not given the graphics card
     "rouge-environments-engine@.service",  # an environment's containers, the person's own programs (T2353)
 )
 

@@ -1,18 +1,21 @@
 Subject: Give each start that may use X11 an X server of its own
 
 An app may use X11 when it has the permission x11, or fallback-x11 and no
-permission for Wayland. The X server of whoever starts the app is never
+permission for Wayland; a no to x11 from any layer, or from the ceiling,
+takes fallback-x11 away too. The X server of whoever runs the app is never
 given: /tmp/.X11-unix is covered and DISPLAY and XAUTHORITY are unset at
 every start. A start that may use X11, and made its own scope, gets a
 folder under the runtime directory, a Wayland security context of its own
 there, and the system's units rouge-x11@.socket and .service of the
-person's service manager; the sandbox gets that one socket, read-only, at
-/tmp/.X11-unix/X0, and DISPLAY=:0. Where one of these fails the app starts
-without X11 and the reason is printed. The units are the system's
-(os/docs/x11-apps.md). Against Flatpak 1.18.6, after 0019.
+person's service manager, or rouge-x11-nocard@ for an app that is not given
+the graphics card; the sandbox gets that one socket, read-only, at
+/tmp/.X11-unix/X0, and DISPLAY=:0. Where one of these fails, or the manager
+does not answer within 10 s, the app starts without X11 and the reason is
+printed. The units are the system's (os/docs/x11-apps.md). Against Flatpak
+1.18.6, after 0019.
 
 diff --git a/common/flatpak-context.c b/common/flatpak-context.c
-index 6d469f5..158e56d 100644
+index 6d469f5..19d2f9f 100644
 --- a/common/flatpak-context.c
 +++ b/common/flatpak-context.c
 @@ -5207,6 +5207,7 @@ flatpak_context_compute_allowed_sockets (FlatpakContext                   *conte
@@ -44,6 +47,25 @@ index 6d469f5..158e56d 100644
  }
  
  FlatpakContextDevices
+@@ -6140,6 +6149,18 @@ flatpak_context_apply_ceiling (FlatpakContext *context, FlatpakCeiling *ceiling)
+ 
+   ceiling_cap_permissions (ceiling, CEILING_SHARED, context->shares_permissions);
+   ceiling_cap_permissions (ceiling, CEILING_SOCKET, context->socket_permissions);
++  /* A no to x11, from any layer or from the ceiling, is a no to fallback-x11
++   * too (Rouge): taken away here, after every layer, so that the app's record
++   * and a sub-sandbox do not carry it either. */
++  {
++    FlatpakPermission *x11 = g_hash_table_lookup (context->socket_permissions, "x11");
++    FlatpakPermission *fallback = g_hash_table_lookup (context->socket_permissions, "fallback-x11");
++
++    if (fallback != NULL &&
++        (!ceiling_has (ceiling, CEILING_SOCKET, "x11") ||
++         (x11 != NULL && !x11->allowed && x11->conditionals->len == 0)))
++      flatpak_permission_set_not_allowed (fallback);
++  }
+   ceiling_cap_permissions (ceiling, CEILING_DEVICE, context->device_permissions);
+   ceiling_cap_permissions (ceiling, CEILING_FEATURE, context->features_permissions);
+ 
 diff --git a/common/flatpak-run-sockets.c b/common/flatpak-run-sockets.c
 index f9d0547..eb063a0 100644
 --- a/common/flatpak-run-sockets.c
@@ -156,10 +178,10 @@ index c8d2b8f..4f7b659 100644
                                                     &wayland_socket))
      {
 diff --git a/common/flatpak-run-x11-private.h b/common/flatpak-run-x11-private.h
-index 96da2e6..9abc803 100644
+index 96da2e6..4a5c663 100644
 --- a/common/flatpak-run-x11-private.h
 +++ b/common/flatpak-run-x11-private.h
-@@ -28,6 +28,12 @@
+@@ -28,6 +28,13 @@
  
  G_BEGIN_DECLS
  
@@ -167,13 +189,14 @@ index 96da2e6..9abc803 100644
 +                                       const char   *app_id,
 +                                       const char   *instance_id,
 +                                       const char   *instance,
++                                       gboolean      card,
 +                                       GError      **error);
 +
  void flatpak_run_add_x11_args (FlatpakBwrap         *bwrap,
                                 gboolean              allowed,
                                 FlatpakContextShares  shares);
 diff --git a/common/flatpak-run-x11.c b/common/flatpak-run-x11.c
-index 90931c2..a7c8aab 100644
+index 90931c2..49b6307 100644
 --- a/common/flatpak-run-x11.c
 +++ b/common/flatpak-run-x11.c
 @@ -21,8 +21,13 @@
@@ -198,7 +221,7 @@ index 90931c2..a7c8aab 100644
        return;
      }
  
-@@ -331,3 +337,204 @@ flatpak_run_add_x11_args (FlatpakBwrap         *bwrap,
+@@ -331,3 +337,255 @@ flatpak_run_add_x11_args (FlatpakBwrap         *bwrap,
        flatpak_bwrap_unset_env (bwrap, "DISPLAY");
      }
  }
@@ -211,15 +234,50 @@ index 90931c2..a7c8aab 100644
 + * are the app's, and it ends with the app's scope. The app gets its socket and
 + * no other, in a folder of its own at /tmp/.X11-unix.
 + */
-+#define X11_UNIT_TIMEOUT_SECONDS 30
++/* One limit over everything that is asked of the person's service manager at a
++ * start, the stop after a failure included: 10 s. */
++#define X11_START_SECONDS 8
++#define X11_STOP_SECONDS 2
 +
-+typedef struct
++static gboolean
++x11_expired (gpointer cancellable)
 +{
-+  GMainLoop *loop;
-+  const char *job;
-+  char *result;
-+} X11Job;
++  g_cancellable_cancel (cancellable);
++  return G_SOURCE_REMOVE;
++}
 +
++/* CANCELLABLE is cancelled in SECONDS, by CONTEXT. */
++static GSource *
++x11_deadline (GMainContext *context,
++              GCancellable *cancellable,
++              guint         seconds)
++{
++  GSource *source = g_timeout_source_new_seconds (seconds);
++
++  g_source_set_callback (source, x11_expired, cancellable, NULL);
++  g_source_attach (source, context);
++  return source;
++}
++
++static void
++x11_closed (GDBusConnection *conn,
++            gboolean         remote_peer_vanished,
++            GError          *error,
++            gpointer         cancellable)
++{
++  g_cancellable_cancel (cancellable);
++}
++
++static void
++x11_ready (GObject      *source,
++           GAsyncResult *result,
++           gpointer      user_data)
++{
++  *(GAsyncResult **) user_data = g_object_ref (result);
++}
++
++/* Every job that ended, by its path: one may end before we have read the
++ * answer that names ours. */
 +static void
 +x11_job_removed (GDBusConnection *conn,
 +                 const char      *sender,
@@ -229,39 +287,28 @@ index 90931c2..a7c8aab 100644
 +                 GVariant        *parameters,
 +                 gpointer         user_data)
 +{
-+  X11Job *data = user_data;
 +  const char *job, *unit, *result;
 +  guint32 id;
 +
 +  g_variant_get (parameters, "(u&o&s&s)", &id, &job, &unit, &result);
-+  if (g_strcmp0 (job, data->job) == 0)
-+    {
-+      data->result = g_strdup (result);
-+      g_main_loop_quit (data->loop);
-+    }
++  g_hash_table_insert (user_data, g_strdup (job), g_strdup (result));
 +}
 +
-+static gboolean
-+x11_job_timeout (gpointer user_data)
-+{
-+  g_main_loop_quit (user_data);
-+  return G_SOURCE_REMOVE;
-+}
-+
-+/* StartUnit or StopUnit, and the end of its job. */
++/* StartUnit or StopUnit, and the end of its job, until CANCELLABLE says no
++ * longer. */
 +static gboolean
 +x11_unit_job (GDBusConnection *conn,
 +              GMainContext    *context,
++              GCancellable    *cancellable,
 +              const char      *method,
 +              const char      *unit,
 +              GError         **error)
 +{
-+  g_autoptr(GMainLoop) loop = g_main_loop_new (context, FALSE);
++  g_autoptr(GHashTable) ended = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, g_free);
++  g_autoptr(GAsyncResult) done = NULL;
 +  g_autoptr(GVariant) reply = NULL;
-+  g_autoptr(GSource) timeout = NULL;
-+  g_autofree char *result = NULL;
 +  g_autofree char *job = NULL;
-+  X11Job data = { loop, NULL, NULL };
++  const char *result = NULL;
 +  guint subscription;
 +
 +  subscription = g_dbus_connection_signal_subscribe (conn, NULL,
@@ -269,24 +316,24 @@ index 90931c2..a7c8aab 100644
 +                                                     "JobRemoved",
 +                                                     "/org/freedesktop/systemd1",
 +                                                     NULL, G_DBUS_SIGNAL_FLAGS_NONE,
-+                                                     x11_job_removed, &data, NULL);
-+  reply = g_dbus_connection_call_sync (conn, NULL,
-+                                       "/org/freedesktop/systemd1",
-+                                       "org.freedesktop.systemd1.Manager",
-+                                       method,
-+                                       g_variant_new ("(ss)", unit, "replace"),
-+                                       G_VARIANT_TYPE ("(o)"),
-+                                       G_DBUS_CALL_FLAGS_NONE, -1, NULL, error);
++                                                     x11_job_removed, ended, NULL);
++  g_dbus_connection_call (conn, NULL,
++                          "/org/freedesktop/systemd1",
++                          "org.freedesktop.systemd1.Manager",
++                          method,
++                          g_variant_new ("(ss)", unit, "replace"),
++                          G_VARIANT_TYPE ("(o)"),
++                          G_DBUS_CALL_FLAGS_NONE, -1, cancellable, x11_ready, &done);
++  while (done == NULL)
++    g_main_context_iteration (context, TRUE);
++  reply = g_dbus_connection_call_finish (conn, done, error);
 +  if (reply != NULL)
 +    {
 +      g_variant_get (reply, "(o)", &job);
-+      data.job = job;
-+      timeout = g_timeout_source_new_seconds (X11_UNIT_TIMEOUT_SECONDS);
-+      g_source_set_callback (timeout, x11_job_timeout, loop, NULL);
-+      g_source_attach (timeout, context);
-+      g_main_loop_run (loop);
-+      g_source_destroy (timeout);
-+      result = data.result;
++      while ((result = g_hash_table_lookup (ended, job)) == NULL &&
++             !g_cancellable_is_cancelled (cancellable) &&
++             !g_dbus_connection_is_closed (conn))
++        g_main_context_iteration (context, TRUE);
 +    }
 +  g_dbus_connection_signal_unsubscribe (conn, subscription);
 +
@@ -315,24 +362,28 @@ index 90931c2..a7c8aab 100644
 + *
 + * Gives this start an X server of its own, or nothing: called only when the
 + * app may use X11 and this start's scope was made by us, and after
-+ * flatpak_run_add_x11_args, which covered /tmp/.X11-unix. On failure the
-+ * app starts without X11 and the reason is printed.
++ * flatpak_run_add_x11_args, which covered /tmp/.X11-unix. A server for an app
++ * that is not given the graphics card (CARD) is not given it either. On failure
++ * the app starts without X11 and the reason is printed.
 + */
 +gboolean
 +flatpak_run_add_own_x11_args (FlatpakBwrap *bwrap,
 +                              const char   *app_id,
 +                              const char   *instance_id,
 +                              const char   *instance,
++                              gboolean      card,
 +                              GError      **error)
 +{
 +  g_autofree char *base = g_strdup_printf ("/run/user/%u/rouge-x11", getuid ());
 +  g_autofree char *socket = g_build_filename (base, instance, "X0", NULL);
-+  g_autofree char *unit = g_strdup_printf ("rouge-x11@%s.socket", instance);
++  g_autofree char *unit = g_strdup_printf ("rouge-x11%s@%s.socket", card ? "" : "-nocard", instance);
 +  g_autofree char *manager = g_strdup_printf ("unix:path=/run/user/%u/systemd/private", getuid ());
 +  g_autofree char *wayland = NULL;
 +  g_autoptr(GMainContextPopDefault) context = NULL;
++  g_autoptr(GCancellable) cancellable = g_cancellable_new ();
 +  g_autoptr(GDBusConnection) conn = NULL;
-+  g_autoptr(GError) stop_error = NULL;
++  g_autoptr(GSource) deadline = NULL;
++  g_autoptr(GAsyncResult) connected = NULL;
 +  glnx_autofd int base_fd = -1;
 +  glnx_autofd int dir_fd = -1;
 +  struct sockaddr_un address;
@@ -372,15 +423,21 @@ index 90931c2..a7c8aab 100644
 +    }
 +
 +  context = flatpak_main_context_new_default ();
-+  conn = g_dbus_connection_new_for_address_sync (manager,
-+                                                 G_DBUS_CONNECTION_FLAGS_AUTHENTICATION_CLIENT,
-+                                                 NULL, NULL, error);
++  deadline = x11_deadline (context, cancellable, X11_START_SECONDS);
++  g_dbus_connection_new_for_address (manager,
++                                     G_DBUS_CONNECTION_FLAGS_AUTHENTICATION_CLIENT,
++                                     NULL, cancellable, x11_ready, &connected);
++  while (connected == NULL)
++    g_main_context_iteration (context, TRUE);
++  conn = g_dbus_connection_new_for_address_finish (connected, error);
 +  if (conn == NULL)
 +    goto fail;
++  g_signal_connect (conn, "closed", G_CALLBACK (x11_closed), cancellable);
 +
 +  started = TRUE;
-+  if (!x11_unit_job (conn, context, "StartUnit", unit, error))
++  if (!x11_unit_job (conn, context, cancellable, "StartUnit", unit, error))
 +    goto fail;
++  g_source_destroy (deadline);
 +
 +  if (fstatat (dir_fd, "X0", &st, AT_SYMLINK_NOFOLLOW) != 0 || !S_ISSOCK (st.st_mode))
 +    {
@@ -396,15 +453,32 @@ index 90931c2..a7c8aab 100644
 +  return TRUE;
 +
 +fail:
-+  /* Once the socket unit was asked for: stopped first, then the folder. */
-+  if (started && !x11_unit_job (conn, context, "StopUnit", unit, &stop_error))
-+    g_info ("%s", stop_error->message);
-+  else
-+    x11_remove_folder (base_fd, dir_fd, instance);
++  if (deadline != NULL)
++    g_source_destroy (deadline);
++  if (error != NULL && g_error_matches (*error, G_IO_ERROR, G_IO_ERROR_CANCELLED))
++    {
++      g_clear_error (error);
++      flatpak_fail_error (error, FLATPAK_ERROR_SETUP_FAILED,
++                          "the service manager gave no answer in time");
++    }
++  /* Once the socket unit was asked for: stopped, if the manager will, and then
++   * the folder in every case. A start still waiting finds no security context
++   * and fails. */
++  if (started)
++    {
++      g_autoptr(GCancellable) stop = g_cancellable_new ();
++      g_autoptr(GSource) stop_deadline = x11_deadline (context, stop, X11_STOP_SECONDS);
++      g_autoptr(GError) stop_error = NULL;
++
++      if (!x11_unit_job (conn, context, stop, "StopUnit", unit, &stop_error))
++        g_info ("%s", stop_error->message);
++      g_source_destroy (stop_deadline);
++    }
++  x11_remove_folder (base_fd, dir_fd, instance);
 +  return FALSE;
 +}
 diff --git a/common/flatpak-run.c b/common/flatpak-run.c
-index b386e68..0b45252 100644
+index b386e68..3cb16a6 100644
 --- a/common/flatpak-run.c
 +++ b/common/flatpak-run.c
 @@ -66,6 +66,7 @@
@@ -442,7 +516,7 @@ index b386e68..0b45252 100644
          {
            /* The scope's name is how a service outside the sandbox knows the
             * app. Without it the app would look like the person's own
-@@ -752,6 +757,20 @@ flatpak_run_add_environment_args (FlatpakBwrap           *bwrap,
+@@ -752,6 +757,23 @@ flatpak_run_add_environment_args (FlatpakBwrap           *bwrap,
          }
      }
  
@@ -456,7 +530,10 @@ index b386e68..0b45252 100644
 +
 +      if (!own_scope)
 +        g_printerr ("No X11 for %s: it has no scope of its own\n", app_id);
-+      else if (!flatpak_run_add_own_x11_args (bwrap, app_id, instance_id, instance, &x11_error))
++      else if (!flatpak_run_add_own_x11_args (bwrap, app_id, instance_id, instance,
++                                              (devices & (FLATPAK_CONTEXT_DEVICE_DRI |
++                                                          FLATPAK_CONTEXT_DEVICE_ALL)) != 0,
++                                              &x11_error))
 +        g_printerr ("No X11 for %s: %s\n", app_id, x11_error->message);
 +    }
 +

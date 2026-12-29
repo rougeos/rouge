@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Guest side of F34 and F35 (os/docs/x11-apps.md, T919): our Flatpak gives an app that may use
+"""Guest side of F35 and F36 (os/docs/x11-apps.md, T919): our Flatpak gives an app that may use
 X11 an X server of its own, and no other app one. Inside the booted TEST image, run as root,
 beside flatpak-repo.sh and client.py (desktop/compositor/test/x11, the desktop's test client),
 standard library only.
 
-    x11-flatpak-guest.py             as root: everything; prints {"F34": .., "F35": ..} last
+    x11-flatpak-guest.py             as root: everything; prints {"F35": .., "F36": ..} last
     x11-flatpak-guest.py app         in the sandbox: an app that speaks X11, one command a line
     x11-flatpak-guest.py wayland     as the person: a Wayland program with a window and the clipboard
+    x11-flatpak-guest.py manager HOW as the person: stands in front of their service manager, and
+                                     does HOW to what our Flatpak asks it about an X server
 
 The session is a compositor without a screen, whose keys and focus the test gives it.
 """
@@ -30,7 +32,9 @@ import traceback
 HERE = os.path.dirname(os.path.abspath(__file__))
 USER, PASSWORD = os.environ.get("X11_USER", "x11u"), "x11-flatpak-Check-1"
 WAYLAND = "w-x11"
-# The apps of the test's own repository, and what each asks for.
+# The apps of the test's own repository, and what each asks for. A asks for the
+# graphics card too, B does not.
+CARD = ("A",)
 APPS = {"A": ("org.rouge.Test.X11A", "x11;"),
         "B": ("org.rouge.Test.X11-b", "fallback-x11;"),
         "BOTH": ("org.rouge.Test.X11Both", "wayland;fallback-x11;"),
@@ -38,9 +42,13 @@ APPS = {"A": ("org.rouge.Test.X11A", "x11;"),
 KEY_C, KEY_V = 46, 47  # the kernel's key codes
 COLORS = {"A": 0x336699, "B": 0x993366}
 WORDS = {"A": "alpha-window", "B": "bravo-window"}
-CHECKS = {"F34": {}, "F35": {}}
-SEEN = {"F34": {}, "F35": {}}
+CHECKS = {"F35": {}, "F36": {}}
+SEEN = {"F35": {}, "F36": {}}
 TEXT = "text/plain;charset=utf-8"
+SPAWNED = 97  # seconds a sub-sandbox waits: what it is found by
+# What a start may take whose server cannot be had: the 10 s of Flatpak's limit, and the rest.
+STARTS_IN = 20
+CEILING = "/usr/share/rouge/flatpak/ceiling"
 
 
 def check(test, name, ok):
@@ -113,7 +121,18 @@ def in_sandbox():
                     made = False
                 answer = {"display": os.environ.get("DISPLAY"), "xauthority": os.environ.get("XAUTHORITY"),
                           "x11_dir": before, "made_in_x11_dir": made,
+                          "x0": os.stat("/tmp/.X11-unix/X0").st_ino if "X0" in before else None,
                           "runtime_dir": listing(f"/run/user/{os.getuid()}")}
+            elif word == "spawn":
+                # A sub-sandbox through the portal, which only waits, to be looked at.
+                flags, share = rest.split()
+                r = subprocess.run(
+                    ["gdbus", "call", "--session", "--dest", "org.freedesktop.portal.Flatpak",
+                     "--object-path", "/org/freedesktop/portal/Flatpak",
+                     "--method", "org.freedesktop.portal.Flatpak.Spawn", "b'/'",
+                     f"[b'python3', b'-c', b'import time; time.sleep({SPAWNED})']", "@a{uh} {}", "@a{ss} {}",
+                     flags, f"{{'sandbox-flags': <uint32 {share}>}}"], capture_output=True, text=True, timeout=30)
+                answer = {"rc": r.returncode, "out": (r.stdout + r.stderr).strip()}
             elif word == "connect":
                 name, color = rest.split()
                 app = App("/tmp/.X11-unix/X0", name, name, int(color))
@@ -441,7 +460,7 @@ def until(what, seconds=20):
 
 
 def servers():
-    """[(name, control group)] of every X server's program there is."""
+    """[(name, control group, pid)] of every X server's program there is."""
     found = []
     for pid in filter(str.isdigit, os.listdir("/proc")):
         try:
@@ -449,7 +468,7 @@ def servers():
                 name = f.read().strip()
             if name in ("Xwayland", "xwayland-satell"):
                 with open(f"/proc/{pid}/cgroup") as f:
-                    found.append((name, f.read().strip().split("::", 1)[1]))
+                    found.append((name, f.read().strip().split("::", 1)[1], pid))
         except OSError:
             pass
     return found
@@ -468,7 +487,7 @@ def scopes(person):
 
 def left(person):
     """What there is of any start's X server: processes, units, folders."""
-    _, units = person.run("systemctl --user list-units --all --no-legend --plain 'rouge-x11@*'")
+    _, units = person.run("systemctl --user list-units --all --no-legend --plain 'rouge-x11*@*'")
     folder = f"{person.runtime}/rouge-x11"
     return {"servers": servers(), "units": [u.split()[0] for u in units.splitlines() if u.split()],
             "folders": sorted(os.listdir(folder)) if os.path.isdir(folder) else []}
@@ -499,7 +518,8 @@ def setup():
         with open(f"{d}/metadata", "w") as f:
             f.write(f"[Application]\nname={app}\nruntime=org.rouge.Test.Platform/{arch}/1\n"
                     f"sdk=org.rouge.Test.Platform/{arch}/1\ncommand=start\n\n[Context]\nsockets={sockets}\n"
-                    "filesystems=~/user;\n")
+                    + ("devices=dri;\n" if app in [APPS[c][0] for c in CARD] else "")
+                    + "filesystems=~/user;\n")
         must(f"chmod -R a+rX {d}; flatpak build-export --gpg-sign={key} --gpg-homedir={repo}/gnupg {repo}/repo {d} stable")
     must(f"flatpak build-update-repo --gpg-sign={key} --gpg-homedir={repo}/gnupg {repo}/repo && chmod -R a+rX {repo}/repo {repo}/key.gpg")
     person.must(f"flatpak remote-add --user --gpg-import={repo}/key.gpg x11-test file://{repo}/repo")
@@ -529,63 +549,73 @@ def none_given(person, which, name, options=""):
     """An app that may not: no display, an empty folder, nothing made for it."""
     app = start(person, which, options)
     r = app("report")
-    SEEN["F34"][name] = r
-    check("F34", f"{name}: no DISPLAY, nothing at /tmp/.X11-unix, no folder of the sockets",
+    SEEN["F35"][name] = r
+    check("F35", f"{name}: no DISPLAY, nothing at /tmp/.X11-unix, no folder of the sockets",
           "display" in r and r["display"] is None and r["xauthority"] is None and r["x11_dir"] == []
           and "rouge-x11" not in r["runtime_dir"] and nothing(left(person)))
     app.close()
 
 
 def test(person, work):
-    check("F34", "with no app running, no X process, unit or folder", nothing(left(person)))
+    check("F35", "with no app running, no X process, unit or folder", nothing(left(person)))
     a = start(person, "A")
     r = a("report")
-    SEEN["F34"]["A in its sandbox"] = r
-    check("F34", "x11: DISPLAY is :0, and no authority file", r.get("display") == ":0" and r.get("xauthority") is None)
-    check("F34", "x11: /tmp/.X11-unix holds its own socket and nothing else, read-only",
+    SEEN["F35"]["A in its sandbox"] = r
+    check("F35", "x11: DISPLAY is :0, and no authority file", r.get("display") == ":0" and r.get("xauthority") is None)
+    check("F35", "x11: /tmp/.X11-unix holds its own socket and nothing else, read-only",
           r.get("x11_dir") == ["X0"] and r.get("made_in_x11_dir") is False)
-    check("F34", "x11: the folder of the sockets is not in its sandbox", "rouge-x11" not in r.get("runtime_dir", ["rouge-x11"]))
+    check("F35", "x11: the folder of the sockets is not in its sandbox", "rouge-x11" not in r.get("runtime_dir", ["rouge-x11"]))
     state = left(person)
-    SEEN["F34"]["before the first connection"] = state
-    check("F34", "no server before the app connects", state["servers"] == [] and state["folders"] != [])
+    SEEN["F35"]["before the first connection"] = state
+    check("F35", "no server before the app connects", state["servers"] == [] and state["folders"] != [])
     instance = scopes(person).get(APPS["A"][0])
     r = a(f"connect {WORDS['A']} {COLORS['A']}")
     window = until(lambda: (lambda w: w if w and w["mapped"] else None)(person.window(WORDS["A"])))
-    SEEN["F34"]["A connected"] = {"answer": r, "window": window, "journal": person.run(
+    SEEN["F35"]["A connected"] = {"answer": r, "window": window, "journal": person.run(
         f"journalctl --user -b --no-pager -o cat -n 30 -u {shlex.quote(f'rouge-x11@{instance}.service')}")[1]}
-    check("F34", "its window is in the compositor, as the app's", window and window["sandbox"] == {
+    check("F35", "its window is in the compositor, as the app's", window and window["sandbox"] == {
         "engine": "org.flatpak", "app": APPS["A"][0], "instance": instance.rsplit("-", 1)[1]})
-    check("F34", "it draws: its picture of its window has its color", a("draws").get("own") is True)
+    check("F35", "it draws: its picture of its window has its color", a("draws").get("own") is True)
     state = left(person)
-    check("F34", "a satellite and an Xwayland of its own, in its own unit",
-          sorted(n for n, g in state["servers"] if g.endswith(f"/rouge-x11@{instance}.service")) == ["Xwayland", "xwayland-satell"]
+    check("F35", "a satellite and an Xwayland of its own, in its own unit",
+          sorted(n for n, g, _ in state["servers"] if g.endswith(f"/rouge-x11@{instance}.service")) == ["Xwayland", "xwayland-satell"]
           and len(state["servers"]) == 2)
     r = a("shm")
-    SEEN["F34"]["shared memory of the old kind"] = r
-    check("F34", "the shared memory of the old kind is refused to it, and it goes on drawing",
+    SEEN["F35"]["shared memory of the old kind"] = r
+    check("F35", "the shared memory of the old kind is refused to it, and it goes on drawing",
           str(r.get("attach", "")).startswith("refused") and a("draws").get("own") is True)
 
     b = start(person, "B")
     r = b("report")
-    SEEN["F34"]["B in its sandbox"] = r
-    check("F34", "fallback-x11 without wayland: a server too", r.get("display") == ":0" and r.get("x11_dir") == ["X0"])
+    SEEN["F35"]["B in its sandbox"] = r
+    check("F35", "fallback-x11 without wayland: a server too", r.get("display") == ":0" and r.get("x11_dir") == ["X0"])
     b(f"connect {WORDS['B']} {COLORS['B']}")
     until(lambda: (person.window(WORDS["B"]) or {}).get("mapped"))
-    check("F34", "two apps, two servers", len(left(person)["servers"]) == 4)
+    check("F35", "two apps, two servers", len(left(person)["servers"]) == 4)
+    state = left(person)
+    cards = {}
+    for _, group, pid in state["servers"]:
+        cards.setdefault(group.rsplit("/", 1)[1], []).append(os.path.exists(f"/proc/{pid}/root/dev/dri"))
+    other = scopes(person).get(APPS["B"][0])
+    SEEN["F35"]["the card"] = {"of the machine": os.path.exists("/dev/dri"), "seen by each server": cards}
+    check("F35", "an app given the graphics card: its server has it",
+          os.path.exists("/dev/dri") and cards.get(f"rouge-x11@{instance}.service") == [True, True])
+    check("F35", "an app not given the graphics card: neither has its server",
+          cards.get(f"rouge-x11-nocard@{other}.service") == [False, False])
     for app, other, mine in ((a, "B", "A"), (b, "A", "B")):
         r = app(f"others {WORDS[other]} {COLORS[other]}")
-        SEEN["F34"][f"{mine} looks for {other}"] = r
-        check("F34", f"{mine} neither lists nor pictures {other}'s window", r.get("lists") is False and r.get("pictures") is False)
+        SEEN["F35"][f"{mine} looks for {other}"] = r
+        check("F35", f"{mine} neither lists nor pictures {other}'s window", r.get("lists") is False and r.get("pictures") is False)
     for front, app, other in (("B", b, a), ("A", a, b)):
         a("clear"), b("clear")
         person.front(WORDS[front])
         person.ask(cmd="test_key", code=30)
         got, not_got = app("pump 1.5"), other("pump 0.5")
-        SEEN["F34"][f"a key with {front} in front"] = {"front": got, "other": not_got}
-        check("F34", f"a key with {front} in front reaches {front} and not the other",
+        SEEN["F35"][f"a key with {front} in front"] = {"front": got, "other": not_got}
+        check("F35", f"a key with {front} in front reaches {front} and not the other",
               30 in got.get("keys", []) and not_got.get("keys") == [])
 
-    # F35: what is copied crosses, both ways, between an X11 app and a Wayland program.
+    # F36: what is copied crosses, both ways, between an X11 app and a Wayland program.
     w = Talk(person, f"WAYLAND_DISPLAY={WAYLAND} exec python3 -B -u {work}/x11-flatpak-guest.py wayland", "wayland")
     b("text copied in an X11 app é")
     person.front(WORDS["B"])
@@ -596,13 +626,13 @@ def test(person, work):
     # A program gets what is copied right after the person presses a key in it, and not before (T781).
     person.ask(cmd="test_key", code=KEY_V)
     r = w("paste")
-    SEEN["F35"]["X11 to Wayland"] = r
-    SEEN["F35"]["the X11 app, asked for its text"] = b("pump 1")
-    SEEN["F35"]["its server's journal"] = person.run(
-        f"journalctl --user -b --no-pager -o cat -n 15 -u {shlex.quote(f'rouge-x11@{scopes(person).get(APPS[chr(66)][0])}.service')}")[1]
-    check("F35", "what an X11 app copies is pasted in a Wayland program", r.get("text") == "copied in an X11 app é")
+    SEEN["F36"]["X11 to Wayland"] = r
+    SEEN["F36"]["the X11 app, asked for its text"] = b("pump 1")
+    SEEN["F36"]["its server's journal"] = person.run(
+        f"journalctl --user -b --no-pager -o cat -n 15 -u {shlex.quote(f'rouge-x11-nocard@{scopes(person).get(APPS[chr(66)][0])}.service')}")[1]
+    check("F36", "what an X11 app copies is pasted in a Wayland program", r.get("text") == "copied in an X11 app é")
     r = w("copy copied in a Wayland program é")
-    SEEN["F35"]["Wayland copies"] = r
+    SEEN["F36"]["Wayland copies"] = r
     a("clear")
     person.front(WORDS["A"])
     person.ask(cmd="test_key", code=KEY_V)
@@ -610,21 +640,21 @@ def test(person, work):
     pasted = []
     while time.monotonic() < end and not pasted:
         pasted = a("pump 0.3").get("pasted", [])
-    SEEN["F35"]["Wayland to X11"] = pasted
-    check("F35", "what a Wayland program copies is pasted in another X11 app", pasted == ["copied in a Wayland program é"])
+    SEEN["F36"]["Wayland to X11"] = pasted
+    check("F36", "what a Wayland program copies is pasted in another X11 app", pasted == ["copied in a Wayland program é"])
     w.close()
 
     # A killed app leaves nothing, and the other goes on.
     person.must(f"systemctl --user kill --signal=SIGKILL {shlex.quote(f'app-flatpak-{instance}.scope')}")
     gone = until(lambda: (lambda s: s if not any(instance in x for x in s["folders"] + s["units"])
-                          and not any(instance in g for _, g in s["servers"]) else None)(left(person)), 15)
-    SEEN["F34"]["after A was killed"] = left(person)
-    check("F34", "a killed app leaves no server, unit or folder of its own", gone)
-    check("F34", "the other app's server goes on", len(left(person)["servers"]) == 2 and b("draws").get("own") is True)
+                          and not any(instance in g for _, g, _ in s["servers"]) else None)(left(person)), 15)
+    SEEN["F35"]["after A was killed"] = left(person)
+    check("F35", "a killed app leaves no server, unit or folder of its own", gone)
+    check("F35", "the other app's server goes on", len(left(person)["servers"]) == 2 and b("draws").get("own") is True)
     a.close()
     person.run("systemctl --user stop " + shlex.quote(f"app-flatpak-{scopes(person).get(APPS['B'][0])}.scope"))
     b.close()
-    check("F34", "with both gone, no X process, unit or folder", until(lambda: nothing(left(person)), 15))
+    check("F35", "with both gone, no X process, unit or folder", until(lambda: nothing(left(person)), 15))
 
     # What may not: none, by any way the ceiling names.
     none_given(person, "NONE", "no permission")
@@ -637,16 +667,240 @@ def test(person, work):
                "--filesystem=xdg-run/rouge-x11 --filesystem=/tmp/.X11-unix --filesystem=host "
                "--env=DISPLAY=:0 --env=XAUTHORITY=/tmp/x")
 
+    none_given(person, "B", "fallback-x11 with x11 taken away on the command line", "--nosocket=x11")
+    person.must(f"flatpak override --user --nosocket=x11 {APPS['B'][0]}")
+    none_given(person, "B", "fallback-x11 with x11 taken away by the person's override")
+    b = start(person, "B")
+    b("report")
+    child = spawned(person, b, 4, 1)
+    SEEN["F35"]["a sub-sandbox of an app x11 was taken from"] = child
+    check("F35", "a sub-sandbox of an app that x11 was taken from has none either",
+          child is not None and child["display"] is None and child["x11_dir"] == [])
+    end_spawned(person)
+    b.close()
+    person.must(f"flatpak override --user --reset {APPS['B'][0]}")
+    ceilings(person, work)
+    sub_sandboxes(person)
+    stopped_socket(person)
+
     # A server that cannot start: the app starts without X11, and the log says why.
     person.must("systemctl --user mask --runtime rouge-x11@.socket")
     app = start(person, "A")
     r = app("report")
-    SEEN["F34"]["the socket unit masked"] = {"inside": r, "log": app.log()}
-    check("F34", "a server that cannot start: the app starts without DISPLAY and socket, and the log says why",
+    SEEN["F35"]["the socket unit masked"] = {"inside": r, "log": app.log()}
+    check("F35", "a server that cannot start: the app starts without DISPLAY and socket, and the log says why",
           "display" in r and r["display"] is None and r["x11_dir"] == [] and f"No X11 for {APPS['A'][0]}" in app.log())
-    check("F34", "a server that cannot start leaves no folder", left(person)["folders"] == [])
+    check("F35", "a server that cannot start leaves no folder", left(person)["folders"] == [])
     app.close()
     person.must("systemctl --user unmask --runtime rouge-x11@.socket")
+
+
+    # A service manager that does not do its part, in each way it may: the app
+    # starts all the same, without X11, soon, and nothing is left.
+    dropin = f"{person.runtime}/systemd/user/rouge-x11@.socket.d"
+    person.must(f"mkdir -p {dropin} && printf '[Socket]\\nExecStartPre=/usr/bin/sleep 60\\n' > {dropin}/50-test.conf"
+                " && systemctl --user daemon-reload")
+    without(person, "the socket's start never ends")
+    without(person, "the connection is closed while the start is waited for", work, "cut")
+    person.must(f"rm -r {dropin} && systemctl --user daemon-reload")
+    without(person, "the units are not there", work, "missing")
+    without(person, "the manager goes as it is asked", work, "gone")
+    without(person, "the manager never answers what is asked", work, "never")
+    without(person, "the manager never answers the connection", work, "silent")
+    _, kind = person.run("systemctl --user show -p Type --value rouge-x11@any.service")
+    check("F35", "the server's start counts until its program runs", kind == "exec")
+
+
+def clean(person):
+    """What a row that failed may leave, so that the next is judged by itself."""
+    person.run("systemctl --user stop 'rouge-x11*@*'; systemctl --user reset-failed 'rouge-x11*@*'; "
+               f"rm -rf {person.runtime}/rouge-x11/*")
+
+
+def without(person, what, work=None, how=None):
+    manager = None
+    if how:
+        manager = Talk(person, f"exec python3 -B -u {work}/x11-flatpak-guest.py manager {how}", "manager")
+        if manager("ready") != {}:
+            raise RuntimeError(f"no stand-in: {manager.log()}")
+    began = time.monotonic()
+    app = start(person, "A")
+    r = app("report")
+    took = round(time.monotonic() - began, 1)
+    folders = left(person)["folders"]
+    SEEN["F35"][what] = {"inside": r, "seconds": took, "folders": folders, "log": app.log()}
+    check("F35", f"{what}: the app starts without X11, within {STARTS_IN} s, and the log says why",
+          "display" in r and r["display"] is None and r["x11_dir"] == [] and took < STARTS_IN
+          and f"No X11 for {APPS['A'][0]}" in app.log())
+    check("F35", f"{what}: no folder is left", folders == [])
+    if manager:
+        manager.close()
+    app.close()
+    clean(person)
+
+
+def sleepers():
+    """The waiting programs of sub-sandboxes, from outside."""
+    found = []
+    for pid in filter(str.isdigit, os.listdir("/proc")):
+        try:
+            with open(f"/proc/{pid}/cmdline", "rb") as f:
+                args = f.read().split(b"\0")
+            if f"time.sleep({SPAWNED})".encode() in args and os.path.exists(f"/proc/{pid}/root/.flatpak-info") \
+                    and os.path.basename(args[0]).startswith(b"python"):
+                found.append(pid)
+        except OSError:
+            pass
+    return found
+
+
+def spawned(person, app, flags, share):
+    """What a sub-sandbox that `app` starts has of X11, or None if none started."""
+    answer = app(f"spawn {flags} {share}")
+    pids = until(sleepers)
+    if not pids:
+        SEEN["F35"].setdefault("spawns that did not start", []).append(answer)
+        return None
+    root = f"/proc/{pids[0]}/root/tmp/.X11-unix"
+    with open(f"/proc/{pids[0]}/environ", "rb") as f:
+        env = dict(e.split(b"=", 1) for e in f.read().split(b"\0") if b"=" in e)
+    listing = sorted(os.listdir(root))
+    return {"display": env.get(b"DISPLAY", b"").decode() or None, "x11_dir": listing,
+            "x0": os.stat(f"{root}/X0").st_ino if "X0" in listing else None}
+
+
+def end_spawned(person):
+    for pid in sleepers():
+        try:
+            os.kill(int(pid), 9)
+        except OSError:
+            pass
+    until(lambda: not sleepers())
+
+
+def sub_sandboxes(person):
+    """A copy of an app, and one with fewer rights: a server of its own, or none, never the parent's."""
+    a = start(person, "A")
+    parent = a("report")
+    for what, flags, share in (("a copy", 0, 0), ("a sandboxed copy that shares the display", 4, 1),
+                               ("a sandboxed copy that shares nothing", 4, 0)):
+        child = spawned(person, a, flags, share)
+        SEEN["F35"][f"{what}, started through the portal"] = {"parent": parent, "child": child}
+        own = child is not None and child["display"] == ":0" and child["x11_dir"] == ["X0"] and child["x0"] != parent.get("x0")
+        none = child is not None and child["display"] is None and child["x11_dir"] == []
+        check("F35", f"{what}: a server of its own or none, never the parent's",
+              parent.get("x0") is not None and (none if (flags, share) == (4, 0) else own or none))
+        end_spawned(person)
+    a.close()
+    check("F35", "after the sub-sandboxes, no X process, unit or folder", until(lambda: nothing(left(person)), 15))
+
+
+def ceilings(person, work):
+    """The system's list gives x11 and fallback-x11 only as a pair: without x11 neither gives any."""
+    with open(CEILING) as f:
+        lines = f.read().splitlines(True)
+    for gone, a_gets in (("x11", False), ("fallback-x11", True)):
+        path = f"{work}/ceiling-without-{gone}"
+        with open(path, "w") as f:
+            f.writelines(line for line in lines if line.strip() != f"socket {gone}")
+        os.chmod(path, 0o644)
+        must(f"mount --bind {path} {CEILING}")
+        try:
+            none_given(person, "B", f"fallback-x11 under a system list without {gone}")
+            app = start(person, "A")
+            r = app("report")
+            SEEN["F35"][f"A under a system list without {gone}"] = r
+            check("F35", f"a system list without {gone}: an app with x11 gets {'a server' if a_gets else 'none'}",
+                  r.get("display") == (":0" if a_gets else None) and "x11_dir" in r)
+            app.close()
+            until(lambda: nothing(left(person)), 15)
+        finally:
+            must(f"umount {CEILING}")
+
+
+def stopped_socket(person):
+    a = start(person, "A")
+    a("report")
+    instance = scopes(person).get(APPS["A"][0])
+    a(f"connect {WORDS['A']} {COLORS['A']}")
+    until(lambda: len(left(person)["servers"]) == 2)
+    person.run("systemctl --user stop " + shlex.quote(f"rouge-x11@{instance}.socket"))
+    gone = until(lambda: not left(person)["servers"], 10)
+    SEEN["F35"]["after its socket was stopped"] = left(person)
+    check("F35", "a server whose socket is stopped ends with it", gone)
+    a.close()
+    until(lambda: nothing(left(person)), 15)
+    clean(person)
+
+
+# ---------------------------------------------------------------- the manager that does not do its part
+
+def manager(how):
+    """In front of the person's service manager: what every program says goes through, but for
+    what Flatpak says about an X server."""
+    path = f"{os.environ['XDG_RUNTIME_DIR']}/systemd/private"
+    os.rename(path, path + ".real")
+    server = socket.socket(socket.AF_UNIX)
+    server.bind(path)
+    server.listen(64)
+    peers, cut, count, held = {}, set(), {}, []
+
+    def close(one):
+        other = peers.pop(one, None)
+        if other is not None:
+            peers.pop(other, None)
+            other.close()
+        one.close()
+
+    try:
+        flatpaks = set()
+        while True:
+            ready = select.select([sys.stdin, server, *peers], [], [])[0]
+            for s in ready:
+                if s is sys.stdin:
+                    if not sys.stdin.readline():
+                        return
+                    print("X11 {}", flush=True)
+                elif s is server:
+                    client = server.accept()[0]
+                    pid = struct.unpack("3i", client.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))[0]
+                    with open(f"/proc/{pid}/comm") as f:
+                        flatpak = f.read().strip() == "flatpak"
+                    count[pid] = count.get(pid, 0) + 1
+                    # A start's first connection makes its scope, its second asks for the server.
+                    if flatpak and how == "silent" and count[pid] > 1:
+                        held.append(client)
+                        continue
+                    upstream = socket.socket(socket.AF_UNIX)
+                    upstream.connect(path + ".real")
+                    peers[client], peers[upstream] = upstream, client
+                    if flatpak:
+                        flatpaks.add(client)
+                elif s in peers:
+                    other = peers[s]
+                    try:
+                        data = s.recv(65536)
+                        if data and s in flatpaks and b"rouge-x11" in data:
+                            if how == "never":
+                                continue
+                            if how == "gone":
+                                data = b""
+                            elif how == "missing":
+                                data = data.replace(b"rouge-x11", b"rouge-y11")
+                            elif how == "cut":
+                                cut.add(other)
+                        if data:
+                            other.sendall(data)
+                    except OSError:
+                        data = b""
+                    # The answer has gone through: now the connection ends.
+                    if not data or s in cut:
+                        cut.discard(s)
+                        flatpaks.discard(s)
+                        flatpaks.discard(other)
+                        close(s)
+    finally:
+        os.rename(path + ".real", path)
 
 
 def main():
@@ -654,6 +908,8 @@ def main():
         return in_sandbox()
     if sys.argv[1:] == ["wayland"]:
         return wayland()
+    if sys.argv[1:2] == ["manager"]:
+        return manager(sys.argv[2])
     try:
         person, work = setup()
         test(person, work)

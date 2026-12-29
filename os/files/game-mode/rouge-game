@@ -39,10 +39,11 @@ DROPIN = "50-CPUWeight.conf"
 FLATPAK = re.compile(r"app-flatpak-(.+)\.scope", re.ASCII)
 
 
-def x_server(unit):
-    """The unit of the X server that `unit`'s start may have, or None."""
+def x_servers(unit):
+    """The units of the X server that `unit`'s start may have: with the
+    graphics card, and without."""
     m = FLATPAK.fullmatch(unit)
-    return f"rouge-x11@{m[1]}.service" if m else None
+    return [f"rouge-x11{kind}@{m[1]}.service" for kind in ("", "-nocard")] if m else []
 
 
 def systemctl(*args):
@@ -94,9 +95,9 @@ def run(self, unit, call=systemctl, alive=populated, ready=notify_ready, sleep=t
         print(f"rouge-game: {unit} does not run", file=sys.stderr)
         return 1
     call("set-property", "--runtime", "--", unit, f"CPUWeight={WEIGHT}")
-    server = x_server(unit)
-    if server and call("show", "--property=ControlGroup", "--value", "--", server).strip():
-        call("set-property", "--runtime", "--", server, f"CPUWeight={WEIGHT}")
+    for server in x_servers(unit):
+        if call("show", "--property=ControlGroup", "--value", "--", server).strip():
+            call("set-property", "--runtime", "--", server, f"CPUWeight={WEIGHT}")
     call("set-property", "--runtime", "--", BACKGROUND, "CPUWeight=idle")
     lock = hold()
     ready()
@@ -117,7 +118,7 @@ def reset(self, unit, call=systemctl, runtime=None):
         return 0
     runtime = runtime or os.environ["XDG_RUNTIME_DIR"]
     running = instances("active,activating,reloading", call)
-    units = [] if self in running else [u for u in (unit, x_server(unit)) if u]
+    units = [] if self in running else [unit, *x_servers(unit)]
     if not running:
         units.append(BACKGROUND)
     removed = False
@@ -170,8 +171,9 @@ def self_test():
             return self.status
 
     server = "rouge-x11@org.example.Game-7.service"
+    nocard = "rouge-x11-nocard@org.example.Game-7.service"
     check("the X server of a start is named after its scope",
-          x_server(game) == server and x_server("app-x.scope") is None and x_server("app-flatpak-a.service") is None)
+          x_servers(game) == [server, nocard] and not x_servers("app-x.scope") and not x_servers("app-flatpak-a.service"))
     calls, call = fake(running=("rouge-game@old.service", "rouge-game@new.service"))
     seen = iter((True, True, False))
     got = run("rouge-game@new.service", game, call=call, alive=lambda g: next(seen), ready=lambda: calls.append("ready"),
@@ -182,6 +184,8 @@ def self_test():
                                      ("set-property", "--runtime", "--", game, "CPUWeight=900"),
                                      ("show", "--property=ControlGroup", "--value", "--", server),
                                      ("set-property", "--runtime", "--", server, "CPUWeight=900"),
+                                     ("show", "--property=ControlGroup", "--value", "--", nocard),
+                                     ("set-property", "--runtime", "--", nocard, "CPUWeight=900"),
                                      ("set-property", "--runtime", "--", BACKGROUND, "CPUWeight=idle"), "lock", "ready"])
     calls, call = fake()
     check("a lock that is lost ends it as failed",

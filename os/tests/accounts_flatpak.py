@@ -1504,7 +1504,7 @@ def part_fp():
 
 
 def x11_apps(b):
-    """F34 and F35 (os/docs/x11-apps.md, T919): os/tests/x11-flatpak-guest.py, with an account,
+    """F35 and F36 (os/docs/x11-apps.md, T919): os/tests/x11-flatpak-guest.py, with an account,
     a repository and a compositor without a screen of its own."""
     b.run("mkdir -p /run/x11 && chmod 755 /run/x11", check=True)
     here = os.path.dirname(FG)
@@ -1512,23 +1512,27 @@ def x11_apps(b):
                 os.path.join(here, "..", "..", "desktop", "compositor", "test", "x11", "client.py")):
         b.push(src, f"/run/x11/{os.path.basename(src)}")
     b.run("chmod 644 /run/x11/*", check=True)
-    _, out = b.run("python3 -I /run/x11/x11-flatpak-guest.py 2>/run/x11/err | tail -1", timeout=1200)
+    _, out = b.run("python3 -I /run/x11/x11-flatpak-guest.py 2>/run/x11/err | tail -1", timeout=1800)
     try:
         r = last_json(out)
     except ValueError:
         _, err = b.run("tail -c 3000 /run/x11/err", timeout=60)
-        r = {t: {"checks": {"a result from the guest": False}, "seen": out[-3000:] + "\n" + err} for t in ("F34", "F35")}
+        r = {t: {"checks": {"a result from the guest": False}, "seen": out[-3000:] + "\n" + err} for t in ("F35", "F36")}
     for tid, title, criterion in (
-            ("F34", "An app that may use X11 gets an X server of its own, and one that may not gets none",
+            ("F35", "An app that may use X11 gets an X server of its own, and one that may not gets none",
              "apps of the test's own repository, started by our Flatpak under a compositor without a screen: with x11, "
              "or fallback-x11 and no wayland, DISPLAY=:0, no authority file, and at /tmp/.X11-unix only the socket of "
              "this start, read-only; no server before the first connection, then a satellite and an Xwayland in the "
              "start's own unit, and a window that is the app's to the compositor and draws; the old shared memory is "
              "refused and the app goes on; two apps neither list nor picture each other's windows, and a key reaches "
              "the one in front only; a killed app leaves no server, unit or folder. Without the permission, with "
-             "wayland and fallback-x11, with it taken away by the command line or an override, and asked by file "
-             "system permissions: nothing. With the socket unit masked the app starts without X11 and says why"),
-            ("F35", "Copy and paste crosses between X11 apps and Wayland programs",
+             "wayland and fallback-x11, with x11 taken away by the command line or an override (fallback-x11 too), and "
+             "asked by file system permissions: nothing; so for a sub-sandbox of such an app, and under a system list "
+             "without x11. A server has the graphics card only where its app is given it. A sub-sandbox has a server "
+             "of its own or none, and a server ends with its socket. With the unit masked or missing, the socket's "
+             "start never ending, or the service manager gone or silent, the app starts without X11 within 20 s, "
+             "says why, and no folder is left"),
+            ("F36", "Copy and paste crosses between X11 apps and Wayland programs",
              "text copied in an X11 app is pasted in a Wayland program, and text copied there is pasted in another "
              "X11 app, through the compositor and each app's own server")):
         t = r.get(tid) or {"checks": {}, "seen": "no result"}

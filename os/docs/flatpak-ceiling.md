@@ -310,7 +310,9 @@ The lint also refuses, on a product image, `socket session-bus` and
 `socket system-bus` (the raw bus socket passes every name and portal
 rule), and on any image `socket fallback-x11` without `socket x11`: an
 app that does not ask for Wayland gets X11 through it, even in a
-Wayland session, so it is X11. On any image it refuses
+Wayland session, so it is X11. (Our Flatpak gives none under such a list
+either: a list without `socket x11` takes `fallback-x11` away too.) On any
+image it refuses
 `socket inherit-wayland-socket`, and `socket OPEN-ANY` with it: this
 socket is never given.
 

@@ -9,7 +9,16 @@ Each start of an X11 app has its own Xwayland and xwayland-satellite, which end 
 Our Flatpak does this (patch `0020`). An app may use X11 when what it is
 given, after every layer and the ceiling, holds the socket `x11`, or
 `fallback-x11` and not `wayland`. An app given `wayland` and `fallback-x11`
-gets no X11. The X server of whoever runs `flatpak` is never given.
+gets no X11. A no to `x11` from any layer (an override, the command line, the
+ceiling) takes `fallback-x11` away too. The X server of whoever runs `flatpak`
+is never given.
+
+An app that is not given the graphics card (`dri`, or `all`) gets a server
+without it: `rouge-x11-nocard@`, the same units with no device of the card's,
+which the element makes from the others. Its server draws in software: the app
+has no direct rendering through X (GLX, hardware video decoding), which it could
+not use without the card in its own sandbox, and the server draws what X itself
+is asked to draw on the processor too. Below, `rouge-x11@` stands for either.
 `ipc` stays refused: X11's shared memory of the old kind then fails for the
 app, which draws the slower way; a toolkit that passes the memory as a file
 descriptor keeps the fast one. A sub-sandbox of an app is a start of its
@@ -26,9 +35,15 @@ Then, before the app starts:
 3. Start `rouge-x11@K.socket` in the person's service manager and wait for the job.
 4. Give the sandbox a folder of its own at `/tmp/.X11-unix`, whatever it may otherwise see of `/tmp`, with `.../K/X0` in it, read-only, and set `DISPLAY=:0`. No authority file and no `XAUTHORITY` (the server runs with `-ac`).
 
-**Without X11** (a rule above, or a failed step): the app starts with `DISPLAY` and `XAUTHORITY` unset and nothing at `/tmp/.X11-unix`, and the log says why. It never gets a shared server. Only what this start made is removed, and once the socket unit was started, in this order: stop it, wait until it has stopped, then remove `K/`.
+The service manager has 10 seconds over all of this (the connection, the
+calls, the jobs and the stop after a failure); a connection that it closes ends
+the wait at once. Flatpak finds the folder and the manager under
+`/run/user/<uid>`, which is `$XDG_RUNTIME_DIR` and the units' `%t` on this
+system, and takes no variable's word for it.
 
-**What is promised at a start** is that the socket is there. The server itself starts at the first connection; when that fails, the app gets a refused connection and the unit's journal says why. One start gets one server: after it has ended, the socket closes at the next connection and stays closed. The end of the scope stops the socket and the server and removes the folder. `context-check` refuses a connection that is offered `wp_security_context_manager_` of any version, which ours offers to the person's programs and to no app.
+**Without X11** (a rule above, or a failed step): the app starts with `DISPLAY` and `XAUTHORITY` unset and nothing at `/tmp/.X11-unix`, and the log says why. It never gets a shared server. Only what this start made is removed, and once the socket unit was asked for, in this order: stop it, wait until it has stopped, then remove `K/`. `K/` is removed even when the manager did not stop the unit: a start still waiting then finds no security context and fails.
+
+**What is promised at a start** is that the socket is there. The server itself starts at the first connection; when that fails, the app gets a refused connection and the unit's journal says why. One start gets one server: after it has ended, the socket closes at the next connection and stays closed. The end of the scope stops the socket and the server and removes the folder; a socket that is stopped takes its server with it (`PartOf=`). `context-check` refuses a connection that is offered `wp_security_context_manager_` of any version, which ours offers to the person's programs and to no app.
 
 ## Drag and drop
 
@@ -36,7 +51,7 @@ Into an X11 app from a Wayland one: yes, by the patch, always as a copy. Out of 
 
 ## What the unit closes
 
-The two programs run as the person, in `app.slice`, with no network (so an abstract socket of theirs is out of an app's reach), their own `/tmp` (in memory), IPC and kernel keyring, their own process numbers, no control groups, `/mnt` or `/media` to see, empty `/run`, `/var` and homes but for the start's folder, a `/dev` with the graphics devices only, no new privileges and a system-call filter. `MemoryDenyWriteExecute=` is left out for Mesa. A program of the person's can reach the socket; it protects nothing against those (D183).
+The two programs run as the person, in `app.slice`, with no network (so an abstract socket of theirs is out of an app's reach), their own `/tmp` (in memory), IPC and kernel keyring, their own process numbers, no control groups, `/mnt` or `/media` to see, empty `/run`, `/var` and homes but for the start's folder, a `/dev` with the graphics devices only (none in `rouge-x11-nocard@`), no new privileges and a system-call filter. `MemoryDenyWriteExecute=` is left out for Mesa. A program of the person's can reach the socket; it protects nothing against those (D183).
 
 The tests are X1 to X3 (`os/tests/x11-guest.py`), in which the guest plays
 Flatpak's part, and X4, in which our Flatpak starts apps of the tests' own
