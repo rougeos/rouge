@@ -141,6 +141,8 @@ pub struct Options {
 /// Their part of the usage text.
 #[cfg(not(feature = "test-hooks"))]
 pub const USAGE: &str = "";
+// (`--size WxH` stays in it: by these words the image's check knows a program that has the hooks, which
+// the one for people has not.)
 #[cfg(feature = "test-hooks")]
 pub const USAGE: &str = "\nFor the checks: [--headless [--size WxH]] [--physical-size WxH [--internal]]\n\
     [--scale-way exact|shrink] [--control [--control-path PATH]]\n\

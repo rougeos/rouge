@@ -1819,16 +1819,17 @@ shares no build with the renderer.
       first frame came about 1.4 s after the compositor's start, this moves `READY=1` from about
       0.45 s to about 1.4 s;
     - any other: when its first layer surface's first state is committed (its exclusive zone
-      then counts, before any buffer), or when it binds the painter's global (the painter has no
-      surface of its own).
+      then counts, before any buffer), when it binds the painter's global (the painter has no
+      surface of its own), or when its first ordinary window is on the screen: the setup's program
+      has nothing else, and with it `READY=1` came at the bound (T2522).
   - One that is left stopped (it asked not to be started again) is no longer waited for. One that
     keeps ending is waited for up to the bound. There, a warning names each process still waited
     for, and why (no layer
-    surface or painter's global yet; or it reserves space and has no zone yet, with the surfaces of
+    surface, window or painter's global yet; or it reserves space and has no zone yet, with the surfaces of
     its `zones` that miss theirs). So a piece that
     declares `reserves = yes` and never sets a zone, or not that of each surface in its `zones`, holds
     every start to the bound. So does a
-    piece that makes neither a layer surface nor binds the painter's global, unless its file
+    piece that shows nothing and does not bind the painter's global, unless its file
     says `shows = no`: that one is not waited for, and named in no such warning.
   - A piece that reserves space without saying so is in at its first commit, before its zone:
     windows opened at `READY=1` may be placed against the whole screen, and stay where they are
