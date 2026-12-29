@@ -54,6 +54,7 @@ The points on rights, on the lock and on sound were decided by the lead coordina
 - Working time of all three teams. The number was promised to the owner once Files and the desktop's menus have been gone through.
 - This is an exception to the rule that such parts of our desktop are written by us.
 - The voice sounds like a robot, and how good it is differs from language to language. A more natural one can follow.
+- **What comes before the system has started has no voice in version 1.** Those are the question for a recovery key at start-up, the text sign-in for emergencies, and the screen of the installer's stick that says it cannot start. A person who cannot see needs somebody's help there. It is a known gap, for after version 1 (lead coordinator, 2026-12-29, T2650).
 - Web pages and other makers' apps are read as well as on other Linux desktops, not better.
 - Braille displays do not work at the screens that speak for themselves, and braille as a whole comes later.
 - eSpeak NG is under the GPL, version 3. Its rule for sold devices that let nobody change their software is looked at before anybody sells a computer with Rouge.

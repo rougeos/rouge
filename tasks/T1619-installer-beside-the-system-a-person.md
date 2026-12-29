@@ -5,7 +5,7 @@ status: in-progress
 owner: t1619-beside
 area: os
 created: 2026-12-26
-updated: 2026-12-29T17:51Z
+updated: 2026-12-29T19:33Z
 parent: T1558
 ---
 
@@ -231,3 +231,4 @@ Lean: 1
   - The test goes in with image 29.
 - 2026-12-29T16:11Z Goes on in two tasks of its own: T2624 (our entry in the computer's start list; built, in image 29) and T2625 (our start-up keys beside Windows; being built). The test that both systems start is in image 29's suite and first runs whole there.
 - 2026-12-29T17:51Z Goes on in two tasks: the start list beside another system (T2624, in image 29) and the start-up keys beside Windows (T2625, last points being built, image 30).
+- 2026-12-29T19:33Z Coordinator: the installer's part beside another system goes on with T2624 (our place in the computer's start list, image 29) and T2625 (our start-up keys, image 30). It is looked at again on image 30.

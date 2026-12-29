@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T19:00Z
+updated: 2026-12-29T19:29Z
 blocked: Waiting for review of the local player and unsupported file in iteration 1. Real Linux playback, package sound and installed checks follow approval.
 waiting: the owner
 parent: T118
@@ -56,3 +56,4 @@ Start with a local file. Identify the required decoding, audio and video surface
   - Use playsSound for the package after design approval. The installed checks still need a real file, audio and video together, seeking, and a reading of the decoder in use.
 - 2026-12-29T18:55Z blocked: Waiting for review of the local player and unsupported file in iteration 1. Real Linux playback, package sound and installed checks follow approval.
 - 2026-12-29T19:00Z Saved iteration 1 at ac8138d178 on kit/t504-video for the task preview. The branch stays local during review.
+- 2026-12-29T19:29Z Desktop 75 includes T2636 at cbceefe867. The player interface is unchanged. After the review include a portrait recording, pixel proportions and silent playback with no audio device in the installed check. The still used in iteration 1 cannot verify these.

@@ -499,7 +499,25 @@ const standard: OwnSource<StandardFolders> = { family: "folders", name: "folders
 /** The folders family: the person's Documents, Downloads and Projects. */
 export const folders = { standard } as const;
 
-const running: OwnSource<readonly RunningApp[]> = { family: "running", name: "apps.running", observe: (onValue, onNoService) => observeRunningApps(onValue, onNoService) };
+/** The starts as they are told, for what reads them beside the control groups. `onNoService`: there is
+ *  nothing to tell them. */
+function watchStarts(onRuns: (runs: readonly StartedRun[] | undefined) => void, onNoService: () => void): () => void {
+  const tell = () => {
+    const read = valueNow(runs);
+    if (read.kind === "noService") onNoService();
+    onRuns(read.kind === "value" ? read.value.runs : undefined);
+  };
+  const stop = watch(runs, tell);
+  tell();
+  return stop;
+}
+
+const running: OwnSource<readonly RunningApp[]> = {
+  family: "running", name: "apps.running",
+  observe: (onValue, onNoService) => observeRunningApps(onValue, onNoService, undefined, undefined,
+    // Without them, every unit counts.
+    (onStarts) => watchStarts((next) => next && onStarts(next), () => onStarts(undefined))),
+};
 
 /** The brightness family: the built-in screen's light, and whether the light around the computer
  *  sets it. */
@@ -583,11 +601,12 @@ function readAppRuns(json: unknown): AppRuns {
     const state = RUN_STATES.find((s) => s === row?.state);
     if (typeof row?.id !== "string" || typeof row.start !== "string" || state === undefined) return [];
     // What `apps.copies` reads beside it.
-    const { unit, since, pid, sandbox } = row;
+    const { unit, since, pid, sandbox, waits } = row;
     return [{
       id: row.id, start: row.start, state, isSandboxed: typeof unit === "string" && isScope(unit),
       ...(typeof sandbox === "string" && { sandbox }),
       ...(typeof unit === "string" && { unit }), ...(typeof since === "number" && { since }), ...(typeof pid === "number" && { pid }),
+      ...(waits === true && { isWaiting: true as const }),
     }];
   });
   const ends = rows(o.ends).flatMap((row): AppEnd[] =>
@@ -605,16 +624,7 @@ const runs: WritableSource<AppRuns, string> = { family: "units", name: "apps.run
 
 const copies: OwnSource<AppCopies> = {
   family: "copies", name: "apps.copies",
-  observe: (onValue, onNoService) => observeCopies((onRuns) => {
-    const tell = () => {
-      const read = valueNow(runs);
-      if (read.kind === "noService") onNoService();
-      onRuns(read.kind === "value" ? read.value.runs : undefined);
-    };
-    const stop = watch(runs, tell);
-    tell();
-    return stop;
-  }, ownPlaces(), onValue, onNoService),
+  observe: (onValue, onNoService) => observeCopies((onRuns) => watchStarts(onRuns, onNoService), ownPlaces(), onValue, onNoService),
 };
 
 /** The names and the icons of the apps installed, and how each start of an app goes and ended, by

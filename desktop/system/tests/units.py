@@ -137,7 +137,7 @@ def start(digit):
 
 state = tempfile.mkdtemp(prefix="t662-units-")
 address = f"unix:path={os.path.join(state, 'bus')}"
-env = dict(os.environ, DBUS_SESSION_BUS_ADDRESS=address, MALLOC_ARENA_MAX="2")
+env = dict(os.environ, DBUS_SESSION_BUS_ADDRESS=address, MALLOC_ARENA_MAX="2", KIT_SYSTEM_IMAGE=os.path.join(state, "usr"))
 bus_pid = None
 try:
     # No bus: no service, and tried again.
@@ -201,6 +201,53 @@ try:
     manager.is_now(PHOTOS, "deactivating", start(4), "stop-sigterm", job=8)
     manager.is_now(PHOTOS, "failed", start(4), result="exit-code", code=1, status=1)
     report(helper.has([("Notes", "2", "running")], []), "a-stop-that-was-asked-for", str(helper.now()))
+
+    # A Flatpak's start that waits for the person's answer (T2649): its unit is up and its main process
+    # is the image's `flatpak run`, here a copy of the shell at its place, which then runs another program.
+    flatpak = os.path.join(state, "usr", "bin", "flatpak")
+    os.makedirs(os.path.dirname(flatpak))
+    shutil.copy("/bin/sh", flatpak)
+    with open(os.path.join(state, "run"), "w") as f:
+        f.write("read answer; exec sleep 60\n")
+    waiting = subprocess.Popen(["/usr/bin/flatpak", "run"], executable=flatpak, cwd=state, stdin=subprocess.PIPE)
+    # One that only calls itself so is another file.
+    calling = subprocess.Popen(["/usr/bin/flatpak", "run"], executable="/bin/sh", cwd=state, stdin=subprocess.PIPE)
+    try:
+        def waits():
+            return [(r["id"].split(".")[-1], r["state"], r.get("waits", False)) for r in helper.state["value"]["runs"]]
+
+        manager.is_now(PHOTOS, "activating", start("e"), "start", job=7, pid=calling.pid)
+        manager.is_now(PHOTOS, "active", start("e"), "running", pid=calling.pid)
+        wanted = [("Notes", "running", False), ("Photos", "running", False)]
+        report(helper.until(lambda: waits() == wanted), "waiting.what-a-program-calls-itself-says-nothing", str(waits()))
+        manager.step({"removed": PHOTOS})
+        helper.has([("Notes", "2", "running")], [])
+        manager.is_now(PHOTOS, "activating", start("e"), "start", job=7, pid=waiting.pid)
+        manager.is_now(PHOTOS, "active", start("e"), "running", pid=waiting.pid)
+        wanted = [("Notes", "running", False), ("Photos", "starting", True)]
+        report(helper.until(lambda: waits() == wanted), "waiting.a-start-that-waits-is-starting", str(waits()))
+        late = Helper()
+        report(late.until(lambda: late.state is not None and ("Photos", "2", "starting") not in (late.now() or ([], []))[0]
+                          and ("Photos", "e", "starting") in (late.now() or ([], []))[0]),
+               "waiting.and-so-to-who-comes-later", str(late.state))
+        late.proc.stdin.close()
+        waiting.stdin.write(b"yes\n")
+        waiting.stdin.flush()
+        end = time.monotonic() + 5
+        while open(f"/proc/{waiting.pid}/cmdline", "rb").read().split(b"\0")[0] != b"sleep" and time.monotonic() < end:
+            time.sleep(0.05)
+        # No signal says so of itself: the sandbox's scope does.
+        report(not helper.take(0.5) and waits() == wanted, "waiting.nothing-is-read-without-a-signal", str(waits()))
+        manager.is_now("app-flatpak-org.example.Photos-7.scope", "active", "ab" * 16, "running")
+        wanted = [("Notes", "running", False), ("Photos", "running", False), ("Photos", "running", False)]
+        report(helper.until(lambda: waits() == wanted), "waiting.its-scope-ends-the-wait", str(waits()))
+    finally:
+        for process in (waiting, calling):
+            process.kill()
+            process.wait()
+    manager.step({"removed": "app-flatpak-org.example.Photos-7.scope"})
+    manager.step({"removed": PHOTOS})
+    helper.has([("Notes", "2", "running")], [])
 
     # Another connection of the session says that Notes crashed, and that Photos runs.
     manager.step({"forged": dict(unit=NOTES, active="failed", sub="failed", start=start(2), result="core-dump", code=3, status=11)})

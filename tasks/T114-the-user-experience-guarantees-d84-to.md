@@ -5,7 +5,9 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-28T14:58Z
+updated: 2026-12-29T19:34Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -40,32 +42,19 @@ Kit keeps the parts that are built in the compositor, the shell and the app fram
 
 ## Choice
 
-On N3, your question: could Steam keep its virtual devices inside its sandbox, so that nothing special is needed?
+Which action always brings you back to the desktop, whatever an app does (D84, Q99)?
 
-Not as Linux works today, but we can make it so.
+You decided that there is one, that no app can block it, and that it works over a full-screen or frozen app. What is open is the action itself.
 
-Today:
-- A virtual controller or keyboard is not created inside a sandbox. It is created in the kernel, for the whole machine, through one device file.
-- Everything that reads input devices then sees it, the desktop first. So a virtual keyboard made by an app types into every other app. That was the reason for my separate line.
-- Flatpak has no narrow permission for this: its own source says virtual and raw input need 'all devices', and that is what Steam's package asks for today.
+What happens is the same in each choice. The app in front leaves full screen and lets go of the pointer and the keyboard. The windows slide away, and you see the wallpaper, the menu bar and the dock. The same action again brings the windows back. Nothing is closed.
 
-What would make your picture true (ours to build, not built or tried):
-- our compositor never accepts as a keyboard or mouse a device that an app created. A virtual controller then reaches only programs that read controllers themselves, which is what games do;
-- each app is shown only its own virtual devices and the real devices you approved for it, not every input device of the machine.
+The recommendation is a short tap of the Command key alone, since everybody finds it by trying. Its price: games that use that key alone lose it, and it can happen by accident; a second tap undoes it. Command-Escape does not happen by accident, but one has to have learned it.
 
-With both, Steam and its games share their virtual controllers inside Steam's sandbox, and no extra line is needed in the first-launch dialog.
+On a touchpad, a swipe up with three or four fingers does the same.
 
-The cost: work in the compositor and in how devices are shown to an app, done with the device approval dialog you already asked for. Until it is built, controller remapping in Steam does not work; plain controllers do, once approved.
-
-1. Build it that way: no separate line, virtual devices stay with the app that made them
-2. Keep a separate line in the first-launch dialog
-3. Never allow virtual devices
-
-Lean: 1
-
-## Answer
-
-- 2026-12-22T08:08Z option 1: Build it that way: no separate line, virtual devices stay with the app that made them; That could work... but that seems like a lot of work. Why can't flatpaks create the device in a virtual overlay file system that only them see? Because it's going to be the same problem for programs needing to access HOME no?
+1. Tap the Command key, or swipe up (recommended)
+2. Command-Escape, or swipe up
+3. Only the swipe and a key you name
 
 ## Done when
 
@@ -161,3 +150,5 @@ Lean: 1
   - To do on the TEST image: read the manager's own search path, put a harmless unit and a timer into each place on it that a person can write to, and check that the list shows all of them, and marks one that carries the name of a unit of the system's.
   - Why now: a user of another immutable Linux reports a program that stayed on the computer through exactly such a unit (https://discourse.nixos.org/t/found-a-backdoor-on-my-nixos-laptop-disguised-as-a-nix-update-service/80793; the account is not verified). Found by the daily reading (T2103).
 - 2026-12-28T14:58Z From T1922, for os-coordinator: fcitx5, which the compositor starts for typing Korean and Chinese, needs a limit on its number of threads, from the group that it runs in.
+- 2026-12-29T19:22Z A one-page proposal for Q99 is ready for the coordinator, and the rows Q200 to Q202 say what is answered (base/papers 6aabb7ea92).
+- 2026-12-29T19:34Z asked: Which action always brings you back to the desktop, whatever an app does (D84, Q99)? You decided that there is one, that no app can block it, and that it works over a full-screen or frozen app. What is open is the action itself. What happens is the same in each choice. The app in front leaves full screen and lets go of the pointer and the keyboard. The windows slide away, and you see the wallpaper, the menu bar and the dock. The same action again brings the windows back. Nothing is closed. The recommendation is a short tap of the Command key alone, since everybody finds it by trying. Its price: games that use that key alone lose it, and it can happen by accident; a second tap undoes it. Command-Escape does not happen by accident, but one has to have learned it. On a touchpad, a swipe up with three or four fingers does the same. (1: Tap the Command key, or swipe up (recommended); 2: Command-Escape, or swipe up; 3: Only the swipe and a key you name)

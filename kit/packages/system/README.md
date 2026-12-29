@@ -361,6 +361,8 @@ second and only while it is watched. It changes nothing, and names no process an
 - **An app that ends is gone at the next reading;** started again, it is counted from nothing.
 - **An id may have no desktop entry:** a program that was removed as it ran, or that no entry names.
   Names and icons are not here.
+- **An app that has not started is not here** (T2649): while the desktop still asks the person what it may
+  do, only Flatpak's own program runs. That launch adds nothing, also beside another copy of the app.
 - **For showing only.** A program outside a sandbox can take any app's name (D183): decide nothing by it.
 - What an app runs outside a unit of its own (the desktop's parts, a service) is not listed.
 - `noService` where the session's units cannot be read: in a sandbox, and on a Mac.
@@ -411,7 +413,7 @@ says of an app that it quit unexpectedly or could not open.
 | --- | --- |
 | `id` | the app's id, as in `apps.names` |
 | `start` | the manager's own id of this start, which no other ever has |
-| `state` (in `runs`) | `starting`, `running` or `ending` |
+| `state` (in `runs`) | `starting`, `running` or `ending`. A Flatpak's start stays `starting` until its sandbox is there, however long the person takes to answer what it may do |
 | `isSandboxed` (in `runs`) | it is Flatpak's sandbox that runs, by its unit's name |
 | `sandbox` (in both) | of a start from a desktop entry: the Flatpak app whose sandbox it runs, whose windows are told under that id |
 | `how` (in `ends`) | `fault`: it crashed, or was ended for the memory it held. `exited`: it went by itself |
@@ -493,6 +495,7 @@ launch. To read only: nothing is written to it.
   makes. They are one only where the first one's process is in the second or started what is in it, never
   by their names or times. Flatpak's portal starts sandboxes for running apps and for themselves, and
   whose those are cannot be told.
+- **A launch whose app has not started is no copy** (T2649), as above for `apps.running`.
 - **Where any copy of an app has `isLaunchUnsure`, show the app's total** (`apps.running`) and count no
   copies.
 - **What is not known is `undefined`,** never 0 and never a share of the total. A new copy has no
@@ -1141,10 +1144,56 @@ A result says first whether the service may have acted:
 - **The limits are the method's own** (`timeoutMs`, `maxBytes`): 10 s for one answer, 30 s of silence
   between two when followed, 1 MiB an answer.
 
-`appsService` is the apps service, for every app that asks it: it reads (`list`, `look`, `access`, `about`,
+`appsService` is the apps service, for every app that asks it: it reads (`list`, `read`, `look`, `access`, `about`,
 `refresh`), changes apps by jobs (`install`, `update`, `updateAll`, `remove`, `cancel`, `watch`) and has the
 switch for updates (`setUpdates`). `appsServiceError` turns a result's `error` into one of its own names. A field that the service could
 not give is a `Given`: its value, or the reason there is none.
+
+**Installed apps and kept ones.** `list` answers the installed apps in `apps`, and in `kept` those that were
+removed with their data kept. Unknown is never empty, and never "no":
+
+- `kept` is missing when the service does not tell (an older one), or could not read its index and has
+  none to show. With `keptApps: "not-known"` what is there may not be all. `keptLeftOut` counts those
+  beyond the ones given.
+- A kept app has its `name` and `icon` (the file in its folder), `removedAt`, and in `branches` each
+  branch with its `source` and `installation`.
+- `hasData`, on both, is `true`, `false`, or `undefined` for "cannot be told".
+- `isRunning`, on both, is `false` only when what is open was read; else it is `true` or `undefined`.
+  An older build of a removed app can still be open.
+- Names and versions that an app gave itself come on one line, without the characters that turn the
+  direction of writing, and cut to 200 characters. Draw them as text, never as markup.
+
+**One app, read now.** `readApp(id)` answers one of four:
+
+| `kind` | |
+| --- | --- |
+| `installed`, `kept` | `app`, and `incomplete`: what this reading could not see (`image-apps`, `kept-apps`, `open-apps`). With anything there, do not offer to remove the app or erase its data as if that were known to be safe |
+| `neither` | in neither list. The service says so only when it read both. It does not say that data was erased |
+| `failed` | no reading, and nothing is known, not even that the app is gone. `result` says why |
+
+**When a reading stops holding.** A removal and a reinstall of the same build change neither the desktop
+entry nor the commit, only the `installation`. `followAppChanges` tells which app may have changed, from the
+jobs of `watch`, as the service pushes them; nothing is polled.
+
+```ts
+// In a controller hook.
+const changes = followAppChanges((id) => {
+  retire(id); // At once, before anything is drawn from it; `undefined` is every app.
+  void readAgain(id);
+});
+const holds = changes.mark(); // Before the read.
+const reading = await readApp(id, { signal });
+if (holds(id)) show(reading); // Else it was on its way while the app changed: a newer read follows.
+// Later, before acting on it: holds(id). And at the end: changes.stop().
+```
+
+- One mark serves a whole `list`: ask `holds` for each row, and the other apps stay usable.
+- The first answer of the service and the loss of it call with `undefined`. While it is not being watched,
+  `holds` is false: a reading may be shown as of then, and nothing is done by it. Read once at the start
+  without waiting for a call.
+- **Not told:** a change made with the `flatpak` command, and a kept app's folder that the person deleted.
+  No job says either. So `readApp` again right before acting, and pass `installations` to `remove`, which
+  the service holds against what is installed. Opening or copying a kept app's data has no such check yet.
 
 **The first permission question for an installed app.** `appsService.access` gives three independent readings.
 

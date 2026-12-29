@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-26T14:06Z
+updated: 2026-12-29T19:55Z
 parent: T1662
 ---
 
@@ -42,3 +42,4 @@ It comes before all other work on the engine, because its answer decides which w
 - 2026-12-26T14:06Z checked: The six steps of the desktop's page are run on x86_64 with an image from main, each with its pass or fail
 - 2026-12-26T14:06Z checked: The answer is given to the desktop's coordinator: the plan stands, or the smallest thing that is missing goes to the owner
 - 2026-12-26T14:06Z Answer to the desktop's coordinator: the plan stands on x86_64 and nothing is missing from the system for it. The comparison of memory with a build outside a sandbox is dropped, agreed with the desktop: nothing of ours runs a program outside a sandbox for a number.
+- 2026-12-29T19:55Z No run has a 16 KiB aarch64 image among its artifacts, so nothing was run. It needs a base run by hand with variant pages16k.
