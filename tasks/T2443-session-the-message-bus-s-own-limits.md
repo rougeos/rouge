@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T13:23Z
+updated: 2026-12-29T18:24Z
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ It comes after the twenty-second joint branch.
 
 - [x] The limits that the session's message bus starts with are written down, each with why it has that value
 - [ ] The desktop, its services and ten open apps stay well below each of them, measured on an image
-- [ ] A test on the image compares the running bus with that page
+- [x] A test on the image compares the running bus with that page
 
 ## Log
 
@@ -33,3 +33,4 @@ It comes after the twenty-second joint branch.
 - 2026-12-29T13:15Z Measured on an image: the desktop alone holds about 43 connections, with five apps' windows about 59. The limits are chosen far above that, written down with their reasons, and a test compares them with the running bus.
   - Two values still change after the coordinator's reading. What one app may use as a whole is a task of its own.
 - 2026-12-29T13:23Z Read, corrected and in the twenty-eighth joint branch. The new test runs there on an image for the first time.
+- 2026-12-29T18:24Z checked: A test on the image compares the running bus with that page

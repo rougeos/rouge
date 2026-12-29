@@ -5,7 +5,7 @@ status: in-progress
 owner: t1922-typing-build
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T04:31Z
+updated: 2026-12-29T18:47Z
 parent: T878
 ---
 
@@ -99,3 +99,8 @@ It is built after the change between two people (T2315), on the same connection.
   - On x86_64 the same change was green together with the last word to the account service (gh-52433361948, the real program gh-52433380032).
   - That word waits on `kit/t2380-last` ce9ae052a6 until the service's half is on `main`.
 - 2026-12-29T04:31Z In the desktop's 69th build (kit/joint-69), which is being tested whole. It waits for that landing.
+- 2026-12-29T18:24Z The service's half is on main (image 25). The held last piece is in the seventy-fifth's joint branch: the desktop says that it knows the question, so the service may put it. Both sides have the same example lines.
+  - The parts and steps it touches run on both processors now.
+- 2026-12-29T18:47Z The last piece is green on both processors, joined in the 75th (gh-52585174064, gh-52585204843).
+  - 747 unit tests; the parts question, between, sign-in and lock (103 lines); the six steps it touches.
+  - Left: the owner's word on the look, and a trial on an image with the real account service (os takes it with T1607).

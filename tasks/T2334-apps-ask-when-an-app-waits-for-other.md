@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T16:34Z
+updated: 2026-12-29T18:17Z
 parent: T2143
 ---
 
@@ -46,3 +46,6 @@ With UDP, which many games use, an app that waits looks like one that only sends
 - 2026-12-29T15:55Z The outside readings are in. Review points are being repaired; the piece goes into an image after that.
 - 2026-12-29T15:56Z Second round of the first part started: review points being judged and repaired, checked locally.
 - 2026-12-29T16:34Z Review points repaired on the work branch; unit tests pass (39). The local check in a virtual machine is next.
+- 2026-12-29T18:15Z Review points repaired and committed on the local work branch; unit tests and the whole guest part pass in a local virtual machine. A further run on the newer image is only a confirmation and is not waited for; the report follows within a few minutes.
+- 2026-12-29T18:16Z The review points of the first reading are repaired and tried in a virtual machine. A second outside reading follows, because much was rewritten; then image 30.
+- 2026-12-29T18:17Z A second reading is under way.

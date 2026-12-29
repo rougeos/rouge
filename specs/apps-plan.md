@@ -4,9 +4,9 @@
 
 **Installed on image 24.** Both the launcher and the shortcut list opened the front Files window’s folder with nothing selected (T1709). The active output name matched in Settings, the sound menu and the sound server (T498, T2477).
 
-**Next installed checks.** On image 27 with desktop 71, check the desktop File menu (T2369), Rename from the item menu (T2536), the focus ring and Return in Favorites (T2560, T776). Check the saved microphone and identity choices in Settings (T498, T2559) and actual app exits in Task Manager (T2544).
+**Next installed checks.** Images 27 and 28 landed together at `5388602ded` (T2616). After the test PC receives image 28 with desktop 72, check the File menu (T2369), Rename from the item menu (T2536), the focus ring and Return in Favorites (T2560, T776). Check saved microphone and identity choices in Settings (T498, T2559) and actual app exits in Task Manager (T2544).
 
-Desktop 72 reached main at `5d1470103d`. On the first image with that build, check the external disk sidebar (T2031), New Window placement (T2589) and recovery after a service restart (T2609). The [board](14-task-board.md) holds evidence and outstanding work. The [app list](17-first-party-apps.md) records the product scope.
+Image 28 pins Files, Settings and Task Manager to `5d1470103d`. Check ejecting an external disk (T2031), New Window placement (T2589) and recovery after a service restart (T2609). The [board](14-task-board.md) holds evidence and outstanding work. The [app list](17-first-party-apps.md) records the product scope.
 
 The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner’s authority for priorities and approvals (T2284). Apps owns design follow-up, review, verification and landing. T2286 groups related changes and checks into one task and one branch per Kit cycle. Use the [shared listener](../agents/coordinators.md#checking-that-a-listener-wakes-its-session) for actual board and mailbox events.
 
@@ -72,7 +72,7 @@ The owner approved [Software](17-first-party-apps.md#browsing-software) iteratio
 
 In Software, describe the question about letting the computer confirm it’s you when the system lists it as pending (T508, T2530, D475). Keep that question separate from granted access. Use the owner’s spelling Flatport in the hardware report (T2372).
 
-In Settings, show which installed apps can ask the computer to confirm your identity and let you change the answer (T2559, D475). Check against Kit’s permission dialog and saved answers (T2558) before the image starts asking. Keep an unanswered question distinct from a refusal and confirm each change against the current installation.
+On image 28, compare “Ask you to confirm it’s you” at first launch and in Settings (T2558, T2559, D475). Change the permission, reopen the app and verify the saved choice after an update. Keep an unanswered question distinct from a refusal. Testing an actual identity check awaits the desktop password prompt (T2530).
 
 Desktop 69 includes the American English date fix and matching Software test (T2510). At the next Korean catalog edit, align the 16 Files prompts with Kit’s formal style (T2519). T2544 covers the two Task Manager questions. Keep the translations marked as drafts pending review.
 
@@ -86,7 +86,9 @@ Each time the sidebar would show “Safe to unplug” for an idle drive, require
 
 On image 27 with the newer Files bundle, the 296-point sidebar hid both the device and its status for Studio and Archive on one drive. Widening it to 320 points showed both. Once Kit lands `shortBadge` (T2631), try a shorter label where the full one cannot fit. Keep matching volumes distinguishable and preserve the full spoken name (T2031, T1974).
 
-On the same virtual disks a background writer finished with matching bytes. Twice, closing an editor just after Cancel in Save triggered another eject. Repeat that sequence with desktop 72 (T111) and check that the question comes forward (T2630). Pull a disk during eject and verify one system warning about that disk, with no action on a replacement bearing the same labels (T2580). Separately, fill the request queue and check that Files offers to try later (T2031).
+On image 28 with desktop 72, closing the trial editor just after Cancel in Save left the disk mounted in both attempts (T111). Files still said “In use” while the desktop said nothing was using the disk. With T2631, review “Eject before unplugging” for a drive that needs ejecting. Check that the Save question comes forward on desktop 74 (T2630).
+
+In two trials, the system warned once when a virtual disk was pulled after unmount but before eject finished. Files left the replacement disk with the same labels alone. Next, check a failed write followed by reopening the disk (T2580). T2031 also covers a pull while mounted, physical media, an interrupted transfer and a full request queue.
 
 Keep automatic closing off until Kit holds each volume before delivering files and all 50 handoffs in the [joint trial](16-files-app.md#external-disks) pass again (T2031, T2305, T2325). Check Open With, a selection split between apps, dragging to an app and the file dialog. Retry only files known to have missed delivery because the volume closed.
 

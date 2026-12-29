@@ -5,7 +5,7 @@ status: in-progress
 owner: t2423-reader
 area: os
 created: 2026-12-28
-updated: 2026-12-29T17:00Z
+updated: 2026-12-29T17:25Z
 parent: T1733
 ---
 
@@ -95,3 +95,4 @@ Lean: 1
   - The reader has a memory limit, and the voice keeps no log of what is spoken.
   - Shift, Super and Enter are no longer said before each thing, unless the person asks for it. Letters that are typed still are.
   - 15 of 15 checks pass in a container on ARM. The first run on an image is image 29's.
+- 2026-12-29T17:25Z In image 29. Its first build is ending; the full run comes right after.

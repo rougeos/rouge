@@ -5,8 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-28T14:31Z
-blocked: Waits for each person's apps having a network of their own (T2143). Before that, only the interface's draft can go on: it still needs the four answers of D466.
+updated: 2026-12-29T18:21Z
+blocked: The network per person (T2143) is on main. Waits for the four answers of D466 on the interface's draft
 ---
 
 ## Goal
@@ -88,3 +88,4 @@ Lean: 1
 - 2026-12-28T11:11Z checked: The owner's answers to Q401's choices are recorded
 - 2026-12-28T12:51Z The service waits for each person's apps having a network of their own (T2143), whose repairs are written and not yet tried on an image. The interface's draft still needs the four answers of D466.
 - 2026-12-28T14:31Z blocked: Waits for each person's apps having a network of their own (T2143). Before that, only the interface's draft can go on: it still needs the four answers of D466.
+- 2026-12-29T18:21Z blocked: The network per person (T2143) is on main. Waits for the four answers of D466 on the interface's draft

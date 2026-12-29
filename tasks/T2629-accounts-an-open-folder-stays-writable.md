@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T16:17Z
+updated: 2026-12-29T18:29Z
 ---
 
 ## Goal
@@ -27,3 +27,6 @@ To find out first: whether a write into room that is already set aside can need 
   - Only a program of the system's own can fill the disk that far; people's folders have their limits.
   - Proposed: the account service keeps some bookkeeping room and lets it go when the disk has none left. It costs up to 512 MB of disk and about 80 lines.
   - Decided: it is built after image 30, once a trial with an encrypted folder on a disk of real size has shown the same.
+- 2026-12-29T18:05Z Starting the trial: an encrypted folder with a file system inside, on a disk of real size.
+- 2026-12-29T18:21Z Trial on a 1.5 GiB disk, encrypted folder with a file system inside: scattered writes into room set aside inside the folder end with the folder read-only, as on main. The churn of the stress test does not (its writes are sequential). Now the same on a 600 GB disk.
+- 2026-12-29T18:29Z Step 1 done. 600 GB disk, global reserve 228 MiB, encrypted folder: without kept room the folder turns read-only after 20,608 scattered writes; with 260 MiB of kept bookkeeping let go when the disk can take no new file, all 100,000 writes succeed. Building the repair.

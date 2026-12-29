@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T12:31Z
+updated: 2026-12-29T17:25Z
 ---
 
 ## Goal
@@ -38,3 +38,4 @@ The trials and the choice between the ways are with the coordinator.
   - Two small places give up where they should ask once more, and only while a service is restarting: the installer's text for a screen that cannot be shown, and the certificates an app gets at its start. Both are being repaired; image 27 does not wait for them.
 - 2026-12-29T12:31Z Callers under os/ read for how they take a closed connection; two reads now ask again, committed locally with tests for the coordinator to read.
 - 2026-12-29T12:31Z Read, and right: the installer's text screen and an app's certificates ask again while a service starts anew. This goes with image 28.
+- 2026-12-29T17:25Z Image 28's second full run is in its tests, none red at 17:25Z; the task goes on when that image is on main.

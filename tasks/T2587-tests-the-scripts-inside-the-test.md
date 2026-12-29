@@ -1,11 +1,11 @@
 ---
 id: T2587
 title: Tests: the scripts inside the test machine wait with one helper
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T11:06Z
+updated: 2026-12-29T18:12Z
 ---
 
 ## Goal
@@ -26,3 +26,5 @@ One helper waits for the very state that is judged, has an end, and says what wa
 - 2026-12-29T11:04Z checked: The helper is there with its own test, seen red
 - 2026-12-29T11:04Z checked: os/README.md says who uses it and when
 - 2026-12-29T11:06Z The helper is written, tested and read. Three scripts use it; they run for the first time with image 27.
+- 2026-12-29T18:12Z On main with images 27 and 28 (5388602ded), after a green full run on both architectures.
+- 2026-12-29T18:12Z done

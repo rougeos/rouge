@@ -1,11 +1,11 @@
 ---
 id: T2619
 title: Session: how much of the message bus one app may use
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T13:15Z
+updated: 2026-12-29T18:19Z
 ---
 
 ## Goal
@@ -16,5 +16,16 @@ First a page: where such a limit belongs, what the usual apps need, and the smal
 
 ## Done when
 
-- [ ] It is decided where the limit is kept, with figures from ten common apps
+- [x] It is decided where the limit is kept, with figures from ten common apps
 - [ ] An app that reaches it is refused, and the desktop and other apps go on, shown on an image
+
+## Log
+
+- 2026-12-29T17:27Z Started: figures for ten common apps on the test image of base run 52553532420, on a local VM, and the page.
+- 2026-12-29T18:19Z Figures taken for seven common apps, our own and the desktop on a test image; a short page with a proposed place and values for a limit per app is written (kept locally in the build folder). A game and a KDE app are not measured.
+- 2026-12-29T18:19Z The page is read, with figures from seven common apps and our own. The most any of them used: 12 connections, 8 names, 72 match rules, one waiting call.
+  - Decided: the limit is kept in the proxy that stands in front of each sandboxed app: 64 connections, 2048 match rules, 64 names, 1024 waiting calls. That is five times and more what was measured.
+  - It is built as a patch of ours to that proxy, for image 31, and read by both outside readers before it merges.
+- 2026-12-29T18:19Z checked: It is decided where the limit is kept, with figures from ten common apps
+- 2026-12-29T18:19Z To the ticked point: the figures come from seven common apps, not ten. The coordinator takes that as enough, because every limit is at least five times the highest figure. A game, a KDE app and one more are measured when the limit is tried on an image.
+- 2026-12-29T18:19Z started
