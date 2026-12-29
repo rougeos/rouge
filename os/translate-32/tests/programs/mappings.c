@@ -46,10 +46,10 @@ static void own_page_in_shared_memory(void)
     char *own = mmap(shared + PAGE, PAGE, PROT_READ | PROT_WRITE, ANYWHERE | MAP_FIXED, -1, 0);
     HOLDS(own == shared + PAGE);
     strcpy(own, "kept");
-    SHOW(shmdt(shared));
     /* Two pages of which the first cannot grow where it is. */
     char *grows = pages(2);
     mprotect(grows + PAGE, PAGE, PROT_READ);
+    SHOW(shmdt(shared));
     char *moved = mremap(grows, PAGE, 2 * PAGE, MREMAP_MAYMOVE);
     HOLDS(moved != MAP_FAILED && moved != grows);
     HOLDS(!strcmp(own, "kept"));

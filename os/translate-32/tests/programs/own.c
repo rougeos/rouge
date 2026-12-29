@@ -108,8 +108,8 @@ int main(int argc, char **argv)
 {
     if (argc > 1)
         return has_been_renamed();
+    sending();
     every_way(argv[0]);
     renamed_copy(argv[0]);
-    sending();
     return 0;
 }

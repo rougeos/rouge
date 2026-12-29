@@ -100,7 +100,7 @@ static void there_and_back(const char *what, const char *where)
     long long place = 0, far = 0;
     /* One entry at a time, so that each place is one that the folder was left at. */
     long length;
-    while ((length = syscall(SYS_getdents64, folder, buffer, 48)) > 0) {
+    while ((length = syscall(SYS_getdents64, folder, buffer, 32)) > 0) {
         struct new_entry *entry = (void *)buffer;
         strcpy(name, entry->name);
         long long after = entry->off;
@@ -113,16 +113,16 @@ static void there_and_back(const char *what, const char *where)
     }
     memset(buffer, 0, sizeof buffer);
     lseek(folder, place, SEEK_SET);
-    syscall(SYS_getdents64, folder, buffer, 48);
+    syscall(SYS_getdents64, folder, buffer, 32);
     strcpy(name, ((struct new_entry *)buffer)->name);
     memset(buffer, 0, sizeof buffer);
     lseek(folder, far, SEEK_SET);
-    syscall(SYS_getdents64, folder, buffer, 48);
+    syscall(SYS_getdents64, folder, buffer, 32);
     wrong = !*name || strcmp(name, ((struct new_entry *)buffer)->name);
     printf("%s: %d names, places fit 32 bits: %s, back at one: %s %s\n", what, count, fits ? "yes" : "no",
            wrong ? "ANOTHER NAME" : "the same", name);
     lseek(folder, 0, SEEK_SET);
-    NUMBER("names from the start again", ({ int n = 0; while (syscall(SYS_getdents64, folder, buffer, 48) > 0) n++; n; }));
+    NUMBER("names from the start again", ({ int n = 0; while (syscall(SYS_getdents64, folder, buffer, 32) > 0) n++; n; }));
     close(folder);
 }
 
