@@ -13,9 +13,9 @@ import { countOf, fieldsOf, listOf, oneOf, textOf, truthOf } from "./serviceRead
 import type { OwnSource } from "./sources.ts";
 import { reread, type Followed } from "./stateFile.ts";
 
-/** What an app may be allowed to do, of what this file knows: to send notifications, and to ask
- *  whether it is really the person (D475). */
-export type AnswerWordName = "notifications" | "reauthentication";
+/** What an app may be allowed to do, of what this file knows: to send notifications, to record from
+ *  the microphone, and to ask whether it is really the person (D475). */
+export type AnswerWordName = "notifications" | "microphone" | "reauthentication";
 
 export type AnswerState = "yes" | "no" | "unanswered";
 
@@ -90,7 +90,7 @@ const REFUSALS: Readonly<Record<string, AnswersRefusal>> = {
   [`${NAME}.NotAllowed`]: "notAllowed",
 };
 
-const WORDS: readonly AnswerWordName[] = ["notifications", "reauthentication"];
+const WORDS: readonly AnswerWordName[] = ["notifications", "microphone", "reauthentication"];
 const STATES: readonly AnswerState[] = ["yes", "no", "unanswered"];
 
 /** The service at `path`, which writes each person's revision in `folder`: for a test, those of a
