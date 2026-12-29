@@ -220,6 +220,22 @@ pub fn caller(sock: BorrowedFd<'_>) -> Result<Caller, Refused> {
     Ok(c)
 }
 
+/// Whether the living process of `pidfd` is of user `uid` and stands exactly in the unit `unit` of
+/// that person's manager, in session.slice. Everything that cannot be read is false.
+pub fn is_in_user_unit(pidfd: BorrowedFd<'_>, uid: u32, unit: &str) -> bool {
+    let wanted = format!("/user.slice/user-{uid}.slice/user@{uid}.service/session.slice/{unit}");
+    let is_there = || {
+        let k = sys::Real;
+        let pidfd = pidfd.try_clone_to_owned().ok()?;
+        let a = k.info(&pidfd).ok().filter(|a| a.pid > 0 && a.euid == uid)?;
+        let text = k.read_cgroup(a.pid, CGROUP_MAX).ok()?;
+        let path = rule::cgroup_path(&text).filter(|p| *p == wanted)?;
+        let id = k.cgroup_id(path).ok()?;
+        Some(id == a.cgroup_id && k.info(&pidfd).ok()? == a)
+    };
+    is_there() == Some(true)
+}
+
 /// The first sign alone (a few small reads): what [`serve`] asks on its
 /// accepting thread, to know whose slot a connection takes.
 pub(crate) fn first(sock: BorrowedFd<'_>) -> Result<Caller, Refused> {
