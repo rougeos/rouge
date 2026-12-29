@@ -66,6 +66,14 @@ struct SaveParameters {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct SaidParameters {
+    user: u32,
+    app: String,
+    word: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ForgetParameters {
     app: String,
 }
@@ -113,6 +121,8 @@ pub enum Call {
     Read { app: Option<String> },
     Save { app: String, origin: Origin, answers: Vec<Answer>, revision: Option<u64>, asked: Option<Asked> },
     Forget { app: String },
+    /// Root's alone.
+    Said { user: u32, app: String, word: String },
 }
 
 /// Why a message is not a call, as the error to send.
@@ -177,6 +187,10 @@ pub fn parse(message: &[u8]) -> Result<Call, Error> {
             let Object(p) = serde_json::from_str::<Object<ForgetParameters>>(parameters).map_err(bad)?;
             Ok(Call::Forget { app: id(p.app)? })
         }
+        Some("Said") => {
+            let Object(p) = serde_json::from_str::<Object<SaidParameters>>(parameters).map_err(bad)?;
+            Ok(Call::Said { user: p.user, app: id(p.app)?, word: p.word })
+        }
         _ => Err(Error::MethodNotFound),
     }
 }
@@ -234,6 +248,14 @@ pub fn save_reply(app: App, revision: u64) -> String {
     text(&Parameters { parameters: One { app, revision } })
 }
 
+pub fn said_reply(state: State) -> String {
+    #[derive(Serialize)]
+    struct Said {
+        state: State,
+    }
+    text(&Parameters { parameters: Said { state } })
+}
+
 pub fn forget_reply() -> String {
     text(&Parameters { parameters: Nothing {} })
 }
@@ -268,6 +290,7 @@ mod tests {
             "method Read(app: ?string) -> (apps: []App, revision: int)",
             "method Save(app: string, origin: Origin, answers: []Answer, revision: ?int, asked: ?Asked) -> (app: App, revision: int)",
             "method Forget(app: string) -> ()",
+            "method Said(user: int, app: string, word: string) -> (state: State)",
         ] {
             assert!(i.contains(part), "{part}");
         }
@@ -275,7 +298,8 @@ mod tests {
         let ours = [NotAllowed, BadRequest, UnknownWord, AlreadyAsked, Changed, Full, Failed];
         let named: Vec<String> = ours.iter().map(|e| format!("error {e:?} ()")).collect();
         assert_eq!(&i[i.find("error ").unwrap()..], named.join(" "));
-        assert_eq!((i.matches("type ").count(), i.matches("method ").count()), (6, 3));
+        assert_eq!((i.matches("type ").count(), i.matches("method ").count()), (6, 4));
+        assert_eq!(said_reply(State::No), r#"{"parameters":{"state":"no"}}"#);
         assert_eq!(Full.reply(), r#"{"error":"com.rougeos.Answers.Full","parameters":{}}"#);
         assert_eq!(MethodNotFound.reply(), r#"{"error":"org.varlink.service.MethodNotFound","parameters":{}}"#);
         let app = |state| App { id: "a.b".into(), words: vec![Kept { word: "w".into(), state, may_ask: true }], asked: None };
@@ -299,6 +323,7 @@ mod tests {
         assert_eq!(parse(br#"{"method":"com.rougeos.Answers.Read"}"#), Ok(Call::Read { app: None }));
         assert_eq!(call("Read", r#"{"app":"a.b"}"#), Ok(Call::Read { app: Some("a.b".into()) }));
         assert_eq!(call("Forget", r#"{"app":"a.b"}"#), Ok(Call::Forget { app: "a.b".into() }));
+        assert_eq!(call("Said", r#"{"user":1003,"app":"a.b","word":"w"}"#), Ok(Call::Said { user: 1003, app: "a.b".into(), word: "w".into() }));
         let answers = vec![Answer { word: "w".into(), yes: true }, Answer { word: "v".into(), yes: false }];
         assert_eq!(
             call("Save", r#"{"app":"a.b","origin":"alone","answers":[{"word":"w","yes":true},{"yes":false,"word":"v"}]}"#),
@@ -338,6 +363,9 @@ mod tests {
             ("Read", r#"{"app":"a.b","person":"bob"}"#.into()),
             ("Read", r#"{"app":"a.b","app":"a.c"}"#.into()),
             ("Forget", "{}".into()),
+            ("Said", r#"{"app":"a.b","word":"w"}"#.into()),
+            ("Said", r#"{"user":-1,"app":"a.b","word":"w"}"#.into()),
+            ("Said", r#"{"user":1003,"app":"a","word":"w"}"#.into()),
             ("Forget", r#"{"app":"a"}"#.into()),
             ("Forget", r#"{"app":"../a.b"}"#.into()),
             ("Forget", r#"{"app":".a.b"}"#.into()),

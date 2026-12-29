@@ -137,6 +137,15 @@ impl Store {
         Ok((apps, p.revision))
     }
 
+    /// What the person says now about one word of one app.
+    pub fn said(&self, uid: u32, app: &str, word: &str) -> Result<State, Error> {
+        if !self.words.iter().any(|w| w == word) {
+            return Err(Error::UnknownWord);
+        }
+        let (apps, _) = self.read(uid, Some(app))?;
+        apps.iter().flat_map(|a| &a.words).find(|k| k.word == word).map(|k| k.state).ok_or(Error::Failed)
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub fn save(
         &self,
@@ -371,6 +380,23 @@ mod tests {
         // A no from Settings is the last word too.
         save(&s, ANN, "org.x.Y", Origin::Settings, false, None).unwrap();
         assert_eq!(save(&s, ANN, "org.x.Y", Origin::Alone, true, None), Err(Error::AlreadyAsked));
+    }
+
+    /// What the account service asks at each question of a running app: the
+    /// answer as it is now.
+    #[test]
+    fn what_is_said_is_what_is_kept_now() {
+        let s = store("said");
+        let said = |uid| s.said(uid, MAPS, "reauthentication");
+        let save = |yes, origin, revision| s.save(ANN, MAPS, origin, &answer("reauthentication", yes), revision, None, &there).unwrap();
+        assert_eq!(said(ANN), Ok(State::Unanswered));
+        save(true, Origin::First, None);
+        assert_eq!((said(ANN), said(BOB)), (Ok(State::Yes), Ok(State::Unanswered)));
+        save(false, Origin::Settings, Some(1));
+        assert_eq!(said(ANN), Ok(State::No));
+        assert_eq!(s.said(ANN, MAPS, "camera"), Err(Error::UnknownWord));
+        // Nobody signed in has that number.
+        assert_eq!(said(7), Err(Error::Failed));
     }
 
     #[test]

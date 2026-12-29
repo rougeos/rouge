@@ -4,7 +4,8 @@
 //!
 //! The accept path is rouge_peer::serve: the caller is checked and takes a
 //! slot before anything of it is read. Only the person's own programs outside
-//! a sandbox get further than that.
+//! a sandbox get further than that, and root, which may ask one thing: what a
+//! person says now about one word of one app (`Said`).
 
 mod changed;
 mod folder;
@@ -13,7 +14,7 @@ mod store;
 mod words;
 
 use messages::{Call, Error};
-use rouge_peer::{has_left, read_message, state, write_message, Caller, Slots};
+use rouge_peer::{has_left, read_message, state, write_message, Caller, Kind, Slots};
 use std::os::unix::net::UnixStream;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -35,13 +36,25 @@ fn answer(store: &Store, uid: u32, message: &[u8], is_there: &dyn Fn() -> bool) 
             store.save(uid, &app, origin, &answers, revision, asked, is_there).map(|(app, revision)| messages::save_reply(app, revision))
         }
         Call::Forget { app } => store.forget(uid, &app, is_there).map(|()| messages::forget_reply()),
+        Call::Said { .. } => Err(Error::NotAllowed),
+    }
+}
+
+/// Root's one call, which names the person: the account service's, before it
+/// answers an app that asks whether it is them.
+fn answer_root(store: &Store, message: &[u8]) -> Result<String, Error> {
+    match messages::parse(message)? {
+        Call::Said { user, app, word } => store.said(user, &app, &word).map(messages::said_reply),
+        _ => Err(Error::NotAllowed),
     }
 }
 
 /// One checked caller holding a slot, on its own thread.
 fn handle(store: &Store, mut s: UnixStream, c: Caller) {
-    let reply = if c.is_user_unsandboxed() {
+    let is_root = *c.kind() == Kind::Root;
+    let reply = if is_root || c.is_user_unsandboxed() {
         match read_message(&mut s, messages::CALL_MAX, READ_TIME) {
+            Ok(b) if is_root => answer_root(store, &b).unwrap_or_else(Error::reply),
             Ok(b) => answer(store, c.uid(), &b, &|| !has_left(&s)).unwrap_or_else(Error::reply),
             Err(rouge_peer::ReadError::TooLong) => Error::BadRequest.reply(),
             Err(_) => return,
@@ -80,6 +93,22 @@ fn main() {
 mod tests {
     use super::*;
     use std::net::Shutdown;
+
+    /// Root asks one thing and nothing else, and a person never asks it: refused
+    /// before the store is looked at, which here has nothing to look in.
+    #[test]
+    fn what_a_person_says_is_roots_to_ask_and_nothing_else_is() {
+        let changed = changed::Files::new("/nonexistent".into(), changed::open_to);
+        let store = Store::new("/nonexistent".into(), words::of_the_image(), folder::Folders::default(), changed);
+        let call = |method: &str, parameters: &str| format!(r#"{{"method":"com.rougeos.Answers.{method}","parameters":{parameters}}}"#).into_bytes();
+        let said = call("Said", r#"{"user":1003,"app":"a.b","word":"reauthentication"}"#);
+        assert_eq!(answer(&store, 1003, &said, &|| true), Err(Error::NotAllowed));
+        for other in [call("Read", "{}"), call("Forget", r#"{"app":"a.b"}"#),
+                      call("Save", r#"{"app":"a.b","origin":"alone","answers":[{"word":"reauthentication","yes":true}]}"#)] {
+            assert_eq!(answer_root(&store, &other), Err(Error::NotAllowed));
+        }
+        assert_eq!(answer_root(&store, &call("Said", r#"{"user":1003,"app":"a.b","word":"camera"}"#)), Err(Error::UnknownWord));
+    }
 
     #[test]
     fn one_that_sends_no_more_is_still_there() {

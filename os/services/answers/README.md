@@ -2,7 +2,7 @@
 
 The service keeps a person's answers to an app's permissions and gives them back to that person's programs (task T1733). It asks nobody: `rouge-permissions` ([os/services/permissions](../permissions/README.md)) puts the questions, and the desktop draws them. The words are `notifications`, `files`, `microphone` and `reauthentication`.
 
-Varlink on `/run/rouge-answers/answers`, one call a connection: `Read`, `Save` and `Forget`. The names, the types and the errors are in [com.rougeos.Answers.varlink](com.rougeos.Answers.varlink), and the tests hold the code to that file.
+Varlink on `/run/rouge-answers/answers`, one call a connection: `Read`, `Save` and `Forget`, and `Said` for root. The names, the types and the errors are in [com.rougeos.Answers.varlink](com.rougeos.Answers.varlink), and the tests hold the code to that file.
 
 ## Using it
 
@@ -29,6 +29,8 @@ It makes one call at a time, and a notice waits its turn. A connection that clos
 
 **The rule beside the sound server** ([os/files/microphone](../../files/microphone/README.md)) reads the answers for `microphone` at its start and after each change, and gives no app the microphone without a yes.
 
+**The account service** calls `Said` for `reauthentication` each time an app asks whether it is the person ([spec 26 section 18.6](../../../specs/26-account-service.md)), so that a no given in Settings counts for the next question of an app that is running. Anything but `yes` is a no, and so is no answer within 5 seconds.
+
 **Whoever installs and removes apps** calls `Forget` when an app is removed, when one is installed that was not there, and for every app with answers that is no longer installed.
 
 **After `Failed`** it is not known whether a `Save` was kept: read again. A `Read` and a `Forget` may be repeated at any time. A repeated `Save` of the question alone says `AlreadyAsked`, and `Read` then gives the answer.
@@ -52,7 +54,7 @@ It makes one call at a time, and a notice waits its turn. A connection that clos
 ## Threat list
 
 - **Who can reach the socket.** Every local process (mode 0666). A Flatpak app does not see it by default.
-- **Who gets what.** A person's programs outside a sandbox: that person's answers, all three calls. Root, services and sandboxed apps: `NotAllowed`, before anything of the call is read. No call names a person.
+- **Who gets what.** A person's programs outside a sandbox: that person's answers, `Read`, `Save` and `Forget`. Root: `Said` alone, one word of one app of the person it names; it can read the files anyway. Services and sandboxed apps: `NotAllowed`, before anything of the call is read.
 - **What it cannot tell.** One of a person's unsandboxed programs from another ([D183](../../../decisions/D183-an-apps-name-only-restricts.md)). Any of them can answer for the person. It already has what a yes gives.
 - **What it can do that its caller cannot.** Write its own folder in the machine area and its own in `/run`, and nothing else.
 - **What it reads that others control.** One call of at most 4,096 bytes within 10 s, into its type. An app's id is held to Flatpak's rule: letters, digits, `_` and `-` between dots, no empty part. The account's name comes from the account service, the UUID from the kernel.

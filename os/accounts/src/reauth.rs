@@ -2,7 +2,8 @@
 //! passed on by ours (reauth_agent.rs). The action is judged against the image's
 //! list, the app is found behind the process that polkit names, the desktop's
 //! question (question.rs) asks the person for their own password, and polkit is
-//! told yes for that person alone. A yes counts for the one call that polkit
+//! told yes for that person alone. An app is asked about only while the person's
+//! answer for it (rouge-answers, read at each call) is yes. A yes counts for the one call that polkit
 //! stands in; every other end is no.
 //!
 //! On /run/rouge/accounts-reauth, root's alone, one call a connection, each
@@ -34,6 +35,8 @@ use std::time::Duration;
 pub const SOCKET: &str = "/run/rouge/accounts-reauth";
 /// The image's list of the actions that ask whether it is you.
 const LIST: &str = "/usr/share/rouge/auth-actions/auth-actions.list";
+/// Where the person's answers about apps are asked (os/services/answers).
+const ANSWERS: &str = "/run/rouge-answers/answers";
 const MESSAGE_MAX: usize = 4096;
 const TIME: Duration = Duration::from_secs(5);
 /// Connections of the agents together (all are root's).
@@ -135,9 +138,24 @@ pub fn judge(list: &[Entry], call: &Call, caller: impl FnOnce(u32) -> Result<Cal
     Ok((entry.what, app))
 }
 
-/// One call, to its end. `yes` hands polkit the yes: whether polkit took it.
+/// Whether the person `uid` says yes, now, to the app asking whether it is them. A
+/// no, no answer kept, and one that cannot be read are all no.
+fn said_yes(socket: &str, uid: u32, app: &str) -> bool {
+    let call = serde_json::json!({"method": "com.rougeos.Answers.Said", "parameters": {"user": uid, "app": app, "word": "reauthentication"}});
+    let ask = || {
+        let mut s = UnixStream::connect(socket).ok()?;
+        rouge_peer::write_message(&mut s, call.to_string().as_bytes(), TIME).ok()?;
+        let reply = rouge_peer::read_message(&mut s, MESSAGE_MAX, TIME).ok()?;
+        serde_json::from_slice::<serde_json::Value>(&reply).ok()
+    };
+    ask() == Some(serde_json::json!({"parameters": {"state": "yes"}}))
+}
+
+/// One call, to its end. `allows`: whether the person's answer for this app is yes.
+/// `yes` hands polkit the yes: whether polkit took it.
 pub fn serve_one(s: &mut UnixStream, sessions: &Sessions, world: Arc<dyn World>, list: &[Entry],
-                 caller: impl FnOnce(u32) -> Result<Caller, rouge_peer::Refused>, yes: &dyn Fn(u32, &str) -> Result<(), String>) {
+                 caller: impl FnOnce(u32) -> Result<Caller, rouge_peer::Refused>, allows: &dyn Fn(u32, &str) -> bool,
+                 yes: &dyn Fn(u32, &str) -> Result<(), String>) {
     let Ok(message) = rouge_peer::read_message(s, MESSAGE_MAX, TIME) else { return };
     let fd = s.as_raw_fd();
     let mut tell = |line: &str| rouge_peer::write_message(s, line.as_bytes(), TIME).is_ok();
@@ -153,6 +171,12 @@ pub fn serve_one(s: &mut UnixStream, sessions: &Sessions, world: Arc<dyn World>,
             return;
         }
     };
+    // A program outside a sandbox is no app, and has no answer.
+    if !app.id.is_empty() && !allows(call.uid, &app.id) {
+        rouge_peer::log!("whether it is them, for uid {}: no, their answer for {} is not yes", call.uid, app.id);
+        tell(NO);
+        return;
+    }
     let ask = Ask { what, uid: call.uid, people: None, thing: None, app: Some(app) };
     let is_gone = || hung_up(fd);
     question::ask(sessions, world, &ask, &is_gone, &mut |reply| {
@@ -204,7 +228,8 @@ pub fn start() -> io::Result<()> {
         let e = rouge_peer::serve(&listener, &Slots::new(TOTAL, TOTAL), NO.into(), move |mut s, caller| {
             // The socket is root's; this is the second look.
             if caller.uid() == 0 {
-                serve_one(&mut s, Sessions::shared(), Arc::new(question::Computer), &list, rouge_peer::process, &tell_polkit);
+                let allows = |uid, app: &str| said_yes(ANSWERS, uid, app);
+                serve_one(&mut s, Sessions::shared(), Arc::new(question::Computer), &list, rouge_peer::process, &allows, &tell_polkit);
             }
         });
         rouge_peer::log!("whether it is them: {e}; again in 10 s");
@@ -279,6 +304,95 @@ mod tests {
         }
     }
 
+    /// A computer of which only the first look is taken: who is in front, which is
+    /// where a question begins.
+    #[derive(Default)]
+    struct Looked(std::sync::atomic::AtomicUsize);
+
+    impl World for Looked {
+        fn front(&self) -> Option<(String, u32)> {
+            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            None
+        }
+        fn moment(&self) -> rouge_peer::screen::Moment {
+            unimplemented!()
+        }
+        fn is_locked(&self, _: &str) -> Option<bool> {
+            unimplemented!()
+        }
+        fn folders(&self) -> (std::path::PathBuf, std::path::PathBuf) {
+            unimplemented!()
+        }
+        fn accounts(&self) -> crate::record::Res<Vec<crate::record::Record>> {
+            unimplemented!()
+        }
+        fn is_administrator(&self, _: &question::Who) -> bool {
+            unimplemented!()
+        }
+        fn check(&self, _: &question::Who, _: &UnixStream, _: &[u8]) -> crate::check::Answer {
+            unimplemented!()
+        }
+        fn check_own(&self, _: &question::Who, _: &UnixStream, _: &[u8]) -> crate::check::Answer {
+            unimplemented!()
+        }
+        fn tries(&self, _: bool) -> &crate::tries::Tries {
+            unimplemented!()
+        }
+    }
+
+    /// The person's answer is read at each call of an app, before anything of a
+    /// question; a program outside a sandbox has none to read.
+    #[test]
+    fn an_app_that_the_person_says_no_to_now_is_not_asked_about() {
+        let shell = "/user.slice/user-1003.slice/session-3.scope";
+        for (path, answer, read, begun) in [(PROXY, false, 1, 0), (PROXY, true, 1, 1), (shell, false, 0, 1)] {
+            let (mut near, mut far) = UnixStream::pair().unwrap();
+            let message = r#"{"method":"com.rougeos.Reauthentication.Ask","parameters":{"uid":1003,"action":"com.rougeos.reauthenticate","pid":2,"cookie":"x","identities":[1003]}}"#;
+            rouge_peer::write_message(&mut near, message.as_bytes(), TIME).unwrap();
+            let world = Arc::new(Looked::default());
+            let reads = std::cell::RefCell::new(vec![]);
+            serve_one(&mut far, &Sessions::switched_on(), world.clone(), &list_of(LIST_AS_WRITTEN), |_| caller_at(path, 1003),
+                      &|uid, app| {
+                          reads.borrow_mut().push((uid, app.to_string()));
+                          answer
+                      },
+                      &|_, _| panic!("a yes"));
+            assert_eq!(reads.borrow().len(), read, "{path}");
+            assert!(reads.borrow().iter().all(|(uid, app)| *uid == 1003 && app == "com.onepassword.OnePassword"));
+            assert_eq!(world.0.load(std::sync::atomic::Ordering::SeqCst), begun, "{path} {answer}");
+            assert_eq!(rouge_peer::read_message(&mut near, MESSAGE_MAX, TIME).unwrap(), NO.as_bytes());
+        }
+    }
+
+    /// Only the service's yes is a yes: everything else, and nothing, is no.
+    #[test]
+    fn an_answer_that_cannot_be_read_is_no() {
+        let dir = crate::store::temp_dir("reauth-answers");
+        let socket = dir.join("answers");
+        let path = socket.to_str().unwrap();
+        assert!(!said_yes(path, 1003, "org.example.A"), "no service");
+        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        for (reply, is_yes) in [(r#"{"parameters":{"state":"yes"}}"#, true), (r#"{"parameters":{"state":"no"}}"#, false),
+                                (r#"{"parameters":{"state":"unanswered"}}"#, false),
+                                (r#"{"error":"com.rougeos.Answers.Failed","parameters":{}}"#, false),
+                                (r#"{"parameters":{"state":"yes"},"error":"x"}"#, false), ("yes", false), ("", false)] {
+            std::thread::scope(|threads| {
+                threads.spawn(|| {
+                    let (mut s, _) = listener.accept().unwrap();
+                    let call = rouge_peer::read_message(&mut s, MESSAGE_MAX, TIME).unwrap();
+                    assert_eq!(serde_json::from_slice::<serde_json::Value>(&call).unwrap(),
+                               serde_json::json!({"method": "com.rougeos.Answers.Said",
+                                                  "parameters": {"user": 1003, "app": "org.example.A", "word": "reauthentication"}}));
+                    if !reply.is_empty() {
+                        rouge_peer::write_message(&mut s, reply.as_bytes(), TIME).unwrap();
+                    }
+                });
+                assert_eq!(said_yes(path, 1003, "org.example.A"), is_yes, "{reply}");
+            });
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     /// Nothing is shown and the agent hears no, for a call that does not pass, and
     /// polkit is never told yes.
     #[test]
@@ -288,7 +402,7 @@ mod tests {
             rouge_peer::write_message(&mut near, message, TIME).unwrap();
             let sessions = Sessions::switched_on();
             serve_one(&mut far, &sessions, Arc::new(question::Computer), &list_of(LIST_AS_WRITTEN),
-                      |_| caller_at("/user.slice/user-1003.slice/session-3.scope", 1003), &|_, _| panic!("a yes"));
+                      |_| caller_at("/user.slice/user-1003.slice/session-3.scope", 1003), &|_, _| panic!("an answer"), &|_, _| panic!("a yes"));
             assert_eq!(rouge_peer::read_message(&mut near, MESSAGE_MAX, TIME).unwrap(), NO.as_bytes());
         }
     }
