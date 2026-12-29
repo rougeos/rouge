@@ -87,3 +87,17 @@ test("nothing is judged by what is not known, and the time begins anew", () => {
 test("a start that is over is forgotten", () => {
   assert.deepEqual(left([0, WINDOW], [1000, { told: told(), runs: runs() }], [2000, { runs: runs(run({ start: "b2" })) }], [100_000, {}]), [[], [], [], []]);
 });
+
+test("Calc closed with a Writer window open, each started from its own icon: Writer goes on", () => {
+  const box = "org.example.Office";
+  const calc = run({ id: `${box}.calc`, start: "c", sandbox: box });
+  const writer = run({ id: `${box}.writer`, start: "w", sandbox: box });
+  const whole = (windows) => app({ id: box, windows, hasOnlyParts: true });
+  const part = (name) => app({ id: `${box}.${name}`, windows: 1, of: box });
+  const both = { told: told(whole(2), part("calc"), part("writer")), runs: runs(calc, writer) };
+  assert.deepEqual(left([0, both], [1000, { told: told(whole(1), part("writer")) }], [100_000, {}]), [[], [], []]);
+  // With the last window of the program gone, both are left.
+  assert.deepEqual(left([0, both], [1000, { told: told(app({ id: box })) }], [11_000, {}]), [[], [], ["c", "w"]]);
+  // And an icon of the program keeps both.
+  assert.deepEqual(left([0, both], [1000, { told: told(app({ id: box })), icons: icons(icon({ appId: box })) }], [100_000, {}]), [[], [], []]);
+});

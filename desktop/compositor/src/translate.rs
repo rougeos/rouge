@@ -35,7 +35,7 @@ use smithay::{
 use crate::{clients, sandbox::App, shortcut_key::ShortcutKey, state::Comp};
 
 /// The engine whose apps have metadata that is read.
-const FLATPAK: &str = "org.flatpak";
+pub(crate) const FLATPAK: &str = "org.flatpak";
 /// The group and the key of an app's metadata that say that it follows the choice itself.
 const GROUP: &str = "X-Rouge";
 const KEY: &str = "follows-shortcut-key";
@@ -139,7 +139,7 @@ fn is_id(id: &str) -> bool {
 const IMAGE_APPS: &str = "/usr/share/rouge/flatpak/core";
 
 /// Flatpak's installations, the image's, then the person's before the system's (as app_folders.rs has them).
-fn installations(variable: impl Fn(&str) -> Option<OsString>) -> Vec<PathBuf> {
+pub(crate) fn installations(variable: impl Fn(&str) -> Option<OsString>) -> Vec<PathBuf> {
     let path = |name: &str| variable(name).map(PathBuf::from).filter(|p| p.is_absolute());
     let home = path("HOME");
     let persons = match path("FLATPAK_USER_DIR") {

@@ -5,7 +5,7 @@ import socket
 import subprocess
 import time
 
-SECONDS = (26, 26)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (32, 32)  # pixman and gles on a hosted runner, as the check prints them
 
 DOCK, ROW = "org.rouge.Shell.dock", "org.rouge.Shell.switcher"
 MAIL, NOTES = "org.example.Mail", "org.example.Notes"
@@ -271,6 +271,110 @@ def step(hc, renderer, target, work):
         for l in listeners.values():
             l.close()
     locked(hc, renderer, target, work, say)
+    parts(hc, renderer, target, work)
+
+
+def parts(hc, renderer, target, work):
+    """A package with several entries: each window is shown under the entry of its own package that it
+    names, and whatever the app may do stays the package's (T2549, parts.rs)."""
+    say = lambda ok, what: hc.check(ok, f"{renderer}: a package's parts: {what} (T2549)")
+    rt = os.path.join(work, f"{renderer}-dock-parts")
+    folder, flatpak = os.path.join(rt, "shell.d"), os.path.join(rt, "flatpak")
+    os.makedirs(folder, 0o700)
+    OFFICE = "org.example.Office"
+    CALC, WRITER, EXTRA = f"{OFFICE}.calc", f"{OFFICE}.writer", f"{OFFICE}.Extra"
+    # (Flatpak lets a package export no name that is not below its own: the check does not rest on it.)
+    for package, names in ((OFFICE, (CALC, WRITER, MAIL)), (EXTRA, (f"{EXTRA}.view",))):
+        applications = os.path.join(flatpak, "app", package, "current", "active", "export", "share", "applications")
+        os.makedirs(applications)
+        for name in names:
+            open(os.path.join(applications, name + ".desktop"), "w").close()
+    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    path = os.path.join(rt, "dock.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(path)
+    listener.listen(4)
+    with open(os.path.join(folder, "dock.shell"), "w") as f:
+        f.write(f"command = {probe} --connect {path}\nfeed = yes\napps = yes\ndock = {DOCK}\n")
+    name = f"wayland-parts-{renderer}"
+    comp, ctl, cenv, log = hc.start(renderer, target, rt, name, {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "FLATPAK_USER_DIR": flatpak}, ("--shell-folders", folder))
+    probes, boxes, dock = {}, [], None
+
+    def app(title, app_id):
+        boxes.append(hc.Sandbox(rt, f"box-{len(boxes)}", os.path.join(rt, name), engine="org.flatpak", app=OFFICE, instance=str(len(boxes))))
+        p = hc.Probe(target, dict(cenv, WAYLAND_DISPLAY=boxes[-1].path))
+        probes[title] = p
+        p(f"toplevel 300 200 3355aa app={app_id}")
+        p(f"title {title}")
+        return p
+
+    def last(key):
+        return next((l[key] for l in reversed([json.loads(l) for l in json.loads(dock("feed"))["lines"]]) if key in l), None)
+
+    def shown():
+        return {w["title"]: w.get("id") for w in last("windows") or []}
+
+    def rows():
+        return {a["id"]: (a["windows"], a.get("of"), a.get("onlyParts", False)) for a in last("apps") or []}
+
+    def comes(what, wanted):
+        hc.wait_for(lambda: what() == wanted, 3)
+        return what()
+
+    def closes(title):
+        return int(probes[title]("pings").split()[3])
+
+    def quit_apps(by, *ids):
+        for state in ("press", "release"):
+            hc.told_to(ctl, {"cmd": "test_button", "x": hc.SIZE[0] // 2, "y": hc.SIZE[1] - 30, "state": state})
+        time.sleep(0.2)
+        dock("feed-write " + (json.dumps({"apps": "quit", "by": by, "ids": list(ids)}) + "\n").encode().hex())
+        time.sleep(0.5)
+
+    try:
+        dock = hc.ShellProbe(listener)
+        dock(f"layer {DOCK} top 400 60 222222 anchor=b exclusive=60 keyboard=none")
+        claims = {"calc": CALC, "writer": WRITER, "start": OFFICE, "theirs": f"{EXTRA}.view", "none": f"{OFFICE}.math", "outside": MAIL}
+        for title, said in claims.items():
+            app(title, said)
+        wanted = {title: {"calc": CALC, "writer": WRITER}.get(title, OFFICE) for title in claims}
+        got = comes(shown, wanted)
+        for title, what in (("calc", "a window that names an entry of its package is shown under it"), ("writer", "and so is the other"),
+                            ("start", "one that names the package is shown under it"), ("theirs", "another package's entry is not believed"),
+                            ("none", "nor a name with no entry"), ("outside", "nor a name that is not below the package's")):
+            say(got.get(title) == wanted[title], f"{what}: {got.get(title)}")
+        wanted = {OFFICE: (6, None, False), CALC: (1, OFFICE, False), WRITER: (1, OFFICE, False)}
+        got = comes(rows, wanted)
+        say(got == wanted, f"the list has each part, and the package with all its windows: {got}")
+        for title in ("start", "theirs", "none", "outside"):
+            probes[title].close()
+        probes["calc"]("d open dlg 120 80 cc2222 over=main")
+        wanted = {OFFICE: (3, None, True), CALC: (2, OFFICE, False), WRITER: (1, OFFICE, False)}
+        got = comes(rows, wanted)
+        say(got == wanted, f"a dialog counts with the window it is over, and the package has only parts: {got}")
+        # (A window with a dialog is not asked: closing.rs.)
+        probes["calc"]("d close dlg")
+        quit_apps("dock", CALC)
+        got = closes("calc"), closes("writer")
+        say(got[0] >= 1 and got[1] == 0, f"Quit on a part asks that part's windows and no other's: {got}")
+        quit_apps("disk", OFFICE)
+        got = closes("writer")
+        say(got == 1, f"Quit on the package asks the parts' windows too: {got}")
+        probes["writer"](f"app-id {CALC}")
+        got = comes(lambda: shown().get("writer"), CALC), comes(lambda: WRITER in rows(), False)
+        say(got == (CALC, False), f"a window that changes its name is followed, in the windows and in the list: {got}")
+        probes["writer"](f"app-id {EXTRA}.view")
+        got = comes(lambda: shown().get("writer"), OFFICE)
+        say(got == OFFICE, f"and back to the package's where it names another's: {got}")
+    finally:
+        for x in probes.values():
+            x.close()
+        for b in boxes:
+            b.close()
+        if dock:
+            dock.close()
+        hc.stop(comp, log)
+        listener.close()
 
 
 def locked(hc, renderer, target, work, say):

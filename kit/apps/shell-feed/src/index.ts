@@ -343,6 +343,11 @@ export interface ToldApp {
   readonly opening: { readonly since: number; readonly isLate: boolean } | undefined;
   /** When the last of its windows was made that has not shown yet, on the same clock. Not among `windows`. */
   readonly waitingSince: number | undefined;
+  /** Of an entry of a package that has several (LibreOffice Calc), whose windows are shown under it: the
+   *  package's id. Those windows are counted in the package's own row too. */
+  readonly of?: string | undefined;
+  /** Every window of this package is shown under one of its entries. */
+  readonly hasOnlyParts?: boolean | undefined;
 }
 
 /** A program with a window that is no app the system knows. */
@@ -807,7 +812,7 @@ function appsOf({ apps, programs, focus: value }: Record<string, unknown>): Told
   return {
     apps: rows(apps).flatMap((row) =>
       typeof row?.id === "string" && typeof row.windows === "number"
-        ? [{ id: row.id, windows: row.windows, answers: row.answers !== false, opening: openingOf(row.opening), waitingSince: typeof row.waiting === "number" ? row.waiting : undefined }]
+        ? [{ id: row.id, windows: row.windows, answers: row.answers !== false, opening: openingOf(row.opening), waitingSince: typeof row.waiting === "number" ? row.waiting : undefined, of: typeof row.of === "string" ? row.of : undefined, hasOnlyParts: row.onlyParts === true }]
         : []),
     programs: rows(programs).flatMap((row) =>
       typeof row?.program === "number" && typeof row.windows === "number"

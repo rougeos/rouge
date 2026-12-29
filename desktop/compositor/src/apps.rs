@@ -121,11 +121,13 @@ pub struct Apps {
     shells: HashMap<ClientId, Vec<Rc<ShellClient>>>,
     /// `LATE`, or the check's (main.rs).
     pub late: Duration,
+    /// What a window of a package with several entries is shown as.
+    pub parts: crate::parts::Parts,
 }
 
 impl Default for Apps {
     fn default() -> Self {
-        Apps { launches: Vec::new(), last: 0, binds: None, shells: HashMap::new(), late: LATE }
+        Apps { launches: Vec::new(), last: 0, binds: None, shells: HashMap::new(), late: LATE, parts: Default::default() }
     }
 }
 
@@ -290,10 +292,21 @@ fn signal(process: &OwnedFd, signal: libc::c_int) -> std::io::Result<()> {
     if r == 0 { Ok(()) } else { Err(std::io::Error::last_os_error()) }
 }
 
+/// A part of a package that is shown by itself (parts.rs): an app of the piece's list beside its package's.
+struct Part {
+    of: String,
+    windows: usize,
+}
+
 /// Everyone as they are now.
 struct Seen {
     of: HashMap<ClientId, Which>,
     rows: BTreeMap<Which, Row<ClientId>>,
+    /// By the part's id. Its windows are counted in its package's row too: that row's program is
+    /// there for as long as any of them is.
+    parts: BTreeMap<String, Part>,
+    /// The packages whose windows are all shown as parts.
+    only_parts: BTreeSet<String>,
     /// Whose last window that never showed was made when.
     waiting: HashMap<Which, Duration>,
     /// Who has the focus.
@@ -307,11 +320,11 @@ impl Seen {
 
     /// A program of the app is connected.
     fn has(&self, id: &str) -> bool {
-        self.rows.contains_key(&Which::App(id.to_string()))
+        self.rows.contains_key(&Which::App(id.to_string())) || self.parts.contains_key(id)
     }
 
     fn windows_of(&self, id: &str) -> usize {
-        self.rows.get(&Which::App(id.to_string())).map_or(0, |r| r.windows)
+        self.rows.get(&Which::App(id.to_string())).map_or_else(|| self.parts.get(id).map_or(0, |p| p.windows), |r| r.windows)
     }
 }
 
@@ -380,8 +393,44 @@ impl Comp {
         }
         let rows = rows(&members, &who);
         let of: HashMap<ClientId, Which> = members.into_iter().map(|m| m.client).zip(who).collect();
-        let focus = self.feed_focused().and_then(|s| s.client()).and_then(|c| of.get(&c.id()).cloned());
-        Seen { of, rows, waiting: last, focus }
+        let (mut parts, mut own, mut parted) = (BTreeMap::<String, Part>::new(), BTreeSet::new(), BTreeSet::new());
+        let windows = self.windows().filter_map(|w| Some((w.toplevel()?.wl_surface(), true, None)));
+        for (s, is_shown, since) in windows.chain(self.never_shown().map(|(s, since)| (s, false, Some(since)))) {
+            let Some(who) = s.client().and_then(|c| of.get(&c.id())) else { continue };
+            let Which::App(package) = who else { continue };
+            let Which::App(id) = self.shown_as(s, who) else { continue };
+            if id == *package {
+                own.insert(id);
+                continue;
+            }
+            parted.insert(package.clone());
+            if is_shown {
+                parts.entry(id.clone()).or_insert(Part { of: package.clone(), windows: 0 }).windows += 1;
+            }
+            if let Some(since) = since {
+                let of_it = last.entry(Which::App(id)).or_insert(since);
+                *of_it = since.max(*of_it);
+            }
+        }
+        let only_parts = parted.difference(&own).cloned().collect();
+        let focus = self.feed_focused().and_then(|s| Some(self.shown_as(s, of.get(&s.client()?.id())?)));
+        Seen { of, rows, parts, only_parts, waiting: last, focus }
+    }
+
+    /// What the window of `surface` is shown as, of a program that is `who`: the part that it names,
+    /// or, of a dialog that names none, the part of the window it is over. (Only for what is shown:
+    /// whatever the app may do goes by `who`.)
+    pub fn shown_as(&self, surface: &WlSurface, who: &Which) -> Which {
+        let Which::App(package) = who else { return who.clone() };
+        let over = || {
+            let root = crate::dialogs::root_of(&self.window_for_surface(surface)?);
+            crate::parts::of(root.toplevel()?.wl_surface())
+        };
+        let is_its = |part: &String| part.strip_prefix(package.as_str()).is_some_and(|rest| rest.starts_with('.'));
+        match crate::parts::of(surface).or_else(over).filter(is_its) {
+            Some(part) => Which::App(part),
+            None => who.clone(),
+        }
     }
 
     /// Who each connected program with a window is (switcher.rs).
@@ -429,16 +478,25 @@ impl Comp {
                 }
             }
         }
+        for (id, part) in seen.parts.iter().filter(|(_, p)| p.windows > 0) {
+            let answers = seen.rows.get(&Which::App(part.of.clone())).is_none_or(|r| r.answers);
+            apps.insert(id.clone(), serde_json::json!({"id": id, "windows": part.windows, "answers": answers, "of": part.of}));
+        }
+        for id in &seen.only_parts {
+            if let Some(app) = apps.get_mut(id) {
+                app["onlyParts"] = true.into();
+            }
+        }
+        for l in &self.apps.launches {
+            let app = apps.entry(l.id.clone()).or_insert_with(|| serde_json::json!({"id": l.id, "windows": 0, "answers": true}));
+            app["opening"] = serde_json::json!({"since": l.since.as_millis() as u64, "late": l.is_late});
+        }
         for (w, since) in &seen.waiting {
             if let Which::App(id) = w
                 && let Some(app) = apps.get_mut(id)
             {
                 app["waiting"] = (since.as_millis() as u64).into();
             }
-        }
-        for l in &self.apps.launches {
-            let app = apps.entry(l.id.clone()).or_insert_with(|| serde_json::json!({"id": l.id, "windows": 0, "answers": true}));
-            app["opening"] = serde_json::json!({"since": l.since.as_millis() as u64, "late": l.is_late});
         }
         Told { apps: apps.into_values().collect(), programs: programs.into(), focus: seen.focus }
     }
@@ -458,8 +516,9 @@ impl Comp {
 
     /// Asks an app whether it answers, or everyone in the list.
     fn apps_ask(&mut self, id: Option<String>) {
-        let only = id.map(Which::App);
         let seen = self.seen();
+        // (A part is its package's program.)
+        let only = id.map(|id| Which::App(seen.parts.get(&id).map_or(id, |p| p.of.clone())));
         let asked: Vec<ClientId> = seen.listed().filter(|(w, _)| only.as_ref().is_none_or(|o| *w == o)).flat_map(|(_, r)| r.ask.clone()).collect();
         // Through a bind that it made a window with, if it has a window.
         let of_window = |t: &ToplevelSurface| Some((t.wl_surface().client()?.id(), t.client()));

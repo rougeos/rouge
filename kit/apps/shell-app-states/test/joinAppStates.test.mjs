@@ -173,3 +173,14 @@ test("a crash keeps its mark, with another start of the sandbox or without", () 
 test("a sandboxed start that never shows a window keeps its mark", () => {
   assert.equal(ofCalc(pressed, [2000, [], [], [calcEnd("exited", 1)]]), "couldNotOpen");
 });
+
+test("a package whose windows are all under its entries has no icon of its own", () => {
+  const box = "org.example.Office";
+  const part = { id: `${box}.calc`, windows: 1, answers: true, opening: undefined, of: box };
+  const whole = (more) => ({ id: box, windows: 1, answers: true, opening: undefined, hasOnlyParts: true, ...more });
+  const ids = (...apps) => appStatesJoiner().join({ apps, programs: [], focus: undefined }, undefined, 1000).states.map((s) => s.appId);
+  assert.deepEqual(ids(whole(), part), [part.id]);
+  // One that is asked for itself shows until its window comes, and one with a window of its own.
+  assert.deepEqual(ids(whole({ opening: { since: 900, isLate: false } }), part), [box, part.id]);
+  assert.deepEqual(ids(whole({ hasOnlyParts: false, windows: 2 }), part), [box, part.id]);
+});
