@@ -30,7 +30,7 @@ use std::{
 };
 
 use smithay::{
-    desktop::utils::bbox_from_surface_tree,
+    desktop::{PopupManager, WindowSurfaceType, find_popup_root_surface, layer_map_for_output, utils::bbox_from_surface_tree},
     reexports::{
         wayland_protocols::wp::text_input::zv3::server::{
             zwp_text_input_manager_v3::{self as manager, ZwpTextInputManagerV3},
@@ -42,7 +42,7 @@ use smithay::{
             protocol::wl_surface::WlSurface,
         },
     },
-    utils::{Logical, Rectangle},
+    utils::{Logical, Point, Rectangle},
     wayland::{Dispatch2, GlobalDispatch2, text_input::TextInputSeat},
 };
 
@@ -92,6 +92,9 @@ pub struct Field {
     /// Its app leaves accents to us (accents.rs).
     pub leaves_accents: bool,
 }
+
+/// The caret on the desktop, if its app says where it is, and the window that it is in.
+pub type Place = (Option<Rectangle<i32, Logical>>, Rectangle<i32, Logical>);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Kind {
@@ -291,6 +294,34 @@ impl Comp {
             }
         });
         Some(Field { number: kept.number, kind: kept.kind, caret, leaves_accents: toolkit::leaves_accents(surface) })
+    }
+
+    /// Where that field is.
+    pub fn text_place(&self) -> Option<Place> {
+        let (surface, _) = self.text.on.as_ref()?;
+        let (window, corner) = self.text_window(surface)?;
+        Some((self.text_field()?.caret.map(|c| Rectangle::new(c.loc + corner, c.size)), window))
+    }
+
+    /// The window that `surface` is of, or the piece of the desktop, and where the surface's own corner is.
+    fn text_window(&self, surface: &WlSurface) -> Option<(Rectangle<i32, Logical>, Point<i32, Logical>)> {
+        if let Some(window) = self.window_for_surface(surface) {
+            let shown = shape::geometry(&window);
+            let at = self.space.element_location(&window)?;
+            return Some((Rectangle::new(at, shown.size), at - shown.loc));
+        }
+        if let Some(popup) = self.popups.find_popup(surface) {
+            let root = find_popup_root_surface(&popup).ok()?;
+            let (window, _) = self.text_window(&root)?;
+            let (_, at) = PopupManager::popups_for_surface(&root).find(|(p, _)| p.wl_surface() == surface)?;
+            let from_there = shape::sane_rect(Rectangle::new(at - popup.geometry().loc, (0, 0).into()));
+            return Some((window, window.loc + app_scale::rect(from_there, app_scale::of(surface)).loc));
+        }
+        let screen = self.surface_screen(surface);
+        let map = layer_map_for_output(&self.screens[screen].output);
+        let mut shown = map.layer_geometry(map.layer_for_surface(surface, WindowSurfaceType::TOPLEVEL)?)?;
+        shown.loc += self.output_rect(screen).loc;
+        Some((shown, shown.loc))
     }
 
     /// Puts text in the field of this number. False, and nothing is sent: that field is not in use any
