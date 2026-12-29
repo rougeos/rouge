@@ -10,12 +10,14 @@
 
 use crate::record::{Person, Record, Res, by_fd, open_directory};
 use std::ffi::{CStr, CString};
-use std::io::{Error, Read, Write};
+use std::io::{BufRead, BufReader, Error, Read, Write};
 use std::os::fd::OwnedFd;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 /// What Podman's service reads on top of the image's settings where the
 /// network's element has put it: a container reaches what an app listens to.
@@ -429,6 +431,40 @@ fn wait(child: libc::pid_t) -> i32 {
     }
 }
 
+/// Podman's service, until it ends. What it says goes on to the journal; the
+/// last line of a service that failed is why the engine did not start.
+fn serve(person: &Person, record: &Record) -> Res<i32> {
+    let mut service = podman(person, record)?
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("podman: {e}"))?;
+    let said = BufReader::new(service.stderr.take().ok_or("no pipe")?);
+    let last = Arc::new(Mutex::new(String::new()));
+    let keep = Arc::clone(&last);
+    let reader = std::thread::spawn(move || {
+        for line in said.split(b'\n').map_while(Result::ok) {
+            let line = String::from_utf8_lossy(&line).into_owned();
+            let _ = writeln!(std::io::stderr(), "{line}");
+            if let Ok(mut last) = keep.lock() {
+                *last = line;
+            }
+        }
+    });
+    let code = wait(service.id() as libc::pid_t);
+    if code == 0 {
+        return Ok(0);
+    }
+    // What it started may hold the pipe open: not waited for for long.
+    for _ in 0..100 {
+        if reader.is_finished() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let last = last.lock().map(|l| l.clone()).unwrap_or_default();
+    Err(format!("Podman ended with {code}: {last}"))
+}
+
 /// The view, and Podman's service in it, in a user namespace of its own.
 fn run(person: &Person, record: &Record) -> Res<i32> {
     ok("unshare", unsafe { libc::unshare(libc::CLONE_NEWNS) })?;
@@ -458,30 +494,33 @@ fn run(person: &Person, record: &Record) -> Res<i32> {
             libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL)
         })?;
         enter(person, record)?;
-        let service = podman(person, record)?
-            .spawn()
-            .map_err(|e| format!("podman: {e}"))?;
-        Ok::<_, String>(wait(service.id() as libc::pid_t))
+        serve(person, record)
     })();
     match served {
         Ok(code) => std::process::exit(code),
-        Err(e) => {
-            rouge_peer::log!("rouge-env: the engine of {} does not start: {e}", record.id);
-            std::process::exit(1)
-        }
+        Err(e) => Err(e),
     }
 }
 
-/// Runs the engine of `id` until it ends.
+/// Runs the engine of `id` until it ends. Why it did not start is left for
+/// `rouge-env` to say: a person cannot read the journal.
 pub fn engine(id: &str) -> Res<i32> {
     let uid = std::env::var("_CONTAINERS_ROOTLESS_UID")
         .ok()
         .and_then(|u| u.parse().ok())
         .ok_or("the engine is started through the person's network (rouge-person-net podman)")?;
     let person = Person::of(uid)?;
-    let record = person.load(id)?;
-    leave_the_top()?;
-    run(&person, &record)
+    // Opened here, as it is not in the view.
+    let why = std::fs::File::create(person.why_of(id)).ok();
+    let done = (|| {
+        let record = person.load(id)?;
+        leave_the_top()?;
+        run(&person, &record)
+    })();
+    if let (Err(e), Some(mut why)) = (&done, why) {
+        let _ = why.write_all(e.as_bytes());
+    }
+    done.map_err(|e| format!("the engine of {id} does not start: {e}"))
 }
 
 #[cfg(test)]

@@ -9,6 +9,7 @@ ListenStream=%t/rouge-environments/engine-%i.sock
 SocketMode=0600
 DirectoryMode=0700
 RemoveOnStop=yes
-# An engine that cannot start is not tried for ever while somebody waits.
-TriggerLimitIntervalSec=5min
-TriggerLimitBurst=4
+# A start that fails closes the connections that wait, so that each call costs
+# one try, and the socket stays (os/docs/service.md, "A start that fails").
+FlushPending=yes
+TriggerLimitIntervalSec=0

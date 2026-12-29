@@ -61,6 +61,11 @@ impl Person {
         self.runtime.join(format!("rouge-environments/run-{id}"))
     }
 
+    /// Where an engine that did not start leaves why.
+    pub fn why_of(&self, id: &str) -> PathBuf {
+        self.run_of(id).with_file_name(format!("why-{id}"))
+    }
+
     /// The engine's socket, which the person's service manager listens on.
     pub fn socket_of(&self, id: &str) -> PathBuf {
         self.runtime

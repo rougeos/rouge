@@ -85,39 +85,83 @@ fn stop(id: &str) -> Res<()> {
     Ok(())
 }
 
+/// The launcher, asked alone: with no network of the person it says why.
+fn network() -> Res<()> {
+    let done = Command::new(PERSON_NET)
+        .args(["podman", "/usr/bin/true"])
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| format!("{PERSON_NET}: {e}"))?;
+    if !done.status.success() {
+        return Err(format!(
+            "the engine did not start: no network of yours ({})",
+            String::from_utf8_lossy(&done.stderr).trim()
+        ));
+    }
+    Ok(())
+}
+
+/// Whether the engine of `id` answers. A connection that waited while it
+/// failed or ended is closed, so one that fails says only "not now".
+fn answers(person: &Person, id: &str) -> Res<bool> {
+    let began = Instant::now();
+    let why = person.why_of(id);
+    let failed = || {
+        Ok::<_, String>(
+            std::fs::metadata(&why).is_ok_and(|m| m.len() > 0) || state(id)? == "failed",
+        )
+    };
+    loop {
+        let mut ping = client(person, id)
+            .args(["version", "--format", "{{.Server.Version}}"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| format!("podman: {e}"))?;
+        loop {
+            if let Some(status) = ping.try_wait().map_err(|e| format!("podman: {e}"))? {
+                if status.success() {
+                    return Ok(true);
+                }
+                break;
+            }
+            if began.elapsed() > START || failed()? {
+                let _ = ping.kill();
+                let _ = ping.wait();
+                return Ok(false);
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        if began.elapsed() > START || failed()? {
+            return Ok(false);
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+}
+
 /// Starts the engine, if it does not run, and waits until it answers.
 fn start(person: &Person, record: &Record) -> Res<()> {
     dev_mode_is_on(person)?;
     for folder in &record.folders {
         person.open_folder(folder)?;
     }
+    network()?;
+    let why = person.why_of(&record.id);
+    // What an earlier start left.
+    let _ = std::fs::remove_file(&why);
     let (socket, service) = (unit(&record.id, "socket"), unit(&record.id, "service"));
     // What failed before may work now.
     let _ = systemctl(&["reset-failed", &socket, &service]);
     systemctl(&["start", &socket, &service])?;
-    let mut ping = client(person, &record.id)
-        .args(["version", "--format", "{{.Server.Version}}"])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|e| format!("podman: {e}"))?;
-    let began = Instant::now();
-    let answered = loop {
-        if let Some(status) = ping.try_wait().map_err(|e| format!("podman: {e}"))? {
-            break status.success();
-        }
-        if began.elapsed() > START || state(&record.id)? == "failed" {
-            let _ = ping.kill();
-            let _ = ping.wait();
-            break false;
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    };
-    if !answered {
+    if !answers(person, &record.id)? {
+        let said = std::fs::read_to_string(&why).unwrap_or_default();
         stop(&record.id)?;
-        return Err(format!(
-            "the engine did not start: journalctl --user -u '{service}' says why"
-        ));
+        let said = if said.is_empty() {
+            "and did not say why".into()
+        } else {
+            said
+        };
+        return Err(format!("the engine did not start: {said}"));
     }
     Ok(())
 }
@@ -286,6 +330,7 @@ fn list(person: &Person) -> Res<()> {
 fn remove(person: &Person, id: &str) -> Res<()> {
     person.load(id)?;
     stop(id)?;
+    let _ = std::fs::remove_file(person.why_of(id));
     let own = std::env::current_exe().map_err(|e| format!("our own path: {e}"))?;
     let status = Command::new(PERSON_NET)
         .arg("podman")

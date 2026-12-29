@@ -7,6 +7,8 @@ Requires=rouge-environments-engine@%i.socket
 Wants=rouge-person-net.service
 After=rouge-environments-engine@%i.socket rouge-person-net.service
 CollectMode=inactive-or-failed
+# One try for each call, however many calls: the socket is not to be stopped.
+StartLimitIntervalSec=0
 
 [Service]
 Type=exec

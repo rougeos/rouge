@@ -66,9 +66,11 @@ Nothing else of the person's is there, so nothing else can be mounted into a con
 
 The engine has a user namespace of its own, below the one that owns the person's network, with the same ID map, and uses the person's network. The sysfs that shows that network and the unit's cgroups are mounted before the engine goes down, as only the namespace above may. Containers with a network of their own (what compose makes) work: they reach each other by name, what they publish is on the `localhost` of the person's apps, and they reach an app at `169.254.1.3`.
 
+**A start that fails.** The socket closes the connections that wait ([os/docs/service.md](../../docs/service.md), "A start that fails"), so each call costs one try and the socket stays. `rouge-env` asks the launcher alone first, and so says when there is no network; an engine that fails after that leaves why, its own line or Podman's last, in `$XDG_RUNTIME_DIR/rouge-environments/why-<id>`, which is not in its view. A person cannot read the journal.
+
 The main container uses the engine's network as its own (`--network=host`), so a port it listens on is on the `localhost` of the person's apps.
 
-**Not yet:** rename and changing folders; the engine ending when no container runs; an engine started anew when the person's network is; the graphics card (its description is not in the view); the Varlink interface.
+**Not yet:** rename and changing folders; the engine ending when no container runs (the socket closes what waits when the service exits, so that end must not lose a call: os/docs/service.md); an engine started anew when the person's network is; the graphics card (its description is not in the view); the Varlink interface.
 
 ## Tests
 

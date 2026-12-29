@@ -11,7 +11,7 @@ that somebody uses: it makes an account, puts the two programs under
 it away at the end. It refuses to start where any of these is there already.
 
 The environment's image is made here from the machine's own programs, so no
-network outside is needed. EE1 to EE12; one line each, exit 1 when one failed.
+network outside is needed. EE1 to EE13; one line each, exit 1 when one failed.
 """
 import glob
 import json
@@ -272,10 +272,16 @@ def ee1():
     took = time.monotonic() - began
     state = ctl("is-active", f"rouge-environments-engine@{env}.service")[1]
     sock = ctl("is-active", f"rouge-environments-engine@{env}.socket")[1]
+    said = out
+    ctl("start", f"rouge-environments-engine@{env}.service")
+    time.sleep(33)
+    state2 = ctl("is-active", f"rouge-environments-engine@{env}.service")[1]
+    ctl("stop", f"rouge-environments-engine@{env}.socket", f"rouge-environments-engine@{env}.service")
     podmans = sh(f"pgrep -u {USER} -x 'podman|conmon|crun|catatonit' -a")[1]
     check("EE1 without the person's network the engine does not start", {
         "the command fails and says so": rc != 0 and "did not start" in out,
-        "the launcher says that there is no network": "rouge-person-net" in journal(env),
+        "rouge-env says that it is the network": "rouge-person-net" in said,
+        "the unit alone does not run either": state2 != "active",
         "no unit is left": state != "active" and sock != "active",
         "no engine and no container runs": podmans == "",
     }, {"rc": rc, "out": out, "took": took, "state": [state, sock], "processes": podmans, "journal": journal(env)})
@@ -578,6 +584,80 @@ def ee12(env):
     }, {"sudo": out, "user": out2, "keep-id": out3})
 
 
+def starts(env):
+    """How often the engine's service was started."""
+    return sh(f"journalctl _UID={UID} -o cat --no-pager USER_UNIT=rouge-environments-engine@{env}.service "
+              "| grep -c '^Starting\\|^Started'")[1]
+
+
+def cpu_of_manager():
+    rc, out = sh(["systemctl", "show", "-p", "CPUUsageNSec", "--value", f"user@{UID}.service"])
+    return int(out) / 1e9
+
+
+def ee13():
+    """An engine that cannot start: one try for each call, and the reason said."""
+    env = create("broken", SECOND)
+    store = f"{HOME}/config/environments/{env}/store"
+    os.symlink(PRIVATE, f"{store}/tmp")
+    # A client that waits at the socket, as a linked app would.
+    sock = f"{RUNTIME}/rouge-environments/engine-{env}.sock"
+    ctl("start", f"rouge-environments-engine@{env}.socket")
+    before, began_cpu = starts(env), cpu_of_manager()
+    caller = socket.socket(socket.AF_UNIX)
+    caller.settimeout(20)
+    began = time.monotonic()
+    caller.connect(sock)
+    try:
+        caller.sendall(b"GET /_ping HTTP/1.1\r\nHost: d\r\n\r\n")
+        answer = caller.recv(100)
+    except ConnectionError:
+        answer = b""
+    except TimeoutError:
+        answer = b"still waiting"
+    took = time.monotonic() - began
+    time.sleep(5)
+    after, used = starts(env), cpu_of_manager() - began_cpu
+    # Many calls, one after another: the socket stays.
+    hung = 0
+    for _ in range(30):
+        c = socket.socket(socket.AF_UNIX)
+        c.settimeout(5)
+        try:
+            c.connect(sock)
+            c.recv(1)
+        except TimeoutError:
+            hung += 1
+        except OSError:
+            pass
+        c.close()
+        if hung:
+            break
+    listening = ctl("is-active", f"rouge-environments-engine@{env}.socket")[1]
+    ctl("stop", f"rouge-environments-engine@{env}.socket", f"rouge-environments-engine@{env}.service")
+    rc, said = env_cmd("socket", env)
+    os.unlink(f"{store}/tmp")
+    ctl("start", f"rouge-environments-engine@{env}.socket")
+    rc2, again = podman(env, "version", "--format", "{{.Server.Version}}")
+    # Podman itself fails: a file where its store is to be.
+    env_cmd("stop", env)
+    sh(["rm", "-rf", f"{store}/graph"])
+    write(f"{store}/graph", "x")
+    rc3, podman_said = env_cmd("socket", env)
+    os.unlink(f"{store}/graph")
+    check("EE13 an engine that cannot start: one try a call, the reason said, and it starts again", {
+        "the waiting caller's connection is closed at once": answer == b"" and took < 10,
+        "one start for one call": int(after) - int(before) in (1, 2),
+        "it cost next to nothing": used < 1.0,
+        "the socket stays after many calls, each closed": listening == "active" and hung == 0,
+        "rouge-env says why": rc != 0 and "symbolic link" in said,
+        "and what Podman says": rc3 != 0 and "Podman ended with" in podman_said,
+        "once the reason has gone, a call starts it": rc2 == 0,
+    }, {"answer": answer, "took": took, "starts": [before, after], "cpu": used, "listening": listening,
+        "said": said, "again": again, "podman": podman_said, "hung": hung})
+    env_cmd("remove", env)
+
+
 def cleanup():
     try:
         pwd.getpwnam(USER)
@@ -626,6 +706,7 @@ def main():
         guard("EE10", lambda: ee10(other))
         guard("EE11", lambda: ee11(other))
         guard("EE12", lambda: ee12(other))
+        guard("EE13", ee13)
     finally:
         cleanup()
     print(f"{len(FAILED)} failed: {', '.join(FAILED)}" if FAILED else "all passed")
