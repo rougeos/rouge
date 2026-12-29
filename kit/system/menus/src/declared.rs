@@ -5,10 +5,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value as Json, json};
 
-/// Whether a declared row can be pressed. Nothing presses one yet, so every command row is gray: the compositor's
-/// part of T2542 turns this on.
-const CAN_PRESS_A_ROW: bool = false;
-
 /// The longest file, and desktop entry.
 pub const MOST_BYTES: u64 = 64 * 1024;
 const MENUS: usize = 8;
@@ -359,11 +355,11 @@ fn menu(title: &Titles, rows: &[Row], languages: &[String], entry: Option<&Entry
                 is_there.then(|| {
                     *last += 1;
                     let mut row = json!({ "id": *last, "title": said(title, languages) });
-                    if !CAN_PRESS_A_ROW {
-                        row["isDisabled"] = true.into();
-                    }
-                    if let Some(shortcut) = shortcut {
-                        row["shortcut"] = shortcut.clone().into();
+                    // (`isChord`: choosing it presses the shortcut, which the bar hands to the compositor. Nothing runs
+                    // an action yet.)
+                    match shortcut {
+                        Some(shortcut) => (row["shortcut"], row["isChord"]) = (shortcut.clone().into(), true.into()),
+                        None => row["isDisabled"] = true.into(),
                     }
                     if *is_switch {
                         row["mark"] = "checkmark".into();
@@ -568,7 +564,7 @@ mod tests {
         assert_eq!(said(&bare, &["zh-TW".to_string()]), "Z");
     }
 
-    /// Both of the document's examples, read whole: every row, gray if it is a command.
+    /// Both of the document's examples, read whole: every row, and each command a shortcut to press.
     #[test]
     fn the_documents_examples() {
         for (name, rows, commands) in [("Chrome and Chromium", 17, 14), ("Spotify", 10, 9)] {
@@ -577,8 +573,8 @@ mod tests {
             let menus = check(text.as_bytes(), None, true).unwrap_or_else(|broken| panic!("{name}: {broken:?}"));
             let told = menus.rows(&["fr-FR".to_string()], None);
             let all: Vec<&Json> = told.iter().flat_map(|menu| menu["items"].as_array().unwrap()).collect();
-            let gray = all.iter().filter(|row| row["isDisabled"] == true && row["shortcut"].is_array()).count();
-            assert_eq!((all.len(), gray), (rows, commands), "{name}");
+            let pressed = all.iter().filter(|row| row["isChord"] == true && row["shortcut"].is_array() && row.get("isDisabled").is_none()).count();
+            assert_eq!((all.len(), pressed), (rows, commands), "{name}");
             assert_eq!(told[0]["title"], if name == "Spotify" { "Édition" } else { "Fichier" });
         }
     }

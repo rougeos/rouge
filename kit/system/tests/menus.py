@@ -239,10 +239,10 @@ class Program(Lines):
         self.table == wanted or self.until(lambda l: self.table == wanted, timeout)
         return self.table == wanted
 
-    def front(self, window, client, service=None, path="/menu/1", is_only=True):
+    def front(self, window, client, service=None, path="/menu/1", is_only=True, **more):
         """A window comes to the front: what is said of its top menus."""
         menus = {} if service is None else {"menus": {"service": service, "path": path}}
-        self.say({"front": {"window": window, "client": client, "title": "t", "isOnly": is_only, **menus}})
+        self.say({"front": {"window": window, "client": client, "title": "t", "isOnly": is_only, **menus, **more}})
         return self.top(window)
 
     def top(self, window, timeout=5.0):
@@ -1156,8 +1156,20 @@ def declared_menus():
     desk.ask(101, press=2)
     refused = desk.until(lambda l: "press" in l)
     report(titles(got) == ["Declared"] and got["items"][0] == {"id": 1, "title": "Declared", "isMenu": True}
-           and rows == [("Open", ["Control", "O"], True), ("new-window", None, True)] and whole["items"][0]["items"] == one["items"]
+           and rows == [("Open", ["Control", "O"], None), ("new-window", None, True)] and whole["items"][0]["items"] == one["items"]
+           and [r.get("isChord") for r in one["items"]] == [True, None]
            and state_of(refused) == "refused" and a.calls() == [], "declared-for-an-app-with-none", f"{got}, {one}, {whole}, {refused}")
+
+    # The window becomes a dialog, and then one whose key no layout gives: the same menus, the row gray.
+    for n, more, is_gray in ((8, {"isDialog": True}, True), (9, {"noKeys": ["O"]}, True), (10, {"noKeys": ["P"]}, None)):
+        desk.say({"front": {"window": 101, "client": client, "title": "t", "isOnly": True, **more}})
+        desk.ask(101, open=1)
+        one = desk.until(lambda l: l.get("menu") == 1)
+        desk.ask(101, all=n)
+        whole = desk.until(lambda l: l.get("all") == n)
+        got = [(one or {}).get("items", [{}])[0].get("isDisabled"), (whole or {}).get("items", [{"items": [{}]}])[0]["items"][0].get("isDisabled")]
+        report(got == [is_gray, is_gray], f"declared-gray-{n}", f"{more}: {got}, {one}, {whole}")
+        desk.ask(101, close=1)
 
     # It names a menu that has nothing yet: the declared ones, until a reading has a menu and none of theirs is open.
     got = desk.front(102, client, a.name)

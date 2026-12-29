@@ -337,6 +337,21 @@ if (process.argv[2] === "program") {
     assert.equal(told().filter((line) => line.press !== undefined).length, 1);
   }));
 
+  test("a row of a declared menu: its shortcut goes to the compositor with the hand-over, and the reader is told no press", () => running(async ({ feed, front, does, reads, told, back }) => {
+    does({ read: true });
+    // (A sandboxed app says of no menus: the reader is started for it all the same, as it may have declared some.)
+    const client = { sandbox: { engine: "org.flatpak", app: "org.example.App2", instance: "1" } };
+    front(2, undefined, { client, isDialog: true, noKeys: ["O"] });
+    await reads(menusOf(2));
+    assert.deepEqual(told().find((line) => line.front).front, { window: 2, isOnly: true, isDialog: true, noKeys: ["O"], client });
+    does({ choose: 2, from: 0 });
+    await until(() => back.length === 1, () => "the compositor was not asked");
+    assert.deepEqual(JSON.parse(back[0]), { app_menu: "press", window: 2, n: 1, keys: ["Control", "N"] });
+    feed({ app_menu: "now", n: 1 });
+    await sleep(200);
+    assert.equal(told().some((line) => line.press !== undefined), false);
+  }));
+
   test("a reader that ends: nothing is there to choose, it is started again and told of the window, and an item read before goes nowhere", () => running(async ({ feed, front, does, reads, told, back }) => {
     does({ read: true });
     front(2, "/menus");

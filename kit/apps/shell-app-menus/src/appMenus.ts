@@ -1,7 +1,7 @@
 // The menus of the window in front, watched once for the desktop's one program (T741;
 // kit/docs/proposals/app-commands-on-the-desktop.md). The compositor says which window that is and where its
 // menus are; a program of their own, `rouge-menus`, reads them and hands on what is chosen, so that no app is
-// waited for here. It is started for the first window that has menus, and stays.
+// waited for here. It is started for the first window that has menus or is a sandboxed app's, and stays.
 //
 // - A menu is known by its window and by its binding, a number that is never given again while that program runs.
 //   What is said of an older one than the last is passed over, and what is chosen in it goes nowhere.
@@ -11,6 +11,8 @@
 //   that it is open, and as it closes.
 // - A press goes to the window it was shown for and to no other: the compositor refuses one for a window that is
 //   not in front any more.
+// - A row of a declared menu (`isChord`, T2542) goes to no program: its shortcut goes with the hand-over, and
+//   the compositor presses it.
 // - What an app calls its items is private: no log here has it.
 import { log } from "@rouge-kit/react/platform";
 import { handOverTo, watchFrontWindow, type FrontWindow } from "@rouge-kit/shell-feed";
@@ -82,6 +84,8 @@ let present: AppMenu | undefined;
 /** Its titles, as they were told last: those of the window before for a moment. */
 let bar: AppMenuBar | undefined;
 let barEnds: ReturnType<typeof setTimeout> | undefined;
+/** The shortcuts of the present menus' declared rows, by the rows' numbers: what choosing one presses. */
+const chords = new Map<number, readonly string[]>();
 
 /** Watches the window in front from now on, so that its menus are known when they are asked for. */
 export function watchAppMenus(): void {
@@ -129,9 +133,11 @@ export function openInAppMenu(menu: AppMenu, item: number, listener: Opening["li
 
 /** The person chose this item, with a press on this program. It runs in its app, or nowhere. */
 export async function chooseInAppMenu(menu: AppMenu, item: number): Promise<void> {
-  if (!(await handOverTo(menu.window))) {
+  // (Read now: the menus may be others by the time of the answer.)
+  const chord = isPresent(menu) ? chords.get(item) : undefined;
+  if (!(await handOverTo(menu.window, chord))) {
     log("[app-menus] an item was chosen, and its window is not in front or does not answer: it does not run");
-  } else if (menu.run === run && !reader?.say({ window: menu.window, binding: menu.binding, press: item })) {
+  } else if (!chord && menu.run === run && !reader?.say({ window: menu.window, binding: menu.binding, press: item })) {
     // (It is not kept for later: nobody expects it then.)
     log("[app-menus] an item was chosen, and the reader of the menus does not listen: it does not run");
   }
@@ -146,7 +152,7 @@ function follow(next: FrontWindow | undefined): void {
   }
   if (reader) {
     sayFront();
-  } else if (front?.menus !== undefined) {
+  } else if (front && (front.menus !== undefined || isSandboxed(front.client))) {
     reader = startMenusReader({
       onStart: () => {
         run += 1;
@@ -163,11 +169,20 @@ function follow(next: FrontWindow | undefined): void {
   }
 }
 
+/** An app in a sandbox may have menus declared in its package, though it says of none (T2542). */
+const isSandboxed = (client: unknown): boolean => typeof client === "object" && client !== null && "sandbox" in client;
+
 /** What makes its menus others than before. */
 const placeOf = (of: FrontWindow | undefined): string => JSON.stringify([of?.window, of?.client, of?.menus]);
 
 function sayFront(): void {
-  reader?.say({ front: front ? { window: front.window, isOnly: front.isOnly, client: front.client, menus: front.menus } : null });
+  if (!front) {
+    reader?.say({ front: null });
+    return;
+  }
+  const { window, isOnly, isDialog, noKeys, client, menus } = front;
+  // (`isDialog` only where it is one.)
+  reader?.say({ front: { window, isOnly, isDialog: isDialog || undefined, noKeys, client, menus } });
 }
 
 const isPresent = (menu: AppMenu): boolean => menu.binding === present?.binding && menu.run === present.run;
@@ -175,6 +190,7 @@ const isPresent = (menu: AppMenu): boolean => menu.binding === present?.binding 
 /** `areOthersComing`: the titles of the next menus are on their way. */
 function setPresent(menu: AppMenu | undefined, areOthersComing = false): void {
   present = menu;
+  chords.clear();
   if (!menu && !areOthersComing) {
     setBar(undefined);
   } else if (!menu && bar) {
@@ -223,6 +239,17 @@ function readAll(): void {
   }
 }
 
+/** Keeps the shortcuts of the declared rows among these, and in their menus. */
+function keepChords(rows: unknown): void {
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const { id, isChord, shortcut, items } = (row ?? {}) as Record<string, unknown>;
+    if (isChord === true && typeof id === "number" && Array.isArray(shortcut)) {
+      chords.set(id, shortcut as readonly string[]);
+    }
+    keepChords(items);
+  }
+}
+
 /** A line of the program. */
 function hear(line: Record<string, unknown>): void {
   const { window, binding, state, items } = line;
@@ -234,6 +261,9 @@ function hear(line: Record<string, unknown>): void {
     return;
   }
   last = binding;
+  if (binding === present?.binding) {
+    keepChords(items);
+  }
   if (typeof line.all === "number") {
     const { appId } = front;
     const rows = state === "ready" ? readAppMenuRows(items) : undefined;

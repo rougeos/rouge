@@ -1,6 +1,6 @@
 # Menus declared by a package (T2537)
 
-**Status: the format is settled (the desktop's coordinator, 2026-12-29). Of it, the reader is built (step 1 of section 6).** It is for whoever packages an app that shows no menus in the desktop's
+**Status: the format is settled (the desktop's coordinator, 2026-12-29). Of it, the reader and the press of a shortcut are built (steps 1 and 2 of section 6).** It is for whoever packages an app that shows no menus in the desktop's
 menu bar. The package adds one file, `menus.json`. The desktop draws those menus, and a row presses the app's own
 shortcut for the person. It builds on [app-commands-on-the-desktop.md](app-commands-on-the-desktop.md).
 
@@ -106,6 +106,10 @@ It reaches only its own windows, and the package's program can do all of that wi
 app, the desktop or a shell outside its own window. A press counts as the person's press in that app (as for every menu
 row, so Paste works); the package gains nothing it would not get from any key the person types there. In a terminal,
 some chords mean "run the line" (`Control-M`, `Control-J`); only a terminal's own package can name them for itself.
+
+**How it goes.** The row that the bar is handed has `"isChord": true`, and the bar says its shortcut to the compositor
+with the hand-over (`"keys"`). Which rows are gray for now, `rouge-menus` learns from the window in front as the bar
+already tells it: `"isDialog"`, and `"noKeys"`, the keys that none of the person's layouts gives.
 
 **A dialog.** While the window in front is a dialog of the app (it has a parent), the menus stay and every shortcut row
 is gray. A dialog that the app draws inside its window cannot be seen from outside: the keys go where typed keys would

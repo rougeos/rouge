@@ -115,7 +115,8 @@
 //   which window it is, whose, and where its menus are: `"window":12,"isOnly":true,"client":{…},"menus":{…}`.
 //   That goes to the program that reads them (@rouge-kit/shell-app-menus), as it is. The program says
 //   `{"app_menu":"press","window":12,"n":5}` for an item that the person chose, and is answered on a line of its
-//   own, `{"app_menu":"now","n":5}` or `"refused"`: only after `now` may the item go to the app.
+//   own, `{"app_menu":"now","n":5}` or `"refused"`: only after `now` may the item go to the app. With `keys` (a row
+//   of a declared menu, T2542) the compositor presses them in the window, and `now` says that it has.
 //
 // - For the piece that may order an end (`ordersSessionEnd`, `ends = yes`; T933), the state line
 //   also says `"canEnd":true`, and while an order stands `"ending":{"left":[{"id":"…","answers":true}]}`
@@ -325,6 +326,10 @@ export interface FrontWindow {
   readonly window: number;
   /** Its program has no other main window. */
   readonly isOnly: boolean;
+  /** It is a dialog of its app: no shortcut of a declared menu is pressed in it. */
+  readonly isDialog: boolean;
+  /** The keys of such shortcuts that none of the person's layouts gives. */
+  readonly noKeys: unknown;
   /** Whose window it is, and where it says that its menus are, in the compositor's words. Undefined: it has none. */
   readonly client: unknown;
   readonly menus: unknown;
@@ -508,8 +513,11 @@ function publishFront(next: FrontWindow | undefined): void {
 
 /** The window in front that a line names, for a piece that is told whose it is. */
 function frontOf(value: unknown): FrontWindow | undefined {
-  const { app_id: appId, window, isOnly, client, menus } = (value ?? {}) as Record<string, unknown>;
-  return typeof window === "number" && client !== undefined ? { appId: typeof appId === "string" ? appId : "", window, isOnly: isOnly === true, client, menus } : undefined;
+  const { app_id: appId, window, isOnly, isDialog, noKeys, client, menus } = (value ?? {}) as Record<string, unknown>;
+  if (typeof window !== "number" || client === undefined) {
+    return undefined;
+  }
+  return { appId: typeof appId === "string" ? appId : "", window, isOnly: isOnly === true, isDialog: isDialog === true, noKeys, client, menus };
 }
 
 function endHandOver(n: number, mayRun: boolean): void {
@@ -1049,8 +1057,9 @@ export function watchFrontWindow(listener: (front: FrontWindow | undefined) => v
 
 /** Hands over to a window (`FrontWindow.window`), for an item of its menus that the person chose with a press on
  *  this program: what is open of this program goes, and the window has the keyboard. Whether the item may run in
- *  it now: only in the window that is in front, once a press, and only if it is so within a second. */
-export function handOverTo(window: number): Promise<boolean> {
+ *  it now: only in the window that is in front, once a press, and only if it is so within a second. `keys`: the shortcut of a
+ *  declared menu's row, which the compositor presses there itself; true once it has. */
+export function handOverTo(window: number, keys?: readonly string[]): Promise<boolean> {
   // (To a compositor that told of no such window it is no word, and it would hear nothing more.)
   if (front === undefined || !Number.isSafeInteger(window) || window < 0) {
     return Promise.resolve(false);
@@ -1058,7 +1067,7 @@ export function handOverTo(window: number): Promise<boolean> {
   const n = ++lastHandOver;
   return new Promise((resolve) => {
     handOvers.set(n, resolve);
-    if (!sayBack("an item of an app's menus could not be told", { app_menu: "press", window, n })) {
+    if (!sayBack("an item of an app's menus could not be told", { app_menu: "press", window, n, keys })) {
       endHandOver(n, false);
     }
   });
