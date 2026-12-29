@@ -6,7 +6,11 @@
 
 [D503](../decisions/D503-offline-protocol-adapters.md) settles delivery of the shared adapters. They ship as signed Flatpaks with an offline baseline in the image. They use the same platform and framework extension as packaged apps ([D402](../decisions/D402-first-party-apps-shared-framework-own-platform.md), T245).
 
-[D260](../decisions/D260-online-accounts-belong-to-the-system.md) settles who holds what (T1868). Online accounts belong to the system, which gives an adapter only what it needs when it runs. A service for the signed-in person keeps contacts and calendars. Mail, notes, photos and messages stay in their own app's library. [What an adapter gets for one operation](adapter-access.md) is a proposal (T2081).
+[D260](../decisions/D260-online-accounts-belong-to-the-system.md) settles who holds what (T1868). Online accounts belong to the system, which gives an adapter only what it needs when it runs. A service for the signed-in person keeps contacts and calendars. Mail, notes, photos and messages stay in their own app's library.
+
+[D564](../decisions/D564-adapter-process-lifetime.md) settles process reuse (T2081). Keep a process for one app and one source until idle. It may retain data between calls. Each attempt gets a fresh channel. Mail uses separate processes for the Work and Personal mailboxes even when they share a provider.
+
+The owner identified mail, file and calendar updates as cases where the adapter may need to stay connected in the background. Which sources need that, what counts as idle and how the person controls it are [open in Q547](adapter-access.md#background-updates).
 
 The rest is a **proposal** for Q209. T405 covers the design. No adapter service has been built.
 
@@ -36,7 +40,7 @@ Keep credentials, grants, cursors, pending work and error state separate for eve
 4. **Operate.** The app calls a versioned interface for the domain. A mail session might offer `changes(cursor)`, `fetch(itemId)`, `apply(operationId, edit)` and `submit(operationId, message)`. Transfer only authorized data. The app never needs the account credential, a worker path or another app's database.
 5. **Disconnect.** Check grants before dispatch and again before delivering a reply or error. Revocation invalidates the affected sessions immediately. Replacing a worker requires a new version check. Preserve pending work, confirm source continuity before resuming and reject late replies. A missing adapter pauses only the affected operations.
 
-For each attempt, give the worker just the required fields and a fresh channel bound to that source, action and target. The system authenticates a restricted exchange. The worker gets no password, reusable credential, general network connection or access to another account or app's data. End access on return, error, deadline, cancellation, crash, replacement, revocation or sign-out. [The proposal](adapter-access.md) compares a fresh process with one kept warm for a single caller and source (Q544).
+The [access proposal](adapter-access.md) binds each channel to a source, action and target. The system authenticates the exchange and supplies just the required fields. The worker gets no password, reusable credential, general network connection or access to another account or app's data. End the attempt on return, error, deadline, cancellation, crash, replacement, revocation or sign-out. A process that stays alive needs a new check and channel for its next attempt.
 
 For [cross-platform clients](17-first-party-apps.md), keep these types independent of the transport. A host on another platform could supply the same operations without depending on a Rouge session.
 
@@ -72,7 +76,7 @@ Suppose the user marks message 42 as read in Work. Personal also contains a mess
 1. Mail commits the Work flag and a durable pending operation together in its private SQLite database. The operation records its source, message key, desired value, sequence, operation ID and base revision. On rollback neither change survives.
 2. [Live queries](10-reactive-data.md) refresh the combined inbox, Work inbox and unread count together before the next render (D70). Personal stays unchanged. The click waits for no network request or worker response.
 3. When allowed, Mail asks the OS service to apply the edit. The adapter gets the Work message key, flag and relevant revision. Each retry gets its own channel, even when the durable operation ID stays the same. Mail applies accepted changes, acknowledgements and any cursor advancement in one transaction. An older reply cannot undo a later local edit. Reconcile uncertain sends before retrying to avoid sending twice.
-4. With no window open, a session supervisor could activate a Mail worker for opted-in background work. The worker takes exclusive ownership of Mail's writer while the UI is away and hands it back on reopening. The user can see and stop it. Installation alone starts no workers. If background work is disabled, pending edits wait for the next open. Stop workers before sign-out closes the user's folder.
+4. With no window open, a session supervisor could activate a Mail worker for opted-in background work. That worker belongs to Mail and takes exclusive ownership of its writer until the UI reopens. The adapter can listen for updates without opening Mail's database. The user can see and stop the work. Installation alone starts no workers. If background work is disabled, pending edits wait for the next open. Stop workers before sign-out closes the user's folder.
 5. If Work is removed, revoke its access, stop its work and let the user retain unsent drafts. Keep Personal running. Neither reinstallation nor a matching display name can transfer Work's pending edits to another account.
 
 The alternative of giving adapters direct database access would require cross-process invalidation and coordination across schema changes. Keeping one writer per app preserves [the existing local commit path](10-reactive-data.md). The cost is a reliable handoff between foreground and background execution. Crash recovery during that handoff needs a test.

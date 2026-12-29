@@ -350,6 +350,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D525](D525-show-app-data.md) | Confirm before showing app data in Files | refined | 2026-12-23 |
 | [D526](D526-storage-by-account.md) | Who can see storage totals by account | decided | 2026-12-24 |
 | [D527](D527-confirm-extension-changes.md) | Confirm a filename extension change in Files | refined | 2026-12-24 |
+| [D564](D564-adapter-process-lifetime.md) | Reuse an adapter process for one app and source until idle | decided | 2026-12-28 |
 
 ### Agents and safety
 

@@ -5,9 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-29T05:42Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-29T06:30Z
 parent: T1868
 priority: high
 ---
@@ -32,11 +30,15 @@ Either way, the system keeps the account and gives each attempt a fresh channel.
 
 Lean: 1
 
+## Answer
+
+- 2026-12-29T06:27Z option 2: Keep a process warm for one app and source until idle. It may retain data between calls.; More than that: some adapters might need to keep permanent connections (mail, file updates, calendar updates, etc), so we might need to keep them running in the background the whole time.
+
 ## Done when
 
 - [x] A page says what an adapter is given when it runs, for how long, and what it can never see: no password, no other account, no other app's data
 - [x] It says what was taken from the reference app's plugins, what was changed and why, without its names or paths
-- [ ] Record the answer about starting a fresh adapter process for each operation. Keep spec 19 and the adapter proposal consistent and separate settled access limits from open choices.
+- [x] Record the answer about starting a fresh adapter process for each operation. Keep spec 19 and the adapter proposal consistent and separate settled access limits from open choices.
 
 ## Log
 
@@ -58,3 +60,10 @@ Lean: 1
 - 2026-12-28T02:44Z unchecked: Spec 19 says the same, with what is decided apart from what is proposed
 - 2026-12-28T02:44Z reworded item 3 of 'Done when'; it was: Spec 19 says the same, with what is decided apart from what is proposed
 - 2026-12-29T05:42Z priority: high
+- 2026-12-29T06:27Z answered: option 2 (Keep a process warm for one app and source until idle. It may retain data between calls.); More than that: some adapters might need to keep permanent connections (mail, file updates, calendar updates, etc), so we might need to keep them running in the background the whole time.
+- 2026-12-29T06:27Z The owner chose option 2. Reuse a process for one app and source until idle. Some adapters may need to stay connected for background updates.
+  - I will record the process lifetime separately from the access granted for each attempt and mark the remaining background policy questions as open.
+- 2026-12-29T06:29Z Drafted D564, updated spec 19 and the access proposal, and moved the remaining background questions to Q547. The proposed trial reuses a process across ten pages while checking that each channel expires.
+  - The board lists no task blocked on T2081.
+- 2026-12-29T06:30Z The decision index passed for all 418 records. Checked 50 local references, the owner’s exact quotation, both specs, the task board and whitespace. No runtime was changed or tested.
+- 2026-12-29T06:30Z checked: Record the answer about starting a fresh adapter process for each operation. Keep spec 19 and the adapter proposal consistent and separate settled access limits from open choices.
