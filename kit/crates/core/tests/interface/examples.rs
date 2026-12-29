@@ -411,6 +411,7 @@ pub fn events() -> Vec<Event> {
         drag("move"),
         drag("up"),
         Event::Pointer { id: 7, x: 1.5, y: 2.5 },
+        Event::AltKey { id: 7, held: true },
         Event::SystemMenuClosed { id: 3, value: Some("copy".into()), early: Some("shown") },
         Event::SystemMenuClosed { id: 3, value: None, early: None },
     ];

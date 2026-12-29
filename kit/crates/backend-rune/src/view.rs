@@ -795,9 +795,20 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     // A field that corrects starts autocorrect's loads at its first focus (autocorrect.rs).
     let is_correcting = n.kind == Kind::Input && p.effective_spelling() == kit_core::props::Spelling::Correct;
     let listens_focus = p.listens(listen::FOCUS);
+    // A modifier pressed by itself is no key press: it is heard as hardware input, by what has the focus.
+    let listens_alt = p.listens(listen::ALT_KEY);
+    if listens_alt {
+        e = e.on_physical_input(move |_: &mut Host, input: &rune::PhysicalInput, tx: &mut Tx| {
+            if let rune::PhysicalInput::Modifiers(mods) = input {
+                emit(Event::AltKey { id, held: mods.alt });
+                tx.live_only();
+            }
+            false
+        });
+    }
     // An input's initial selection is spent at its first focus, however it comes (host.rs, T639).
     let selects_initially = n.kind == Kind::Input && p.initial_selection.is_some();
-    if listens_focus || n.kind == Kind::Input || is_kept {
+    if listens_focus || listens_alt || n.kind == Kind::Input || is_kept {
         e = e.on_focus_change(move |h: &mut Host, on: bool, tx: &mut Tx| {
             #[cfg(feature = "overlay-surfaces")]
             if !crate::popups::is_focus_told(h, id, false, on) {
@@ -816,6 +827,10 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             }
             if listens_focus {
                 emit(Event::Focus { id, on })
+            }
+            // It may have gone down or up before the element had the keyboard.
+            if listens_alt {
+                emit(Event::AltKey { id, held: on && tx.mods().alt })
             }
         });
     }

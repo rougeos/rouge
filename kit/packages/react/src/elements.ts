@@ -119,6 +119,9 @@ export interface BaseProps {
   /** Keys this element handles while it or a descendant has focus (`onKeyDown`); each does nothing else. */
   keys?: string[];
   onKeyDown?: (e: KeyDownEvent) => void;
+  /** Option (Alt) goes down or up while this element has the focus, and whether it is down as it gets
+   *  the focus. For what shows something else while it is held (a menu's alternate). */
+  onAltKey?: (isHeld: boolean) => void;
   /** Paint as if in these interaction states, whatever input does: previews and snapshots only. */
   forceState?: ("press" | "focus")[];
   /** The shortest time, in seconds, this element is drawn pressed: a click or a key press over

@@ -155,6 +155,8 @@ export interface MenuListProps {
   readonly size: ControlSize;
   /** Previews only: this item's submenu shows. */
   readonly openSubmenu?: string;
+  /** Option is held: a submenu's, as its menu hears it, and previews'. */
+  readonly isOptionHeld?: boolean;
   /** More in the popup's overlay (a menu bar's live titles). */
   readonly extra?: ReactNode;
   /** The surface, for the menu above to read where it is. */
@@ -264,6 +266,21 @@ const Spacer = tiwi.view`
   grow
 `;
 
+// The labels of a row with an alternate, one over the other: the one not shown gives its width alone.
+const Labels = tiwi.view`
+  flex
+  flex-col
+  shrink-0
+`;
+
+const UnseenLabel = tiwi.view`
+  flex
+  flex-col
+  h-0
+  overflow-hidden
+  opacity-0
+`;
+
 // The switch stands as far from its label as a check does from a shortcut.
 const SwitchSlot = tiwi.view`
   flex
@@ -338,8 +355,11 @@ const SubAnchor = tiwi.view`
 export const MenuList: FC<MenuListProps> = props => {
   const {
     label, description, entries, role, overlay, control, initial, selected, minWidth, size, openSubmenu, extra, surfaceRef, keysTo, hasKeys = false, drive, testID,
-    onPick, onSwitch, onClose, onBack, onLeaving, onPointerInside, onSide,
+    onPick, onSwitch, onClose, onBack, onLeaving, onPointerInside, onSide, isOptionHeld = false,
   } = props;
+  // Heard by the list that has the keys, and passed on to its submenus.
+  const [isAltDown, setIsAltDown] = useState(false);
+  const isOption = isOptionHeld || isAltDown;
   // The rows' shortcuts are written in the person's key.
   useIsCommandLogo();
   const m = useMetrics(size);
@@ -427,13 +447,21 @@ export const MenuList: FC<MenuListProps> = props => {
     setIsLeaving(true);
     onLeaving?.(v);
   };
+  // What the row shows is what a press on it chooses, and what it goes on showing while it blinks.
+  const [isChosenAlternate, setIsChosenAlternate] = useState(false);
+  const alternateOf = (e: MenuItem) => ((chosen === e.value ? isChosenAlternate : isOption) ? e.alternate : undefined);
+  const shownLabel = (e: MenuItem) => alternateOf(e)?.label ?? e.label;
   const pick = (v: string) => {
     if (chosenNow.current) return;
-    if (isPreview || !own.current) return onPick(v);
+    const item = itemOf(v);
+    const alternate = item && alternateOf(item);
+    const value = alternate?.value ?? v;
+    if (isPreview || !own.current) return onPick(value);
     leave(v);
     light(v);
     setChosen(v);
-    native.afterDrawn(own.current, () => answer.current.onPick(v));
+    setIsChosenAlternate(!!alternate);
+    native.afterDrawn(own.current, () => answer.current.onPick(value));
   };
 
   const turn = (v: string) => { if (!chosenNow.current) onSwitch?.(v); };
@@ -576,7 +604,7 @@ export const MenuList: FC<MenuListProps> = props => {
         if (hi && isSwitch(it) && !it?.isDisabled) return turn(hi);
         if (isSlider(it)) return;
         // On macOS no key is held while the choice waits, and none may be lost to a picture: no blink.
-        if (hi && enabled.some((i) => i.value === hi)) process.platform === "darwin" ? onPick(hi) : pick(hi);
+        if (hi && enabled.some((i) => i.value === hi)) process.platform === "darwin" ? onPick(alternateOf(it!)?.value ?? hi) : pick(hi);
         else close();
         return;
       case "Escape":
@@ -590,7 +618,7 @@ export const MenuList: FC<MenuListProps> = props => {
     ty.at = now;
     const at = enabled.findIndex((i) => i.value === hi);
     const order = [...enabled.slice(at + (ty.text.length === 1 ? 1 : 0)), ...enabled.slice(0, at + (ty.text.length === 1 ? 1 : 0))];
-    const found = order.find((i) => String(i.label).toLowerCase().startsWith(ty.text));
+    const found = order.find((i) => String(shownLabel(i)).toLowerCase().startsWith(ty.text));
     if (found) highlight(found.value);
   };
 
@@ -643,6 +671,7 @@ export const MenuList: FC<MenuListProps> = props => {
       overlay={isPreview ? { ...overlay, modal: false } : overlay}
       onDismiss={overlay.modal ? close : undefined}
       onPointerMove={onMove}
+      onAltKey={keysTo ? undefined : setIsAltDown}
       role={role}
       aria-label={label}
       aria-description={description}
@@ -664,14 +693,16 @@ export const MenuList: FC<MenuListProps> = props => {
             if ("group" in e) return <GroupLabel key={`g${k}`} role="none" style={{ ...text, pl: labelInset, pr: labelInset, pt: groupPad + 1, pb: groupPad - 1 }}>{e.group}</GroupLabel>;
             const isOn = role === "listbox" ? e.value === selected : !!e.isChecked;
             const isCheckable = role === "listbox" || e.isChecked !== undefined;
+            const alternate = alternateOf(e);
+            const isDestructive = alternate ? alternate.isDestructive : e.isDestructive;
             return (
               <Row
                 key={e.value}
-                $tone={e.isWarning ? "warning" : e.isDestructive ? "danger" : "normal"}
+                $tone={e.isWarning ? "warning" : isDestructive ? "danger" : "normal"}
                 role={isSlider(e) ? "slider" : isSwitch(e) ? "switch" : role === "menu" ? "menuitem" : "option"}
                 range={isSlider(e) ? { v: e.level!, min: 0, max: 1, step: LEVEL_STEP } : undefined}
                 onAdjust={isSlider(e) ? (a: AdjustEvent) => setLevel(e, a.limit ? (a.limit === "min" ? 0 : 1) : a.value ?? e.level! + (a.step ?? 0) * LEVEL_STEP) : undefined}
-                aria-label={e.label}
+                aria-label={shownLabel(e)}
                 aria-description={e.detail ?? headings.get(e.value)}
                 aria-selected={role === "listbox" ? isOn : undefined}
                 aria-checked={e.isSwitchedOn ?? (role === "menu" && e.isChecked !== undefined ? isOn : undefined)}
@@ -696,7 +727,10 @@ export const MenuList: FC<MenuListProps> = props => {
                   </SliderSlot>
                 ) : (
                   <>
-                    <Label $heading={isSwitch(e)} style={labelStyle(m)} testID={`${lk}-${e.value}-label`}>{e.label}</Label>
+                    <Labels role="none">
+                      <Label $heading={isSwitch(e)} style={labelStyle(m)} testID={`${lk}-${e.value}-label`}>{shownLabel(e)}</Label>
+                      {e.alternate ? <UnseenLabel role="none"><Label style={labelStyle(m)}>{alternate ? e.label : e.alternate.label}</Label></UnseenLabel> : undefined}
+                    </Labels>
                     <Spacer />
                   </>
                 )}
@@ -733,6 +767,7 @@ export const MenuList: FC<MenuListProps> = props => {
           size={size}
           // Right on an item with no submenu goes on to the next menu of a menu bar.
           onSide={onSide ? (d) => { if (d > 0) onSide(d); } : undefined}
+          isOptionHeld={isOption}
           testID={`${lk}-${sub.value}-menu`}
         />
       ) : undefined}
