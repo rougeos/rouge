@@ -379,6 +379,10 @@ class Rules(unittest.TestCase):
         self.put("run/rouge/accounts/try-ben", "{}")
         self.assertNotIn("systemctl stop", self.run_rules("not-new")[2])
         os.unlink(os.path.join(self.t, "run/rouge/accounts/try-ben"))
+        # Nor during a change from one person to another.
+        self.put("run/rouge/accounts/changing", "")
+        self.assertNotIn("systemctl stop", self.run_rules("not-new")[2])
+        os.unlink(os.path.join(self.t, "run/rouge/accounts/changing"))
         self.assertIn("systemctl stop rouge-greeter.service", self.run_rules("not-new")[2])
 
     def test_a_session_on_the_terminal_in_front_keeps_it_while_logind_says_nothing_of_it(self):

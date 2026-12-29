@@ -29,6 +29,7 @@
 
 use crate::check;
 use crate::form;
+use crate::between::Sessions;
 use crate::greet::{self, line, send, turn, uid_of, ARRIVE, TURN};
 use crate::own;
 use crate::record::{self, Record};
@@ -226,7 +227,7 @@ fn sign_in(s: &mut UnixStream, leader: RawFd, user: &str) {
         // The sign-in screen's turn too.
         match turn(&greet::ONE_TRY, TURN, || gone(s.as_raw_fd(), leader)) {
             Some(_one) => {
-                if greet::answered(s, leader, SCREEN, user, password) {
+                if greet::answered(s, leader, SCREEN, Sessions::shared(), user, password) {
                     return greet::close_screen(SCREEN, user);
                 }
             }

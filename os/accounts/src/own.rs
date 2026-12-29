@@ -2083,6 +2083,11 @@ fn wipe_locked(name: &str, asked: bool) -> R {
     Ok(json!({"erased_keyslots": erased, "shrink": shrink, "seconds": t0.elapsed().as_secs_f64()}))
 }
 
+/// Whether there is an account of this name.
+pub fn is_account(name: &str) -> bool {
+    record(name).is_ok()
+}
+
 /// The account's folder, in one word, for `status` and `list`: "inactive"
 /// (closed, its key gone), "opening", "active", "closing" (on its way out: a
 /// sign-out from its first step to its last, or a close that was cut short) or

@@ -48,7 +48,7 @@ Neither side says a new line before the other has said `people`. `1` is the vers
 | `{"answer":"done","change":41}` | The other's first frame was shown |
 | `{"answer":"back","change":41,"reason":"silent"}` | Given up after `changing`; Mei is in front, still or again. **(B)** Not where a third session has come forward meanwhile: that one is left there. `silent`: "Tom's desktop does not answer". `start` (the greeter was not ready), `sleep`, `error`, and a connection that is lost: "Cannot change now" |
 | `{"answer":"busy"}` | Another change runs: "Try again in a moment.", and the field is back. **(B)** Also while a sign-in is under way. A compositor asks once and waits for the answer: what a second `change` meanwhile gets, and when, is not promised |
-| `{"answer":"unavailable","reason":"memory"}` | Not begun. `memory`: section 9's sentence. `closing`: "Signing out…", with the clock. `account`, `sleep`, `error`: "Cannot change now". **(B)** `account`: the name can be nobody's, or is one's own. One that nobody has, or who is not signed in, is `error` until the service brings the greeter |
+| `{"answer":"unavailable","reason":"memory"}` | Not begun. `memory`: section 9's sentence. `closing`: "Signing out…", with the clock. `account`, `sleep`, `error`: "Cannot change now". **(B)** `account`: nobody has that name, or it is one's own. **(B)** `memory` is said to a `signin` at the greeter, not to a `change`: a sign-in beside somebody who is signed in needs 1.5 GiB available, so a computer with 2 GB of memory never gets a second person beside the first |
 | `{"say":"get_ready","change":41,"picked":true}` | Before a session is brought forward. The lock program draws a new picture. `picked`: keys count right after the first frame. To the greeter also `"user":"tom"`, if somebody was chosen. Until they are in its list nobody is chosen; without `user`, or with the next change, that ends |
 | `{"say":"open","change":41}` | After a sign-in at the greeter, before that session is brought forward: it opens as it comes to the front |
 | `{"say":"lock","change":41}` | Be locked. What `get_ready` and `open` gave is gone. To the one in front where nobody asked (a sign-out), and to the other when a change is given up. **(B)** That one hears it before the one who asked hears `back`, also while it is in front itself. **(B)** It is said once. Where the connection ends before it is read, what those two gave ends with that, and a desktop that is open is locked as it leaves the front. So the service goes on without `locked` then |
@@ -150,9 +150,10 @@ Neither side says a new line before the other has said `people`. `1` is the vers
   word to it, goes by `STATUS=shown N` with 3 s, and leaves the permission file. One that has not said `people` 2 s
   after its unit's READY counts as such. Ours says it as soon as it hears `ready`, which is before READY where the
   service answers at once. One started with `--start open` never does: leaving the front does not lock it (R).
-- **The permission file** is written at a session's start until both halves are on `main`, as the service cannot know
-  yet which compositor starts. The first word with a number ends it, so a session opens by one of the two and never
-  twice. Then the service stops writing it, and `Permit` goes from the compositor.
+- **The permission file** is written at a session's start where changes are switched off. The first word with a number
+  ends it, so a session opens by one of the two and never twice. **(B)** Where they are switched on it is not written: a
+  desktop that never says `people` asks for the password once more. `Permit` goes from the compositor once no image is
+  left without the switch, and not before.
 
 ## What this leaves open
 

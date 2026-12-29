@@ -23,7 +23,7 @@
 //! The compositor connects when the session starts and keeps the connection,
 //! so it knows before it locks that the check exists.
 
-use crate::between::{Out, Sessions, Word, WRITE};
+use crate::between::{Out, Sessions, Who, Word, WRITE};
 use crate::form;
 use crate::tries::{self, Refused, Said};
 use serde_json::{json, Value};
@@ -42,7 +42,8 @@ pub const SOCKET: &str = "/run/rouge/accounts-check";
 const PAM_SERVICE: &str = "rouge-signin";
 /// The group that may connect (own/rouge-lock.conf).
 const GROUP: &std::ffi::CStr = c"rouge-lock";
-/// Connections an account holds at once: one for each of its sessions.
+/// Connections an account holds at once: one for each of its sessions. (Where one
+/// session may hold more, as the sign-in screen's, that many.)
 const PER_ACCOUNT: usize = 4;
 /// Threads that serve connections at once, on the whole computer. A thread
 /// outlives its connection's place while its check is still under way.
@@ -56,6 +57,11 @@ const ARRIVE: Duration = Duration::from_secs(10);
 const LINE_MAX: usize = 64;
 /// The same where changes between people are made.
 const WORDS_MAX: usize = 256;
+/// The first line on an admitted connection. With changes between people:
+/// `people`: a compositor may say its words here; `others`: changes are made
+/// (between.rs). Without them nothing says that there is such a thing.
+const READY: &str = r#"{"answer":"ready"}"#;
+const READY_FOR_WORDS: &str = r#"{"answer":"ready","people":1,"others":true}"#;
 
 /// What a check came to.
 #[derive(Debug, PartialEq)]
@@ -125,7 +131,7 @@ impl Held {
         if threads.len() >= THREADS
             || threads.iter().filter(|(_, id)| *id == session.id).count() >= most + LEFT_BEHIND
             || connections.iter().filter(|(_, id, ..)| *id == session.id).count() >= most
-            || connections.iter().filter(|(_, _, u, _)| *u == session.uid).count() >= PER_ACCOUNT
+            || connections.iter().filter(|(_, _, u, _)| *u == session.uid).count() >= PER_ACCOUNT.max(most)
         {
             return None;
         }
@@ -234,8 +240,7 @@ enum Request {
 
 impl Request {
     /// A field that is not known is passed over.
-    fn of(line: &[u8]) -> Option<Request> {
-        let v: Value = serde_json::from_slice(line).ok()?;
+    fn of(v: &Value) -> Option<Request> {
         match v["op"].as_str()? {
             "check" => v["length"].as_u64().filter(|l| (1..=form::MAX as u64).contains(l)).map(|l| Request::Check(l as usize)),
             "people" => v["version"].as_u64().filter(|n| *n >= 1 && v["shown"].is_boolean()).map(Request::People),
@@ -269,14 +274,54 @@ fn read_line(s: &mut UnixStream, leader: RawFd, arrive: Duration, most: usize) -
         read_by(s, &mut line[n..n + 1], end).ok_or(None)?;
         n += 1;
     }
-    Request::of(&line[..n]).map(|r| (r, end)).ok_or(Some(Answer::Unavailable("request")))
+    let request = serde_json::from_slice(&line[..n]).ok().and_then(|v| Request::of(&v));
+    request.map(|r| (r, end)).ok_or(Some(Answer::Unavailable("request")))
 }
 
 /// Tell an admitted connection that it is, before anything is read; nothing
 /// once the process of `leader` has ended. False: the connection is over. The
 /// stream's write limit holds for it.
 pub(crate) fn ready(s: &mut UnixStream, leader: RawFd) -> bool {
-    !ended(leader) && s.write_all(b"{\"answer\":\"ready\"}\n").is_ok()
+    ready_as(s, leader, false)
+}
+
+/// The same; `for_words`: this socket takes the words of a change.
+pub(crate) fn ready_as(s: &mut UnixStream, leader: RawFd, for_words: bool) -> bool {
+    let line = if for_words { READY_FOR_WORDS } else { READY };
+    !ended(leader) && s.write_all(format!("{line}\n").as_bytes()).is_ok()
+}
+
+/// The sign-in screen's words (greet.rs), on a connection that has nothing else:
+/// `first` is the line that it began with. Until it ends, or its leader does.
+pub(crate) fn words(s: &mut UnixStream, leader: RawFd, arrive: Duration, sessions: &Arc<Sessions>, session: &str, first: &Value) {
+    let Ok(out) = Out::new(s, leader, WRITE).map(Arc::new) else { return };
+    let refused = || out.say(Answer::Unavailable("request").line().trim_end());
+    let Some(Request::People(version)) = Request::of(first) else {
+        refused();
+        return;
+    };
+    sessions.spoke(session, Who::Greeter, version.min(1), &out);
+    loop {
+        let request = read_line(s, leader, arrive, WORDS_MAX);
+        // A line may have come from a process that was handed the connection.
+        if ended(leader) {
+            break;
+        }
+        match request {
+            Ok((Request::Change(user), _)) => {
+                // Not for one whose place another connection has taken.
+                let Some(from) = sessions.own(session, &out) else { break };
+                sessions.change(from, user.as_deref());
+            }
+            Ok((Request::Said(word, change), _)) => sessions.heard(session, change, word),
+            Ok(_) | Err(Some(_)) => {
+                refused();
+                break;
+            }
+            Err(None) => break,
+        }
+    }
+    sessions.gone(&out);
 }
 
 /// Answer the requests of an admitted connection, one of `session`'s (its
@@ -297,13 +342,10 @@ fn requests(s: &mut UnixStream, leader: RawFd, block: &mut Block, arrive: Durati
             (session, name): (&str, &str), out: &Arc<Out>, check: &dyn Fn(&UnixStream, &[u8]) -> Answer) {
     let say = |a: &Answer| out.say(a.line().trim_end());
     // The place is held and the block is locked: a password can be asked.
-    // `people`: a compositor may say its words here; `others`: changes between
-    // people are made here (between.rs). Where they are not, nothing on this
-    // connection says that there is such a thing.
     let makes_changes = sessions.makes_changes();
     let (first_line, most) = match makes_changes {
-        true => (r#"{"answer":"ready","people":1,"others":true}"#, WORDS_MAX),
-        false => (r#"{"answer":"ready"}"#, LINE_MAX),
+        true => (READY_FOR_WORDS, WORDS_MAX),
+        false => (READY, LINE_MAX),
     };
     if !out.say(first_line) {
         return;
@@ -330,7 +372,7 @@ fn requests(s: &mut UnixStream, leader: RawFd, block: &mut Block, arrive: Durati
             Request::People(version) if first && makes_changes => {
                 is_people = true;
                 // What both know: ours is the first.
-                sessions.spoke(session, name, version.min(1), out);
+                sessions.spoke(session, Who::Person(name.into()), version.min(1), out);
                 continue;
             }
             Request::Change(user) if is_people => {
@@ -420,7 +462,7 @@ pub fn start(account: impl Fn(u32) -> Option<String> + Send + 'static,
     // Without the group there is no socket: never one that is open to all.
     let gid = gid_of(GROUP).ok_or_else(|| io::Error::other("no group rouge-lock"))?;
     let listener = listen(SOCKET, Open::Group(gid))?;
-    let sessions = Arc::new(Sessions::of_the_image());
+    let sessions = Sessions::shared().clone();
     std::thread::Builder::new().name("check".into()).spawn(move || {
         let admit = |peer: &Real| caller(peer, &account).map(|(name, s)| ((name, s.id.clone()), s));
         accept(&listener, "password check", 1, &admit, Arc::new(move |(name, session): (String, String), stream, leader: OwnedFd| {
@@ -576,6 +618,15 @@ mod tests {
         drop((again, others));
         let (connections, threads) = { let all = held.all(); (all.connections.len(), all.threads.len()) };
         assert_eq!((connections, threads), (0, 0), "every place given back");
+    }
+
+    #[test]
+    fn one_session_holds_as_many_as_its_socket_gives_it() {
+        // The sign-in screen's: more than an account has otherwise.
+        let (held, (a, _b)) = (Arc::new(Held::default()), UnixStream::pair().unwrap());
+        let places: Vec<_> = (0..6).map(|_| held.take(&session("1", 1000), &a, 6).unwrap()).collect();
+        assert!(held.take(&session("1", 1000), &a, 6).is_none());
+        drop(places);
     }
 
     #[test]
@@ -957,7 +1008,7 @@ mod tests {
     #[test]
     fn a_word_that_was_begun_before_its_leader_ended_is_not_heard() {
         let sessions = Sessions::switched_on();
-        let making = sessions.begin("1").unwrap();
+        let making = sessions.begin(Some("1")).unwrap();
         let (n, answers) = (making.change, making.heard.clone());
         let mut child = std::process::Command::new("sleep").arg("60").spawn().unwrap();
         let (leader, theirs) = (pidfd(child.id()), sessions.clone());

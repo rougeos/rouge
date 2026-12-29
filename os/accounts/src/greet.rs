@@ -13,14 +13,27 @@
 //!   stopped. A line for each step (`checking`, `starting`, `showing`), then
 //!   the answer. Closed before the session is brought forward, the try is
 //!   taken back; from then on it goes on to its end.
+//! - `{"op":"people",...}`, only where changes between people are made
+//!   (between.rs), which the first line says: the words of a change, for as long
+//!   as the connection lasts.
+//!
+//! Where changes are made, a sign-in is one of them: the desktop is told that it
+//! opens. Beside somebody who is signed in it is refused with `memory`, before
+//! the password is looked at and with no try counted, where there is no room for
+//! another desktop (room.rs). In the list only one whose desktop a change can
+//! bring is `active`. A folder that is open with no such desktop, as after one
+//! that has ended again and again, is `open`: its person signs in as anybody, or
+//! there would be no way to them.
 //!
 //! A try is noted under /run until it has ended one way or the other: a note
 //! that stands, at the service's start or at the next try, is undone. What ends
 //! a try (the start of the session, the note "signed in", the sign-out of its
 //! undoing) is done under the account's lock, after a look at what it acts on.
 
+use crate::between::{Opening, Sessions};
 use crate::check;
 use crate::own;
+use crate::room;
 use crate::signin::{self, Password};
 use crate::terminal;
 use crate::tries::{self, Refused, Said};
@@ -39,11 +52,14 @@ const SOCKET: &str = "/run/rouge/greet";
 /// (rouge-greeter.service).
 const GREETER: &str = "rouge-greeter";
 pub(crate) const GREETER_UNIT: &str = "rouge-greeter.service";
-/// Its connections at once: the list and a sign-in, and as many again for
-/// those it has given up and we have not yet seen closed.
-const CONNECTIONS: usize = 4;
+/// Its connections at once: the list, a sign-in and the words of a change, and
+/// as many again for those it has given up and we have not yet seen closed.
+const CONNECTIONS: usize = 6;
 /// The service's own folder, where a try is noted as try-USER.
 const TRIES: &str = "/run/rouge/accounts";
+/// There while a change between people is under way. The screen rules
+/// (rouge-screen) stop no sign-in screen meanwhile, as beside a try's note.
+const CHANGING: &str = "/run/rouge/accounts/changing";
 /// The session to be ready (its unit's own limit), then a frame of it to be on
 /// the screen.
 const READY: Duration = Duration::from_secs(20);
@@ -85,6 +101,8 @@ pub trait World {
     /// The tries that are noted.
     fn left(&mut self) -> Vec<Try>;
     fn is_open(&mut self, user: &str) -> bool;
+    /// There is memory for this person's desktop beside those of others.
+    fn has_room(&mut self, user: &str) -> bool;
     /// The folder opened with the password (signin.rs's answer), which is let
     /// go with it.
     fn signin(&mut self, user: &str, password: Password) -> Value;
@@ -107,6 +125,10 @@ pub trait World {
     /// Order the session's unit to start; then wait for it to be ready.
     fn start(&mut self, user: &str) -> bool;
     fn ready(&mut self, user: &str) -> bool;
+    /// Tell the desktop that it opens as it comes to the front; and that it does
+    /// not after all. (Where that is what the permission is for, nothing.)
+    fn opens(&mut self, user: &str);
+    fn shuts(&mut self, user: &str);
     /// How many times its compositor has said a frame of it was shown.
     /// None if nobody can say.
     fn shown(&mut self, user: &str) -> Option<u64>;
@@ -160,6 +182,10 @@ pub fn attempt(w: &mut dyn World, user: &str, password: Password, gone: &dyn Fn(
     say(json!({"step": "checking"}));
     // A folder that an earlier try of this user left open is still to close.
     let owed = undo_left(w).iter().any(|t| t.user == user);
+    // Before anything is opened or checked, so it counts as no try.
+    if !w.has_room(user) {
+        return Some(json!({"answer": "unavailable", "reason": "memory"}));
+    }
     let mut t = Try { user: user.to_string(), open: !owed && w.is_open(user), started: false, signins: w.signins(user) };
     let error = || Some(json!({"answer": "unavailable", "reason": "error"}));
     if !w.note(&t) {
@@ -215,11 +241,14 @@ pub fn attempt(w: &mut dyn World, user: &str, password: Password, gone: &dyn Fn(
         if !w.ready(user) && !gone() {
             break 'try_it "ready";
         }
+        // Before the last look whether anybody still waits: it takes a moment.
+        w.opens(user);
         // A unit this try started has shown nothing yet: its first frame
         // counts, whenever it said it.
         let before = if running { w.shown(user) } else { Some(0) };
         // Given up while the session got ready: nothing has come forward yet.
         if gone() {
+            w.shuts(user);
             undo(w, &t);
             return None;
         }
@@ -245,8 +274,9 @@ pub fn attempt(w: &mut dyn World, user: &str, password: Password, gone: &dyn Fn(
         }
         return Some(json!({"answer": "done"}));
     };
-    // The sign-in screen first: it still runs behind, and the rest takes as
-    // long as a session takes to stop.
+    // Not to open any more, whatever comes. Then the sign-in screen: it still runs
+    // behind, and the rest takes as long as a session takes to stop.
+    w.shuts(user);
     w.back(user);
     undo(w, &t);
     Some(json!({"answer": "failed", "at": at}))
@@ -337,6 +367,25 @@ struct System<'a> {
     screen: &'static str,
     /// The sign-in was made with the recovery key.
     by_key: bool,
+    sessions: &'a Sessions,
+    /// The desktop that was told to open.
+    opening: Option<Opening<'a>>,
+}
+
+/// Whether anybody is signed in, by the account service's `list`; not counting
+/// `but`, nor one who is being signed out.
+pub(crate) fn is_anybody_in(reply: &Value, but: Option<&str>) -> bool {
+    let users = reply["users"].as_array().map(Vec::as_slice).unwrap_or_default();
+    users.iter().any(|u| matches!(u["state"].as_str(), Some("active" | "opening")) && u["user"].as_str() != but)
+}
+
+/// A change between people is under way, or is over (`CHANGING`).
+pub(crate) fn note_change(is_under_way: bool) {
+    if !is_under_way {
+        remove(CHANGING);
+    } else if let Err(e) = std::fs::write(CHANGING, "") {
+        rouge_peer::log!("greet: {CHANGING}: {e}");
+    }
 }
 
 impl World for System<'_> {
@@ -375,6 +424,15 @@ impl World for System<'_> {
     fn is_open(&mut self, user: &str) -> bool {
         // One that is closing is not kept open.
         !matches!(own::state(user), "inactive" | "closing")
+    }
+
+    fn has_room(&mut self, user: &str) -> bool {
+        // Never for the first person, nor for one who comes back to a desktop that
+        // is there.
+        !self.sessions.makes_changes()
+            || !is_anybody_in(&own::screen_list(), Some(user))
+            || runs_or_starts(&property(&session_unit(user), "ActiveState"))
+            || room::enough_for_a_desktop(std::path::Path::new("/"))
     }
 
     fn signin(&mut self, user: &str, mut password: Password) -> Value {
@@ -429,6 +487,10 @@ impl World for System<'_> {
     }
 
     fn permit(&mut self, user: &str) -> bool {
+        // It is told instead (`opens`): by one of the two, never by both.
+        if self.sessions.makes_changes() {
+            return true;
+        }
         // SAFETY: a zeroed timespec for the kernel to fill.
         let mut t: libc::timespec = unsafe { std::mem::zeroed() };
         if unsafe { libc::clock_gettime(libc::CLOCK_BOOTTIME, &mut t) } != 0 {
@@ -464,15 +526,33 @@ impl World for System<'_> {
         })
     }
 
+    fn opens(&mut self, user: &str) {
+        let caller = self.caller;
+        self.opening = self.sessions.opens(user, &|| caller.is_some_and(|c| hung_up(c.as_raw_fd())));
+    }
+
+    fn shuts(&mut self, _: &str) {
+        if let Some(o) = self.opening.take() {
+            o.shuts();
+        }
+    }
+
     fn shown(&mut self, user: &str) -> Option<u64> {
         systemctl(&["show", "-P", "StatusText", &session_unit(user)]).map(|s| shown_count(&s))
     }
 
     fn activate(&mut self, user: &str) -> bool {
+        if let Some(o) = &self.opening {
+            o.comes();
+        }
         activate_unit(&session_unit(user))
     }
 
     fn shown_after(&mut self, user: &str, before: u64) -> bool {
+        // One that knows the words says more: that it still sets up its screens.
+        if let Some(o) = &self.opening {
+            return o.is_shown();
+        }
         let unit = session_unit(user);
         until(FRAME, || (shown_count(&property(&unit, "StatusText")) > before).then_some(true))
     }
@@ -507,7 +587,8 @@ fn remove(path: &str) -> bool {
 /// Take back the tries that the service's last run left under way. Before the
 /// service answers anything, so that no request acts on their folders first.
 pub fn recover() {
-    undo_left(&mut System { caller: None, screen: GREETER_UNIT, by_key: false });
+    note_change(false);
+    undo_left(&mut System { caller: None, screen: GREETER_UNIT, by_key: false, sessions: Sessions::shared(), opening: None });
     ask_where_the_screen_is(|| property(GREETER_UNIT, "ActiveState"), ask_rules);
 }
 
@@ -536,12 +617,16 @@ fn noted(note: &str) -> Option<Try> {
 // --- the socket -------------------------------------------------------------------
 
 /// The accounts as the sign-in screen shows them, from the account service's
-/// `list`.
-fn listed(reply: &Value) -> Value {
+/// `list`. `brings`: whether a change can bring this person's desktop.
+fn listed(reply: &Value, brings: impl Fn(&str) -> bool) -> Value {
+    let state = |u: &Value| match u["state"].as_str() {
+        Some("active") if !u["user"].as_str().is_some_and(&brings) => json!("open"),
+        _ => u["state"].clone(),
+    };
     let users = reply["users"].as_array().map(Vec::as_slice).unwrap_or_default();
     let last = users.iter().filter(|u| u["last_signin"].is_u64()).max_by_key(|u| u["last_signin"].as_u64());
     json!({
-        "accounts": users.iter().map(|u| json!({"user": u["user"], "name": u["real_name"], "state": u["state"],
+        "accounts": users.iter().map(|u| json!({"user": u["user"], "name": u["real_name"], "state": state(u),
                                                 "unsaved": u["unsaved"] == true})).collect::<Vec<_>>(),
         "last": last.map_or(Value::Null, |u| u["user"].clone()),
     })
@@ -553,12 +638,12 @@ pub(crate) fn send(s: &mut impl Write, v: &Value) -> bool {
 
 /// The list, and each change of it, until the other end closes or its session
 /// ends.
-fn list(s: &mut UnixStream, leader: &OwnedFd) {
+fn list(s: &mut UnixStream, leader: &OwnedFd, sessions: &Sessions) {
     let mut said = Value::Null;
     loop {
         let reply = own::screen_list();
         if reply["users"].is_array() {
-            let now = listed(&reply);
+            let now = listed(&reply, |user| !sessions.makes_changes() || sessions.can_bring(user));
             if now != said && (check::ended(leader.as_raw_fd()) || !send(s, &now)) {
                 return;
             }
@@ -604,14 +689,15 @@ pub(crate) fn line<const MAX: usize>(s: &mut UnixStream, end: Instant) -> Option
     None
 }
 
-fn serve(mut s: UnixStream, leader: OwnedFd) {
+fn serve(mut s: UnixStream, leader: OwnedFd, session: &str, sessions: &Arc<Sessions>) {
     let _ = s.set_write_timeout(Some(Duration::from_secs(5)));
-    if !check::ready(&mut s, leader.as_raw_fd()) {
+    if !check::ready_as(&mut s, leader.as_raw_fd(), sessions.makes_changes()) {
         return;
     }
     let Some(req) = line::<LINE_MAX>(&mut s, Instant::now() + ARRIVE) else { return };
     match req["op"].as_str() {
-        Some("list") => list(&mut s, &leader),
+        Some("list") => list(&mut s, &leader, sessions),
+        Some("people") if sessions.makes_changes() => check::words(&mut s, leader.as_raw_fd(), ARRIVE, sessions, session, &req),
         Some("signin") => {
             let user = req["user"].as_str().unwrap_or_default();
             let length = req["length"].as_u64().and_then(|l| usize::try_from(l).ok()).unwrap_or(0);
@@ -627,7 +713,7 @@ fn serve(mut s: UnixStream, leader: OwnedFd) {
             };
             // The turn is held until the screen that asked is gone, so that
             // no try after this one acts over the session just shown.
-            if answered(&s, leader.as_raw_fd(), GREETER_UNIT, user, password) {
+            if answered(&s, leader.as_raw_fd(), GREETER_UNIT, sessions, user, password) {
                 close_screen(GREETER_UNIT, user);
             }
             drop(one);
@@ -641,10 +727,11 @@ fn serve(mut s: UnixStream, leader: OwnedFd) {
 /// One try for the screen in the unit `screen`, its lines and its answer sent
 /// on `s`. True when the person's session is shown: the screen is then to be
 /// closed.
-pub(crate) fn answered(s: &UnixStream, leader: RawFd, screen: &'static str, user: &str, password: Password) -> bool {
+pub(crate) fn answered(s: &UnixStream, leader: RawFd, screen: &'static str, sessions: &Sessions, user: &str, password: Password) -> bool {
     let gone = || hung_up(s.as_raw_fd()) || check::ended(leader);
     let mut to = s;
-    let answer = attempt(&mut System { caller: Some(s), screen, by_key: false }, user, password, &gone, &mut |v| {
+    let mut system = System { caller: Some(s), screen, by_key: false, sessions, opening: None };
+    let answer = attempt(&mut system, user, password, &gone, &mut |v| {
         if !check::ended(leader) {
             let _ = to.write_all(format!("{v}\n").as_bytes());
         }
@@ -712,8 +799,9 @@ pub fn start() -> io::Result<()> {
     let Some(uid) = uid_of(c"rouge-greeter") else { return Ok(()) };
     let listener = check::listen(SOCKET, check::Open::User(uid))?;
     std::thread::Builder::new().name("greet".into()).spawn(move || {
-        let admit = |peer: &Real| session::leads(peer, GREETER).filter(|s| s.uid == uid).map(|s| ((), s));
-        check::accept(&listener, "greet", CONNECTIONS, &admit, Arc::new(move |(), stream, leader| serve(stream, leader)));
+        let admit = |peer: &Real| session::leads(peer, GREETER).filter(|s| s.uid == uid).map(|s| (s.id.clone(), s));
+        let sessions = Sessions::shared();
+        check::accept(&listener, "greet", CONNECTIONS, &admit, Arc::new(move |session: String, stream, leader| serve(stream, leader, &session, sessions)));
     })?;
     Ok(())
 }
@@ -740,6 +828,8 @@ mod tests {
         closed: bool,
         others: u64,
         held: bool,
+        /// Changes between people are made: the desktop is told.
+        has_words: bool,
     }
 
     impl Fake {
@@ -774,6 +864,19 @@ mod tests {
         }
         fn is_open(&mut self, _: &str) -> bool {
             self.was_open
+        }
+        fn has_room(&mut self, _: &str) -> bool {
+            self.fails != "room"
+        }
+        fn opens(&mut self, _: &str) {
+            if self.has_words {
+                self.does("opens");
+            }
+        }
+        fn shuts(&mut self, _: &str) {
+            if self.has_words {
+                self.does("shuts");
+            }
         }
         fn signin(&mut self, _: &str, _: Password) -> Value {
             self.after("signin");
@@ -1158,10 +1261,87 @@ mod tests {
             {"user": "a", "real_name": "A", "state": "inactive", "last_signin": 2, "unsaved": false},
             {"user": "b", "real_name": "B", "state": "closing", "last_signin": 5, "unsaved": true},
             {"user": "c", "real_name": "C", "state": "inactive", "last_signin": null, "unsaved": false}]});
-        let l = listed(&reply);
+        let l = listed(&reply, |_| true);
         assert_eq!(l["last"], "b");
         assert_eq!(l["accounts"][1], json!({"user": "b", "name": "B", "state": "closing", "unsaved": true}));
-        assert_eq!(listed(&json!({"users": []}))["last"], Value::Null);
+        assert_eq!(listed(&json!({"users": []}), |_| true)["last"], Value::Null);
+    }
+
+    #[test]
+    fn only_one_whose_desktop_can_be_brought_is_active_in_the_list() {
+        let reply = json!({"users": [{"user": "a", "state": "active"}, {"user": "b", "state": "active"},
+                                     {"user": "c", "state": "inactive"}, {"user": "d", "state": "closing"}]});
+        let l = listed(&reply, |user| user == "a");
+        let states: Vec<&Value> = l["accounts"].as_array().unwrap().iter().map(|a| &a["state"]).collect();
+        assert_eq!(states, ["active", "open", "inactive", "closing"]);
+    }
+
+    #[test]
+    fn who_is_signed_in_beside_this_person() {
+        let reply = json!({"users": [{"user": "a", "state": "active"}, {"user": "b", "state": "closing"}, {"user": "c", "state": "inactive"}]});
+        assert!(is_anybody_in(&reply, None) && is_anybody_in(&reply, Some("c")));
+        assert!(!is_anybody_in(&reply, Some("a")), "their own does not count");
+        assert!(!is_anybody_in(&json!({}), None));
+    }
+
+    #[test]
+    fn a_sign_in_with_no_room_for_a_desktop_is_refused_before_anything_is_done() {
+        let (a, w, steps) = run(fake(done(false), false, "room"), &HERE);
+        assert_eq!(a.unwrap(), json!({"answer": "unavailable", "reason": "memory"}));
+        assert!(w.did.is_empty() && w.notes.is_empty());
+        assert_eq!(steps, ["checking"]);
+    }
+
+    #[test]
+    fn the_desktop_is_told_to_open_before_it_comes_and_not_to_where_it_does_not_stay() {
+        let words = |fails| Fake { has_words: true, ..fake(done(false), false, fails) };
+        let begins = ["terminal", "permit", "start", "ready", "opens"];
+        let (a, w, _) = run(words(""), &HERE);
+        assert_eq!(a.unwrap()["answer"], "done");
+        assert_eq!(w.did, [&begins[..], &["front", "frame", "signed in"]].concat());
+        // Before the sign-in screen is back, so that nothing open is behind it.
+        for (fails, until) in [("front", &["front"][..]), ("frame", &["front", "frame"])] {
+            let (_, w, _) = run(words(fails), &HERE);
+            assert_eq!(w.did, [&begins[..], until, &["shuts", "back", "withdraw", "stop", "signout"]].concat());
+        }
+        // Given up while the desktop was told.
+        let asked = std::cell::Cell::new(0);
+        let (a, w, _) = run(words(""), &move || asked.replace(asked.get() + 1) > 0);
+        assert!(a.is_none());
+        assert_eq!(w.did, [&begins[..], &["shuts", "withdraw", "stop", "signout"]].concat());
+    }
+
+    #[test]
+    fn the_sign_in_screens_connection_has_the_words_only_where_changes_are_made() {
+        use std::io::{BufRead, BufReader};
+        let on = Arc::new(Sessions::making_changes(crate::between::tests::Fake::default(), crate::between::tests::AMPLE, Box::leak(Box::default())));
+        for (sessions, first, then) in [
+            (Arc::new(Sessions::default()), json!({"answer": "ready"}), json!({"answer": "unavailable", "reason": "request"})),
+            (on, json!({"answer": "ready", "people": 1, "others": true}), json!({"say": "get_ready", "picked": false})),
+        ] {
+            let (near, far) = UnixStream::pair().unwrap();
+            near.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
+            // SAFETY: a system call with two integers; a new descriptor.
+            let leader = unsafe { <OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(libc::syscall(libc::SYS_pidfd_open, std::process::id(), 0) as i32) };
+            let t = std::thread::spawn(move || serve(far, leader, "7", &sessions));
+            let mut lines = BufReader::new(&near);
+            let mut hears = || {
+                let mut line = String::new();
+                lines.read_line(&mut line).unwrap();
+                serde_json::from_str::<Value>(&line).unwrap()
+            };
+            assert_eq!(hears(), first);
+            (&near).write_all(b"{\"op\":\"people\",\"version\":1,\"shown\":true}\n").unwrap();
+            let mut heard = hears();
+            heard.as_object_mut().unwrap().remove("change");
+            assert_eq!(heard, then);
+            if then["say"].is_string() {
+                // A password is never asked for on it.
+                (&near).write_all(b"{\"op\":\"password\",\"length\":1}\n").unwrap();
+                assert_eq!(hears(), json!({"answer": "unavailable", "reason": "request"}));
+            }
+            t.join().unwrap();
+        }
     }
 
     #[test]
@@ -1174,7 +1354,7 @@ mod tests {
         assert!(fd >= 0);
         // SAFETY: as above.
         let leader = unsafe { <OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(fd as i32) };
-        let t = std::thread::spawn(move || serve(far, leader));
+        let t = std::thread::spawn(move || serve(far, leader, "7", &Arc::default()));
         near.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
         let mut got = [0; 19];
         near.read_exact(&mut got).unwrap();

@@ -1105,35 +1105,51 @@ P is the password, R the recovery key, T the third key; 2 is the new one.
 
 #### A change between two people
 
-**Agreed between the base system and the desktop (T1939), and built for two people who are both signed in (task T1940, `os/accounts/src/between.rs`; the desktop's half is T2315).** No image switches it on yet. The reasons, and what a compositor does by itself at each word, are in the desktop's page, `desktop/compositor/docs/proposals/between-people-line.md`.
+**Agreed between the base system and the desktop (T1939), and built (task T1940, `os/accounts/src/between.rs`; the desktop's half is T2315) but for a sleep and a sign-out that come in between.** No image switches it on yet. The reasons, and what a compositor does by itself at each word, are in the desktop's page, `desktop/compositor/docs/proposals/between-people-line.md`.
 
 Mei is in front and her screen is locked. She picks Tom, who is signed in behind. The account service alone changes who is in front, one change at a time. It brings Tom's locked screen forward, and his own password opens it.
 
 - **The switch** is `ROUGE_BETWEEN_PEOPLE=on` in the service's unit. Without it nothing below is said or taken, and a connection for the lock's check is to the byte what it is without this. With it, the first line is `{"answer":"ready","people":1,"others":true}`: the version of these words that the service knows, and that it makes changes.
-- **Before an image switches it on** there have to be the change to the greeter (`others` makes the locked screen show a sign for it), `open` at the sign-in of one who is signed in already (else they give their password twice), and the end of the permission file on both sides.
-- **Not made yet:** the greeter as one of the two, a person who is not signed in, `open`, a change that ends for a sleep, and a sign-out in between. Their words are agreed, and marked below.
+- **Not made yet:** a change that ends for a sleep, and a sign-out in between. Their words are agreed, and marked below. An image switches it on once they are there.
+- **The permission file** (spec 34) is not written where it is on: the desktop of a sign-in opens by the word `open`. So the desktop goes on reading the file for as long as an image exists without the switch.
+
+**By the sign-in screen (the greeter).** The locked screen has one button, for somebody else, and it names nobody. So the way from Mei to Tom goes over the greeter.
+
+- **It is started for the change,** behind Mei, and comes forward once it has drawn. It may be told who was picked, and never who asked: what it shows of Mei is what its list says of everybody.
+- **Tom is signed in:** Return on his name asks for no password. The greeter says `change` with his name, his own locked screen comes, and the greeter is stopped.
+- **Tom is not signed in:** he gives his password as always (`signin`). That sign-in is one of the changes: it has their one turn and a number. His desktop hears `open` and says `will_open` before it is brought forward. One that cannot be told, or does not answer, is brought forward all the same, and at worst asks for the password once more. One that then shows no frame in time is locked, the greeter comes back within 5 s, and the answer is `failed`, as at any sign-in.
+- **It is stopped after each change,** also after one to it that was given up, once a person's desktop is in front again: it takes about 390 MiB, and its plain cover is there at once the next time. While a change runs the screen rules leave it alone, by the note `/run/rouge/accounts/changing`.
+- **Its connections** are on its own socket, `/run/rouge/greet`, six at most: the list, a sign-in, and one for the words below, each twice, as one that was given up may not be seen closed yet. The first line there is the one above, too.
+- **Its first `people`** is answered with `get_ready`: `picked` if nobody is signed in, or as the change says that has brought it. Until then it takes no key: somebody may be typing for the screen that was there before.
+- **In its list `active` is only one whose desktop can be brought.** A folder that is open with no desktop, as after one that has crashed three times, is `open`: that person signs in as anybody does.
+
+**Not enough memory.** A sign-in beside somebody who is signed in needs 1.5 GiB available (`MemAvailable`; `DESKTOP_KIB` in `room.rs`, with its reckoning). Else it is answered `unavailable`, `memory`, before the password is looked at, and no try is counted.
+
+- It never holds for the first person, nor for one who comes back to their own desktop.
+- **A computer with 2 GB of memory never gets a second person** beside the first: they sign in once the first has signed out.
+- It is a first limit. What a second desktop took was measured in a virtual machine (373 to 464 MiB, with the program of its locked screen); what a real computer shows corrects it.
 
 | The service says | When |
 | --- | --- |
 | `{"step":"changing","change":41}` | The `change` is taken, and this is its number |
 | `{"answer":"done","change":41}` | The other's first frame was shown |
-| `{"answer":"back","change":41,"reason":"silent"}` | Given up after `changing`. The one who asked is in front, still or again, but where a third session has come forward meanwhile: that one is left there. `silent`: the other did not answer in time. `error`: anything else. Not made yet: `start`, `sleep` |
+| `{"answer":"back","change":41,"reason":"silent"}` | Given up after `changing`. The one who asked is in front, still or again, but where a third session has come forward meanwhile: that one is left there. `silent`: the other did not answer in time. `start`: the greeter was started for this and had not drawn in time. `error`: anything else. Not made yet: `sleep` |
 | `{"answer":"busy"}` | Another change or a sign-in is under way |
-| `{"answer":"unavailable","reason":"error"}` | Not begun. `closing`: that person is being signed out. `account`: the name can be nobody's, or is one's own. `error`: not in front, or not signed in. Not made yet: `memory`, `sleep` |
-| `{"say":"get_ready","change":41,"picked":true}` | To the one behind, before it is brought forward: it draws its locked screen anew. `picked`: keys count after the first frame |
+| `{"answer":"unavailable","reason":"error"}` | Not begun. `closing`: that person is being signed out. `account`: nobody has that name, or it is one's own. `error`: not in front; from the greeter also a name that has no desktop. Not made yet: `sleep` |
+| `{"say":"get_ready","change":41,"picked":true}` | To the one behind, before it is brought forward: it draws its locked screen anew. `picked`: keys count after the first frame. To the greeter also `"user":"tom"`, if somebody was named who has no desktop |
 | `{"say":"lock","change":41}` | To the other, when a change is given up, before the one who asked hears `back`. What the change gave it is gone. Said once |
-| `{"say":"open","change":41}` | Not made yet. After a sign-in at the greeter: it opens as it comes to the front |
+| `{"say":"open","change":41}` | After a sign-in at the greeter: it opens as it comes to the front |
 
 | The compositor says | What the service does |
 | --- | --- |
 | `{"op":"people","version":1,"shown":true}` | The first thing on a connection, and once. Only then are its other words taken. `shown`: it is in front, with a frame on the screen |
-| `{"op":"change","user":"tom"}` | Taken only from the session in front, by the sign-in name. Any other hears `unavailable`, `error`, after 1 s; a name that is `account`, or none, is refused at once. If the connection ends before the switch, nobody is brought forward; after it the change goes on |
+| `{"op":"change","user":"tom"}` | Taken only from the session in front, by the sign-in name; without `user` it is for the greeter, and so is a name that has no desktop. Any other hears `unavailable`, `error`, after 1 s; a name that is one's own, or can be nobody's, is refused at once. If the connection ends before the switch, nobody is brought forward; after it the change goes on |
 | `{"op":"drawn","change":41}` | To `get_ready`. The login service is asked for the switch |
 | `{"op":"setting_up","change":41}` | In front, it sets up its screens. Again after each |
 | `{"op":"shown","change":41}` | Its first frame is on the screen: `done`. With nobody or a third session in front it comes to `back`, `error` |
 | `{"op":"locked","change":41}` | To `lock`: nothing of the desktop is on a lit screen |
 | `{"op":"no","change":41}` | The word does not fit its state: the change is given up |
-| `{"op":"will_open","change":41}` | Not made yet. To `open`: taken |
+| `{"op":"will_open","change":41}` | To `open`: taken |
 
 - **The numbers** are the service's, each higher than the last, also after a restart of its own. An answer to a change counts from the session that is brought forward, under its number; any other is passed over. `locked` counts from the one that was told `lock`, with that lock's number, whatever runs.
 - **A compositor asks once and waits for the answer.** What a second `change` meanwhile gets, and when, is not promised.
@@ -1145,9 +1161,12 @@ Mei is in front and her screen is locked. She picks Tom, who is signed in behind
 | --- | --- |
 | `change`, to the switch | 12 s. A compositor waits 15 s in front, so the service's end comes first |
 | `get_ready`, to `drawn` | 2 s |
+| The greeter's start, to its `drawn` | 10 s |
+| After a sign-in: the desktop is ready, to its `people` | 2 s |
+| `open`, to `will_open` | 1 s |
 | The switch, to the first word | 3 s |
 | Each `setting_up`, to the next word | 10 s |
-| The switch, to `shown`, all together | 60 s |
+| The switch, to `shown`, all together | 60 s; 20 s after a sign-in |
 | The end of the other's session after the switch, to its being seen | 0.1 s |
 | Given up after the switch was asked for, to `back` | 2 s for a switch that is still on its way, and 2 s more for the one back |
 | The same, with no session of the one who asked | and 10 s for the sign-in screen |
@@ -1157,7 +1176,6 @@ A word that waits lifts none of these.
 **Known limits:**
 
 - Until the screen rules ask the service (T1940, piece 4d): where the other is signed out in the seconds after the switch, the sign-in screen comes in place of the locked screen of the one who asked. Nothing is lost: their desktop stays open and locked behind it, and comes back when they pick themselves there and give their password. Where the other's session only ends or crashes, the one who asked is brought back at once.
-- A sign-in screen that is brought forward in the first moments after a sign-in is closed together with the one that was signed in at, and has to be brought again.
 - Where this service ends in the seconds after a switch and the other's desktop hangs before its first frame, the screen stays black: nobody brings back the one who asked. That takes two faults at once.
 
 ## 19. The reviews of 2026-12-15
