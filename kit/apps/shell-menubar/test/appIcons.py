@@ -18,8 +18,9 @@ service manager (kit/system/fake-units).
 - `app-icons.one-that-does-not-answer`: the menu opens all the same, and says so after a time;
 - `app-icons.arrows`: Left goes on from the first of them to the system menu, and Right back to it (T1790);
 - `app-icons.says-that-it-could-not-quit`: with a manager that refuses, the menu's heading says so;
-- `app-icons.quit-ends-nothing-once-a-window-came`: a window opened between the menu and the press on
-  Quit; the manager is told nothing;
+- `app-icons.and-says-so-once`: the menu opened after that one says it no more;
+- `app-icons.quit-ends-the-app-though-a-window-came`: a window opened between the menu and the press on
+  Quit; the menu's rows stay, and the app is ended;
 - `app-icons.force-quit-with-a-window`: and the menu opened again has Force Quit in its place, which
   ends the app;
 - `app-icons.quit-ends-every-start-of-that-app-alone`: of two starts of an app both are over, and its
@@ -182,7 +183,12 @@ class Bar:
         return [n["id"][len(start):] for n in sorted(found, key=lambda n: n["bounds"][1])]
 
     def places(self, name):
-        return {value: row["bounds"] for value, row in self.rows(name).items() if value in ("open", "quit")}
+        """Where Open and Quit are, from the item on: an item moves as the clock beside it says another minute."""
+        nodes = {n.get("id"): n for n in walk(self.d.tree())}
+        item = next(id for id, n in nodes.items() if re.fullmatch(r"menu-bar-app-\d+", str(id or "")) and n.get("label") == name)
+        left = nodes[item]["bounds"][0]
+        found = {value: nodes.get(f"{item}-menu-{value}") for value in ("open", "quit")}
+        return {value: [round(row["bounds"][0] - left, 1), *row["bounds"][1:]] for value, row in found.items() if row is not None}
 
     def whole_after(self, name):
         """The milliseconds until its menu, which has grown, is drawn to its end: the same above its first row and
