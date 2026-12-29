@@ -1,8 +1,8 @@
 // The Settings prototype (T372): one window that draws any of the candidate organizations
-// (structures.ts) over the same settings (catalog.ts). With a sidebar: the search field at its
-// top, the areas under it, the chosen area's page at the right. With a home page: the search
-// field over a page of what is used every day, what needs a look and every area as a tile; an
-// area is gone into, and Back comes home.
+// (structures.ts) over the same settings (catalog.ts). With a sidebar: the areas in it, the chosen
+// area's page at the right, and the search field at the top of the window, at the right. With a home
+// page: the search field over a page of what is used every day, what needs a look and every area as
+// a tile; an area is gone into, and Back comes home.
 //
 // Search is the first way in: typing anywhere in the window, with nothing clicked, goes into the
 // search field, and every key shows the results at once (search.ts), where the page was. A result
@@ -32,7 +32,7 @@ import { AreaRow } from "./areaRow.tsx";
 import { HomePage } from "./homePage.tsx";
 import { PartRow } from "./partRow.tsx";
 import { RoomPage } from "./roomPage.tsx";
-import { ScreenViewContext, type ScreenLook } from "./screen-view.ts";
+import { ScreenViewContext } from "./screen-view.ts";
 import { SearchResults } from "./searchResults.tsx";
 import { strings } from "./strings.ts";
 
@@ -47,7 +47,7 @@ interface Place {
   readonly thing?: ThingId;
   /** An app's page, opened from the list of apps. */
   readonly app?: string;
-  /** The screen whose settings show, where there are several (screen-view.ts). */
+  /** The screen gone into, where there are several (screen-view.ts). */
   readonly screen?: string;
 }
 
@@ -58,10 +58,6 @@ interface Place {
 export interface SettingsProps {
   /** One of the candidates, or the leading one with a choice made another way (structures.ts). */
   readonly structure: StructureId | Structure;
-  /** The way the Screen page is laid out. */
-  readonly screenLook?: ScreenLook;
-  /** Pages say where else to look, by the other area's name. */
-  readonly hasElsewhere?: boolean;
   /** How an area of several parts shows them; the structure's own way when left out. */
   readonly layout?: PageLayout;
   readonly initialPlace?: Place;
@@ -94,14 +90,6 @@ const SidePane = tiwi.view`
   shrink-0
   h-full
   gap-1
-`;
-
-// Under the window's lights, as in Messages: the field starts at the side pane's top.
-const SearchBox = tiwi.view`
-  shrink-0
-  px-2.5
-  pt-0.5
-  pb-2
 `;
 
 // What takes the keys typed with nothing clicked: everything but the search field.
@@ -164,6 +152,7 @@ const HeaderTitle = tiwi.text`
   font-semibold
   text-primary
   truncate
+  grow
   min-w-0
   px-1
   inactive:text-secondary
@@ -178,6 +167,14 @@ const Tabs = tiwi(Row)`
   px-6
   pt-2
   pb-3
+`;
+
+// At the top of the window, at its end (owner, 2026-12-29: "it's going to be at the top instead of
+// above the sidebar.").
+const HeaderSearch = tiwi.view`
+  w-[220px]
+  shrink-0
+  -mr-1.5
 `;
 
 const PageScroll = tiwi.scroll`
@@ -203,7 +200,7 @@ const HomeSearch = tiwi.view`
 const KEYS = ["*", "Backspace", "Escape", "Enter"];
 
 export const Settings: FC<SettingsProps> = props => {
-  const { structure: asked, screenLook = "page", hasElsewhere, layout: layoutAsked, initialPlace, initialQuery = "", initialMark, initialValues, width = 980, height = 680, isAppWindow, testID = "settings" } = props;
+  const { structure: asked, layout: layoutAsked, initialPlace, initialQuery = "", initialMark, initialValues, width = 980, height = 680, isAppWindow, testID = "settings" } = props;
   const structure = typeof asked === "string" ? STRUCTURES[asked] : asked;
   const layout = layoutAsked ?? structure.layout;
   // Without a battery (a desktop), the battery's room is named for what is left in it: power. Only
@@ -226,7 +223,7 @@ export const Settings: FC<SettingsProps> = props => {
   const areasRef = useRef<HostNode>(null);
   const openAreaRef = useRef<HostNode>(null);
 
-  const hits = useMemo(() => searchSettings(query).filter((h) => isShown(h.placed.setting, battery, system)), [query, battery, system]);
+  const hits = useMemo(() => searchSettings(query).filter((h) => isShown(h.placed.setting, battery, system) && homeOf(structure, h.placed.setting.id) != null), [query, structure, battery, system]);
   const places = useMemo(() => searchThings(query).map((t) => ({
     ...t,
     title: t.id === "battery" && !hasBattery ? strings.noBattery : t.title,
@@ -260,10 +257,8 @@ export const Settings: FC<SettingsProps> = props => {
   const isSplit = (a: Area) => layout !== "page" && partsOf(a).length > 1;
   const parts = area != null && isSplit(area) ? partsOf(area) : [];
   const part = parts.find((b) => b.thing === place.thing) ?? (place.thing == null && layout !== "rows" ? parts[0] : undefined);
-  // Several screens, each with its own page: under a tab, or gone into from the list of them.
-  const isScreen = area?.id === "screen" && place.app == null && screens.screens.length > 1;
-  const screenTabs = isScreen && screenLook === "tabs";
-  const screenIn = isScreen && screenLook === "list" ? screens.screens.find((s) => s.id === place.screen) : undefined;
+  // One of several screens, gone into from the list of them.
+  const screenIn = area?.id === "screen" && place.app == null && screens.screens.length > 1 ? screens.screens.find((s) => s.id === place.screen) : undefined;
   const isInside = (place.app == null && place.thing != null && (part == null || layout === "rows")) || screenIn != null;
 
   const go = (to: Place) => {
@@ -360,13 +355,9 @@ export const Settings: FC<SettingsProps> = props => {
   const page = area != null ? pageOf(area) : undefined;
   const hasBack = place.app != null || isInside || (isHome && place.area != null);
   // Going from one part to another is no step to come back from.
-  const showScreen = (screen: string | undefined) => {
+  const showScreen = (screen: string) => {
     setMark(undefined);
-    if (screenLook === "list") {
-      go({ area: place.area, thing: place.thing, screen });
-    } else {
-      setPlace({ ...place, screen });
-    }
+    go({ area: place.area, thing: place.thing, screen });
   };
   const showPart = (thing: ThingId) => {
     setMark(undefined);
@@ -375,8 +366,6 @@ export const Settings: FC<SettingsProps> = props => {
 
   const backButton = hasBack ? <IconButton icon={chevronLeft} label={strings.back} testID={`${testID}-back`} onPress={back} /> : null;
   const title = isSearching ? strings.search : place.app != null ? (system.apps.find((a) => a.id === place.app)?.name ?? strings.appName) : (screenIn?.name ?? page?.title ?? strings.appName);
-  const other = hasElsewhere && area?.elsewhere != null && (part == null || part === parts[0]) ? area.elsewhere : undefined;
-  const otherArea = areas.find((a) => a.id === other?.area);
   const bar = barMetrics(useMetrics("large").height);
 
   // With a sidebar, the bar holds the window's lights only (an empty toolbar keeps it a toolbar's
@@ -391,7 +380,7 @@ export const Settings: FC<SettingsProps> = props => {
   ) : <view role="none" />;
 
   const search = (
-    <SearchField value={query} placeholder={strings.searchPlaceholder} label={strings.search} size="large" testID={`${testID}-search`}
+    <SearchField value={query} placeholder={strings.searchPlaceholder} label={strings.search} size={isHome ? "large" : "regular"} variant={isHome ? "base" : "light"} testID={`${testID}-search`}
       onChange={(q) => { setQuery(q); setMark(undefined); }} onSubmit={() => { if (hits[0]) { open(hits[0].placed.setting.id); } }} />
   );
 
@@ -401,8 +390,7 @@ export const Settings: FC<SettingsProps> = props => {
   ) : place.app != null ? (
     <AppPage appId={place.app} values={values} markedId={mark} testID={`${testID}-app`} onChange={setValue} />
   ) : page != null ? (
-    <RoomPage key={screenLook === "page" ? page.id : (place.screen ?? page.id)} area={page} values={values} markedId={mark} testID={`${testID}-page`} onChange={setValue} onOpenArea={openArea}
-      elsewhere={other != null && otherArea != null ? { area: otherArea, what: other.what } : undefined}
+    <RoomPage key={place.screen ?? page.id} area={page} values={values} markedId={mark} testID={`${testID}-page`} onChange={setValue}
       onOpenThing={(id) => { setMark(undefined); go({ area: place.area, thing: id as ThingId }); }} onOpenApp={(id) => { setMark(undefined); go({ ...place, app: id }); }} />
   ) : (
     <HomePage structure={structure} values={values} testID={`${testID}-home`} onChange={setValue} onOpenArea={(id) => go({ area: id })} />
@@ -412,11 +400,6 @@ export const Settings: FC<SettingsProps> = props => {
     <Tabs role="none">
       <SegmentedControl label={strings.parts(area?.title ?? "")} options={parts.map((b) => ({ value: b.thing, label: tabOf(b) }))} value={part.thing} testID={`${testID}-tabs`} onChange={showPart} />
     </Tabs>
-  ) : screenTabs && !isSearching ? (
-    <Tabs role="none">
-      <SegmentedControl label={strings.screens} options={[{ value: "all", label: strings.allScreens }, ...screens.screens.map((s) => ({ value: s.id, label: s.name }))]} value={place.screen ?? "all"} testID={`${testID}-tabs`}
-        onChange={(v) => showScreen(v === "all" ? undefined : v)} />
-    </Tabs>
   ) : null;
 
   // What a section's row has left for a picture: the window without its sidebar, a page of 620 points at
@@ -425,13 +408,12 @@ export const Settings: FC<SettingsProps> = props => {
 
   return (
     <ScreensContext.Provider value={screens}>
-    <ScreenViewContext.Provider value={{ look: screenLook, shownId: place.screen, onShow: showScreen }}>
+    <ScreenViewContext.Provider value={{ shownId: place.screen, onShow: showScreen }}>
     <RowWidthContext.Provider value={rowWidth}>
     <WindowFrame title={strings.appName} isAppWindow={isAppWindow} width={width} height={height} toolbar={toolbar} layout="unified" testID={testID}>
       <Body role="none">
         {!isHome ? (
           <SidePane role="none">
-            <SearchBox role="none">{search}</SearchBox>
             <Keys ref={keysRef} role="none" focusable keys={KEYS} onKeyDown={onKey}>
               <AreaScroll ref={areasRef} role="list" aria-label={strings.areas} testID={`${testID}-areas`}>
                 {structure.groups.map((group, gi) => (
@@ -469,6 +451,7 @@ export const Settings: FC<SettingsProps> = props => {
               <Header role="none" testID={`${testID}-header`} style={{ h: 2 * (bar.lightCentre - TOOLBAR_INSET) }}>
                 {backButton}
                 <HeaderTitle role="heading" testID={`${testID}-header-title`}>{title}</HeaderTitle>
+                <HeaderSearch role="none">{search}</HeaderSearch>
               </Header>
               {tabs}
               <Keys role="none" focusable keys={KEYS} onKeyDown={onKey}>

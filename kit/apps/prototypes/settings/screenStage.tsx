@@ -1,7 +1,7 @@
 // The screens as they stand beside each other, to scale, each dragged to where it stands on the desk
 // (T372, T985). While one is dragged, an outline shows where it will land: beside another screen, lined
-// up with it when near, never over one. The one being set is ringed. A press alone chooses it. The same
-// can be said in words, for those who do not drag: the screen's Position (screenRows.tsx).
+// up with it when near, never over one. The same can be said in words, for those who do not drag: the
+// screen's Position (screenRows.tsx).
 import { useRef, useState, type FC } from "react";
 import type { DragEvent, HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -24,14 +24,11 @@ const RING = 3;
 
 interface ScreenStageProps {
   readonly screens: ScreensController;
-  readonly shownId: string | undefined;
   readonly height: number;
   readonly wallpaper: string;
   readonly accent: string;
   readonly isDark: boolean | undefined;
-  readonly hasBarsEverywhere: boolean;
   readonly testID: string;
-  readonly onShow: ((id: string) => void) | undefined;
 }
 
 //
@@ -59,10 +56,6 @@ const Screen = tiwi(Draggable)`
   corner-continuous
   border-[3px]
   border-transparent
-
-  ${{
-    shown: "border-accent",
-  }}
 `;
 
 const Name = tiwi.view`
@@ -93,7 +86,7 @@ const TagText = tiwi.text`
 //
 
 export const ScreenStage: FC<ScreenStageProps> = props => {
-  const { screens: { screens, boxes, mainId, landingOf, move }, shownId, height, wallpaper, accent, isDark, hasBarsEverywhere, testID, onShow } = props;
+  const { screens: { screens, boxes, mainId, landingOf, move }, height, wallpaper, accent, isDark, testID } = props;
   const stage = useRef<HostNode>(null);
   const width = useRowWidth(stage);
   // Never taller than its width asks for: in a small window the rest of the page is in sight sooner.
@@ -110,11 +103,9 @@ export const ScreenStage: FC<ScreenStageProps> = props => {
   const toPoints = ([x, y]: readonly [number, number]): Point => ({ x: Math.round((x + RING - start.x) / k), y: Math.round((y + RING - start.y) / k) });
 
   const onDrag = (id: string) => (e: DragEvent) => {
-    if (e.phase === "down") {
-      onShow?.(id);
-    } else if (e.phase === "move") {
+    if (e.phase === "move") {
       setHeld({ id, place: e.placed });
-    } else {
+    } else if (e.phase !== "down") {
       setHeld(undefined);
       if (held != null && !e.isCanceled) {
         move(id, toPoints(e.placed));
@@ -135,9 +126,9 @@ export const ScreenStage: FC<ScreenStageProps> = props => {
         const w = b.w * k - 1, tall = b.h * k - 1;
         const at = held?.id === s.id ? held.place : [start.x + b.x * k - RING, start.y + b.y * k - RING] as const;
         return (
-          <Screen key={s.id} label={s.name} role="group" place={at} $shown={onShow != null && s.id === shownId} testID={`${testID}-${s.id}`} onDrag={onDrag(s.id)}
+          <Screen key={s.id} label={s.name} role="group" place={at} testID={`${testID}-${s.id}`} onDrag={onDrag(s.id)}
             style={{ w: w + 2 * RING, h: tall + 2 * RING, radius: Math.max(3, w * 0.03) + RING }}>
-            <ScreenPicture w={w} h={tall} points={b.w} wallpaper={wallpaper} accent={accent} isDark={isDark} hasBars={hasBarsEverywhere || s.id === mainId} />
+            <ScreenPicture w={w} h={tall} points={b.w} wallpaper={wallpaper} accent={accent} isDark={isDark} hasWindows={false} hasDock={s.id === mainId} />
             <Name role="none" style={{ abs: [0, 0], w, h: tall }}><Tag role="none" style={{ max_w: w - 8 }}><TagText>{s.name}</TagText></Tag></Name>
           </Screen>
         );

@@ -34,8 +34,10 @@ interface DesktopPictureProps {
   /** The accent, where a window shows it. */
   readonly accent: string;
   readonly hasSecondWindow?: boolean;
-  /** The menu bar and the dock: on every screen, or on the main one only. */
-  readonly hasBars?: boolean;
+  /** Left out in the arrangement, where the wallpaper says which screen is which. */
+  readonly hasWindows?: boolean;
+  /** The dock: the main screen has it. The menu bar is on every screen. */
+  readonly hasDock?: boolean;
 }
 
 interface WindowPictureProps {
@@ -91,19 +93,19 @@ const WindowPicture: FC<WindowPictureProps> = props => {
 };
 
 export const DesktopPicture: FC<DesktopPictureProps> = props => {
-  const { wallpaper, w, h, unit: u, isDark, accent, hasSecondWindow, hasBars = true } = props;
+  const { wallpaper, w, h, unit: u, isDark, accent, hasSecondWindow, hasWindows = true, hasDock = true } = props;
   const dockW = (DOCK_APPS.length * 8 + 4) * u;
 
   return (
     <Frame role="none" style={{ abs: [0, 0], w, h }}>
       <WallpaperArt id={wallpaper} w={w} h={h} />
-      {hasSecondWindow ? <WindowPicture x={112 * u} y={36 * u} w={104 * u} h={70 * u} unit={u} isDark={isDark} accent={accent} /> : null}
-      <WindowPicture x={16 * u} y={17 * u} w={128 * u} h={74 * u} unit={u} isDark={isDark} accent={accent} />
-      {hasBars ? (
+      {hasWindows && hasSecondWindow ? <WindowPicture x={112 * u} y={36 * u} w={104 * u} h={70 * u} unit={u} isDark={isDark} accent={accent} /> : null}
+      {hasWindows ? <WindowPicture x={16 * u} y={17 * u} w={128 * u} h={74 * u} unit={u} isDark={isDark} accent={accent} /> : null}
+      <Shape role="none" style={{ abs: [0, 0], w, h: 8 * u, ...fill("bar", isDark) }} />
+      {[0, 1, 2].map((i) => <Round key={i} role="none" style={{ abs: [(6 + i * 13) * u, 3.2 * u], w: (i === 0 ? 8 : 9) * u, h: 1.8 * u, ...fill("strong", isDark) }} />)}
+      <Round role="none" style={{ abs: [w - 18 * u, 3.2 * u], w: 12 * u, h: 1.8 * u, ...fill("strong", isDark) }} />
+      {hasDock ? (
         <>
-          <Shape role="none" style={{ abs: [0, 0], w, h: 8 * u, ...fill("bar", isDark) }} />
-          {[0, 1, 2].map((i) => <Round key={i} role="none" style={{ abs: [(6 + i * 13) * u, 3.2 * u], w: (i === 0 ? 8 : 9) * u, h: 1.8 * u, ...fill("strong", isDark) }} />)}
-          <Round role="none" style={{ abs: [w - 18 * u, 3.2 * u], w: 12 * u, h: 1.8 * u, ...fill("strong", isDark) }} />
           <Shape role="none" style={{ abs: [(w - dockW) / 2, h - 13 * u], w: dockW, h: 10 * u, radius: 3.5 * u, ...fill("dock", isDark), bw: 0.5, bc: "#80808059" }} />
           {DOCK_APPS.map((color, i) => <Shape key={color} role="none" style={{ abs: [(w - dockW) / 2 + (3 + i * 8) * u, h - 11 * u], w: 6 * u, h: 6 * u, radius: 1.6 * u, fill: color }} />)}
         </>

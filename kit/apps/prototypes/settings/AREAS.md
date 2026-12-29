@@ -17,7 +17,7 @@ The data behind every table is code, so the map, the canvas notes and the protot
 
 ## 1. The areas
 
-The leading candidate, "One subject an area": the person's own account first, then seventeen areas in plain words, each about one subject, in six groups with no title. An area of several parts has a tab for each; §3, "Four ways to show an area's parts", has the other ways. Every setting has one home, and nothing else leads to it but search (§3, "Shortcuts to another area").
+The leading candidate, "One subject an area": the person's own account first, then fifteen more areas in plain words, each about one subject, in six groups with no title. An area of several parts has a tab for each; §3, "Four ways to show an area's parts", has the other ways. Every setting has one home but the typing languages, which have two, and no page links to another: search is the other way in.
 
 A list without an end (networks, devices, apps, users) is the last section of its page, with what a person does to it (add, pair) above (owner, 2026-12-27: "In general unbounded lists should only be used in the last section of a page.").
 
@@ -26,26 +26,24 @@ How it came to this:
 - It replaced the "Ten rooms" of the first five iterations after the owner's answer of 2026-12-23: "I'm not sure that all these groupings fully make sense. Get some review from other agents to tighten it up a little bit." What the reviewers did, and what moved, is in §3, "The groupings, reviewed".
 - Its order and its names follow the owner's answer of 2026-12-26: "accounts might need to be first, with maybe your own account info being very first like on mac", and "Grouping updates and about can make sense, but I might call it "System & Updates" instead. Also, too many items have "X & Y", let's see if we can find title that encompass both for more clarity." Which words hold was tried: §3, "Shorter names".
 - The accounts were parted after the owner's answer of 2026-12-27: "The grouping of internet accounts + local accounts makes no sense. Let's separate accounts and other users. Accounts can maybe be made part of Your Account.", and starting over has one place: "Two different pages have "start over". It should probably be in system & updates."
-- The owner's answer of 2026-12-28 ("This is going in the right direction.") moved the rest: apps in two tabs, all of the agents' settings, the battery's health apart, the typing languages on a tab, no shortcuts at the end of a page, and System & Updates in two areas (§3, "Names for System & Updates").
+- The owner's answer of 2026-12-28 ("This is going in the right direction.") moved the rest: apps in two tabs, all of the agents' settings, the battery's health apart, the typing languages on a tab, no shortcuts at the end of a page, and System & Updates in two areas.
+- The owner's answer of 2026-12-29 made "Account" one area with the other users on its third tab, made System & Updates **Maintenance**, which opens on Updates, put the typing languages on two pages, took every shortcut out, and asked for search at the top of the window, a Screen page that follows what is connected, and Agents' third tab anew (§3).
 
 "Where it lives today" names the decision, spec or task that owns the setting in our system. "Not yet" means nothing exists to set.
 
-### Your Account
+### Account
 
-- **You**: name, picture, password, how you sign in (password, fingerprint), asking for the password after sleep (Q65, spec 34 §6). The accounts service exists (os/accounts, spec 26). Automatic sign-in has no product spec; shown "Not Available".
-- **Sync** across the person's computers: shown as "Coming Soon", with nothing to press (owner, 2026-12-28: "The sync for "your account" should be a "coming soon" feature.").
+"We could maybe try something where we it only says "Account", and Other users is the 3rd tab in there." (owner, 2026-12-29). In the sidebar it is a row like the others, with the person's picture where the tile is.
+
+- **You**: name, picture, password, how you sign in (password, fingerprint), asking for the password after sleep (Q65, spec 34 §6). The accounts service exists (os/accounts, spec 26). Automatic sign-in has no product spec; shown "Not Available". **Sync** is shown as "Coming Soon", with nothing to press (owner, 2026-12-28).
 - **Internet Accounts**: accounts that fill Mail, Calendar and Contacts (an Apple, Google or work account), and which of those each fills. D92, spec 17, D149, D150, Q148, Q208, Q209.
-- In the sidebar it is a row like the others, with the person's picture where the tile is. The taller row with a name over "Your Account" is gone (owner, 2026-12-27: "The Your Account item looks 100% exactly like on macOS, we can maybe do something a little different here."). Their name is on the page.
-
-### Other Users
-
-- The other accounts on this computer and their kind (administrator, standard, with limits), and adding one. D111, D112, D128, D131, D158.
+- **Other Users**: the other accounts on this computer and their kind (administrator, standard, with limits), and adding one. D111, D112, D128, D131, D158.
 
 ### Network
 
 - **Wi-Fi**: on or off, known networks, then the networks in range. No password can be shown for a known network, and nothing decides whether to ask before joining a new one: the system has neither (T898, T1919), so neither is offered. Today: system-wide network settings (D35, secrets hidden from users); the network stack is still to be settled (T197: systemd-networkd and NetworkManager disagree). Not yet settable.
-  - **Check for Sign-In Pages** (T2159): on at first. One line says what it asks and what is left when it is off. Where the choice cannot be read, it is said to be unknown and the automatic checks wait; it never reads as Off (the entry "Settings: sign-in pages missing: cannot be read").
-- **Other Connections**: the wired connection, VPN (per user, D35), private networks, shared folders on the network (D169, Q164), proxy. Not yet.
+  - **Help With Public Wi-Fi** (T2159; "way too technical" as Check for Sign-In Pages, owner, 2026-12-29): on at first. One line says what it asks and what is left when it is off. Where the choice cannot be read, it is said to be unknown and the automatic checks wait; it never reads as Off (the entry "Settings: sign-in pages missing: cannot be read").
+- **Other Connections**: the wired connection, proxy, then Remote Access: VPN (per user, D35) and **Reach Your Devices From Anywhere** (a mesh network such as Tailscale, so that your computers and phones reach each other wherever they are; it was "Private Networks"; not decided, Q151), then shared folders on the network (D169, Q164). None is built.
 
 ### Devices
 
@@ -62,10 +60,11 @@ How it came to this:
     - A change that was refused leaves the switch at the saved value, and "Couldn’t save this change." stands in the line's place until the next change, as for Update Apps Automatically.
     - The line under the title says "any keyboard light", so that it is true on a computer whose keyboard has none.
     - The service also keeps the keyboard's idle time. It is not offered here, since the owner asked for the one switch.
-- **One screen, and several** (T985): three ways to choose from, each live, in §3, "The Screen page, three ways".
-  - In all three the screens are dragged to where they stand. An outline shows where one lands: always touching another, never over it, lined up when near. The same can be said in words (Position), for those who do not drag.
+- **One screen, and several** (T985): three ways to choose from, each live, in §3, "The Screen page".
+  - With several, the screens are dragged to where they stand. An outline shows where one lands: always touching another, never over it, lined up when near. The same can be said in words (Position), for those who do not drag.
   - Each screen has its size, rotation, brightness, refresh rate and color. All of them share the text's size and the warmer colors at night.
-  - **Not decided or not built**: the menu bar on every screen or on the main one, a screen that shows the same as another (nothing plans it), and what returns when a screen is connected again (T985). The rows are there to be judged, not promised.
+  - The menu bar is on every screen, with no row for it (owner, 2026-12-29: "let's default to yes"); the dock is on the main one.
+  - **Not decided or not built**: a screen that shows the same as another (nothing plans it), and what returns when a screen is connected again (T985). The rows are there to be judged, not promised.
 
 ### Appearance
 
@@ -88,7 +87,8 @@ How it came to this:
 
 - **Trackpad**, and **Mouse** on a tab of its own: tap to click, scroll direction, pointer and scroll speed, secondary click, tap and drag, gestures; the mouse its own set. D200, T369, T370, and the touchpad pipeline's list (T271, below).
 - **Keyboard**: shortcuts, key repeat, Caps Lock. Whether shortcuts take Command or Control follows the keyboard, with nothing to choose (owner, 2026-12-28: "By Keyboard should just be auto."; T094, D111).
-- **Typing**: autocorrect, capitals, learned words, dictation; then the languages one types in, each with its layout or its typing method (D262, D263, xkb, T332; D216, T343; D146, Q145; D147). Why it is here and not with the language: §3, "The languages you type in".
+- **Typing**: autocorrect, capitals, learned words, dictation (D216, T343; D146, Q145; D147).
+- **Languages You Type In**, each with its layout or its typing method (D262, D263, xkb, T332), is the last section of the Keyboard tab and of Language & Time's Language tab (owner, 2026-12-29: "let's just duplicate the "languages you type in section" in both "Keyboard" and "Language & Time", at the end in both cases."). One set of values; search finds it once, with the keyboard.
 - **Keyboard light** (D300, T601): no settings of its own. Its level is on the keyboard's keys and is remembered for each person; it goes off after 30 seconds without a key or a touch. It follows the room with the screen's brightness, under one switch in Screen, which search finds from "keyboard light".
 
 The touchpad pipeline's draft list (T271, not yet seen by the owner), all applied live by the compositor: natural scrolling (on by default, owner, 2026-12-15); tap to click; tap and drag; drag lock; secondary click by two fingers or a corner; three-finger drag; tracking speed; scroll speed; glide after lifting (on); disable while typing (on); ignore the touchpad when a mouse is connected (off); gestures each on or off (pinch, rotate, smart zoom, swipe between pages, swipe between desktops and show all windows); force-sensing touchpads only: click strength, force click, silent clicking. One set for all touchpads of a user, the mouse its own. The prototype shows the first of these; the rest go into "All Trackpad & Mouse Settings".
@@ -107,12 +107,10 @@ The touchpad pipeline's draft list (T271, not yet seen by the owner), all applie
 
 ### Agents
 
-All of the agents' settings, in three tabs (owner, 2026-12-28: "Agents should have all settings, including managing which agent accounts are connected, just like for internet accounts.").
+Two tabs, and a third that is the owner's to choose (§3, "Agents' third tab"). Nothing of this area is built. Specs: 05, 38; Q20 to Q22, Q29, Q64.
 
-- **Accounts**: adding one, which one a new agent uses, what happens as one nears its limit, then each account with the program, the address and what is used of it. A figure the provider does not give is said to be not known (D512; what happens at the limit is open, T746). One that is signed out has the way back in.
-- **Access**: your files (D23), the internet, sending code out; then what no choice changes: asked each time before something that cannot be undone or that goes to someone else, and never the passwords, terminals and these settings (D437); then each app, asked for once (D437).
-- **Work**: how many at a time, what may be spent, on battery, awake; what is kept of what they did (D36, D37); the one key that stops them all (D437).
-- **Proposals, decided nowhere**: the numbers at a time, the spending limit, the battery's limit, holding changes until they are seen, how long the list is kept, and which key stops them. Nothing of this area is built. Specs: 05, 38; Q20 to Q22, Q29, Q64.
+- **Accounts**: the way into the Agents app; which account a new agent uses and what happens as one nears its limit; then the accounts, with adding one in their section (owner, 2026-12-29: "Add an agent should be closer to the actual accounts."), each with the program, the address and what is used of it. A figure the provider does not give is said to be not known (D512; what happens at the limit is open, T746). One that is signed out has the way back in.
+- **Access**: your files (D23), the internet, sending code out; then what no choice changes: asked each time before something that cannot be undone or that goes to someone else, and never the passwords, terminals and these settings (D437); the one key that stops them all (D437; which key is a proposal); then each app, asked for once (D437).
 
 ### Privacy
 
@@ -152,12 +150,11 @@ All of the agents' settings, in three tabs (owner, 2026-12-28: "Agents should ha
     - A part that has not been measured is in "Everything Else", so the bar still adds up. With the growth not known, the headline says what is free now. When nothing can be read, the row is not there.
 - **Backup**: as simple as Time Machine: one switch and a drive or an online store, the last backup, restore. D100, D116 (restic, to a drive or S3), D126; file history on this disk is not a backup and is said so (D115: a snapshot every 15 minutes, kept 14 days). Spec 20 proposes this page.
 
-### Updates
+### Maintenance
+
+Updates first, then Start Over, then About (owner, 2026-12-29: "Let's go with the maintenance option that starts on Updates."). No area's name holds "update" or "version", so the test counts those as looked for nowhere; search finds them.
 
 - The system's update (an image, applied at the next restart), installing automatically, going back to the previous version (D185: Settings offers it), the channel (Q36; D112: administrators change it). `rouge-update` is built; its timer is not enabled.
-
-### About This Computer
-
 - **About**: name, model, version, serial number, and **Notices**: the licenses and attributions of the software and data the system ships (owner, answering T343, 2026-12-22: "We'll have a page in the settings, or about or something with all the notices."; D221). Where it sits is an open choice (§6); the prototype places it as a row here, and search finds it from "licenses", "open source", "legal", "credits", "attribution".
 - **Start Over**: resetting your settings, erasing the computer, each with its icon (owner, 2026-12-28: "I liked when the "start over" options had an icon."). D155, Q31. It is here only.
 
@@ -196,13 +193,13 @@ All of the agents' settings, in three tabs (owner, 2026-12-28: "Agents should ha
 | Keyboard | Keyboard | Keyboard | Time & language ▸ Typing; Bluetooth & devices | General ▸ Keyboard | Keyboard & Mouse |
 | Language, region, time | General ▸ Language & Region; Date & Time | System ▸ Region & Language; Date & Time | Time & language | General ▸ Language & Region; Date & Time | Language & Time |
 | Apps and their access | Privacy & Security; General ▸ Login Items; Storage | Apps | Apps; Privacy & security | Each app's own pane | Apps; by kind in Privacy |
-| Internet accounts | Internet Accounts | Online Accounts | Accounts ▸ Email & accounts | Mail ▸ Accounts | Your Account |
-| You, other people | Your name; Users & Groups; Touch ID & Password; Lock Screen | System ▸ Users | Accounts | Your name; Face ID & Passcode | Your Account; Other Users |
+| Internet accounts | Internet Accounts | Online Accounts | Accounts ▸ Email & accounts | Mail ▸ Accounts | Account |
+| You, other people | Your name; Users & Groups; Touch ID & Password; Lock Screen | System ▸ Users | Accounts | Your name; Face ID & Passcode | Account |
 | Updates | General ▸ Software Update | System ▸ Software Updates (in GNOME Software) | Windows Update | General ▸ Software Update | Updates |
 | Backup | General ▸ Time Machine | none (a separate app) | Accounts ▸ Windows Backup | Your name ▸ iCloud Backup | Storage |
 | Battery, storage | Battery; General ▸ Storage | Power; System ▸ Storage | System ▸ Power & battery; System ▸ Storage | Battery; General ▸ Storage | Battery; Storage |
 | Accessibility | Accessibility | Accessibility | Accessibility | Accessibility | Accessibility |
-| About | General ▸ About | System ▸ About | System ▸ About | General ▸ About | About This Computer |
+| About | General ▸ About | System ▸ About | System ▸ About | General ▸ About | Maintenance |
 | Top-level rows | about 33 | about 15 | 11 | about 30 before the apps | 18 |
 
 ### The faults of each, named
@@ -249,7 +246,7 @@ From public descriptions of current releases, not re-checked on each system:
 | Tap to click | 2 | 2 | 1 | 1 |
 | Reverse the scroll direction | 2 | 2 | 1 | 1 |
 | Make the pointer faster | 2 | 2 | 1 | 1, wrong first (Mouse) |
-| Add a keyboard layout | 2 | 2 | 1 | 1 |
+| Add a keyboard layout | 1 | 1 | 2 | 1 |
 | Turn off autocorrect | 2 | 2 | 1 | 1 |
 | Change a keyboard shortcut | 2 | 2 | 2 | 2 |
 | Change the system language | 1 | 1 | 2 | 2, no obvious place |
@@ -261,11 +258,11 @@ From public descriptions of current releases, not re-checked on each system:
 | Choose what an account fills (mail, calendar) | 2 | 2 | 1 | 1 |
 | Change my password | 1 | 1 | 1 | 1, wrong first (Your Account) |
 | Change my name or picture | 1 | 1 | 1 | 1, wrong first (Your Account) |
-| Add a family member | 1 | 1 | 1 | 1 |
+| Add a family member | 2 | 2 | 1 | 1 |
 | Ask for the password after sleep | 1, wrong first (Privacy) | 1, wrong first (Privacy) | 1 | 1 |
-| Check for an update | 1 | 0 | 1 | 2, no obvious place |
-| Go back after a bad update | 1 | 1 | 1 | 2, no obvious place |
-| Join the beta | 1 | 1 | 2 | 2, no obvious place |
+| Check for an update | 1, no obvious place | 0 | 1 | 2, no obvious place |
+| Go back after a bad update | 1, no obvious place | 1 | 1 | 2, no obvious place |
+| Join the beta | 1, no obvious place | 1 | 2 | 2, no obvious place |
 | Set up a backup to a drive | 2 | 0 | 1, wrong first (Battery & Storage) | 2, no obvious place |
 | Get back a deleted file | 2, no obvious place | 2 | 1 | 2, no obvious place |
 | See which apps can use the camera | 1 | 1 | 1, wrong first (Apps & Agents) | 1 |
@@ -280,7 +277,7 @@ From public descriptions of current releases, not re-checked on each system:
 | Is my battery worn out? | 2 | 2 | 1 | 1 |
 | Turn the screen off sooner | 2, wrong first (Screen) | 2, wrong first (Screen) | 1 | 1, wrong first (Displays) |
 | Why is the fan on? | 1 | 1 | 1 | 1 |
-| Which version is this? | 1 | 1 | 2 | 2, no obvious place |
+| Which version is this? | 2, no obvious place | 2 | 2 | 2, no obvious place |
 | Turn on the screen reader | 1 | 1 | 1 | 1 |
 | Reduce motion | 1 | 1 | 1 | 1 |
 | Connect to a shared folder on a NAS | 2 | 2 | 2, no obvious place | 1 |
@@ -289,14 +286,12 @@ From public descriptions of current releases, not re-checked on each system:
 | Connect to a VPN | 3 | 3 | 2, no obvious place | 2 |
 | Erase the computer to sell it | 2, wrong first (Storage) | 2, wrong first (Storage) | 2, wrong first (Battery & Storage) | 2, wrong first (Privacy & Security) |
 | Save battery | 1 | 0 | 1 | 1 |
-| **Steps in all (mean)** | **85 (1.49)** | **78 (1.37)** | **77 (1.35)** | **79 (1.39)** |
-| **Within one step** | **31 of 57** | **32 of 57** | **37 of 57** | **38 of 57** |
+| **Steps in all (mean)** | **86 (1.51)** | **79 (1.39)** | **78 (1.37)** | **79 (1.39)** |
+| **Within one step** | **30 of 57** | **31 of 57** | **36 of 57** | **38 of 57** |
 | **Wrong first look** | **4** | **4** | **6** | **7** |
-| **No obvious place** | **1** | **0** | **5** | **12** |
+| **No obvious place** | **5** | **0** | **5** | **12** |
 
-The last lines of this table were wrong for the third and the fourth in the rounds before: they counted both with tabs. They are right here.
-
-Nearly all of the steps past the first are the tabs: the same areas on one page take 63, with 51 of 57 within one. Two of the four wrong first looks came with this round, where the row that led there was taken out: the password after sleep is looked for in Privacy, and the screen turning off in Screen. "Use Control instead of Command" is no longer asked, since there is nothing to choose.
+Nearly all of the steps past the first are the tabs. Since the round of 2026-12-29 the four things about updates and the version have no area whose name says them: "Maintenance" holds them.
 
 The count goes by single words, and reports four first looks that are not right. "Accounts" is counted as found in "Your Account", for every organization alike.
 
@@ -367,7 +362,7 @@ The owner, 2026-12-26: "too many items have "X & Y", let's see if we can find ti
 - Two misses were fixed after the test, and not asked again: updating apps moved to Apps, where all three looked, and Appearance has a row to the text's size. Counted with both, the same answers give 63, 64 and 64, about what the longer names gave.
 - **What still misses**: "Why is the fan on?" goes to System & Updates with all three, and nothing there answers it (what used the battery does, in Battery). A place for what the computer is busy with is not in this design.
 
-With eighteen rows the sidebar needs a window about 700 points tall; in a shorter one it scrolls, and an area opened from elsewhere is brought into view.
+With sixteen rows the sidebar needs a window about 640 points tall; in a shorter one it scrolls, and an area opened from elsewhere is brought into view.
 
 "Other Users", and the internet accounts under Your Account, came after this test and were not asked of the reviewers.
 
@@ -377,67 +372,41 @@ The owner, 2026-12-27: "I'm not yet convinced that having the different sections
 
 | Way | One press away | Presses for all | For | Against |
 | --- | --- | --- | --- | --- |
-| **Tabs** (kept) | 31 | 85 | Short pages; one size of title; every part named and in sight; each part can end in a list | One more press for what is on another tab |
+| **Tabs** (kept) | 30 | 86 | Short pages; one size of title; every part named and in sight; each part can end in a list | One more press for what is on another tab |
 | **One page**, with bigger titles | 51 | 63 | Fewest presses | Nothing says what is below; two sizes of titles; Wi-Fi's networks come before other sections |
-| **In the sidebar**, under the open area | 31 | 85 | One list to look in | The rows below move when an area opens; a second level in the sidebar |
-| **Rows that go in** | 17 | 103 | The calmest first look; each row says how its part stands | One more press for everything; Back to change parts |
+| **In the sidebar**, under the open area | 30 | 86 | One list to look in | The rows below move when an area opens; a second level in the sidebar |
+| **Rows that go in** | 13 | 107 | The calmest first look; each row says how its part stands | One more press for everything; Back to change parts |
 
 - The first tab is what most people open the area for, so the most common things stay one press away.
 - A tab is not a step to come back from: Back leaves the area's page, never the tab.
 - A tab does not repeat its area's name: Appearance opens on Theme, Storage on Disk, Battery on Usage.
-- An area of one part has no tabs: Other Users, Screen, Sound, Notifications, Privacy, Updates, Accessibility.
+- An area of one part has no tabs: Screen, Sound, Notifications, Privacy, Accessibility.
 - Search goes to the right tab, and a result names it ("Storage › Backup").
 
-### Names for System & Updates
+### Agents' third tab
 
-The owner, 2026-12-28: "It technically works, but I don't love that something called System and Updates takes you to Updates first. Should we call it maintenance or something? Give me options." The entry "Settings: names for System & Updates (compare)" has each, live. The counts are of the 57 things.
+The owner, 2026-12-29: "The "Work" page doesn't really make sense. Let's go back to the drawing board on that." It mixed limits, a history and a key to stop them. The entry "Settings: Agents, a third tab or none (compare)" draws three answers. None is built.
 
-| Name | Opens on | No area names it | For | Against |
-| --- | --- | --- | --- | --- |
-| **Updates**, and **About This Computer** (lean) | What each says | 1 | Both words people look for are in the sidebar | One more row |
-| **This Computer** | About | 5 | One area, a plain name | "Updates" is not in the sidebar |
-| **Maintenance** | Updates | 5 | Fits updates and starting over | Nobody looks there for the version or the name; the word is a chore |
-| **System** | About | 5 | Short | Everything here is the system's |
+| Answer | What the person sees and decides | For | Against |
+| --- | --- | --- | --- |
+| **A. None** (lean) | Nothing more: watching, stopping and reviewing agents is in the Agents app | One place for their work; Settings keeps who they are and what they reach | Spending and limits have no page of their own |
+| **B. Usage** | What each account has used, and a spending limit | It is why one comes here when an agent stops | Not every provider gives the figure; the limit is only a proposal |
+| **C. While Away** | Being told that one needs an answer or has finished; staying awake; working on battery | Decided once | None of the switches is decided; notifications have a page already |
 
-### Shortcuts to another area
+Dropped with the Work page, and drawn nowhere: how many agents work at a time, holding changes until they are seen, and how long the list of what they did is kept.
 
-The owner, 2026-12-28: "I'm not sure I love having shortcuts to different sections at the bottom... this gives multiple entry points to the same thing. Or maybe we should make it more clear that these are shortcuts to another section, and keep the name consistent with what we call that other section."
+### The Screen page
 
-- **None** (lean): a setting is in one place, and search finds it. Drawn everywhere.
-- **A marked link**: under its own title, "In Another Area", with the other area's icon and exact name. Only where the test's first look goes wrong: Screen to Battery, Accessibility to Screen. Drawn beside the first in "Settings: no shortcuts, or a marked link (compare)".
+The owner, 2026-12-29: "let's go for a mix of A and C. But it will reconfigure based on the situation".
 
-### The languages you type in
-
-The owner, 2026-12-28: "The keyboard languages are separate from the language & time settings. Many systems have that tension. Do you have other ideas or is this something we should just accept?"
-
-How three others do it, from public descriptions and not re-checked on each system:
-
-- **macOS** parts them: input sources under Keyboard, the system's language under Language & Region.
-- **GNOME** parts them too: input sources under Keyboard, the language under System.
-- **Windows 11** joins them: each language, under Time & language, holds its own keyboards. Taking a keyboard away means going into a language.
-
-The answer proposed: accept it, and bridge it. They are two questions: what the computer speaks is set once; what one types in changes, and many people type in a language they never read the system in.
-
-- **A** (lean): a Typing tab with the keyboard. When a new system language is chosen, a row under it offers its keyboard with one press.
-- **B**: the same tab in Language & Time. One place for languages, but autocorrect and dictation are then far from the keys.
-
-One page, "Language & Keyboard", was considered and left: it takes the keyboard from the mouse and leaves time without a home.
-
-### The Screen page, three ways
-
-The owner, 2026-12-28: "The Screen panel needs some love. I need to see what the arrangement editing will look like, what multi-display settings will look like. The size setting is a little bland, let's also take inspiration from Apple. Give me multiple options." Each way has its own way to choose the size; the two choices can be mixed.
-
-| Way | Several screens | The size | For | Against |
-| --- | --- | --- | --- | --- |
-| **A. One page** (lean) | The arrangement at the top; the one pressed is set under it | Five pictures of that screen | All in sight; pressing a screen is choosing it | The longest page |
-| **B. A tab for each** | The first tab arranges them all | One large picture that follows a slider with five stops | Short pages; the size is plainest here | The names fill the tabs at four screens in the smallest window |
-| **C. A list** | A row for each, to go into; arranging in a dialog | Words over a piece of a window at its real size | Calm; holds any number | Two more presses to arrange |
-
-With one screen, the arrangement and what goes with it are not there.
+- **Several screens**: the arrangement, with the main screen under it; then a list of the screens, each gone into for its size, position, rotation, what it shows, brightness, refresh rate and color; then what all of them share.
+- **One screen**: no arrangement and no main screen; its settings are on the page.
+- **The size** is five small pictures of the screen (fewer where it has fewer sizes).
+- The pictures and the arrangement show the wallpaper chosen in Appearance. Today that is a drawn stand-in, until there are photo files.
 
 ### The candidates
 
-- **A. One subject an area** (the lead): a sidebar with the person's own account first, then seventeen areas by name, in six groups; search at the sidebar's top; the page beside it runs the window's full height, as in Messages, with Back and the page's name on the line of the window's lights.
+- **A. One subject an area** (the lead): a sidebar with the person's own account first, then fifteen more areas by name, in six groups; the page beside it runs the window's full height, as in Messages, with Back, the page's name and the search field on the line of the window's lights.
 - **B. Home first**: the same areas, but the window opens on a home page that is also the search page: what is used every day, live (Wi-Fi, Bluetooth, volume, where sound goes, brightness, Do Not Disturb, power mode), then what needs a look (the update, the last backup), then the areas to go into, with Back. Fewest steps; one more step to move between areas.
 - **C. By what you want to do**: areas named by the goal (Connect, See & Hear, Type & Point, Keep Safe, Apps & Agents...). Six wrong first looks: goals overlap (is the alert sound "See & Hear" or "Notifications"?).
 - **Reference: as macOS does it**: macOS's organization filled with our settings, so the comparison is of organizations, not contents.
@@ -448,8 +417,9 @@ Where agents sit: A and B, in an area of their own; C, in "Apps & Agents"; the r
 
 Search is the first way in, not a last resort.
 
+- **The field is at the top of the window**, at its right end (owner, 2026-12-29: "it's going to be at the top instead of above the sidebar"). The results take the page's place; opening one brings its page, with the setting marked. The entry "Settings: search" shows the four states.
 - **Typing anywhere** in the window, with nothing clicked, goes into the search field. Escape clears it; Return opens the first result.
-- **Instant**: every key filters. A scan of the whole index (167 settings) takes 0.1 to 0.6 ms on the development machine; no index structure is needed at this size.
+- **Instant**: every key filters. A scan of the whole index (168 settings) takes 0.1 to 0.6 ms on the development machine; no index structure is needed at this size.
 - **What is matched**: every word typed must begin a word of the setting's title, its other words, or its thing's name. Title words weigh most, then other words, then the thing; a phrase that matches from the start weighs more.
 - **Other words**: synonyms ("dark" finds Light or Dark), other systems' names ("rollback", "time machine", "taskbar", "startup"), and the task in a person's words ("bigger text" finds Text Size; "factory reset" finds Erase This Computer).
 - **A result** says where the setting lives in this organization (Storage › Backup). A switch turns in the result itself. Anything else opens its pane, scrolled to the setting and marked with a tint until the next press.
@@ -472,12 +442,10 @@ The icon set (Lucide outlines, 93 with filled twins) lacked solid forms for 16 a
 For the owner, with the lean:
 
 1. **The organization**: One subject an area (lean), Home first, or By what you want to do. Lean: One subject an area, with B's "every day" group considered as the first screen when no area is chosen.
-2. **The Screen page**: A (lean), B or C, and which way to choose the size (§3).
-3. **The names for System & Updates**: two areas (lean), This Computer, Maintenance or System (§3).
-4. **The languages you type in**: with the keyboard and bridged (lean), or with the language (§3).
-5. **The area icons**: A (lean), B or C.
-6. **Where the photos come from**, and whether they ship in the image: with the owner.
-7. **Where the notices go**: (a) a row of About This Computer inside Settings, reached from the system's About window too (lean: one page, two ways in, and search finds it); or (b) only in the system's About window, outside Settings. Placed, not designed, until the owner picks.
+2. **Agents' third tab**: none (lean), Usage, or While Away (§3).
+3. **The area icons**: A (lean), B or C.
+4. **Where the photos come from**, and whether they ship in the image: with the owner.
+5. **Where the notices go**: (a) a row of Maintenance's About tab, reached from the system's About window too (lean: one page, two ways in, and search finds it); or (b) only in the system's About window, outside Settings. Placed, not designed, until the owner picks.
 
 Settled by the owner's answer of 2026-12-26: grouped rows on panels ("We should standardize that setting title + rows + extra text control"), controls at the regular size, titles in line with the rows' text, the person's account first. By the answer of 2026-12-27: rounder panels, long lists last, internet accounts with the person's own account and other users apart, starting over in one place. By the answer of 2026-12-28: tabs; no figures of one width but where numbers stand under each other; no line beside a pressed row.
 

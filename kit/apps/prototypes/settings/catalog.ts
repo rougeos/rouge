@@ -20,7 +20,7 @@ import {
 export type ThingId =
   | "wifi" | "bluetooth" | "network" | "printers" | "display" | "appearance" | "wallpaper" | "desktop" | "sound" | "notifications"
   | "keyboard" | "trackpad" | "mouse" | "language" | "you" | "people" | "accounts" | "backup" | "updates" | "apps" | "privacy" | "agents"
-  | "battery" | "batteryHealth" | "sleep" | "storage" | "reset" | "accessibility" | "about" | "appDefaults" | "agentAccess" | "agentWork" | "typing" | "time";
+  | "battery" | "batteryHealth" | "sleep" | "storage" | "reset" | "accessibility" | "about" | "appDefaults" | "agentAccess" | "agentUsage" | "agentAway" | "typing" | "time";
 
 /** A tile's color, after the app icons' palette (kit/design/app-icons.md on T224's branch). */
 export type Hue = "red" | "orange" | "amber" | "green" | "sea" | "cyan" | "sky" | "blue" | "indigo" | "violet" | "pink" | "silver" | "graphite";
@@ -81,6 +81,13 @@ const link = (value = ""): Control => ({ kind: "link", value });
 const infoValue = (value: string): Control => ({ kind: "info", value });
 const custom: Control = { kind: "custom" };
 
+// On two pages, last on each (owner, T372: "let's just duplicate the "languages you type in section" in
+// both "Keyboard" and "Language & Time", at the end in both cases."): one group, so one set of values.
+const TYPING_LANGUAGES: SettingGroup = { title: "Languages You Type In", footnote: "Control-Space goes to the next one, and the menu bar shows which is on.", items: [
+  { id: "kb.addLayout", title: "Add a Language", control: button("Add…"), also: ["add keyboard", "add layout", "new language", "german keyboard", "french keyboard", "spanish keyboard"] },
+  { id: "kb.layouts", title: "Languages You Type In", control: custom, also: ["keyboard language", "keyboard layout", "layout", "azerty", "qwertz", "input source", "input method", "typing method", "pinyin", "hangul", "chinese", "korean", "dvorak"] },
+] };
+
 export const THINGS: readonly Thing[] = [
   {
     id: "wifi", title: "Wi-Fi", icon: wifi, hue: "blue", summary: "Home Network", essentials: 2, also: ["wireless", "internet", "wlan"],
@@ -88,7 +95,7 @@ export const THINGS: readonly Thing[] = [
       { items: [
         { id: "wifi.on", title: "Wi-Fi", control: on(), also: ["turn off wifi", "airplane"] },
         { id: "wifi.known", title: "Known Networks", control: link("6"), also: ["forget network", "saved networks"] },
-        { id: "net.signInPages", title: "Check for Sign-In Pages", description: "Asks a small server of ours whether this network needs you to sign in. When it is off, you can still sign in by hand.", control: on(), also: ["captive portal", "hotel wifi", "public wifi", "login page", "connectivity check"] },
+        { id: "net.signInPages", title: "Help With Public Wi-Fi", description: "Opens the sign-in page of a café or hotel network for you. It asks a small server of ours; when off, you sign in by hand.", control: on(), also: ["captive portal", "sign-in pages", "hotel wifi", "public wifi", "login page", "connectivity check"] },
       ] },
       { title: "Networks in Range", items: [
         { id: "wifi.networks", title: "Networks", control: custom, also: ["connect to wifi", "join network", "hotspot", "no internet", "wifi password"] },
@@ -114,9 +121,9 @@ export const THINGS: readonly Thing[] = [
         { id: "net.ethernet", title: "Ethernet", control: infoValue("Not Connected"), also: ["cable", "lan"] },
         { id: "net.proxy", title: "Proxy", control: link("None") },
       ] },
-      { title: "VPN and Private Networks", items: [
+      { title: "Remote Access", items: [
         { id: "net.vpn", title: "VPN", control: link("Off"), also: ["vpn", "work network", "tunnel"] },
-        { id: "net.private", title: "Private Networks", description: "Networks of your own devices, wherever they are.", control: link("None"), also: ["tailscale", "mesh", "zerotier", "wireguard"] },
+        { id: "net.private", title: "Reach Your Devices From Anywhere", description: "Your computers and phones work as if they were at home, through a service such as Tailscale.", control: link("Not Set Up"), also: ["private network", "tailscale", "mesh", "zerotier", "wireguard"] },
       ] },
       { title: "Shared Folders", footnote: "Folders on other computers and network drives, as places in Files.", items: [
         { id: "net.shares", title: "Shared Folders", control: link("2"), also: ["nas", "smb", "server", "network drive", "windows share"] },
@@ -141,7 +148,6 @@ export const THINGS: readonly Thing[] = [
       { title: "Arrangement", items: [
         { id: "display.arrangement", title: "Arrangement", control: custom, also: ["two monitors", "second screen", "external display", "arrange displays", "multiple screens", "mirror", "rotate", "projector"] },
         { id: "display.main", title: "Main Screen", description: "Has the dock, and new windows open on it.", control: custom, also: ["primary display", "main display"] },
-        { id: "display.bars", title: "Menu Bar", control: select("On Every Screen", ["On Every Screen", "On the Main Screen"]), also: ["menu bar on second screen"] },
       ] },
       { items: [
         { id: "display.scale", title: "Size", control: custom, also: ["scale", "scaling", "resolution", "everything bigger", "more space", "zoom", "hidpi", "retina"] },
@@ -245,20 +251,17 @@ export const THINGS: readonly Thing[] = [
         { id: "kb.repeat", title: "Key Repeat", control: slider(0.6, ["Slower", "Faster"]) },
         { id: "kb.caps", title: "Caps Lock Key", control: select("Caps Lock", ["Caps Lock", "Next Language", "Escape"]) },
       ] },
+      TYPING_LANGUAGES,
     ],
   },
   {
-    id: "typing", title: "Typing", icon: languages, hue: "graphite", summary: "English (US), French, Korean", essentials: 1, also: ["keyboard language", "input"],
+    id: "typing", title: "Typing", icon: languages, hue: "graphite", summary: "Spelling, dictation", essentials: 1, also: ["keyboard language", "input"],
     groups: [
       { title: "Help While Typing", items: [
         { id: "kb.autocorrect", title: "Correct Spelling Automatically", control: on(), also: ["autocorrect", "spell check", "spelling"] },
         { id: "kb.capitalize", title: "Capitalize Sentences", control: on() },
         { id: "kb.learned", title: "Learned Words", control: link("14"), also: ["dictionary", "forget word"] },
         { id: "kb.dictation", title: "Dictation", control: off(), also: ["voice typing", "speech to text", "talk to type"] },
-      ] },
-      { title: "Languages You Type In", footnote: "Control-Space goes to the next one, and the menu bar shows which is on.", items: [
-        { id: "kb.addLayout", title: "Add a Language", control: button("Add…"), also: ["add keyboard", "add layout", "new language", "german keyboard", "french keyboard", "spanish keyboard"] },
-        { id: "kb.layouts", title: "Languages You Type In", control: custom, also: ["keyboard language", "keyboard layout", "layout", "azerty", "qwertz", "input source", "input method", "typing method", "pinyin", "hangul", "chinese", "korean", "dvorak"] },
       ] },
     ],
   },
@@ -300,6 +303,7 @@ export const THINGS: readonly Thing[] = [
         { id: "lang.week", title: "First Day of the Week", control: select("Sunday", ["Sunday", "Monday"]) },
         { id: "lang.units", title: "Measurements", control: segments("US", ["US", "Metric"]), also: ["celsius", "fahrenheit", "miles", "kilometers"] },
       ] },
+      TYPING_LANGUAGES,
     ],
   },
   {
@@ -437,7 +441,6 @@ export const THINGS: readonly Thing[] = [
     id: "agents", title: "Agents", icon: bot, hue: "green", summary: "2 accounts", essentials: 2, also: ["ai", "assistant", "agent manager"],
     groups: [
       { items: [
-        { id: "agents.add", title: "Add an Agent Account", control: button("Add…"), also: ["sign in claude", "sign in codex", "connect agent", "api key", "subscription"] },
         { id: "agents.open", title: "Your Agents and Their Work", control: button("Open Agents…"), also: ["agent manager"] },
       ] },
       { title: "When You Start an Agent", items: [
@@ -445,6 +448,7 @@ export const THINGS: readonly Thing[] = [
         { id: "agents.nearLimit", title: "When an Account Nears Its Limit", control: select("Ask Me", ["Ask Me", "Go On With Another Account", "Stop"]), also: ["agent limit", "usage limit", "rate limit", "switch account", "quota"] },
       ] },
       { title: "Agent Accounts", items: [
+        { id: "agents.add", title: "Add an Agent Account", control: button("Add…"), also: ["sign in claude", "sign in codex", "connect agent", "api key", "subscription"] },
         { id: "agents.accounts", title: "Agent Accounts", control: custom, also: ["claude", "codex", "antigravity", "signed in", "sign out agent", "agent usage", "agent tools"] },
       ] },
     ],
@@ -461,26 +465,35 @@ export const THINGS: readonly Thing[] = [
         { id: "agents.cannotUndo", title: "Deleting for Good, Sending, Paying", control: infoValue("Asks Each Time"), also: ["agent sends mail", "agent deletes"] },
         { id: "agents.never", title: "Passwords, Terminals, the Lock Screen, These Settings", control: infoValue("Never"), also: ["agent passwords"] },
       ] },
+      { title: "Stopping", items: [
+        { id: "agents.stop", title: "Stop Every Agent", description: "One key stops them all at once, whatever is on the screen.", control: link("Control-Alt-Escape"), also: ["stop agents", "panic"] },
+      ] },
       { title: "Your Apps", footnote: "An agent works in your apps without taking your pointer or your keyboard. It asks once for each app, to read it and to change it.", items: [
         { id: "agents.apps", title: "Your Apps", control: custom, also: ["computer use", "agent uses apps", "allow agent app"] },
       ] },
     ],
   },
   {
-    id: "agentWork", title: "Work", icon: bot, hue: "green", summary: "Up to 4 at a time", essentials: 2, also: ["agent limits"],
+    id: "agentUsage", title: "Usage", icon: bot, hue: "green", summary: "62% of one limit", essentials: 2, also: ["agent limits"],
     groups: [
-      { title: "Limits", items: [
-        { id: "agents.atOnce", title: "Agents at Work at the Same Time", control: select("Up to 4", ["1", "Up to 2", "Up to 4", "Up to 8", "No Limit"]), also: ["parallel agents"] },
-        { id: "agents.spend", title: "Spending Where You Pay by Use", control: select("Up to $50 a Month", ["Nothing", "Up to $20 a Month", "Up to $50 a Month", "Up to $200 a Month", "No Limit"]), also: ["budget", "cost", "tokens", "money"] },
-        { id: "agents.onBattery", title: "Work on Battery", control: select("Until 20%", ["Always", "Until 50%", "Until 20%", "Never"]), needsBattery: true, also: ["agent battery"] },
+      { title: "What Each Account Has Used", items: [
+        { id: "agents.usage", title: "Agent Usage", control: custom, also: ["agent cost", "tokens used", "quota left"] },
+      ] },
+      { footnote: "Only for accounts that are paid by use.", items: [
+        { id: "agents.spend", title: "Spending Limit", control: select("$50 a Month", ["$20 a Month", "$50 a Month", "$200 a Month", "No Limit"]), also: ["budget", "cost", "tokens", "money"] },
+      ] },
+    ],
+  },
+  {
+    id: "agentAway", title: "While Away", icon: bot, hue: "green", summary: "Tells you when one needs you", essentials: 2, also: ["agent notifications"],
+    groups: [
+      { title: "Tell Me", items: [
+        { id: "agents.tellAsk", title: "When an Agent Needs an Answer", control: on(), also: ["agent notification", "agent waiting"] },
+        { id: "agents.tellDone", title: "When an Agent Finishes", control: on(), also: ["agent done"] },
+      ] },
+      { title: "When You Are Not There", items: [
         { id: "agents.awake", title: "Keep the Computer Awake While One Works", description: "Agents go on when the screen is locked, and stop when you sign out.", control: on(), also: ["agent sleep", "overnight"] },
-      ] },
-      { title: "What They Did", footnote: "Your files are kept as they were before and after each task, so any change can be seen and undone.", items: [
-        { id: "agents.review", title: "Hold Changes Until You Have Seen Them", control: off(), also: ["review changes", "approve changes"] },
-        { id: "agents.log", title: "Keep the List of What They Did", control: select("30 Days", ["7 Days", "30 Days", "1 Year"]), also: ["agent history", "agent log"] },
-      ] },
-      { title: "Stopping", items: [
-        { id: "agents.stop", title: "Stop Every Agent", description: "One key stops them all at once, whatever is on the screen.", control: link("Control-Alt-Escape"), also: ["stop agents", "panic"] },
+        { id: "agents.onBattery", title: "Work on Battery", control: select("Until 20%", ["Always", "Until 50%", "Until 20%", "Never"]), needsBattery: true, also: ["agent battery"] },
       ] },
     ],
   },

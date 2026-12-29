@@ -1,4 +1,4 @@
-// How large things are on a screen, option A: a picture for each size, side by side over the row's whole
+// How large things are on a screen: a picture for each size, side by side over the row's whole
 // width, from larger text to more space (T372). Each is this screen with one same window on it, as large
 // as that size makes it. No number anywhere (D208); the one that fits the screen's density says Default.
 import { useRef, type FC } from "react";
@@ -20,7 +20,7 @@ const GAP = 6, RING = 4, MOST = 5;
 // Props.
 //
 
-export interface SizeChoiceProps {
+interface SizePicturesProps {
   readonly screen: ScreenInfo;
   readonly wallpaper: string;
   readonly accent: string;
@@ -79,7 +79,7 @@ const Name = tiwi.text`
 // Component.
 //
 
-export const SizePictures: FC<SizeChoiceProps> = props => {
+export const SizePictures: FC<SizePicturesProps> = props => {
   const { screen, wallpaper, accent, isDark, testID, onStep } = props;
   const room = useRef<HostNode>(null);
   const width = useRowWidth(room) + 2 * RING;
@@ -95,7 +95,7 @@ export const SizePictures: FC<SizeChoiceProps> = props => {
         {sizes.map((size, i) => (
           <Choice key={size.w} label={i === defaultStep ? strings.sizeDefault : strings.sizeStep(i + 1, sizes.length)} testID={`${testID}-${i}`} onPress={() => onStep(i)}>
             <Frame role="none" $chosen={i === step}>
-              <ScreenPicture w={w} h={Math.round((w * size.h) / size.w)} points={size.w} wallpaper={wallpaper} accent={accent} isDark={isDark} hasBars />
+              <ScreenPicture w={w} h={Math.round((w * size.h) / size.w)} points={size.w} wallpaper={wallpaper} accent={accent} isDark={isDark} hasWindows hasDock />
             </Frame>
             <Name $chosen={i === step}>{nameOf(i)}</Name>
           </Choice>

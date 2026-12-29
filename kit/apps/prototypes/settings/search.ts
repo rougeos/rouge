@@ -34,7 +34,8 @@ const MAX_HITS = 12;
 
 const wordsOf = (text: string): string[] => text.toLowerCase().replace(/-/g, "").replace(/[^a-z0-9\u00c0-\u024f\u3040-\u30ff\u4e00-\u9fff]+/g, " ").trim().split(" ").filter((w) => w.length > 0);
 
-const INDEX: readonly Entry[] = SETTINGS.map((placed) => {
+// A setting that stands on two pages is found once, at the first.
+const INDEX: readonly Entry[] = SETTINGS.filter((p, i) => SETTINGS.findIndex((q) => q.setting.id === p.setting.id) === i).map((placed) => {
   const also = [...(placed.setting.also ?? []), ...(placed.thing.also ?? [])];
   return {
     placed,

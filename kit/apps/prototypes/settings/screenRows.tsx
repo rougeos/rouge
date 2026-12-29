@@ -3,11 +3,8 @@
 import type { FC } from "react";
 import { SectionRow, SectionRows, Select } from "@rouge-kit/components";
 import { placedOf } from "./catalog.ts";
-import type { ScreenLook } from "./screen-view.ts";
 import { SettingRow } from "./settingRow.tsx";
 import { SizePictures } from "./sizePictures.tsx";
-import { SizeSample } from "./sizeSample.tsx";
-import { SizeSlider } from "./sizeSlider.tsx";
 import { strings } from "./strings.ts";
 import type { SettingValue } from "./useSettingValues.ts";
 import type { Rotation, ScreenInfo, ScreensController } from "./useScreens.ts";
@@ -17,7 +14,6 @@ import { useSystem } from "./useSystem.ts";
 // Constants.
 //
 
-const SIZES = { page: SizePictures, tabs: SizeSlider, list: SizeSample } as const;
 const ROTATIONS: readonly Rotation[] = [0, 90, 180, 270];
 const SIDES = ["left", "right", "above", "below"] as const;
 
@@ -28,7 +24,6 @@ const SIDES = ["left", "right", "above", "below"] as const;
 interface ScreenRowsProps {
   readonly screen: ScreenInfo;
   readonly screens: ScreensController;
-  readonly look: ScreenLook;
   readonly wallpaper: string;
   readonly accent: string;
   readonly isDark: boolean | undefined;
@@ -43,9 +38,8 @@ interface ScreenRowsProps {
 //
 
 export const ScreenRows: FC<ScreenRowsProps> = props => {
-  const { screen, screens, look, wallpaper, accent, isDark, values, markedId, testID, onChange } = props;
+  const { screen, screens, wallpaper, accent, isDark, values, markedId, testID, onChange } = props;
   const system = useSystem();
-  const Size = SIZES[look];
   const main = screens.screens.find((s) => s.id === screens.mainId)!;
   const isMain = screen.id === main.id;
   const mirrorKey = `screen.${screen.id}.mirror`;
@@ -56,7 +50,7 @@ export const ScreenRows: FC<ScreenRowsProps> = props => {
   return (
     <SectionRows>
       <SectionRow label={strings.displaySize} isWide isMarked={markedId === "display.scale"} testID={`${testID}-size`}>
-        <Size screen={screen} wallpaper={wallpaper} accent={accent} isDark={isDark} testID={`${testID}-sizes`} onStep={(step) => screens.setStep(screen.id, step)} />
+        <SizePictures screen={screen} wallpaper={wallpaper} accent={accent} isDark={isDark} testID={`${testID}-sizes`} onStep={(step) => screens.setStep(screen.id, step)} />
       </SectionRow>
       {!isMain && (
         <SectionRow label={strings.position} isLabelOfControl testID={`${testID}-position`}>

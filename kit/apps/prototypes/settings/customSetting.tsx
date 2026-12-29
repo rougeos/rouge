@@ -5,7 +5,7 @@
 import { useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { appWindow, camera, folderOpen, headphones, keyboard as keyboardIcon, layers, mapPin, mic, printer, screenShare, speaker, wifi, wifiHigh, wifiLow, wifiZero, laptop } from "@rouge-kit/icons";
-import { Button, Column, Dialog, SectionRow, SectionRows, Select } from "@rouge-kit/components";
+import { Button, Column, Dialog, ProgressBar, SectionRow, SectionRows, Select } from "@rouge-kit/components";
 import type { Hue, Setting } from "./catalog.ts";
 import type { SettingValue } from "./useSettingValues.ts";
 import { accentOf, batteryLine, isDarkIn } from "./shown.ts";
@@ -60,6 +60,10 @@ const Part = tiwi(Column)`
 
 const Inset = tiwi(Column)`
   mx-3
+`;
+
+const Meter = tiwi.view`
+  w-[180px]
 `;
 
 //
@@ -214,6 +218,17 @@ export const CustomSetting: FC<CustomSettingProps> = props => {
       );
     case "agents.accounts":
       return <AgentAccountRows accounts={system.agentAccounts} isMarked={isMarked} testID={testID} />;
+    case "agents.usage":
+      return (
+        <SectionRows>
+          {system.agentAccounts.filter((a) => a.state === "ready").map((a) => (
+            <SectionRow key={a.id} label={`${a.program}, ${a.name}`} detail={a.spent != null ? strings.agentSpent(a.spent) : a.used != null ? strings.agentUsed(a.used.percent, a.used.again) : strings.agentUsageUnknown}
+              isMarked={isMarked} testID={`${testID}-${a.id}`}>
+              {a.used != null ? <Meter role="none"><ProgressBar label={strings.agentUsageOf(`${a.program}, ${a.name}`)} value={a.used.percent / 100} /></Meter> : null}
+            </SectionRow>
+          ))}
+        </SectionRows>
+      );
     case "agents.apps":
       return (
         <ItemRows testID={testID} isMarked={isMarked} onToggle={(app, v) => onChange(`agents.app.${app}`, v)} items={strings.agentApps.map(([app, isAllowed], i) => {
