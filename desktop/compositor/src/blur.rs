@@ -560,12 +560,14 @@ struct Follow {
     tint: NonZeroU8,
 }
 
-/// What a followed blur was cut from, but for the blur itself: its box, the tint, and the surface's
-/// picture as it is in the frame (its commit, and its place from the box's corner).
+/// What a followed blur was cut from, but for the blur itself: its box, the tint, how it looks (its
+/// parts with their corners, `look_of`), and the surface's picture as it is in the frame (its commit,
+/// and its place from the box's corner).
 #[derive(Clone, PartialEq, Debug)]
 struct CutOf {
     at: Rect,
     tint: NonZeroU8,
+    look: u64,
     commit: CommitCounter,
     surface: Rect,
 }
@@ -632,7 +634,8 @@ impl<T> MaterialElement<T> {
     /// The material of the bar above that surface, not the surface's own: it takes part after
     /// every app's own.
     pub fn of_bar(self) -> MaterialElement<T> {
-        MaterialElement { key: self.key.bar(), rank: 3, ..self }
+        // (The surface is not over it, to be followed.)
+        MaterialElement { key: self.key.bar(), rank: 3, follows: None, ..self }
     }
 
     /// Its parts and outline cut to `guard` (the output, grown by more than a corner's curve and
@@ -1616,7 +1619,7 @@ impl<T> Cache<T> {
         self.stats.working_bytes = self.scratch.bytes();
         self.stats.kept = self.entries.values().filter(|e| e.tex.is_some()).count();
         self.stats.wide = self.entries.values().filter(|e| e.wide_for(t0).is_some()).count();
-        let cut = |e: &Entry<T>| e.cut.as_ref().map_or(0, |c| charged(c.of.at));
+        let cut = |e: &Entry<T>| e.cut.as_ref().map_or(0, |c| charged(c.of.at).saturating_add(c.shares.len()));
         self.stats.bytes = self.entries.values().fold(self.scratch.bytes(), |s, e| s.saturating_add(e.bytes).saturating_add(cut(e)));
         self.stats.last_prepass_ms = t0.elapsed().as_secs_f64() * 1000.0;
     }
@@ -1887,7 +1890,7 @@ fn drop_unfit<K: Hash + Eq, T>(entries: &mut HashMap<K, Entry<T>>, fits: &[(K, R
         if e.made.scale == scale && (e.made.at.size == at.size || is_wide) {
             spare -= more;
         } else {
-            e.tex = None;
+            (e.tex, e.cut) = (None, None);
             e.bytes = 0;
         }
     }
@@ -2243,17 +2246,28 @@ fn prepass<R, F, S, C>(
             }
         }
         entry.last = entry.tex.is_some().then_some(at);
+        // No blur, no cut: an old one shows what was behind then.
+        if entry.tex.is_none() || o.follows.is_none() {
+            entry.cut = None;
+        }
         if let Some(f) = &o.follows {
             // By its surface's picture of this frame: the element that is drawn over it.
             let surface = elems[..i].iter().rfind(|e| *e.id() == f.surface);
             let back = Point::from((at.loc.x.saturating_neg(), at.loc.y.saturating_neg()));
-            let of = surface.map(|e| CutOf { at, tint: f.tint, commit: e.current_commit(), surface: shift(e.geometry(Scale::from(scale)), back) });
+            let of = surface.map(|e| CutOf { at, tint: f.tint, look: o.look, commit: e.current_commit(), surface: shift(e.geometry(Scale::from(scale)), back) });
             if blurred || entry.cut.as_ref().map(|c| &c.of) != of.as_ref() {
                 let old = entry.cut.take();
-                if let (Some(blurred), Some(surface), Some(of)) = (&entry.tex, surface, of) {
+                if let (Some(tex), Some(surface), Some(of)) = (&entry.tex, surface, of) {
                     let covers = if masked { at } else { entry.covers };
-                    match cut(r, &CutJob { blurred, covers, surface, parts: &o.parts, of: &of, scale }, old) {
-                        Ok(c) => entry.cut = Some(c),
+                    let tm = Instant::now();
+                    match cut(r, &CutJob { blurred: tex, covers, surface, parts: &o.parts, of: &of, scale }, old) {
+                        Ok(c) => {
+                            entry.cut = Some(c);
+                            // On the CPU the frame waits for both.
+                            if masked && blurred && let Some(last) = entry.times.last_mut() {
+                                *last += tm.elapsed().as_secs_f64() * 1000.0;
+                            }
+                        }
                         Err(e) => {
                             failed = true;
                             cache.stats.failed = cache.stats.failed.saturating_add(1);
@@ -4343,6 +4357,13 @@ mod tests {
         let gone = Rectangle::new((900, 0).into(), (700, OUT).into());
         assert_eq!(drop_unfit(&mut entries, &[(0, gone)], 1.0, more), more);
         assert!(entries[&0].tex.is_none() && entries[&0].bytes == 0);
+        // And a followed one's cut with it.
+        let mut followed = entry(1000);
+        let of = CutOf { at: gone, tint: NonZeroU8::MAX, look: 0, commit: CommitCounter::default(), surface: gone };
+        followed.cut = Some(Cut { tex: (), of, shares: Vec::new() });
+        let mut entries: HashMap<usize, Entry<()>> = [(0, followed)].into();
+        drop_unfit(&mut entries, &[(0, gone)], 1.0, 0);
+        assert!(entries[&0].cut.is_none(), "a cut outlives its blur");
     }
 
     /// The sets of working pictures: one a size; the longest unused goes for room; all but the

@@ -110,6 +110,29 @@ if (process.argv[2] === "program") {
     assert.equal(said, '{"drawn":2}\n{"drawn":3}\n');
   });
 
+  test("a question for an administrator is told whole, or the line is left out (T2380)", async () => {
+    const question = {
+      number: "8123456789", screen: "eDP-1", what: "forgetNetwork", thing: "Ho\u202eme", people: [{ name: "Marie", user: "marie", own: false }], more: 2,
+      by: [{ name: "Tom", user: "tom", own: false }, { name: " TOM", user: "tom2", own: false }], moreBy: 1, chosen: 1, typed: 3, caps: true, check: "cannot", until: null, why: "memory",
+    };
+    const open = { ...STATE, stage: "open" };
+    const wrong = [
+      { number: 8 }, { screen: null }, { what: "else" }, { thing: 7 }, { people: null }, { people: [{ name: "Marie" }] }, { more: -1 }, { by: [] }, { by: [7, 7] }, { moreBy: "1" },
+      { chosen: 2 }, { chosen: -1 }, { typed: 14 }, { caps: undefined }, { check: "right" }, { until: "soon" }, { why: 7 },
+    ];
+    const bad = [line({ ...open, question: null }), ...wrong.map(w => line({ ...open, question: { ...question, ...w } }))];
+    const { saw, said } = await run([line({ lock: 1 }), ...bad, line({ ...open, n: 2, question }), line({ ...open, n: 3 })]);
+    assert.deepEqual(saw.map(s => [s.number, s.question]), [
+      [2, {
+        number: "8123456789", screen: "eDP-1", what: "forgetNetwork", thing: "Home", people: [{ user: "marie", name: "Marie", isNameShared: false }], morePeople: 2,
+        administrators: [{ user: "tom", name: "Tom", isNameShared: true }, { user: "tom2", name: "TOM", isNameShared: true }], moreAdministrators: 1, chosen: 1,
+        typed: 3, isCapsLockOn: true, check: "cannot", why: "memory",
+      }],
+      [3, undefined],
+    ]);
+    assert.equal(said, '{"drawn":2}\n{"drawn":3}\n');
+  });
+
   test("of several that come together the newest whole one is told and answered, and what was typed meanwhile counts", async () => {
     const text = line({ lock: 1 }) + line(STATE) + line({ ...STATE, n: 2, typed: 1 }) + line({ ...STATE, n: 3 }) + line({ key: "down" }) + line({ ...STATE, n: 4, stage: "ajar" });
     const { saw, said } = await run([text, line({ ...STATE, n: 5 })]);

@@ -561,11 +561,12 @@ impl Comp {
         self.typing_lays();
     }
 
-    /// The keys have the layout that is on. With a method on they have the account's own.
+    /// The keys have the layout that is on. With a method on, and for a question for an administrator, they have the
+    /// account's own.
     fn typing_lays(&mut self) {
         let listed = match &self.typing.way {
             _ if self.lock.is_shut() => self.typing.at_lock.clone(),
-            Some(Way::Layout(keymap)) => Some(keymap.clone()),
+            Some(Way::Layout(keymap)) if !self.input_is_taken() => Some(keymap.clone()),
             _ => None,
         };
         self.layout_is(listed);
@@ -585,10 +586,11 @@ impl Comp {
     }
 
     /// Whether the person may go to another now: there is one, and on a locked screen it is seen which is on and the
-    /// keys are the field's. Control that lit a dark screen has done that alone.
+    /// keys are the field's. Control that lit a dark screen has done that alone. Not while a question for an
+    /// administrator stands, which has the account's own.
     pub fn typing_may_switch(&self) -> bool {
         if !self.lock.is_shut() {
-            return self.typing.has_choice();
+            return !self.input_is_taken() && self.typing.has_choice();
         }
         let has_lit = self.typing.has_lit || self.unused.only_lights;
         self.lock_program.has_field() && self.lock_program_is_free() && !has_lit && !self.typing.layouts().is_empty()
@@ -712,7 +714,7 @@ impl Comp {
     /// The words to choose from, for whoever shows them: only while the field that they were typed for is the
     /// one in use, and none once it is a password's or the screen is locked.
     pub fn typing_offers(&self) -> Option<&Words> {
-        let words = Some(&self.typing.words).filter(|w| !w.rows.is_empty() && !self.lock.is_shut())?;
+        let words = Some(&self.typing.words).filter(|w| !w.rows.is_empty() && !self.input_is_taken())?;
         let field = self.text_field().filter(|f| f.number == self.typing.field)?;
         (!field.kind.is_secret && !self.question_has_keyboard()).then_some(words)
     }
@@ -1054,9 +1056,10 @@ impl Comp {
     /// The person chose one in the menu bar.
     pub fn typing_said(&mut self, say: Say) {
         let is_own = matches!(&say.method, Entry::Layout(names) if *names == self.layouts.own().names);
+        let is_taken = self.input_is_taken();
         let typing = &mut self.typing;
         let to = typing.ways.iter().find(|w| w.is(&say.method)).cloned();
-        if to.is_none() && !is_own || !typing.has_choice() || self.lock.is_shut() {
+        if to.is_none() && !is_own || !typing.has_choice() || is_taken {
             return;
         }
         if to != typing.way {

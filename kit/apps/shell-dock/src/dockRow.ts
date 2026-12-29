@@ -88,6 +88,9 @@ export function dockRow(kept: readonly string[], installed: AppNames, states: re
   return [...stays, ...others];
 }
 
+/** Whether the person may move it from the dock. */
+export const canMove = ({ isMinimized, isFullscreen }: ToldWindow): boolean => !isMinimized && !isFullscreen;
+
 /** The minimized windows, for the row's end: the one that came last is last, and none changes its place
  *  while it is there. (None is used meanwhile, so their order by use stands.) */
 export function minimizedWindows(installed: AppNames, windows: readonly ToldWindow[]): DockWindow[] {
