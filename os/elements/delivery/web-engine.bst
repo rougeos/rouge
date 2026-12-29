@@ -126,7 +126,7 @@ config:
     out="%{out}/share/licenses"
     install -d "$out"
     cp -R "/cef%{datadir}/licenses/rouge-cef" "$out/cef"
-    install -Dm644 LICENSE "$out/rouge-kit/LICENSE"
+    install -Dm644 -t "$out/rouge-kit" kit/LICENSE kit/LICENSE-MIT kit/LICENSE-APACHE
     v=.cargo-home/vendor
     (cd kit && cargo tree --frozen --offline -p kit-web-cef -e normal,build --prefix none --format '{p}|{l}') > compiled.raw
     sort -u compiled.raw > compiled.txt
@@ -137,7 +137,7 @@ config:
       c="$1-${2#v}"
       d="$v/$c"
       if [ ! -d "$d" ]; then
-        # Our own crates: the repository's LICENSE.
+        # Our own crates: kit/'s LICENSE files.
         case "$p" in *"(/"*) continue ;; esac
         echo "licences: $c is compiled but not vendored"; exit 1
       fi

@@ -155,7 +155,8 @@ config:
   - install -Dm644 kit/fonts/files/FiraCode-VF.ttf "%{install-root}%{kitdir}/fonts/FiraCode-VF.ttf"
   - install -Dm644 kit/fonts/files/RougeSystemThai.ttf "%{install-root}%{kitdir}/fonts/RougeSystemThai.ttf"
   - install -Dm644 kit/fonts/files/RougeSystemKorean.ttf "%{install-root}%{kitdir}/fonts/RougeSystemKorean.ttf"
-  - install -Dm644 LICENSE "%{install-root}%{licensedir}/LICENSE"
+  # The framework's own licence (D477: MIT OR Apache-2.0), not the root's.
+  - install -Dm644 -t "%{install-root}%{licensedir}" kit/LICENSE kit/LICENSE-MIT kit/LICENSE-APACHE
   # Tailwind's colors and sizes are compiled into the module (kit/crates/style-resolve).
   - install -Dm644 kit/crates/style-resolve/assets/LICENSE-tailwindcss "%{install-root}%{licensedir}/tailwindcss/LICENSE"
   - install -Dm644 kit/fonts/files/Inter-LICENSE.txt "%{install-root}%{licensedir}/fonts/Inter-LICENSE.txt"
@@ -227,7 +228,7 @@ config:
       esac
       d="$v/$c"
       if [ ! -d "$d" ]; then
-        # Our own workspace crates (path packages): the repository's LICENSE.
+        # Our own workspace crates (path packages): kit/'s LICENSE files.
         case "$p" in *"(/"*) ours=$((ours + 1)); mkdir -p "$out/$c"; continue ;; esac
         echo "licences: $c is compiled but not vendored"; exit 1
       fi
