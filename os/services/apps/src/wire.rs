@@ -1161,6 +1161,15 @@ mod tests {
         assert!(!["", "../x", ".x", "-x", "a/b", "a b", "a\"]"].iter().any(|s| is_source_name(s)));
     }
 
+    #[test]
+    fn a_kind_of_link_is_asked_by_its_scheme() {
+        let ask = |scheme: &str| p(&format!(r#"{{"method":"com.rougeos.Apps.Links","parameters":{{"scheme":"{scheme}"}}}}"#));
+        assert!(matches!(ask("example"), Ok(Call::Links { .. })) && matches!(ask("mailto"), Ok(Call::Links { .. })));
+        for bad in ["", "x", "Example", "example:", "example://x", "a b"] {
+            assert_eq!(ask(bad).err(), Some(BadCall::Malformed), "{bad:?}");
+        }
+    }
+
     // The exchanges that the page gives the desktop (os/docs/apps-service.md,
     // "Links()"), each request and answer a line.
     #[test]

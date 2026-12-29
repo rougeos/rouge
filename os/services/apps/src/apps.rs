@@ -6,7 +6,7 @@ use crate::names::{self, Listed, Names};
 use crate::{bus, changed, framework, languages, links, reasons, reserved, rules, settings};
 use crate::sources::{self, Folders, Source};
 use crate::open::{self, Running, Took};
-use crate::wire::{AboutAnswer, AccessAnswer, App, Ask, Brought, Can, Catalogue, Claimant, KindOf, LinksAnswer, ListAnswer, LookAnswer, Maker, Open, Or, Other, Place, Reason, SourceState};
+use crate::wire::{AboutAnswer, AccessAnswer, App, Ask, Brought, Can, Catalogue, KindOf, LinksAnswer, ListAnswer, LookAnswer, Maker, Open, Or, Other, Place, Reason, SourceState};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -32,6 +32,8 @@ pub struct Apps {
     /// The image's.
     pub image: PathBuf,
     pub folders: Folders,
+    /// Where an entry is looked for by its name (`links::data_folders`).
+    pub data: Vec<PathBuf>,
     /// The sockets of rouge-apps-rules and rouge-apps-bus.
     pub rules: PathBuf,
     pub bus: PathBuf,
@@ -56,6 +58,7 @@ impl Apps {
             account,
             image: IMAGE.into(),
             folders: Folders::of_image(),
+            data: links::data_folders(std::env::var_os("XDG_DATA_DIRS")),
             rules: sockets.join("rules"),
             bus: sockets.join("bus"),
             helper: "/usr/libexec/rouge-apps/rouge-apps-names".into(),
@@ -378,21 +381,15 @@ impl Apps {
         let claimant = |id: &str| {
             let (app, place) = ours.get(id).map_or_else(|| (theirs[id], Place::Image), |app| (*app, Place::Account));
             let installation = if place == Place::Account { &self.account } else { &self.image };
-            let exported = installation.join(app.piece.to_string()).join(&app.commit).join("export/share/applications");
-            let entries = links::declaring(&exported, id, scheme);
-            (!entries.is_empty()).then(|| Claimant {
-                id: id.into(),
-                name: app.name.as_deref().and_then(names::clean).ok_or("not-given"),
-                source: app.source.chars().take(links::SOURCE_MAX).collect(),
-                place,
-                installation: match place {
-                    Place::Account => install_of(&self.folder(&app.piece)).map(|(name, _)| name),
-                    Place::Image => Err("not-recorded"),
-                },
-                entries,
-            })
+            let build = installation.join(app.piece.to_string()).join(&app.commit);
+            let entries = links::declaring(&build, id, scheme, &self.data)?;
+            let installation = match place {
+                Place::Account => install_of(&self.folder(&app.piece)).map(|(name, _)| name),
+                Place::Image => Err("not-recorded"),
+            };
+            Ok((!entries.is_empty()).then(|| links::claimant(id, app.name.as_deref(), &app.source, place, installation, entries)))
         };
-        answer(KindOf::App, ids.into_iter().filter_map(claimant).take(links::APPS_MAX).collect())
+        answer(KindOf::App, links::gather(ids, claimant)?)
     }
 
     pub fn list(&self) -> Result<ListAnswer, Reason> {

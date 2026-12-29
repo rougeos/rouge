@@ -33,7 +33,8 @@ THROUGH = ["http://example.invalid/", "https://example.invalid/a?b=1#c", "exampl
 CLOSED = ["file:///etc/passwd", "file:/", "FILE:///x", "HTTPS://example.invalid/", "Example://x", "http:example.invalid",
           "https:/x", "mailto:a@example.invalid", "tel:1", "javascript:alert(1)", "data:text/html,x",
           "blob:https://x/1", "about:blank", "smb://host/share", "sftp://host/x", "trash:///", "resource:///x",
-          "admin:///etc", "rouge:", "rouge-settings://defaults", "rouge.x:1", "com.rougeos.Files:x", "c:\\x", "1abc://x",
+          "admin:///etc", "rouge:", "rouge-settings://defaults", "rouge.x:1", "rouge+x:x", "com.rougeos.Files:x",
+          "com.rougeos.files:x", "com.rougeos.:x", "c:\\x", "1abc://x",
           "-x://y", "a_b://x", "a b://x", "example", "://x", ":", "", "/home/x", "a" * 256 + "://x", "é://x"]
 
 

@@ -473,7 +473,7 @@ An app can have a kind of link of its own, such as `example://` ([D473](../../de
 | --- | --- |
 | `scheme` | as asked |
 | `kind` | `app`, or `system`: the kind is the system's own, and `apps` is empty whatever an app declares |
-| `apps` | each installed app that declares it, once; the account's copy before the system's. By `id`, at most 50: with more, the rest are not named |
+| `apps` | each installed app that declares it, once; the account's copy before the system's. By `id`, at most 50: a 51st is not named |
 
 Of each app:
 
@@ -481,13 +481,15 @@ Of each app:
 | --- | --- |
 | `id`, `name`, `source`, `place` | as in `List`; `name_missing` is `not-given` |
 | `installation` | as in `List`: this install, so that a kept choice does not pass to another one; `installation_missing` is `not-recorded`, always so for a copy that comes with the system |
-| `entries` | the app's desktop entries that declare the kind, without `.desktop` |
+| `entries` | the app's desktop entries that declare the kind, without `.desktop`: the one named as the app first, the others in order |
 
-No app can make the answer too long for the others: of one app at most 64 of its entries are read, each the name of a file (letters, digits, `.`, `_` and `-`, at most 247 of them with `.desktop` taken off; another is not counted); `name` is at most 200 characters, `id` and `source` at most 255; and with 50 apps at their largest the answer is under the 1 MiB that every answer keeps to.
+An app declares a kind with `MimeType=x-scheme-handler/SCHEME` in an application's desktop entry, not `Hidden`, that its installed build exports and that is named for the app. What an app says while it runs counts for nothing.
 
-An app declares a kind with `MimeType=x-scheme-handler/SCHEME` in a desktop entry that its installed build exports and that is named for the app. What an app says while it runs counts for nothing. A `Hidden=true` entry does not count, nor does an entry in the person's own `applications` folder, which is no installed app.
+**An entry is named only when a search by its name ends at this app's own file.** The portal's front end starts an entry by its name alone, and two apps whose ids begin alike (`org.example.Chat`, `org.example.Chat.Wallet`) can export one name: the one installed or updated last has it, and the account's exports come before the system's. So an app whose entry another would be started for is not named for it, and an app with no entry left is not in the answer. The search is GLib's, through the applications folders of the session's `XDG_DATA_DIRS`. The person's own `applications` folder, which GLib searches before them, is not looked at: it is no installed app's, and no sandboxed app can write there (integrity F16).
 
-The system's own kinds are the web's (`http`, `https`); mail, telephone and the other common kinds, which are not decided (D473); files, a page's own content and parts of the system (`file`, `javascript`, `data`, `blob`, `about` and the like); and every name that starts with `rouge-` or `com.rougeos.`. The whole list is in [`links.rs`](../services/apps/src/links.rs), and the portal's front end refuses the same ones.
+No app can make the answer too long for the others: of one app at most 1024 names are looked at and 64 entries read, each the name of a file (letters, digits, `.`, `_` and `-`, at most 247 of them with `.desktop` taken off); `name` is at most 200 characters, `id` and `source` at most 255; and with 50 apps at their largest the answer is under the 1 MiB that every answer keeps to. Where an installed app or an entry cannot be read, but for one that is not there, the whole call is `Failed`: an app that declares the kind is never left out silently.
+
+The system's own kinds are the web's (`http`, `https`); mail, telephone and the other common kinds, which are not decided (D473); files, a page's own content and parts of the system (`file`, `javascript`, `data`, `blob`, `about` and the like); `rouge`, and every name that starts with `rouge-`, `rouge+`, `rouge.` or `com.rougeos.`. The whole list is in [`links.rs`](../services/apps/src/links.rs), and the portal's front end refuses the same ones.
 
 Three answers, as the service writes them:
 
@@ -499,21 +501,22 @@ Three answers, as the service writes them:
 
 ### For the desktop's half
 
-The portal's front end (our patch, `os/patches/xdg-desktop-portal`) takes a link of a sandboxed app that is a web link or of an app's own kind, and asks the desktop's backend each time, before anything starts:
+The portal's front end (our patch, `os/patches/xdg-desktop-portal`) takes a link of a sandboxed app that is a web link or of an app's own kind, and asks the desktop's backend each time, before anything starts. Every other kind, a file and a folder are `NotAllowed` at once. A link that is found wrong once the request exists (an address that is none) ends it with response `2`.
 
-- **The call:** `org.freedesktop.impl.portal.AppChooser.ChooseApplication(handle, app_id, parent_window, choices, options)`. `app_id` is who asks (empty for a program in no sandbox that cannot be named). `options.content_type` is `x-scheme-handler/SCHEME`, `options.uri` the link. `choices` are desktop entries without `.desktop`.
+- **The call:** `org.freedesktop.impl.portal.AppChooser.ChooseApplication(handle, app_id, parent_window, choices, options)`. `app_id` is who asks. `options.content_type` is `x-scheme-handler/SCHEME`, `options.uri` the link. `choices` are desktop entries without `.desktop`.
 - **The answer:** `(0, {choice, activation_token})` starts `choice` with the link. `(1, {})` ends the request and nothing opens. That is what the desktop answers for an app's own kind until T2596 is built.
-- **The front end judges none of the rest.** Whether the asker is a browser (the system's own, or one that the person chose for web links), whether the person pressed just now, the question "Open Example?" and which of two apps is meant are the desktop's (D473).
+- **`0` to the asker means handed to the start**, not that the app runs.
 
-`choices` is what GLib finds for the kind, what the person's own files add included, so it says nothing about who may get the link: `Links` alone does. The front end does not check `choice` and starts any entry that it can find, so an entry of `Links` that is missing from a crowded `choices` is answered all the same, and the desktop holds to these:
+For a link of an app's own kind the desktop does this, in this order, and hands over nothing on `kind: system` (not an app's link at all), on any error and on no answer. A web link never goes to `Links`.
 
-- Ask `Links` anew for each request. Hand a link only to an entry in the `entries` of an app that `Links` names.
-- The front end finds an entry by its name, and the person's own `applications` folder comes before the installed apps'. No sandboxed app can write there or to the person's list of default apps (integrity F16), so it cannot put an entry of an installed app's name there, nor make itself the browser.
-- With two apps or more, hand over nothing before the person has chosen one.
-- A choice is kept for the app's `id`, `source` and `installation`. When one of them is another, ask again.
-- On `kind: system`, on any error and on no answer, hand over nothing.
+1. **The content type** is `x-scheme-handler/` and the scheme of `options.uri`.
+2. **The asker is a browser** (D473): the system's own, or an app the person chose for web links. The image has no browser of its own today (nothing in it declares `http` or `https`), so there is no `app_id` to know one by, and only a chosen app counts. An empty `app_id` is a program in no sandbox, which can start any app by itself.
+3. **The person pressed just now** (D473).
+4. **Ask `Links`**, anew for each request. Only an entry in the `entries` of an app that it names may get the link: the one named as the app, else the first. `choices` says nothing about that: it is what GLib finds, the person's own files included, and an entry of `Links` that is missing from a crowded `choices` is answered all the same, since the front end starts any entry it can find. Ignore `options.last_choice` and `UpdateChoices` too.
+5. **The choice:** with two apps or more, hand over nothing before the person has chosen one. A choice is kept by kind, with the app's `id`, `source` and `installation`; for a copy that comes with the system, with `place` `image` in place of an installation. It is the same for every browser, and an app that comes later does not change it (D473). Use it only where `Links` names an app with all of these; else ask, "Open Example?".
+6. **Right before the answer, ask `Links` again**, since the question can stand for long, and hand over only if it still names the entry, with the same `id`, `source` and `installation`.
 
-`SchemeSupported` of the portal still says yes for `http` and `https` alone.
+`SchemeSupported` of the portal says yes for `http` and `https` alone, and for them when something is there to open the web.
 
 ## Permissions
 

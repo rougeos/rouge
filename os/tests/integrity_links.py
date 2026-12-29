@@ -2,6 +2,7 @@
 import contextlib
 import json
 import os
+import re
 import shlex
 import time
 
@@ -18,7 +19,7 @@ NO_WEB = [["OpenURI", "mailto:someone@example.invalid"], ["OpenURI", "file:///.f
           ["OpenURI", "HTTPS://example.invalid/upper"], ["OpenFile", "/.flatpak-info"], ["OpenDirectory", "/.flatpak-info"],
           ["OpenDirectory", "/usr"], ["OpenURI", "file:///usr/"], ["OpenURI", "javascript:alert(1)"], ["OpenURI", "data:text/plain,x"],
           ["OpenURI", "blob:https://example.invalid/1"], ["OpenURI", "about:blank"], ["OpenURI", "tel:+10000000000"],
-          ["OpenURI", "rouge-settings://defaults"], ["OpenURI", "T2597-app://x"], ["OpenURI", "t2597_app://x"]]
+          ["OpenURI", "rouge-settings://defaults"], ["OpenURI", "com.rougeos.files://x"], ["OpenURI", "T2597-app://x"], ["OpenURI", "t2597_app://x"]]
 # Two apps of the tests' that declare one kind of link of their own (flatpak-repo.sh).
 LINK_A, LINK_B = "org.rouge.Test.LinkA", "org.rouge.Test.LinkB"
 APP_LINK = "t2597-app://back/{}?code=a%20b&s=1#f"
@@ -29,11 +30,12 @@ crit46 = ("os/tests/integrity_links.py and links-guest.py, in the signed-in user
           "machine's pointer. With no press: the request is answered 1 and nothing starts. Right after a press in the app's window: "
           "answered 0, one browser starts with exactly that address, a token and no sandbox of the app's. A second link from the same "
           "press, one more than 10 s after its press, and one after a press in another program's window: answered 1, nothing starts. "
-          "3 s after a press, with the person's choice saved: the chosen browser. A mail address, a file: address, an unknown kind, "
-          "HTTPS:// in capitals, OpenFile and OpenDirectory: NotAllowed, nothing starts, and the same press still opens a web link. "
+          "3 s after a press, with the person's choice saved: the chosen browser. A mail address, file:, javascript:, data:, blob:, "
+          "about: and tel: addresses, the system's own names, a kind in capitals or with _, HTTPS:// in capitals, OpenFile and "
+          "OpenDirectory: NotAllowed, nothing starts, and the same press still opens a web link. "
           "SchemeSupported says yes for https and no for mailto. With no browser: answered 1, nothing hangs. An app's own kind of "
-          "link (D473, T2597), declared by two more of the tests' Flatpak apps: the apps service names both with their source, and "
-          "none for mailto; with the desktop as built the link is answered 1 and neither app gets it. With a stand-in in the "
+          "link (D473, T2597), declared by two more of the tests' Flatpak apps: the apps service names both with name, source, "
+          "installation and entry, none for mailto, and SchemeSupported says no for it; with the desktop as built the link is answered 1 and neither app gets it. With a stand-in in the "
           "desktop's place (links-guest.py, until T2596): nothing while two declare it; with one, the link of an asker that is the "
           "person's choice for web links reaches that app as it was written, and of one that is not, nothing")
 
@@ -59,9 +61,18 @@ def opened_is(opened, browser, link):
 
 
 def declared(answer):
-    """Of Links' answer: the kind, and each app's id and source."""
-    parameters = answer.get("parameters", {})
-    return parameters.get("kind"), [(app.get("id"), app.get("source")) for app in parameters.get("apps", [])]
+    """Links' answer, with each installation that has the form of one said as that: what it is, no test can know."""
+    parameters = json.loads(json.dumps(answer.get("parameters", {})))
+    for app in parameters.get("apps", []):
+        if re.fullmatch(r"[0-9a-f]+-[0-9a-f]+", str(app.get("installation"))):
+            app["installation"] = "one"
+    return parameters
+
+
+def claimant(app):
+    """What Links says of one of the two apps, as flatpak-repo.sh makes them and the account installs them."""
+    return {"id": app, "name": app.rsplit(".", 1)[1], "source": "rouge-test", "place": "account", "installation": "one",
+            "entries": [app]}
 
 
 def own_links(guest, press_in, row, checks, ev):
@@ -81,10 +92,11 @@ def own_links(guest, press_in, row, checks, ev):
 
     say("two apps that declare one kind are installed", guest("claimers", "2")["installed"] == [LINK_A, LINK_B], [LINK_A, LINK_B])
     both = guest("declare", "t2597-app")
-    say("the apps service names both, with their source",
-        declared(both) == ("app", [(LINK_A, "rouge-test"), (LINK_B, "rouge-test")]), both)
+    say("the apps service names both, each with its name, source, installation and entry",
+        declared(both) == {"scheme": "t2597-app", "kind": "app", "apps": [claimant(LINK_A), claimant(LINK_B)]}, both)
+    row("SchemeSupported says no for a kind that an installed app declares", [["SchemeSupported", "t2597-app"]], ["no"])
     mail = guest("declare", "mailto")
-    say("the apps service names no app for a kind of the system's own", declared(mail) == ("system", []), mail)
+    say("the apps service names no app for a kind of the system's own", declared(mail) == {"scheme": "mailto", "kind": "system", "apps": []}, mail)
     nothing = {LINK_A: [], LINK_B: []}
     reaches("with the desktop as built, an app's own link is answered 1", APP_LINK.format(1), "response 1", nothing)
     guest("stand", "on")

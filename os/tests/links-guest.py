@@ -347,7 +347,7 @@ class Person:
         for name in self.installed():
             try:
                 with open(os.path.join(self.lent.USER.pw_dir, "apps", name, "data/links-got"), encoding="utf-8") as f:
-                    given[name] = f.read().split()
+                    given[name] = f.read().splitlines()
             except FileNotFoundError:
                 given[name] = []
         return given
@@ -417,7 +417,7 @@ def chosen(declaring, asker, browser):
     apps = parameters.get("apps", []) if "error" not in declaring and parameters.get("kind") == "app" else []
     if not asker or asker != browser or len(apps) != 1:
         return None
-    return min(apps[0]["entries"], default=None)
+    return next(iter(apps[0]["entries"]), None)  # the first: the one named as the app, where it has that
 
 
 def read_request(body):

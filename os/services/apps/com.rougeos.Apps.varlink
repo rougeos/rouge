@@ -426,8 +426,10 @@ type Claimant (
   # not-recorded
   installation_missing: ?string,
   # Its desktop entries that declare the kind, by name without `.desktop`: the
-  # names that the portal's front end starts it by. At most 64, each the name of
-  # a file, of letters, digits, `.`, `_` and `-`. `id` and `source` are at most
+  # names that the portal's front end starts it by, each only when a search by
+  # it ends at this app's own file. The one named as the app is first, the
+  # others are in order. At most 64, each the name of a file, of letters,
+  # digits, `.`, `_` and `-`. `id` and `source` are at most
   # 255 characters.
   entries: []string
 )

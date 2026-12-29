@@ -15,7 +15,7 @@ use crate::jobs::Jobs;
 use crate::open::{self, Marks, Running};
 use crate::refresh::Refreshes;
 use crate::sources::{Folders, Source};
-use crate::wire::{Ask, By, Call, Can, Job, JobKind, JobStep, KindOf, LookAnswer, Maker, Or, Place, Reason, Setting, Step, Updates};
+use crate::wire::{Ask, By, Call, Can, Claimant, Job, JobKind, JobStep, KindOf, LinksAnswer, LookAnswer, Maker, Or, Place, Reason, Setting, Step, Updates};
 use crate::worker::{Limits, Worker};
 use crate::Service;
 use serde_json::{json, Value};
@@ -236,7 +236,7 @@ fn account(address: &str) -> Apps {
     std::fs::write(folders.others.join(format!("{SOURCE}.flatpakrepo")), "[Flatpak Repo]\nTitle=The Shop\n").unwrap();
     order(&folders, "");
     let rules = rules(&dir);
-    Apps { state: fresh("state"), reserved: dir.join("reserved-ids"), settings: dir.join("settings"), cards: dir.join("cards"), person: root().join("none"), account: dir, image: root().join("none"), folders, rules, bus: root().join("none"), helper: built("rouge-apps-names") }
+    Apps { state: fresh("state"), reserved: dir.join("reserved-ids"), settings: dir.join("settings"), cards: dir.join("cards"), person: root().join("none"), data: vec![dir.join("exports/share")], account: dir, image: root().join("none"), folders, rules, bus: root().join("none"), helper: built("rouge-apps-names") }
 }
 
 /// The image's order of the sources, which has to be there: its lines.
@@ -289,6 +289,30 @@ fn refresh(apps: &Apps) -> Result<bool, Reason> {
     apps.refresh(SOURCE, &|_| {})
 }
 
+/// What an app of these tests exports: for each entry its name after the app's
+/// id, and the kinds it declares.
+const LINKED: &str = r#"
+linked() { # ID [SUFFIX KINDS]...
+  local id=$1; shift
+  app "$id" org.example.Platform 1
+  mkdir -p "$id/export/share/applications"
+  while (($#)); do
+    printf '[Desktop Entry]\nType=Application\nName=x\nExec=x %%u\nMimeType=%s\n' "$2" > "$id/export/share/applications/$id$1.desktop"
+    shift 2
+  done
+  flatpak build-export repo "$id" stable
+}
+"#;
+
+/// Of each app that `Links` names: its id and entries.
+fn named(apps: &Apps, scheme: &str) -> Vec<(String, Vec<String>)> {
+    apps.links(scheme).unwrap().apps.into_iter().map(|a| (a.id, a.entries)).collect()
+}
+
+fn entries(id: &str, names: &[&str]) -> (String, Vec<String>) {
+    (id.to_string(), names.iter().map(|n| n.to_string()).collect())
+}
+
 // Two apps that declare one kind of link are both named, each with where it
 // came from, by what their installed builds export (D473).
 #[test]
@@ -297,37 +321,93 @@ fn the_apps_that_declare_a_kind_of_link() {
     let repo = copied().join("repo");
     publish(
         &repo,
-        r#"
-linked() { # ID KINDS
-  app "$1" org.example.Platform 1
-  mkdir -p "$1/export/share/applications"
-  printf '[Desktop Entry]\nType=Application\nName=x\nExec=x %%u\nMimeType=%s\n' "$2" > "$1/export/share/applications/$1.desktop"
-  flatpak build-export repo "$1" stable
-}
-linked org.example.Editor 'x-scheme-handler/example;x-scheme-handler/mailto;x-scheme-handler/rouge-settings;'
-linked org.example.Chat 'x-scheme-handler/example;'
-"#,
+        &format!(
+            r#"{LINKED}
+linked org.example.Editor '' 'x-scheme-handler/example;x-scheme-handler/mailto;x-scheme-handler/rouge-settings;'
+linked org.example.Chat .about 'x-scheme-handler/example;' '' 'x-scheme-handler/example;'
+"#
+        ),
     );
     let apps = account(&format!("{}/ok", serve(repo)));
-    let named = |scheme: &str| {
-        let answer = apps.links(scheme).unwrap();
-        let apps: Vec<(String, String, Vec<String>)> = answer.apps.into_iter().map(|a| (a.id, a.source, a.entries)).collect();
-        (answer.kind, apps)
+    let whole = |id: &str, names: &[&str]| {
+        let listed = apps.list().unwrap().apps.into_iter().find(|a| a.id == id).unwrap();
+        let installation = listed.installation.clone();
+        assert!(installation.is_ok());
+        Claimant { id: id.into(), name: listed.name, source: SOURCE.into(), place: Place::Account, installation, entries: entries(id, names).1 }
     };
-    let one = |id: &str| (id.to_string(), SOURCE.to_string(), vec![id.to_string()]);
-    assert_eq!(named("example"), (KindOf::App, vec![]), "nothing is installed");
+    let answer = |scheme: &str, kind, apps: Vec<Claimant>| LinksAnswer { scheme: scheme.into(), kind, apps };
+    assert_eq!(apps.links("example"), Ok(answer("example", KindOf::App, vec![])), "nothing is installed");
     install(&apps, EDITOR);
-    assert_eq!(named("example"), (KindOf::App, vec![one(EDITOR)]));
+    assert_eq!(apps.links("example"), Ok(answer("example", KindOf::App, vec![whole(EDITOR, &[EDITOR])])));
     install(&apps, CHAT);
-    assert_eq!(named("example"), (KindOf::App, vec![one(CHAT), one(EDITOR)]));
-    let installation = |answer: crate::wire::LinksAnswer| answer.apps[0].installation.clone();
-    assert_eq!(installation(apps.links("example").unwrap()), apps.list().unwrap().apps[0].installation, "as List has it");
-    assert_eq!(named("other"), (KindOf::App, vec![]));
+    let both = vec![whole(CHAT, &[CHAT, "org.example.Chat.about"]), whole(EDITOR, &[EDITOR])];
+    assert_eq!(apps.links("example"), Ok(answer("example", KindOf::App, both)));
+    assert_eq!(apps.links("other"), Ok(answer("other", KindOf::App, vec![])));
     for kept in ["mailto", "rouge-settings"] {
-        assert_eq!(named(kept), (KindOf::System, vec![]), "{kept}: declared, and no app's");
+        assert_eq!(apps.links(kept), Ok(answer(kept, KindOf::System, vec![])), "{kept}: declared, and no app's");
     }
     sh(&apps.account, &format!("flatpak uninstall --user -y --noninteractive {CHAT}"));
-    assert_eq!(named("example"), (KindOf::App, vec![one(EDITOR)]));
+    assert_eq!(named(&apps, "example"), [entries(EDITOR, &[EDITOR])]);
+}
+
+// An app may export an entry under the id of another whose id begins with its
+// own, and only one of the two has that name among the exports, which is all
+// that the portal starts an entry by. `Links` names who would be started.
+#[test]
+fn an_app_is_named_only_for_the_entries_that_would_start_it() {
+    const CHAT: &str = "org.example.Chat";
+    const WALLET: &str = "org.example.Chat.Wallet";
+    let repo = copied().join("repo");
+    publish(
+        &repo,
+        &format!(
+            r#"{LINKED}
+linked {CHAT} '' 'x-scheme-handler/example;' .Wallet 'x-scheme-handler/example;'
+linked {WALLET} '' 'x-scheme-handler/example;'
+"#
+        ),
+    );
+    let address = format!("{}/ok", serve(repo));
+    // Whose build the entry of that name is, among an installation's exports.
+    let exported = |apps: &Apps| {
+        let to = std::fs::read_link(apps.account.join("exports/share/applications").join(format!("{WALLET}.desktop"))).unwrap();
+        let to = to.to_str().unwrap();
+        [CHAT, WALLET].into_iter().find(|id| to.contains(&format!("/app/{id}/"))).unwrap()
+    };
+    let chat = |names: &[&str]| entries(CHAT, names);
+    let wallet = entries(WALLET, &[WALLET]);
+    // Both in the account: the one installed last has the name.
+    let apps = account(&address);
+    install(&apps, CHAT);
+    install(&apps, WALLET);
+    assert_eq!(exported(&apps), WALLET);
+    assert_eq!(named(&apps, "example"), [chat(&[CHAT]), wallet.clone()]);
+    let apps = account(&address);
+    install(&apps, WALLET);
+    install(&apps, CHAT);
+    assert_eq!(exported(&apps), CHAT);
+    assert_eq!(named(&apps, "example"), [chat(&[CHAT, WALLET])]);
+    // One of the two comes with the system, whose exports are searched after the account's.
+    for (in_image, in_account) in [(WALLET, CHAT), (CHAT, WALLET)] {
+        let (image, mine) = (account(&address), account(&address));
+        install(&image, in_image);
+        install(&mine, in_account);
+        let data = [&mine, &image].map(|a| a.account.join("exports/share")).to_vec();
+        let apps = Apps { image: image.account.clone(), data, ..mine };
+        let due = if in_account == CHAT { vec![chat(&[CHAT, WALLET])] } else { vec![chat(&[CHAT]), wallet.clone()] };
+        assert_eq!(named(&apps, "example"), due, "{in_image} comes with the system");
+    }
+    // The account's copy of an app before the system's.
+    let (image, mine) = (account(&address), account(&address));
+    install(&image, WALLET);
+    install(&mine, WALLET);
+    let data = [&mine, &image].map(|a| a.account.join("exports/share")).to_vec();
+    let apps = Apps { image: image.account.clone(), data, ..mine };
+    let answer = apps.links("example").unwrap();
+    assert_eq!(answer.apps.iter().map(|a| (a.place, a.installation.is_ok())).collect::<Vec<_>>(), [(Place::Account, true)]);
+    sh(&apps.account, &format!("flatpak uninstall --user -y --noninteractive {WALLET}"));
+    let answer = apps.links("example").unwrap();
+    assert_eq!(answer.apps.iter().map(|a| (a.place, a.installation.clone())).collect::<Vec<_>>(), [(Place::Image, Err("not-recorded"))]);
 }
 
 #[test]

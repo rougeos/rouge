@@ -26,7 +26,7 @@ diff --git a/src/open-uri.c b/src/open-uri.c
 index 79e36f7..f4a8da3 100644
 --- a/src/open-uri.c
 +++ b/src/open-uri.c
-@@ -212,6 +212,76 @@ get_app_id (GAppInfo *info)
+@@ -212,6 +212,78 @@ get_app_id (GAppInfo *info)
    return xdp_get_app_id_from_desktop_id (desktop_id);
  }
  
@@ -35,17 +35,19 @@ index 79e36f7..f4a8da3 100644
 + */
 +static const char * const system_kinds[] = {
 +  "about", "admin", "afc", "afp", "appstream", "apt", "archive", "blob",
-+  "burn", "callto", "cdda", "chrome", "chrome-extension", "chrome-untrusted",
-+  "cid", "computer", "content", "cups", "data", "dav", "davs", "devtools",
-+  "dns", "edge", "fax", "feed", "file", "filesystem", "flatpak", "ftp",
-+  "ftps", "geo", "ghelp", "git", "gopher", "gphoto2", "help", "http",
-+  "https", "im", "info", "intent", "ipp", "ipps", "irc", "ircs", "jar",
-+  "javascript", "ldap", "ldaps", "magnet", "mailto", "man", "mid", "mms",
-+  "moz-extension", "mtp", "network", "news", "nfs", "nntp", "rdp", "recent",
-+  "res", "resource", "rtmp", "rtsp", "sftp", "sip", "sips", "sms", "smb",
-+  "smsto", "snap", "snews", "spice", "ssh", "svn", "tel", "telnet", "trash",
-+  "urn", "vbscript", "view-source", "vnc", "webcal", "webcals", "ws", "wss",
-+  "xmpp",
++  "burn", "calendar", "callto", "cdda", "chrome", "chrome-devtools",
++  "chrome-extension", "chrome-search", "chrome-untrusted", "cid", "computer",
++  "content", "cups", "data", "dav", "dav+sd", "davs", "davs+sd", "devtools",
++  "dns", "dns-sd", "edge", "fax", "feed", "file", "filesystem", "flatpak",
++  "flatpak+http", "flatpak+https", "ftp", "ftpes", "ftpis", "ftps", "geo",
++  "ghelp", "git", "google-drive", "gopher", "gphoto2", "help", "http", "https",
++  "im", "info", "intent", "ipp", "ipps", "irc", "ircs", "jar", "javascript",
++  "ldap", "ldaps", "magnet", "mailto", "man", "mid", "mms", "moz-extension",
++  "moz-icon", "mtp", "network", "news", "nfs", "nntp", "onedrive", "rdp",
++  "recent", "res", "resource", "rtmp", "rtsp", "sftp", "sip", "sips", "sms",
++  "smb", "smsto", "snap", "snews", "spice", "ssh", "svn", "tel", "telnet",
++  "trash", "urn", "vbscript", "view-source", "vnc", "webcal", "webcals", "ws",
++  "wss", "xmpp",
 +};
 +
 +/* Rouge: whether the first length bytes of scheme name a kind of link of an
@@ -103,7 +105,7 @@ index 79e36f7..f4a8da3 100644
  static gboolean
  is_file_uri (const char *uri)
  {
-@@ -845,6 +915,9 @@ handle_open_in_thread_func (GTask *task,
+@@ -845,6 +917,9 @@ handle_open_in_thread_func (GTask *task,
  
    g_debug ("%s", reason);
  
@@ -113,7 +115,7 @@ index 79e36f7..f4a8da3 100644
    if (skip_app_chooser)
      {
        const char *app = NULL;
-@@ -938,7 +1011,11 @@ handle_scheme_supported (XdpDbusOpenURI *object,
+@@ -938,7 +1013,11 @@ handle_scheme_supported (XdpDbusOpenURI *object,
        return G_DBUS_METHOD_INVOCATION_HANDLED;
      }
  
@@ -126,7 +128,7 @@ index 79e36f7..f4a8da3 100644
  
    g_debug ("Handler for scheme: %s%s found.", arg_scheme, app_info ? "" : " not");
    g_dbus_method_invocation_return_value (invocation, g_variant_new ("(b)", app_info != NULL));
-@@ -970,6 +1047,10 @@ handle_open_uri (XdpDbusOpenURI *object,
+@@ -970,6 +1049,10 @@ handle_open_uri (XdpDbusOpenURI *object,
        return G_DBUS_METHOD_INVOCATION_HANDLED;
      }
  
@@ -137,7 +139,7 @@ index 79e36f7..f4a8da3 100644
    if (!g_variant_lookup (arg_options, "writable", "b", &writable))
      writable = FALSE;
  
-@@ -1006,6 +1087,9 @@ handle_open_file (XdpDbusOpenURI *object,
+@@ -1006,6 +1089,9 @@ handle_open_file (XdpDbusOpenURI *object,
                   GVariant *arg_fd,
                   GVariant *arg_options)
  {
@@ -147,7 +149,7 @@ index 79e36f7..f4a8da3 100644
    OpenURI *open_uri = (OpenURI *) object;
    XdpRequest *request = xdp_request_from_invocation (invocation);
    g_autoptr(GTask) task = NULL;
-@@ -1067,6 +1151,9 @@ handle_open_directory (XdpDbusOpenURI *object,
+@@ -1067,6 +1153,9 @@ handle_open_directory (XdpDbusOpenURI *object,
                         GVariant *arg_fd,
                         GVariant *arg_options)
  {
