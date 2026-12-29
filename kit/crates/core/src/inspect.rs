@@ -368,7 +368,8 @@ pub fn serve(path: &str, ins: Arc<dyn Inspector>) -> std::io::Result<()> {
                         continue;
                     }
                     let reply = handle(ins.as_ref(), &line);
-                    if writeln!(out, "{reply}").is_err() {
+                    // In one piece: written by its parts, each bracket and name was a write of its own (T1394).
+                    if out.write_all(format!("{reply}\n").as_bytes()).is_err() {
                         break;
                     }
                 }
