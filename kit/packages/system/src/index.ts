@@ -68,7 +68,7 @@ export { isUnconnected } from "./networkState.ts";
 export type {
   CableState, Internet, JoinedNetwork, JoiningNetwork, NetworkBars, NetworkConnection, NetworkName, NetworkSecurity, NetworkState, WifiState,
 } from "./networkState.ts";
-export { onMinute } from "./minute.ts";
+export { lookAtClock, onMinute } from "./minute.ts";
 export { useNearbyNetworks } from "./useNearbyNetworks.ts";
 export type { NearbyList } from "./useNearbyNetworks.ts";
 export type { AppCopies, AppCopy } from "./appCopies.ts";
