@@ -3011,7 +3011,9 @@ def cmd_stopanswers(user):
     start()
 
     # A sign-in held with its volume open and mounted, not yet the person's
-    # home: it has the account's lock, for which the stop has to wait.
+    # home: it has the account's lock, for which the stop has to wait. Held for
+    # longer than the 2 s that the stop gives any request under way (above): until
+    # then it waits without that lock too.
     def left():
         """The folder's mappings, and what is mounted at its places."""
         places = (f"/home/{user}/", f"/run/rouge/accounts/mnt/{user}/")
@@ -3023,7 +3025,7 @@ def cmd_stopanswers(user):
     res["left_while_held"] = left()
     stopping, took = stop()
     res["all_out_opening"] = begun("signout-all", at)
-    time.sleep(1)
+    stopping.join(5)
     res["stop_waits_for_it"] = stopping.is_alive()
     if os.path.exists(PAUSED):
         os.unlink(PAUSED)
