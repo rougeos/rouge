@@ -602,6 +602,18 @@ mod tests {
     }
 
     #[test]
+    fn a_time_that_was_cut_is_not_read_beyond() {
+        // The last bytes of the room: the kernel had no more for the three times.
+        let mut control = Control::new(64).unwrap();
+        let from = Control::FEW - 16;
+        control.write(from, bytes_of(&Timespec64 { seconds: 7, nanoseconds: 9 }));
+        let head = ControlHead64 { length: 32, level: 1, kind: 37 };
+        let mut content = Content { from, size: 16, short: None };
+        content.shorten_time(&mut control, &head);
+        assert_eq!(content.short.unwrap()[..8], [7, 0, 0, 0, 9, 0, 0, 0]);
+    }
+
+    #[test]
     fn times_in_control_items_are_shortened() {
         let mut control = Control::new(64).unwrap();
         control.write(16, bytes_of(&Timespec64 { seconds: 7, nanoseconds: 9 }));

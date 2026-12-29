@@ -360,6 +360,11 @@ enum EventFile {
     Played,
 }
 
+/// A device's two numbers.
+fn numbers_of(device: u64) -> (u64, u64) {
+    (device >> 8 & 0xfff, device & 0xff)
+}
+
 /// Whether the file's events have the time in front: 24 bytes for the kernel, 16 for the program. The file
 /// tells that, never what is read or written. It is asked before the request, so that a request waits at
 /// the same file that was asked.
@@ -372,7 +377,7 @@ fn events_of(file: u32) -> Option<EventFile> {
         return None;
     }
     let stat = stat_of(file)?;
-    let (major, minor) = (stat.special_device >> 8 & 0xfff, stat.special_device & 0xff);
+    let (major, minor) = numbers_of(stat.special_device);
     if stat.mode & KIND != CHARACTERS {
         return None;
     }
@@ -603,6 +608,13 @@ mod tests {
         // Wine's ways to wait, but not a disk's.
         assert!(is_passed_on(0x4028_4e82) || is_passed_on(0xc028_4e82));
         assert!(!is_passed_on(0x4e40));
+    }
+
+    #[test]
+    fn a_device_number_has_more_than_eight_bits_on_each_side() {
+        // /dev/uinput, and another device of the same kind whose second number ends in the same bits.
+        assert_eq!(numbers_of(0x0adf), (10, 223));
+        assert_eq!(numbers_of(0x0010_0adf), (10, 479));
     }
 
     #[test]
