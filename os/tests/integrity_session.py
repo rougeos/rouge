@@ -953,8 +953,9 @@ except (ValueError, KeyError, TypeError):
     ev39, checks39 = [], {}
     title24 = "An app gets from the sound server what it needs to play and to record"
     crit24 = ("From inside a Flatpak app with the sound permission alone (org.rouge.Test.Sound): the server answers; "
-              "a silent stream plays; with the person's yes to the microphone a recording gets the sound that the test "
-              "feeds into a source of its own (without the yes it would be silence, T2299); there is no "
+              "a silent stream plays; a yes to the microphone given before the app's first start is gone after it; with "
+              "the person's yes given then, and still kept, a recording gets the sound that the test feeds into a "
+              "source of its own (without the yes it would be silence, T2299); there is no "
               "/dev/snd, which the machine itself has; loading a module is refused, to the app and to a program of the "
               "person's outside it. The machine's beeper is not a sound card, though the kernel has the driver for it.")
     ev, checks = [], {}
@@ -1288,9 +1289,24 @@ except (ValueError, KeyError, TypeError):
                 return None if "error" in reply else reply["parameters"]
             except (ValueError, IndexError, KeyError, TypeError):
                 return None
-        revision = (answers24("Read") or {}).get("revision")
-        is_yes = answers24("Save", app="org.rouge.Test.Sound", origin="settings",
-                           answers=[{"word": "microphone", "yes": True}], revision=revision) is not None
+
+        def yes24():
+            revision = (answers24("Read") or {}).get("revision")
+            return answers24("Save", app="org.rouge.Test.Sound", origin="settings",
+                             answers=[{"word": "microphone", "yes": True}], revision=revision) is not None
+
+        def kept24():
+            """What Read says is kept for the app and the microphone."""
+            apps = (answers24("Read", app="org.rouge.Test.Sound") or {}).get("apps") or [{}]
+            return next((w.get("state") for w in apps[0].get("words", []) if w.get("word") == "microphone"), None)
+
+        # An app's first start drops what was said about it before
+        # (os/services/answers/README.md, "The dialog at a start": "Another
+        # install than the one kept is another app, and so is the first one:
+        # what was said before is dropped in the same save."). A yes given
+        # before it is tried here; the test's own is given after it, when a
+        # person can give one in Settings. The next step is that first start.
+        is_early = yes24()
         # The machine has a beeper and the kernel a driver that makes a sound
         # card of it (T1828).
         _, o = v.run("ls -d /sys/devices/platform/pcspkr; grep -c '/snd-pcsp' /usr/lib/modules/$(uname -r)/modules.dep; "
@@ -1303,7 +1319,10 @@ except (ValueError, KeyError, TypeError):
                       "< /run/g3/sound-guest.sh'", timeout=90, lines=12)
         got = dict(l.split("=", 1) for l in o.splitlines() if "=" in l and not l.startswith("rc="))
         ev24.append(f"--- inside the app (rc {rc})\n{o}")
+        checks24["a yes given before the app's first start does not count"] = is_early and kept24() == "unanswered"
+        is_yes = yes24()
         push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "sound-graph.py"), "/run/g3/sound-graph.py")
+        checks24["the person's yes is kept right before the recording"] = is_yes and kept24() == "yes"
         rc, o = rcrun(f"timeout 60 {U} flatpak run --command=bash org.rouge.Test.Sound -c '{G24_RECORD}' "
                       f"| python3 -I -c '{G24_COUNT}' > /run/g3/g24.app & sleep 3; "
                       f"{mgr} pw-dump -r /run/user/{uid}/pipewire-0-manager | python3 -I /run/g3/sound-graph.py; "
@@ -1890,7 +1909,7 @@ except (ValueError, KeyError, TypeError):
     record("G36", title36, crit36, ok36, f"checks: {checks36}\n" + "\n".join(ev36))
     ok39 = verdict(checks39, lost and len(checks39) < 36) if lost else all(checks39.values()) and len(checks39) == 36
     record("G39", title39, crit39, ok39, f"checks: {checks39}\n" + "\n".join(ev39))
-    ok24 = verdict(checks24, lost and len(checks24) < 10) if lost else all(checks24.values()) and len(checks24) == 10
+    ok24 = verdict(checks24, lost and len(checks24) < 12) if lost else all(checks24.values()) and len(checks24) == 12
     record("G24", title24, crit24, ok24, f"checks: {checks24}\n" + "\n".join(ev24))
     ok31 = verdict(checks31, lost and len(checks31) < 13) if lost else all(checks31.values()) and len(checks31) == 13
     record("G31", title31, crit31, ok31, f"checks: {checks31}\n" + "\n".join(ev31))
