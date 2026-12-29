@@ -23,7 +23,7 @@ mod linux {
     use std::thread::sleep;
     use std::time::{Duration, Instant};
 
-    use kit_core::surface::{Caret, Cursor, Frame, FrameHandle, Layer, Lent, SurfaceHold};
+    use kit_core::surface::{Caret, Cursor, Form, Frame, FrameHandle, Layer, Lent, Matrix, PixelShape, SurfaceHold, Turn};
     use kit_video::{Player, State};
 
     const FPS: usize = 25;
@@ -49,6 +49,8 @@ mod linux {
         /// When each click in the sound fell due.
         clicks: Vec<Instant>,
         states: Vec<State>,
+        /// The last picture's size and form.
+        form: Option<((u32, u32), Form)>,
     }
 
     #[derive(Clone, Default)]
@@ -57,11 +59,14 @@ mod linux {
     impl SurfaceHold for Screen {
         fn present(&self, _layer: Layer, frame: Frame<'_>, _lent: Option<Lent>) {
             let now = Instant::now();
-            let FrameHandle::Bgra { data, stride } = frame.handle else { return };
+            let FrameHandle::Nv12 { luma, luma_stride, .. } = frame.handle else { return };
             // The number in eight blocks of black and white.
-            let row = &data[stride as usize * (frame.height as usize / 2)..];
-            let number = (0..8).filter(|bit| row[(bit * WIDTH / 8 + WIDTH / 16) * 4] > 128).map(|bit| 1 << bit).sum();
-            self.0.lock().unwrap().pictures.push((now, number));
+            let row = &luma[luma_stride as usize * (frame.height as usize / 2)..];
+            let width = frame.width as usize;
+            let number = (0..8).filter(|bit| row[bit * width / 8 + width / 16] > 128).map(|bit| 1 << bit).sum();
+            let mut seen = self.0.lock().unwrap();
+            seen.form = Some(((frame.width, frame.height), frame.form));
+            seen.pictures.push((now, number));
         }
         fn popup(&self, _rect: Option<[f32; 4]>) {}
         fn cursor(&self, _cursor: Cursor) {}
@@ -182,6 +187,23 @@ mod linux {
             assert!(launch(dir, &format!("{video} ! {encode} ! queue ! m. {audio} ! {hear} ! queue ! m. {mux} name=m ! filesink location={name}")), "BROKEN: {name} was not made");
         };
         both(vp8, "opusenc", "webmmux", "clip.webm");
+        // Clips of a few pictures, each with something to say of them: after the encoder the caps say
+        // what the container is to write.
+        let said = |name: &str, size: &str, mux: &str, after: &str| {
+            let line = format!("videotestsrc num-buffers=5 ! video/x-raw,format=I420,{size},framerate={FPS}/1 ! {after} ! {mux} ! filesink location={name}");
+            assert!(launch(dir, &line), "BROKEN: {name} was not made");
+        };
+        let plain = |size: &str| format!("{vp8} ! capssetter replace=true caps=video/x-vp8,{size},framerate={FPS}/1");
+        let named = |colorimetry: &str| format!("{vp8} ! capssetter join=true caps=video/x-vp8,colorimetry=(string){colorimetry}");
+        let (small, large) = ("width=320,height=240", "width=1280,height=720");
+        said("small.webm", small, "webmmux", &plain(small));
+        said("large.webm", large, "webmmux", &plain(large));
+        said("full709.mkv", small, "matroskamux", &named("1:3:5:1"));
+        said("limited601.mkv", large, "matroskamux", &named("bt601"));
+        said("wide-pixels.mkv", small, "matroskamux", &format!("{vp8} ! capssetter join=true caps=video/x-vp8,pixel-aspect-ratio=(fraction)2/1"));
+        for turn in ["90", "180", "270"] {
+            said(&format!("turned{turn}.mp4"), small, "mp4mux", &format!("vp9enc deadline=1 ! taginject tags=image-orientation=rotate-{turn}"));
+        }
         // Streams that this machine decodes and the list leaves out.
         both("jpegenc", "opusenc", "matroskamux", "jpeg.mkv");
         both(vp8, "avenc_aac", "matroskamux", "aac.mkv");
@@ -196,9 +218,13 @@ mod linux {
         let dir: PathBuf = std::env::temp_dir().join(format!("kit-video-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let dir = std::fs::canonicalize(dir).unwrap();
-        // The player's own start finds a machine whose plugins nobody has listed yet.
+        // The player's own start finds a machine whose plugins nobody has listed yet. And it has no sound
+        // server to reach, as an app that may not play sound has none.
         // SAFETY: no other thread reads the environment yet.
-        unsafe { std::env::set_var("GST_REGISTRY", dir.join("player.bin")) };
+        unsafe {
+            std::env::set_var("GST_REGISTRY", dir.join("player.bin"));
+            std::env::set_var("PULSE_SERVER", format!("unix:{}", dir.join("no-server").display()));
+        }
         check(!loaded("libgst"), "no GStreamer is loaded before a video is opened");
         make(&dir);
         for name in ["jpeg.mkv", "aac.mkv"] {
@@ -206,6 +232,9 @@ mod linux {
             check(decodes, format!("this GStreamer decodes {name} when nothing restricts it"));
         }
         plays(&dir);
+        silent(&dir);
+        formed(&dir);
+        chips(&dir);
         refused(&dir);
         check(!loaded("libgstlibav") && !loaded("libavcodec"), "FFmpeg was never loaded");
         let _ = std::fs::remove_dir_all(&dir);
@@ -291,6 +320,71 @@ mod linux {
         sleep(Duration::from_millis(800));
         check(screen.count() == pictures && screen.0.lock().unwrap().clicks.len() == clicks, "closed while playing: no picture and no sound follows");
         check(!is_open(&path), "closed: the file is let go");
+    }
+
+    /// With the speakers asked for and no sound server there.
+    fn silent(dir: &Path) {
+        let screen = Screen::default();
+        let states = screen.0.clone();
+        let file = File::open(dir.join("clip.webm")).unwrap();
+        let player = Player::open(file, Arc::new(screen.clone()), move |state| states.lock().unwrap().states.push(state)).expect("GStreamer");
+        check(screen.wait(State::Ready), format!("no sound server: ready, not {:?}", screen.state()));
+        let mark = screen.count();
+        player.play();
+        sleep(Duration::from_millis(2000));
+        let (at, numbers) = (player.position().unwrap_or(-1.0), screen.since(mark));
+        check((1.6..2.3).contains(&at) && (40..=56).contains(&numbers.len()), format!("no sound server: plays at its own pace ({at:.2} s, {} pictures after 2 s)", numbers.len()));
+        player.seek(9.5);
+        check(screen.wait(State::Ended), "no sound server: the end is told");
+    }
+
+    /// One picture of a file, and what the player says of it.
+    fn first(dir: &Path, name: &str) -> (Option<(u32, u32)>, Option<((u32, u32), Form)>) {
+        let screen = Screen::default();
+        let player = screen.open(File::open(dir.join(name)).unwrap());
+        screen.wait(State::Ready);
+        let form = screen.0.lock().unwrap().form;
+        (player.size(), form)
+    }
+
+    fn formed(dir: &Path) {
+        for (name, what, matrix, is_full) in [
+            ("small.webm", "a file that names no colours, below 720 lines: BT.601, limited", Matrix::Bt601, false),
+            ("large.webm", "a file that names no colours, from 720 lines: BT.709, limited", Matrix::Bt709, false),
+            ("full709.mkv", "a file that names BT.709, full range", Matrix::Bt709, true),
+            ("limited601.mkv", "a file that names BT.601 at 720 lines", Matrix::Bt601, false),
+        ] {
+            let (_, form) = first(dir, name);
+            let color = form.map(|f| (f.1.color.matrix, f.1.color.is_full_range));
+            check(color == Some((matrix, is_full)), format!("{what} ({color:?})"));
+        }
+        for (turn, seen) in [(1, (240, 320)), (2, (320, 240)), (3, (240, 320))] {
+            let (size, form) = first(dir, &format!("turned{}.mp4", turn * 90));
+            let said = form.map(|f| (f.0, f.1.turn));
+            check(said == Some(((320, 240), Turn { quarters: turn, is_mirrored: false })) && size == Some(seen), format!("turned by {} degrees: said with its pictures, seen as {seen:?} ({said:?}, {size:?})", turn * 90));
+        }
+        let (size, form) = first(dir, "wide-pixels.mkv");
+        let said = form.map(|f| f.1.pixel);
+        check(said == Some(PixelShape { wide: 2, high: 1 }) && size == Some((640, 240)), format!("pixels twice as wide as high: seen as 640 by 240 ({said:?}, {size:?})"));
+    }
+
+    /// The chip's way where there is no chip: a decoder of the processor's is sent down it.
+    fn chips(dir: &Path) {
+        for (what, caps) in [
+            ("a decoder that gives no dmabufs after all", c"video/x-raw(memory:DMABuf),format=DMA_DRM"),
+            ("pictures that turn out to be no dmabufs", c"video/x-raw"),
+        ] {
+            kit_video::take_chip_way(Some(caps));
+            let screen = Screen::default();
+            let player = screen.open(File::open(dir.join("clip.webm")).unwrap());
+            let ready = screen.wait(State::Ready);
+            player.play();
+            sleep(Duration::from_millis(1500));
+            let way = player.way();
+            let numbers = screen.since(0);
+            check(ready && screen.state() == State::Ready && numbers.len() > 20 && !way.is_dmabuf && way.decoder == "vp8dec", format!("{what}: plays through memory ({way:?}, {:?}, {} pictures)", screen.state(), numbers.len()));
+            kit_video::take_chip_way(None);
+        }
     }
 
     fn refused(dir: &Path) {
