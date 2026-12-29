@@ -1,11 +1,11 @@
 ---
 id: T2362
 title: Machine area: it opens only for a system that we signed
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T10:18Z
+updated: 2026-12-29T10:33Z
 parent: T246
 ---
 
@@ -22,3 +22,7 @@ An administrator will be able to give a new password (D464), and the key for tha
 - [ ] A page says what the key is bound to, and how a person gets back when a check no longer fits: an update, a rollback, new firmware, new start-up keys
 - [ ] On virtual firmware a system that is not signed by us does not get the key, and ours does after an update and after a rollback
 - [ ] Read by both outside readers before it lands
+
+## Log
+
+- 2026-12-29T10:33Z started

@@ -1,11 +1,11 @@
 ---
 id: T2449
 title: Bluetooth and the network service let go of the machine area when it is stopped by hand
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T18:36Z
+updated: 2026-12-29T10:59Z
 parent: T2391
 ---
 
@@ -21,3 +21,7 @@ Small, and it waits: it is a change of three unit files, for a later joint branc
 
 - [ ] bluetooth.service and rouge-network.service stop with the machine area, as UPower and the idle guard do
 - [ ] MS1 and MS2 pass without stopping either by name
+
+## Log
+
+- 2026-12-29T10:59Z started

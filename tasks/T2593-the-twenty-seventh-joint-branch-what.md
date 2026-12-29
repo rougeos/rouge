@@ -1,0 +1,21 @@
+---
+id: T2593
+title: The twenty-seventh joint branch: what goes in, and its image
+status: in-progress
+owner: os-coordinator
+area: os
+created: 2026-12-29
+updated: 2026-12-29T11:05Z
+---
+
+## Goal
+
+The twenty-seventh image of the base brings the desktop's 71st build and what the day's work on the base has ready.
+
+- the desktop's pin, 7fa4482bd6
+- the wait helper of the tests (T2587)
+- what else is read and green by then: the caller's checks written once (T2528), the services that cannot start (T2574), Flathub's changed key (T2343), the guard's estimate (T1542), the tiny files (T2494), the machine area (T2362, T2449), the names of the development image (T2577)
+
+## Log
+
+- 2026-12-29T11:05Z started

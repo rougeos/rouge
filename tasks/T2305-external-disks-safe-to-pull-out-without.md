@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T08:23Z
+updated: 2026-12-29T10:03Z
 parent: T2034
 ---
 
@@ -215,3 +215,4 @@ First a design with a trial, at most one page: when a drive at rest can honestly
   - The desktop's side of it is on main since today: ejecting a disk that is in use says who uses it and can quit those apps. It comes into an image with the twenty-fifth.
 - 2026-12-29T06:43Z The check of external disks passes on the twenty-fourth image, with two people at one disk (G29, run 52449855772). It lands with that image.
 - 2026-12-29T08:23Z The full run of the twenty-fourth image passes in its disk checks. It lands with that image, after a short run of two repaired tests.
+- 2026-12-29T10:03Z In the twenty-fourth image, on main. Left: other file systems as rows of the image's tests, what it costs in speed, and the dialog that names the app, which needs the desktop of the twenty-fifth.

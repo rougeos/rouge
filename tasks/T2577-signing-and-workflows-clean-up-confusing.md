@@ -1,11 +1,11 @@
 ---
 id: T2577
 title: Signing and workflows: clean up confusing lab vs dev channel naming
-status: queued
+status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T09:49Z
+updated: 2026-12-29T11:06Z
 parent: T2294
 ---
 
@@ -39,3 +39,8 @@ Clean up the naming consistently across workflows, environments, scripts (`os/to
   - (2) With the drill (T2576): os/tools/dev-keys next writes the second generation into the new environment. GitHub does not give a stored secret back, so a new one is the way to move it.
   - (3) Then the old environment goes, with the four secrets from before T2294.
   - Needed first: next renews the boot key and the image key today; it must renew the module key too. An image carries the certificate for its own modules, so that key can change with any image.
+- 2026-12-29T09:50Z The order and the two changes of settings at GitHub (the new environment with the same branch rule; the old one deleted once the second generation is in use) are approved by the lead coordinator, after the owner's request in this task.
+- 2026-12-29T10:32Z started
+- 2026-12-29T10:59Z Renamed on a local branch: dev-seal (workflow, job, tools), dev-tag, and the public certificates now beside the image's. What GitHub, the registry or an installed computer knows by name keeps it. Waiting on the coordinator's reading.
+- 2026-12-29T10:59Z dev-keys next now renews the module key too; the rehearsal checks it, and the full signing check passed with throwaway keys.
+- 2026-12-29T11:06Z Renamed on a local branch, and read next. It lands after the new keys (T2294).

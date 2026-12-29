@@ -1,11 +1,11 @@
 ---
 id: T2343
 title: Apps: a changed Flathub key reaches the accounts that exist already
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T19:14Z
+updated: 2026-12-29T10:36Z
 parent: T1600
 ---
 
@@ -26,3 +26,5 @@ Two things to weigh first: that way also puts the address right, which would und
 ## Log
 
 - 2026-12-28T19:14Z Flatport's keys now reach accounts that exist with a system update (T1600, c679471ad). The same way is there for Flathub's.
+- 2026-12-29T10:32Z started
+- 2026-12-29T10:36Z Rule proposed and built: only Flathub's key is put right at sign-in, at any address; the entry is never written, so a mirror, a filter and the switch stay, and an account whose key is the image's is left alone.

@@ -5,9 +5,7 @@ status: in-progress
 owner: dev-keys
 area: os
 created: 2026-12-28
-updated: 2026-12-29T07:12Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-29T09:55Z
 parent: T1546
 priority: high
 ---
@@ -40,6 +38,10 @@ It takes a few seconds and asks nothing. Then:
 It also puts three new signing keys into the project's settings on GitHub, with your `gh` login. Today's keys stay until the test PC has moved.
 
 Until you delete the file, any program on your Mac can read it, agents included. For these test keys that is fine; the keys for people's computers will be made another way.
+
+## Answer
+
+- 2026-12-29T09:51Z wrote: Done.
 
 ## Done when
 
@@ -94,3 +96,9 @@ Until you delete the file, any program on your Mac can read it, agents included.
 - 2026-12-29T05:42Z priority: high
 - 2026-12-29T07:08Z answered: Yeah I'm not doing ANY of this. This is for the dev keys, give me a simple command to generate on disk and I'll add to 1Password.
 - 2026-12-29T07:12Z asked: One command, as you asked. In Terminal, from the project's folder: `os/tools/dev-keys simple ~/rouge-dev-keys` It takes a few seconds and asks nothing. Then: (1) Add `~/rouge-dev-keys/PRIVATE-rouge-dev-keys.txt` to 1Password. (2) Delete that file: `rm ~/rouge-dev-keys/PRIVATE-rouge-dev-keys.txt` (3) Answer "done" here. I take the public half, which is in the same folder, and move the test PC over. It also puts three new signing keys into the project's settings on GitHub, with your `gh` login. Today's keys stay until the test PC has moved. Until you delete the file, any program on your Mac can read it, agents included. For these test keys that is fine; the keys for people's computers will be made another way.
+- 2026-12-29T09:51Z answered: Done.
+- 2026-12-29T09:55Z The owner has made the keys and put the private file away; only the public folder was read here.
+  - The real certificates are on base/dev-keys (7d0ac5275c) in place of the stand-ins, with today's main. Each signing key is issued by its own root, and the roots for images cannot start a computer.
+  - The source checks pass; the script's rehearsal with throwaway keys ran through.
+  - Run 52495570169 rehearses sealing, signing and refusing on the branch.
+  - Then: the landing, an image signed by the new keys, the test PC. The old keys go last.

@@ -1,11 +1,11 @@
 ---
 id: T1542
 title: Memory: what has to be right before the guard may pause an app
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-25
-updated: 2026-12-25T11:22Z
+updated: 2026-12-29T10:36Z
 parent: T1308
 ---
 
@@ -32,3 +32,4 @@ The memory guard is built with pausing switched off: it watches and logs. Before
   - The session's own programs are protected already, and kept answering in all six runs.
   - A candidate: a ceiling on the memory of all apps together (6.4 of 8 GB was tried), so that the app that fills the memory frees it. Worst 2 s on disk and 4 s compressed, once each; the figures swing too much to call that proof. It needs repeats, a rule for its size on other computers, and a look at what it does to the guard's own estimate.
   - Order: first the guard in time, then the ceiling if the check is still slow.
+- 2026-12-29T10:36Z started
