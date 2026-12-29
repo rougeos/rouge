@@ -94,20 +94,20 @@ impl Person {
 
 /// Whether it is not known that the last save is on the disk. Its lock is held
 /// for a whole call of that person.
-type Unsure = bool;
+pub(crate) type Unsure = bool;
 
 pub struct Store {
     pub dir: PathBuf,
     pub words: Vec<String>,
     pub folders: Folders,
     pub changed: changed::Files,
-    people: Mutex<HashMap<u32, Arc<Mutex<Unsure>>>>,
+    pub(crate) people: Mutex<HashMap<u32, Arc<Mutex<Unsure>>>>,
     swept: AtomicBool,
 }
 
 /// Why, for the journal: the first twenty, then one in a thousand, so that no
 /// caller can fill it.
-fn failed(what: &str, e: impl std::fmt::Display) -> Error {
+pub(crate) fn failed(what: &str, e: impl std::fmt::Display) -> Error {
     static N: AtomicU64 = AtomicU64::new(0);
     let n = N.fetch_add(1, Ordering::Relaxed) + 1;
     if n <= 20 || n % 1000 == 0 {
@@ -116,7 +116,7 @@ fn failed(what: &str, e: impl std::fmt::Display) -> Error {
     Error::Failed
 }
 
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
@@ -178,13 +178,16 @@ impl Store {
         Ok((self.app(&p, app), p.revision))
     }
 
+    /// Everything that was kept for one app: its answers, and the kinds of
+    /// link that lead to it. A fault in one file does not keep the other.
     pub fn forget(&self, uid: u32, app: &str, is_there: &dyn Fn() -> bool) -> Result<(), Error> {
+        let links = self.forget_links_to(uid, app, is_there);
         self.change(uid, is_there, |p| {
             p.apps.remove(app);
             p.asked.remove(app);
             Ok(())
-        })
-        .map(|_| ())
+        })?;
+        links
     }
 
     /// A change of the person's answers, which is on the disk when this returns,
@@ -217,13 +220,7 @@ impl Store {
     /// now. Those of an earlier account with this number are nobody's; its
     /// revision goes on, so that it never goes back.
     fn load(&self, uid: u32, unsure: &mut Unsure) -> Result<Person, Error> {
-        // Nothing is said of a save that a power cut could still take back.
-        if *unsure {
-            std::fs::File::open(&self.dir).and_then(|d| d.sync_all()).map_err(|e| failed("the state folder", e))?;
-            *unsure = false;
-        }
-        let folder = self.folders.uuid(uid).map_err(|e| failed(&format!("uid {uid}: the folder"), e))?;
-        self.sweep();
+        let folder = self.open(uid, unsure)?;
         let kept = state::load(&self.dir, &format!("{uid}.json"), FILE_MAX)
             .map_err(|e| e.to_string())
             .and_then(|b| b.map(|b| Person::parse(&b)).transpose())
@@ -232,6 +229,19 @@ impl Store {
             Some(p) if p.folder == folder => p,
             other => Person { version: VERSION, folder, revision: other.map_or(0, |p| p.revision), apps: BTreeMap::new(), asked: BTreeMap::new() },
         })
+    }
+
+    /// Before a file of the person's is read: the UUID of the folder that they
+    /// have now.
+    pub(crate) fn open(&self, uid: u32, unsure: &mut Unsure) -> Result<String, Error> {
+        // Nothing is said of a save that a power cut could still take back.
+        if *unsure {
+            std::fs::File::open(&self.dir).and_then(|d| d.sync_all()).map_err(|e| failed("the state folder", e))?;
+            *unsure = false;
+        }
+        let folder = self.folders.uuid(uid).map_err(|e| failed(&format!("uid {uid}: the folder"), e))?;
+        self.sweep();
+        Ok(folder)
     }
 
     fn app(&self, p: &Person, id: &str) -> App {
@@ -256,7 +266,7 @@ impl Store {
             Err(e) => return rouge_peer::log!("rouge-answers: the state folder: {e}"),
         };
         for name in entries.flatten().filter_map(|e| e.file_name().into_string().ok()) {
-            let gone = match name.strip_suffix(".json").and_then(|n| n.parse().ok()) {
+            let gone = match name.strip_suffix(".json").map(|n| n.strip_suffix(".links").unwrap_or(n)).and_then(|n| n.parse().ok()) {
                 Some(uid) => match self.folders.account(uid) {
                     Ok(a) => a == Account::Gone,
                     Err(e) => return rouge_peer::log!("rouge-answers: uid {uid}: whether the account is there: {e}"),
@@ -286,19 +296,19 @@ impl Store {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::changed::tests::nobody_else;
     use crate::folder::tests::{accounts, sys, ONE, TWO};
     use crate::messages::{read_reply, REPLY_MAX};
     use crate::words;
 
-    const ANN: u32 = 1000;
-    const BOB: u32 = 1001;
-    const MAPS: &str = "org.gnome.Maps";
+    pub(crate) const ANN: u32 = 1000;
+    pub(crate) const BOB: u32 = 1001;
+    pub(crate) const MAPS: &str = "org.gnome.Maps";
 
     /// A store of its own, with Ann and Bob signed in.
-    fn store(name: &str) -> Store {
+    pub(crate) fn store(name: &str) -> Store {
         let d = std::env::temp_dir().join(format!("rouge-answers-{}-store-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(d.join("state")).unwrap();
@@ -309,7 +319,7 @@ mod tests {
         Store::new(d.join("state"), words::of_the_image(), folders, changed::Files::new(d.join("changed"), nobody_else))
     }
 
-    fn again(s: &Store) -> Store {
+    pub(crate) fn again(s: &Store) -> Store {
         let folders = Folders { accounts: s.folders.accounts.clone(), sys: s.folders.sys.clone() };
         Store::new(s.dir.clone(), s.words.clone(), folders, changed::Files::new(s.changed.dir.clone(), nobody_else))
     }
@@ -324,7 +334,7 @@ mod tests {
     }
 
     /// A caller that waits for its answer.
-    fn there() -> bool {
+    pub(crate) fn there() -> bool {
         true
     }
 

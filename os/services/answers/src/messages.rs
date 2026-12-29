@@ -102,17 +102,85 @@ impl Asked {
     /// The one as Flatpak writes it (`none` where a file system keeps no
     /// births), the other a SHA-256.
     pub fn is_one(&self) -> bool {
-        let is_hex = |s: &str| s.bytes().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'));
-        let halves = self.installation.split_once('-').is_some_and(|(a, b)| [a, b].iter().all(|h| (1..=16).contains(&h.len()) && is_hex(h)));
-        (halves || self.installation == "none") && self.commit.len() == 64 && is_hex(&self.commit)
+        is_installation(&self.installation) && self.commit.len() == 64 && is_hex(&self.commit)
     }
 }
+
+fn is_hex(s: &str) -> bool {
+    s.bytes().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+fn is_installation(s: &str) -> bool {
+    let halves = s.split_once('-').is_some_and(|(a, b)| [a, b].iter().all(|h| (1..=16).contains(&h.len()) && is_hex(h)));
+    halves || s == "none"
+}
+
+/// The app that was chosen for one kind of link (D473): one install of it, or,
+/// with no `installation`, the copy that comes with the system.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Chosen {
+    pub id: String,
+    pub source: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub installation: Option<String>,
+}
+
+impl Chosen {
+    pub fn is_one(&self) -> bool {
+        is_app_id(&self.id)
+            && (1..=NAME_MAX).contains(&self.source.len())
+            && !self.source.chars().any(char::is_control)
+            && self.installation.as_deref().is_none_or(is_installation)
+    }
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct Link {
+    pub scheme: String,
+    #[serde(flatten)]
+    pub chosen: Chosen,
+}
+
+/// The longest name of a kind of link, and of a source.
+const NAME_MAX: usize = 255;
+
+/// A kind of link by its form, as `rouge-apps` takes one: two characters or
+/// more, in small letters. Which kinds are the system's own is not judged here.
+pub fn is_scheme(s: &str) -> bool {
+    (2..=NAME_MAX).contains(&s.len())
+        && s.starts_with(|c: char| c.is_ascii_lowercase())
+        && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'+' | b'-' | b'.'))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SchemeParameters {
+    scheme: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SaveLinkParameters {
+    scheme: String,
+    id: String,
+    source: String,
+    installation: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NoParameters {}
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Call {
     Read { app: Option<String> },
     Save { app: String, origin: Origin, answers: Vec<Answer>, revision: Option<u64>, asked: Option<Asked> },
     Forget { app: String },
+    ReadLink { scheme: String },
+    SaveLink { scheme: String, chosen: Chosen },
+    ForgetLink { scheme: String },
+    ListLinks,
 }
 
 /// Why a message is not a call, as the error to send.
@@ -157,6 +225,8 @@ pub fn parse(message: &[u8]) -> Result<Call, Error> {
     let Object(envelope) = serde_json::from_slice::<Object<Envelope>>(message).map_err(bad)?;
     let parameters = envelope.parameters.map_or("{}", RawValue::get);
     let id = |app: String| if is_app_id(&app) { Ok(app) } else { Err(Error::BadRequest) };
+    let kind = |scheme: String| if is_scheme(&scheme) { Ok(scheme) } else { Err(Error::BadRequest) };
+    let scheme_of = |p: &str| serde_json::from_str::<Object<SchemeParameters>>(p).map_err(bad).and_then(|Object(p)| kind(p.scheme));
     match envelope.method.strip_prefix(INTERFACE).and_then(|m| m.strip_prefix('.')) {
         Some("Read") => {
             let Object(p) = serde_json::from_str::<Object<ReadParameters>>(parameters).map_err(bad)?;
@@ -176,6 +246,20 @@ pub fn parse(message: &[u8]) -> Result<Call, Error> {
         Some("Forget") => {
             let Object(p) = serde_json::from_str::<Object<ForgetParameters>>(parameters).map_err(bad)?;
             Ok(Call::Forget { app: id(p.app)? })
+        }
+        Some("ReadLink") => Ok(Call::ReadLink { scheme: scheme_of(parameters)? }),
+        Some("SaveLink") => {
+            let Object(p) = serde_json::from_str::<Object<SaveLinkParameters>>(parameters).map_err(bad)?;
+            let chosen = Chosen { id: p.id, source: p.source, installation: p.installation };
+            if !chosen.is_one() {
+                return Err(Error::BadRequest);
+            }
+            Ok(Call::SaveLink { scheme: kind(p.scheme)?, chosen })
+        }
+        Some("ForgetLink") => Ok(Call::ForgetLink { scheme: scheme_of(parameters)? }),
+        Some("ListLinks") => {
+            serde_json::from_str::<Object<NoParameters>>(parameters).map_err(bad)?;
+            Ok(Call::ListLinks)
         }
         _ => Err(Error::MethodNotFound),
     }
@@ -234,6 +318,23 @@ pub fn save_reply(app: App, revision: u64) -> String {
     text(&Parameters { parameters: One { app, revision } })
 }
 
+pub fn link_reply(link: Option<Link>) -> String {
+    #[derive(Serialize)]
+    struct One {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        link: Option<Link>,
+    }
+    text(&Parameters { parameters: One { link } })
+}
+
+pub fn links_reply(links: Vec<Link>) -> String {
+    #[derive(Serialize)]
+    struct All {
+        links: Vec<Link>,
+    }
+    text(&Parameters { parameters: All { links } })
+}
+
 pub fn forget_reply() -> String {
     text(&Parameters { parameters: Nothing {} })
 }
@@ -268,6 +369,11 @@ mod tests {
             "method Read(app: ?string) -> (apps: []App, revision: int)",
             "method Save(app: string, origin: Origin, answers: []Answer, revision: ?int, asked: ?Asked) -> (app: App, revision: int)",
             "method Forget(app: string) -> ()",
+            "type Link ( scheme: string, id: string, source: string, installation: ?string )",
+            "method ReadLink(scheme: string) -> (link: ?Link)",
+            "method SaveLink(scheme: string, id: string, source: string, installation: ?string) -> (link: Link)",
+            "method ForgetLink(scheme: string) -> ()",
+            "method ListLinks() -> (links: []Link)",
         ] {
             assert!(i.contains(part), "{part}");
         }
@@ -275,7 +381,7 @@ mod tests {
         let ours = [NotAllowed, BadRequest, UnknownWord, AlreadyAsked, Changed, Full, Failed];
         let named: Vec<String> = ours.iter().map(|e| format!("error {e:?} ()")).collect();
         assert_eq!(&i[i.find("error ").unwrap()..], named.join(" "));
-        assert_eq!((i.matches("type ").count(), i.matches("method ").count()), (6, 3));
+        assert_eq!((i.matches("type ").count(), i.matches("method ").count()), (7, 7));
         assert_eq!(Full.reply(), r#"{"error":"com.rougeos.Answers.Full","parameters":{}}"#);
         assert_eq!(MethodNotFound.reply(), r#"{"error":"org.varlink.service.MethodNotFound","parameters":{}}"#);
         let app = |state| App { id: "a.b".into(), words: vec![Kept { word: "w".into(), state, may_ask: true }], asked: None };
@@ -290,6 +396,10 @@ mod tests {
         let asked = App { asked: Some(Asked { installation: "1f-2e".into(), commit: "ab".into() }), words: vec![], ..app(State::No) };
         assert_eq!(read_reply(vec![asked], 0), r#"{"parameters":{"apps":[{"id":"a.b","words":[],"asked":{"installation":"1f-2e","commit":"ab"}}],"revision":0}}"#);
         assert_eq!(forget_reply(), r#"{"parameters":{}}"#);
+        let link = Link { scheme: "bank".into(), chosen: Chosen { id: "a.b".into(), source: "flathub".into(), installation: None } };
+        assert_eq!(link_reply(None), r#"{"parameters":{}}"#);
+        assert_eq!(link_reply(Some(link)), r#"{"parameters":{"link":{"scheme":"bank","id":"a.b","source":"flathub"}}}"#);
+        assert_eq!(links_reply(vec![]), r#"{"parameters":{"links":[]}}"#);
     }
 
     #[test]
@@ -315,6 +425,38 @@ mod tests {
                 Ok(Call::Save { app: "a.b".into(), origin: Origin::First, answers: vec![], revision: None, asked: Some(asked) })
             );
         }
+    }
+
+    #[test]
+    fn calls_about_links() {
+        assert_eq!(call("ReadLink", r#"{"scheme":"a-link"}"#), Ok(Call::ReadLink { scheme: "a-link".into() }));
+        assert_eq!(call("ForgetLink", r#"{"scheme":"x2"}"#), Ok(Call::ForgetLink { scheme: "x2".into() }));
+        assert_eq!(call("ListLinks", "{}"), Ok(Call::ListLinks));
+        for (rest, installation) in [("", None), (r#","installation":null"#, None), (r#","installation":"1f-2e""#, Some("1f-2e".to_string()))] {
+            let chosen = Chosen { id: "a.b".into(), source: "flathub".into(), installation };
+            assert_eq!(
+                call("SaveLink", &format!(r#"{{"scheme":"bank","id":"a.b","source":"flathub"{rest}}}"#)),
+                Ok(Call::SaveLink { scheme: "bank".into(), chosen })
+            );
+        }
+        let save = |scheme: &str, id: &str, source: &str, rest: &str| format!(r#"{{"scheme":"{scheme}","id":"{id}","source":"{source}"{rest}}}"#);
+        for scheme in ["", "x", "Bank", "1x", "a_b", "a:", "a b", &"a".repeat(256)] {
+            assert_eq!(call("SaveLink", &save(scheme, "a.b", "s", "")), Err(Error::BadRequest), "{scheme}");
+            assert_eq!(call("ReadLink", &format!(r#"{{"scheme":"{scheme}"}}"#)), Err(Error::BadRequest), "{scheme}");
+            assert_eq!(call("ForgetLink", &format!(r#"{{"scheme":"{scheme}"}}"#)), Err(Error::BadRequest), "{scheme}");
+        }
+        for p in [
+            save("bank", "a", "s", ""),
+            save("bank", "a.b", "", ""),
+            save("bank", "a.b", "s\\n", ""),
+            save("bank", "a.b", &"s".repeat(256), ""),
+            save("bank", "a.b", "s", r#","installation":"1""#),
+            save("bank", "a.b", "s", r#","yes":false"#),
+            r#"{"scheme":"bank","id":"a.b"}"#.into(),
+        ] {
+            assert_eq!(call("SaveLink", &p), Err(Error::BadRequest), "{p}");
+        }
+        assert_eq!(call("ListLinks", r#"{"app":"a.b"}"#), Err(Error::BadRequest));
     }
 
     #[test]

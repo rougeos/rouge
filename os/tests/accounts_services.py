@@ -142,7 +142,8 @@ AN_TITLES = {
             "area, 0700, with a declared limit of 1 MiB"),
     "AN2": ("Each person has their own answers", "with two people signed in: what one saves the other's calls do not have; "
             "the question alone is answered once; a switch drawn before a change, or before the app was removed, changes "
-            "nothing (Changed); all of it is there in the next process after a kill"),
+            "nothing (Changed); all of it is there in the next process after a kill; "
+            "an app chosen for a kind of link is that person's alone, and goes when it is forgotten"),
     "AN3": ("Calls at once, and a person who takes all their places", "nobody can list or read the service's folder; of two "
             "switches at the same moment, drawn alike, one is kept and the other gets Changed; a person's fifth connection is "
             "closed without an answer while another person is served, and the first is served again after it; stopped, the "
