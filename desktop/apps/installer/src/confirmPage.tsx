@@ -7,7 +7,7 @@ import { tiwi } from "@rouge-kit/style";
 import type { InstallPlan } from "@rouge-kit/system/installer";
 import { diskHolds, diskName } from "./diskWords.ts";
 import { InstallerPage } from "./installerPage.tsx";
-import { noteWords } from "./noteWords.ts";
+import { noteWords, warningWords } from "./noteWords.ts";
 
 //
 // Props.
@@ -59,6 +59,7 @@ export const ConfirmPage: FC<ConfirmPageProps> = props => {
       {diskHolds(disk).map((words, place) => <Detail key={place}>{words}</Detail>)}
       <Line><Tr>Everything on this disk will be deleted. This cannot be undone.</Tr></Line>
       {disk.note ? <Line>{noteWords(disk.note)}</Line> : undefined}
+      {plan.warnings.map(warning => <Line key={warning.code}>{warningWords(warning)}</Line>)}
       {isShared ? <Checkbox isChecked={isAgreed} testID="installer-agree" onChange={setIsAgreed}>{t`Erase it, although other disks can lose data`}</Checkbox> : undefined}
     </InstallerPage>
   );

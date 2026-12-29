@@ -3,7 +3,7 @@ import { entry } from "@rouge-kit/canvas";
 import { WindowFrame } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
 import { fake, Fakes } from "@rouge-kit/react";
-import type { InstallerDisk, InstallState } from "@rouge-kit/system/installer";
+import type { InstallerDisk, InstallerNote, InstallState } from "@rouge-kit/system/installer";
 import { DiskRow } from "./diskRow.tsx";
 import { Installer } from "./installer.tsx";
 import { InstallerPage as Page } from "./installerPage.tsx";
@@ -25,7 +25,10 @@ const SMALL = disk(13, { model: "Small stick", verdict: "not_offered", sizeBytes
 const running = (more: Partial<InstallState>): InstallState =>
   ({ state: "running", plan: undefined, step: "copying", percent: undefined, note: undefined, isDiskUntouched: false, shouldStartWindows: false, ...more });
 
-const plan = (one: InstallerDisk) => ({ plan: "1", disk: one, windows: [], shouldStartWindows: false });
+const plan = (one: InstallerDisk, warnings: readonly InstallerNote[] = []) => ({ plan: "1", disk: one, windows: [], shouldStartWindows: false, warnings });
+const LITTLE_ROOM = { code: "little_room", names: { size_bytes: "64000000000", left_bytes: "21000000000", suggested_bytes: "100000000000" }, sentence: "" };
+const KEYS = { code: "keys_delete_platform_only", names: {}, sentence: "" };
+const KEYS_GONE = { code: "keys_gone", names: {}, sentence: "" };
 
 //
 // Entries.
@@ -52,6 +55,8 @@ export const Disks = entry("The disks", () => (
 export const Blocked = page("A disk that needs more first", { is: "blocked" });
 export const Question = page("The last question", { is: "confirm", plan: plan(WINDOWS), isStarting: false });
 export const Shared = page("The last question: a disk of a set", { is: "confirm", plan: plan(SHARED), isStarting: false });
+export const Warned = page("The last question: a small disk, and the start-up keys", { is: "confirm", plan: plan(disk(11, { sizeBytes: 64_000_000_000 }), [LITTLE_ROOM, KEYS]), isStarting: false });
+export const KeysGone = page("The last question: no trusted keys", { is: "confirm", plan: plan(WINDOWS, [KEYS_GONE]), isStarting: false });
 export const Checking = page("Checking the stick", { is: "running", state: running({ step: "checking", percent: 40 }) });
 export const Copying = page("Copying", { is: "running", state: running({}) });
 export const Installed = page("Installed", { is: "ended", state: running({ state: "installed", step: undefined, shouldStartWindows: true }) });
