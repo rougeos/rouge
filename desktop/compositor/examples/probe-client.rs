@@ -3667,6 +3667,8 @@ fn main() {
                 // `none` brings nothing else, `damage` a new picture, `outside` a new picture
                 // whose damage is wholly outside it. Answers how many came (T2515).
                 let ms: u64 = ms.parse().unwrap();
+                // (A callback asked before, still on its way, is not counted.)
+                cx.dispatch_for(Duration::from_millis(50));
                 let (d0, end) = (cx.state.done, Instant::now() + Duration::from_millis(ms));
                 let mut asked = 0;
                 while Instant::now() < end {
