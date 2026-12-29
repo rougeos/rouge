@@ -18,6 +18,7 @@ use crate::memory_guard;
 use crate::mounts;
 use crate::pair::{self, Pair};
 use crate::procs;
+use crate::reauth;
 use crate::question;
 use crate::signin;
 use crate::slow;
@@ -952,6 +953,13 @@ pub(crate) fn accounts_to_be() -> Res<Vec<Record>> {
 pub(crate) fn check_administrator(by: (u32, &str), caller: &UnixStream, secret: &[u8]) -> Answer {
     serving(caller);
     check_password(by.1, caller, secret, Instant::now() + CHECK_WAIT, || still_administrator(by), |_, _| still_administrator(by))
+}
+
+/// The password of the person `name` for the question whether it is them: the
+/// lock's check.
+pub(crate) fn check_own(name: &str, caller: &UnixStream, secret: &[u8]) -> Answer {
+    serving(caller);
+    check_password(name, caller, secret, Instant::now() + CHECK_WAIT, || Ok(()), |_, _| Ok(()))
 }
 
 /// A change that a person's program asks for, of the account `name`: their own, or
@@ -2727,6 +2735,9 @@ pub fn run() {
     }
     if let Err(e) = question::start() {
         rouge_peer::log!("question: {e}");
+    }
+    if let Err(e) = reauth::start() {
+        rouge_peer::log!("whether it is them: {e}");
     }
     if let Err(e) = greet::start() {
         rouge_peer::log!("greet: {e}");

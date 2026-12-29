@@ -1233,6 +1233,17 @@ Kim is in front and wants to restart. Marie is signed in too. Kim's program call
 - A program of that person's can also draw a picture that looks like the question. The real one will be marked by a key that no program can take, as at the lock. Kit builds that with the question's look (T2380); until then nothing marks it.
 - Until the desktop's half is in an image, `NotAsked`, `screen` is the only answer.
 
+### 18.6 "Is it really you?" (D475, T2530)
+
+**Decided:** an app asks polkit, and the account service answers with the desktop's question and the person's own password. **Built, and switched on in the test image alone** (`ROUGE_REAUTH=on`) until both outside readings are done; the desktop's half is Kit's (T2641).
+
+- **polkit's agent** is `rouge-accounts reauth-agent UID` (`rouge-reauth-agent@UID.service`), root with no capability, in the person's slice. It registers for their graphical session, passes polkit's call to the account service and returns. No PAM, no setuid program.
+- **The socket** `/run/rouge/accounts-reauth` is root's alone, one call a connection (`src/reauth.rs` has the lines). A connection closed takes the question back.
+- **No** to: an action that is not on the image's list; an app's own action from another app or from outside its sandbox; a caller that cannot be told, or of another user; a person who is not in front with an open screen; a question while another stands; a desktop that cannot show it.
+- **The question** is the administrator's (section 18.5 where it has one), with `by` the person alone and `own`, their lock count for wrong tries, and pauses counted for each app, apart from the administrator's questions. The lines are `os/accounts/reauthentication-examples.jsonl`. An older desktop does not know the words and declines: no.
+- **A yes** is told polkit by the account service, for that person, once. It gives nothing on the system.
+- **Open:** `sure` is never `catalogue` yet; the person's later no in Settings is not read at each question (it holds from the app's next start).
+
 ## 19. The reviews of 2026-12-15
 
 Two reviews of this branch, a crash-consistency review and a security review, found defects that were fixed with a test that failed before each fix (unit tests, the root-only folder tests, or guest tests O13 to O19). The finding-by-finding account, with runs, is in the report to the coordinator; this section keeps what the spec must say.

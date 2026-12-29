@@ -91,6 +91,12 @@ pub enum What {
     ForgetDevice,
     /// Files shows them their own app data (D534).
     AppData,
+    // Whether it is them (D475): their own password, asked for by an app through
+    // polkit (reauth.rs). No service on the socket asks for these.
+    Reauthenticate,
+    Unlock,
+    CommandLine,
+    SshAgent,
 }
 
 /// Who may ask what: a unit and its user, both (os/files/services/users).
@@ -100,6 +106,29 @@ const ASKERS: [(&str, u32, &[What]); 3] = [
     ("rouge-network.service", 857, &[What::ForgetNetwork]),
     ("rouge-bluetooth.service", 861, &[What::ForgetDevice]),
 ];
+
+/// How sure the computer is of the name of the app that asks whether it is them.
+/// (`catalogue`, the source's signed list, is not looked at yet: so no more is said
+/// than that it is the app's own name. The desktop's lines have it already.)
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Sure {
+    /// The name is the one in the source's signed catalogue. Not said yet.
+    #[allow(dead_code)]
+    Catalogue,
+    /// The app's id is Flatpak's word; a name is what the app calls itself.
+    AppSays,
+    /// A program outside a sandbox, which nothing names.
+    NotKnown,
+}
+
+/// The app that asks, as the system knows it: never a word of the caller's.
+#[derive(Clone, Debug, PartialEq)]
+pub struct App {
+    /// Empty for one that nothing names.
+    pub id: String,
+    pub sure: Sure,
+}
 
 fn may_ask(kind: &Kind, uid: u32) -> &'static [What] {
     let Kind::System { unit } = kind else { return &[] };
@@ -117,6 +146,9 @@ pub struct Ask {
     pub people: Option<Vec<u32>>,
     /// The network's or the device's name.
     pub thing: Option<String>,
+    /// Whether it is them: who asks. No call on the socket carries it.
+    #[serde(skip)]
+    pub app: Option<App>,
 }
 
 impl Ask {
@@ -134,6 +166,7 @@ impl Ask {
             What::Restart | What::ShutDown => ask.thing.is_none(),
             What::ForgetNetwork | What::ForgetDevice => ask.thing.as_ref().is_some_and(|t| !t.is_empty()),
             What::AppData => ask.thing.is_none() && ask.people.as_ref().is_none_or(Vec::is_empty),
+            What::Reauthenticate | What::Unlock | What::CommandLine | What::SshAgent => false,
         };
         (method == "com.rougeos.Question.Ask" && is_fit).then_some(ask)
     }
@@ -239,6 +272,8 @@ struct Standing {
     by: Vec<Who>,
     /// Is the person in front one, so that it is their own password?
     is_own: bool,
+    /// Whether it asks if it is them: then no right of theirs is looked at.
+    is_them: bool,
     /// Whose count the wrong tries go on: the account's name for its own password,
     /// and else the ID of the account that asks.
     counted: String,
@@ -287,30 +322,35 @@ struct Pause {
     noes: u32,
 }
 
+/// Whose pause it is: a person's for the administrator's questions, and one for
+/// each of their apps that asks whether it is them, so that an app cannot hold up a
+/// restart.
+type Turn = (u32, Option<String>);
+
 /// The one question, and the pauses after those before it. In memory alone.
 #[derive(Default)]
 pub struct Asked {
     standing: Option<Standing>,
-    pauses: HashMap<u32, Pause>,
+    pauses: HashMap<Turn, Pause>,
 }
 
 impl Asked {
-    fn must_wait(&mut self, uid: u32, now: Duration) -> bool {
-        let Some(pause) = self.pauses.get_mut(&uid) else { return false };
+    fn must_wait(&mut self, turn: &Turn, now: Duration) -> bool {
+        let Some(pause) = self.pauses.get_mut(turn) else { return false };
         if now >= pause.until && pause.noes >= NOES {
             pause.noes = 0;
         }
         now < pause.until
     }
 
-    /// The question for `uid` is over, and another may be asked once its pause is.
-    fn is_over(&mut self, uid: u32, how: How, now: Duration) {
+    /// The question of `turn` is over, and another may be asked once its pause is.
+    fn is_over(&mut self, turn: Turn, how: How, now: Duration) {
         let was_shown = self.standing.take().is_some_and(|q| q.shown.is_some());
         if how == How::Answered {
-            self.pauses.remove(&uid);
+            self.pauses.remove(&turn);
             return;
         }
-        let pause = self.pauses.entry(uid).or_default();
+        let pause = self.pauses.entry(turn).or_default();
         pause.noes += u32::from(how == How::Declined || how == How::Withdrawn && was_shown);
         pause.until = now + if pause.noes >= NOES { LONG_PAUSE } else { PAUSE };
     }
@@ -392,19 +432,25 @@ fn checked(sessions: &Sessions, out: &Arc<Out>, (number, place): (u64, u64), cal
     const OVER: Answer = Answer::Unavailable("over");
     const REQUEST: Answer = Answer::Unavailable("request");
     let place = usize::try_from(place).unwrap_or(usize::MAX);
-    let (world, by, is_own, counted) = {
+    let (world, by, is_own, is_them, counted) = {
         let mut state = sessions.state();
         let Some(q) = standing(&mut state, number, out) else { return OVER };
         // Only one that is shown takes a password.
         let Some(by) = q.by.get(place).filter(|_| q.stage == Stage::Shown) else { return REQUEST };
         q.is_checked = secret.is_some();
-        (q.world.clone(), by.clone(), q.is_own, q.counted.clone())
+        (q.world.clone(), by.clone(), q.is_own, q.is_them, q.counted.clone())
     };
     let Some(secret) = secret else { return REQUEST };
     // The count is not told what was typed: it lets a text of a recovery key's form
     // through a wait, and does not count it. Here that is a wrong password.
     let answer = check::counted(world.tries(is_own), &counted, caller, b"", Instant::now() + tries::WAIT, |_, caller, _| {
-        if tries::is_recovery_key(secret) { Answer::Wrong(0) } else { world.check(&by, caller, secret) }
+        if tries::is_recovery_key(secret) {
+            Answer::Wrong(0)
+        } else if is_them {
+            world.check_own(&by, caller, secret)
+        } else {
+            world.check(&by, caller, secret)
+        }
     });
     let mut state = sessions.state();
     let Some(q) = standing(&mut state, number, out) else { return OVER };
@@ -437,11 +483,13 @@ pub trait World: Send + Sync {
     /// The lock's check for an administrator's password: `not_allowed` where they are
     /// none, before it or after it.
     fn check(&self, by: &Who, caller: &UnixStream, secret: &[u8]) -> Answer;
+    /// The lock's check of a person's own password.
+    fn check_own(&self, by: &Who, caller: &UnixStream, secret: &[u8]) -> Answer;
     /// The counts of one's own lock, or those of the accounts that ask.
     fn tries(&self, is_own: bool) -> &Tries;
 }
 
-struct Computer;
+pub struct Computer;
 
 impl World for Computer {
     fn moment(&self) -> Moment {
@@ -471,6 +519,9 @@ impl World for Computer {
     fn check(&self, by: &Who, caller: &UnixStream, secret: &[u8]) -> Answer {
         own::check_administrator((by.0, &by.1), caller, secret)
     }
+    fn check_own(&self, by: &Who, caller: &UnixStream, secret: &[u8]) -> Answer {
+        own::check_own(&by.1, caller, secret)
+    }
     fn tries(&self, is_own: bool) -> &Tries {
         if is_own { tries::shared() } else { tries::question() }
     }
@@ -484,6 +535,8 @@ struct Question<'a> {
     what: What,
     session: String,
     uid: u32,
+    turn: Turn,
+    is_them: bool,
     by: Vec<Who>,
     line: String,
     written: Written,
@@ -532,8 +585,8 @@ fn is_id(id: &str) -> bool {
 }
 
 /// The connection that a question for `uid` can be put on now, by what is known here.
-fn where_to_put(state: &mut State, session: &str, uid: u32, now: Duration) -> Result<Arc<Out>, &'static str> {
-    if state.is_changing() || state.asked.standing.is_some() || state.asked.must_wait(uid, now) {
+fn where_to_put(state: &mut State, session: &str, turn: &Turn, now: Duration) -> Result<Arc<Out>, &'static str> {
+    if state.is_changing() || state.asked.standing.is_some() || state.asked.must_wait(turn, now) {
         return Err("busy");
     }
     state.takes_questions(|s| s.session == session).ok_or(SCREEN)
@@ -548,7 +601,9 @@ fn begin<'a>(sessions: &'a Sessions, world: Arc<dyn World>, ask: &Ask, is_gone: 
     let (session, _) = world.front().filter(|(_, its)| *its == uid).ok_or(SCREEN)?;
     let begun = world.moment();
     // Any program of theirs can ask again and again: what costs nothing comes first.
-    where_to_put(&mut sessions.state(), &session, uid, begun.since_start)?;
+    let turn: Turn = (uid, ask.app.as_ref().map(|a| a.id.clone()));
+    let is_them = ask.app.is_some();
+    where_to_put(&mut sessions.state(), &session, &turn, begun.since_start)?;
     // From here on nothing is missed: watched first, looked at then.
     let (seats, all) = world.folders();
     let written = Written::watch(&[(&seats, Some("seat0")), (&all, Some(&session))]).map_err(|e| failed("the login service's files", e.to_string()))?;
@@ -558,8 +613,10 @@ fn begin<'a>(sessions: &'a Sessions, world: Arc<dyn World>, ask: &Ask, is_gone: 
     let mut accounts = world.accounts().map_err(|e| failed("the accounts", e))?;
     accounts.sort_by(|a, b| a.user_name.cmp(&b.user_name));
     let own = accounts.iter().find(|r| r.uid == uid).ok_or(SCREEN)?;
-    // Another's password would give an administrator nothing.
-    let administrators: Vec<&Record> = accounts.iter().filter(|r| if own.admin { r.uid == uid } else { r.admin }).collect();
+    // Whether it is them: their own password alone. Else another's would give an
+    // administrator nothing.
+    let is_own = is_them || own.admin;
+    let administrators: Vec<&Record> = accounts.iter().filter(|r| if is_own { r.uid == uid } else { r.admin }).collect();
     if administrators.is_empty() {
         return Err("no_administrator");
     }
@@ -571,8 +628,12 @@ fn begin<'a>(sessions: &'a Sessions, world: Arc<dyn World>, ask: &Ask, is_gone: 
     people.dedup();
     let known: Vec<&Record> = accounts.iter().filter(|r| people.contains(&r.uid)).collect();
     let mut line = json!({"say": "ask", "what": ask.what, "by": administrators.iter().take(NAMED).map(|r| named(r)).collect::<Vec<_>>()});
-    if own.admin {
+    if is_own {
         line["by"][0]["own"] = json!(true);
+    }
+    if let Some(app) = &ask.app {
+        line["app"] = json!(app.id);
+        line["sure"] = json!(app.sure);
     }
     if !known.is_empty() {
         line["people"] = known.iter().take(NAMED).map(|r| named(r)).collect();
@@ -580,7 +641,7 @@ fn begin<'a>(sessions: &'a Sessions, world: Arc<dyn World>, ask: &Ask, is_gone: 
     if let Some(thing) = &ask.thing {
         line["thing"] = json!(thing);
     }
-    let (is_own, counted) = (own.admin, if own.admin { own.user_name.clone() } else { own.luks_uuid.clone() });
+    let counted = if is_own { own.user_name.clone() } else { own.luks_uuid.clone() };
     // Nothing is checked: only whether it could be.
     let wait = match world.tries(is_own).enter(&counted, b"", Instant::now(), &|| false) {
         Err(tries::Refused::Early(seconds)) => seconds,
@@ -600,13 +661,13 @@ fn begin<'a>(sessions: &'a Sessions, world: Arc<dyn World>, ask: &Ask, is_gone: 
     is_still_there(&*world, &written, &session, uid, false).map_err(why)?;
     let mut state = sessions.state();
     let now = world.moment().since_start;
-    let out = where_to_put(&mut state, &session, uid, now)?;
+    let out = where_to_put(&mut state, &session, &turn, now)?;
     let voice = Arc::new(Voice { number: state.next_number(), out, is_up: Mutex::new(false) });
     line["question"] = json!(voice.number);
-    state.asked.standing = Some(Standing { voice: voice.clone(), begun, world: world.clone(), by: by.clone(), is_own, counted, stage: Stage::Sent, since: now,
+    state.asked.standing = Some(Standing { voice: voice.clone(), begun, world: world.clone(), by: by.clone(), is_own, is_them, counted, stage: Stage::Sent, since: now,
                                            shown: None, is_checked: false, _holds: None });
     drop(state);
-    Ok(Question { sessions, world, voice, what: ask.what, session, uid, by, line: line.to_string(), written })
+    Ok(Question { sessions, world, voice, what: ask.what, session, uid, turn, is_them, by, line: line.to_string(), written })
 }
 
 impl Question<'_> {
@@ -629,10 +690,11 @@ impl Question<'_> {
             how = How::Withdrawn;
         }
         self.voice.ended(how);
-        rouge_peer::log!("question: {:?} for uid {}: {how:?}", self.what, self.uid);
+        let app = self.turn.1.as_deref().map(|id| format!(" asked by {}", if id.is_empty() { "a program" } else { id })).unwrap_or_default();
+        rouge_peer::log!("question: {:?} for uid {}{app}: {how:?}", self.what, self.uid);
         // Its place is given back only now, so that no `ask` comes before `ended`.
         let now = self.world.moment().since_start;
-        self.sessions.state().asked.is_over(self.uid, how, now);
+        self.sessions.state().asked.is_over(self.turn, how, now);
     }
 
     /// The question as it is, once somebody has said something of it or after `LOOK`.
@@ -657,6 +719,15 @@ impl Question<'_> {
         }
     }
 
+    /// The last look at whose password it was, before the yes.
+    fn may_still_say(&self, place: usize) -> bool {
+        let who = &self.by[place];
+        if !self.is_them {
+            return self.world.is_administrator(who);
+        }
+        self.world.accounts().is_ok_and(|all| all.iter().any(|r| (r.uid, &r.user_name) == (who.0, &who.1)))
+    }
+
     fn until_over(&self, is_gone: &dyn Fn() -> bool) -> Result<usize, How> {
         loop {
             let confirmed = match self.look() {
@@ -668,7 +739,7 @@ impl Question<'_> {
             return self.ends(match (there, confirmed) {
                 _ if is_gone() => Err(How::Withdrawn),
                 (Err(how), _) => Err(how),
-                (_, Some(place)) if self.world.is_administrator(&self.by[place]) => Ok(place),
+                (_, Some(place)) if self.may_still_say(place) => Ok(place),
                 (_, Some(_)) => Err(How::Failed),
                 _ => continue,
             });
@@ -696,7 +767,7 @@ pub fn forget(id: &str) {
 pub fn for_app_data(uid: u32, caller: &UnixStream) -> Result<(Who, UnderWay<'static>), &'static str> {
     // For one that is gone, which no reply reaches.
     let mut end = Err(FAILED);
-    let it = Ask { what: What::AppData, uid, people: None, thing: None };
+    let it = Ask { what: What::AppData, uid, people: None, thing: None, app: None };
     let is_gone = || hung_up(caller.as_raw_fd());
     ask(Sessions::shared(), Arc::new(Computer), &it, &is_gone, &mut |reply| takes(&mut end, reply, &is_gone));
     end
@@ -894,6 +965,10 @@ mod tests {
                 happens(self);
             }
             self.accounts.lock().unwrap().iter().any(|r| r.admin && (r.uid, &r.user_name) == (who.0, &who.1))
+        }
+        fn check_own(&self, by: &Who, _: &UnixStream, secret: &[u8]) -> Answer {
+            self.checked.lock().unwrap().push((format!("own:{}", by.1), secret.to_vec()));
+            if secret == RIGHT { Answer::Right } else { Answer::Wrong(0) }
         }
         fn check(&self, by: &Who, _: &UnixStream, secret: &[u8]) -> Answer {
             self.checked.lock().unwrap().push((by.1.clone(), secret.to_vec()));
@@ -1178,7 +1253,7 @@ mod tests {
     fn plays(desk: &Desk, c: &mut Compositor, name: &str, talk: &[Value]) {
         let fake = &desk.fake;
         let (mut askers, mut number) = (Vec::new(), Value::Null);
-        let noes = || desk.sessions.state().asked.pauses.get(&KIM).map_or(0, |p| p.noes % NOES);
+        let noes = || desk.sessions.state().asked.pauses.get(&(KIM, None)).map_or(0, |p| p.noes % NOES);
         let before = noes();
         let mut gate = None;
         let mut change = None;
@@ -1280,6 +1355,167 @@ mod tests {
         *fake.locked.lock().unwrap() = Some(false);
     }
 
+    fn theirs(what: What, id: &str, sure: Sure) -> Ask {
+        Ask { what, uid: KIM, people: None, thing: None, app: Some(App { id: id.into(), sure }) }
+    }
+
+    fn own_examples() -> Vec<Value> {
+        include_str!("../reauthentication-examples.jsonl").lines().map(|l| serde_json::from_str(l).unwrap()).collect()
+    }
+
+    /// Puts `ask` on a thread of its own: what its caller is told in the end.
+    fn puts(desk: &Desk, it: Ask) -> (Arc<AtomicBool>, JoinHandle<Option<Reply>>) {
+        let (sessions, fake) = (desk.sessions.clone(), desk.fake.clone());
+        let is_gone = Arc::new(AtomicBool::new(false));
+        let theirs = is_gone.clone();
+        let asking = std::thread::spawn(move || {
+            let mut told = None;
+            ask(&sessions, fake, &it, &|| theirs.load(Ordering::SeqCst), &mut |reply| {
+                told = Some(reply);
+                true
+            });
+            told
+        });
+        (is_gone, asking)
+    }
+
+    #[test]
+    fn whether_it_is_them_is_asked_as_its_example_says_and_wants_their_own_password() {
+        let mut seen = 0;
+        for e in own_examples() {
+            let Some(want) = e.get("to_compositor").filter(|l| l["say"] == "ask") else { continue };
+            let Ok(sure) = serde_json::from_value::<String>(want["sure"].clone()) else { panic!("{e}") };
+            let sure = match sure.as_str() {
+                "catalogue" => Sure::Catalogue,
+                "app_says" => Sure::AppSays,
+                _ => Sure::NotKnown,
+            };
+            let what = match want["what"].as_str().unwrap() {
+                "reauthenticate" => What::Reauthenticate,
+                "unlock" => What::Unlock,
+                "command_line" => What::CommandLine,
+                "ssh_agent" => What::SshAgent,
+                // One that only the desktop's test says.
+                _ => continue,
+            };
+            // Paul, who is in front, is an administrator or not: it is their own.
+            for is_administrator in [false, true] {
+                let user = want["by"][0]["user"].as_str().unwrap();
+                let name = want["by"][0]["name"].as_str().unwrap();
+                let paul = Record { real_name: name.into(), ..account(KIM, user, is_administrator) };
+                let (desk, mut c) = Desk::of(vec![paul, account(1002, "anna", true)]);
+                if want.get("seconds").is_some() {
+                    for _ in 0..20 {
+                        desk.fake.passes(seconds(8 * 3600));
+                        desk.fake.tries[1].enter(user, b"", Instant::now(), &|| false).unwrap().finish(tries::Said::Wrong);
+                    }
+                    desk.fake.passes(seconds(8 * 3600 - want["seconds"].as_u64().unwrap()));
+                }
+                let (is_gone, asking) = puts(&desk, theirs(what, want["app"].as_str().unwrap(), sure));
+                alike(&c.hears(), want);
+                is_gone.store(true, Ordering::SeqCst);
+                asking.join().unwrap();
+            }
+            seen += 1;
+        }
+        assert_eq!(seen, 7);
+    }
+
+    /// The question for an app is shown: its number, and the thread that waits.
+    fn theirs_shown(desk: &Desk, c: &mut Compositor, id: &str) -> (Value, Arc<AtomicBool>, JoinHandle<Option<Reply>>) {
+        let (is_gone, asking) = puts(desk, theirs(What::Unlock, id, Sure::AppSays));
+        let line = c.hears();
+        assert_eq!(line["say"], "ask", "{line}");
+        c.says(&json!({"op": "asked", "question": line["question"]}), b"");
+        until("shown", || desk.stage() == Some(Stage::Shown));
+        (line["question"].clone(), is_gone, asking)
+    }
+
+    #[test]
+    fn a_yes_wants_their_own_password_and_every_other_end_is_none() {
+        let (desk, mut c) = Desk::new();
+        let (number, _, asking) = theirs_shown(&desk, &mut c, "org.example.A");
+        assert_eq!(c.approves(&number, 0, WRONG)["answer"], "wrong");
+        assert_eq!(c.approves(&number, 0, RIGHT)["answer"], "right");
+        // The lock's check of their own, never the one for an administrator.
+        assert_eq!(desk.fake.checked(), [("own:kim".to_string(), WRONG.to_vec()), ("own:kim".to_string(), RIGHT.to_vec())]);
+        c.says(&json!({"op": "confirm", "question": number}), b"");
+        assert_eq!(asking.join().unwrap(), Some(Reply::Yes((KIM, "kim".into()))));
+        assert_eq!(c.hears()["how"], "answered");
+        desk.is_free();
+        // One yes, one question: the next call is asked again.
+        type End = (&'static str, fn(&Desk, &Compositor, &Value, &AtomicBool), Option<Reply>);
+        let ends: [End; 5] = [
+            ("declined", |_, c, n, _| c.says(&json!({"op": "decline", "question": n, "why": "person"}), b""), Some(Reply::Declined(How::Declined))),
+            ("locked", |d, _, _, _| d.fake.locks(), Some(Reply::Declined(How::Locked))),
+            ("behind", |d, _, _, _| {
+                *d.fake.front.lock().unwrap() = Some(("9".into(), 1000));
+                d.fake.writes("seats/seat0");
+            }, Some(Reply::Declined(How::Behind))),
+            ("time", |d, _, _, _| d.fake.passes(TRY), Some(Reply::Declined(How::Time))),
+            // The caller is gone, as when polkit takes its call back.
+            ("withdrawn", |_, _, _, gone| gone.store(true, Ordering::SeqCst), None),
+        ];
+        for (i, (how, happens, reply)) in ends.into_iter().enumerate() {
+            let (number, is_gone, asking) = theirs_shown(&desk, &mut c, &format!("org.example.B{i}"));
+            happens(&desk, &c, &number, &is_gone);
+            assert_eq!(asking.join().unwrap(), reply, "{how}");
+            assert_eq!(c.hears()["how"], how);
+            desk.is_free();
+            desk.fake.passes(PAUSE);
+            *desk.fake.locked.lock().unwrap() = Some(false);
+            *desk.fake.front.lock().unwrap() = Some((FRONT.into(), KIM));
+        }
+    }
+
+    #[test]
+    fn a_person_who_is_not_in_front_is_not_asked_nor_is_anybody_at_a_locked_screen() {
+        let (desk, mut c) = Desk::new();
+        let not_asked = |desk: &Desk, uid: u32| {
+            let it = Ask { uid, ..theirs(What::Unlock, "org.example.A", Sure::AppSays) };
+            puts(desk, it).1.join().unwrap()
+        };
+        // Another person's app, while Kim is in front.
+        assert_eq!(not_asked(&desk, 1001), Some(Reply::NotAsked(SCREEN)));
+        desk.fake.locks();
+        assert_eq!(not_asked(&desk, KIM), Some(Reply::NotAsked(SCREEN)));
+        c.hears_nothing_more();
+    }
+
+    #[test]
+    fn an_apps_noes_are_its_own_and_hold_up_no_restart() {
+        let (desk, mut c) = Desk::new();
+        for _ in 0..NOES {
+            desk.fake.passes(PAUSE);
+            let (number, _, asking) = theirs_shown(&desk, &mut c, "org.example.A");
+            c.says(&json!({"op": "decline", "question": number, "why": "person"}), b"");
+            asking.join().unwrap();
+            assert_eq!(c.hears()["how"], "declined");
+            desk.is_free();
+        }
+        desk.fake.passes(PAUSE);
+        // A minute for this app.
+        assert_eq!(puts(&desk, theirs(What::Unlock, "org.example.A", Sure::AppSays)).1.join().unwrap(), Some(Reply::NotAsked("busy")));
+        // Not for another, nor for the administrator's questions.
+        let (number, _, asking) = theirs_shown(&desk, &mut c, "org.example.B");
+        // One question on the computer: a second is no at once.
+        assert_eq!(puts(&desk, theirs(What::Unlock, "org.example.C", Sure::AppSays)).1.join().unwrap(), Some(Reply::NotAsked("busy")));
+        assert_eq!(desk.restart().hears(), not_asked("busy"));
+        c.says(&json!({"op": "decline", "question": number, "why": "person"}), b"");
+        asking.join().unwrap();
+        assert_eq!(c.hears()["how"], "declined");
+        desk.is_free();
+        desk.fake.passes(PAUSE);
+        let (_asker, _) = desk.shown(&mut c);
+    }
+
+    #[test]
+    fn no_service_on_the_socket_asks_whether_it_is_them() {
+        for what in ["reauthenticate", "unlock", "command_line", "ssh_agent"] {
+            assert_eq!(Ask::of(call(json!({"what": what, "uid": KIM})).to_string().as_bytes()), None, "{what}");
+        }
+    }
+
     #[test]
     fn every_conversation_goes_as_its_example_and_so_does_the_pause_after_it() {
         let mut seen = 0;
@@ -1287,7 +1523,7 @@ mod tests {
             let Some(talk) = e["talk"].as_array() else { continue };
             let name = e["name"].as_str().unwrap();
             let (desk, mut c) = Desk::new();
-            let must_wait = || desk.sessions.state().asked.must_wait(KIM, desk.fake.now());
+            let must_wait = || desk.sessions.state().asked.must_wait(&(KIM, None), desk.fake.now());
             for n in 1..=3 {
                 plays(&desk, &mut c, name, talk);
                 assert_eq!(must_wait(), name != "yes-after-a-wrong-one", "{name}, just after");
@@ -1504,7 +1740,7 @@ mod tests {
     #[test]
     fn a_question_that_is_over_before_it_is_put_is_not_heard_of() {
         let (desk, mut c) = Desk::new();
-        let it = Ask { what: What::Restart, uid: KIM, people: None, thing: None };
+        let it = Ask { what: What::Restart, uid: KIM, people: None, thing: None, app: None };
         let question = begin(&desk.sessions, desk.fake.clone(), &it, &|| false).unwrap();
         drop(desk.sessions.begin(Some("2")));
         let (mut reply, end) = (None, Instant::now() + HEARD);
@@ -1529,7 +1765,7 @@ mod tests {
         for (reason, change) in changes {
             let (desk, mut c) = Desk::new();
             *desk.fake.at_the_accounts.lock().unwrap() = Some(change);
-            let it = Ask { what: What::Restart, uid: KIM, people: None, thing: None };
+            let it = Ask { what: What::Restart, uid: KIM, people: None, thing: None, app: None };
             let begun = begin(&desk.sessions, desk.fake.clone(), &it, &|| desk.fake.is_gone.load(Ordering::SeqCst));
             assert_eq!(begun.err(), Some(reason));
             assert!(desk.stage().is_none());
@@ -1557,7 +1793,7 @@ mod tests {
         let (sessions, fake) = (desk.sessions.clone(), desk.fake.clone());
         let asking = std::thread::spawn(move || {
             let mut stage = None;
-            ask(&sessions, fake, &Ask { what: What::Restart, uid: KIM, people: None, thing: None }, &|| false, &mut |reply| {
+            ask(&sessions, fake, &Ask { what: What::Restart, uid: KIM, people: None, thing: None, app: None }, &|| false, &mut |reply| {
                 assert!(matches!(reply, Reply::Yes(_)));
                 drop(sessions.begin(Some("2")).unwrap());
                 stage = sessions.state().asked.standing.as_ref().map(|q| q.stage);
@@ -1648,7 +1884,7 @@ mod tests {
             let (sessions, fake) = (desk.sessions.clone(), desk.fake.clone());
             let asking = std::thread::spawn(move || {
                 let (mut end, is_gone) = (Err(""), || fake.is_gone.load(Ordering::SeqCst));
-                let it = Ask { what: What::AppData, uid: KIM, people: None, thing: None };
+                let it = Ask { what: What::AppData, uid: KIM, people: None, thing: None, app: None };
                 ask(&sessions, fake.clone(), &it, &is_gone, &mut |reply| takes(&mut end, reply, &is_gone));
                 end.map(|(who, _)| who)
             });
@@ -1736,7 +1972,7 @@ mod tests {
             }
             assert_eq!(c.hears()["say"], "ended");
             desk.is_free();
-            let pause = desk.sessions.state().asked.pauses.get(&KIM).map_or(Duration::ZERO, |p| p.until - desk.fake.now());
+            let pause = desk.sessions.state().asked.pauses.get(&(KIM, None)).map_or(Duration::ZERO, |p| p.until - desk.fake.now());
             desk.fake.passes(pause);
             pause
         };
@@ -1966,7 +2202,7 @@ mod tests {
             let near = c.near.try_clone().unwrap();
             let asking = std::thread::spawn(move || {
                 let mut reply = None;
-                ask(&sessions, fake, &Ask { what: What::AppData, uid: KIM, people: None, thing: None }, &|| false, &mut |r| {
+                ask(&sessions, fake, &Ask { what: What::AppData, uid: KIM, people: None, thing: None, app: None }, &|| false, &mut |r| {
                     // Before the desktop is told that it is over.
                     // SAFETY: one byte of ours.
                     let n = unsafe { libc::recv(near.as_raw_fd(), (&mut 0u8 as *mut u8).cast(), 1, libc::MSG_PEEK | libc::MSG_DONTWAIT) };
@@ -1988,7 +2224,7 @@ mod tests {
         let (desk, mut c) = Desk::new();
         let (sessions, fake) = (desk.sessions.clone(), desk.fake.clone());
         let asking = std::thread::spawn(move || {
-            ask(&sessions, fake, &Ask { what: What::AppData, uid: KIM, people: None, thing: None }, &|| false, &mut |_| false);
+            ask(&sessions, fake, &Ask { what: What::AppData, uid: KIM, people: None, thing: None, app: None }, &|| false, &mut |_| false);
         });
         let n = c.hears()["question"].clone();
         c.says(&json!({"op": "asked", "question": n}), b"");

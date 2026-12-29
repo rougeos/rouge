@@ -229,6 +229,31 @@ pub fn caller(sock: BorrowedFd<'_>) -> Result<Caller, Refused> {
     Ok(c)
 }
 
+/// The same two signs for a process of which another part of the system has
+/// told the number (polkit's `polkit.caller-pid`): there is no connection from
+/// it here. The number is turned into a descriptor first, and everything is read
+/// while that descriptor still names the same process. The one who told the
+/// number is what says that it is this process.
+pub fn process(pid: u32) -> Result<Caller, Refused> {
+    let pidfd = sys::pidfd_open(pid).map_err(|e| refuse(format!("the process has ended or cannot be seen ({e})")))?;
+    of_pidfd(&sys::Real, pidfd.try_clone(), Ok(pidfd))
+}
+
+pub(crate) fn of_pidfd<K: Kernel>(k: &K, pidfd: io::Result<K::Pidfd>, again: io::Result<K::Pidfd>) -> Result<Caller, Refused> {
+    let pidfd = pidfd.map_err(|e| refuse(format!("no descriptor of the process ({e})")))?;
+    let a = k.info(&pidfd).map_err(|e| refuse(format!("the process has ended or cannot be seen ({e})")))?;
+    let c = decide(k, Ok(Cred { uid: a.euid, pid: a.pid }), Ok(pidfd))?;
+    confirm(k, again, &c)?;
+    Ok(c)
+}
+
+/// A caller as the rule tells it from a control group alone, for the tests of a
+/// service that judges one. Not in the image's programs.
+#[cfg(feature = "tests")]
+pub fn caller_for_tests(path: &str, uid: u32) -> Result<Caller, Refused> {
+    Ok(Caller { uid, kind: rule::classify(path, uid)? })
+}
+
 /// The first sign alone (a few small reads): what [`serve`] asks on its
 /// accepting thread, to know whose slot a connection takes.
 pub(crate) fn first(sock: BorrowedFd<'_>) -> Result<Caller, Refused> {

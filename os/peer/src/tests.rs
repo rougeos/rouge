@@ -90,6 +90,24 @@ fn a_users_process_is_the_user() {
     assert_eq!((c.uid(), c.class()), (1000, "user"));
 }
 
+// A process of which only the number is told (polkit's caller): both signs, as
+// for one that connected.
+#[test]
+fn a_process_by_its_number_has_both_signs_checked() {
+    let k = |mounts: &str| {
+        let mut k = Fake::new((0..6).map(|_| info(4242, 1000, 10)).collect(), APP);
+        k.mounts = Ok(mounts.into());
+        k
+    };
+    let c = crate::of_pidfd(&k("22 29 0:21 / /proc rw - proc proc rw\n"), Ok(()), Ok(())).unwrap();
+    assert_eq!((c.uid(), c.class()), (1000, "user"));
+    // A sandbox's mounts and no app's scope: refused, never "no sandbox".
+    let r = crate::of_pidfd(&k("22 29 0:21 / /.flatpak-info rw - tmpfs tmpfs rw\n"), Ok(()), Ok(())).unwrap_err();
+    assert_eq!(r.reason(), "in an app's sandbox and in no app's scope");
+    // Ended before it was looked at.
+    assert!(crate::of_pidfd(&Fake::new(vec![], APP), Ok(()), Ok(())).is_err());
+}
+
 // Row 1. A process number reused before it is named (T113, Astra 6.3): the
 // parked service read /proc/PID by number and named whatever it found. Here
 // the caller has ended and its number now belongs to another user's process:
