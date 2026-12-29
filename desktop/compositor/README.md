@@ -2024,6 +2024,13 @@ shares no build with the renderer.
     the display once, from a connection or a process of its own, before they really start.
   - A token of an app in a sandbox names nobody. 64 launches are known at once, and one of the shell's
     never goes for another's.
+  - **A package with several entries** (LibreOffice: Calc, Writer; `parts.rs`): a window of a Flatpak app that
+    calls itself an entry that its own package exports, below the package's id, is shown under that entry:
+    in the dock's windows, the switcher's row, the focus, attention and the orders to quit. The list has a
+    row for each such entry, with `"of"`, the package's id; the package's row counts all windows as before,
+    and has `"onlyParts":true` while each of them is under an entry. A dialog that names none goes with the
+    window it is over. What the app may do (presses, screen on, clipboard, permissions, kept places) stays
+    by the package's id.
   - **An app with a window that never showed** has `"waiting":8123456`: when the last of them was made, on the
     same clock. It is not among its `windows`, which are all that were shown and are there, on any desktop. So
     one that has just closed its only window may have the next on its way (T2301).

@@ -802,7 +802,10 @@ impl Comp {
         if self.space.away(&w).is_none() {
             return w;
         }
-        let app = |w: &Window| self.which_of(w.toplevel()?.wl_surface());
+        let app = |w: &Window| {
+            let s = w.toplevel()?.wl_surface();
+            Some(self.shown_as(s, &self.which_of(s)?))
+        };
         let its = app(&w);
         let near = self.windows_in_sight().rev().find(|o| its.is_some() && app(o) == its).map(crate::dialogs::root_of);
         // (A dialog may be over another app's window.)

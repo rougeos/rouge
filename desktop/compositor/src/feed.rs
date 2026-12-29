@@ -997,13 +997,6 @@ pub fn app_id_of(s: &WlSurface) -> String {
     said(s, |app_id, _| clean(app_id, APP_ID_MAX))
 }
 
-/// The app id that a piece is told of a window. None: its client has gone.
-fn app_told(s: &WlSurface) -> Option<String> {
-    let client = s.client()?;
-    let data = client.get_data::<ClientState>()?;
-    Some(if data.app.is_some() { id_of(data).unwrap_or_default().to_string() } else { app_id_of(s) })
-}
-
 /// Cut in the library's lock: nothing longer is copied.
 fn said<R: Default>(s: &WlSurface, cut: impl FnOnce(&str, &str) -> R) -> R {
     with_states(s, |st| {
@@ -1018,6 +1011,21 @@ fn said<R: Default>(s: &WlSurface, cut: impl FnOnce(&str, &str) -> R) -> R {
 }
 
 impl Comp {
+    /// The app id that a piece is told of a window: of a sandbox's, the entry it is shown as
+    /// (parts.rs). None: its client has gone.
+    fn app_told(&self, s: &WlSurface) -> Option<String> {
+        let client = s.client()?;
+        let data = client.get_data::<ClientState>()?;
+        if data.app.is_none() {
+            return Some(app_id_of(s));
+        }
+        let package = Which::App(id_of(data).unwrap_or_default().to_string());
+        match self.shown_as(s, &package) {
+            Which::App(id) => Some(id),
+            Which::Program(_) => None,
+        }
+    }
+
     /// A piece's end of the feed, at its start: the version and the state
     /// now are its first lines. An earlier end of the same piece is closed.
     pub fn feed_attach(&mut self, i: usize, generation: u64, stream: UnixStream) {
@@ -1600,7 +1608,7 @@ impl Comp {
         asking.sort_by_key(|(id, _)| *id);
         let mut apps: Vec<String> = Vec::new();
         for (_, w) in asking {
-            let Some(app) = w.toplevel().and_then(|t| app_told(t.wl_surface())) else { continue };
+            let Some(app) = w.toplevel().and_then(|t| self.app_told(t.wl_surface())) else { continue };
             if apps.len() < ATTENTION_MAX && !apps.contains(&app) {
                 apps.push(app);
             }
@@ -1758,7 +1766,7 @@ impl Comp {
     fn feed_line(&self, kind: Kind) -> String {
         let Kind { keys, awake, launcher, restores, app_menus, may_lock, area, apps, ends, switcher, words, dock, questions, memory } = kind;
         let mut v = match self.feed_focused() {
-            Some(s) => serde_json::json!({"focus": {"app_id": app_told(s).unwrap_or_default(), "title": claims(s).1}}),
+            Some(s) => serde_json::json!({"focus": {"app_id": self.app_told(s).unwrap_or_default(), "title": claims(s).1}}),
             None => serde_json::json!({"focus": null}),
         };
         if apps {

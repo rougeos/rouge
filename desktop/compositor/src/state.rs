@@ -4376,6 +4376,11 @@ impl XdgShellHandler for Comp {
     /// The focused window's app id goes to the shell's pieces (feed.rs), and
     /// says whether a program is its unit's app (apps.rs).
     fn app_id_changed(&mut self, surface: ToplevelSurface) {
+        // (What it is shown as, parts.rs: the one change of a sandbox's window that the line of
+        // the apps says.)
+        if self.apps.parts.look(surface.wl_surface(), &crate::feed::app_id_of(surface.wl_surface())) {
+            self.feed_apps();
+        }
         self.feed_changed(surface.wl_surface());
     }
 
@@ -4385,6 +4390,8 @@ impl XdgShellHandler for Comp {
             self.window_leaves(&w);
         }
         self.feed_gone(surface.wl_surface());
+        // (A new toplevel on the surface has said nothing yet.)
+        self.apps.parts.look(surface.wl_surface(), "");
         // Its shape goes with the role (a new toplevel on the surface starts
         // without one), and so do a configure held back for it and a
         // resize's last commit, shown or not (the task's state list). The

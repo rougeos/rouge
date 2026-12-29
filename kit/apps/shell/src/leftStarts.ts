@@ -66,7 +66,10 @@ export function leftStartsFinder(): (seen: LeftSeen, now: number) => Found {
     }
     const byId = new Map(told?.apps.map((app) => [app.id, app]));
     const judged = (runs?.runs ?? []).filter((run) => run.isSandboxed);
-    judged.filter((run) => (byId.get(run.id)?.windows ?? 0) > 0).forEach((run) => hadWindow.add(run.start));
+    // A start of one entry of a package is one program with the others': its package's row, under the
+    // start's sandbox, counts the windows of all of them.
+    const rowsOf = ({ id, sandbox }: AppRun) => [byId.get(id), sandbox === undefined ? undefined : byId.get(sandbox)];
+    judged.filter((run) => rowsOf(run).some((app) => (app?.windows ?? 0) > 0)).forEach((run) => hadWindow.add(run.start));
     if (told === undefined || runs === undefined || icons === undefined || !icons.isWhole) {
       since.clear();
       return { isKnown: false, unseen: [], againInMs: undefined };
@@ -84,7 +87,7 @@ export function leftStartsFinder(): (seen: LeftSeen, now: number) => Found {
     const isSeen = (app: ToldApp | undefined) => app !== undefined && (app.windows > 0 || isOnItsWay(app));
 
     const unseen = judged.flatMap((run): Unseen[] => {
-      if (run.state === "ending" || !hadWindow.has(run.start) || withIcon.has(run.id) || isSeen(byId.get(run.id))) {
+      if (run.state === "ending" || !hadWindow.has(run.start) || withIcon.has(run.id) || withIcon.has(run.sandbox ?? run.id) || rowsOf(run).some(isSeen)) {
         since.delete(run.start);
         return [];
       }

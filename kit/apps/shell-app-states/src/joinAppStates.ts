@@ -177,7 +177,7 @@ export function appStatesJoiner(): {
     let againInMs: number | undefined;
     const started = new Set(runs?.runs.map((run) => run.id));
     const row = (app: ToldApp): readonly AppState[] => {
-      const { id, windows, answers, opening } = app;
+      const { id, windows, answers, opening, hasOnlyParts } = app;
       if (opening !== undefined && opening.since > (marks.get(id)?.at ?? Infinity)) {
         marks.delete(id); // asked for once more
       }
@@ -188,6 +188,11 @@ export function appStatesJoiner(): {
           return [];
         }
         againInMs = Math.min(againInMs ?? Infinity, left);
+      }
+      // A package whose windows are all under its entries has no icon of its own. (One that is asked for
+      // itself does, until the window comes.)
+      if (hasOnlyParts === true && opening === undefined && mark === undefined) {
+        return [];
       }
       const condition =
         !answers ? "notAnswering"
