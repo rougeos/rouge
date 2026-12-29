@@ -178,6 +178,8 @@ def changes(a):
         first = opened(a)
         gone = wait_for(lambda: not find(a.tree(), MENU), 20)
         check(named(f"{name}.closes"), first == item and gone and out(a, "done") == "", {"first": first, "after": about(a), "done": out(a, "done")})
+        if not gone:
+            dismiss(a)
     a.inspect.act("do-all")
     wait_for(lambda: find(a.tree(), "t-r5"))
     click(a, "t-r3"), modclick(a, "t-r4", "ctrl")
@@ -201,6 +203,8 @@ def changes(a):
     first = opened(a)
     gone = wait_for(lambda: not find(a.tree(), MENU), 20)
     check(named("other-content.closes"), first == "r5" and gone and out(a, "done") == "" and bool(find(a.tree(), "t-n5")), {"first": first, "after": about(a), "done": out(a, "done")})
+    if not gone:
+        dismiss(a)
     a.inspect.act("do-all")
     wait_for(lambda: find(a.tree(), "t-r5"))
 
@@ -246,7 +250,7 @@ def main():
         check("row-menu-items.app", False, f"no bundle at {os.path.relpath(BUNDLE, KIT)} (its part builds it)")
         return len(failures)
     assistive(True)
-    a = App(bundle=BUNDLE, size="460x620", n=0, painter="cpu", cwd=KIT)
+    a = App(bundle=BUNDLE, size="640x620", n=0, painter="cpu", cwd=KIT)
     try:
         a.wait_first_frame(30)
         a.wait_sockets()
