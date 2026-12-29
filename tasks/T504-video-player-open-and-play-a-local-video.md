@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T18:55Z
+updated: 2026-12-29T19:00Z
 blocked: Waiting for review of the local player and unsupported file in iteration 1. Real Linux playback, package sound and installed checks follow approval.
 waiting: the owner
 parent: T118
@@ -55,3 +55,4 @@ Start with a local file. Identify the required decoding, audio and video surface
 - 2026-12-29T18:55Z The Video preview passed type checking. Both entries rendered in light and dark. I reviewed the pictures and the controls in the accessibility tree. The picture is a still. The slider reports 0:34 of 1:36.
   - Use playsSound for the package after design approval. The installed checks still need a real file, audio and video together, seeking, and a reading of the decoder in use.
 - 2026-12-29T18:55Z blocked: Waiting for review of the local player and unsupported file in iteration 1. Real Linux playback, package sound and installed checks follow approval.
+- 2026-12-29T19:00Z Saved iteration 1 at ac8138d178 on kit/t504-video for the task preview. The branch stays local during review.

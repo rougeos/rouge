@@ -10,15 +10,13 @@ Image 28 pins Files, Settings and Task Manager to `5d1470103d`. Check ejecting a
 
 The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner’s authority for priorities and approvals (T2284). Apps owns design follow-up, review, verification and landing. T2286 groups related changes and checks into one task and one branch per Kit cycle. Use the [shared listener](../agents/coordinators.md#checking-that-a-listener-wakes-its-session) for actual board and mailbox events.
 
-For T2643, check that the bridge forwards the board’s initial list of waiting tasks and each later dependency closure (T2640). Read the waiting task before resuming it.
-
 ## Order of work
 
 1. **Check Files on the installed desktop with OS.** Both close orders passed on desktop 64 (T1490, T1706). Check which window receives commands from the menu bar (T2369) and whether a new window hides another completely (T2589). Compare saved records after manual launch, session restore, explicit Close and crash recovery (T1678). Check thumbnail reuse across sign-out, the cache limit and eviction order (T1735). Verify access and storage before enabling Trash and Put Back (T1451).
 
    **Next Files change after desktop 72 (T2370).** Someone with a full disk may need Files to make room. If the requested folder is readable but the window can’t be saved, offer [a temporary window or Retry](16-files-app.md#window-state). Review both choices, then check that reopening can save again without repeating any file operation. A newer database still requires a compatible version of Files.
 
-   **Screen reader (T1105, D478).** On desktop 74, Shift+Left in Large Icons produced “Study added, 2 chosen” once (T2623). The hosted reader still gave the previous folder’s count on all six visits. Repeat with the installed reader and the OS row count fix (T2423). Check Alt+Left, Rename, Cancel and focus there too.
+   **Screen reader (T1105, D478).** On desktop 74, Shift+Left in Large Icons produced “Study added, 2 chosen” once (T2623). The hosted reader still gave the previous folder’s count on all six visits. Image 30 is the first planned build with both the selection change and the reader’s row count fix (T2423). Repeat there and check Alt+Left, Rename, Cancel and focus.
 
 2. **Open and save a document across apps.** Connect the approved Open and Save layouts (T659) to Files. Review the choice of reading or saving (T1718) and the failure notices before enabling the system route (T935). Check links and keyboard focus in the live dialog (T943, T948). Open a picture and a PDF from Files, first in Quick Look (T650), then in Preview (T643, T103). Verify the installed read grant (T844), PDF delivery (T701), independent windows and closing either document. Save to an explicitly chosen location and check replacement, refusal and cancellation. Preserve the existing file on failure.
 3. **Install, launch and update an app.** Follow Software from search through the permission page to install (T508, T851). Open the app from Files (T771). Under [D448](../decisions/D448-every-app-has-a-home-of-its-own.md), warn before deleting documents in an app’s Home. With private Homes on disk (T2297), compare Save and reopen through an app’s own dialog and through Files (T1082). Check that Show App Data still reveals documents after removing only the app and Settings counts them once (T802). Check the installed inventory and restart advice after a shared browser update (T1662, T2277). Open Settings from the related system control (T372, T498). Check real power changes, default viewers after restart (T645) and automatic update preferences (T852).
@@ -28,7 +26,7 @@ For T2643, check that the bridge forwards the board’s initial list of waiting 
 
 ## Integration and review
 
-**Video (T504).** Desktop 74 supplies [local playback](../kit/docs/video.md). Start with a focused player preview for one local file. Review play, pause, seeking and an unsupported file. After approval, check a read-only document launch, the sound permission, playback and seeking on Linux, then the installed player. Server libraries remain separate (T1685).
+**Video (T504).** Desktop 74 supplies [local playback](../kit/docs/video.md). Iteration 1 uses a still and a simulated clock to review play, pause, seeking and replay. A second entry shows an unsupported file. After approval, check a read-only document launch, the sound permission, playback and seeking on Linux, then the installed player. Server libraries remain separate (T1685).
 
 **When a service restarts (T2609, T2574).** Image 27 can close a waiting call. Resume the Settings automatic updates watch and interrupted Software catalog reads after a pause. Discard incomplete results and stop when the reader leaves. Never repeat a setting change or an install. Coordinate the shared desktop checks with Kit T2608.
 
@@ -88,9 +86,9 @@ Try the first click on an installed system and decide what happens after power l
 
 Each time the sidebar would show “Safe to unplug” for an idle drive, require a fresh yes from [`disks.isSafeNow(attachment, since)`](../kit/docs/changes/2026-12-29-T2497.md). Keep watching `disks.state` to withdraw the notice. Measure how quickly it clears when another app or account opens the drive. Hide and return to the sidebar and switch sessions to check that an earlier yes never reappears while the new reading is pending (T2031, T2032).
 
-Desktop 74 supplies `shortBadge` (T2631). Compare Studio and Archive on one drive at 296 and 320 points in the Files preview. Try a shorter label where the full one cannot fit. Keep matching volumes distinguishable and preserve the full spoken name (T2031, T1974).
+On image 28, closing the trial editor just after Cancel in Save left the disk mounted in both attempts (T111). Files still said “In use” while the desktop said nothing was using the disk. Check that the Save question comes forward on the first image with desktop 74 or later (T2630).
 
-On image 28 with desktop 72, closing the trial editor just after Cancel in Save left the disk mounted in both attempts (T111). Files still said “In use” while the desktop said nothing was using the disk. With T2631, review “Eject before unplugging” for a drive that needs ejecting. Check that the Save question comes forward on desktop 74 (T2630).
+The Files preview in T2031 tries “Eject before unplugging” and a shorter “Eject first” with Kit’s `shortBadge` (T2631). Compare the 296- and 320-point sidebars and the two disks with the same volume names. After approval, verify the full spoken names, the read-only label and the Eject action at both widths.
 
 In two trials, the system warned once when a virtual disk was pulled after unmount but before eject finished. Files left the replacement disk with the same labels alone. Next, check a failed write followed by reopening the disk (T2580). T2031 also covers a pull while mounted, physical media, an interrupted transfer and a full request queue.
 

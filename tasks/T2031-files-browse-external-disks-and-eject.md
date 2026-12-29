@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-29T18:54Z
+updated: 2026-12-29T19:00Z
 blocked: Waiting for review of the removal labels in iteration 1. The Save question needs an image with desktop 74. The mounted pull, write failure, real disk and chooser checks remain open.
 waiting: the owner
 parent: T117
@@ -442,3 +442,4 @@ Start with a focused design round and the interface with the system. Check the i
 - 2026-12-29T18:54Z Reviewed the desktop 74 preview at 296 and 320 points. Files type checking passed and all five disk entries drew in both appearances. At 296 points Studio and Archive both show Safe to unplug. At 320 they add the drive name. The rows with identical names keep Disk 1 and Disk 2.
   - The preview trees retain the full drive name, the read-only marker and removal advice. The control uses the same live safety check. No change to the shipped app yet.
 - 2026-12-29T18:54Z blocked: Waiting for review of the removal labels in iteration 1. The Save question needs an image with desktop 74. The mounted pull, write failure, real disk and chooser checks remain open.
+- 2026-12-29T19:00Z Saved iteration 1 at 29718a95a3 on kit/t2031-disk-status for the task preview. The branch stays local during review.
