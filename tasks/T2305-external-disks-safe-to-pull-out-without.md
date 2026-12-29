@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T15:25Z
+updated: 2026-12-29T16:11Z
 parent: T2034
 ---
 
@@ -227,3 +227,11 @@ First a design with a trial, at most one page: when a drive at rest can honestly
   - So both go in together: the change, and a repair that writes such a stick out every few seconds. The repair is being built.
 - 2026-12-29T14:55Z Building the repair: a removable volume that was written to is written out every few seconds, so that the slow mount option can go
 - 2026-12-29T15:25Z The repair is written: a FAT or exFAT stick open for writing is written out every 5 s. Unit tests and the program's tests as root pass, and fail without it; the image trials are running
+- 2026-12-29T16:01Z Trials on an image: a FAT or exFAT stick that a program holds open keeps a file saved 10 s before it is pulled out (lost without the repair); idle, the stick is asked nothing; copy times are unchanged
+  - One row of the disk test (ext4 coming to rest) took 42 s instead of about 20; ext4 is not written out by this change, and the same is seen with the writing out off. It is not settled why
+  - The change goes to the outside reading next
+- 2026-12-29T16:02Z What is written to a FAT or exFAT stick now reaches it every five seconds while something holds it open: a file saved ten seconds before the stick is pulled out is whole, where it was lost before. Copying is as fast as without it.
+  - Ejecting an untouched stick takes some seconds longer until it says safe.
+  - Two outside readings have begun, since a helper with the system's rights is changed. Then image 30.
+- 2026-12-29T16:11Z Both outside readings are in and name the same weak spots: a stuck part of a disk must not hold up the healthy ones, the last look before a quiet close must come right before it, and a failed write must be remembered even if the service restarts at that moment. They are being repaired.
+- 2026-12-29T16:11Z Review points of the writing out: both readings being judged and repaired on base/volume-sync, base/joint-29 merged in.

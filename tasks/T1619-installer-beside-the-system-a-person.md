@@ -5,7 +5,7 @@ status: in-progress
 owner: t1619-beside
 area: os
 created: 2026-12-26
-updated: 2026-12-29T14:31Z
+updated: 2026-12-29T16:11Z
 parent: T1558
 ---
 
@@ -229,3 +229,4 @@ Lean: 1
 - 2026-12-29T14:31Z In a virtual machine with Secure Boot on, our system and a stand-in for Windows both start, before an update, after it and after going back, on one disk and on two. The test writes the keys and the start entries itself.
   - The installer does neither yet, so the point stays open: two tasks of their own now.
   - The test goes in with image 29.
+- 2026-12-29T16:11Z Goes on in two tasks of its own: T2624 (our entry in the computer's start list; built, in image 29) and T2625 (our start-up keys beside Windows; being built). The test that both systems start is in image 29's suite and first runs whole there.

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T15:27Z
+updated: 2026-12-29T15:42Z
 ---
 
 ## Goal
@@ -17,3 +17,4 @@ It was seen through a mistake in a test. The updater should name the entry that 
 ## Log
 
 - 2026-12-29T15:27Z started
+- 2026-12-29T15:42Z Updater change and image case G10 written, local commit; unit tests and source checks passed, the image case has not run. Waiting for the coordinator before a push.

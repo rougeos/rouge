@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T15:25Z
+updated: 2026-12-29T15:56Z
 parent: T2143
 ---
 
@@ -41,3 +41,7 @@ With UDP, which many games use, an app that waits looks like one that only sends
 - 2026-12-29T15:25Z The first piece works in a virtual machine: after the person's yes another device at home reaches one app's server, and no other app or person, and turning it off ends the connection. One question to the kernel was answered by a stand-in, since the image's kernel lacks the option for it.
   - The option comes with image 29, and the check is then repeated without the stand-in.
   - The piece itself goes into image 30, after two outside readings.
+- 2026-12-29T15:44Z Review points repaired and tried on a virtual machine with the same stand-in.
+- 2026-12-29T15:46Z Review points of our own are repaired: one device can take at most a quarter of the connections, and a slow app no longer holds up others. 41 of 41 checks pass in a virtual machine. Two outside readings have begun.
+- 2026-12-29T15:55Z The outside readings are in. Review points are being repaired; the piece goes into an image after that.
+- 2026-12-29T15:56Z Second round of the first part started: review points being judged and repaired, checked locally.
