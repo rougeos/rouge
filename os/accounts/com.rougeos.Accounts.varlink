@@ -2,8 +2,7 @@
 # that runs as a person may read and ask, first of all Settings (T1813). This
 # file is the truth for names and types. examples.jsonl beside it has one line
 # for each call, each way it can end and each kind of file, with its `stage`
-# where that is not the first. Stages 1 to 4 and 6 are built, and
-# SetAppDataChanges but for its stage 5.
+# where that is not the first. All six are built.
 #
 # Reading:  /run/rouge/accounts-list/<uid>.json, one List, replaced whole.
 # Asking:   /run/rouge/accounts-ask, one call a connection. Only Confirm comes
@@ -293,15 +292,17 @@ method Confirm() -> (account: string, revision: int)
 # ---- The app data switch ----
 
 # An administrator sets it for any account, their own too. Anybody else can only
-# switch their own off: to switch it on, or about another account, they are
+# switch their own off, or ask for it to be on; about another account they are
 # Refused `not_allowed`.
 # No password. What is so already stays, and the revision with it, whichever the
 # call says. To switch it on, the revision has to be the row's, so an old press
 # never undoes a later one that switched it off. To switch it off, any will do.
 # Stage 5: anybody may ask to switch their own on. The desktop then asks for an
 # administrator's password, which no call here ever carries, and this call ends
-# when that is over: done, or Refused `declined`. Close the connection to take
-# the question away.
+# when that is over, within some 10 minutes: done, or Refused `declined`. Refused
+# `busy` where another question stands or one of theirs ended seconds ago, and
+# `not_allowed` where nobody can be asked: `may` has no app_data_changes then, or
+# they are not at an open screen. Close the connection to take the question away.
 method SetAppDataChanges(account: string, revision: int, app_data_changes: bool) -> (revision: int)
 
 

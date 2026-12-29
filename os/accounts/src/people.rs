@@ -25,6 +25,8 @@ pub const REVISION_MAX: u64 = (1 << 53) - 1;
 pub struct Person {
     record: Record,
     state: &'static str,
+    /// Whether an administrator can be asked at their desktop (question.rs).
+    can_ask: bool,
     /// What happened to their keys, for themself alone.
     events: Res<Events>,
 }
@@ -38,13 +40,13 @@ pub struct All {
 }
 
 /// The accounts as they are now. `key`: the area's.
-pub fn look(area: &Area, key: &[u8], state: impl Fn(&str) -> &'static str) -> Res<All> {
+pub fn look(area: &Area, key: &[u8], state: impl Fn(&str) -> &'static str, can_ask: impl Fn(&str) -> bool) -> Res<All> {
     // Of a record that cannot be read `missed` says enough: this is asked at each
     // change.
     let mut all = All { people: Vec::new(), missed: Vec::new(), administrators: Administrators::look(area, key, |_| ())? };
     for name in area.record_names()? {
         match area.read_record(&name) {
-            Ok(Some(record)) if record.generation <= REVISION_MAX => all.people.push(Person { record, state: state(&name), events: area.events(&name) }),
+            Ok(Some(record)) if record.generation <= REVISION_MAX => all.people.push(Person { record, state: state(&name), can_ask: can_ask(&name), events: area.events(&name) }),
             // Wiped since the names were read.
             Ok(None) => {}
             _ => all.missed.push(name),
@@ -80,8 +82,9 @@ fn row(p: &Person, reader: &Record, all: &Administrators) -> Value {
             may.push("administrator");
         }
     }
-    // Off by anybody for themselves, on by an administrator alone (D534).
-    if !own || r.admin || r.app_data_changes {
+    // Off by anybody for themselves, on by an administrator alone (D534), who can
+    // say yes to it at the person's desktop.
+    if !own || r.admin || r.app_data_changes || p.can_ask {
         may.push("app_data_changes");
     }
     if own && r.admin && !r.provisional {
@@ -231,7 +234,7 @@ mod tests {
         // SAFETY: no arguments. The group a test may give a file to.
         let gid = unsafe { libc::getgid() };
         let public = Some("d".repeat(64));
-        Person { record: Record { uid, gid, admin, public, luks_uuid: format!("id-{name}"), ..sample(name) }, state, events: Ok(Events::default()) }
+        Person { record: Record { uid, gid, admin, public, luks_uuid: format!("id-{name}"), ..sample(name) }, state, can_ask: false, events: Ok(Events::default()) }
     }
 
     const PAIR: &str = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc";
@@ -271,7 +274,7 @@ mod tests {
     }
 
     fn copies(people: &[Person]) -> Vec<Person> {
-        people.iter().map(|p| Person { record: p.record.clone(), state: p.state, events: p.events.clone() }).collect()
+        people.iter().map(|p| Person { record: p.record.clone(), state: p.state, can_ask: p.can_ask, events: p.events.clone() }).collect()
     }
 
     /// The files of `dir`: each one's name, its inode and what it says.
@@ -293,8 +296,7 @@ mod tests {
         let mut seen = 0;
         for line in include_str!("../examples.jsonl").lines() {
             let e: Value = serde_json::from_str(line).unwrap();
-            // The files of a later stage say what is not built yet.
-            let Some(want) = e.get("list").filter(|_| e["stage"] != 5) else { continue };
+            let Some(want) = e.get("list") else { continue };
             let text = |v: &Value| v.as_str().map(String::from);
             let known = |a: &Value| {
                 let says = |word: &str| a["known_to_administrator"].as_array().is_some_and(|all| all.iter().any(|w| w == word));
@@ -324,6 +326,7 @@ mod tests {
             let with = |lock: bool, r: Record| if lock { open(r) } else { r };
             let mut people: Vec<Person> = want["accounts"].as_array().unwrap().iter().map(|a| Person {
                 events: events(a),
+                can_ask: e["stage"] == 5,
                 record: with(has_lock(a), Record {
                     public: a.get("needs_sign_in").is_none().then(|| "d".repeat(64)),
                     user_name: text(&a["name"]).unwrap(),
@@ -359,7 +362,7 @@ mod tests {
             assert_eq!(list(&all, &reader), *want, "{}", e["name"]);
             seen += 1;
         }
-        assert_eq!(seen, 27);
+        assert_eq!(seen, 28);
     }
 
     /// The interface ties the three together: no display name, and nothing is
@@ -384,6 +387,10 @@ mod tests {
                                        (false, false, false, true), (false, false, true, true)] {
             let mut p = person(1000, "ann", admin, "active");
             p.record.app_data_changes = on;
+            // With an administrator who can be asked at their desktop, anybody.
+            p.can_ask = true;
+            assert!(seen(&p, own, true, None, false)["may"].as_array().unwrap().contains(&json!("app_data_changes")));
+            p.can_ask = false;
             for provisional in [false, true] {
                 p.record.provisional = provisional;
                 let r = seen(&p, own, true, None, false);
@@ -464,7 +471,7 @@ mod tests {
                 Some(i) => b.area.write_intent("eve", i).unwrap(),
                 None => drop(b.area.remove_intent("eve").unwrap()),
             }
-            let all = look(&b.area, &b.key, |_| "active").unwrap();
+            let all = look(&b.area, &b.key, |_| "active", |_| false).unwrap();
             let mut later = Vec::new();
             for reader in [ann, ben] {
                 let by = (reader.uid, &reader.user_name[..]);
@@ -557,7 +564,7 @@ mod tests {
         let mut waits = |known: &[&str], has_copy: bool| {
             ann.record.known = known.iter().map(|k| k.to_string()).collect();
             ann.record.copy = None;
-            let ann = Person { record: if has_copy { open(ann.record.clone()) } else { ann.record.clone() }, state: "active", events: Ok(Events::default()) };
+            let ann = Person { record: if has_copy { open(ann.record.clone()) } else { ann.record.clone() }, state: "active", can_ask: false, events: Ok(Events::default()) };
             let all = all_of(vec![ann, ben(&[], true)], true, Some(PAIR));
             let rows = list(&all, &all.people[0].record)["accounts"].clone();
             assert_eq!(rows[0].get("advanced_protection"), None);
@@ -716,14 +723,14 @@ mod tests {
             area.write_record(&Record { admin, generation, ..sample(name) }).unwrap();
         }
         let look = || {
-            let all = look(&area, &[7; 32], |_| "active").unwrap();
+            let all = look(&area, &[7; 32], |_| "active", |_| false).unwrap();
             (all.people.iter().map(|p| (p.record.user_name.clone(), p.record.generation)).collect::<Vec<_>>(), all.missed)
         };
         let row = |name: &str, generation| (name.to_string(), generation);
         // What the caller of a change of `name` is told, once every file is written.
         let mut files = Files::new(&d.join("list"));
         let mut said = |name: &str| {
-            files.write(&super::look(&area, &[7; 32], |_| "inactive"));
+            files.write(&super::look(&area, &[7; 32], |_| "inactive", |_| false));
             ask::once_written(ask::once_written(Said::Done(8), || files.has_read(name)), || files.is_whole())
         };
         assert_eq!(["ann", "ben"].map(&mut said), [Said::Done(8), Said::Done(8)]);
@@ -737,7 +744,7 @@ mod tests {
         // an answer, for as long as it lasts.
         assert_eq!(["ann", "ben", "cat", "gone"].map(&mut said), [Said::NotKnown, Said::NotKnown, Said::Done(8), Said::Done(8)]);
         std::fs::remove_dir_all(d.join("area/users")).unwrap();
-        assert!(super::look(&area, &[7; 32], |_| "active").is_err());
+        assert!(super::look(&area, &[7; 32], |_| "active", |_| false).is_err());
         assert_eq!(["ben", "cat"].map(&mut said), [Said::NotKnown, Said::NotKnown]);
         std::fs::remove_dir_all(d).unwrap();
     }

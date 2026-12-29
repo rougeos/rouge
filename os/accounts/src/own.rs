@@ -261,9 +261,9 @@ static PEOPLE: Mutex<Option<people::Files>> = Mutex::new(None);
 
 /// Written from what is read under its lock, so that an older reading never
 /// replaces a newer one.
-fn tell_people() {
+pub(crate) fn tell_people() {
     if let Some(files) = PEOPLE.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
-        files.write(&people::look(&svc().area, &svc().key, state));
+        files.write(&people::look(&svc().area, &svc().key, state, question::can_be_put));
     }
 }
 
@@ -1402,6 +1402,21 @@ pub(crate) fn set_app_data_changes(caller: &UnixStream, by: (u32, &str), target:
     match whose_lock(caller, end, || ask::name_of(&svc().area, target), || ask::may_be_switched_by(&svc().area, by, target, on)) {
         Ok(name) => asked_change(op, caller, end, &name, |begin| ask::set_app_data_changes(&ctx(), by, &name, target, on, begin)),
         Err(e) => ask::not_begun(op, by.1, &e),
+    }
+}
+
+/// The same for `by`'s own, on, who is no administrator: the one who says yes at the
+/// desktop's question switches it. Nothing is asked for an old press, or for what is
+/// so already. With what a stop of the service waits for, until the call is answered.
+pub(crate) fn show_own_app_data(caller: &UnixStream, by: (u32, &str), target: &ask::Target) -> (ask::Said, UnderWay<'static>) {
+    let looked = ask::may_be_asked_for(&svc().area, by, target).map_err(|e| ask::not_begun("set-app-data-changes", by.1, &e));
+    let asked = looked.and_then(|own| match own.app_data_changes {
+        true => Err(ask::Said::Done(own.generation)),
+        false => question::for_app_data(by.0, caller).map_err(ask::Said::Refused),
+    });
+    match asked {
+        Ok(((uid, name), answering)) => (set_app_data_changes(caller, (uid, &name), target, true), answering),
+        Err(said) => (said, under_way()),
     }
 }
 

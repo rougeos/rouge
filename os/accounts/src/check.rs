@@ -352,6 +352,10 @@ fn requests(s: &mut UnixStream, leader: RawFd, block: &mut Block, arrive: Durati
                 // What both know: ours is the second.
                 people = version.min(question::VERSION);
                 sessions.spoke(session, name, people, out);
+                if people == question::VERSION {
+                    // From now on an administrator can be asked for this person.
+                    crate::own::tell_people();
+                }
                 continue;
             }
             Request::Change(user) if people > 0 => {

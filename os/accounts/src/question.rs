@@ -627,11 +627,35 @@ impl Question<'_> {
 
 // --- who asks -----------------------------------------------------------------------
 
+/// Whether the compositor of the account `user` can put one.
+pub fn can_be_put(user: &str) -> bool {
+    Sessions::shared().state().takes_questions(|s| s.name == user).is_some()
+}
+
 /// The account with this ID is gone, and its count with it.
 pub fn forget(id: &str) {
     if is_id(id) {
         tries::question().forget(id);
     }
+}
+
+/// `app_data` for the person `uid`, whose program calls on `caller`: the
+/// administrator who said yes, and what a stop of the service waits for until the
+/// call is answered. Else why the call is `Refused` (com.rougeos.Accounts).
+pub fn for_app_data(uid: u32, caller: &UnixStream) -> Result<(Who, UnderWay<'static>), &'static str> {
+    // For one that is gone, which no reply reaches.
+    let mut end = Err(FAILED);
+    let it = Ask { what: What::AppData, uid, people: Vec::new(), thing: None };
+    ask(Sessions::shared(), Arc::new(Computer), &it, &|| hung_up(caller.as_raw_fd()), &mut |reply| {
+        end = match reply {
+            Reply::Yes(by) => Ok((by, own::under_way())),
+            Reply::Declined(_) => Err("declined"),
+            Reply::NotAsked(reason @ ("busy" | FAILED)) => Err(reason),
+            _ => Err("not_allowed"),
+        };
+        true
+    });
+    end
 }
 
 /// One call of an asker that may ask for `may`: nothing is read of one that may not
