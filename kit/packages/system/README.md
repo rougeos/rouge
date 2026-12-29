@@ -116,6 +116,7 @@ What the person has set for how the system looks and moves, read and written
 | `accentColor` | `#rrggbb` |
 | `contrast` | `high` or `normal` |
 | `isMotionReduced` | |
+| `isColoringOtherApps` | our colors in the apps built on libadwaita, for those opened from then on |
 
 A write changes one of them (`set({ contrast: "high" })`), and `undefined` puts it back to the default.
 An app needs none of this to look right: the settings portal tells it. It is `noService` where there
