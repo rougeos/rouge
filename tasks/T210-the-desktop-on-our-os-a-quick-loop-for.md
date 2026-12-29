@@ -1,11 +1,11 @@
 ---
 id: T210
 title: The desktop on our OS: a quick loop for trying a build, then the desktop as an image element
-status: queued
+status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-19T11:14Z
+updated: 2026-12-29T20:03Z
 ---
 
 ## Goal
@@ -64,3 +64,5 @@ The OS side of (b): the libraries the list finds missing, and building the rende
   - EGL 60.7 and Vulkan 61.0 fps; the background, the pointer and a client's window seen through the KVM;
   - kill -9 with a client connected: target down at 103 ms, a new process at 1054 ms, active at 1390 ms in the same session; stop leaves no socket, no drop-in, tty1.
   - Everything put on the machine removed. Main's run 50475130589 green in 42.8 min with G6, N1, PC, PA and PE (verdict lines read in the logs); image jobs with Node restored 19.4 and 25.3 min
+- 2026-12-29T20:03Z started
+- 2026-12-29T20:03Z Taking the open part of the first item: one command that puts a desktop compositor build on a running TEST machine (a Mac VM) and starts it as the session's compositor.

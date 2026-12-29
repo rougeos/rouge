@@ -258,10 +258,9 @@ def limits(desk):
     desk.press()
     answer = desk.choose(front=other)
     check("who is not the front end gets an error and nothing is asked", isinstance(answer, str) and not desk.compositor.asked, answer)
-    answer = desk.choose(choices=[BROWSER] * 1025)
-    check("too many choices: canceled", answer == (CANCELED, {}), answer)
-    answer = desk.choose(choices=[BROWSER, "a" * 256])
-    check("a choice that is too long: canceled", answer == (CANCELED, {}), answer)
+    answer = desk.choose(choices=["a" * 256] + [f"org.example.Other{n}" for n in range(3000)] + [BROWSER])
+    check("however many apps are offered, and however long a name, the browser is found among them", answer[0] == DONE and answer[1].get("choice") == BROWSER, answer)
+    desk.press()
     answer = desk.front.call_sync(NAME, PATH, CHOOSER, "UpdateChoices", GLib.Variant("(oas)", (desk.path(), [BROWSER])), None, 0, 5000, None).unpack()
     check("new choices are taken", answer == (), answer)
 
@@ -321,14 +320,40 @@ def limits(desk):
           (asked, most, other_one, f"{took:.3f} s"))
 
 
+def arguments_of_own(app=BROWSER, scheme="example", choices=(TALK,)):
+    return dict(app=app, kind=f"x-scheme-handler/{scheme}", choices=choices, uri=GLib.Variant("s", f"example://{MARKER}?code={MARKER}"))
+
+
+def said(name, what, answer):
+    """A step of its own for one answer of rouge-apps: the log says each reason once in a minute, so
+    that only a program of its own shows which reason this answer had."""
+    def step(desk):
+        service = Apps(desk.work / "run/rouge-apps/apps")
+        service.says["example"] = answer
+        apps(desk.work, BROWSER, chosen=BROWSER)
+        desk.press(BROWSER)
+        got = desk.choose(**arguments_of_own())
+        check(f"rouge-apps says {what}: canceled, with no app named", got == (CANCELED, {}) and service.asked == ["example"]
+              and "opening an app's link: no app is named for this kind of link" in desk.log() and "the person did not choose" not in desk.log(), (got, service.asked))
+    step.__name__ = name
+    return step
+
+
+SAID = [
+    said("said_system", "the system's own kind", links_answer("example", "system")),
+    said("said_error", "an error beside an answer", links_answer("example").replace("{", '{"error":"com.rougeos.Apps.Failed",', 1)),
+    said("said_nonsense", "nonsense", "yes"),
+    said("said_none", "no app", links_answer("example", ids=())),
+]
+
+
 def own(desk):
     """An app's own kind of link: who may ask, the press, what rouge-apps says, and the bounds. No
     question is drawn yet, so whatever gets as far as asking the person opens nothing."""
     service = Apps(desk.work / "run/rouge-apps/apps")
     service.says["example"] = links_answer("example")
     apps(desk.work, BROWSER, OTHER, chosen=BROWSER)
-    def arguments(app=BROWSER, scheme="example", choices=(TALK,)):
-        return dict(app=app, kind=f"x-scheme-handler/{scheme}", choices=choices, uri=GLib.Variant("s", f"example://{MARKER}?code={MARKER}"))
+    arguments = arguments_of_own
     def link(app=BROWSER, press=True, **more):
         desk.compositor.asked.clear()
         service.asked.clear()
@@ -350,21 +375,14 @@ def own(desk):
     answer = link(press=False)
     check("without a press: canceled, and rouge-apps is not asked", answer == canceled and not service.asked, (answer, service.asked))
     quiet()
-    for what, more in (("no app offered", dict(choices=())), ("a mail link", dict(scheme="mailto")), ("a file's address", dict(scheme="file")), ("a kind in capitals", dict(scheme="Example"))):
+    for what, choices in (("another app alone is offered", ("org.example.Stranger",)), ("nothing is offered", ())):
+        quiet()
+        answer = link(choices=choices)
+        check(f"{what}: rouge-apps is asked all the same", answer == canceled and service.asked == ["example"], (answer, service.asked))
+    quiet()
+    for what, more in (("a mail link", dict(scheme="mailto")), ("a file's address", dict(scheme="file")), ("a kind in capitals", dict(scheme="Example"))):
         answer = link(**more)
         check(f"{what}: canceled, and neither the compositor nor rouge-apps is asked", answer == canceled and not desk.compositor.asked and not service.asked, (answer, desk.compositor.asked))
-    for what, said in (("the system's own kind", links_answer("example", "system")), ("an error", '{"error":"com.rougeos.Apps.Failed","parameters":{}}'), ("nonsense", "yes"), ("no app", links_answer("example", ids=()))):
-        quiet()
-        service.says["example"] = said
-        answer = link()
-        # (Each reason is logged once in a minute, so the first case is the one that the log can tell.)
-        check(f"rouge-apps says {what}: canceled, with no app named",
-              answer == canceled and service.asked == ["example"] and "opening an app's link: no app is named for this kind of link" in desk.log(), (answer, service.asked))
-    service.says["example"] = links_answer("example", ids=("org.example.Stranger",))
-    quiet()
-    answer = link()
-    check("an app that the front end does not offer: canceled", answer == canceled and "the front end offers no app" in desk.log(), answer)
-
     # No answer from rouge-apps.
     del service.says["example"]
     quiet()
@@ -388,17 +406,17 @@ def own(desk):
     reply = desk.front.call_sync(NAME, path, REQUEST, "Close", None, None, 0, 5000, None).unpack()
     check("a caller that goes away ends its request", reply == () and until(lambda: closed, 2) and closed[0] == (ENDED, {}), (reply, closed))
 
-    # How many wait at once: the compositor hangs, so each stays open.
+    # How many are open at once, before who asks is known: the compositor hangs, so each stays open.
     desk.compositor.is_stuck = True
     quiet()
-    waiting = [desk.begin(**arguments(f"org.example.App{n}")) for n in range(4)]
-    until(lambda: False, 0.3)
+    waiting = [desk.begin(**arguments(f"org.example.App{n}")) for n in range(32)]
+    until(lambda: len(desk.compositor.asked) >= 32, 1.5)
     desk.compositor.asked.clear()
-    fifth = desk.choose(**arguments("org.example.Fifth"))
-    check("4 links of apps' own wait in all at the most", fifth == canceled and not desk.compositor.asked and not any(answer for _, answer in waiting), (fifth, desk.compositor.asked))
+    more = desk.choose(**arguments("org.example.More"))
+    check("32 links of apps' own are open in all at the most", more == canceled and not desk.compositor.asked and not any(answer for _, answer in waiting), (more, desk.compositor.asked))
     path, web = desk.begin(TALK)
     check("and they keep no web link out", until(lambda: TALK in desk.compositor.asked, 1) and not web, (desk.compositor.asked, web))
-    until(lambda: web and all(answer for _, answer in waiting), 8)
+    check("and each of them ends", until(lambda: web and all(answer for _, answer in waiting), 8), sum(bool(answer) for _, answer in waiting))
 
 
 # An app in a sandbox: `open URI` through the portal, and its answer's code.
@@ -518,7 +536,7 @@ def whole(desk, target):
     film.wait()
 
 
-STEPS = [opens, limits, own, through, whole]
+STEPS = [opens, limits, own, *SAID, through, whole]
 
 
 def run(step, program, front_end, target):

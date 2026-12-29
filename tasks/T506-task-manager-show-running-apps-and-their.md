@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T19:44Z
+updated: 2026-12-29T20:11Z
 blocked: Waiting for an installed image with the selection repair, graceful Quit in T2648 and pending launches in T2649. Verify CPU order while aiming, another copy pending at first start, search, sorting and reopening.
 parent: T118
 preview: canvas kit/t506-disclosure: Apps/Task Manager/Running apps
@@ -315,3 +315,7 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
 - 2026-12-29T19:44Z blocked: Waiting for an installed image with the selection repair, graceful Quit in T2648 and pending launches in T2649. Verify CPU order while aiming, another copy pending at first start, search, sorting and reopening.
 - 2026-12-29T19:44Z Kit included 12143bf955 in its desktop 76 branch alongside T2648. The Task Manager source there matches main. Kit will report when the combined desktop lands.
 - 2026-12-29T19:44Z The full main workflow for the merge is 52599325838, pending behind the desktop 75 run. The branch passed the shorter Apps workflow. The worktree tool retained the clean branch folder while T506 remains open.
+- 2026-12-29T20:11Z Checked Kit’s desktop 76 branch at 79b9fa2bd1. It includes T2649 alongside the Quit and sorting fixes. The Task Manager source matches 12143bf955. Kit filters waiting launches from both the totals and the choices for Quit.
+  - Asked OS for three installed checks. Keep an existing copy visible while another waits. Close a first-start question and check for no row or fault. On the next attempt accept after 60 seconds and measure the delay to the row against two seconds.
+  - Record when the person answers, when the app starts and when Task Manager shows it. Submitting with every switch off still starts the app. Closing a question after an update can also start it with the earlier permissions.
+- 2026-12-29T20:11Z OS confirmed all three cases in the same trial as Quit. Image 30 has desktop 75. Image 31 can take desktop 76 if it lands in time. No run is scheduled yet. Apps will review the timed screen trees and launch IDs and send the readings to Kit.

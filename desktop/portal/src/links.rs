@@ -16,10 +16,13 @@
 mod app;
 mod installed;
 mod press;
+mod requests;
 
-use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::collections::HashMap;
+use std::future::Future;
+use std::path::{Path, PathBuf};
+use std::pin::Pin;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use kit_core::apps::{DefaultFrom, Disks, Places, Reason, kinds};
@@ -27,14 +30,16 @@ use kit_core::entries::{self, Defaults};
 use rouge_bus::send;
 use rouge_portal::app::is_app_id;
 use tokio::sync::{Semaphore, mpsc, oneshot};
-use tokio::task::AbortHandle;
-use zbus::message::Type;
+use zbus::message::Builder;
 use zbus::zvariant::{ObjectPath, Value};
 use zbus::{Connection, Message};
 
 use self::app::{Card, Computer, Installed, Kept, NO_PRESS, Question, Reply, Store};
+use self::requests::{Asked, Open, Requests, Task};
 use crate::dialogs::REQUEST;
 use crate::{PATH, say};
+
+pub use self::requests::Gate;
 
 const CHOOSER: &str = "org.freedesktop.impl.portal.AppChooser";
 /// The kinds of the links that are opened, as the front end names them.
@@ -49,12 +54,13 @@ const ENDED: u32 = 2;
 
 /// Open at the same time, in all. An app has one at a time: one press opens one link.
 const MAX_REQUESTS: usize = 8;
-/// The same for apps' own links, which may wait for the person: beside the web links', so that they
-/// never keep one of those out.
-const MAX_OWN_REQUESTS: usize = 4;
-/// The most apps the front end may offer, and the longest name of one.
-const MAX_CHOICES: usize = 1024;
-const MAX_CHOICE: usize = 255;
+/// Requests for apps' own links: how many are open as they come, before who asks is known, and how
+/// many of those from a browser may go on to an app or the person. Both beside the web links', which
+/// these never keep out.
+const MAX_OWN_REQUESTS: usize = 32;
+const MAX_OWN_PLACES: usize = 4;
+/// Looks for the browser at the same time: one whose disk never answers leaves a place for the next.
+const MAX_LOOKS: usize = 2;
 /// How long finding the browser may take, the wait for its turn included, and before that the
 /// compositor's answer. The person's press counts for some seconds, and the browser's window has to come within them.
 const BROWSER_WITHIN: Duration = Duration::from_secs(3);
@@ -78,77 +84,29 @@ pub struct Answer {
 /// What this module's task waits for.
 #[derive(Debug)]
 pub enum Event {
-    /// The front end calls.
-    Called(Message),
+    /// The front end calls; for `ChooseApplication`, with the request's number.
+    Called(Message, Option<Asked>),
     /// The front end has gone, or another one is there.
     FrontEnd,
-    /// The request with this path has its answer.
-    Done(String, Answer),
-}
-
-/// What decides, where a message is read, whether it comes here: the front end's calls of the chooser,
-/// and its `Close` of a request that is open here. It knows the open ones as of the message before.
-#[derive(Debug, Clone, Default)]
-pub struct Gate(Arc<Mutex<HashSet<String>>>);
-
-impl Gate {
-    /// `front_end`: who that is, as of the message before.
-    pub fn admit(&self, message: &Message, front_end: Option<&str>) -> Option<Event> {
-        let header = message.header();
-        // (With no front end there is nobody to answer, also not a message that names no sender.)
-        let front_end = front_end?;
-        if message.message_type() != Type::MethodCall || header.sender().is_none_or(|sender| sender.as_str() != front_end) {
-            return None;
-        }
-        let interface = header.interface()?.as_str();
-        let path = header.path()?.as_str();
-        match interface {
-            CHOOSER => {
-                if header.member()? == "ChooseApplication" && let Ok(handle) = message.body().deserialize_unchecked::<ObjectPath<'_>>() {
-                    self.lock().insert(handle.to_string());
-                }
-                Some(Event::Called(message.clone()))
-            }
-            REQUEST if header.member()? == "Close" && self.lock().contains(path) => Some(Event::Called(message.clone())),
-            _ => None,
-        }
-    }
-
-    /// The front end has changed: what was open is none of the next one's. To be called where that
-    /// is read, before any message of the new one is.
-    pub fn clear(&self) {
-        self.lock().clear();
-    }
-
-    fn lock(&self) -> MutexGuard<'_, HashSet<String>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-}
-
-/// A request that has no answer yet.
-struct Open {
-    app: String,
-    /// The link is of an app's own kind.
-    is_own_kind: bool,
-    /// The call that is still to be answered.
-    call: Message,
-    task: AbortHandle,
+    /// The request with this path and number has its answer.
+    Done(String, u64, Answer),
 }
 
 pub struct Links {
     bus: Connection,
-    gate: Gate,
     events: mpsc::Receiver<Event>,
     tell: mpsc::Sender<Event>,
-    /// By the request's path.
-    open: HashMap<String, Open>,
+    requests: Requests,
     /// The apps whose last question found no press, or was not waited for, and when.
     unpressed: HashMap<String, Instant>,
     disks: Arc<Disks>,
+    /// The looks for the browser: `MAX_LOOKS` for web links, and as many of their own for apps' links.
+    turn: Arc<Semaphore>,
+    own_turn: Arc<Semaphore>,
+    /// `MAX_OWN_PLACES`.
+    places: Arc<Semaphore>,
     /// rouge-apps' socket.
     apps: PathBuf,
-    /// One look for the browser at a time: its disk may never answer.
-    turn: Arc<Semaphore>,
     out: Vec<Message>,
     said: HashMap<&'static str, Instant>,
 }
@@ -158,7 +116,9 @@ impl Links {
         // (With no runtime folder the path leads nowhere, and no app's link is opened.)
         let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).filter(|folder| folder.is_absolute());
         let apps = runtime.map(|folder| folder.join("rouge-apps/apps")).unwrap_or_default();
-        Self { bus, gate, events, tell, apps, open: HashMap::new(), unpressed: HashMap::new(), disks: Arc::default(), turn: Arc::new(Semaphore::new(1)), out: Vec::new(), said: HashMap::new() }
+        let own_turn = Arc::new(Semaphore::new(MAX_LOOKS));
+        let places = Arc::new(Semaphore::new(MAX_OWN_PLACES));
+        Self { bus, events, tell, apps, own_turn, places, requests: Requests::new(gate), unpressed: HashMap::new(), disks: Arc::default(), turn: Arc::new(Semaphore::new(MAX_LOOKS)), out: Vec::new(), said: HashMap::new() }
     }
 
     /// Returns only when it cannot go on, and says why.
@@ -178,14 +138,20 @@ impl Links {
 
     fn take(&mut self, event: Event) -> zbus::Result<()> {
         match event {
-            Event::Called(call) => self.called(&call),
+            Event::Called(call, asked) => {
+                let done = self.called(&call, asked.as_ref());
+                if let Some(asked) = asked {
+                    self.requests.dealt_with(&asked);
+                }
+                done
+            }
             // Nobody waits for the answers any more.
             Event::FrontEnd => {
-                self.open.drain().for_each(|(_, open)| open.task.abort());
+                self.requests.drain();
                 Ok(())
             }
-            Event::Done(path, answer) => {
-                let Some(open) = self.end(&path) else { return Ok(()) };
+            Event::Done(path, serial, answer) => {
+                let Some(open) = self.requests.done(&path, serial) else { return Ok(()) };
                 if matches!(answer.result, Err(NO_PRESS)) {
                     self.keep_out(&open.app);
                 } else {
@@ -195,20 +161,14 @@ impl Links {
                     self.log(open.is_own_kind, note);
                 }
                 match answer.result {
-                    Ok((choice, token)) => self.answer(&open.call, DONE, HashMap::from([("choice", Value::from(choice)), ("activation_token", Value::from(token))])),
+                    Ok((choice, token)) => self.answer(open.reply, DONE, HashMap::from([("choice", Value::from(choice)), ("activation_token", Value::from(token))])),
                     Err(why) => {
                         self.log(open.is_own_kind, why);
-                        self.answer(&open.call, CANCELED, HashMap::new())
+                        self.answer(open.reply, CANCELED, HashMap::new())
                     }
                 }
             }
         }
-    }
-
-    fn end(&mut self, path: &str) -> Option<Open> {
-        let open = self.open.remove(path)?;
-        self.gate.lock().remove(path);
-        Some(open)
     }
 
     /// `app` is refused from now on, for `UNPRESSED_FOR`.
@@ -222,14 +182,13 @@ impl Links {
         self.unpressed.insert(app.to_owned(), now);
     }
 
-    fn called(&mut self, call: &Message) -> zbus::Result<()> {
+    fn called(&mut self, call: &Message, asked: Option<&Asked>) -> zbus::Result<()> {
         let header = call.header();
         let member = header.member().map(|name| name.as_str()).unwrap_or_default();
         if header.interface().is_some_and(|interface| interface.as_str() == REQUEST) {
             // (The gate took it because it was open when it was read; it may have its answer since.)
-            if let Some(open) = header.path().and_then(|path| self.end(path.as_str())) {
-                open.task.abort();
-                self.answer(&open.call, ENDED, HashMap::new())?;
+            if let Some(open) = header.path().and_then(|path| self.requests.close(path.as_str())) {
+                self.answer(open.reply, ENDED, HashMap::new())?;
             }
             self.out.push(Message::method_return(&header)?.build(&())?);
             return Ok(());
@@ -238,7 +197,7 @@ impl Links {
             return self.refuse(call, "org.freedesktop.DBus.Error.UnknownObject", "No such object");
         }
         match member {
-            "ChooseApplication" => self.choose(call),
+            "ChooseApplication" => self.choose(call, asked.map_or(0, |asked| asked.serial)),
             // The answer is given at once, with what was offered then.
             "UpdateChoices" => {
                 self.out.push(Message::method_return(&header)?.build(&())?);
@@ -248,7 +207,7 @@ impl Links {
         }
     }
 
-    fn choose(&mut self, call: &Message) -> zbus::Result<()> {
+    fn choose(&mut self, call: &Message, serial: u64) -> zbus::Result<()> {
         let body = call.body();
         let Ok((handle, app, _window, choices, options)) = body.deserialize::<(ObjectPath<'_>, &str, &str, Vec<&str>, HashMap<&str, Value<'_>>)>() else {
             return self.refuse(call, "org.freedesktop.DBus.Error.InvalidArgs", "The arguments do not fit");
@@ -259,43 +218,41 @@ impl Links {
             _ => "",
         };
         let is_web = WEB_LINKS.contains(&content_type);
-        let own_kind = app::scheme(content_type).filter(|_| !choices.is_empty());
+        let own_kind = app::scheme(content_type);
         let is_own_kind = !is_web;
-        let waiting = self.open.values().filter(|open| open.is_own_kind == is_own_kind).count();
+        let waiting = self.requests.count(is_own_kind);
+        let reply = Message::method_return(&call.header())?;
         // (The front end gives no id for a program in no sandbox that it cannot name.)
         let is_taken = (is_web || own_kind.is_some())
             && is_app_id(app)
-            && choices.len() <= MAX_CHOICES
-            && choices.iter().all(|choice| choice.len() <= MAX_CHOICE)
-            && !self.open.contains_key(&path)
+            && !self.requests.contains(&path)
             && waiting < if is_own_kind { MAX_OWN_REQUESTS } else { MAX_REQUESTS }
-            && self.open.values().all(|open| open.app != app)
+            && !self.requests.apps().contains(app)
             && self.unpressed.get(app).is_none_or(|since| since.elapsed() >= UNPRESSED_FOR);
         if !is_taken {
-            if !self.open.contains_key(&path) {
-                self.gate.lock().remove(&path);
-            }
-            return self.answer(call, CANCELED, HashMap::new());
+            return self.answer(reply, CANCELED, HashMap::new());
         }
-        let choices: Vec<String> = choices.into_iter().map(String::from).collect();
-        let real = Real { bus: self.bus.clone(), disks: self.disks.clone(), turn: self.turn.clone(), apps: self.apps.clone() };
+        let real = Real { bus: self.bus.clone(), disks: self.disks.clone(), turn: if is_web { self.turn.clone() } else { self.own_turn.clone() }, apps: self.apps.clone() };
         let (tell, done, asks) = (self.tell.clone(), path.clone(), app.to_owned());
-        let own_kind = own_kind.map(String::from);
+        let work: Pin<Box<dyn Future<Output = Answer> + Send>> = match own_kind {
+            // (An app's own link goes by rouge-apps alone: what the front end offers is not looked at.)
+            Some(scheme) => {
+                let (scheme, places) = (scheme.to_owned(), self.places.clone());
+                Box::pin(async move { Answer { result: app::open(&real, &real, &real, &places, &asks, &scheme).await, note: None } })
+            }
+            None => Box::pin(answer(real, asks, choices.into_iter().map(String::from).collect())),
+        };
         let task = tokio::spawn(async move {
-            let answer = match own_kind {
-                Some(scheme) => Answer { result: app::open(&real, &real, &real, &asks, &scheme, &choices).await, note: None },
-                None => answer(real, asks, choices).await,
-            };
-            let _ = tell.send(Event::Done(done, answer)).await;
+            let _ = tell.send(Event::Done(done, serial, work.await)).await;
         });
         // Until it is known that the person pressed: a `Close` may come first.
         self.keep_out(app);
-        self.open.insert(path, Open { app: app.to_owned(), is_own_kind, call: call.clone(), task: task.abort_handle() });
+        self.requests.insert(path, Open { serial, app: app.to_owned(), is_own_kind, reply, _task: Task(task.abort_handle()) });
         Ok(())
     }
 
-    fn answer(&mut self, call: &Message, response: u32, results: HashMap<&str, Value<'_>>) -> zbus::Result<()> {
-        self.out.push(Message::method_return(&call.header())?.build(&(response, results))?);
+    fn answer(&mut self, reply: Builder<'static>, response: u32, results: HashMap<&str, Value<'_>>) -> zbus::Result<()> {
+        self.out.push(reply.build(&(response, results))?);
         Ok(())
     }
 
@@ -323,33 +280,23 @@ struct Real {
     apps: PathBuf,
 }
 
-impl Real {
-    /// `look` at the installed apps and the lists of defaults, on a thread of its own, one at a time.
-    async fn look<T: Send + 'static>(&self, look: impl FnOnce(&Places, &Disks) -> T + Send + 'static) -> Option<T> {
-        let turn = self.turn.clone().acquire_owned().await.ok()?;
-        let disks = self.disks.clone();
-        let (found, is_found) = oneshot::channel();
-        let thread = std::thread::Builder::new().name("browser".into());
-        thread.spawn(move || {
-            let _turn = turn;
-            let _ = found.send(look(&Places::from_env(), &disks));
-        }).ok()?;
-        is_found.await.ok()
-    }
-}
-
 impl Computer for Real {
     async fn press(&self, app: &str) -> Result<Option<String>, ()> {
         press::ask(&self.bus, app).await.map_err(|_| ())
     }
 
     async fn is_browser(&self, app: &str) -> bool {
-        let app = app.to_owned();
-        self.look(move |places, disks| is_browser(places, disks, &app)).await.unwrap_or(false)
+        let disks = self.disks.clone();
+        let look = on_a_thread(self.turn.clone(), move || {
+            let places = Places::from_env();
+            (persons_browser(&places, &disks), images_browser(&places))
+        });
+        let Some((persons, images)) = look.await else { return false };
+        counts_as_browser(app, persons.as_deref(), images.as_deref(), &self.apps).await
     }
 
     async fn links(&self, scheme: &str) -> Option<Vec<Installed>> {
-        installed::ask(&self.apps, scheme).await
+        installed::links(&self.apps, scheme).await
     }
 }
 
@@ -364,7 +311,7 @@ impl Card for Real {
     }
 }
 
-/// Until there is a place that no app can write: nothing is kept.
+/// Until the base's store can be called: nothing is kept.
 impl Store for Real {
     async fn kept(&self, _scheme: &str) -> Option<Kept> {
         None
@@ -373,15 +320,24 @@ impl Store for Real {
     async fn keep(&self, _scheme: &str, _choice: Kept) {}
 }
 
-/// Whether `app` counts as a browser (D473): the one the image's list names for web links, or the one the
-/// person chose. That an app declares web links, also alone, is not enough.
-fn is_browser(places: &Places, disks: &Disks, app: &str) -> bool {
-    let entry = format!("{app}.desktop");
-    if Defaults::read(&places.image).for_kind(BROWSER_KIND).first() == Some(&entry) {
-        return true;
-    }
-    let Ok(Some(links)) = kinds::for_kind(BROWSER_KIND, places, disks) else { return false };
-    matches!(links.found.default, Ok((id, DefaultFrom::Person)) if id == app)
+/// The browser the person chose for web links. **The one place that reads that choice**, so that it can
+/// later come from somewhere else.
+fn persons_browser(places: &Places, disks: &Disks) -> Option<String> {
+    let links = kinds::for_kind(BROWSER_KIND, places, disks).ok()??;
+    links.found.default.ok().and_then(|(id, from)| (from == DefaultFrom::Person).then_some(id))
+}
+
+/// The browser that the image's list of default apps names.
+fn images_browser(places: &Places) -> Option<String> {
+    let defaults = Defaults::read(&places.image);
+    defaults.for_kind(BROWSER_KIND).first().and_then(|entry| entry.strip_suffix(".desktop")).map(str::to_string)
+}
+
+/// Whether `app` counts as a browser (D473): the person's choice, or the one that comes with the system,
+/// which is so only while the copy that runs is the system's. That an app declares web links is not
+/// enough.
+async fn counts_as_browser(app: &str, persons: Option<&str>, images: Option<&str>, apps: &Path) -> bool {
+    persons == Some(app) || (images == Some(app) && installed::is_of_image(apps, app).await)
 }
 
 /// The browser and a token for it, or why not. The compositor is asked first, at once: the press
@@ -393,10 +349,23 @@ async fn answer(real: Real, app: String, choices: Vec<String>) -> Answer {
         Ok(Ok(None)) => return Answer { result: Err(NO_PRESS), note: None },
         _ => return Answer { result: Err("the compositor does not say whether the person pressed anything"), note: None },
     };
-    let look = real.look(move |places, disks| browser(places, disks, &choices));
+    let disks = real.disks.clone();
+    let look = on_a_thread(real.turn.clone(), move || browser(&Places::from_env(), &disks, &choices));
     let unread = (Err("the installed apps could not be read"), None);
     let (browser, note) = tokio::time::timeout(BROWSER_WITHIN, look).await.ok().flatten().unwrap_or(unread);
     Answer { result: browser.map(|browser| (browser, token)), note }
+}
+
+/// `look` on a thread of its own, which keeps its place of `turn` until it ends, waited for or not.
+async fn on_a_thread<T: Send + 'static>(turn: Arc<Semaphore>, look: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+    let turn = turn.acquire_owned().await.ok()?;
+    let (found, is_found) = oneshot::channel();
+    let thread = std::thread::Builder::new().name("browser".into());
+    thread.spawn(move || {
+        let _turn = turn;
+        let _ = found.send(look());
+    }).ok()?;
+    is_found.await.ok()
 }
 
 /// The web browser that opens a link, among the apps that the front end `offered`, or why there is none;
@@ -471,6 +440,66 @@ mod tests {
         std::fs::write(file, format!("[Default Applications]\n{BROWSER_KIND}={id}.desktop\n")).expect("a list");
     }
 
+    /// A stand-in for rouge-apps that answers one `List` with these apps: id and place.
+    async fn apps_service(socket: &Path, apps: &[(&str, &str)]) {
+        let _ = std::fs::remove_file(socket);
+        let listener = tokio::net::UnixListener::bind(socket).expect("a socket");
+        let apps: Vec<String> = apps.iter().map(|(id, place)| format!(r#"{{"id":"{id}","place":"{place}"}}"#)).collect();
+        let answer = format!(r#"{{"parameters":{{"apps":[{}]}}}}"#, apps.join(","));
+        tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.expect("a caller");
+            let _ = rouge_portal::wire::read(&stream, 4096).await.expect("a call");
+            rouge_portal::wire::write(&stream, answer.as_bytes()).await.expect("written");
+        });
+    }
+
+    #[test]
+    fn for_an_apps_own_link_a_browser_is_the_systems_own_copy_or_the_persons_choice() {
+        let (root, places) = computer("who", &[("a.Only", true)]);
+        let persons = |places: &Places| persons_browser(places, &Disks::default());
+        assert_eq!((persons(&places), images_browser(&places)), (None, None), "the only app that declares web links");
+        std::fs::write(places.folders[0].path.join("b.Second.desktop"), format!("[Desktop Entry]\nType=Application\nName=b\nExec=/bin/sh %u\nMimeType={BROWSER_KIND};\nCategories=WebBrowser;\n")).expect("an entry");
+        chosen(&places.image, "a.Only");
+        assert_eq!((persons(&places), images_browser(&places).as_deref()), (None, Some("a.Only")), "the image's is no choice of the person's");
+        chosen(&places.saved, "b.Second");
+        assert_eq!((persons(&places).as_deref(), images_browser(&places).as_deref()), (Some("b.Second"), Some("a.Only")));
+        chosen(&places.saved, "org.example.Gone");
+        assert_eq!(persons(&places), None, "a choice of an app that is not there");
+        std::fs::remove_file(&places.saved).expect("removed");
+        std::fs::create_dir(&places.saved).expect("a list that cannot be read");
+        assert_eq!(persons(&places), None, "choices that cannot be read");
+
+        let socket = root.join("apps.socket");
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("a runtime");
+        runtime.block_on(async {
+            let counts = async |persons: Option<&str>, images: Option<&str>| counts_as_browser("a.Only", persons, images, &socket).await;
+            assert!(counts(Some("a.Only"), None).await);
+            assert!(!counts(Some("b.Second"), None).await, "another's choice");
+            assert!(!counts(None, Some("a.Only")).await, "rouge-apps does not answer");
+            apps_service(&socket, &[("a.Only", "image")]).await;
+            assert!(counts(None, Some("a.Only")).await, "the system's copy");
+            apps_service(&socket, &[("a.Only", "account")]).await;
+            assert!(!counts(None, Some("a.Only")).await, "a copy of the person's under its id");
+            apps_service(&socket, &[("b.Second", "image")]).await;
+            assert!(!counts(None, Some("a.Only")).await, "not installed");
+        });
+        std::fs::remove_dir_all(root).expect("removed");
+    }
+
+    #[test]
+    fn a_look_that_does_not_end_leaves_room_for_the_next() {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_time().build().expect("a runtime");
+        runtime.block_on(async {
+            let turn = Arc::new(Semaphore::new(MAX_LOOKS));
+            let (end, ends) = std::sync::mpsc::channel::<()>();
+            let within = Duration::from_millis(500);
+            let stuck = tokio::time::timeout(within, on_a_thread(turn.clone(), move || ends.recv().is_ok())).await;
+            assert!(stuck.is_err());
+            assert_eq!(tokio::time::timeout(within, on_a_thread(turn.clone(), || 1)).await, Ok(Some(1)));
+            drop(end);
+        });
+    }
+
     #[test]
     fn of_two_browsers_with_none_chosen_one_is_taken_all_the_same() {
         let (root, places) = computer("two", &[("b.Second", true), ("a.First", true)]);
@@ -481,25 +510,6 @@ mod tests {
         assert_eq!(choose(&places, &["a.First", "b.Second"]), the("b.Second"), "the image's choice");
         chosen(&places.saved, "a.First");
         assert_eq!(choose(&places, &["a.First", "b.Second"]), the("a.First"), "the person's");
-        std::fs::remove_dir_all(root).expect("removed");
-    }
-
-    #[test]
-    fn for_an_apps_own_link_a_browser_is_the_images_or_the_persons_choice() {
-        let (root, places) = computer("who", &[("a.Only", true)]);
-        let is = |app: &str| is_browser(&places, &Disks::default(), app);
-        assert!(!is("a.Only"), "the only app that declares web links");
-        std::fs::write(places.folders[0].path.join("b.Second.desktop"), format!("[Desktop Entry]\nType=Application\nName=b\nExec=/bin/sh %u\nMimeType={BROWSER_KIND};\nCategories=WebBrowser;\n")).expect("an entry");
-        chosen(&places.image, "a.Only");
-        assert!(is("a.Only") && !is("b.Second"), "the image's");
-        chosen(&places.saved, "b.Second");
-        assert!(is("a.Only") && is("b.Second"), "the system's stays one beside the person's");
-        chosen(&places.saved, "org.example.Gone");
-        assert!(!is("org.example.Gone") && !is("b.Second"), "a choice of an app that is not there");
-        std::fs::remove_file(&places.saved).expect("removed");
-        std::fs::create_dir(&places.saved).expect("a list that cannot be read");
-        assert!(is("a.Only") && !is("b.Second"), "choices that cannot be read");
-        assert!(!is("") && !is("a"), "no app");
         std::fs::remove_dir_all(root).expect("removed");
     }
 

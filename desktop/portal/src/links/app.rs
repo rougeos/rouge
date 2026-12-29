@@ -6,6 +6,7 @@
 use std::future::Future;
 use std::time::Duration;
 
+use tokio::sync::Semaphore;
 use tokio::time::timeout;
 
 use rouge_portal::text;
@@ -36,7 +37,7 @@ pub struct Installed {
     /// As the app's files have it: hostile text.
     pub name: Option<String>,
     pub source: String,
-    /// This install. None for a copy that comes with the system.
+    /// This install. None for a copy that comes with the system, and where it is not recorded.
     pub installation: Option<String>,
     pub is_of_image: bool,
     /// Its desktop entries that declare the kind.
@@ -48,17 +49,18 @@ pub struct Installed {
 pub struct Kept {
     pub id: String,
     pub source: String,
+    /// The install that was chosen; None for the copy that comes with the system.
     pub installation: Option<String>,
-    /// The id and source of every app that declared the kind when the person chose.
-    pub known: Vec<(String, String)>,
+    pub is_of_image: bool,
 }
 
 /// One app in the question.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Named {
     pub id: String,
-    /// One line, cut, with nothing in it that turns the text's direction. Never empty.
+    /// One line, cut, of characters that are all seen; the id where the app's own name is not so.
     pub name: String,
+    /// The same, of the source.
     pub source: String,
     /// The answer may be this one.
     pub can_open: bool,
@@ -87,17 +89,19 @@ pub struct Reply {
 
 /// What the desktop's question card does.
 pub trait Card {
-    /// The person's answer; None for no, for a locked screen and where nobody can be asked. When
-    /// the future is dropped the question is over, and the card takes it down.
+    /// The person's yes; None for no, for a question that was closed, for a locked screen and where
+    /// nobody can be asked. When the future is dropped the question is over, and the card takes it down.
     fn ask(&self, question: Question) -> impl Future<Output = Option<Reply>> + Send;
-    /// Whether the screen is unlocked now. Asked last, before anything is handed over.
+    /// Whether the screen is unlocked now.
     fn is_unlocked(&self) -> impl Future<Output = bool> + Send;
 }
 
-/// Where kept choices live: where no app can write, also not one that may change the person's files.
+/// Where kept choices live, one for each kind of link of one person: where no app can write.
 pub trait Store {
     /// None where nothing is kept or it cannot be read: the person is then asked.
     fn kept(&self, scheme: &str) -> impl Future<Output = Option<Kept>> + Send;
+    /// Takes the place of what was kept for the kind. Where the store is full nothing is kept, and the
+    /// person is asked each time.
     fn keep(&self, scheme: &str, choice: Kept) -> impl Future<Output = ()> + Send;
 }
 
@@ -121,10 +125,10 @@ pub fn scheme(content_type: &str) -> Option<&str> {
     (is_formed && !NEVER.contains(&scheme)).then_some(scheme)
 }
 
-/// The entry that the link goes to and the activation token, or why it goes nowhere. `offered` are
-/// the entries that the front end named. The press is asked first, at once: the one that is meant is
-/// the last as the request comes.
-pub async fn open<C, K, S>(computer: &C, card: &K, store: &S, browser: &str, scheme: &str, offered: &[String]) -> Result<(String, String), &'static str>
+/// The entry that the link goes to and the activation token, or why it goes nowhere. The press is
+/// asked first, at once: the one that is meant is the last as the request comes. `places` are those of
+/// the requests that may go on to an app or the person: one is taken only for a browser.
+pub async fn open<C, K, S>(computer: &C, card: &K, store: &S, places: &Semaphore, browser: &str, scheme: &str) -> Result<(String, String), &'static str>
 where
     C: Computer + Sync,
     K: Card + Sync,
@@ -138,40 +142,36 @@ where
     if timeout(BROWSER_WITHIN, computer.is_browser(browser)).await != Ok(true) {
         return Err("the app that asks is not the person's web browser");
     }
+    let _place = places.try_acquire().map_err(|_| "too many links wait already")?;
     let apps = declaring(computer, scheme).await?;
-    let entry = |app: &Installed| app.entries.iter().find(|entry| offered.contains(entry)).cloned();
     if apps.iter().all(|app| entry(app).is_none()) {
-        return Err("the front end offers no app for this kind of link");
+        return Err("no app for this kind of link can be opened");
     }
     let kept = timeout(STORE_WITHIN, store.kept(scheme)).await.ok().flatten();
-    let chosen = kept.as_ref().and_then(|kept| holds(kept, &apps)).and_then(entry);
-    let (chosen, token) = match chosen {
-        Some(chosen) => (chosen, token),
-        None => {
-            let named = apps.iter().map(|app| named(app, entry(app).is_some())).collect();
-            let question = Question { browser: browser.to_owned(), scheme: scheme.to_owned(), apps: named };
-            let reply = timeout(QUESTION_WITHIN, card.ask(question)).await.ok().flatten().ok_or("the person did not choose an app")?;
-            let app = apps.get(reply.index).ok_or("the answer names no app")?;
-            // The question may have stood for long: what is installed is asked again.
-            let now = declaring(computer, scheme).await?;
-            let choice = Kept {
-                id: app.id.clone(),
-                source: app.source.clone(),
-                installation: app.installation.clone(),
-                known: apps.iter().map(|app| (app.id.clone(), app.source.clone())).collect(),
-            };
-            let chosen = holds(&choice, &now).and_then(entry).ok_or("the installed apps changed while the person was asked")?;
-            // (A copy of the person's that has no install of its own to name would pass the choice on.)
-            if app.is_of_image || app.installation.is_some() {
-                let _ = timeout(STORE_WITHIN, store.keep(scheme, choice)).await;
-            }
-            (chosen, reply.token.unwrap_or(token))
-        }
-    };
-    if timeout(SCREEN_WITHIN, card.is_unlocked()).await != Ok(true) {
-        return Err("the screen is locked, or nothing says that it is not");
+    // The choice stays, whatever else declares the kind by now.
+    let chosen = kept.and_then(|kept| apps.iter().find(|app| holds(&kept, app))).and_then(entry);
+    if let Some(chosen) = chosen {
+        unlocked(card).await?;
+        return Ok((chosen, token));
     }
-    Ok((chosen, token))
+    let named: Vec<Named> = apps.iter().map(named).collect();
+    let question = Question { browser: browser.to_owned(), scheme: scheme.to_owned(), apps: named };
+    let reply = timeout(QUESTION_WITHIN, card.ask(question)).await.ok().flatten().ok_or("the person did not choose an app")?;
+    let app = apps.get(reply.index).filter(|app| entry(app).is_some()).ok_or("the answer names no app that can be opened")?;
+    // The question may have stood for long: what is installed is asked again.
+    let choice = Kept { id: app.id.clone(), source: app.source.clone(), installation: app.installation.clone(), is_of_image: app.is_of_image };
+    let now = declaring(computer, scheme).await?;
+    let chosen = now.iter().find(|app| holds(&choice, app)).and_then(entry).ok_or("the chosen app changed while the person was asked")?;
+    // Looked at before the choice is kept, and last before anything is handed over.
+    unlocked(card).await?;
+    let _ = timeout(STORE_WITHIN, store.keep(scheme, choice)).await;
+    unlocked(card).await?;
+    Ok((chosen, reply.token.filter(|token| !token.is_empty()).unwrap_or(token)))
+}
+
+async fn unlocked<K: Card + Sync>(card: &K) -> Result<(), &'static str> {
+    let is_unlocked = timeout(SCREEN_WITHIN, card.is_unlocked()).await == Ok(true);
+    is_unlocked.then_some(()).ok_or("the screen is locked, or nothing says that it is not")
 }
 
 async fn declaring<C: Computer + Sync>(computer: &C, scheme: &str) -> Result<Vec<Installed>, &'static str> {
@@ -179,27 +179,42 @@ async fn declaring<C: Computer + Sync>(computer: &C, scheme: &str) -> Result<Vec
     apps.filter(|apps| !apps.is_empty()).ok_or("no app is named for this kind of link")
 }
 
-/// The app that `kept` still holds for: the same id, source and install, and no app declares the
-/// kind that the person did not know of.
-fn holds<'a>(kept: &Kept, apps: &'a [Installed]) -> Option<&'a Installed> {
-    let is_known = |app: &Installed| kept.known.iter().any(|(id, source)| *id == app.id && *source == app.source);
-    let is_chosen = |app: &&Installed| app.id == kept.id && app.source == kept.source && app.installation == kept.installation;
-    apps.iter().all(is_known).then(|| apps.iter().find(is_chosen)).flatten()
+/// The entry that would get the link, if the app can be opened: one that declares the kind, the one with
+/// the app's own name first. A copy of the person's whose install is not recorded cannot be told from
+/// any other, so it cannot.
+fn entry(app: &Installed) -> Option<String> {
+    let is_told_apart = app.is_of_image || app.installation.is_some();
+    let entry = app.entries.iter().find(|entry| **entry == app.id).or_else(|| app.entries.first());
+    entry.filter(|_| is_told_apart).cloned()
 }
 
-fn named(app: &Installed, can_open: bool) -> Named {
-    let name = app.name.as_deref().map(shown).filter(|name| !name.is_empty());
-    Named { id: app.id.clone(), name: name.unwrap_or_else(|| shown(&app.id)), source: shown(&app.source), can_open }
+/// Whether `kept` is this app: the same id and source, and the system's copy or the very same install.
+fn holds(kept: &Kept, app: &Installed) -> bool {
+    let is_same_copy = if app.is_of_image { kept.is_of_image } else { !kept.is_of_image && app.installation.is_some() && app.installation == kept.installation };
+    app.id == kept.id && app.source == kept.source && is_same_copy
 }
 
-/// An app's words for the question: one line, without the marks of direction, and short.
-fn shown(words: &str) -> String {
-    let line = text::title(words);
-    let mut plain: String = line.chars().filter(|char| !matches!(char, '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')).collect();
-    if plain.chars().count() > LONGEST_NAME {
-        plain = plain.chars().take(LONGEST_NAME.saturating_sub(1)).chain(['…']).collect();
+fn named(app: &Installed) -> Named {
+    let id = || shown(&app.id).unwrap_or_else(|| cut(&app.id));
+    let name = app.name.as_deref().and_then(shown).unwrap_or_else(id);
+    Named { id: app.id.clone(), name, source: shown(&app.source).unwrap_or_else(id), can_open: entry(app).is_some() }
+}
+
+/// An app's words for the question, cut; none where they are empty or have anything that is not seen:
+/// a character without a picture, a break of a line, a mark that turns the direction, a space at an end
+/// or beside another.
+fn shown(words: &str) -> Option<String> {
+    let is_hidden = |char: char| char.is_control() || (char.is_whitespace() && char != ' ') || text::is_unseen(char) || matches!(char, '\u{fff9}'..='\u{fffb}');
+    let is_plain = !words.is_empty() && !words.starts_with(' ') && !words.ends_with(' ') && !words.contains("  ") && !words.chars().any(is_hidden);
+    is_plain.then(|| cut(words))
+}
+
+fn cut(words: &str) -> String {
+    if words.chars().count() <= LONGEST_NAME {
+        return words.to_owned();
     }
-    plain
+    let kept: String = words.chars().take(LONGEST_NAME.saturating_sub(1)).collect();
+    format!("{}…", kept.trim_end())
 }
 
 #[cfg(test)]
@@ -214,27 +229,44 @@ mod tests {
     const CHAT: &str = "org.example.Chat";
     const OTHER: &str = "org.example.Other";
 
+    struct Places(Semaphore);
+
+    impl Default for Places {
+        fn default() -> Self {
+            Self(Semaphore::new(4))
+        }
+    }
+
     /// The computer, the card and the store in one.
     #[derive(Default)]
     struct World {
         /// The presses that the compositor has, each told once.
-        presses: Mutex<Vec<&'static str>>,
+        presses: Mutex<Vec<String>>,
         /// What `Links` says, ask by ask; the last one stays.
         links: Mutex<Vec<Option<Vec<Installed>>>>,
         asked_links: Mutex<usize>,
         kept: Mutex<Option<Kept>>,
+        /// What the store was given, each time.
+        given: Mutex<Vec<Kept>>,
+        is_store_full: bool,
         questions: Mutex<Vec<Question>>,
         /// The app the person answers with, by its id, and the card's token.
         says: Mutex<Option<(&'static str, Option<&'static str>)>>,
-        is_locked: bool,
+        /// What the card says of the screen, ask by ask; the last one stays. None: unlocked.
+        screen: Mutex<Vec<bool>>,
+        places: Places,
+        /// The places that were free while each question stood.
+        free: Mutex<Vec<usize>>,
         /// Nothing answers: the card.
         is_card_silent: bool,
+        /// How long the last request took, by the clock that stands still.
+        took: Mutex<Duration>,
     }
 
     impl Computer for World {
         async fn press(&self, app: &str) -> Result<Option<String>, ()> {
             let mut presses = self.presses.lock().expect("a lock");
-            let at = presses.iter().position(|pressed| *pressed == app);
+            let at = presses.iter().position(|pressed| pressed == app);
             Ok(at.map(|at| {
                 presses.remove(at);
                 "press-token".into()
@@ -255,6 +287,7 @@ mod tests {
     impl Card for World {
         async fn ask(&self, question: Question) -> Option<Reply> {
             self.questions.lock().expect("a lock").push(question.clone());
+            self.free.lock().expect("a lock").push(self.places.0.available_permits());
             if self.is_card_silent {
                 std::future::pending::<()>().await;
             }
@@ -264,7 +297,8 @@ mod tests {
         }
 
         async fn is_unlocked(&self) -> bool {
-            !self.is_locked
+            let mut screen = self.screen.lock().expect("a lock");
+            if screen.len() > 1 { screen.remove(0) } else { screen.first().copied().unwrap_or(true) }
         }
     }
 
@@ -274,7 +308,10 @@ mod tests {
         }
 
         async fn keep(&self, _scheme: &str, choice: Kept) {
-            *self.kept.lock().expect("a lock") = Some(choice);
+            self.given.lock().expect("a lock").push(choice.clone());
+            if !self.is_store_full {
+                *self.kept.lock().expect("a lock") = Some(choice);
+            }
         }
     }
 
@@ -282,22 +319,42 @@ mod tests {
         Installed { id: id.into(), name: Some(id.rsplit('.').next().expect("a part").into()), source: "flathub".into(), installation: Some("1".into()), is_of_image: false, entries: vec![id.into()] }
     }
 
+    fn of_image(id: &str) -> Installed {
+        Installed { installation: None, is_of_image: true, ..app(id) }
+    }
+
+    fn unrecorded(id: &str) -> Installed {
+        Installed { installation: None, ..app(id) }
+    }
+
     fn world(apps: &[Installed]) -> World {
         let world = World::default();
-        *world.links.lock().expect("a lock") = vec![Some(apps.to_vec())];
+        installed(&world, apps);
         world
     }
 
-    /// A press, then a link from `browser`.
+    fn installed(world: &World, apps: &[Installed]) {
+        *world.links.lock().expect("a lock") = vec![Some(apps.to_vec())];
+    }
+
+    /// A link from `browser`, with whatever presses there are.
     fn link_from(world: &World, browser: &str) -> Result<(String, String), &'static str> {
-        let offered: Vec<String> = [CHAT, OTHER, "org.example.Own"].map(String::from).to_vec();
         let runtime = tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().expect("a runtime");
-        // (The clock stands still: a wait with no end of its own is over at once, and is a fault.)
-        runtime.block_on(async { timeout(Duration::from_secs(3600), open(world, world, world, browser, "example", &offered)).await.expect("it ends") })
+        // (The clock stands still: a wait is over at once, and counts as long as it was.)
+        runtime.block_on(async {
+            let began = tokio::time::Instant::now();
+            let answer = timeout(Duration::from_secs(3600), open(world, world, world, &world.places.0, browser, "example")).await.expect("it ends");
+            *world.took.lock().expect("a lock") = began.elapsed();
+            answer
+        })
+    }
+
+    fn press(world: &World, app: &str) {
+        world.presses.lock().expect("a lock").push(app.into());
     }
 
     fn pressed_link(world: &World) -> Result<(String, String), &'static str> {
-        world.presses.lock().expect("a lock").push(BROWSER);
+        press(world, BROWSER);
         link_from(world, BROWSER)
     }
 
@@ -309,20 +366,35 @@ mod tests {
         world.questions.lock().expect("a lock").len()
     }
 
+    fn kept(world: &World) -> Option<Kept> {
+        world.kept.lock().expect("a lock").clone()
+    }
+
     fn opened(entry: &str) -> Result<(String, String), &'static str> {
         Ok((entry.into(), "press-token".into()))
     }
 
+    const NOT_CHOSEN: Result<(String, String), &str> = Err("the person did not choose an app");
+    const LOCKED: Result<(String, String), &str> = Err("the screen is locked, or nothing says that it is not");
+    const CHANGED: Result<(String, String), &str> = Err("the chosen app changed while the person was asked");
+
     #[test]
-    fn promise_1_only_a_browser_may_ask() {
+    fn promise_1_only_a_browser_may_ask_and_takes_a_place() {
         let world = world(&[app(CHAT)]);
         says(&world, CHAT);
         for caller in [CHAT, "org.example.Film"] {
-            world.presses.lock().expect("a lock").push(if caller == CHAT { CHAT } else { "org.example.Film" });
-            assert!(link_from(&world, caller).is_err(), "{caller}");
+            press(&world, caller);
+            assert_eq!(link_from(&world, caller), Err("the app that asks is not the person's web browser"), "{caller}");
         }
         assert_eq!((questions(&world), *world.asked_links.lock().expect("a lock")), (0, 0));
         assert_eq!(pressed_link(&world), opened(CHAT));
+        assert_eq!(*world.free.lock().expect("a lock"), [3], "the browser's request has a place while the question stands");
+        // With every place taken, one who is no browser is told what it is, and a browser waits for none.
+        let taken = world.places.0.try_acquire_many(4).expect("the places");
+        press(&world, CHAT);
+        assert_eq!(link_from(&world, CHAT), Err("the app that asks is not the person's web browser"));
+        assert_eq!(pressed_link(&world), Err("too many links wait already"));
+        drop(taken);
     }
 
     #[test]
@@ -336,19 +408,21 @@ mod tests {
     }
 
     #[test]
-    fn promise_3_the_link_goes_only_where_links_and_the_front_end_both_say() {
+    fn promise_3_the_link_goes_where_links_says_and_nowhere_else() {
         for links in [None, Some(Vec::new())] {
             let world = World::default();
             *world.links.lock().expect("a lock") = vec![links];
             says(&world, CHAT);
-            assert!(pressed_link(&world).is_err());
+            assert_eq!(pressed_link(&world), Err("no app is named for this kind of link"));
             assert_eq!(questions(&world), 0);
         }
-        // Declares the kind, and the front end does not offer it.
-        let stranger = world(&[app("org.example.Stranger")]);
-        says(&stranger, "org.example.Stranger");
-        assert!(pressed_link(&stranger).is_err());
-        assert_eq!(questions(&stranger), 0);
+        // The entry with the app's name, else one that declares the kind.
+        let entries = |entries: &[&str]| Installed { entries: entries.iter().map(ToString::to_string).collect(), ..app(CHAT) };
+        for (declaring, expected) in [(["org.example.Chat.a", CHAT].as_slice(), CHAT), (&["org.example.Chat.links"], "org.example.Chat.links")] {
+            let world = world(&[entries(declaring)]);
+            says(&world, CHAT);
+            assert_eq!(pressed_link(&world), opened(expected));
+        }
         // Asked anew for each request: what is kept does not stand in for it.
         let world = world(&[app(CHAT)]);
         says(&world, CHAT);
@@ -356,79 +430,131 @@ mod tests {
         *world.links.lock().expect("a lock") = vec![None];
         assert!(pressed_link(&world).is_err());
         // And once more after the question.
-        let gone = self::world(&[app(CHAT)]);
-        says(&gone, CHAT);
-        gone.links.lock().expect("a lock").push(None);
-        assert!(pressed_link(&gone).is_err());
-        assert_eq!(*gone.kept.lock().expect("a lock"), None);
-        let replaced = self::world(&[app(CHAT)]);
+        for (now, expected) in [
+            (None, Err("no app is named for this kind of link")),
+            (Some(vec![app(OTHER)]), CHANGED),
+            (Some(vec![Installed { source: "elsewhere".into(), ..app(CHAT) }]), CHANGED),
+            (Some(vec![Installed { installation: Some("2".into()), ..app(CHAT) }]), CHANGED),
+            (Some(vec![unrecorded(CHAT)]), CHANGED),
+            (Some(vec![of_image(CHAT)]), CHANGED),
+        ] {
+            let world = self::world(&[app(CHAT)]);
+            says(&world, CHAT);
+            world.links.lock().expect("a lock").push(now.clone());
+            assert_eq!(pressed_link(&world), expected, "{now:?}");
+            assert_eq!((questions(&world), kept(&world)), (1, None), "{now:?}");
+        }
+        // The system's copy, and one of the person's in its place by the time of the answer.
+        let replaced = self::world(&[of_image(CHAT)]);
         says(&replaced, CHAT);
-        replaced.links.lock().expect("a lock").push(Some(vec![Installed { source: "elsewhere".into(), ..app(CHAT) }]));
-        assert!(pressed_link(&replaced).is_err());
-        assert_eq!(*replaced.kept.lock().expect("a lock"), None);
+        replaced.links.lock().expect("a lock").push(Some(vec![unrecorded(CHAT)]));
+        assert_eq!(pressed_link(&replaced), CHANGED);
+        assert_eq!(kept(&replaced), None);
     }
 
     #[test]
-    fn promise_4_with_two_apps_the_person_chooses_and_the_choice_is_not_taken_over() {
+    fn promise_4_a_choice_stays_until_the_chosen_app_is_another() {
         let world = world(&[app(CHAT), app(OTHER)]);
-        assert!(pressed_link(&world).is_err(), "nothing before a choice");
-        assert_eq!(*world.kept.lock().expect("a lock"), None);
+        assert_eq!(pressed_link(&world), NOT_CHOSEN, "nothing before a choice");
+        assert_eq!(kept(&world), None);
         says(&world, OTHER);
         assert_eq!(pressed_link(&world), opened(OTHER));
         *world.says.lock().expect("a lock") = None;
-        assert_eq!(pressed_link(&world), opened(OTHER), "kept");
+        installed(&world, &[app(CHAT), app("org.example.Later"), app(OTHER)]);
+        assert_eq!(pressed_link(&world), opened(OTHER), "a later app changes nothing");
+        installed(&world, &[app(OTHER)]);
+        assert_eq!(pressed_link(&world), opened(OTHER));
         assert_eq!(questions(&world), 2);
-
         let asked_again = |what: &str, apps: &[Installed]| {
             let before = questions(&world);
-            *world.links.lock().expect("a lock") = vec![Some(apps.to_vec())];
+            installed(&world, apps);
             assert!(pressed_link(&world).is_err(), "{what}: nothing without an answer");
             assert_eq!(questions(&world), before + 1, "{what}");
             assert_eq!(world.questions.lock().expect("a lock").last().expect("a question").apps.len(), apps.len(), "{what}: all are named");
         };
-        asked_again("a further app", &[app(CHAT), app(OTHER), app("org.example.Own")]);
         asked_again("another source", &[app(CHAT), Installed { source: "elsewhere".into(), ..app(OTHER) }]);
         asked_again("another install", &[app(CHAT), Installed { installation: Some("2".into()), ..app(OTHER) }]);
+        asked_again("the system's copy", &[app(CHAT), of_image(OTHER)]);
         asked_again("the chosen one is gone", &[app(CHAT)]);
-        asked_again("and another has its place", &[app(CHAT), app("org.example.Own")]);
+        asked_again("and another has its place", &[app(CHAT), app("org.example.Later")]);
     }
 
     #[test]
-    fn promise_5_one_app_is_asked_for_the_first_time() {
-        let world = world(&[app(CHAT)]);
-        assert!(pressed_link(&world).is_err(), "no");
-        *world.says.lock().expect("a lock") = Some((CHAT, Some("card-token")));
-        assert_eq!(pressed_link(&world), Ok((CHAT.into(), "card-token".into())), "the card's token");
-        assert_eq!(pressed_link(&world), opened(CHAT), "kept");
-        assert_eq!(questions(&world), 2);
-        // Another app alone in its place is asked about.
-        *world.links.lock().expect("a lock") = vec![Some(vec![app(OTHER)])];
-        assert!(pressed_link(&world).is_err());
-        assert_eq!(questions(&world), 3);
-        // With no install of its own to name, a copy of the person's is asked about each time.
-        let unnamed = self::world(&[Installed { installation: None, ..app(CHAT) }]);
-        says(&unnamed, CHAT);
-        assert_eq!(pressed_link(&unnamed), opened(CHAT));
-        assert_eq!(*unnamed.kept.lock().expect("a lock"), None);
-        let of_image = self::world(&[Installed { installation: None, is_of_image: true, ..app(CHAT) }]);
-        says(&of_image, CHAT);
-        assert_eq!(pressed_link(&of_image), opened(CHAT));
-        assert!(of_image.kept.lock().expect("a lock").is_some());
+    fn promise_4_a_kept_choice_of_the_systems_copy_is_for_that_copy() {
+        let world = world(&[of_image(CHAT)]);
+        says(&world, CHAT);
+        assert_eq!(pressed_link(&world), opened(CHAT));
+        *world.says.lock().expect("a lock") = None;
+        assert_eq!(pressed_link(&world), opened(CHAT));
+        for copy in [app(CHAT), unrecorded(CHAT)] {
+            installed(&world, std::slice::from_ref(&copy));
+            assert!(pressed_link(&world).is_err(), "{copy:?}");
+        }
+        // Nor is a copy of the person's with no recorded install matched, whatever is kept.
+        *world.kept.lock().expect("a lock") = Some(Kept { id: CHAT.into(), source: "flathub".into(), installation: None, is_of_image: false });
+        installed(&world, &[unrecorded(CHAT), app(OTHER)]);
+        assert_eq!(pressed_link(&world), NOT_CHOSEN);
     }
 
     #[test]
-    fn promise_6_the_question_has_names_fit_to_be_drawn_and_no_link() {
-        let hostile = "Bank\u{202e}txt.exe\nOpen\u{200f} \u{2067}me\u{61c}\u{200e}";
-        let long = "a".repeat(10_000);
-        let world = world(&[Installed { name: Some(hostile.into()), ..app(CHAT) }, Installed { name: Some(long), source: "so\u{202e}urce".into(), ..app(OTHER) }, Installed { name: Some("\u{200b}\u{200e}".into()), ..app("org.example.Own") }]);
-        assert!(pressed_link(&world).is_err());
-        let question = world.questions.lock().expect("a lock")[0].clone();
-        let names: Vec<&str> = question.apps.iter().map(|app| app.name.as_str()).collect();
-        assert_eq!(names[0], "Banktxt.exe Open me");
-        assert_eq!(names[1], format!("{}…", "a".repeat(63)));
-        assert_eq!(names[2], "org.example.Own", "a name with nothing to see is the id");
-        assert_eq!(question.apps[1].source, "source");
-        assert_eq!((question.browser.as_str(), question.scheme.as_str()), (BROWSER, "example"));
+    fn promise_5_one_app_is_asked_for_the_first_time_and_only_a_yes_is_kept() {
+        let one = world(&[app(CHAT)]);
+        assert_eq!(pressed_link(&one), NOT_CHOSEN, "closed");
+        assert_eq!(one.given.lock().expect("a lock").len(), 0);
+        *one.says.lock().expect("a lock") = Some((CHAT, Some("card-token")));
+        assert_eq!(pressed_link(&one), Ok((CHAT.into(), "card-token".into())), "the card's token");
+        assert_eq!(pressed_link(&one), opened(CHAT), "kept");
+        assert_eq!(questions(&one), 2);
+        *one.kept.lock().expect("a lock") = None;
+        *one.says.lock().expect("a lock") = Some((CHAT, Some("")));
+        assert_eq!(pressed_link(&one), opened(CHAT), "an empty token is none");
+        // Where the store is full, the person is asked each time.
+        let full = World { is_store_full: true, ..world(&[app(CHAT)]) };
+        says(&full, CHAT);
+        assert_eq!((pressed_link(&full), pressed_link(&full)), (opened(CHAT), opened(CHAT)));
+        assert_eq!((questions(&full), kept(&full)), (2, None));
+    }
+
+    #[test]
+    fn promise_5_an_app_that_cannot_be_told_apart_is_named_and_not_opened() {
+        let empty = Installed { entries: Vec::new(), ..app(OTHER) };
+        for cannot in [unrecorded(OTHER), empty] {
+            let alone = world(std::slice::from_ref(&cannot));
+            says(&alone, OTHER);
+            assert_eq!(pressed_link(&alone), Err("no app for this kind of link can be opened"), "{cannot:?}");
+            assert_eq!(questions(&alone), 0);
+            // Beside another it is named, and an answer for it is not taken.
+            let beside = world(&[app(CHAT), cannot.clone()]);
+            says(&beside, OTHER);
+            assert_eq!(pressed_link(&beside), Err("the answer names no app that can be opened"));
+            assert_eq!(*beside.asked_links.lock().expect("a lock"), 1, "nothing more is asked for it");
+            let question = beside.questions.lock().expect("a lock")[0].clone();
+            assert_eq!(question.apps.iter().map(|app| (app.id.as_str(), app.can_open)).collect::<Vec<_>>(), [(CHAT, true), (OTHER, false)]);
+        }
+    }
+
+    #[test]
+    fn promise_6_the_question_has_words_that_are_seen_and_no_link() {
+        let named = |name: &str| {
+            let world = world(&[Installed { name: Some(name.into()), ..app(CHAT) }]);
+            assert_eq!(pressed_link(&world), NOT_CHOSEN);
+            let question = world.questions.lock().expect("a lock")[0].clone();
+            assert_eq!((question.browser.as_str(), question.scheme.as_str(), question.apps[0].id.as_str()), (BROWSER, "example", CHAT));
+            question.apps[0].name.clone()
+        };
+        assert_eq!(named("Bank of Example"), "Bank of Example");
+        assert_eq!(named(&"a".repeat(10_000)), format!("{}…", "a".repeat(63)));
+        assert_eq!(named(&format!("{} b", "a".repeat(62)) .repeat(2)), format!("{}…", "a".repeat(62)));
+        for hidden in ["", " ", "Bank ", " Bank", "Ba  nk", "Ban\nk", "Ban\tk", "Ban\u{a0}k", "Bank\u{200c}", "Ban\u{34f}k", "Bank\u{fe0f}", "\u{2800}", "\u{3164}Bank", "Bank\u{202e}txt", "Bank\u{200f}", "\u{2067}Bank", "Bank\u{61c}", "Bank\u{e0020}", "Bank\u{7}"] {
+            assert_eq!(named(hidden), CHAT, "{hidden:?}");
+        }
+        assert_eq!(named(&format!("{}ab", "\u{200c}".repeat(63))), CHAT);
+        for source in ["", "   ", "flathub ", "flathub\u{200b}"] {
+            let world = world(&[Installed { source: source.into(), name: None, ..app(CHAT) }]);
+            assert_eq!(pressed_link(&world), NOT_CHOSEN);
+            let question = world.questions.lock().expect("a lock")[0].clone();
+            assert_eq!((question.apps[0].name.as_str(), question.apps[0].source.as_str()), (CHAT, CHAT), "{source:?}");
+        }
         // What no app is given, whatever the services say.
         for kind in ["http", "https", "mailto", "file", "", "a", "Example", "ex ample", "example\n", "1x"] {
             assert_eq!(scheme(&format!("x-scheme-handler/{kind}")), None, "{kind:?}");
@@ -439,13 +565,33 @@ mod tests {
     }
 
     #[test]
-    fn promise_7_a_question_ends_in_time_and_a_locked_screen_hands_over_nothing() {
+    fn promise_7_a_question_ends_in_its_time() {
         let silent = World { is_card_silent: true, ..world(&[app(CHAT)]) };
-        assert_eq!(pressed_link(&silent), Err("the person did not choose an app"));
-        let locked = World { is_locked: true, ..world(&[app(CHAT)]) };
+        assert_eq!(pressed_link(&silent), NOT_CHOSEN);
+        let took = *silent.took.lock().expect("a lock");
+        assert!(took >= Duration::from_secs(120) && took < Duration::from_secs(121), "{took:?}");
+        assert_eq!(silent.places.0.available_permits(), 4, "its place is free again");
+    }
+
+    #[test]
+    fn promise_7_a_locked_screen_hands_over_nothing_and_keeps_nothing() {
+        // Locked as the answer comes.
+        let locked = world(&[app(CHAT)]);
+        *locked.screen.lock().expect("a lock") = vec![false];
         says(&locked, CHAT);
-        assert!(pressed_link(&locked).is_err(), "after the question");
-        assert!(pressed_link(&locked).is_err(), "with a kept choice");
-        assert!(locked.kept.lock().expect("a lock").is_some());
+        assert_eq!(pressed_link(&locked), LOCKED);
+        assert_eq!((questions(&locked), kept(&locked), locked.given.lock().expect("a lock").len()), (1, None, 0));
+        // Locked while the choice is kept.
+        let later = world(&[app(CHAT)]);
+        *later.screen.lock().expect("a lock") = vec![true, false];
+        says(&later, CHAT);
+        assert_eq!(pressed_link(&later), LOCKED);
+        // With a kept choice, where nothing is asked.
+        let with_choice = world(&[app(CHAT)]);
+        says(&with_choice, CHAT);
+        assert_eq!(pressed_link(&with_choice), opened(CHAT));
+        *with_choice.screen.lock().expect("a lock") = vec![false];
+        assert_eq!(pressed_link(&with_choice), LOCKED);
+        assert_eq!(questions(&with_choice), 1, "the second was not asked");
     }
 }

@@ -8,24 +8,28 @@ An app can have a kind of link of its own, such as `example://` ([D473](../../..
 
 | Who | What |
 | --- | --- |
-| The portal's front end (the base's patch) | takes a web link or a link of an app's own kind from a sandboxed app, refuses the system's own kinds, names the entries that could take it, and starts the one that is answered |
+| The portal's front end (the base's patch) | takes a web link or a link of an app's own kind from a sandboxed app, refuses the system's own kinds, and starts the entry that is answered |
 | The compositor | whether the person has just pressed something in the caller (`rouge_press_v1`) |
-| `rouge-apps` (`Links`) | which installed apps declare the kind, and from where each is |
-| This program | who may ask, which app, whether the person is asked, and what a kept choice still holds for |
+| `rouge-apps` (`Links`, `List`) | which installed apps declare the kind, from where each is, and whether a copy is the system's |
+| This program | who may ask, which app, whether the person is asked, and what a kept choice holds for |
 | The question card (to come) | asks the person |
-| The store (to come) | keeps the choice where no app can write |
+| The store (in `rouge-answers`; not called yet) | keeps the choice where no app can write |
 
 ## The steps
 
 The call is `org.freedesktop.impl.portal.AppChooser.ChooseApplication`, with `content_type` `x-scheme-handler/SCHEME`. Whatever fails ends in "canceled", and nothing opens.
 
-1. **Looked at first, with nothing asked:** the caller is the front end, the app that it names has an id, the kind is well formed and none of `http`, `https`, `mailto` and `file` (web links have their own way), an entry is offered, and the bounds below are kept.
-2. **The press**, at once, as for a web link: the last key or button press went to the caller, typed letters none. One press is told once, so it opens one link. Then **who asks**: the browser that the image's list of default apps names for `https`, or the one the person chose for web links. That an app declares web links is not enough, also when it is the only one.
-3. **Which apps:** `Links(scheme)`, asked for this request. The answer is taken whole or not at all. `kind: system`, an error, an unknown word, an entry that is not named for its app, too much, too late: nothing opens. A link can only go to an entry that is both offered by the front end and listed by `Links` for an app.
-4. **A kept choice** is used when the app has the same id, source and installation, and every app that now declares the kind declared it when the person chose. Otherwise the person is asked, and told of all of them.
-5. **The question:** "Open Example?" for one app, which app for more. Nothing is opened without the answer.
-6. **After a question, `Links` again:** the chosen app has to be what it was, and no further app may be there. Then the choice is kept. For a copy of the person's that names no install nothing is kept: it could be any install.
-7. **The screen** has to be unlocked, asked last. Then the entry and the token are answered. The token is the card's for the person's answer, or else the one for the press.
+1. **Looked at first, with nothing asked:** the caller is the front end, the app that it names has an id, the kind is well formed and none of `http`, `https`, `mailto` and `file` (web links have their own way), and the bounds below are kept. What the front end offers is not looked at: the app goes by `Links` alone.
+2. **The press**, at once, as for a web link: the last key or button press went to the caller, typed letters none. One press is told once, so it opens one link.
+3. **Who asks** has to be a browser: the one the person chose for web links, or the one that the image's list of default apps names for `https`, while the copy of it that runs is the system's. That an app declares web links is not enough, also when it is the only one. The person's choice is read in one function (`persons_browser`).
+4. **A place** among the 4 for browsers' requests.
+5. **Which apps:** `Links(scheme)`, asked for this request. `kind: system`, an error, an unknown word, an app without an id or one twice, too long, too late: nothing opens. An app of which something else does not fit is still named to the person, and cannot be chosen. An entry that is not named for its app is not looked at.
+6. **A kept choice** holds while the chosen app declares the kind with the same id and source, and is the system's copy as it was, or the very same install of the person's. It stays when another app comes to declare the kind, and that one gets nothing. Where it does not hold, the person is asked.
+7. **The question:** "Open Example?" for one app, which app for more. Nothing is opened without a yes, and nothing but a yes is kept.
+8. **After a question, `Links` again:** the chosen app has to be what it was.
+9. **The screen** has to be unlocked: before the choice is kept, and last before the answer. Then the entry and the token are answered: the entry with the app's own name, or else one of its entries that declare the kind. The token is the card's for the person's answer, or else the one for the press.
+
+A copy of the person's whose install is not recorded cannot be told from any other: it is named, and never chosen.
 
 A kept choice is for one kind of link: an app with two kinds is asked about twice.
 
@@ -34,34 +38,55 @@ A kept choice is for one kind of link: an app with two kinds is asked about twic
 | What | How much |
 | --- | --- |
 | Requests of one caller, web links counted | 1 |
-| Requests for apps' own links, in all | 4, beside the 8 for web links |
+| Requests for apps' own links, as they come | 32 |
+| Of those from a browser, waiting for `rouge-apps` or the person | 4 |
+| Requests for web links | 8, which those above never take from |
 | The compositor, the look for the browser | 2 s, 3 s |
 | `rouge-apps`, the store, the card's word about the screen | 5 s, 2 s, 1 s |
 | The question | 2 minutes |
-| Apps in an answer of `Links`, its size | 32, 256 KiB |
+| An answer of `rouge-apps` | 1 MiB |
 
 A `Close` of the request ends it, and so does the front end's going: the question is then taken down.
 
 ## The link
 
-It is in the call's options, and nothing takes it out: it is in no log, error, question or kept record of this program. The question has the kind of link, never the link. The log has fixed sentences.
+It is in the call's options, and nothing takes it out: it is in no log, error, question or kept record of this program, and the call itself is not held while a request waits. The question has the kind of link, never the link. The log has fixed sentences.
 
 ## What the question card has to do
 
-It implements `Card`:
+It implements `Card`.
 
-- `ask(question)` answers with the app's place in `question.apps` and a fresh activation token, or with nothing: for no, for a locked screen, and where it cannot ask. It takes only an app with `can_open`.
-- **When the future is dropped** the card takes the question down.
-- One app: "Open NAME?". More: which of them, with none chosen beforehand. It shows each app's source, and its id where two names are alike: a name is the app's own word, and can be another's.
-- `name` and `source` come as one line, without marks of direction, 64 characters at most. They are drawn as plain text. The kind of link can be 255 characters and is cut by the card.
-- It takes the keyboard only as the other questions of the desktop do: a Return that was on its way elsewhere answers nothing.
-- A question that stands when the screen locks ends with no.
-- `is_unlocked()` says whether the screen is unlocked now.
+**The answer**
+
+- `ask(question)` answers with the app's place in `question.apps` and a fresh activation token from the press that answered, or with nothing: for no, for a closed question, for a locked screen, and where it cannot ask. It takes only an app with `can_open`, and shows the others as not to be chosen.
+- An answer belongs to the question it was given on, and to the list that question showed. It can be asked up to 4 questions at once: it shows them one at a time, or so that none can be taken for another.
+- **When the future is dropped** the card takes the question down, also one that is not on screen yet.
+
+**What it shows**
+
+- One app: "Open NAME?". More: which of them, with none chosen beforehand.
+- **Every app's id**, always, and its source. A name is the app's own word and can be another's.
+- `name` and `source` come as one line of characters that are all seen, 64 at most. They are drawn as plain text, each in an element of its own, so that the direction of one turns nothing beside it. The kind of link and the id can be 255 characters and are cut by the card, without pushing a button or an app's identity off it.
+
+**Input and the screen**
+
+- Only a press made once the question is on screen answers it: a key or a click that was on its way elsewhere answers nothing. The keyboard comes as to the other questions of the desktop.
+- The app that asks cannot draw over it.
+- A question that stands when the screen locks ends with nothing.
+- `is_unlocked()` says how the screen is now, and no where that is not known.
 
 ## What the store has to be
 
-It implements `Store`: for one person and one kind of link, the chosen app's `id`, `source` and `installation`, and the `id` and `source` of every app that declared the kind then. **No app may write it**, also not one that may read and change the person's files. What is not there or cannot be read is "nothing kept". The plan is `rouge-answers`, which has no such record yet. Settings reads and changes the same record.
+It implements `Store`: **one choice for each kind of link for one person**: the chosen app's `id`, `source` and `installation`, or that it is the system's copy.
+
+- **No app may write it**, also not one that may read and change the person's files.
+- The kind is its key, exactly as written, up to 255 characters.
+- A new choice takes the old one's place whole. A record that is cut short, or lacks a field, is none. So is a store that does not answer: the person is asked.
+- A write that is given up half way leaves the old record or the new.
+- Only a yes is written. Where the store is full nothing is kept, and the person is asked each time.
+- It goes when the person's account goes.
+- Settings reads and changes the same record, with the same fields.
 
 ## Checks
 
-`cargo test` has a test for each promise, `promise_1` to `promise_7`, with stand-ins for the computer, the card and the store; one for who counts as a browser; and one for reading `Links`. `test/links.py`, step `own`, runs the built program with a stand-in for `rouge-apps`: who is refused before what is asked, the press, the answers that hand over nothing, and the bounds.
+`cargo test` has the tests `promise_1` to `promise_7` for the steps above, with stand-ins for the computer, the card and the store; one for who counts as a browser, with a stand-in for `rouge-apps`; and two for reading `Links`. `test/links.py` runs the built program with a stand-in for `rouge-apps`: the step `own` for who is refused before what is asked, the press and the bounds, and a step for each answer that hands over nothing.

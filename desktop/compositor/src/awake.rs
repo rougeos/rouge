@@ -35,7 +35,7 @@ use std::{
     io::Read,
     os::{
         fd::{AsRawFd, FromRawFd, OwnedFd},
-        unix::{ffi::OsStringExt, net::UnixStream},
+        unix::net::UnixStream,
     },
     path::PathBuf,
     sync::atomic::Ordering,
@@ -108,13 +108,15 @@ pub struct Places {
     pub entries: PathBuf,
     /// The control group every program that connects is taken to be in.
     pub group: Option<String>,
-    /// Where the control groups are.
-    pub cgroups: PathBuf,
+    /// Where the person's service manager keeps the id of each start (`start_of`).
+    pub starts: PathBuf,
 }
 
 impl Default for Places {
     fn default() -> Self {
-        Places { entries: "/usr/share/applications".into(), group: None, cgroups: "/sys/fs/cgroup".into() }
+        // (Without the folder, which main.rs asks for, no start is known.)
+        let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_default();
+        Places { entries: "/usr/share/applications".into(), group: None, starts: runtime.join("systemd/units") }
     }
 }
 
@@ -263,17 +265,13 @@ pub fn app_by_unit(group: &str, places: &Places) -> Option<String> {
 }
 
 /// The service manager's id of the start of the unit that the control group `group` is, or is in, 32
-/// hex digits: what it writes on the unit's folder. None where it wrote none.
+/// hex digits. A person's own manager keeps it as a link beside its units, `invocation:UNIT`, for as long
+/// as the unit is started. (On the unit's control group only the system's manager writes it.)
+/// None: no unit of a person's, or none that is started.
 pub fn start_of(group: &str, places: &Places) -> Option<String> {
-    // A program may run in a group below its unit, which has no id of its own.
-    let folder = crate::paused::unit_of(group).map_or(group, |unit| &group[..unit.as_ptr() as usize - group.as_ptr() as usize + unit.len()]);
-    let path = places.cgroups.join(folder.trim_start_matches('/'));
-    let path = std::ffi::CString::new(path.into_os_string().into_vec()).ok()?;
-    let mut id = [0u8; 33];
-    // SAFETY: two C strings and a buffer of the length given.
-    let n = unsafe { libc::getxattr(path.as_ptr(), c"user.invocation_id".as_ptr(), id.as_mut_ptr().cast(), id.len()) };
-    let id = std::str::from_utf8(id.get(..usize::try_from(n).ok()?)?).ok()?;
-    (id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit())).then(|| id.to_string())
+    let unit = crate::paused::unit_of(group)?;
+    let id = std::fs::read_link(places.starts.join(format!("invocation:{unit}"))).ok()?.into_os_string().into_string().ok()?;
+    (id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit())).then_some(id)
 }
 
 /// The control group of who connects, whose number is `pid`, read when it does. The process is held
@@ -661,33 +659,34 @@ mod tests {
     }
 
     #[test]
-    fn a_start_is_what_the_service_manager_wrote_on_the_units_group() {
-        let root = std::env::temp_dir().join(format!("rouge-start-{}", std::process::id()));
-        let places = Places { cgroups: root.clone(), ..Places::default() };
-        std::fs::create_dir_all(root.join("app.slice/app-a@1.service")).unwrap();
-        let folder = std::ffi::CString::new(root.join("app.slice/app-a@1.service").into_os_string().into_vec()).unwrap();
-        let write = |value: &str| {
-            // SAFETY: two C strings and a buffer of the length given.
-            let done = unsafe { libc::setxattr(folder.as_ptr(), c"user.invocation_id".as_ptr(), value.as_ptr().cast(), value.len(), 0) };
-            assert_eq!(done, 0, "no extended attributes here: {}", std::io::Error::last_os_error());
+    fn a_start_is_what_the_persons_manager_keeps_beside_its_units() {
+        let starts = std::env::temp_dir().join(format!("rouge-start-{}", std::process::id()));
+        let places = Places { starts: starts.clone(), ..Places::default() };
+        std::fs::create_dir_all(&starts).unwrap();
+        let writes = |unit: &str, id: &str| {
+            let link = starts.join(format!("invocation:{unit}"));
+            _ = std::fs::remove_file(&link);
+            std::os::unix::fs::symlink(id, link).unwrap();
         };
-        let read = || start_of("/app.slice/app-a@1.service", &places);
-        assert_eq!(read(), None);
-        write("0123456789abcdef0123456789abcdef");
-        assert_eq!(read().as_deref(), Some("0123456789abcdef0123456789abcdef"));
-        for bad in ["0123", "0123456789abcdef0123456789abcdeg", "0123456789abcdef0123456789abcdef0"] {
-            write(bad);
-            assert_eq!(read(), None, "{bad}");
+        const APPS: &str = "/user.slice/user-1000.slice/user@1000.service/app.slice";
+        let read = |unit: &str| start_of(&format!("{APPS}/{unit}"), &places);
+        let id = "0123456789abcdef0123456789abcdef";
+        assert_eq!(read("app-a@1.service"), None);
+        writes("app-a@1.service", id);
+        assert_eq!(read("app-a@1.service").as_deref(), Some(id));
+        // A group below a unit has the unit's start, and a slice above it says nothing.
+        assert_eq!(read("app-a@1.service/below").as_deref(), Some(id));
+        assert_eq!(read("app-a.slice/app-a@1.service").as_deref(), Some(id));
+        assert_eq!(read("app-a@2.service"), None);
+        // No unit of a person's.
+        for other in ["/system.slice/app-a@1.service", "/app.slice/app-a@1.service", APPS] {
+            assert_eq!(start_of(other, &places), None, "{other}");
         }
-        // A group below a unit has the unit's start.
-        let unit = "/user.slice/user-1000.slice/user@1000.service/app.slice/app-a@2.service";
-        std::fs::create_dir_all(root.join(&unit[1..]).join("below")).unwrap();
-        let folder = std::ffi::CString::new(root.join(&unit[1..]).into_os_string().into_vec()).unwrap();
-        let id = "fedcba9876543210fedcba9876543210";
-        // SAFETY: two C strings and a buffer of the length given.
-        assert_eq!(unsafe { libc::setxattr(folder.as_ptr(), c"user.invocation_id".as_ptr(), id.as_ptr().cast(), id.len(), 0) }, 0);
-        assert_eq!(start_of(&format!("{unit}/below"), &places).as_deref(), Some(id));
-        std::fs::remove_dir_all(root).unwrap();
+        for bad in ["0123", "0123456789abcdef0123456789abcdeg", "0123456789abcdef0123456789abcdef0"] {
+            writes("app-a@1.service", bad);
+            assert_eq!(read("app-a@1.service"), None, "{bad}");
+        }
+        std::fs::remove_dir_all(starts).unwrap();
     }
 
     #[test]

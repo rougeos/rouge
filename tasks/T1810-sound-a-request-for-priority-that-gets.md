@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T06:25Z
+updated: 2026-12-29T19:22Z
 parent: T1717
 ---
 
@@ -46,3 +46,4 @@ That thread carries the sound of Bluetooth devices. Our own image test asks for 
 - 2026-12-27T06:25Z checked: Repaired in the smallest way, and 60 quick restarts on the test PC leave no thread without priority
 - 2026-12-27T06:25Z On the test PC with main's image 1.20261227.6353: 60 quick restarts of the sound servers, none left a sound thread without its priority, and the priority service was not restarted once.
   - Open: item 3, the row in the list of patches for other projects.
+- 2026-12-29T19:22Z The row is in os/docs/upstream.md (base/papers 6aabb7ea92); it says that whose fault it is has not been proven. Nothing was sent anywhere.
