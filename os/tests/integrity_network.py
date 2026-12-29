@@ -398,7 +398,6 @@ def t_network_word():
     checks, said = {}, []
     with vm(overlay("NC14"), "NC14", extra_args=args) as v:
         def part(*what):
-            v.login(300)
             for f in ("network-cables.py", "network-word-guest.py"):
                 push_file(v, os.path.join(here, f), f"/run/{f}")
             _, out = v.run(f"python3 -I /run/network-word-guest.py {' '.join(what)} 2>&1", timeout=900)
@@ -409,6 +408,9 @@ def t_network_word():
                 checks[f"{what[0]}: an answer from the guest"] = False
 
         def start_again(offline=False):
+            # The console's text still holds the last start's login: wait for
+            # one that comes after this.
+            mark = v.mark()
             v.start()
             if offline:
                 # The machine's own card too: no network at this start.
@@ -417,7 +419,10 @@ def t_network_word():
                         break
                     time.sleep(0.1)
                 network_link(qsock, False)
+            if not relogin(v, mark):
+                raise RuntimeError("no login after a restart")
 
+        v.login(300)
         part("one")
         part("keep")
         v.poweroff()
