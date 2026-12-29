@@ -233,7 +233,7 @@ GROUPS = {
     "memory": [
         # The memory guarantees: one boot of a 4 GiB machine, a few minutes.
         "M1",
-        # The memory guard as shipped and with pausing on (T1308): one boot of
+        # The memory guard only watching and pausing (T1308): one boot of
         # a 4 GiB machine.
         "MG1",
         # The development door (also records D2): two starts of the dev image.

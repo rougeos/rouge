@@ -2,7 +2,7 @@
 
 When memory runs out, apps are paused and the person chooses what to end (spec 32 section 2.2; D173, D197). The guard watches, pauses and goes on. It chooses no victim and ends nothing by itself.
 
-**As shipped, pausing is off.** The service only writes to the journal when it would pause apps and when it would go on. It has no capability and no socket: nothing listens at `/run/rouge/memory` or `/run/rouge/memory-accounts`. It is switched on when the desktop has the dialog.
+**Apps are paused only in an image that has the desktop**, which asks what to end (`rouge/memory-pausing.bst`: the TEST and dev images for now). Elsewhere the service only writes to the journal when it would pause apps and when it would go on: it has no capability and no socket, and nothing listens at `/run/rouge/memory` or `/run/rouge/memory-accounts`.
 
 ## The rule
 
@@ -39,19 +39,33 @@ Pausing alone frees nothing. So the paused units' memory is pushed into zram (`m
 
 `src/turn/explore.rs` tries every order of events, to a depth, over a kernel and managers of the test's own, and checks after each what must hold.
 
-## Switching it on
+## What pausing adds
 
-The files are in `pausing/`, installed under `/usr/share/rouge/memory-pausing/` where nothing reads them. Copy `system`, `user` and `oomd.conf.d` into `/run/systemd/`, reload the system's and each person's manager, restart `systemd-oomd` and `rouge-memory`. They give:
+The files in `pausing/`, laid out as `/usr/lib/systemd` is and installed there by `rouge/memory-pausing.bst`:
 
-- the word `pause` in the unit's start line, the socket and the rights below;
+- the word `pause` in the unit's start line, the two sockets and the rights below;
 - `MemoryMin=700M` for `session.slice` and the groups above it;
 - later limits for `systemd-oomd`, which stays behind the guard.
 
-Still to be settled when it is switched on:
+To go back to watching on a running computer, mask `60-rouge-pausing.conf` under `/run/systemd/system/rouge-memory.service.d/`, stop the two sockets and restart the service (`os/tests/memory-guard-guest.py`, `pausing off`).
 
-- the 700 MB follow `session.slice`, while the compositor sits in the login session's scope (T1317);
-- what `session.slice` does not use of them goes to its neighbours, apps among them;
-- two people share one such amount.
+## Who is asked
+
+The guard goes on only by an order, a sign-out, or its own end. So what matters is who can give the order:
+
+| Where | What happens |
+| --- | --- |
+| A desktop, also one behind the lock or not in front | Its compositor is asked; behind the lock the question comes after the password |
+| The sign-in screen | Nothing of it is paused (a system user). A signed-in person's apps wait until that person is back |
+| A desktop whose question cannot draw | The compositor ends and starts its program; signing out from the menu still lets go |
+| A compositor that ends | The next one is told what is paused at once |
+| **A person with no desktop session** (a text login, SSH, services left running) | **Their units are paused and nobody is asked for them.** Another person's desktop can thaw them only with a question of its own. Restarting the service thaws |
+| Nobody at the computer | Apps stay paused until someone answers (D197) |
+
+## Known and open
+
+- The 700 MB follow `session.slice`, while the compositor sits in the login session's scope; what `session.slice` does not use of them goes to its neighbours, apps among them; two people share one such amount.
+- Before an image for people has pausing: the person with no desktop session, above.
 
 ## The socket
 
@@ -60,13 +74,13 @@ Varlink, interface `com.rougeos.MemoryGuard`, on two sockets. `/run/rouge/memory
 - `Watch` with `more`: `{"paused": bool, "enough": bool, "units": [{"id", "app", "name", "kind", "bytes", "yours"}]}` (`enough` false: pausing cannot free enough just now, only ending helps), at once and at each change. `kind` is `app`, `container`, `service` or `scope`. The caller's own units are listed; everybody else's are one entry of kind `others` with a size. A watching connection takes no other call.
 - `End(id)`: ends one of the caller's own paused units (`cgroup.kill`).
 - `Resume()`: goes on. The limits are then halved for a minute.
-- `Release(uid)`: the account service's, on its own socket: that person is signing out. Their units are thawed and left alone until their slice is gone, or a minute. The account service calls it first in every sign-out and waits 1 s at most; no answer or an error is one line in its journal, and the sign-out goes on. With no socket (pausing off) it says nothing.
+- `Release(uid)`: the account service's, on its own socket: that person is signing out. Their units are thawed and left alone until their slice is gone, or a minute. The account service calls it first in every sign-out and waits 1 s at most; no answer or an error is one line in its journal, and the sign-out goes on. With no socket (no pausing) it says nothing.
 
 Errors: `NotAllowed`, `NotFound`, `Failed`, `InvalidCall`.
 
 ## Threats
 
-The service runs as root. With pausing off it has no capability, writes nothing but its empty list's folder and reads only the kernel's figures and the control group file system. With pausing on:
+The service runs as root. Only watching it has no capability, writes nothing but its empty list's folder and reads only the kernel's figures and the control group file system. Pausing:
 
 | It keeps | Why |
 | --- | --- |
@@ -91,4 +105,4 @@ Choosing a victim, ending anything by itself, settings, history, disk swap, and 
 
 ## Checking it
 
-`cargo test` here (Linux). On a booted image, test MG1 (`os/tests/memory-guard-guest.py`).
+`cargo test` here (Linux). On a booted TEST image, tests MG1 (`os/tests/memory-guard-guest.py`: the guard, with a stand-in for the compositor) and MG2 (`os/tests/memory-question-guest.py`: with the desktop).

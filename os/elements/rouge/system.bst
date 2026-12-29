@@ -107,7 +107,8 @@ depends:
 - rouge/idle-guard.bst
 # Compressed swap (zram) and the session's layout under pressure (T085).
 - rouge/memory.bst
-# The memory guard (T1308): watches, and pauses nothing as shipped.
+# The memory guard (T1308): watches, and pauses nothing by itself
+# (rouge/memory-pausing.bst).
 - rouge/memory-guard.bst
 # The network and names of each person's apps and containers (T2143).
 - rouge/person-net.bst

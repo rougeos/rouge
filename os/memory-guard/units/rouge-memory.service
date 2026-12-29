@@ -1,9 +1,9 @@
-# The memory guard (spec 32 section 2.2; task T1308). As shipped it only
-# watches, and writes to the journal when it would pause apps: it has no
+# The memory guard (spec 32 section 2.2; task T1308). By this file alone it
+# only watches, and writes to the journal when it would pause apps: it has no
 # capability, writes nowhere but its list's folder and listens on nothing.
-# Pausing is off by the one word after the program's name below; what turns
-# it on, and the rights it then needs, is in
-# /usr/share/rouge/memory-pausing/ (os/memory-guard/README.md).
+# The word that turns pausing on, its sockets and the rights it then needs are
+# in rouge-memory.service.d/60-rouge-pausing.conf, in the images that have the
+# desktop (os/memory-guard/README.md).
 #
 # It runs as root, not as a user of its own: pausing means writing files of
 # people's control groups and speaking to their service managers.

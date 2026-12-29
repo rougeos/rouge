@@ -59,6 +59,11 @@ def t_memory():
         ev.append(f"-- zram ({'ok' if z_ok else 'NOT OK'})\n{z}")
         ok &= z_ok
 
+        # systemd-oomd alone, as in an image without the desktop: the memory
+        # guard of this image would pause the hog first (MG1).
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "memory-guard-guest.py"), "/run/memory-guard-guest.py")
+        v.run("python3 -I /run/memory-guard-guest.py pausing off", timeout=120, check=True)
+
         _, s = v.run("/usr/libexec/rouge/test-memory session", timeout=120)
         sk = kv(s)
         watches = [l for l in s.splitlines() if l.startswith("oomd_watches=")]
@@ -123,7 +128,7 @@ def t_memory():
 
 # Every check of os/tests/memory-guard-guest.py: one that was not reached fails.
 MG1_CHECKS = """
-account signed-in shipped-pausing-files shipped-watches shipped-no-capability shipped-no-socket trigger shipped-says
+account signed-in image-pausing-files image-pauses desktop-keeps-memory oomd-later shipped-watches shipped-no-capability shipped-no-socket trigger shipped-says
 shipped-freezes-nothing pausing-starts leader-answered root-refused accounts-socket-roots-own healthy-load-not-paused
 paused-and-listed frozen-not-ended says-pausing loop-first-in-line manager-answers manager-refuses-a-stop
 pushed-out rename-refused others-stay-paused held-ready held-answered enough-at-first enough-in-the-end
@@ -133,10 +138,11 @@ stopped-leaves-nothing-frozen paused-before-sign-out sign-out sign-out-told-the-
 
 
 def t_memory_guard():
-    """MG1: the memory guard as shipped and with pausing switched on (T1308,
+    """MG1: the memory guard only watching and pausing (T1308,
     spec 32 section 2.2), in a 4 GiB machine with no desktop."""
-    crit = ("as shipped, rouge-memory watches with no capability and no socket, writes to the journal when it would "
-            "pause apps and freezes nothing; switched on, a program that takes all memory is paused and not ended, "
+    crit = ("as the image has it, rouge-memory pauses, keeps the desktop 700 MiB and systemd-oomd acts later; without "
+            "the drop-ins, as an image without the desktop, it watches with no capability and no socket, writes to the "
+            "journal when it would pause apps and freezes nothing; pausing, a program that takes all memory is paused and not ended, "
             "the person's manager answers and refuses to stop it, its memory is pushed out and its group cannot be "
             "renamed, another person's programs do not end the pause, a password is checked in under 5 s, End gives its "
             "memory back, Resume thaws the rest, a load of the machine's memory is not paused, nothing stays frozen "

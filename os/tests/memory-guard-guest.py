@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Test MG1 (task T1308), inside the booted TEST image, as root: the memory
-guard as shipped and with pausing switched on. The host judges the last
-line, a JSON object of checks, and keeps the rest as evidence.
+guard as the TEST image has it, pausing, and as an image without the desktop
+has it, only watching. The host judges the last line, a JSON object of checks,
+and keeps the rest as evidence.
+
+With `pausing off` or `pausing on` it only does that (test M1).
 
 With `leader DIR` it is the other side: the leader of a session of our
 sign-in, which does what the compositor will do over the guard's socket.
@@ -21,7 +24,13 @@ import time
 GUARD = "/run/rouge/memory"
 ACCOUNTS = "/run/rouge/memory-accounts"
 NAME = "com.rougeos.MemoryGuard."
-PAUSING = "/usr/share/rouge/memory-pausing"
+# What rouge/memory-pausing.bst installs under /usr/lib/systemd, and what of it
+# is a drop-in: masked under /run, the image is as one without the desktop.
+SOCKETS = ["rouge-memory.socket", "rouge-memory-accounts.socket"]
+DROP_INS = ["system/rouge-memory.service.d/60-rouge-pausing.conf", "system/user@.service.d/60-rouge-memory.conf",
+            "system/user.slice.d/60-rouge-memory.conf", "system/user-.slice.d/60-rouge-memory.conf",
+            "user/app.slice.d/60-rouge-memory.conf", "user/session.slice.d/60-rouge-memory.conf",
+            "oomd.conf.d/60-rouge-memory.conf"]
 USER = "mg1"
 PASSWORD = "mg1-password"
 DIR = "/run/mg1"
@@ -164,6 +173,25 @@ def meminfo(name):
 
 def journal(since):
     return run("journalctl", "-b", "-o", "cat", "-u", "rouge-memory.service", "--since", f"@{since}", "--no-pager")[1]
+
+
+def pausing(on):
+    """Pausing as the image has it, or only watching, as without the desktop."""
+    run("systemctl", "stop", "rouge-memory.service", *SOCKETS)
+    for f in DROP_INS:
+        there = f"/run/systemd/{f}"
+        if on:
+            if os.path.islink(there):
+                os.unlink(there)
+        else:
+            os.makedirs(os.path.dirname(there), exist_ok=True)
+            if not os.path.islink(there):
+                os.symlink("/dev/null", there)
+    for path in (GUARD, ACCOUNTS):
+        if os.path.exists(path):
+            os.unlink(path)
+    run("systemctl", "daemon-reload")
+    return run("systemctl", "restart", "systemd-oomd", "rouge-memory")
 
 
 class Test:
@@ -320,17 +348,32 @@ class Test:
         os.chown(f"{DIR}/{USER}", self.uid, self.uid)
         self.sign_in()
 
-        self.part("as shipped")
-        since = int(time.time())
-        cmdline = run("sh", "-c", "tr '\\0' ' ' < /proc/$(systemctl show -P MainPID rouge-memory)/cmdline")[1]
+        self.part("pausing, as the image has it")
+
+        def cmdline():
+            return run("sh", "-c", "tr '\\0' ' ' < /proc/$(systemctl show -P MainPID rouge-memory)/cmdline")[1]
+
+        missing = [f for f in DROP_INS + [f"system/{u}" for u in SOCKETS] if not os.path.isfile(f"/usr/lib/systemd/{f}")]
+        self.check("image-pausing-files", not missing, f"missing under /usr/lib/systemd: {missing}")
         status = self.capabilities()
-        missing = [d for d in ("system", "user", "oomd.conf.d") if not os.path.isdir(f"{PAUSING}/{d}")]
-        self.check("shipped-pausing-files", not missing, f"missing under {PAUSING}: {missing}")
-        self.check("shipped-watches", cmdline.split()[-1:] == ["watch"], cmdline)
+        # CAP_DAC_OVERRIDE (1) and CAP_SETUID (7).
+        self.check("image-pauses", cmdline().split()[-1:] == ["pause"] and status.split()[1::2] == ["00000000000000c2"] * 2
+                   and os.path.exists(GUARD) and os.path.exists(ACCOUNTS), f"{cmdline()} {status}")
+        kept = self.user("show", "-P", "MemoryMin", "session.slice")[1]
+        later = self.user("show", "-P", "ManagedOOMMemoryPressureDurationUSec", "app.slice")[1]
+        self.check("desktop-keeps-memory", kept == str(700 << 20), kept)
+        self.check("oomd-later", later == "30s" and "Swap Used Limit: 97.00%" in run("oomctl")[1], f"app.slice {later}")
+
+        self.part("only watching, as without the desktop")
+        since = int(time.time())
+        pausing(False)
+        self.user("daemon-reload")
+        status = self.capabilities()
+        self.check("shipped-watches", cmdline().split()[-1:] == ["watch"], cmdline())
         self.check("shipped-no-capability", status.split()[1::2] == ["0000000000000000"] * 2, status)
         self.check("shipped-no-socket", not os.path.exists(GUARD) and not os.path.exists(ACCOUNTS), f"nothing at {GUARD} or {ACCOUNTS}")
         # The kernel takes the pressure trigger, from inside the unit's sandbox.
-        self.check("trigger", "no pressure trigger" not in journal(0), "the journal's lines so far")
+        self.check("trigger", "no pressure trigger" not in journal(since), "the journal's lines so far")
         hog = self.app("Hog", LOAD, "fill", "100000", "--rate", "500", "--seed", "1")
         line = self.wait(lambda: "would pause" in journal(since) and journal(since), 90)
         self.check("shipped-says", line, str(line)[-300:])
@@ -338,14 +381,10 @@ class Test:
         self.stop(hog)
         self.user("reset-failed")
 
-        self.part("switched on")
-        for d in ("system", "user", "oomd.conf.d"):
-            shutil.copytree(f"{PAUSING}/{d}", f"/run/systemd/{d}", dirs_exist_ok=True)
-        run("systemctl", "daemon-reload")
+        self.part("pausing again")
+        rc, out = pausing(True)
         self.user("daemon-reload")
-        rc, out = run("systemctl", "restart", "systemd-oomd", "rouge-memory")
         status = self.capabilities()
-        # CAP_DAC_OVERRIDE (1) and CAP_SETUID (7).
         self.check("pausing-starts", rc == 0 and status.split()[1::2] == ["00000000000000c2"] * 2, f"{out} {status}")
         watching = self.wait(lambda: self.state().get("paused") is False, 20)
         self.check("leader-answered", watching, str(self.state()))
@@ -555,6 +594,9 @@ class Test:
 
 
 def main():
+    if sys.argv[1:2] == ["pausing"]:
+        rc, out = pausing(sys.argv[2] == "on")
+        sys.exit(f"{rc}: {out}" if rc else 0)
     if sys.argv[1:2] == ["leader"]:
         leader(sys.argv[2])
     if sys.argv[1:2] == ["fakebus"]:
