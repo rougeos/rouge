@@ -10,8 +10,9 @@
 # starts it at every sign-in), so that the unit of ours is the only way in;
 # the manual, the help pages and MathCAT (mathematics).
 #
-# It speaks through speech-dispatcher's Python module, which it loads when it
-# runs and does without when it is not there.
+# It speaks through speech-dispatcher's Python module, `speechd`, which it
+# loads when it runs and does without when it is not there: then it says
+# nothing, so the voice comes with it.
 #
 # LGPL-2.1-or-later.
 kind: manual
@@ -44,6 +45,8 @@ depends:
 - freedesktop-sdk.bst:components/procps.bst
 - reader/at-spi2-core.bst
 - reader/dasbus.bst
+# The voice, and the Python module it speaks through.
+- reader/speech-dispatcher.bst
 
 environment:
   MAXJOBS: '%{max-jobs}'

@@ -6,7 +6,6 @@ Description=Screen reader
 PartOf=graphical-session.target
 Wants=at-spi-dbus-bus.service speech-dispatcher.socket
 After=graphical-session.target at-spi-dbus-bus.service speech-dispatcher.socket
-# A reader that died must come back: the person cannot see that it is gone.
 StartLimitIntervalSec=0
 
 [Service]
@@ -14,9 +13,13 @@ Type=notify-reload
 # -I: nothing from the person's Python folders or PYTHON* settings.
 ExecStart=/usr/bin/python3 -I /usr/bin/orca
 Slice=session.slice
-Restart=on-failure
-RestartSec=1
+# The compositor alone starts it again, so that the restarts have one owner (the choice: ~/config/desktop/screen-reader.json).
+Restart=no
+# A reader that hangs is ended, and the compositor sees it.
 WatchdogSec=10
+KillMode=control-group
+TimeoutStopSec=1
+SendSIGKILL=yes
 # Its settings in a key file of its own, under the person's config
 # (~/config/xdg/state/rouge-screen-reader): the image has no dconf. Its other
 # folders there too, so that it reads no module or setting that another

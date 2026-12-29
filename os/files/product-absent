@@ -7,14 +7,14 @@
 # which also looks for test options in units, environment files and scripts.
 rouge/nodejs.bst      # Node (T231): whether the product carries it is the desktop's question
 test/sound-card.bst   # a made-up sound card for G24 (T2477): TEST image only, for good
-reader/orca.bst       # the screen reader and its unit (T2423): TEST/dev image only until its voice is in and the desktop takes its keys (T2603)
+reader/orca.bst       # the screen reader and its unit (T2423): TEST/dev image only until the desktop takes its keys (T2603)
 reader/at-spi2-core.bst  # the newer accessibility library over the SDK's (T2423): with the reader, in the same change
 reader/dasbus.bst     # what the reader talks D-Bus with (T2423): only with the reader
 rouge/typing.bst      # fcitx5 and its typing methods (T2308): TEST/dev image only, with the compositor that starts them
 # Taking it out of this list adds about 52 MB to /usr and 38,000,000 bytes packed to every product image
 # (Korean and pinyin): the same change raises the four pairs of lines in files/image-size-limits.
 rouge/compositor.bst  # our compositor (T240): TEST/dev image only until it is a deliberate change
-reader/espeak-ng.bst  # the screen reader's voice (T2423): TEST/dev image only until the reader is in and reviewed
+reader/espeak-ng.bst  # the screen reader's voice (T2423): TEST/dev image only until the reader is reviewed
 reader/dotconf.bst    # what speech-dispatcher reads its settings with (T2423): only with it
 reader/speech-dispatcher.bst  # what a program asks to have a line spoken (T2423): as the voice
 test/compositor-hooks.bst  # its build with the checks' hooks (T1915, T1995): TEST/dev image only, for good

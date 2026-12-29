@@ -9,8 +9,12 @@ Orca reads the screen aloud (task T2423, D478). It is a program of the person's 
 | `reader/orca.bst` | Orca 51.2, our patches (`os/patches/orca/`), and the unit (`os/files/reader/`) |
 | `reader/dasbus.bst` | dasbus 1.7, the D-Bus library Orca uses |
 | `reader/at-spi2-core.bst` | at-spi2-core 2.62.2, laid over freedesktop-sdk's 2.54.0 |
+| `reader/speech-dispatcher.bst` | speech-dispatcher 0.12.1, the voice's server, its units (`os/files/reader/`) and our one patch |
+| `reader/espeak-ng.bst`, `reader/dotconf.bst` | eSpeak NG 1.52.0, which makes the sound, and dotconf 1.4.1 |
 
-The voice (speech-dispatcher and eSpeak NG) is apart. Orca loads speech-dispatcher's Python module (`speechd`) when it runs; without it the reader starts and says nothing.
+Orca depends on the voice: it loads speech-dispatcher's Python module (`speechd`) when it runs, and without it would start and say nothing. The reader's unit wants `speech-dispatcher.socket`, and the first line it speaks starts the server, which runs as the person, in `session.slice`, with no network and no folder of the person's, and reads the image's configuration alone.
+
+Image test G47 checks the voice by itself (`os/tests/voice-guest.py`), G48 the reader speaking through it (`os/tests/reader-guest.py`).
 
 ## Why a newer accessibility library
 
@@ -25,6 +29,8 @@ What a program can notice:
 - `at-spi-bus-launcher` has no `--a11y` or `--screen-reader` option, and stops with a usage message when given one.
 
 ## The unit
+
+The compositor alone starts it and starts it again (five times in 60 s at most, T2603): the unit has `Restart=no` and no `[Install]`, a stop ends every process of it within a second (`KillMode=control-group`), and a reader that hangs is ended by the unit's watchdog, which the compositor sees. It reads only the unit's `ActiveState` and `MainPID`. The voice's server is started again by its socket.
 
 It has no network, a read-only system and home, a `/tmp` of its own and no new privileges, as our other user units. Its settings are a key file in its state folder (`~/config/xdg/state/rouge-screen-reader`), since the image has no dconf; its config, data and cache folders point there too. It leaves `DISPLAY` out, because with it Orca changes an X server's keys with a program the image does not have. It runs Python with `-I`.
 

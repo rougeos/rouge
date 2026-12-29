@@ -183,6 +183,7 @@ GROUPS = {
         # And G36: only the desktop reaches an app's menu (T2367).
         # And G39: the microphone and the person's answers (T2299); about two minutes.
         # And G47: the screen reader's voice (T2423); under a minute.
+        # And G48: the reader speaking through it (T2423); about a minute.
         "G3",
         # Anvil in a user's session, by option.
         "G6",

@@ -38,8 +38,8 @@ depends:
 # TEST/dev image only, with the compositor (os/files/product-absent).
 - rouge/typing.bst
 # The screen reader's voice (task T2423, D478): speech-dispatcher with eSpeak
-# NG, started by nothing yet. TEST/dev image only until the reader is in and
-# both outside readings are done (os/files/product-absent).
+# NG, started when the reader asks for it. TEST/dev image only until both
+# outside readings are done (os/files/product-absent).
 - reader/speech-dispatcher.bst
 # Our own compositor, rouge-compositor (task T240): the build with the checks'
 # hooks (T1915, T1995), at the path of the one for people. In no product image
