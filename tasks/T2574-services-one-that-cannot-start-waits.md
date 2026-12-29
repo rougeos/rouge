@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T12:01Z
+updated: 2026-12-29T12:31Z
 ---
 
 ## Goal
@@ -33,3 +33,8 @@ The trials and the choice between the ways are with the coordinator.
 - 2026-12-29T12:01Z Read, and right. All our services with a socket have one form, and a check holds them to it. It goes with image 27.
   - A start that fails now costs one try for each caller: about 1 second of processor time a minute, where a service that cannot start took a whole core. The service is back at the next call once the reason has gone.
   - Measured in a container so far; the same on an image is still to do.
+- 2026-12-29T12:26Z Reading the callers under os/ of the socket services for how they take a closed connection.
+- 2026-12-29T12:27Z All callers of our services inside the base were looked at. None gets past a protection when its call is closed: what cannot ask is refused.
+  - Two small places give up where they should ask once more, and only while a service is restarting: the installer's text for a screen that cannot be shown, and the certificates an app gets at its start. Both are being repaired; image 27 does not wait for them.
+- 2026-12-29T12:31Z Callers under os/ read for how they take a closed connection; two reads now ask again, committed locally with tests for the coordinator to read.
+- 2026-12-29T12:31Z Read, and right: the installer's text screen and an app's certificates ask again while a service starts anew. This goes with image 28.

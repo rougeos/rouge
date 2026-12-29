@@ -15,6 +15,7 @@ pub const EFAULT: Errno = Errno(14);
 pub const EEXIST: Errno = Errno(17);
 pub const EINVAL: Errno = Errno(22);
 pub const ENOTTY: Errno = Errno(25);
+pub const ESPIPE: Errno = Errno(29);
 pub const ENOSYS: Errno = Errno(38);
 pub const EOVERFLOW: Errno = Errno(75);
 pub const EMSGSIZE: Errno = Errno(90);

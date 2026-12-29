@@ -1,0 +1,27 @@
+---
+id: T2616
+title: The twenty-eighth joint branch: what goes into it, and landing it
+status: queued
+owner: os-coordinator
+area: os
+created: 2026-12-29
+updated: 2026-12-29T12:49Z
+---
+
+## Goal
+
+One full round for several finished pieces, as with the images before it.
+
+In it so far:
+
+- a Windows on another disk in the start-up list (T2493)
+- the tests for links that an app opens (T2055), and the trial of Files with external disks (T2031)
+- two callers of our services that ask once more while a service starts anew (T2574)
+- the translator for 32-bit programs, in the test image only and switched off (T2408)
+
+Waiting for something before they go in: screens in the list of sound outputs (T2478, with Kit's T2614), and the maker's name at an app's first start (T2599, once the published app list is new).
+
+## Done when
+
+- [ ] A full run is green, on both architectures
+- [ ] It is on `main`, and the coordinators whose work it touches are told
