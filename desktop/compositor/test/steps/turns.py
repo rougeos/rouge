@@ -6,7 +6,7 @@ import os
 import threading
 import time
 
-SECONDS = (14, 14)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (40, 42)  # pixman and gles, as the check prints them (on the build machine)
 
 LASTS = 3.0
 PARTS, EACH = 2000, 16  # a window whose every commit takes long, and its commits before each question
