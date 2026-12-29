@@ -205,7 +205,11 @@ fn off_the_target_and_the_connection_go_after_ten_seconds() {
     walk.up_to("on", true, 0);
     off(&mut walk);
     assert!(!walk.say("on").iter().any(|act| matches!(act, Act::Target(_))));
-    assert_eq!(walk.at(20000).iter().filter(|act| matches!(act, Act::Target(_))).count(), 0);
+    for code in [213, 201, 230, 225] {
+        walk.reply(code);
+    }
+    // Neither the target nor the connection goes then.
+    assert_eq!(walk.at(20000), []);
     // The farewell is cancelled like any sentence, on its connection, and that is the last on it.
     let mut walk = Walk::new(false);
     walk.up_to("on", true, 0);
