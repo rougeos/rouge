@@ -1270,11 +1270,15 @@ def forces():
         check("dock.force-quit-with-a-question-open", bool(asking) and shown and ended and closes(mail) == 0, {"asking": bool(asking), "shown": shown, "ended": ended, "asked_to_close": closes(mail)})
         mail.close()
 
-        # One with no window, by the keys.
-        chat = d.open(CHAT)
+        # One with no window, by the keys. (Known to the compositor by the person's own entry, as in quits.)
+        ask(d.ctl, {"cmd": "test_units", "entries": d.apps,
+                    "group": f"/user.slice/user-1000.slice/user@1000.service/app.slice/app-{CHAT}@1.service"})
+        chat = Window(d, CHAT)
+        d.windows.append(chat)
         d.comes(CHAT, "Running")
-        chat.say("drop-main")
+        chat.say("close")
         wait_for(lambda: not [w for w in ask(d.ctl, {"cmd": "windows"})["windows"] if w["app_id"] == CHAT], 5)
+        d.still(CHAT)
         d.menu(CHAT)
         quit_first = says(CHAT, "Quit")
         d.key(END)
