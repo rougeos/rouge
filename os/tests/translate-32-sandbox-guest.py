@@ -23,6 +23,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -193,6 +194,25 @@ def trial(user, device, out):
     out["off-after"] = run(user, inside(names[0]))
 
 
+def clear_desktop(since):
+    """Ends the apps that the desktop opened by itself, once each has drawn: they lie over a window that is
+    opened from outside the desktop, which gets no focus."""
+    seen = None
+    for _ in range(60):
+        said = {}
+        for line in sh(f"journalctl -t kit-react --since=@{since} -o short")[1].splitlines():
+            found = re.search(r"kit-react\[(\d+)\]: (.*)", line)
+            if found:
+                said[found[1]] = said.get(found[1], "") + found[2] + "\n"
+        drawing = {pid for pid, text in said.items() if "drawn on: pending" in text}
+        if drawing and all("first-frame" in said[pid] for pid in drawing) and set(said) == seen:
+            sh("kill " + " ".join(sorted(said)))
+            return sorted(said)
+        seen = set(said)
+        time.sleep(2)
+    return f"not all drawn: {said}"[-2000:]
+
+
 def window(user, device, out):
     """A 32-bit program with a window, in the person's desktop."""
     tar = f"{WORK}/window-tar"
@@ -207,7 +227,9 @@ def window(user, device, out):
     install(user, files, "\n[Context]\nsockets=wayland;\n")
     out["asks"] = run(user, f"flatpak info --user --show-permissions {APP}")
     sh(f"mount --bind {tar}/translator {TRANSLATOR}")
+    since = int(time.time())
     out["desktop"] = list(sh(f"rouge-session start {user}"))
+    out["cleared"] = clear_desktop(since)
     out["installed-at"] = int(time.time())
     command = f"flatpak run --env=SECONDS_SHOWN=600 --command=/app/bin/window {APP}"
     out["off"] = run(user, f"timeout -k 5 {SECONDS} {command}")

@@ -154,8 +154,5 @@ four are the ones worth knowing.
 - **Old programs whose file says nothing of its stack** may run code from whatever they may read, as on
   the kernel alone. Where the kernel may not be told so (a sandbox), the translator adds the permission
   itself, to what the program maps, protects, attaches and grows its heap by.
-- **Signals in a stream:** on the image's kernel the test of two signals arriving in a stream (`edges`,
-  `two_in_a_stream`) has ended the translated program with SIGSEGV. 350 runs on a hosted runner did not
-  show it, and the cause is not known.
 - **It needs** a kernel with Syscall User Dispatch, and a processor that lets programs set the base of
   a segment (FSGSBASE). Without them it says so and ends.
