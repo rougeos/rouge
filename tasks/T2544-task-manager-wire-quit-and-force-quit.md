@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-29T14:19Z
-blocked: Waiting for image 27 with desktop 71 to check actual exits with OS T853, including a helper, a visible X11 window and a second signed-in person.
+updated: 2026-12-29T18:15Z
+blocked: OS started T853 on the image 28 virtual machine. Await the helper, unresponsive app, second account and X11 results. The test PC still awaits publication.
 ---
 
 ## Goal
@@ -74,3 +74,6 @@ Coordinate with kit-coordinator (which is wiring Quit / Force Quit for running a
 - 2026-12-29T09:55Z Desktop 70 landed at 321a7949e8 with e73b9fd36e and 4c31c908c9. Task Manager matches the tested bd4afefdff candidate.
 - 2026-12-29T09:55Z blocked: Waiting for image 26 to check actual exits with OS T853, including a helper, a visible X11 window and a second signed-in person.
 - 2026-12-29T14:19Z blocked: Waiting for image 27 with desktop 71 to check actual exits with OS T853, including a helper, a visible X11 window and a second signed-in person.
+- 2026-12-29T18:15Z Image 28 pins Task Manager at 5d1470103d. Its source matches the reviewed desktop 70 version. It includes the actions wired to the two buttons and the desktop Quit request from T1151. Told OS that the version needed for the T853 checks is now on main.
+- 2026-12-29T18:15Z blocked: Waiting for image 28 on the test PC. Verify Quit with a helper, Force Quit with an unresponsive app, the result for a visible X11 window and isolation from a second account (T853).
+- 2026-12-29T18:15Z blocked: OS started T853 on the image 28 virtual machine. Await the helper, unresponsive app, second account and X11 results. The test PC still awaits publication.

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T15:56Z
+updated: 2026-12-29T16:34Z
 parent: T2143
 ---
 
@@ -45,3 +45,4 @@ With UDP, which many games use, an app that waits looks like one that only sends
 - 2026-12-29T15:46Z Review points of our own are repaired: one device can take at most a quarter of the connections, and a slow app no longer holds up others. 41 of 41 checks pass in a virtual machine. Two outside readings have begun.
 - 2026-12-29T15:55Z The outside readings are in. Review points are being repaired; the piece goes into an image after that.
 - 2026-12-29T15:56Z Second round of the first part started: review points being judged and repaired, checked locally.
+- 2026-12-29T16:34Z Review points repaired on the work branch; unit tests pass (39). The local check in a virtual machine is next.

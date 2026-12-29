@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T15:39Z
+updated: 2026-12-29T16:35Z
 ---
 
 ## Goal
@@ -27,3 +27,4 @@ Both were seen in image 25's full run (G22 and MG2).
 - 2026-12-29T14:36Z The desktop's unit has one command now, so our drop-in for it is removed; the rule stays, with a test. On base/portal-one-command; source checks pass, no image checked.
 - 2026-12-29T14:46Z The desktop's unit has one command now, so our addition to it is gone, in image 29.
 - 2026-12-29T15:39Z Built and in image 28, whose full run is going. It closes when that image is on main.
+- 2026-12-29T16:35Z Image 28's full run: one row red so far, about a router that is away for three minutes. The network did what it should; the test counted a step from before the router went away. The test is repaired in image 29, and that one job runs again when the run has ended.

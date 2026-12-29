@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T15:29Z
+updated: 2026-12-29T18:15Z
 blocked: Waiting for the installed Settings menu and service trials, a saved microphone change with a test recorder on desktop 71 or later, and the design review in T372. Additional Sound cases are in T2477.
 parent: T118
 ---
@@ -374,3 +374,4 @@ Kit is designing the layout in T372. Start with one real setting or status, such
 - 2026-12-29T14:32Z T2618 landed on main at d66c3e8726 after the desktop 72 cut. On the first image that includes it, leave App Permissions open during a service restart. Recheck the saved microphone and identity choices. Interrupt the check before a save, remove and reinstall the app, and confirm no write happens until a new press.
 - 2026-12-29T15:29Z Desktop 73 at 038043d043 includes the T2618 recovery unchanged. On the first image with this build, run the interrupted App Permissions check. T2614 filters empty sockets in the device list. Settings reads the current output directly. Compare it with the menu after plugging in and unplugging the screen.
   - The only app slider is Volume. T2612 now announces a percentage. The page shows 110% for a 1.1 read in the existing controller case but passes 1 to the slider. Check the spoken value against the displayed one, keeping changes limited to 100%.
+- 2026-12-29T18:15Z The test PC is due to receive desktop 72 with image 28. Check the saved microphone and identity answers there (T2559). The separate recovery of the App Permissions page after a lost service connection needs desktop 73 (T2618).

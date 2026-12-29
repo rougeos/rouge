@@ -114,6 +114,8 @@ def main():
         try:
             said("product-start", systemctl("start", UNIT)[0])
             said("product-entry", entry())
+            # The start has failed before its words are in the journal.
+            subprocess.run(["journalctl", "--sync"], timeout=30, check=True)
             log = subprocess.run(["journalctl", "-u", UNIT, "-b", "-o", "cat", "--no-pager"],
                                  capture_output=True, text=True, timeout=30).stdout
             said("product-said", "yes" if "This is not a test image" in log else "no")

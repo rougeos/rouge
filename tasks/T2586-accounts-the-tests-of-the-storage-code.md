@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T14:16Z
+updated: 2026-12-29T16:17Z
 ---
 
 ## Goal
@@ -24,3 +24,4 @@ It starts when no open branch changes that file (T1389's review).
 - 2026-12-29T13:14Z An agent moves the tests into a file of their own, and repairs T2494's last case after it, since both change the same file.
 - 2026-12-29T13:15Z started
 - 2026-12-29T14:16Z The storage code's tests are in two files of their own, the same 626 names before and after. One other test that reads the source folder needed a line. On a work branch.
+- 2026-12-29T16:17Z The storage tests are in files of their own: the same 626 names before and after, 530 unit tests pass. Read and in image 29.

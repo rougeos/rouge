@@ -1371,7 +1371,7 @@ def t_play():
             "each time, its unit app-com.rougeos.Settings.service active in app.slice and its main process "
             "owning its name: from the launcher with the keyboard, by its name without it, as no press of a person's came with "
             "the call, until its title bar is pressed. It asks for this machine's power readings (kit-system power among the "
-            "unit's processes) and Control with W leaves neither window nor process, both times. Task Manager (T853), typed in the launcher, opens one window the same way and leaves neither with Control and W (G7-task-manager.png). A test app of two units, opened in it again, is one row of two processes that opens to two start times, with processor and memory figures that agree with the service manager's for those units (G7-task-manager-two.png). Last, in Settings again, the person changes their own password (T2447, G7-password.png): two new ones that differ and a wrong current one are each told at their field; the right change says so and empties the fields; after a sign-out the old password opens nothing and the new one opens the account and its folder. G7-settings.png is kept, to be looked at: the machine has no "
+            "unit's processes) and Control with W leaves neither window nor process, both times. Task Manager (T853), typed in the launcher, opens one window the same way and leaves neither with Control and W (G7-task-manager.png). A test app of two units, opened in it again, is one row of two processes that opens to two start times, with processor and memory figures that agree with the service manager's for those units (G7-task-manager-two.png). Last, in Settings again, the person changes their own password (T2447, G7-password.png): two new ones that differ and a wrong current one are each told at their field; the right change says so and empties the fields; after a sign-out the old password opens nothing, the recovery key still opens the account, and the new password opens it and the file from before in its folder (G7-password-*.png). G7-settings.png is kept, to be looked at: the machine has no "
             "battery, so its page is titled Power and says 'No battery detected', with no charge level and no made-up "
             "reading. Recorded: the time from that key to the panel's first frame; pictures G7-launcher.png, G7-launcher-typed.png, G7-launcher-quagga.png, G7-launcher-zebra.png, G7-play.png, G7-fitted.png, G7-spelling.png, G7-japanese.png, G7-before-tall.png, G7-cursor-*.png, G7-opened.png and G7-return.png, the journal's 'could not paint' lines, and "
             "ours' lines on the session's pause and return. The locked screen's program (desktop/apps/lock, T2296) is a piece "
@@ -1892,6 +1892,7 @@ def t_play():
         v.run("chmod 644 /run/g7/windows.py /run/g7/spelling.py /run/g7/return.py")
         rc1, out1 = rcrun(f"NEWPASSWORD='{pw}' rouge-accounts create {u} --size 1G", lines=3)
         ev.append(f"--- create (rc {rc1})\n{out1}")
+        recovery = (re.search(r'"recovery_key":"([a-z-]+)"', out1) or [None, ""])[1]
         _, o = v.run(f"id -u {u}; id -g {u}")
         uid, gid = o.split()[:2]
         mgr = (f"setpriv --reuid={uid} --regid={gid} --init-groups -- env -i PATH=/usr/bin:/bin "
@@ -3876,11 +3877,13 @@ def t_play():
         ev.append(f"--- Task Manager's figures took {round(time.time() - t_use)} s")
 
         # T2447: the account's password changed in the installed Settings, in its own
-        # unit, its fields filled with the machine's keyboard and read from its inspect
-        # interface. A wrong repeat and a wrong current password each show at their
-        # field; the change after them needs the old password and a repeat field that
-        # was emptied, so neither changed anything. Then a sign-out: the old password
-        # opens nothing, the new one the account and its folder.
+        # unit, as a person does it: the machine's pointer on the fields and the
+        # button, its keyboard for the words, and what the window says read from its
+        # inspect interface. A wrong repeat and a wrong current password each show at
+        # their field; the change after them needs the old password and a repeat field
+        # that was emptied, so neither changed anything. Then a sign-out: the old
+        # password opens nothing, the recovery key made with the account still opens
+        # it, and the new password the account and the file left in its folder.
         t_pass = time.time()
         set_id, set_unit = "com.rougeos.Settings", "app-com.rougeos.Settings.service"
         pass_sock = f"/run/user/{uid}/g7-password.sock"
@@ -3904,8 +3907,18 @@ def t_play():
                     return got
                 time.sleep(1)
 
+        def pass_click(name):
+            """The pointer on the middle of a control, where its window draws it."""
+            got = pass_ask("node", name)
+            ws = set_state()["windows"]
+            if not got or len(ws) != 1:
+                return
+            x, y, width, height = got[0]["bounds"]
+            press(qsock, round(ws[0]["x"] + x + width / 2), round(ws[0]["y"] + y + height / 2))
+
         def pass_type(field, text):
-            pass_ask("act", f"settings-password-{field}", "focus")
+            pass_click(f"settings-password-{field}")
+            pass_until(lambda: "focused" in pass_node(f"settings-password-{field}").get("states", []), 10)
             set_keys(*[({"-": "minus"}.get(ch, ch), down) for ch in text for down in (True, False)])
 
         def pass_refused(field):
@@ -3925,7 +3938,7 @@ def t_play():
             press(qsock, w["x"] + w["width"] // 2, w["y"] + 22)
         st = set_until(set_open, 15)
         pass_until(lambda: pass_node("settings-area-password"))
-        pass_ask("act", "settings-area-password", "press")
+        pass_click("settings-area-password")
         page = bool(pass_until(lambda: pass_node("settings-password-current")))
         checks["Settings has a page on which one's own password is changed"] = set_open(st) and page
         ev.append(f"--- Settings for the password (rc {rc_o}) {o_o}: {json.dumps(st)[:1000]}")
@@ -3936,13 +3949,15 @@ def t_play():
             pass_type("repeat", new_password + "x")
             set_keys(("ret", True), ("ret", False))
             checks["two new passwords that differ are told at the repeat field"] = pass_refused("repeat")
+            screendump(qsock, "G7-password-differ")
             pass_type("repeat", new_password)
             set_keys(("ret", True), ("ret", False))
             checks["a wrong current password is told at its field"] = pass_refused("current")
+            screendump(qsock, "G7-password-wrong")
             # The service may have the person wait before the next try.
             pass_until(lambda: "Try again" not in str(pass_node("settings-password-note")), 90)
             pass_type("current", password)
-            set_keys(("ret", True), ("ret", False))
+            pass_click("settings-password-submit")
 
             def pass_done():
                 return "Your password has been changed." in json.dumps(pass_node("settings-password-note"))
@@ -3951,26 +3966,44 @@ def t_play():
             checks["the three fields are then empty (Clear takes no press)"] = (
                 done and "disabled" in pass_node("settings-password-clear").get("states", []))
             ev.append(f"--- its note: {json.dumps(pass_node('settings-password-note'))[:600]}")
+            screendump(qsock, "G7-password-done")
         set_close()
 
-        rc_m, _ = rcrun(f"{mgr} touch /home/{u}/user/before-the-new-password", timeout=60, lines=3)
+        kept, text = f"/home/{u}/user/before-the-new-password", f"kept-{random.getrandbits(32):08x}"
+        rc_m, _ = rcrun(f"{mgr} sh -c 'echo {text} > {kept}'", timeout=60, lines=3)
+
+        def pass_signin(secret):
+            for _ in range(4):
+                # A wait after a wrong password would refuse a right one too.
+                rc, o = rcrun(f"PASSWORD='{secret}' rouge-accounts signin {u}", timeout=300, lines=3)
+                if rc == 0 or "BadPassword" in o:
+                    break
+                time.sleep(15)
+            _, got = v.run(f"cat {kept} 2>/dev/null")
+            return rc, o, rc == 0 and text in got
+
         rc_out, o_out = rcrun(f"rouge-accounts signout {u}", timeout=200, lines=3)
-        rc_old, o_old = rcrun(f"PASSWORD='{password}' rouge-accounts signin {u}", timeout=300, lines=3)
-        checks["after a sign-out, the old password opens nothing"] = rc_m == 0 and rc_out == 0 and rc_old != 0
-        for _ in range(4):
-            # A wait after a wrong password would refuse the right one too.
-            rc_new, o_new = rcrun(f"PASSWORD='{new_password}' rouge-accounts signin {u}", timeout=300, lines=3)
-            if rc_new == 0:
-                break
-            time.sleep(15)
-        rc_h, _ = v.run(f"test -e /home/{u}/user/before-the-new-password")
-        checks["the new password opens the account and its folder"] = rc_new == 0 and rc_h == 0
-        ev.append(f"--- sign-out (rc {rc_out}) {o_out}\n--- the old password (rc {rc_old}) {o_old}\n--- the new one (rc {rc_new}) {o_new}")
+        rc_shut, _ = v.run(f"test -e {kept}")
+        checks["the sign-out closes the account's folder"] = rc_m == 0 and rc_out == 0 and rc_shut != 0
+        screendump(qsock, "G7-password-signed-out")
+        rc_old, o_old, _ = pass_signin(password)
+        checks["after a sign-out, the old password opens nothing"] = rc_old != 0 and "BadPassword" in o_old
+        if rc_old == 0:
+            rcrun(f"rouge-accounts signout {u}", timeout=200, lines=3)
+        rc_key, o_key, has = pass_signin(recovery)
+        checks["the recovery key made with the account still opens it and its folder"] = bool(recovery) and has
+        rc_out2, o_out2 = rcrun(f"rouge-accounts signout {u}", timeout=200, lines=3)
+        rc_new, o_new, has = pass_signin(new_password)
+        checks["the new password opens the account and the file from before in its folder"] = rc_out2 == 0 and has
+        ev.append(f"--- sign-out (rc {rc_out}) {o_out}\n--- the old password (rc {rc_old}) {o_old}\n"
+                  f"--- the recovery key (rc {rc_key}) {o_key}\n--- its sign-out (rc {rc_out2}) {o_out2}\n"
+                  f"--- the new password (rc {rc_new}) {o_new}")
         if rc_new == 0:
             # What follows needs the session.
             password = new_password
         rc_se, o_se = rcrun(f"rouge-session start {u}", timeout=150, lines=3)
         checks["the session starts again after it"] = rc_se == 0
+        screendump(qsock, "G7-password-after")
         ev.append(f"--- session (rc {rc_se}) {o_se}\n--- the password took {round(time.time() - t_pass)} s")
 
         # The way a crash is read, proven in every full run (T1888), last so that no

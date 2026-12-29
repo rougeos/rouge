@@ -5,7 +5,7 @@ status: in-progress
 owner: t2423-reader
 area: os
 created: 2026-12-28
-updated: 2026-12-29T15:37Z
+updated: 2026-12-29T17:00Z
 parent: T1733
 ---
 
@@ -91,3 +91,7 @@ Lean: 1
 - 2026-12-29T14:53Z Voice piece finished and committed locally for review: the speech fix holds, checks pass in a container with no network. Not yet run on an image.
 - 2026-12-29T14:54Z Both halves are built and tried on one architecture: Orca reads a window, its buttons and their state; the voice speaks through the computer's sound, also after a line is cut off thirty times. Now they are joined, in the test images only.
 - 2026-12-29T15:37Z The screen reader and its voice are one piece now and in image 29's test image: 12 of 12 checks pass in a container, ready in about a second, about 100 MB of memory together. Before it reaches main, two outside readings. Not tried on an image yet.
+- 2026-12-29T17:00Z Both outside readings of the screen reader and its voice are judged and repaired. It goes into image 29.
+  - The reader has a memory limit, and the voice keeps no log of what is spoken.
+  - Shift, Super and Enter are no longer said before each thing, unless the person asks for it. Letters that are typed still are.
+  - 15 of 15 checks pass in a container on ARM. The first run on an image is image 29's.

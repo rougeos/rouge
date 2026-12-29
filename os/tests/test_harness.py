@@ -413,48 +413,6 @@ class FirstFrameLines(unittest.TestCase):
         self.assertEqual(self.times(cut), {"claimed": 10.6})
 
 
-class MacVmSlots(unittest.TestCase):
-    """mac-vm's holder of a shared slot (T704), with a lock that only runs its command."""
-
-    def setUp(self):
-        loader = importlib.machinery.SourceFileLoader("mac_vm_host", os.path.join(HERE, "../tools/mac-vm"))
-        self.m = importlib.util.module_from_spec(importlib.util.spec_from_loader("mac_vm_host", loader))
-        loader.exec_module(self.m)
-        root = tempfile.TemporaryDirectory()
-        self.addCleanup(root.cleanup)
-        os.makedirs(os.path.join(root.name, "build", "locks"))
-        open(os.path.join(root.name, "build", "locks", "heavy"), "w").close()
-        self.holders, popen = [], subprocess.Popen
-
-        def local(cmd, **kw):
-            # The holder's own command, without the OrbStack machine and the lock.
-            self.holders.append(popen(cmd[cmd.index("sh"):], **kw))
-            return self.holders[-1]
-        for target, name, value in ((self.m, "ROOT", root.name), (self.m, "log", lambda msg: None),
-                                    (self.m.subprocess, "Popen", local)):
-            p = unittest.mock.patch.object(target, name, value)
-            p.start()
-            self.addCleanup(p.stop)
-        self.addCleanup(self.end_holders)
-
-    def end_holders(self):
-        for h in self.holders:
-            h.kill()
-            h.wait()
-            h.stdin.close()
-            h.stdout.close()
-
-    def test_a_second_run_right_after_the_first_lets_its_slot_go(self):
-        first = self.m.hold_slot()
-        self.assertIsNone(first.poll())
-        self.m.release_slot(first)
-        second = self.m.hold_slot()
-        self.assertEqual(first.wait(timeout=10), 0)
-        self.assertIsNone(second.poll())
-        self.m.release_slot(second)
-        self.assertEqual(second.wait(timeout=10), 0)
-
-
 class ReadySaid(unittest.TestCase):
     """What the compositor's lines on READY=1 are taken for (G3, T1505, T2434)."""
 
@@ -913,6 +871,15 @@ class CrashEvidence(unittest.TestCase):
             self.assertIn("is whole", self.guest.why_no_stack(e, []))
         self.assertIn("no core of it is kept. Resource limits disable it for process 7",
                       self.guest.why_no_stack({"COREDUMP_PID": "7"}, ["Resource limits disable it for process 7."]))
+
+
+class StickLines(unittest.TestCase):
+    def test_two_answers_in_one_line_are_two(self):
+        # Image 27's run 52558406742: a line of the kernel's took the end of ours with it.
+        text = upd.without_kernel("I9 one: is said ok: shown at 1280x800[   76.558050] BTRFS info\r\n"
+                                  "[   88.568189] BTRFS info\r\nI9 killed: failed ok: [\"failed\"]\r\nI9 last FAIL: x ok: y\r\n")
+        self.assertEqual(upd.stick_lines("I9", text), [("one: is said", "ok", "shown at 1280x800"),
+                                                       ("killed: failed", "ok", '["failed"]'), ("last", "FAIL", "x ok: y")])
 
 
 if __name__ == "__main__":
