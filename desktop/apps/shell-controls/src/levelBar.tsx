@@ -6,7 +6,7 @@
 // accent, and the white part is black or something", then "The inverted overlays work."): the pill
 // in the accent where the overlay's is black, the icon and the level's thin line in black where the
 // overlay's are white, the line's rest black at 20%, as the overlay's is white at 20%.
-import type { Text } from "@rouge-kit/intl";
+import { t, type Text } from "@rouge-kit/intl";
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import type { AdjustEvent, TrackEvent } from "@rouge-kit/react";
@@ -92,10 +92,11 @@ const Catcher = tiwi.view`
 
 export const LevelBar: FC<LevelBarProps> = props => {
   const { label, icon, value, testID, onChange } = props;
-  const t = clamp(value);
+  const level = clamp(value);
+  const percent = Math.round(level * 100);
   const set = (v: number) => {
     const n = clamp(Math.round(v * 100) / 100);
-    if (n !== t) {
+    if (n !== level) {
       onChange(n);
     }
   };
@@ -111,15 +112,15 @@ export const LevelBar: FC<LevelBarProps> = props => {
     } else if (e.value != null) {
       set(e.value);
     } else if (e.step) {
-      set(t + e.step * STEP);
+      set(level + e.step * STEP);
     }
   };
 
   return (
-    <Bar role="slider" aria-label={label} range={{ v: t, min: 0, max: 1, step: STEP }} onAdjust={onAdjust} testID={testID}>
+    <Bar role="slider" aria-label={label} range={{ v: level, min: 0, max: 1, step: STEP, text: t.string`${percent}%` }} onAdjust={onAdjust} testID={testID}>
       <Icon icon={icon} size={16} stroke={2} />
       <Line role="none">
-        <LineFill role="none" style={{ abs: [0, 0], w: `${t * 100}%` }} testID={`${testID}-fill`} />
+        <LineFill role="none" style={{ abs: [0, 0], w: `${level * 100}%` }} testID={`${testID}-fill`} />
       </Line>
       <Catcher role="none" onTrack={onTrack} testID={`${testID}-track`} />
     </Bar>
