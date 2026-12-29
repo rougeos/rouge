@@ -1,11 +1,11 @@
-// The password's field at a question over the desktop (T2380), where the compositor takes the password: the
-// library's own field, with as many dots as it is told. It has no keyboard and knows no
-// letter: whoever draws it has only the count.
+// The password's field where the compositor takes the password, on the locked and the sign-in screen
+// (lockField.tsx) and at a question over the desktop (T2380): the library's own field, with as many dots as it is
+// told. It has no keyboard and knows no letter: whoever draws it has only the count.
 //
 // The dots are drawn alone. What the field says of itself is that it is one for a password, and whose.
 //
-// No caret, as in the lock's own (lockField.tsx).
-import type { FC } from "react";
+// No caret: on a locked screen one that blinks would wake the computer twice a second, all night.
+import type { FC, ReactNode } from "react";
 import { Preview, TextInput, useMetrics, type ControlSize } from "@rouge-kit/components";
 import type { Text } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
@@ -26,6 +26,8 @@ interface SecretFieldProps {
   readonly isInvalid: boolean;
   /** Nothing can be typed now. */
   readonly isClosed: boolean;
+  /** A control inside the field, at its end. */
+  readonly trailing?: ReactNode;
   readonly testID: string;
 }
 
@@ -48,7 +50,7 @@ const Dots = tiwi.text`
 //
 
 export const SecretField: FC<SecretFieldProps> = props => {
-  const { label, placeholder, size, typed, hasKeys, isInvalid, isClosed, testID } = props;
+  const { label, placeholder, size, typed, hasKeys, isInvalid, isClosed, trailing, testID } = props;
   const { height, line, lower, pad, text } = useMetrics(size);
 
   // `Preview`: the field may be shown focused, and has no focus. `abs`: start, top, end, bottom; the dots stand
@@ -65,6 +67,7 @@ export const SecretField: FC<SecretFieldProps> = props => {
           isInvalid={isInvalid}
           isDisabled={isClosed}
           forceState={hasKeys && !isClosed ? ["focus"] : undefined}
+          trailing={trailing}
           testID={testID}
         />
       </Preview>
