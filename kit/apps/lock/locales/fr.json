@@ -81,7 +81,8 @@
     "Zgf7O5cS": {
       "source": "Somebody else",
       "where": [
-        "src/administratorQuestion.tsx:49"
+        "src/administratorQuestion.tsx:49",
+        "src/lockLeave.tsx:129"
       ],
       "state": "draft",
       "translation": "Une autre personne"
@@ -335,7 +336,7 @@
       "source": "Cancel",
       "where": [
         "src/administratorQuestion.tsx:278",
-        "src/lockLeave.tsx:103"
+        "src/lockLeave.tsx:115"
       ],
       "state": "draft",
       "translation": "Annuler"
@@ -478,26 +479,60 @@
       "state": "draft",
       "translation": "Un nouveau mot de passe a été défini le {$date}."
     },
+    "fvg2KTA4": {
+      "source": "Restarting…",
+      "where": [
+        "src/lockGoing.tsx:39",
+        "src/lockLeave.tsx:123"
+      ],
+      "state": "draft",
+      "translation": "Redémarrage…"
+    },
+    "XfjWYGc4": {
+      "source": "Shutting down…",
+      "where": [
+        "src/lockGoing.tsx:39",
+        "src/lockLeave.tsx:123"
+      ],
+      "state": "draft",
+      "translation": "Extinction…"
+    },
     "kqX_TGv3": {
       "source": "Some apps are still open. Unlock the screen first.",
       "where": [
-        "src/lockLeave.tsx:20"
+        "src/lockLeave.tsx:21"
       ],
       "state": "draft",
       "translation": "Certaines apps sont encore ouvertes. Déverrouillez d’abord l’écran."
     },
+    "2YyJqypS": {
+      "source": "Everybody has to sign out first.",
+      "where": [
+        "src/lockLeave.tsx:24"
+      ],
+      "state": "draft",
+      "translation": "Tout le monde doit d’abord fermer sa session."
+    },
     "OPRGkqKw": {
       "source": "Other people are signed in. Unlock the screen first.",
       "where": [
-        "src/lockLeave.tsx:23"
+        "src/lockLeave.tsx:24"
       ],
       "state": "draft",
       "translation": "D’autres personnes ont une session ouverte. Déverrouillez d’abord l’écran."
     },
+    "-DtJ4W68": {
+      "source": "The computer has to finish something first. Try again in a few minutes.",
+      "where": [
+        "src/lockLeave.tsx:27"
+      ],
+      "state": "draft",
+      "translation": "L’ordinateur doit d’abord terminer une opération. Réessayez dans quelques minutes."
+    },
     "9yqusutl": {
       "source": "The computer could not go to sleep.",
       "where": [
-        "src/lockLeave.tsx:25"
+        "src/lockLeave.tsx:29"
       ],
       "state": "draft",
       "translation": "L’ordinateur n’a pas pu être suspendu."
@@ -505,7 +540,7 @@
     "aYZy0131": {
       "source": "The computer could not be restarted.",
       "where": [
-        "src/lockLeave.tsx:26"
+        "src/lockLeave.tsx:30"
       ],
       "state": "draft",
       "translation": "L’ordinateur n’a pas pu être redémarré."
@@ -513,7 +548,7 @@
     "xVRuq6_o": {
       "source": "The computer could not be shut down.",
       "where": [
-        "src/lockLeave.tsx:27"
+        "src/lockLeave.tsx:31"
       ],
       "state": "draft",
       "translation": "L’ordinateur n’a pas pu être éteint."
@@ -521,7 +556,7 @@
     "bTcgQgXA": {
       "source": "The network could not be joined.",
       "where": [
-        "src/lockLeave.tsx:90"
+        "src/lockLeave.tsx:101"
       ],
       "state": "draft",
       "translation": "Impossible de se connecter au réseau."
@@ -529,8 +564,8 @@
     "ADctrKOY": {
       "source": "Restart?",
       "where": [
-        "src/lockLeave.tsx:96",
-        "src/lockLeave.tsx:99"
+        "src/lockLeave.tsx:108",
+        "src/lockLeave.tsx:111"
       ],
       "state": "draft",
       "translation": "Redémarrer ?"
@@ -538,8 +573,8 @@
     "4cRu0Drf": {
       "source": "Shut Down?",
       "where": [
-        "src/lockLeave.tsx:96",
-        "src/lockLeave.tsx:99"
+        "src/lockLeave.tsx:108",
+        "src/lockLeave.tsx:111"
       ],
       "state": "draft",
       "translation": "Éteindre ?"
@@ -547,7 +582,7 @@
     "Sq_3-RoA": {
       "source": "Open apps will be closed.",
       "where": [
-        "src/lockLeave.tsx:100"
+        "src/lockLeave.tsx:112"
       ],
       "state": "draft",
       "translation": "Les apps ouvertes seront fermées."
@@ -555,7 +590,7 @@
     "6z9W13KB": {
       "source": "Restart",
       "where": [
-        "src/lockLeave.tsx:106",
+        "src/lockLeave.tsx:118",
         "src/lockStatus.tsx:151"
       ],
       "state": "draft",
@@ -564,32 +599,32 @@
     "ptoeFx-w": {
       "source": "Shut Down",
       "where": [
-        "src/lockLeave.tsx:106",
+        "src/lockLeave.tsx:118",
         "src/lockStatus.tsx:152"
       ],
       "state": "draft",
       "translation": "Éteindre"
     },
-    "fvg2KTA4": {
-      "source": "Restarting…",
+    "RSpZRqHW": {
+      "source": "Still signed in:",
       "where": [
-        "src/lockLeave.tsx:111"
+        "src/lockLeave.tsx:127"
       ],
       "state": "draft",
-      "translation": "Redémarrage…"
+      "translation": "Sessions encore ouvertes :"
     },
-    "XfjWYGc4": {
-      "source": "Shutting down…",
+    "1tz1L0HQ": {
+      "source": "Other people",
       "where": [
-        "src/lockLeave.tsx:111"
+        "src/lockLeave.tsx:129"
       ],
       "state": "draft",
-      "translation": "Extinction…"
+      "translation": "D’autres personnes"
     },
     "c-BHuTSt": {
       "source": "Some apps may have been closed.",
       "where": [
-        "src/lockLeave.tsx:115"
+        "src/lockLeave.tsx:130"
       ],
       "state": "draft",
       "translation": "Certaines apps ont peut-être été fermées."
@@ -742,7 +777,7 @@
       "source": "Sign In",
       "where": [
         "src/lockPassword.tsx:135",
-        "src/lockScreen.tsx:73"
+        "src/lockScreen.tsx:74"
       ],
       "state": "draft",
       "translation": "Se connecter"
@@ -750,7 +785,7 @@
     "TVjQaWt2": {
       "source": "Lock Screen",
       "where": [
-        "src/lockScreen.tsx:73"
+        "src/lockScreen.tsx:74"
       ],
       "state": "draft",
       "translation": "Écran verrouillé"
@@ -758,7 +793,7 @@
     "YQsxQBYC": {
       "source": "{$time}, {$date}",
       "where": [
-        "src/lockScreen.tsx:78"
+        "src/lockScreen.tsx:79"
       ],
       "state": "draft",
       "translation": "{$time}, {$date}"

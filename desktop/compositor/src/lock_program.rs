@@ -104,7 +104,7 @@ use crate::{
     feed::{self, Level, LevelIs, SystemKey},
     greet::Who,
     launcher::{is_configured, tell_size},
-    leave::{Leave, Saved, Start},
+    leave::{Saved, Start},
     lock::{Sign, Stage},
     password::{Did, For},
     screens::ScreenId,
@@ -803,7 +803,7 @@ impl Comp {
     fn lock_program_may_ask(&mut self) -> Option<Press> {
         let is_seen = match self.asking.has_input() {
             true => self.asking_counts(),
-            false => self.between.takes_keys() && self.lock_program.is_seen() && self.screens.ids().any(|s| self.lock_program_has_pointer(s)),
+            false => self.between.takes_keys() && !self.leave_is_sent() && self.lock_program.is_seen() && self.screens.ids().any(|s| self.lock_program_has_pointer(s)),
         };
         self.lock_program.takes_press().filter(|_| is_seen)
     }
@@ -813,7 +813,7 @@ impl Comp {
     /// longer than that.
     pub fn lock_program_is_free(&self) -> bool {
         let is_lit = self.lock.is_shut() && !self.lock.rests() && !self.unused.rests();
-        is_lit && self.between.takes_keys() && !self.between.changes() && !self.check.runs()
+        is_lit && self.between.takes_keys() && !self.between.changes() && !self.check.runs() && !self.leave_is_sent()
     }
 
     /// Whether it has drawn the keyboard layouts that there are now: a place in another list is not one in this.
@@ -1008,7 +1008,7 @@ impl Comp {
             is_asked: self.between.changes(),
             why: self.check.greet.why.clone().filter(|_| self.lock.said.is_some()),
         });
-        Told { stage, rests, moves, screens, typed, is_caps, layout, layouts, check, until: self.lock.until, password_set, way, leave: self.leave.as_ref().map(Leave::told), join: self.join.told(), keys, who: self.greet_who(), question: None }
+        Told { stage, rests, moves, screens, typed, is_caps, layout, layouts, check, until: self.lock.until, password_set, way, leave: self.leave.as_ref().map(|l| l.told(|user| self.check.greet.knows(user))), join: self.join.told(), keys, who: self.greet_who(), question: None }
     }
 
     fn lock_program_unwatch(&mut self) {
@@ -1089,9 +1089,12 @@ impl Comp {
         }
     }
 
-    /// Another session comes to the front, or a sleep: what was begun on it counts no more after that.
+    /// Another session comes to the front, or a sleep: what was begun on it counts no more after that. (But for a
+    /// restart that nobody can take back: leave_service.rs.)
     pub fn lock_program_forgets(&mut self) {
-        self.leave_over();
+        if !self.leave_is_sent() {
+            self.leave_over();
+        }
         self.join_forgets();
         self.lock_program.menu_closes();
         self.lock_program.bar_closes();
@@ -1270,8 +1273,9 @@ impl Comp {
         self.lock_program.bar_closes();
         // (One that wakes the lock has done so by now: `between_wakes`.)
         if button == BTN_LEFT {
+            self.leave_ends_late();
             let press = || Press { at: Some(Instant::now()), did: self.lock_program_returns(), question: self.leave_question(), is_button: true, has_opened: false };
-            let takes = if self.asking.has_input() { self.asking_counts() } else { self.between.takes_keys() };
+            let takes = if self.asking.has_input() { self.asking_counts() } else { self.between.takes_keys() && !self.leave_is_sent() };
             self.lock_program.press = takes.then(press);
         }
         self.lock_program_button(button, ButtonState::Pressed, time);
