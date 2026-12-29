@@ -62,6 +62,10 @@ export interface SidebarItem {
    *  (anything not written in digits) is drawn only where it fits whole beside the whole name; it is
    *  in the row's name for a screen reader either way (T1974). */
   readonly badge?: string | number;
+  /** A shorter word badge, drawn where the whole `badge` does not fit whole beside the name and this
+   *  one does (T2631). A screen reader is told the whole one, or `badgeLabel`, at any width. Without a
+   *  `badge`, or beside a count, it means nothing. */
+  readonly shortBadge?: string;
   /** What the badge says to a screen reader: announced after the label ("Disk 2"), in the row's name
    *  and its disclosure button's. Without it a word is announced as it is and a count not at all. */
   readonly badgeLabel?: Text;
@@ -116,9 +120,14 @@ interface Rec {
   badge: string;
   /** A badge that is a number: it never gives way. */
   hasCount: boolean;
-  /** A badge in words: it is left out where it does not fit whole beside the name (T1974). */
+  /** A badge in words, with no shorter one: it is left out where it does not fit whole beside the name
+   *  (T1974). */
   hasWord: boolean;
-  /** How the name takes its room: `grow`, all that is left; `word`, its own width, beside a word. */
+  /** A badge in words with a shorter one to draw where it does not fit (`shortBadge`, or empty). */
+  hasPair: boolean;
+  shortBadge: string;
+  /** How the name takes its room: `grow`, all that is left; `word`, its own width, beside a word;
+   *  `pair`, its own width, beside a word and its shorter one. */
   fit: Fit;
   depth: Depth;
   isExpandable: boolean;
@@ -162,7 +171,7 @@ export const SIDEBAR_ROW_HEIGHT: SidebarRowHeight = 28;
 /** Nested rows step in this far per level (AppKit's outline view: 13 pt, measured). */
 const INDENT = 13;
 const TYPEAHEAD_MS = 1000;
-const FITS = ["grow", "word"] as const;
+const FITS = ["grow", "word", "pair"] as const;
 /** A badge written in digits, with the marks a formatted count has ("1,204", "99+"). */
 const COUNT = /^\p{Nd}[\p{Nd}.,\s]*\+?$/u;
 const DEPTHS = ["d0", "d1", "d2", "d3", "d4"] as const;
@@ -495,6 +504,7 @@ const Middle = tiwi.view`
         flex-wrap
         h-4
       `,
+      pair: "h-4",
     },
   }}
 `;
@@ -510,6 +520,7 @@ const Name = tiwi.view`
     fit: {
       grow: "grow",
       word: "shrink",
+      pair: "shrink",
     },
   }}
 `;
@@ -517,6 +528,45 @@ const Name = tiwi.view`
 // Between a name and a word, so that the word is at the row's end.
 const Room = tiwi.view`
   grow
+`;
+
+// The room left beside a name whose word has a shorter one (T2631), one line high, with two layers
+// over each other. The whole word is in the first, as in `Middle`: it wraps out of sight where it does
+// not fit. The second holds the shorter one two lines up, out of sight, unless the unseen copy of the
+// whole word above it wraps and so takes those two lines.
+const Slot = tiwi.view`
+  relative
+  grow
+  min-w-0
+  h-4
+  overflow-hidden
+`;
+
+const Layer = tiwi.view`
+  absolute
+  inset-0
+  flex
+  flex-col
+  overflow-hidden
+`;
+
+// A word at the end of a line that it leaves for the next where it does not fit whole.
+const Line = tiwi.view`
+  flex
+  flex-row
+  flex-wrap
+  justify-end
+  shrink-0
+
+  ${{
+    isProbe: "-mt-8",
+  }}
+`;
+
+// Holds the first line, so that a word too long for it goes to the second.
+const Strut = tiwi.view`
+  w-0
+  h-4
 `;
 
 // On the accent (the `accent` look, focused) the count and the actions take the row's ink.
@@ -688,8 +738,10 @@ export const Sidebar: FC<SidebarProps> = props => {
       // Rows are data the core draws: their text is made now (formatting in the core is a later stage).
       const hasBadge = it?.badge != null && it.badge !== "";
       const badge = hasBadge ? String(it.badge) : "";
-      const hasWord = hasBadge && typeof it.badge === "string" && !COUNT.test(badge);
-      const said = hasBadge ? it.badgeLabel ?? (hasWord ? badge : undefined) : undefined;
+      const isWord = hasBadge && typeof it.badge === "string" && !COUNT.test(badge);
+      const shortBadge = isWord ? it.shortBadge ?? "" : "";
+      const hasPair = shortBadge !== "";
+      const said = hasBadge ? it.badgeLabel ?? (isWord ? badge : undefined) : undefined;
       const name = said !== undefined ? `${it!.label}, ${said}` : String(it?.label ?? "");
       const acts = actions.map((a) => !!it && !it.isDisabled && (actionsShown === "always" || isSel) && (!it.actions || it.actions.includes(a.id)));
       const actionName = (i: number): string => {
@@ -708,7 +760,8 @@ export const Sidebar: FC<SidebarProps> = props => {
         : isRinged ? "selectedKeys" : "selected";
       const made: Rec = {
         key: f.key, isHeader: !it, isItem: !!it, label: String(it?.label ?? f.title ?? ""), name, glyph: it?.icon ?? null,
-        badge, hasCount: hasBadge && !hasWord, hasWord, fit: hasWord ? "word" : "grow",
+        badge, hasCount: hasBadge && !isWord, hasWord: isWord && !hasPair, hasPair, shortBadge,
+        fit: hasPair ? "pair" : isWord ? "word" : "grow",
         block: f.top?.id ?? f.key, group: f.section, isMovable: !!f.top?.isMovable && !f.top.isDisabled,
         depth: DEPTHS[Math.min(f.depth, 4)]!, isExpandable: !!it?.children?.length, hasLeafIcon: !it?.children?.length,
         isExpanded: it?.children?.length ? open.has(it.id) : null,
@@ -939,6 +992,26 @@ export const Sidebar: FC<SidebarProps> = props => {
                     {/* The row's name says the word, and here it may be clipped away: a screen reader
                         is not told of it twice. */}
                     {when(r.hasWord, <Badge aria-hidden $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.badge}</Badge>)}
+                    {when(r.hasPair, (
+                      <Slot role="none">
+                        <Layer role="none">
+                          <Line role="none">
+                            <Strut role="none" />
+                            <Badge aria-hidden $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.badge}</Badge>
+                          </Line>
+                        </Layer>
+                        <Layer role="none">
+                          <Line role="none" $isProbe>
+                            <Strut role="none" />
+                            <Badge aria-hidden $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.badge}</Badge>
+                          </Line>
+                          <Line role="none">
+                            <Strut role="none" />
+                            <Badge aria-hidden $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.shortBadge}</Badge>
+                          </Line>
+                        </Layer>
+                      </Slot>
+                    ))}
                   </Middle>
                   {when(r.hasCount, <Badge $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.badge}</Badge>)}
                   {acts.map((a, i) => when((r as any)[`hasAction${i}`], (
