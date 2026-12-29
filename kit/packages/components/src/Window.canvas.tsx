@@ -168,8 +168,9 @@ const Desktops = tiwi.view`
 const DesktopPlate = tiwi.view`
   flex
   flex-col
-  gap-6
-  p-6
+  gap-10
+  p-10
+  overflow-hidden
   bg-surface-3
 `;
 

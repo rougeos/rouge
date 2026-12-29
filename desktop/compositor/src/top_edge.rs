@@ -144,7 +144,7 @@ pub struct Tops {
 fn judged(rows: &[u8], was: Option<bool>) -> Option<bool> {
     let (mut dark, mut all) = (0usize, 0usize);
     // (What is seen through says nothing of the app.)
-    for p in rows.chunks_exact(4).filter(|p| p[3] >= 128) {
+    for p in rows.as_chunks::<4>().0.iter().filter(|p| p[3] >= 128) {
         all += 1;
         dark += usize::from(p[..3].iter().all(|v| *v < DARK));
     }

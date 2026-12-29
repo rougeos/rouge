@@ -353,7 +353,7 @@ the check's `server_frames` step proves it on both renderers).
   its title is drawn by the compositor, by the code that draws the material of a window of ours
   (`src/blur.rs`, `src/fill.rs`), so there is one of it and not a copy. The painter has no piece for it.
   - Its color is the design's `--color-material` over the blur, tinted by the wallpaper as every
-    material is, in the appearance the window says it is drawn in. Four numbers in `src/fill.rs`
+    material is, in the window's appearance: what its app says, or what its picture does (below). Four numbers in `src/fill.rs`
     (`bar_tones`), which a plain test holds equal to `kit/design/theme.css`.
   - In a frame that draws no blur there it is the opaque `--color-chrome`: the blur off, failing,
     or given to others. The desktop never shows through a bar sharp.
@@ -365,6 +365,28 @@ the check's `server_frames` step proves it on both renderers).
   - At rest it is one kept picture: nothing is blurred until something behind the bar changes.
   - A window that opens or closes takes its bar and its line along (T1116): both are parts of its
     moving picture, the bar with the color it was last drawn with (`fill.rs`, `Cache::as_drawn`).
+- **Light or dark, of an app that does not say it** (T1534, `src/top_edge.rs`). Apps of other makers do
+  not know the shape protocol. The person's setting alone would be wrong: apps of older toolkits stay
+  light in dark, and some take the setting only as they start. KDE's protocol for it is spoken by KDE's
+  own theme plugin, which Qt loads on KDE's desktop only. So the app's own picture says it.
+  - **What is read:** the first 4 points of the content, drawn small by our renderer: 64 pixels a row,
+    whatever the window's size. In every app looked at (KCalc, SpeedCrunch, KeePassXC, Mousepad) these
+    rows were of one tone, 239 to 245 of 255 in light and 35 to 53 in dark, from the very first picture
+    on. Further down is text, and content with a tone of its own.
+  - **What it says:** a pixel is dark when none of its three colors reaches 112 of 255. The bar turns dark
+    from three quarters of dark pixels on and light from one quarter down. Between the two it stays.
+  - **When:** as the window is first drawn, then only once nothing was drawn into those rows for 150 ms,
+    and a second at least between two changes. A page that scrolls there or a video never rests, so the
+    bar keeps its tone. A change of theme is one picture and then rest. An app that draws there without
+    a pause keeps the bar it has until it pauses.
+  - **The card is not waited for.** It copies the pixels, and a fence says when it has; we look at the fence
+    every 8 ms, 12 times at most, then let the read go and ask again a second later. Until the answer the
+    bar has the person's setting (`colorScheme` in `appearance.json`). A window opens by a fade, so those
+    frames are hardly seen.
+  - **Never read:** an app that says what it is, and one that draws its own header.
+  - Only the tone comes out of it. The `windows` report has `top`: `tone` (light, dark, unknown), how often
+    it was read, and two times: how long our loop was at it, and how long until the answer was there. No pixel
+    is logged or told.
 - **Measures** (T828). One table at the top of `src/decorations.rs`, the one of our own window
   frame's short title bar (`kit/packages/components/src/window-context.ts`); a plain test holds the
   two equal. The bar is 32 points high. Its lights are 12 wide and 20 apart, the first one's center

@@ -136,12 +136,13 @@ def step(hc, renderer, target, work):
         ok, tone = prefers("dark")
         hc.check(ok and tone == "unknown", f"{name}: one that tells nothing has the bar of the person's setting, dark: {tone} (setting)")
         hc.check(becomes(a, False), f"{name}: an app that stays light in dark keeps its light bar: {top(a)} (setting)")
+        # (Alone: a bar shows what is behind it.)
+        gone(app)
         light, l = new(f"toplevel 300 200 {LIGHT} server")
         hc.check(becomes(l, False) and top(l)["tone"] == "light", f"{name}: and one that opens light in dark has it too: {top(l)} (setting)")
         gone(light)
         ok, tone = prefers("light")
         hc.check(ok and tone == "unknown", f"{name}: the setting light again, that bar is light: {tone} (setting)")
-        gone(app)
 
         # What an app says is what counts, and it is not read.
         app, a = new(f"toplevel 300 200 {LIGHT} nobuffer server", "shape appearance 1", "buffer 300 200")

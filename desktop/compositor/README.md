@@ -1183,7 +1183,8 @@ shares no build with the renderer.
   What it is behind its buttons is our own windows' material (T828): the same color, the same
   tint of the wallpaper and the same blur, drawn by the code that draws a material of theirs
   (`src/fill.rs`, `src/blur.rs`), dark on a window that says it is dark, with the painter or without
-  it. It is the opaque color in any frame with no blur there, and its blur is given out after every
+  it. An app that says nothing is judged by the first rows of its picture (T1534, `src/top_edge.rs`;
+  [docs/window-frames.md](docs/window-frames.md)). It is the opaque color in any frame with no blur there, and its blur is given out after every
   app's own. In front of it are the painter's pieces: three buttons on the left in the classic order
   (close, minimize, zoom), and the title, each for the active or inactive state; a held button
   shows its pressed piece. Until a button comes a gray disc made in code is drawn (paler on an
@@ -1941,7 +1942,8 @@ shares no build with the renderer.
   `test/toolkits/`, docs/toolkits.md), `test_hold`, `test_pinch`, `test_focus` (the keyboard on a window by its id, mapped or not) and
   `test_idle` (how often the timer for an unused machine woke, how many requests there are) and
   `test_units` (which unit programs are in and where apps are looked up, for `src/awake.rs` and `src/apps.rs`) and
-  `test_lookup` (what is under the pointer, found the quick way and the long one, over the whole output) answer only on
+  `test_lookup` (what is under the pointer, found the quick way and the long one, over the whole output) and
+  `test_top_held` (the card never has a window's first rows, `src/top_edge.rs`) answer only on
   the headless backend started with `ROUGE_COMPOSITOR_TEST_INPUT=1`. `test_token` (an activation
   token for a press made there, so that a check's window opens in front) answers on every headless one.
 
@@ -1985,6 +1987,13 @@ shares no build with the renderer.
 ## Security notes
 
 What a client can and cannot do today:
+
+- **The compositor looks at an app's picture** to know whether it is dark (T1534, `src/top_edge.rs`), for a window that
+  has the compositor's title bar and does not say it. Our renderer draws the first 4 points of its content into 64 by 4
+  pixels, and those are read back. All that is kept is light, dark or not known, with two times; no pixel goes to the log,
+  to the control socket or to any client. What an app gains by what it draws there is the bar in that tone, over
+  its own window, which it could have asked for. The card is never waited for. An app that draws again and again
+  costs one such read each 150 ms at most for each window, less than the frames that it asks for by drawing.
 
 - **A session's id opens nothing for another app** (T423, `src/sessions.rs`): the app is part of the key, and it
   is what the sandbox or the unit says. A program outside a sandbox can pose as any app (D183), and would find
