@@ -6011,6 +6011,8 @@ mod root {
     #[ignore = "root, private mount namespace, dm-crypt and btrfs, a few GiB"]
     fn a_folder_full_of_tiny_files_is_given_room_before_others_read_short() {
         let _torn = Torn(setup("tiny-room", "6G"));
+        // Room that the test gives back later.
+        assert!(sh(&format!("fallocate -l 96M {}/.ballast && sync", folder::IMAGES)));
         for u in ["ty", "un"] {
             let vk = create(u, 4 << 30);
             sign_in(u, &vk).unwrap();
@@ -6031,12 +6033,9 @@ mod root {
         assert!(free("un") > free("ty"), "{} {}", free("un"), free("ty"));
         assert!(sh(&format!("fallocate -l {} {}/b && sync", free("un") - free("ty"), at("un"))));
         // Nothing left on the partition above what it keeps.
-        let fill = |above: u64| {
-            let (psize, pfree) = partition().unwrap();
-            let by = pfree.saturating_sub(Floor::now(psize).kept() + above);
-            assert!(sh(&format!("fallocate -l {by} {}/.fill && sync", folder::IMAGES)));
-        };
-        fill(4 * M);
+        let (psize, pfree) = partition().unwrap();
+        let by = pfree.saturating_sub(Floor::now(psize).kept() + 4 * M);
+        assert!(by == 0 || sh(&format!("fallocate -l {by} {}/.fill && sync", folder::IMAGES)));
         rebalance();
         let was = size();
         let mut made = 0u32;
@@ -6060,8 +6059,7 @@ mod root {
         assert!(size() == was && raw > 256 * M, "{} {was} {raw}", size());
         assert_eq!(told(), 0, "told as free with no new file possible");
         // Room on the partition again, too little for the shares to move.
-        assert!(sh(&format!("rm {}/.fill && sync", folder::IMAGES)));
-        fill(96 * M);
+        assert!(sh(&format!("rm {}/.ballast && sync", folder::IMAGES)));
         let did = rebalance();
         rouge_peer::log!("with 96 MiB to give: {did:?}");
         assert!(size() >= was + 64 * M, "not grown: {did:?}");
