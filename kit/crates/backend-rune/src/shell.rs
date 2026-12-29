@@ -658,7 +658,9 @@ struct Handed {
 
 impl Drop for Handed {
     fn drop(&mut self) {
-        emit(Event::Handed { ask: self.ask, handed: *self.left.get_mut() == 0 });
+        let handed = *self.left.get_mut() == 0;
+        trace_at(if handed { "every surface has given its picture" } else { "a surface went before it gave its picture" });
+        emit(Event::Handed { ask: self.ask, handed });
     }
 }
 

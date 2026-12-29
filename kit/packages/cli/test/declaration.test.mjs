@@ -105,6 +105,12 @@ test("the declaration is read and checked", () => {
   assert.throws(() => withApp({ ...dock, readsShellFeed: false }, readDeclaration), /needs kit.readsShellFeed/);
   assert.throws(() => withApp({ ...dock, id: undefined }, readDeclaration), /needs kit.id/);
   for (const name of ["", "the dock", true]) assert.throws(() => withApp({ ...dock, dockSurface: name }, readDeclaration), /dockSurface must/);
+  // The surface of the question when memory runs out (T2487).
+  const memory = { ...launcher, launcherSurface: undefined, memorySurface: "memory" };
+  assert.equal(withApp(memory, readDeclaration).memorySurface, "memory");
+  assert.throws(() => withApp({ ...memory, readsShellFeed: false }, readDeclaration), /needs kit.readsShellFeed/);
+  assert.throws(() => withApp({ ...memory, id: undefined }, readDeclaration), /needs kit.id/);
+  for (const name of ["", "the memory", true]) assert.throws(() => withApp({ ...memory, memorySurface: name }, readDeclaration), /memorySurface must/);
   // The notifications' surface, for the key that goes to what waits (T2431).
   const banners = { ...launcher, launcherSurface: undefined, bannerSurface: "banners" };
   assert.equal(withApp(banners, readDeclaration).bannerSurface, "banners");
