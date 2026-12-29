@@ -46,6 +46,7 @@ Files of our own design, in JSON:
 - **Installing and updating apps:** jobs that are not finished, and updates that wait.
 - **Screen and keyboard light:** the levels.
 - **Who saved a network, who paired a device.**
+- **How far the first setup got:** one record of the setup's own program, which is still being built, in a small folder that the system gives it. An empty file beside it marks that the recovery key was shown. No password, key or network secret goes there, and the folder is emptied once there is an account ([os/docs/setup.md](../os/docs/setup.md)).
 
 Files of our own design, in a simpler form:
 

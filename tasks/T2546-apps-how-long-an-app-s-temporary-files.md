@@ -1,11 +1,11 @@
 ---
 id: T2546
 title: Apps — how long an app's temporary files stay, and in one place or two
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T06:46Z
+updated: 2026-12-29T06:47Z
 priority: high
 ---
 
@@ -77,3 +77,4 @@ Lean: 1
 - 2026-12-29T06:46Z The decision is written: D474. Closing an app, a crash, or signing out and in again deletes nothing.
   - A work branch builds it now. For apps from a store that is a change to Flatpak, so it is tried on a machine first.
 - 2026-12-29T06:46Z checked: The owner has chosen where an app's temporary files are and how long they stay
+- 2026-12-29T06:47Z started
