@@ -3336,28 +3336,42 @@ overrides the renderer's choice (a drop-in's `Environment=`); the session never 
 
 ### On a TEST machine
 
-`os/tools/desktop-loop` puts a build on a running Mac VM of the TEST image and restarts `dev`'s session with
-it, with no image built. It is a trial on your own machine, not a check.
+`os/tools/desktop-loop` puts builds of the desktop's programs on a running Mac VM of the TEST image and
+restarts `dev`'s session with them, with no image built. It is a trial on your own machine, not a check.
 
 ```sh
 os/tools/mac-vm make RUN_ID && os/tools/mac-vm start   # once (os/docs/mac-vm.md)
-os/tools/desktop-loop --branch kit/NAME                # the branch's newest CI build
-os/tools/desktop-loop --run RUN_ID                     # or one `desktop` run's
-os/tools/desktop-loop path/to/rouge-compositor         # or a local one
+os/tools/desktop-loop --branch kit/NAME                # what CI kept of the branch's newest build
+os/tools/desktop-loop --run RUN_ID                     # or a `desktop` or `kit` run's (give --run twice for both)
+os/tools/desktop-loop PATH...                          # or local ones, together
 os/tools/desktop-loop --undo                           # the image's again; a restart does it too
 ```
 
-- It says `UP` and exits 0 when the session runs that very file, not restarted, 5 s after it was ready.
-  Otherwise it shows the journal of the start, puts the image's compositor back and exits 1.
-- CI builds only for a branch that changes the compositor (and `main`), and keeps the program 3 days.
-- A local build is aarch64 Linux, with libraries no newer than the image's (above), built with
-  `--features test-hooks` for the control socket. It need not be stripped.
-- Only the compositor changes. The shell's programs are the image's: a change to what passes between them
-  needs both, so an image.
+| Program | Local PATH, by its name | CI keeps it as |
+| --- | --- | --- |
+| the compositor | `rouge-compositor` | `desktop-bin-arm64`, 3 days |
+| the system helper | `kit-system` | `kit-bin-ARM64`, 7 days |
+| the menus reader | `rouge-menus` | `kit-bin-ARM64`, 7 days |
+| the menu bar, Dock, launcher and the rest | `desktop/apps/shell`, built | not kept |
+| the lock's program | `desktop/apps/lock`, built | not kept |
+
+- It says `UP` and exits 0 when each program given runs from that very file, still running 5 s after it was seen, and
+  the session did not restart. Otherwise it shows the journal, puts everything of the image back and exits 1.
+  `rouge-menus` starts only for a focused window with menus: until then it says `IN PLACE, NOT JUDGED` of it.
+  The helper is several processes: one that fails to start while the others run is not seen.
+  A step that fails between stopping the session and starting it starts the image's own again.
+- What is not given is the image's. Each use starts from the image again, so give all you want in one command.
+- What passes between the programs changes together: give the ones of one commit. A helper of another commit
+  than the image's apps is told of. The native module (`kit_node_host.node`) is not replaced.
+- A local program is aarch64 Linux, with libraries no newer than the image's (above); the compositor built with
+  `--features test-hooks` for the control socket. An app is built as its image element does it (`os/elements/kit/launcher.bst`, `lock.bst`).
+- The compositor runs from `/run/desktop-loop/`. The others are mounted read-only over the image's own paths,
+  so their user and sandbox are the image's. An app already open keeps the helper it started with.
 - With 2048 MB and the windows the session opens, the "Out of Memory" window may come up; the VM's default
   is 4096.
-- Measured on 2026-12-29 (2048 MB VM, a CI build of 128 MB): about 50 s from the command to `UP`, about half
-  of it the download; `--undo` 9 s; a local 16 MB file 15 s.
+- Measured on 2026-12-29 (2048 MB VM): compositor, helper and menus reader of a branch, about 30 s from the
+  command to `UP`, half of it the download; the helper and both apps from local files, 11 s; `--undo` 4 s. One
+  that cannot work takes about 80 s to be refused: 60 of them are the wait for it to start.
 
 ## Troubleshooting
 
