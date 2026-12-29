@@ -17,6 +17,7 @@ import { currentInput, handling, type Input } from "./mayConfirm.ts";
 import { goesOnAfterErrors } from "./errors.ts";
 import { runQuitRequest } from "./unfinishedWork.ts";
 import { sayUnknownStyleKeys } from "./styleKeys.ts";
+import { accentChanged, PictureAccent } from "./accent.ts";
 import { PictureScale, setDisplayScale } from "./displayScale.ts";
 import { setMotionReduced } from "./motionReduced.ts";
 import { setFocusedField, type FieldEdit } from "./focusedField.ts";
@@ -1347,6 +1348,7 @@ function handle(m: any, traced = false) {
   if (m.t === "cuttext") return answerCutText(m.req, m.text === undefined ? undefined : { text: m.text, rect: m.rect });
   if (m.t === "displayscale") return setDisplayScale(m.scale, m.root);
   if (m.t === "commandkey") return commandLogoChanged();
+  if (m.t === "accent") return accentChanged();
   if (m.t === "motionreduced") return setMotionReduced(m.on);
   if (m.t === "edits") {
     const node = nodes.get(m.id);
@@ -2115,7 +2117,7 @@ function retry(mounted: Mounted) {
  * (displayScale.ts). `isRead`: the batch is only read, never sent to the backend (the painter's
  * shadow reach): its styles and glyphs are inline, not shared ids.
  */
-export function batchOf(element: ReactNode, options: { readonly scale?: number; readonly isRead?: boolean } = {}): string {
+export function batchOf(element: ReactNode, options: { readonly scale?: number; readonly accent?: string; readonly isRead?: boolean } = {}): string {
   // Inside another root's render or commit (an effect), React defers this root's work, and the
   // batch would come out empty: a blank picture, silently. renderPicture waits for that itself.
   if (reconciler.isAlreadyRendering()) {
@@ -2128,7 +2130,8 @@ export function batchOf(element: ReactNode, options: { readonly scale?: number; 
   try {
     const root = reconciler.createContainer({ id: 0 }, 0 /* LegacyRoot */, null, false, null, "picture",
       (e: unknown) => log("picture uncaught", (e as Error)?.stack ?? e), (e: unknown) => log("picture caught", e), (e: unknown) => log("picture recoverable", e), null);
-    reconciler.updateContainerSync(createElement(PictureScale.Provider, { value: options.scale }, element), root, null, null);
+    const tree = createElement(PictureAccent.Provider, { value: options.accent }, element);
+    reconciler.updateContainerSync(createElement(PictureScale.Provider, { value: options.scale }, tree), root, null, null);
     reconciler.flushSyncWork();
     const batch = JSON.stringify({ seq: 0, notify: false, animate: false, ops });
     // Unmounted at once: its effects' cleanups run, and its nodes are forgotten here; the

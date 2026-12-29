@@ -1125,6 +1125,7 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     crate::zoom_view::at_scale(cx.env().scale);
     let t0 = Instant::now();
     h.built.set(0);
+    crate::accent::before_view(h);
     let (width, height) = cx.window_size();
     if !crate::shell::active() {
         crate::resized::seen(h.slot, cx, (width, height));

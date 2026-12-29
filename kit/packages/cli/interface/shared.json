@@ -139,6 +139,7 @@
     "request": "request(json: string): string",
     "quit": "quit(): void",
     "isCommandLogo": "isCommandLogo?(): boolean",
+    "accent": "accent?(): string",
     "closingDone": "closingDone?(): void",
     "writing": "writing?(begins: boolean): void",
     "appFailed": "appFailed?(error: string, hasDrawn: boolean): void",
