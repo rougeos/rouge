@@ -1,0 +1,42 @@
+# One stream of video or AAC to decode: compressed packets in on its socket,
+# pictures in sealed shared memory and sound out. The bytes are anybody's, a
+# hostile file's among them.
+#
+# The program closes itself further before it reads them: Landlock with no path
+# and a list of system calls of its own (src/shut.rs). No mount option is here
+# (ProtectSystem= and the like): with one the person's manager gives the unit a
+# user namespace, and the caller check reads another's view.
+[Unit]
+Description=Video and sound decoder
+Documentation=https://github.com/rougeos/rouge/blob/main/os/services/media/README.md
+CollectMode=inactive-or-failed
+
+[Service]
+# Beside the desktop, under a bound of its own for all streams together
+# (rouge/media-rights.bst).
+Slice=session-media-streams.slice
+ExecStart=/usr/libexec/rouge-media/rouge-media
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+UMask=0077
+NoNewPrivileges=yes
+# It is given its one connection, and can make no other of any kind.
+RestrictAddressFamilies=none
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+# With io_uring a program opens files and sockets without the calls that this
+# filter and RestrictAddressFamilies= look at.
+SystemCallFilter=~io_uring_setup io_uring_enter io_uring_register
+SystemCallErrorNumber=EPERM
+LimitCORE=0
+# 4K at 8 bits takes about 300 MB (measured); three held pools of the largest
+# 10-bit picture take 250 MB more.
+MemoryMax=640M
+MemorySwapMax=0
+TasksMax=24

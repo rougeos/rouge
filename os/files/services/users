@@ -43,6 +43,7 @@ rouge-environments       person   services/environments/environments.bst
 rouge-now-playing        person   services/now-playing/now-playing.bst
 rouge-x11                person   services/x11/x11.bst
 rouge-secrets            person   services/secrets/secrets.bst
+rouge-media              person   services/media/media.bst
 
 # The users of programs that are not ours (OTHERS in service-check): the
 # element is the one of the base that gives the program's unit that user.

@@ -1,0 +1,24 @@
+# The system's video and AAC decoder (os/services/media/README.md). Each
+# connection is one stream, with a process of its own.
+[Unit]
+Description=Video and sound decoder (socket)
+Documentation=https://github.com/rougeos/rouge/blob/main/os/services/media/README.md
+
+[Socket]
+ListenStream=%t/rouge-media/decode
+SocketMode=0600
+DirectoryMode=0700
+Accept=yes
+# Every stream of the person's together. Past it, a connection is closed. One
+# app holds 16 at the most (4 of video, 8 of sound, 4 openings; src/shares.rs),
+# so half.
+MaxConnections=32
+# A burst makes the socket wait, a second at most, and never breaks it.
+# systemd's other limit (200 starts in two seconds) would close it until the
+# next sign-in, so it is off.
+PollLimitIntervalSec=1s
+PollLimitBurst=50
+TriggerLimitIntervalSec=0
+
+[Install]
+WantedBy=default.target

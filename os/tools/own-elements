@@ -328,6 +328,12 @@ END
     test/flatpak-ceiling.bst
     test/machine-secret-none.bst
 
+    # The video and AAC decoder (task T2628), TEST/dev image only: FFmpeg's
+    # three decoders and a small Rust build.
+    services/media/ffmpeg.bst
+    services/media/media.bst
+    rouge/media-rights.bst
+
     # The App Store's service (task T807), TEST/dev image only for now.
     services/apps/apps.bst
 
