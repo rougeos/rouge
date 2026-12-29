@@ -17,12 +17,10 @@ The offer is data, set before the press. The app's code runs on another thread t
 it is not asked at the moment the drag starts.
 
 ```tsx
-<List
-  items={files.map((f) => ({ id: f.path, title: f.name, drag: { files: [f.path] } }))}
-  onDragEnd={(ids, result) => {}} // "copied", "moved", "refused" or "canceled"
-/>
+<List items={files.map((f) => ({ id: f.path, title: f.name, offer: { files: [f.path] } }))} />
 
-<View drag={{ text: note.body }} />          // not only rows
+<View offer={{ text: note.body }} />          // not only rows
+
 <View
   takes={["files", "text"]}                   // the other side
   onDrop={(dropped) => open(dropped.files)}   // { files } or { text }
@@ -32,11 +30,10 @@ it is not asked at the moment the drag starts.
 - An offer is `files` (absolute paths), `text`, a `picture` (a PNG's path), or several of them: the
   same thing in several forms.
 - A pressed row that is selected drags every selected row's files; any other drags itself.
-- `Table` rows and the icon grid's items take the same `drag` field.
-- `onDragStart` and `onDragEnd` let an app hold the disk while the drag lasts (`disks.keepFor`,
-  specs/16).
-- The prop `drag` is taken (an element that springs back). The names to settle: `offer` or
-  `dragData`.
+- `Table` rows and the icon grid's items take the same `offer` field.
+- The start and end of a drag, so that an app can hold the disk while it lasts (`disks.keepFor`,
+  specs/16): `onDragStart` and `onDragEnd` if they mean what `Draggable`'s do, else `onOfferStart`
+  and `onOfferEnd`. The end says `"copied"`, `"moved"`, `"refused"` or `"canceled"`.
 
 ## What the person sees
 
@@ -46,7 +43,8 @@ it is not asked at the moment the drag starts.
   app hears `"moved"`.
 - **Escape** ends the drag (T1523): `"canceled"`.
 - **Let go over nothing** that takes it: `"refused"`, and nothing changes. A drop on the window it
-  came from is refused too, unless a later need says otherwise.
+  came from is refused in the first form. A row dropped on a folder or a sidebar of its own window
+  comes soon after, so nothing is built to forbid it.
 
 ## A sandboxed app
 
@@ -58,21 +56,20 @@ the key. The receiver trades it for paths it can read, under the document portal
   documents read. It has not been tried on our image.
 - **The source side is there.** The receiving side of the renderer reads only `text/uri-list`, so a
   sandboxed app of ours would get paths it cannot open. That needs a change on our fork.
-- **Read only, or read and write?** The renderer asks for reading only. D239 gives read and write for
-  a file a person gives from Files. Whether a drag is such a gift is a question for the coordinator.
+- **Reading only** for now. Writing should stay easy to add.
 
 ## What another app learns before the drop
 
-As the compositor has it now (`desktop/compositor/src/pasted.rs`): the rule for what is copied does
-not cover what is dragged. A window under the pointer is offered every type and may read each one
-before any drop. This proposal does not change that; it is the owner's to rule.
+What an app may learn of a drag before it is dropped is the owner's to rule, and this proposal does
+not change it.
 
 ## The smallest first form
 
-1. `drag` on an element and on a `List` item (files and text), `onDragEnd`, and `takes` with
-   `onDrop`. No renderer change.
+1. `offer` on an element and on a `List` item (files and text), and `takes` with `onDrop`. No
+   renderer change. A row offers itself alone.
 2. A check: a test app's row dropped on a second test app and on a GTK 4 window (unpacked as the
    toolkit check does it), one drag let go over nothing, one ended by Escape.
 
-Then, each on its own: the renderer reads `FileTransfer` (checked in a sandbox), `Table` and the
-icon grid, `picture`, `canMove`, and a sidebar list that both reorders and drags out.
+Then: the renderer reads `FileTransfer` (checked in a sandbox), then the icon grid and `Table`. Later,
+each on its own: the whole selection, the start and end, `picture`, `canMove`, drops within the
+window, and a sidebar list that both reorders and drags out.
