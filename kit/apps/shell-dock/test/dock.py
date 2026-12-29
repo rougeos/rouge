@@ -900,6 +900,15 @@ class Manager:
             assert line, "the stand-in ended"
             self.called.append(line)
 
+    def runs(self, id, start):
+        """Once a start of the app is asked of it, it tells that it runs. Whether it was asked: a start told
+        before the press was handled could be taken for the one before."""
+        unit = f'"app-{id}@'
+        is_asked = self.hears(unit)
+        self.called = [line for line in self.called if unit not in line]
+        self.tells(id, start)
+        return is_asked
+
     def hears(self, start):
         """Whether it is asked something of that start."""
         os.set_blocking(self.p.stdout.fileno(), False)
@@ -956,14 +965,14 @@ def with_a_manager():
         gone = wait_for(lambda: d.row() == KEPT, 5)
         check("dock.dismiss-takes-the-mark-away", labels == ["Open", "Dismiss", "Keep in Dock"] and picked and bool(gone), {"rows": labels, "row": d.row()})
 
-        # One that ends before its window. (Its start is told at once, as of any app: it opens until its end.)
+        # One that ends before its window.
         d.press(MAIL)
-        manager.tells(MAIL, "7" * 32)
+        asked = manager.runs(MAIL, "7" * 32)
         opening = d.comes(MAIL, "Mail is opening")
         time.sleep(0.3)
         manager.tells(MAIL, "7" * 32, "failed", "exit-code", 1, 1)
         told = d.comes(MAIL, "Mail could not open")
-        check("dock.one-that-could-not-open", opening and told and fault(MAIL), {"opening": opening, "said": d.said(MAIL), "marked": fault(MAIL)})
+        check("dock.one-that-could-not-open", asked and opening and told and fault(MAIL), {"asked": asked, "opening": opening, "said": d.said(MAIL), "marked": fault(MAIL)})
 
         # As `flatpak run` ends where the question of the app's first start kept it closed (joinAppStates.ts).
         # Mail has its mark before each press, and Notes was at rest: no start of theirs is under way.
@@ -972,15 +981,15 @@ def with_a_manager():
                                                ("closed-by-the-person", NOTES, "Notes", 193, None)):
             d.press(id)
             start = str(status) * 10 + "00"
-            manager.tells(id, start)
+            asked = manager.runs(id, start)
             opening = d.comes(id, f"{called} is opening")
             time.sleep(0.3)
             manager.tells(id, start, "failed", "exit-code", 1, status)
             told = d.comes(id, says)
             time.sleep(0.5)
             marked = d.is_marked(id)
-            check(f"dock.{name}", opening and told and d.said(id) == says and marked == (says is not None),
-                  {"opening": opening, "in_time": told, "said": d.said(id), "marked": marked})
+            check(f"dock.{name}", asked and opening and told and d.said(id) == says and marked == (says is not None),
+                  {"asked": asked, "opening": opening, "in_time": told, "said": d.said(id), "marked": marked})
 
         # A press on the mark itself opens it again.
         d.press(MAIL, at=d.on_mark(MAIL))
