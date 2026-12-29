@@ -9,7 +9,8 @@ same time, all of them together:
   bus names owned or waited for             64
   calls waiting for a reply                 1024
 
-A connection beyond the first limit is closed. A call, an AddMatch or a
+A connection beyond the first limit is closed. The Hello of a new connection
+is passed on even at the limit of calls. A call, an AddMatch or a
 RequestName beyond the others is answered with
 org.freedesktop.DBus.Error.LimitsExceeded, in its place among the replies; one
 that wants no reply is dropped. One line on stderr and in the journal at the
@@ -26,10 +27,10 @@ refused without being asked for a reply.
 
 ---
 diff --git a/flatpak-proxy.c b/flatpak-proxy.c
-index e32c7d3..5caefa8 100644
+index e32c7d3..c7814d7 100644
 --- a/flatpak-proxy.c
 +++ b/flatpak-proxy.c
-@@ -190,6 +190,47 @@ typedef struct FlatpakProxyClient FlatpakProxyClient;
+@@ -190,6 +190,50 @@ typedef struct FlatpakProxyClient FlatpakProxyClient;
  #define FIND_AUTH_END_CONTINUE -1
  #define FIND_AUTH_END_ABORT -2
  
@@ -56,6 +57,7 @@ index e32c7d3..5caefa8 100644
 +typedef struct
 +{
 +  guint    unanswered; /* RequestName calls for it */
++  gboolean is_held;    /* the bus gave it, or may have */
 +  gboolean gone_when_lost;
 +} NameUse;
 +
@@ -63,7 +65,9 @@ index e32c7d3..5caefa8 100644
 +typedef struct
 +{
 +  gboolean is_name;
-+  gboolean is_new;
++  /* A later call was passed on that removes the rule, or asks for or
++   * releases the name: what the bus says of this one no longer stands */
++  gboolean is_outdated;
 +  char    *key;
 +} Request;
 +
@@ -77,7 +81,7 @@ index e32c7d3..5caefa8 100644
  #define AUTH_LINE_SENTINEL "\r\n"
  #define AUTH_BEGIN "BEGIN"
  
-@@ -398,6 +439,14 @@ struct FlatpakProxyClient
+@@ -398,6 +442,14 @@ struct FlatpakProxyClient
  
    GHashTable *unique_id_policy;
    GHashTable *unique_id_owned_names;
@@ -92,7 +96,7 @@ index e32c7d3..5caefa8 100644
  };
  
  typedef struct
-@@ -501,6 +550,15 @@ flatpak_proxy_client_finalize (GObject *object)
+@@ -501,6 +553,15 @@ flatpak_proxy_client_finalize (GObject *object)
    client->proxy->clients = g_list_remove (client->proxy->clients, client);
    g_clear_object (&client->proxy);
  
@@ -108,7 +112,7 @@ index e32c7d3..5caefa8 100644
    g_byte_array_free (client->auth_buffer, TRUE);
    g_hash_table_destroy (client->rewrite_reply);
    g_hash_table_destroy (client->get_owner_reply);
-@@ -550,6 +608,12 @@ flatpak_proxy_client_init (FlatpakProxyClient *client)
+@@ -550,6 +611,12 @@ flatpak_proxy_client_init (FlatpakProxyClient *client)
                                                                  expected_reply_from_client_free,
                                                                  NULL);
    client->expected_replies_from_bus = g_hash_table_new (g_direct_hash, g_direct_equal);
@@ -121,7 +125,7 @@ index e32c7d3..5caefa8 100644
  }
  
  static FlatpakProxyClient *
-@@ -2659,6 +2723,291 @@ queue_wildcard_initial_name_ops (FlatpakProxyClient *client, Header *header, Buf
+@@ -2659,6 +2726,323 @@ queue_wildcard_initial_name_ops (FlatpakProxyClient *client, Header *header, Buf
      }
  }
  
@@ -223,15 +227,29 @@ index e32c7d3..5caefa8 100644
 +add_request (FlatpakProxyClient *client,
 +             guint32             serial,
 +             gboolean            is_name,
-+             gboolean            is_new,
 +             const char         *key)
 +{
 +  Request *request = g_new0 (Request, 1);
 +
 +  request->is_name = is_name;
-+  request->is_new = is_new;
 +  request->key = g_strdup (key);
 +  g_hash_table_replace (client->requests, GUINT_TO_POINTER (serial), request);
++}
++
++static void
++outdate_requests (FlatpakProxyClient *client,
++                  gboolean            is_name,
++                  const char         *key)
++{
++  GHashTableIter iter;
++  Request *request;
++
++  g_hash_table_iter_init (&iter, client->requests);
++  while (g_hash_table_iter_next (&iter, NULL, (gpointer *) &request))
++    {
++      if (request->is_name == is_name && g_str_equal (request->key, key))
++        request->is_outdated = TRUE;
++    }
 +}
 +
 +/*
@@ -249,7 +267,11 @@ index e32c7d3..5caefa8 100644
 +  gboolean followed = wants_reply &&
 +    !g_hash_table_contains (client->unanswered, GUINT_TO_POINTER (header->serial));
 +
-+  if (wants_reply && in_use.pending_calls >= MAX_PENDING_CALLS)
++  /* The Hello of a new connection is passed on even at the limit: the bus
++   * closes a connection that starts with anything else */
++  if (wants_reply && in_use.pending_calls >= MAX_PENDING_CALLS &&
++      !(client->n_pending_calls == 0 && is_dbus_method_call (header) &&
++        g_strcmp0 (header->member, "Hello") == 0))
 +    {
 +      report_refusal ("calls waiting for a reply", MAX_PENDING_CALLS);
 +      return FALSE;
@@ -286,22 +308,22 @@ index e32c7d3..5caefa8 100644
 +              client->n_match_rules++;
 +              in_use.match_rules++;
 +              if (followed)
-+                add_request (client, header->serial, FALSE, TRUE, digest);
++                add_request (client, header->serial, FALSE, digest);
 +            }
 +          else if (remove_match && digest != NULL)
 +            {
++              outdate_requests (client, FALSE, digest);
 +              forget_match_rule (client, digest);
 +            }
 +          else if (request_name && arg != NULL &&
 +                   g_dbus_is_name (arg) && !g_dbus_is_unique_name (arg))
 +            {
 +              NameUse *use = g_hash_table_lookup (client->names, arg);
-+              gboolean is_new = use == NULL;
 +              guint32 flags = 0;
 +
 +              g_variant_get_child (g_dbus_message_get_body (message), 1, "u", &flags);
 +
-+              if (is_new)
++              if (use == NULL)
 +                {
 +                  if (in_use.names >= MAX_NAMES)
 +                    {
@@ -313,6 +335,7 @@ index e32c7d3..5caefa8 100644
 +                  g_hash_table_insert (client->names, g_strdup (arg), use);
 +                  in_use.names++;
 +                }
++              outdate_requests (client, TRUE, arg);
 +
 +              /* Without a reply, a later NameLost cannot be told from an
 +               * earlier one: the name stays counted until it is released */
@@ -320,11 +343,14 @@ index e32c7d3..5caefa8 100644
 +              if (followed)
 +                {
 +                  use->unanswered++;
-+                  add_request (client, header->serial, TRUE, is_new, arg);
++                  add_request (client, header->serial, TRUE, arg);
 +                }
++              else
++                use->is_held = TRUE;
 +            }
 +          else if (release_name && arg != NULL)
 +            {
++              outdate_requests (client, TRUE, arg);
 +              forget_name (client, arg);
 +            }
 +        }
@@ -351,6 +377,12 @@ index e32c7d3..5caefa8 100644
 +  if (n == 0)
 +    return;
 +
++  /* An AddMatch or a RequestName is answered by the bus alone. Anything else
++   * with its serial, such as an error that the app sends itself, is not it */
++  request = g_hash_table_lookup (client->requests, serial);
++  if (request != NULL && g_strcmp0 (header->sender, "org.freedesktop.DBus") != 0)
++    return;
++
 +  if (n == 1)
 +    g_hash_table_remove (client->unanswered, serial);
 +  else
@@ -358,13 +390,12 @@ index e32c7d3..5caefa8 100644
 +  client->n_pending_calls--;
 +  in_use.pending_calls--;
 +
-+  request = g_hash_table_lookup (client->requests, serial);
 +  if (request == NULL)
 +    return;
 +
 +  if (!request->is_name)
 +    {
-+      if (is_error)
++      if (is_error && !request->is_outdated)
 +        forget_match_rule (client, request->key);
 +    }
 +  else
@@ -385,7 +416,12 @@ index e32c7d3..5caefa8 100644
 +      if (use != NULL && use->unanswered > 0)
 +        use->unanswered--;
 +
-+      if ((is_error && request->is_new) || result == DBUS_REQUEST_NAME_REPLY_EXISTS)
++      if (use == NULL)
++        ;
++      else if (!is_error && result != DBUS_REQUEST_NAME_REPLY_EXISTS)
++        use->is_held = TRUE;
++      else if (!request->is_outdated &&
++               (result == DBUS_REQUEST_NAME_REPLY_EXISTS || !use->is_held))
 +        forget_name (client, request->key);
 +    }
 +
@@ -413,7 +449,7 @@ index e32c7d3..5caefa8 100644
  /*
   * Called when we received @buffer from the client side of @client:
   * it's an outgoing message from the sandboxed client to the bus.
-@@ -2823,6 +3172,21 @@ handle_deny:
+@@ -2823,6 +3207,21 @@ handle_deny:
            break;
          }
  
@@ -435,7 +471,7 @@ index e32c7d3..5caefa8 100644
        if (buffer != NULL && expecting_reply != EXPECTED_REPLY_NONE)
          queue_expected_reply_from_bus (client, header->serial, expecting_reply);
      }
-@@ -2871,6 +3235,8 @@ got_buffer_from_bus (FlatpakProxyClient *client, ProxySide *side, Buffer *buffer
+@@ -2871,6 +3270,8 @@ got_buffer_from_bus (FlatpakProxyClient *client, ProxySide *side, Buffer *buffer
  
        if (is_reply (header))
          {
@@ -444,7 +480,7 @@ index e32c7d3..5caefa8 100644
            /* If the client previously made a method call out to the bus
             * with serial number n, we allow one reply to come from
             * the bus "in reply to: n" back to the client.
-@@ -2988,6 +3354,13 @@ got_buffer_from_bus (FlatpakProxyClient *client, ProxySide *side, Buffer *buffer
+@@ -2988,6 +3389,13 @@ got_buffer_from_bus (FlatpakProxyClient *client, ProxySide *side, Buffer *buffer
            g_assert (header->type != G_DBUS_MESSAGE_TYPE_METHOD_RETURN);
            g_assert (header->type != G_DBUS_MESSAGE_TYPE_ERROR);
  
@@ -458,7 +494,7 @@ index e32c7d3..5caefa8 100644
            /* We filter all NameOwnerChanged signal according to the policy */
            if (message_is_name_owner_changed (client, header))
              {
-@@ -3377,6 +3750,13 @@ flatpak_proxy_incoming (GSocketService    *service,
+@@ -3377,6 +3785,13 @@ flatpak_proxy_incoming (GSocketService    *service,
    FlatpakProxy *proxy = FLATPAK_PROXY (service);
    FlatpakProxyClient *client;
  
@@ -473,7 +509,7 @@ index e32c7d3..5caefa8 100644
  
    g_dbus_address_get_stream (proxy->dbus_address,
 diff --git a/tests/test-proxy.c b/tests/test-proxy.c
-index 062e678..42f466e 100644
+index 062e678..16afed7 100644
 --- a/tests/test-proxy.c
 +++ b/tests/test-proxy.c
 @@ -50,6 +50,15 @@
@@ -500,7 +536,44 @@ index 062e678..42f466e 100644
  } Fixture;
  
  typedef struct
-@@ -476,6 +486,7 @@ fixture_start_proxy (Fixture *f)
+@@ -345,8 +355,9 @@ do_round_trip (const Connection *caller,
+ 
+ static void
+ setup (Fixture *f,
+-       gconstpointer context G_GNUC_UNUSED)
++       gconstpointer context)
+ {
++  g_autofree gchar *bus_config = NULL;
+   g_autoptr(GSubprocessLauncher) launcher = NULL;
+   g_autoptr(GError) error = NULL;
+   GInputStream *address_pipe;
+@@ -357,9 +368,24 @@ setup (Fixture *f,
+   f->sync_pipe = -1;
+ 
+   launcher = g_subprocess_launcher_new (G_SUBPROCESS_FLAGS_STDOUT_PIPE);
++  if (context != NULL)
++    {
++      g_autofree gchar *file = NULL;
++      g_autofree gchar *settings = NULL;
++      int fd;
++
++      fd = g_file_open_tmp ("xdg-dbus-proxy-test-XXXXXX.conf", &file, &error);
++      g_assert_no_error (error);
++      g_close (fd, NULL);
++      settings = g_strdup_printf ("<busconfig><include>/usr/share/dbus-1/session.conf</include>%s</busconfig>",
++                                  (const char *) context);
++      g_file_set_contents (file, settings, -1, &error);
++      g_assert_no_error (error);
++      bus_config = g_strdup_printf ("--config-file=%s", file);
++    }
+   f->dbus_daemon = g_subprocess_launcher_spawn (launcher, &error,
+                                                 "dbus-daemon",
+-                                                "--session",
++                                                bus_config != NULL ? bus_config : "--session",
+                                                 "--print-address=1",
+                                                 "--nofork",
+                                                 NULL);
+@@ -476,6 +502,7 @@ fixture_start_proxy (Fixture *f)
                                            "--call=" CAN_CALL_SOME_NAME "=" CAN_CALL_SOME_IFACE "." CAN_CALL_SOME_METHOD "@" CAN_CALL_SOME_PATH,
                                            "--broadcast=" CAN_RECEIVE_ANYTHING_NAME "=*",
                                            "--broadcast=" CAN_RECEIVE_SOME_NAME "=" CAN_RECEIVE_SOME_IFACE "." CAN_RECEIVE_SOME_SIGNAL "@" CAN_RECEIVE_SOME_PATH,
@@ -508,7 +581,7 @@ index 062e678..42f466e 100644
                                            NULL);
    g_assert_no_error (error);
    g_assert_nonnull (f->proxy);
-@@ -1094,6 +1105,487 @@ test_reply (Fixture *f,
+@@ -1094,6 +1121,617 @@ test_reply (Fixture *f,
      }
  }
  
@@ -948,6 +1021,15 @@ index 062e678..42f466e 100644
 +  assert_calls (second, LIMITS_EXCEEDED);
 +  assert_calls (f->proxied.conn, LIMITS_EXCEEDED);
 +
++  /* A new connection still says Hello, and is refused like the others */
++  {
++    GDBusConnection *late = open_proxied (f);
++
++    g_assert_nonnull (late);
++    assert_calls (late, LIMITS_EXCEEDED);
++    close_proxied (late);
++  }
++
 +  /* A refusal is no reply to a call that waits under the same serial */
 +  send_serial (second, SILENT_NAME, EXAMPLE_IFACE, EXAMPLE_METHOD, NULL, 100000);
 +  assert_calls (second, LIMITS_EXCEEDED);
@@ -993,10 +1075,131 @@ index 062e678..42f466e 100644
 +  connection_clear (&silent);
 +}
 +
++/* How many more rules the proxy lets this connection add, up to `most` */
++static guint
++rules_free (GDBusConnection *conn,
++            guint most)
++{
++  guint n;
++
++  for (n = 0; n < most; n++)
++    {
++      g_autofree char *error = bus_error (conn, "AddMatch", one_rule (100000 + n));
++
++      if (error != NULL)
++        {
++          g_assert_cmpstr (error, ==, LIMITS_EXCEEDED);
++          break;
++        }
++    }
++
++  return n;
++}
++
++/* The bus's own limit refuses a rule, which is then removed and added again,
++ * all before the refusal is read */
++static void
++test_limit_refused_rule (Fixture *f,
++                         gconstpointer context G_GNUC_UNUSED)
++{
++  GDBusConnection *second;
++  guint i, held;
++
++  fixture_start_proxy (f);
++  second = open_proxied (f);
++  g_assert_nonnull (second);
++
++  for (held = 0; ; held++)
++    {
++      g_autofree char *error = bus_error (second, "AddMatch", one_rule (held));
++
++      if (error != NULL)
++        {
++          g_assert_cmpstr (error, ==, LIMITS_EXCEEDED);
++          break;
++        }
++    }
++  g_assert_cmpuint (held, <, 1100);
++
++  send_bus (second, "AddMatch", one_rule (5000), G_DBUS_MESSAGE_FLAGS_NONE);
++  send_bus (second, "RemoveMatch", one_rule (5000), G_DBUS_MESSAGE_FLAGS_NONE);
++  send_bus (second, "RemoveMatch", one_rule (0), G_DBUS_MESSAGE_FLAGS_NONE);
++  send_bus (second, "AddMatch", one_rule (5000), G_DBUS_MESSAGE_FLAGS_NONE);
++  assert_bus (second, "GetId", NULL, NULL);
++
++  /* The connection holds as many as before; the fixture's holds one */
++  for (i = 0; i < LIMIT_MATCH_RULES - held - 1; i++)
++    send_bus (f->proxied.conn, "AddMatch", one_rule (i), G_DBUS_MESSAGE_FLAGS_NONE);
++  assert_bus (f->proxied.conn, "GetId", NULL, NULL);
++  g_assert_cmpuint (rules_free (f->proxied.conn, 3), ==, 0);
++
++  close_proxied (second);
++}
++
++/* An error that the app sends itself, for a call that the bus has given up,
++ * says nothing about the rule that goes out under the same serial */
++static void
++test_limit_own_error (Fixture *f,
++                      gconstpointer context G_GNUC_UNUSED)
++{
++  g_autoptr(GDBusMessage) message = NULL;
++  g_autoptr(GError) error = NULL;
++
++  fixture_start_proxy (f);
++
++  send_serial (f->proxied.conn, f->proxied.unique_name, IGNORE_IFACE, IGNORE_METHOD, NULL, 100000);
++  g_usleep (G_USEC_PER_SEC);
++
++  message = g_dbus_message_new ();
++  g_dbus_message_set_message_type (message, G_DBUS_MESSAGE_TYPE_ERROR);
++  g_dbus_message_set_destination (message, f->proxied.unique_name);
++  g_dbus_message_set_error_name (message, "com.example.No");
++  g_dbus_message_set_reply_serial (message, 100000);
++  g_dbus_connection_send_message (f->proxied.conn, message, G_DBUS_SEND_MESSAGE_FLAGS_NONE,
++                                  NULL, &error);
++  g_assert_no_error (error);
++  send_serial (f->proxied.conn, DBUS_SERVICE_DBUS, DBUS_INTERFACE_DBUS, "AddMatch",
++               one_rule (1), 100000);
++  assert_bus (f->proxied.conn, "GetId", NULL, NULL);
++
++  g_assert_cmpuint (rules_free (f->proxied.conn, LIMIT_MATCH_RULES), ==, LIMIT_MATCH_RULES - 2);
++}
++
++/* A name asked for twice before the bus answers: the first answer, that it is
++ * taken, is not the last word */
++static void
++test_limit_name_asked_twice (Fixture *f,
++                             gconstpointer context G_GNUC_UNUSED)
++{
++  GDBusConnection *second;
++  guint i;
++
++  f->many_names = TRUE;
++  fixture_start_proxy (f);
++  second = open_proxied (f);
++  g_assert_nonnull (second);
++
++  assert_bus (f->proxied.conn, "RequestName", numbered_name (0, 0), NULL);
++  send_bus (second, "RequestName", numbered_name (0, QUEUE_NOT), G_DBUS_MESSAGE_FLAGS_NONE);
++  send_bus (second, "RequestName", numbered_name (0, 0), G_DBUS_MESSAGE_FLAGS_NONE);
++  assert_bus (second, "GetId", NULL, NULL);
++  /* and the same with no reply wanted for the second */
++  assert_bus (f->proxied.conn, "RequestName", numbered_name (1, 0), NULL);
++  send_bus (second, "RequestName", numbered_name (1, QUEUE_NOT), G_DBUS_MESSAGE_FLAGS_NONE);
++  send_bus (second, "RequestName", numbered_name (1, 0), G_DBUS_MESSAGE_FLAGS_NO_REPLY_EXPECTED);
++  assert_bus (second, "GetId", NULL, NULL);
++
++  for (i = 4; i < LIMIT_NAMES; i++)
++    assert_bus (second, "RequestName", numbered_name (100 + i, QUEUE_NOT), NULL);
++  assert_bus (second, "RequestName", numbered_name (200, QUEUE_NOT), LIMITS_EXCEEDED);
++
++  close_proxied (second);
++}
++
  static void
  teardown (Fixture *f,
            gconstpointer context G_GNUC_UNUSED)
-@@ -1167,5 +1659,10 @@ main (int argc,
+@@ -1167,5 +1805,17 @@ main (int argc,
    g_test_add ("/receive", Fixture, NULL, setup, test_receive, teardown);
    g_test_add ("/reply", Fixture, NULL, setup, test_reply, teardown);
  
@@ -1004,6 +1207,13 @@ index 062e678..42f466e 100644
 +  g_test_add ("/limit/match-rules", Fixture, NULL, setup, test_limit_match_rules, teardown);
 +  g_test_add ("/limit/names", Fixture, NULL, setup, test_limit_names, teardown);
 +  g_test_add ("/limit/pending-calls", Fixture, NULL, setup, test_limit_pending_calls, teardown);
++
++  g_test_add ("/limit/refused-rule", Fixture,
++              "<limit name='max_match_rules_per_connection'>1100</limit>",
++              setup, test_limit_refused_rule, teardown);
++  g_test_add ("/limit/own-error", Fixture, "<limit name='reply_timeout'>300</limit>",
++              setup, test_limit_own_error, teardown);
++  g_test_add ("/limit/name-asked-twice", Fixture, NULL, setup, test_limit_name_asked_twice, teardown);
 +
    return g_test_run ();
  }
