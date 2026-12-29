@@ -9837,7 +9837,7 @@ def early_slices(_target):
         "whole": (0, False), "a check failed": (1, False), "stopped in a step": (1, True), "killed": (1, True), "a step left out": (1, True),
         "stopped after its last": (1, True), "nothing said": (1, True)},
         f"a slice that ended before its end is red and says so: {[(n, g[2], (g[3] or '')[5:60]) for n, g in got.items()]} (T1394)")
-    units = [(r, s) for r in ("pixman", "gles") for s in (crowds, desktop_corners, corners_review, run, protocol, shell, cascade, stuck, speed)]
+    units = [(r, s) for r in ("pixman", "gles") for s in (crowds, desktop_corners, corners_review, lock_cover, run, protocol, shell, cascade, stuck, speed)]
     for n, slices in ((8, 4), (3, 2), (2, 1), (1, 30)):
         parts = dealt(units, n, slices)
         every = sorted(i for p in parts for _, mine in p for i in mine)
