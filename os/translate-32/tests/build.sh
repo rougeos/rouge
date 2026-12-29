@@ -31,4 +31,5 @@ done
 compile accounts-static programs/accounts.c -static
 compile threads-static programs/threads.c -static
 compile signals-fixed programs/signals.c -no-pie
-printf '%s\n' accounts-static threads-static signals-fixed >>"$folder/names"
+compile gaps-fixed gaps.c -static -no-pie -Wl,--section-start=.far=0x30000000
+printf '%s\n' accounts-static threads-static signals-fixed gaps-fixed >>"$folder/names"
