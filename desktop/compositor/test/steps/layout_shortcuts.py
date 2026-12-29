@@ -9,8 +9,8 @@ import socket
 
 SECONDS = (9, 0)  # pixman and gles
 
-SPACE, CTRL, META, SEMICOLON = 57, 29, 125, 39
-CONTROL, COMMAND = 4, 64
+SPACE, CTRL, META, SEMICOLON, SHIFT_KEY = 57, 29, 125, 39, 42
+SHIFT, CONTROL, COMMAND = 1, 4, 64
 US, FRENCH, RUSSIAN = "English (US)", "French", "Russian"
 # The kernel's numbers of the keys that are M, Q and A there, and what Q types.
 M = {US: 50, FRENCH: 39, RUSSIAN: 50}
@@ -38,17 +38,19 @@ def step(hc, renderer, target, work):
     with open(os.path.join(config, "keyboard.json"), "w") as f:
         json.dump({"shortcutKey": "command", "methods": [{"layout": "fr"}, {"layout": "ru"}]}, f)
     probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
-    path = os.path.join(rt, "dock.sock")
-    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    listener.bind(path)
-    listener.listen(4)
-    with open(os.path.join(pieces, "dock.shell"), "w") as f:
-        f.write(f"command = {probe} --connect {path}\nfeed = yes\ndock = org.rouge.Shell.dock\n")
+    listeners = []
+    for piece, keys in (("dock", "dock = org.rouge.Shell.dock"), ("bar", "area = column")):
+        path = os.path.join(rt, piece + ".sock")
+        listeners.append(socket.socket(socket.AF_UNIX, socket.SOCK_STREAM))
+        listeners[-1].bind(path)
+        listeners[-1].listen(4)
+        with open(os.path.join(pieces, piece + ".shell"), "w") as f:
+            f.write(f"command = {probe} --connect {path}\nfeed = yes\n{keys}\n")
     name = "wayland-layout-shortcuts"
     comp, ctl, cenv, log = hc.start(renderer, target, rt, name, {
         "ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_SHORTCUT_KEY_FOLDER": config, "XDG_DATA_HOME": os.path.join(rt, "data"),
         "FLATPAK_USER_DIR": flatpak, "FLATPAK_SYSTEM_DIR": os.path.join(rt, "none")}, ("--shell-folders", pieces))
-    probes, boxes, dock = [], [], None
+    probes, boxes, dock, bar = [], [], None, None
 
     def key(code, state):
         hc.told_to(ctl, {"cmd": "test_key", "code": code, "state": state})
@@ -108,7 +110,7 @@ def step(hc, renderer, target, work):
 
     def chooses(code, p, want):
         """With the bar's item."""
-        dock("feed-write " + (json.dumps({"method": {"layout": code}}) + "\n").encode().hex())
+        bar("feed-write " + (json.dumps({"method": {"layout": code}}) + "\n").encode().hex())
         assert hc.wait_for(lambda: layout(p) == want, 3, 0.02), (want, layout(p))
 
     def minimizes(p, code, wait=3):
@@ -117,14 +119,24 @@ def step(hc, renderer, target, work):
         gone = lambda: any(w["width"] == p.width and w["minimized"] for w in windows())
         return bool(hc.wait_for(gone, wait, 0.02))
 
-    def sent(p, code):
+    def sent(p, code, is_shifted=False):
         """The modifiers `p` was told at the press of `code` with Command held, and what it typed."""
         p("keylog")
         p("typed")
+        if is_shifted:
+            key(SHIFT_KEY, "press")
         command(code)
+        if is_shifted:
+            key(SHIFT_KEY, "release")
         hc.wait_for(lambda: p("mods") == "mods 0", 5)
         press = next((e for e in p("keylog").split()[1:] if e.startswith(f"{code}+")), None)
         return (int(press.split("+")[1]) if press else None), p("typed").split(" ", 7)[5]
+
+    def told_other(p, code):
+        """The modifiers at Command and `code`, and what the key alone types in that app."""
+        mods = sent(p, code)[0]
+        tap(code)
+        return mods, p("typed").split(" ", 7)[5]
 
     def keys_of(p):
         """The presses and releases it was sent, without the modifiers told."""
@@ -137,7 +149,7 @@ def step(hc, renderer, target, work):
 
     try:
         hc.wait_for(lambda: hc.ask(ctl, {"cmd": "info"}).get("shortcut_key") == "command")
-        dock = hc.ShellProbe(listener)
+        dock, bar = (hc.ShellProbe(listener) for listener in listeners)
         # (Windows are minimized only while the dock is on the screen.)
         dock("layer org.rouge.Shell.dock top 400 50 222222 anchor=b exclusive=50 keyboard=none")
 
@@ -153,11 +165,12 @@ def step(hc, renderer, target, work):
             got = sent(window(), Q[on])
             say(got == (COMMAND, TYPES[on]), f"{on}: a window of ours is sent Command with the key that is Q there: {got}")
             other = window(is_other=True)
-            got = sent(other, Q[on])
+            got = told_other(other, Q[on])
             say(got == (CONTROL, TYPES[on]), f"{on}: an app of another maker is told Control with the key that is Q there: {got}")
             if on != RUSSIAN:
-                got = sent(other, SEMICOLON)[0]
-                want = CONTROL if on == FRENCH else COMMAND
+                # (With Shift, so that it is not the desktop's Command-M.)
+                got = sent(other, SEMICOLON, is_shifted=True)[0]
+                want = (CONTROL if on == FRENCH else COMMAND) | SHIFT
                 say(got == want, f"{on}: the key right of L is M in French alone, and is told so: {got}, wanted {want}")
 
         # At once: the shortcut right behind the key that switches, with no wait. (One tap goes to the one before.)
@@ -166,7 +179,7 @@ def step(hc, renderer, target, work):
             to(on, o)
             to(before, o)
             switch()
-            told = sent(o, Q[on])
+            told = told_other(o, Q[on])
             switch()
             switch()
             say(told == (CONTROL, TYPES[on]) and layout(o) == on, f"at once after the key, the app of another maker is sent {on}'s Q with Control: {told}, {layout(o)}")
@@ -185,11 +198,13 @@ def step(hc, renderer, target, work):
         now = other("mods")
         say(now == f"mods {CONTROL}", f"with Command held over a switch, the app of another maker is still told Control: {now}")
         other("keylog")
+        key(SHIFT_KEY, "press")
         tap(SEMICOLON)
+        key(SHIFT_KEY, "release")
         key(META, "release")
         hc.wait_for(lambda: other("mods") == "mods 0", 5)
         got = [e for e in other("keylog").split()[1:] if e.startswith(f"{SEMICOLON}+")]
-        say(got == [f"{SEMICOLON}+{CONTROL}"], f"and French's M, pressed with it still held, goes with Control: {got}")
+        say(got == [f"{SEMICOLON}+{CONTROL | SHIFT}"], f"and French's M, pressed with it still held, goes with Control: {got}")
         p = window()
         key(META, "press")
         chooses("ru", p, RUSSIAN)
@@ -243,9 +258,11 @@ def step(hc, renderer, target, work):
     finally:
         for p in probes:
             p.close()
-        if dock:
-            dock.close()
+        for piece in (dock, bar):
+            if piece:
+                piece.close()
         for box in boxes:
             box.close()
         hc.stop(comp, log)
-        listener.close()
+        for listener in listeners:
+            listener.close()
