@@ -50,7 +50,9 @@ Downloads starts as a removable favorite for the account’s standard Downloads 
 3. In the first version, a person can give an app a file or a folder on a drive. They cannot grant access to the whole drive.
 4. The first version of Files leaves out erasing and formatting disks.
 
-The current service gives the disk to the first person who opens it. Shared use awaits T2305. Test by switching accounts with a document open. Check that the second person must open the drive independently, that both can use it together and that the first person can still save after a refused eject.
+Image 24 supports [separate openings for each person](../os/docs/external-disks.md#several-people-at-one-disk) on supported volumes (T2305). Check for `shared_open` in `can`. Older services reserve the disk for its first opener. A disk can still be busy when every volume is closed for the current person. Use the eject result and `held_by` to identify who is still using it.
+
+Test by switching accounts with a document open. Check that the second person must open the drive independently, that both can use it together and that the first person can still save after a refused eject.
 
 **Sidebar and dialogs under review (T2031, T2032).** The [comparison of five systems and user reports](files-comparison.md#when-can-i-unplug-a-drive) informs the removal and wake choices in T2036.
 
