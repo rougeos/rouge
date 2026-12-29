@@ -12,9 +12,9 @@ off between two orders forgotten; no bound on the starts; a unit that ends not s
 Where nobody is signed in (the sign-in screen, the setup of a new computer, the installer's stick) the keys change the
 wish, and the voice's units follow it (voice.rs): `TARGET` at the person's manager, on the stick at the system's.
 Faults that were put back and seen there: no keys in such a session; a unit asked for by the keys themselves; what is
-typed written to the log; the lock's line not told; the target not started, or not stopped; the variable read at
-sign-in, or in a person's session; no wait for the farewell, one with no limit, one that nothing newer interrupts; a
-unit that is not there said more than once."""
+typed written to the log; the lock's line not told; the target not started, or not stopped, or stopped at once; an
+order that fails not given again, or given without end; a unit that is not there said twice; the variable read at
+sign-in, or in a person's session; the voice's socket waiting for its unit's order."""
 
 import json
 import os

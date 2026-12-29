@@ -2,8 +2,11 @@
 the screen reader on. The voice is a stand-in that speaks its protocol (SSIP), writes down what it is told, and can
 be wrong in every way that the other end of that socket can be.
 
-FAULTS
-"""
+Each of these is a fault that was put back and seen here: a sentence held at `SPEAK` kept; no `CANCEL` on the
+connection that has what was sent; the screen left keeping its connection; a sentence sent again after its text left;
+more than the longest answer read; a refused `CANCEL` unseen; an event taken for an answer; the connection staying
+after the reader is off; no longer wait for a voice just started; Control waking the thread on the open desktop; a full
+socket not tried again; any yes taken; no limit of time; no word of the reader turned on or off."""
 
 import os
 import select
