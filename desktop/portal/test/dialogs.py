@@ -553,16 +553,20 @@ def refuses(desk):
         quick.append(Asked(desk, app="org.example.Quick"))
     desk.wait(0.5)
     check("then one a second, up to eight open", [one.response for one in quick[6:]] == [None] * 4 + [ENDED], [one.response for one in quick])
-    others = [Asked(desk) for _ in range(9)]
-    desk.wait(0.5)
-    check("sixteen in all", [one.response for one in others] == [None] * 7 + [ENDED] * 2, [one.response for one in others])
+    others = [desk.show()[0] for _ in range(6)]
+    more = [Asked(desk, app="org.example.Other") for _ in range(2)]
+    desk.until(lambda: more[1].result)
+    check("an app that has one open: one more while fewer than sixteen are, of all apps", [one.response for one in more] == [None, ENDED], [one.response for one in more])
+    first, dialog = desk.show(app="org.example.First")
+    check("an app that has none open: its first all the same", first.result is None and dialog.details["app"] == "org.example.First", first.result)
     crowd = [Asked(desk, app=f"made.up{number}") for number in range(100)]
-    desk.until(lambda: all(one.result for one in crowd))
+    desk.until(lambda: sum(one.is_open for one in desk.files.dialogs) == 64 and sum(one.result is None for one in crowd) == 47)
     said = desk.log().count("too many dialogs at the same time")
-    check("a hundred more, each under an id of its own: refused, and the log has a line or two", {one.response for one in crowd} == {ENDED} and 0 < said < 3, said)
+    left = [one.response for one in crowd].count(None)
+    check("a hundred more, each under an id of its own: sixty-four in all, and the log has a line or two", left == 47 and 0 < said < 3, (left, said))
     for dialog in desk.files.dialogs:
         dialog.end("canceled")
-    everyone = [other, *quick, *others]
+    everyone = [other, *quick, *others, *more, first, *crowd]
     desk.until(lambda: all(one.result for one in everyone))
     check("all of them end", all(one.result for one in everyone))
 

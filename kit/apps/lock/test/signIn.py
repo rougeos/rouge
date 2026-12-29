@@ -23,11 +23,14 @@ account service and that a choice of the program's counts only after a press; th
 - assistive technology hears the line under the field, and the person's name where there is no field;
 - a thousand people are drawn, also while somebody types; the longest list that the service can make is more
   than the program's socket takes, and has the cover (lock-line.md): signing in works there too;
+- Tab goes to the bar's menu, which has Restart and Shut Down and no Sleep; it asks, says who is signed in, by the names
+  on the screen, and while the computer goes has the time and that alone (T2455);
 - it needs no session bus and nothing in the home folder; it leaves nothing there but the caches of what draws, and
   neither those nor the log, once all of it has ended, have a name of the check's people, its password or the first
   six letters of that, as they are written here. (No other form of them is looked for, and no other place.)
 
-The account service is a stand-in, with the words of os/accounts/src/greet.rs. Our compositor's binary as for
+The account service is a stand-in, with the words of os/accounts/src/greet.rs, and so is the leave service, with those of
+os/services/leave/examples.jsonl. Our compositor's binary as for
 the locked screen's check (lock.py). Linux:
 
     python3 apps/lock/test/signIn.py
@@ -49,7 +52,7 @@ CLI = os.path.join(KIT, "packages", "cli", "node", "cli.mjs")
 W, H = 1200, 800
 PASSWORD = "zaymaxqw"
 KEYS = dict(zip("qwertyuiopasdfghjklzxcvbnm", (*range(16, 26), *range(30, 39), *range(44, 51))))
-ESCAPE, ENTER, CAPS, LEFT, RIGHT = 1, 28, 58, 105, 106
+ESCAPE, TAB, ENTER, CAPS, LEFT, RIGHT, DOWN = 1, 15, 28, 58, 105, 106, 108
 COVER = (15, 15, 18)  # desktop/compositor/src/lock.rs, COLOR
 # The field on the program's picture (packages/lock-look/src/places.ts): its middle.
 FIELD_Y = H - round(H * 0.1) - 212 + 156 + 14
@@ -109,6 +112,34 @@ class Accounts:
             say(says)
 
 
+class Leaving:
+    """The leave service's socket: what it was asked, and what the check has it say."""
+
+    def __init__(self, path):
+        self.calls, self.conn = [], None
+        self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.listener.bind(path)
+        self.listener.listen(4)
+        threading.Thread(target=self.serve, daemon=True).start()
+
+    def serve(self):
+        with contextlib.suppress(OSError):
+            while True:
+                self.conn, _ = self.listener.accept()
+                threading.Thread(target=self.hear, args=(self.conn,), daemon=True).start()
+
+    def hear(self, s):
+        heard = b""
+        with contextlib.suppress(OSError):
+            while chunk := s.recv(4096):
+                *whole, heard = (heard + chunk).split(b"\0")
+                self.calls += [json.loads(one)["method"].rsplit(".", 1)[1] for one in whole]
+
+    def say(self, **answer):
+        if self.conn:  # (Nobody asked: the check says so.)
+            self.conn.sendall(json.dumps(answer).encode() + b"\0")
+
+
 def child_that_draws(parent):
     """The program that this compositor has started, by its own number."""
     for p in filter(str.isdigit, os.listdir("/proc")):
@@ -158,9 +189,11 @@ def run(work):
     with open(os.path.join(folder, "lock.shell"), "w") as f:
         f.write(f"command = /bin/sh {script}\nlock = yes\n")
     accounts = Accounts(os.path.join(work, "accounts"))
+    leaves = Leaving(os.path.join(work, "leave"))
     # The user of the sign-in screen has an empty home, and no session of a person's: here no bus at all.
     os.environ.pop("DBUS_SESSION_BUS_ADDRESS", None)
-    env = {"XDG_SESSION_CLASS": "greeter", "HOME": home, "USER": "greeter-of-the-check", "KIT_LANG": "en", "ROUGE_COMPOSITOR_TEST_CHECK": os.path.join(work, "accounts")}
+    env = {"XDG_SESSION_CLASS": "greeter", "HOME": home, "USER": "greeter-of-the-check", "KIT_LANG": "en", "ROUGE_COMPOSITOR_TEST_CHECK": os.path.join(work, "accounts"),
+           "ROUGE_COMPOSITOR_TEST_LEAVE": os.path.join(work, "leave")}
     comp, log, log_path, ctl = start(1, work, "sign-in", "/bin/true", env, (W, H), more=("--shell-folders", folder, "--start", "locked"))
 
     def told(**order):
@@ -334,7 +367,8 @@ def run(work):
         picture("one-typed")
         typed(PASSWORD[3:6])
         six = bool(wait_for(is_seen, 5, 0.01)) and dots()
-        check("sign-in.a-dot-for-each-letter", empty < 6 and three > 18 and abs(six - 2 * three) <= 8, {"dark in the field": [empty, three, six]})
+        said = json.dumps(inspect.tree(), ensure_ascii=False).count("•")
+        check("sign-in.a-dot-for-each-letter-drawn-and-none-said", empty < 6 and three > 18 and abs(six - 2 * three) <= 8 and said == 0, {"dark in the field": [empty, three, six], "said": said})
         keys(ESCAPE)
 
         # The longest name (greeter.py), of letters that are one to whoever reads them, and five units of a JavaScript text.
@@ -589,6 +623,63 @@ def run(work):
         accounts.people = EVERYONE
         back = says(field="Password for Annwyl Ordinary", line="")
         check("sign-in.no-field-while-everybody-is-signed-out", closing[0] and back[0], {"then": closing[1], "after it": back[1]})
+
+        # Restart, by the keys, with somebody signed in; and Shut Down, by the pointer, with nobody.
+        drawn = lambda: texts(inspect.call("nodes"))
+        card = lambda: texts(inspect.call("nodes"), "lock-leave")
+
+        def comes(want, of=card):
+            """What is there once it is `want`, or in the end; and whether it is."""
+            last = []
+
+            def look_again():
+                nonlocal last
+                with contextlib.suppress(OSError, InspectError):
+                    last = of()
+                    return is_seen() and (want(last) if callable(want) else last == want)
+            return bool(wait_for(look_again, 5, 0.03)), last
+
+        has_menu = lambda all: {"Restart", "Shut Down"} <= set(all)
+        keys(TAB, ENTER)
+        menu = comes(has_menu, drawn)
+        picture("power-menu")
+        keys(ENTER)
+        question = comes(["Restart?", "Cancel", "Restart"])
+        picture("restart-question")
+        keys(ENTER)
+        prepared = bool(wait_for(lambda: leaves.calls == ["Prepare"], 5, 0.01))
+        goes = comes(["Restarting…"])
+        leaves.say(error="com.rougeos.Leave.AdministratorNeeded", parameters={"people": [MEI, "ghost"], "more": 0})
+        who = comes(["Everybody has to sign out first.", "Still signed in:", "Meifang Ordinary", "Somebody else"])
+        picture("restart-people")
+        check("sign-in.a-restart-asks-and-says-who-is-signed-in", menu[0] and "Sleep" not in menu[1] and question[0] and prepared and goes[0] and who[0] and leaves.calls == ["Prepare"],
+              {"menu": menu[0], "question": question[1], "then": goes[1], "and": who[1], "called": leaves.calls})
+        keys(ESCAPE)
+        gone = comes([])
+        press("lock-power")
+        menu = comes(has_menu, drawn)
+        keys(DOWN, DOWN, ENTER)
+        question = comes(["Shut Down?", "Cancel", "Shut Down"])
+        press("lock-leave-yes")
+        wait_for(lambda: leaves.calls[1:] == ["Prepare"], 5, 0.01)
+        leaves.say(parameters={"state": "ready"})
+        called = bool(wait_for(lambda: leaves.calls[1:] == ["Prepare", "ShutDown"], 5, 0.01))
+        leaves.say(parameters={"state": "begun"}, continues=True)
+        # (What was there leaves with a fade, or at once.)
+        left = lambda: [id for id in ("lock-field", "lock-person", "lock-controls", "lock-leave") if find(inspect.tree(), id)]
+        begun = comes([], left)
+        said = texts(inspect.call("nodes"), "lock-message")
+        picture("shutting-down")
+        n = len(accounts.tries)
+        typed("abc", ENTER)
+        time.sleep(0.3)
+        still = left() == [] and is_seen() and len(accounts.tries) == n
+        leaves.say(error="com.rougeos.Leave.Failed", parameters={"reason": "takenBack"})
+        failed = comes(["The computer could not be shut down."])
+        back = says(field="Password for Annwyl Ordinary", row=row, line="")
+        check("sign-in.a-shutdown-has-the-time-and-that-alone", gone[0] and menu[0] and question[0] and called and begun[0] and said == ["Shutting down…"] and still and failed[0] and back[0],
+              {"question": question[1], "called": leaves.calls[1:], "left": begun[1], "says": said, "nothing counts": still, "after it": failed[1], "back": back[0]})
+        keys(ESCAPE)
 
         # More than five, the chosen one further on; and a thousand.
         accounts.people = [*EVERYONE, *(someone(f"person{c}") for c in "abcd")]

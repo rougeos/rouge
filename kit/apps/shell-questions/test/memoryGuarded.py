@@ -9,6 +9,7 @@ the whole way from what the guard says to the order that it gets.
   dimmed without the question in it;
 - a press in the first half second orders nothing, and one after it does;
 - Force Quit ends every unit of the app that it stands beside, and Resume lets all go on;
+- one that the guard refuses after a while is said to have failed, and nothing else of it;
 - what somebody else who is signed in has open is one line with a size, whatever the guard says of it (T2317);
 - it is away behind the lock, and there again after it;
 - a program that draws what it is told is not taken for one that hangs, however long the question stands;
@@ -128,6 +129,17 @@ def the_whole_way():
         g.press("memory-question-confirm")
         early = guard.orders(within=1)
         time.sleep(0.6)
+        is_quitting = lambda: "disabled" in ((d.node("memory-end-app " + MAIL) or {}).get("states") or [])
+        g.press("memory-end-app " + MAIL)
+        line = guard.accept()
+        call = line and guard.call(line)
+        quitting = bool(wait_for(is_quitting, 3, 0.02))
+        line and line.sendall(b'{"error":"com.rougeos.MemoryGuard.Failed","parameters":{}}\0')
+        told = bool(wait_for(lambda: d.node("memory-failed") and not is_quitting(), 3))
+        time.sleep(0.5)
+        stands = bool(d.node("memory-failed")) and "Everything is paused" in json.dumps(g.question())
+        line and line.close()
+        check("memory-guarded.one-refused-late-says-that-alone", said([call]) == [(END, 11)] and quitting and told and stands, {"call": call, "quitting": quitting, "told": told, "stands": stands})
         g.press("memory-end-app " + DRAW)
         ends = said(guard.orders(None, None))
         check("memory-guarded.a-press-at-once-orders-nothing", seen and not early, {"seen": seen, "orders": early})

@@ -10,13 +10,16 @@ program's feed puts the key `memory` in the state lines, and keeps the program's
 - by the keyboard alone an app is reached and ended; the units of one app are one row and one order;
 - an app that ends says so, and its button takes no second press; after it the question says whether that
   was enough;
-- an order that is not taken is told, and the question stands;
+- an order that is not taken is told, and the question stands; also one that is refused after its app was said
+  to be quitting, and then nothing is said of what came of it;
 - it says that its picture is there for each number that a state has, also where nothing else changed;
 - with twelve apps, another person's and a long name, the title and Resume are in sight;
 - nothing of it is there behind the lock; it goes when nothing is paused, and the keyboard is where it was;
 - when the program ends while the question stands, the next one draws it as it is and orders nothing;
-- a screen reader finds a dialog with its name, and each button with its app's; what assistive technology
-  itself asks of a button orders nothing, and a sentence says which key does it.
+- a screen reader finds a dialog with its name, and each button with its app's name, windows and memory;
+  what assistive technology itself asks of a button orders nothing, and a sentence says which key does it;
+- it hears which app is quitting and what came of it, the second time too, and the focus goes to Resume from
+  the button of an app that quits.
 
 Which press counts is the compositor's to judge, and its own check. The desktop is the launcher's check's.
 
@@ -30,7 +33,7 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 for folder in (("tests", "lib"), ("packages", "components", "test"), ("apps", "shell-launcher", "test")):
     sys.path.insert(0, os.path.join(KIT, *folder))
 from assistive import assistive  # noqa: E402
-from atspi import Client  # noqa: E402
+from atspi import Client, said  # noqa: E402
 from checks import check, failures  # noqa: E402
 from painter import COMPOSITOR, wait_for  # noqa: E402
 from shell import window  # noqa: E402
@@ -329,6 +332,40 @@ def heard():
         check("memory.what-an-aid-asks-orders-nothing", bool(button) and len(m.orders()) == before and any("Go to it with Tab, then press Space." in line for line in told),
               {"button": bool(button), "orders": m.orders()[before:], "told": told})
         check("memory.a-reader-finds-each-by-name", came and all(found.values()), found if all(found.values()) else {**found, "all": [(n["name"], n["role"]) for n in reader.walk()][:60]})
+        about = {app: (reader.prop((find(f"Force Quit {app}", BUTTON) or {}).get("path", "/"), "Accessible", "Description") or "") for app in ("Mail", "Draw")}
+        check("memory.a-reader-hears-what-each-holds", "3 windows, 900 MB" in about["Mail"] and "1 window, 700 MB" in about["Draw"], about)
+
+        # Refused late: the compositor says so first, and then the list with nothing that is quitting (paused.rs).
+        mail, draw = unit("1", MAIL, 900, 3), unit("2", DRAW, 700, 1)
+        with reader.events() as e:
+            m.tell([{**mail, "ending": True}, draw])
+            quitting = bool(wait_for(lambda: "Quitting" in m.row(f"memory-app-app {MAIL}"), 3))
+            m.write("say", '{"memory":"refused"}')
+            failed = bool(wait_for(lambda: m.d.node("memory-failed"), 3))
+            m.tell([mail, draw])
+            back = bool(wait_for(lambda: "Quitting" not in m.row(f"memory-app-app {MAIL}"), 3))
+            time.sleep(0.5)
+        late = said(e.lines)
+        check("memory.one-refused-late-says-that-alone", quitting and failed and back and bool(m.d.node("memory-failed")) and "Everything is paused" in m.said("memory-question") and late == ["Quitting Mail\u2026", "That did not work. Try again."],
+              {"quitting": quitting, "told": failed, "back": back, "still told": bool(m.d.node("memory-failed")), "heard": late})
+
+        # What follows a Force Quit by the keyboard, for two apps after each other.
+        for _ in range(6):
+            if m.focus() == f"memory-end-app {MAIL}":
+                break
+            m.d.key(TAB)
+            time.sleep(0.1)
+        at, heard, focus = m.focus(), [], []
+        film = unit("3", "org.example.Film", 90, 1)
+        for units in ([{**mail, "ending": True}, draw, film], [draw, film], [{**draw, "ending": True}, film], [film]):
+            with reader.events() as e:
+                m.tell(units)
+                time.sleep(1.2)
+            heard.append(said(e.lines))
+            focus.append(m.focus())
+        words = ("Quitting Mail\u2026", "That was not enough.", "Quitting Draw\u2026", "That was not enough.")
+        check("memory.a-reader-hears-what-follows", all(len(lines) == 1 and lines[0].startswith(word) for lines, word in zip(heard, words)), {"heard": heard})
+        check("memory.the-focus-goes-to-resume-from-one-that-quits", at == f"memory-end-app {MAIL}" and focus == ["memory-question-confirm"] * 4, {"first": at, "after each": focus})
     finally:
         m.stop("memory-heard")
         assistive(False)

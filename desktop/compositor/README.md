@@ -783,6 +783,16 @@ shares no build with the renderer.
   - **Nobody else is served**: of the shell's pieces only the one that draws the locked screen is started, and there is no
     Wayland socket, no name for one in the service manager's environment, and no socket for the session's end.
   - Keys are the computer's own layout, for everyone.
+  - **Restart and Shut Down** (T2455; `src/leave_service.rs`) are the lock's, with its question, and there is no Sleep.
+    The compositor asks the leave service (`os/services/leave`) on `/run/rouge-leave/socket`, as there is no desktop:
+    `Prepare`, and at `ready` the call, on the same connection. That service does not see somebody whose sign-in is
+    under way. So nothing is started while a password is out, and what is only prepared ends as one goes out.
+    - Once the call is out no key and no press counts, until the service says that it does not happen, or 35 s are
+      over, a sleep among them. `notYet` and a lost connection say nothing either way then, and the call is not made
+      again.
+    - Before that, a service that is not there, or that says something more with `ready`, ends it.
+    - Where anybody is signed in nothing happens, and the program is told who, by the names on the screen (step file
+      `sign_in_power`).
 - **From one person's screen to another's** (T2315; `src/between.rs`;
   [between-people-line.md](docs/proposals/between-people-line.md)). The account service alone changes who is in front.
   What it says to a compositor comes on the connection of the check, at any moment, each with a number; the sign-in
@@ -1809,16 +1819,17 @@ shares no build with the renderer.
       first frame came about 1.4 s after the compositor's start, this moves `READY=1` from about
       0.45 s to about 1.4 s;
     - any other: when its first layer surface's first state is committed (its exclusive zone
-      then counts, before any buffer), or when it binds the painter's global (the painter has no
-      surface of its own).
+      then counts, before any buffer), when it binds the painter's global (the painter has no
+      surface of its own), or when its first ordinary window is on the screen: the setup's program
+      has nothing else, and with it `READY=1` came at the bound (T2522).
   - One that is left stopped (it asked not to be started again) is no longer waited for. One that
     keeps ending is waited for up to the bound. There, a warning names each process still waited
     for, and why (no layer
-    surface or painter's global yet; or it reserves space and has no zone yet, with the surfaces of
+    surface, window or painter's global yet; or it reserves space and has no zone yet, with the surfaces of
     its `zones` that miss theirs). So a piece that
     declares `reserves = yes` and never sets a zone, or not that of each surface in its `zones`, holds
     every start to the bound. So does a
-    piece that makes neither a layer surface nor binds the painter's global, unless its file
+    piece that shows nothing and does not bind the painter's global, unless its file
     says `shows = no`: that one is not waited for, and named in no such warning.
   - A piece that reserves space without saying so is in at its first commit, before its zone:
     windows opened at `READY=1` may be placed against the whole screen, and stay where they are
@@ -1948,7 +1959,8 @@ shares no build with the renderer.
     is looked at: an app that closes everything and comes back has quit, for the person, and if it asks
     again it is in the list again. A new connection that is taken before the end of the old one is seen
     keeps the stop, one taken after it does not. A stop outlives a restart of the piece.
-  - One app has 64 surfaces that ask, at most; one more is not counted.
+  - One app has 64 surfaces that ask, at most; one more is not counted. The list has 128 apps at most, the
+    first by name; one more is not counted either.
   - **An app that asks through the portal** (T1119) names no surface. The portal's service says which app
     it is, over `rouge_awake_v1` ([protocols/rouge-awake-v1.xml](protocols/rouge-awake-v1.xml)), and it
     counts while the last frame showed any window of that app. The rest is the same: one line in the
@@ -2888,18 +2900,48 @@ What a client can and cannot do today:
   the same turn of the loop. What is kept for it:
   the store, 32 KiB at most, and the kernel's buffer (about 210 KiB as the kernel counts it); for
   an app's 512 connections, 16 MiB of store. Commits to surfaces that are not shown draw
-  nothing, and a frame with nothing to draw is paced at the output's rate. What is not bounded:
-  the number of objects a client creates (surfaces, subsurfaces, buffers, popups) and the memory
-  they hold; per-client quotas are a later stage. A window's subsurfaces cost linear work a frame
-  (T377, T563: 6,000 opaque ones stacked over a rounded corner draw within twice the time of the
+  nothing, and a frame with nothing to draw is paced at the output's rate. What an app may have at
+  once is bounded too (below, "What an app may have"). A window's subsurfaces cost linear work a frame
+  (T377, T563: 2,000 opaque ones stacked over a rounded corner draw within twice the time of the
   same in the middle of the window; one wholly behind an opaque one of its window is left out of
-  the scene). Each commit walks the windows' list and the popups' list, so a client with
-  thousands of windows makes every commit slower (not measured).
+  the scene). Each commit walks the windows' list and the popups' list, which that bounds.
   - The lists a surface sends are bounded, and the lists an app's surfaces send are bounded
     together (`src/damage.rs`).
   - The list of types a copy or a drag announces is bounded: the first 256, and of those as many as
     come to 16 KiB with their names (`src/copied.rs`, T1008; step `copied_types`). It still pastes.
     The longest lists found in real apps are 30 types and 1,076 bytes.
+- **What an app may have** at once (T109, `src/shares.rs`; step `shares`). The limits are of an app: of all its
+  processes, connections and sandboxes together, as its connections are counted. All X11 programs come through
+  one, and count as one. The desktop's own pieces have none.
+
+  | What | At most | The most that was counted |
+  | --- | --- | --- |
+  | Windows, with menus and the like | 512 | 14 (LibreOffice, 12 documents) |
+  | Surfaces | 2,048 | 133 (the same) |
+  | Objects of any kind | 16,384 | 233 (the same) |
+  | Commits that wait for another | 4,096 | 3 (Firefox) |
+  | Rectangles of a region; of all its regions | 4,096; 262,144 | 9 (Firefox) |
+  | Pictures in shared memory | 2 GiB, or a quarter of the computer's memory | 77 MB (Firefox, LibreOffice) |
+
+  - Counted on 2026-12-28 on a screen of 1600 by 1000: Firefox and Chromium with 60 tabs in 8 windows,
+    LibreOffice with 12 documents, Kate and GNOME's text editor with 12 files. `{"cmd":"shares"}` says it of
+    any session.
+  - Past a limit the app is ended with the protocol's error, which names it, and one line in the log says who
+    and why. A region's rectangles are the exception: the ones past the limit are not taken, and nobody is ended.
+  - **All together.** Where the compositor's own memory comes to more than half of the computer's, or 8 GiB,
+    the app that made it grow is ended, and that is looked at again after 2 s. It is the one that grew most
+    since that memory was last under half of the mark, at once or slowly, by an eighth of the mark or more. An
+    app that has what it had then is never ended for it, however much that is. Where none grew so, the log says
+    once that it is no app's doing.
+- **Each app has its turn** (T109, `CLIENTS_TURN` in `src/main.rs`; step `turns`). One client's socket is read
+  once, some 4 KB, then the next one's that waits, and after 4 ms what is left waits until input, drawing and
+  the heartbeat had theirs. The reading itself is the library's, which is in the tree for this with one change
+  (`crates/wayland-backend/NOTICE`; `test/crate-check.py` holds it to its release).
+- **Nobody is waited for who should take the log** (`src/lines.rs`; step `turns`). A line that there is no room
+  for is left out, and a later one says how many were.
+- **The numbers of an app's places and rectangles** (a menu's place, a part's, a window's edges and its least and
+  largest size, the size a picture is shown at and how far it moves, damage, regions) are cut to 16 million on
+  each side of the origin as they come in (`src/numbers.rs`; step `shares`).
 - No panic a client can cause is known: arithmetic on client numbers saturates. The check runs
   the `checked` build, with overflow checks on, so that an overflow we missed fails the check;
   the product binary is the release build, where such an overflow wraps, so a client that caused
@@ -3148,7 +3190,7 @@ The wallpaper's change as a motion, a picture for each screen or for light and d
 Xwayland; the lock's program; screen capture protocols; input injection; the pointer path of T106;
 the reserved action of T107; a server frame's hover look; a fade from the start-up
 picture; a configuration file for the shell's processes; the rule for a new window without an
-activation token (designed in `docs/activation.md`, T511); per-client quotas; a BuildStream element.
+activation token (designed in `docs/activation.md`, T511); a BuildStream element.
 
 An agent's own desktop (T1927, D437) is designed, and nothing of it is built:
 [docs/proposals/an-agents-desktop.md](docs/proposals/an-agents-desktop.md) has every place that goes through all
@@ -3235,7 +3277,7 @@ and is read only with `test-hooks`.
 The control socket alone changes the touchpad's settings and the scale while the compositor runs: the build
 for people has no way to do either yet.
 
-Logs go to stderr (the journal under systemd). The filter is `ROUGE_COMPOSITOR_LOG`, by default
+Logs go to stderr (the journal under systemd), which nobody waits for (`src/lines.rs`). The filter is `ROUGE_COMPOSITOR_LOG`, by default
 `warn,rouge_compositor=info`. Whatever it says, the libraries' modules that handle keys (Smithay's
 keyboard input, xkbcommon) write nothing below a warning (`log_to` in `src/main.rs`). `STATE_DIRECTORY`, one folder by its whole path, is where the windows' places
 are kept, if whoever starts the compositor sets it. Else, in a session (`NOTIFY_SOCKET`), they are in its own,

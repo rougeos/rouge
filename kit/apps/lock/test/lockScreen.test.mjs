@@ -219,11 +219,60 @@ test("somebody else is the bar's first stop, where there is a way to them", t =>
   assert.deepEqual(s.ringed(), ["lock-power"]);
 });
 
-test("the sign-in screen has no menu: there is no desktop to do what it says", t => {
+test("the field has nothing of what is typed but that something is, locked and at a sign-in", t => {
   const ada = { user: "ada", name: "Ada", isNameShared: false, isSignedIn: false, isSigningOut: false, hasUnsaved: false };
-  const s = screen(t, { state: { signIn: { people: [ada], chosen: "ada", hasField: true, canContinue: false, isStarting: false, why: undefined } } });
+  const signIn = { people: [ada], chosen: "ada", hasField: true, canContinue: false, isStarting: false, isBusy: false, why: undefined };
+  for (const state of [{}, { signIn }]) {
+    const s = screen(t, { state });
+    const says = () => { const { value, secure, "aria-label": label } = s.host("lock-field"); return [value, secure, String(label), s.host("lock-submit").disabled ?? false]; };
+    assert.deepEqual(says(), ["", true, "Password for Ada", true]);
+    s.now({ ...state, typed: 7 });
+    assert.equal(s.words().split("•").length - 1, 7);
+    assert.deepEqual(says(), ["", true, "Password for Ada", false]);
+    assert.ok(!s.spoken().includes("•"), s.spoken());
+  }
+});
+
+const SOMEBODY = { user: "ada", name: "Ada", isNameShared: false, isSignedIn: false, isSigningOut: false, hasUnsaved: false };
+const SIGN_IN = { people: [SOMEBODY], chosen: "ada", hasField: true, canContinue: false, isStarting: false, isBusy: false, why: undefined };
+
+test("the sign-in screen's menu has Restart and Shut Down alone, and not while somebody signs in (T2455)", t => {
+  const s = screen(t, { state: { signIn: SIGN_IN } });
+  s.key("tab", "return");
+  assert.deepEqual([s.ringed(), s.entries(), s.said()], [["lock-power"], ["Restart", "Shut Down"], ["menu opens"]]);
+  s.key("down", "return", "menuClosed", "barClosed");
+  s.drawn();
+  assert.deepEqual(s.said().toSorted(), ["menu closes", "start shutDown"]);
+  s.now({ signIn: { ...SIGN_IN, isBusy: true } });
+  assert.equal(s.named("Power").disabled, true);
   s.key("tab");
-  assert.deepEqual([s.host("lock-power"), s.ringed(), s.said()], [undefined, [], ["bar is left"]]);
+  assert.deepEqual([s.ringed(), s.said()], [[], ["bar is left"]]);
+});
+
+test("the sign-in screen asks without a word of apps, and says who is signed in (T2455)", t => {
+  const s = screen(t, { state: { signIn: SIGN_IN } });
+  s.now({ signIn: SIGN_IN, leave: { what: "restart", is: "asks", hasClosed: false } });
+  assert.deepEqual([String(s.host("lock-leave")["aria-label"]), s.words().includes("Open apps"), s.host("lock-leave-yes") !== undefined], ["Restart?", false, true]);
+  for (const [people, others, want] of [
+    [[SOMEBODY, { ...SOMEBODY, user: "ada2", isNameShared: true }], 0, ["Ada", "Ada (ada2)"]], [[SOMEBODY], 1, ["Ada", "Somebody else"]], [[], 1, ["Somebody else"]], [[], 2, ["Other people"]],
+  ]) {
+    s.now({ signIn: SIGN_IN, leave: { what: "restart", is: "people", hasClosed: false, signedIn: { people, others } } });
+    assert.ok(s.words().includes(["Everybody has to sign out first.", "Still signed in:", ...want].join(" | ")), `${want} in ${s.words()}`);
+  }
+  s.now({ signIn: SIGN_IN, leave: { what: "shutDown", is: "held", hasClosed: false } });
+  assert.ok(s.words().includes("The computer has to finish something first. Try again in a few minutes."), s.words());
+});
+
+test("once it has begun the sign-in screen has the time and what happens, and nothing to press (T2455)", t => {
+  const s = screen(t, { state: { signIn: SIGN_IN } });
+  for (const [what, want] of [["restart", "Restarting…"], ["shutDown", "Shutting down…"]]) {
+    s.now({ signIn: SIGN_IN, leave: { what, is: "goes", hasClosed: false } });
+    assert.ok(s.host("lock-field") && s.host("lock-power"), "before that all of it is there");
+    s.now({ signIn: SIGN_IN, leave: { what, is: "begun", hasClosed: false } });
+    assert.deepEqual([String(s.host("lock-message")["aria-label"]), s.pointer(), ["lock-field", "lock-person", "lock-controls", "lock-leave"].filter(id => s.host(id))], [want, [], []]);
+  }
+  s.now({ signIn: SIGN_IN, leave: { what: "restart", is: "failed", hasClosed: false } });
+  assert.ok(s.host("lock-field") && s.words().includes("The computer could not be restarted."));
 });
 
 test("a click on the button opens the menu, which stays, and one on a row chooses it", t => {
@@ -406,10 +455,10 @@ test("with several keyboard layouts the bar always says which is on, and its men
 });
 
 test("the sign-in screen says what the computer's keyboard types with", t => {
-  const s = screen(t, { state: { signIn: { people: [], chosen: undefined, hasField: false, canContinue: false, isStarting: false, why: undefined } } });
+  const s = screen(t, { state: { signIn: { ...SIGN_IN, people: [], chosen: undefined, hasField: false } } });
   assert.deepEqual([String(s.host("lock-layout")["aria-label"]), s.words().split(" | ").includes("German")], ["Keyboard Layout: German", true]);
   s.key("tab");
-  assert.deepEqual(s.ringed(), []);
+  assert.deepEqual(s.ringed(), ["lock-power"]);
 });
 
 test("one that is not to be joined any more as Return comes is not asked for, and stays where it was", t => {

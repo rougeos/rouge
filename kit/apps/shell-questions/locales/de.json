@@ -312,7 +312,7 @@
     "rgmciOxW": {
       "source": "Everything is paused, and nothing is lost. Only the other people who are signed in can quit what takes up the memory.",
       "where": [
-        "src/memoryQuestionDialog.tsx:58"
+        "src/memoryQuestionDialog.tsx:66"
       ],
       "state": "draft",
       "translation": "Alles ist angehalten, nichts geht verloren. Was den Speicher belegt, können nur die anderen angemeldeten Personen beenden."
@@ -320,7 +320,7 @@
     "pkj3YOIX": {
       "source": "That was not enough. Force quit one more app to make room. What you have not saved in it will be lost.",
       "where": [
-        "src/memoryQuestionDialog.tsx:60"
+        "src/memoryQuestionDialog.tsx:68"
       ],
       "state": "draft",
       "translation": "Das hat nicht gereicht. Um Platz zu schaffen, eine weitere App sofort beenden. Nicht Gesichertes darin geht verloren."
@@ -328,7 +328,7 @@
     "tNVCsSor": {
       "source": "There is room again. Resume, or force quit one more app. What you have not saved in it will be lost.",
       "where": [
-        "src/memoryQuestionDialog.tsx:62"
+        "src/memoryQuestionDialog.tsx:70"
       ],
       "state": "draft",
       "translation": "Es ist wieder Platz. Fortfahren oder eine weitere App sofort beenden. Nicht Gesichertes darin geht verloren."
@@ -336,7 +336,7 @@
     "tclnygJU": {
       "source": "Everything is paused, and nothing is lost. Force quit an app to make room. What you have not saved in it will be lost.",
       "where": [
-        "src/memoryQuestionDialog.tsx:64"
+        "src/memoryQuestionDialog.tsx:72"
       ],
       "state": "draft",
       "translation": "Alles ist angehalten, nichts geht verloren. Um Platz zu schaffen, eine App sofort beenden. Nicht Gesichertes darin geht verloren."
@@ -344,7 +344,7 @@
     "2tZi7uqd": {
       "source": "Your Computer Is Out of Memory",
       "where": [
-        "src/memoryQuestionDialog.tsx:68"
+        "src/memoryQuestionDialog.tsx:76"
       ],
       "state": "draft",
       "translation": "Der Arbeitsspeicher ist voll"
@@ -352,15 +352,23 @@
     "v39wLoyT": {
       "source": "Resume",
       "where": [
-        "src/memoryQuestionDialog.tsx:68"
+        "src/memoryQuestionDialog.tsx:76"
       ],
       "state": "draft",
       "translation": "Fortfahren"
     },
+    "ewJdeArt": {
+      "source": "Quitting {$name}…",
+      "where": [
+        "src/memoryQuestionDialog.tsx:78"
+      ],
+      "state": "draft",
+      "translation": "{$name} wird beendet …"
+    },
     "wRGlSCzP": {
       "source": "Other People’s Apps",
       "where": [
-        "src/memoryQuestionDialog.tsx:77"
+        "src/memoryQuestionDialog.tsx:87"
       ],
       "state": "draft",
       "translation": "Apps anderer Personen"
@@ -368,7 +376,7 @@
     "FNg0Ra4j": {
       "source": "Only they can quit them.",
       "where": [
-        "src/memoryQuestionDialog.tsx:77"
+        "src/memoryQuestionDialog.tsx:87"
       ],
       "state": "draft",
       "translation": "Nur diese Personen können sie beenden."
@@ -376,7 +384,7 @@
     "OJhdWWEF": {
       "source": "That did not work. Try again.",
       "where": [
-        "src/memoryQuestionDialog.tsx:80"
+        "src/memoryQuestionDialog.tsx:90"
       ],
       "state": "draft",
       "translation": "Das hat nicht geklappt. Erneut versuchen."
@@ -390,7 +398,7 @@
         "other": "{$windowCount} windows"
       },
       "where": [
-        "src/pausedAppRow.tsx:41"
+        "src/pausedAppRow.tsx:37"
       ],
       "state": "draft",
       "translation": {
@@ -404,7 +412,7 @@
     "Jsx3fZup": {
       "source": "In the background",
       "where": [
-        "src/pausedAppRow.tsx:41"
+        "src/pausedAppRow.tsx:37"
       ],
       "state": "draft",
       "translation": "Im Hintergrund"
@@ -412,7 +420,7 @@
     "6rfFGff3": {
       "source": "Quitting…",
       "where": [
-        "src/pausedAppRow.tsx:42"
+        "src/pausedAppRow.tsx:38"
       ],
       "state": "draft",
       "translation": "Wird beendet …"
@@ -420,15 +428,23 @@
     "5gOw-DZl": {
       "source": "Force Quit {$name}",
       "where": [
-        "src/pausedAppRow.tsx:47"
+        "src/pausedAppRow.tsx:49"
       ],
       "state": "draft",
       "translation": "{$name} sofort beenden"
     },
+    "wP70B1Vi": {
+      "source": "{$detail}, {$value}",
+      "where": [
+        "src/pausedAppRow.tsx:49"
+      ],
+      "state": "draft",
+      "translation": "{$detail}, {$value}"
+    },
     "h3wZdcxK": {
       "source": "Force Quit",
       "where": [
-        "src/pausedAppRow.tsx:47"
+        "src/pausedAppRow.tsx:49"
       ],
       "state": "draft",
       "translation": "Sofort beenden"
@@ -436,7 +452,7 @@
     "TF9o5oN0": {
       "source": "Development Environment",
       "where": [
-        "src/pausedApps.ts:56"
+        "src/pausedApps.ts:90"
       ],
       "state": "draft",
       "translation": "Entwicklungsumgebung"
@@ -444,7 +460,7 @@
     "H_JjlGvy": {
       "source": "Background Task",
       "where": [
-        "src/pausedApps.ts:56"
+        "src/pausedApps.ts:90"
       ],
       "state": "draft",
       "translation": "Hintergrundprozess"

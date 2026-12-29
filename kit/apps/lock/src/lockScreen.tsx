@@ -6,6 +6,7 @@ import { Column } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
 import { barInset, clockTop, dayTop, LeavingScreen, LockClock, LockDay, personColor, PROMPT, promptTop } from "@rouge-kit/lock-look";
 import { tiwi } from "@rouge-kit/style";
+import { LockGoing } from "./lockGoing.tsx";
 import { CORNERS, LockGold, TIME } from "./lockGold.tsx";
 import type { LockState } from "./lockLine.ts";
 import { LockLeave } from "./lockLeave.tsx";
@@ -84,14 +85,14 @@ export const LockScreen: FC<LockScreenProps> = props => {
           </Across>
         ) : undefined,
         front: isMain ? <LockGold w={w} h={h} color={color} isMoving={isMoving} part="front" motion={motion} /> : undefined,
-        content: isMain ? (
+        content: !isMain ? undefined : leave?.is === "begun" ? <LockGoing what={leave.what} top={promptTop(h, PROMPT_HEIGHT) + PROMPT.person + PROMPT.gap} /> : (
           <>
             {person ? <LockPassword person={person} top={promptTop(h, PROMPT_HEIGHT)} state={state} onSubmit={onSubmit} /> : undefined}
             <LockStatus inset={barInset(CORNERS)} battery={battery} state={state} onChoose={onChoose} />
-            <LockLeave inset={barInset(CORNERS)} leave={leave} hasJoinFailed={join === "failed"} />
+            <LockLeave inset={barInset(CORNERS)} leave={leave} hasJoinFailed={join === "failed"} isSignIn={signIn !== undefined} />
             <LockLevel w={w} h={h} isResting={isResting} />
           </>
-        ) : undefined,
+        ),
       })}
     </LeavingScreen>
   );

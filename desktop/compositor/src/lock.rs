@@ -1140,13 +1140,18 @@ impl Comp {
     /// runs, only Escape is taken.
     pub fn lock_key(&mut self, syms: &[Keysym], held: &ModifiersState) -> Did {
         let is = |key: u32| syms == [Keysym::new(key)] && !(held.ctrl || held.alt || held.logo);
+        // (The computer is about to go: leave_service.rs.)
+        self.leave_ends_late();
+        if self.leave_is_sent() {
+            return Did::Nothing;
+        }
         let name = named(syms, held);
         self.lock_program.any_key(name);
         if self.leave_key(syms, held) {
             return Did::Nothing;
         }
         // (On a dark screen it only lights it.)
-        if matches!(name, Some(TAB | BACKTAB)) && !self.lock.is_greeter && self.lock_program_is_free() {
+        if matches!(name, Some(TAB | BACKTAB)) && self.lock_program_is_free() {
             self.lock_program.bar_opens();
         }
         if name.is_some_and(|name| self.lock_program.key(name)) {

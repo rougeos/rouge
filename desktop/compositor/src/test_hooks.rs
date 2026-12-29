@@ -55,6 +55,7 @@ hooks! {
     KeyboardRefuse = "ROUGE_KEYBOARD_REFUSE",
     LateMs = "ROUGE_COMPOSITOR_TEST_LATE_MS",
     LauncherMs = "ROUGE_COMPOSITOR_TEST_LAUNCHER_MS",
+    Leave = "ROUGE_COMPOSITOR_TEST_LEAVE",
     Memory = "ROUGE_COMPOSITOR_TEST_MEMORY",
     MemoryLookMs = "ROUGE_COMPOSITOR_TEST_MEMORY_LOOK_MS",
     MenuKeyMs = "ROUGE_COMPOSITOR_TEST_MENU_KEY_MS",
@@ -62,6 +63,8 @@ hooks! {
     NoRoundProgram = "ROUGE_COMPOSITOR_TEST_NO_ROUND_PROGRAM",
     OpeningMs = "ROUGE_COMPOSITOR_TEST_OPENING_MS",
     PasteMs = "ROUGE_COMPOSITOR_TEST_PASTE_MS",
+    HeavyMb = "ROUGE_COMPOSITOR_TEST_HEAVY_MB",
+    PicturesMb = "ROUGE_COMPOSITOR_TEST_PICTURES_MB",
     PictureHelper = "ROUGE_COMPOSITOR_TEST_PICTURE_HELPER",
     PingMs = "ROUGE_COMPOSITOR_TEST_PING_MS",
     PlacesMs = "ROUGE_COMPOSITOR_TEST_PLACES_MS",
@@ -140,6 +143,8 @@ pub struct Options {
 /// Their part of the usage text.
 #[cfg(not(feature = "test-hooks"))]
 pub const USAGE: &str = "";
+// (`--size WxH` stays in it: by these words the image's check knows a program that has the hooks, which
+// the one for people has not.)
 #[cfg(feature = "test-hooks")]
 pub const USAGE: &str = "\nFor the checks: [--headless [--size WxH]] [--physical-size WxH [--internal]]\n\
     [--scale-way exact|shrink] [--control [--control-path PATH]]\n\

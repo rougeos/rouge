@@ -25,10 +25,10 @@ pub const MAX_BODY_BYTES: usize = 512 * 1024;
 /// The items of one answer.
 pub const MAX_ITEMS: usize = 1000;
 /// Requests at one moment. The service sends half as many; the rest is for one that ended and left its own.
-const MAX_REQUESTS: usize = 32;
+const MAX_REQUESTS: usize = 128;
 /// Questions about the requests that no one has answered. The service has one, and a last one for each request
 /// whose time is up.
-const MAX_QUESTIONS: usize = 32;
+const MAX_QUESTIONS: usize = 128;
 const MAX_ID: usize = 255;
 const MAX_NAME: usize = 255;
 const MAX_PATH: usize = 4095;

@@ -446,11 +446,12 @@ if (process.argv[2] === "area") {
     assert.doesNotMatch(logged, /private/);
   });
 
-  test("64 windows of 64 programs, with the longest titles, are one line that is read (T2390)", async () => {
+  test("64 windows of 64 programs and 128 apps, with the longest titles and names, are one line that is read (T2390, T109)", async () => {
     const each = (of) => Array.from({ length: 64 }, (_, i) => of(i));
     const windows = each((i) => ({ window: i, program: i, title: "\u{1d54f}".repeat(128) }));
     const programs = each((i) => ({ program: i, app_id: "a".repeat(255), title: "\u{1d54f}".repeat(512), windows: 1, answers: true }));
-    const { saw } = await seen([`{"feed":1}\n${JSON.stringify({ focus: null, apps: [], programs, windows })}\n`], "windows");
+    const apps = Array.from({ length: 128 }, (_, i) => ({ id: `${"a".repeat(251)}.${100 + i}`, windows: 1, answers: true }));
+    const { saw } = await seen([`{"feed":1}\n${JSON.stringify({ focus: null, apps, programs, windows })}\n`], "windows");
     assert.equal(saw[0]?.length, 64);
   });
 
