@@ -7,11 +7,15 @@
 // - While it stands the holders are looked at again every two seconds, never behind the lock. If those
 //   seen have all let go by themselves, the disk is ejected, once: the person asked for it and has not
 //   cancelled.
-// - Quit and Eject asks the apps' windows to close (the compositor) and ends an app with no window (as
-//   the menu bar's Quit). While windows are left only a notice stands, as a dialog would cover the
-//   question that an app asks. When they are gone and nothing of those apps holds the disk, it is
-//   ejected. An app that still holds it five seconds later is said to be still open.
-// - Cancel takes the order back and sends no eject. Nothing is tried again by itself after it.
+// - Quit and Eject asks the windows of the holding apps that have one to close (the compositor). Nothing
+//   is stopped by force: an app with no window runs on and is named. While windows are left only a notice
+//   stands, as a dialog would cover the question that an app asks. When they are gone and nothing holds
+//   the disk, it is ejected. Where something still holds it (another, at once; one that was asked, five
+//   seconds later), the dialog names it, and no eject is tried.
+// - The compositor says that an order was not taken, or that a window stays (the person said no to its
+//   app's question): the dialog comes back once nothing else is waited for.
+// - Cancel takes the order back and sends no eject. After a press on Quit and Eject, the disk is ejected
+//   without another press only while that order stands.
 // - A press counts if it went down half a second or more after the dialog was drawn, and a held key
 //   that comes again never does.
 import type { DiskHolders } from "@rouge-kit/system/disk-holders";
@@ -31,7 +35,8 @@ export interface DiskItem {
 }
 
 export type DiskStage =
-  | { readonly kind: "asking" | "stillOpen"; readonly holders: DiskHolders }
+  /** `openIds`: the holding apps that have a window, which can be asked to quit. */
+  | { readonly kind: "asking" | "stillOpen"; readonly holders: DiskHolders; readonly openIds: readonly string[] }
   /** `appIds`: those that still have a window. */
   | { readonly kind: "waiting"; readonly appIds: readonly string[] };
 
@@ -61,8 +66,8 @@ export interface DiskSurroundings {
   /** The compositor asks their windows to close, with the person's press; none takes the order back.
    *  Returns the apps of the order, which may be fewer. */
   readonly quitWindows: (appIds: readonly string[]) => readonly string[];
-  /** Ends an app that has no window. */
-  readonly stop: (appId: string) => void;
+  /** What the compositor says of the order: it was not taken, or a window of that app stays. */
+  readonly watchQuit: (listener: (word: "refused" | "kept", appId: string | undefined) => void) => void;
   readonly after: (ms: number, then: () => void) => () => void;
   /** `Date.now`. */
   readonly now: () => number;
@@ -103,6 +108,10 @@ export function diskFlow(system: DiskSurroundings): DiskFlow {
   /** Whether something was seen to hold it at the last look, and the one eject by itself was done. */
   let wasHeld = false;
   let hasEjectedByItself = false;
+  /** After a press on Quit and Eject nothing is ejected by itself but at the end of that order. */
+  let hasPressedQuit = false;
+  /** Whether an order ended with something still holding the disk. */
+  let isStillOpen = false;
   let goneAt: number | undefined;
   let drawing = 0;
   let drawnAt: number | undefined;
@@ -134,7 +143,7 @@ export function diskFlow(system: DiskSurroundings): DiskFlow {
     item = undefined;
     isEjecting = false;
     asked = [];
-    wasHeld = hasEjectedByItself = false;
+    wasHeld = hasEjectedByItself = hasPressedQuit = isStillOpen = false;
     goneAt = undefined;
     show(undefined);
     take();
@@ -146,12 +155,31 @@ export function diskFlow(system: DiskSurroundings): DiskFlow {
     void look();
   };
 
+  /** The holding apps that have a window. */
+  const openOf = (holders: DiskHolders) =>
+    [...new Set(holders.holders.flatMap(({ who }) => ("app" in who && (windows === undefined || (windows.get(who.app) ?? 0) > 0) ? [who.app] : [])))];
+
+  const standing = (holders: DiskHolders) => {
+    show({ kind: isStillOpen ? "stillOpen" : "asking", holders, openIds: openOf(holders) });
+    later(LOOK_AGAIN, () => void look());
+  };
+
+  /** The order to quit is over, and the dialog is back. */
+  const back = () => {
+    system.quitWindows([]);
+    asked = [];
+    stopTimer?.();
+    turn++;
+    void look();
+  };
+
   const eject = async () => {
     const of = item;
     if (!of) return;
     const mine = ++turn;
     stopTimer?.();
     isEjecting = true;
+    isStillOpen = false;
     show(undefined);
     let result: EjectDiskResult | undefined;
     try {
@@ -183,18 +211,17 @@ export function diskFlow(system: DiskSurroundings): DiskFlow {
     if (mine !== turn) return;
     const isHeld = holders.holders.length > 0 || item!.heldBy.length > 0;
     // Those seen have let go by themselves.
-    if (wasHeld && !isHeld && !holders.isNotWhole && !hasEjectedByItself && stage) {
+    if (wasHeld && !isHeld && !holders.isNotWhole && !hasEjectedByItself && !hasPressedQuit && stage) {
       hasEjectedByItself = true;
       return void eject();
     }
     wasHeld = isHeld;
-    show({ kind: asked.length > 0 ? "stillOpen" : "asking", holders });
-    later(LOOK_AGAIN, () => void look());
+    standing(holders);
   };
 
   /** While apps were asked to quit: until their windows are gone, then until they let go. */
   const follow = () => {
-    if (!item || stage?.kind !== "waiting") return;
+    if (!item || stage?.kind !== "waiting" || asked.length === 0) return;
     const left = asked.filter((id) => (windows?.get(id) ?? 0) > 0);
     if (left.length > 0 || windows === undefined) {
       stopTimer?.();
@@ -217,17 +244,21 @@ export function diskFlow(system: DiskSurroundings): DiskFlow {
       holders = undefined;
     }
     if (mine !== turn) return;
-    const isStillHeld = !holders || holders.holders.some(({ who }) => "app" in who && asked.includes(who.app));
-    if (!isStillHeld) {
+    // Somebody that was not asked holds it: no eject is worth trying.
+    const isAnother = of.heldBy.length > 0 || !!holders?.holders.some(({ who }) => !("app" in who && asked.includes(who.app)));
+    const isStillHeld = !holders || holders.holders.length > 0;
+    if (!isAnother && !isStillHeld) {
       system.quitWindows([]);
+      asked = [];
       return void eject();
     }
-    if (system.now() - goneAt! >= LET_GO) {
+    if (isAnother || system.now() - goneAt! >= LET_GO) {
       system.quitWindows([]);
+      asked = [];
+      isStillOpen = true;
       // A look that failed all along: nothing is known to have let go.
       wasHeld = holders !== undefined;
-      show({ kind: "stillOpen", holders: holders ?? { holders: [], isNotWhole: true } });
-      return later(LOOK_AGAIN, () => void look());
+      return standing(holders ?? { holders: [], isNotWhole: true });
     }
     later(LOOK_AGAIN / 2, () => void settle());
   };
@@ -268,6 +299,16 @@ export function diskFlow(system: DiskSurroundings): DiskFlow {
     follow();
   });
 
+  system.watchQuit((word, appId) => {
+    if (stage?.kind !== "waiting") return;
+    if (word === "refused") return back();
+    if (appId === undefined || !asked.includes(appId)) return;
+    asked = asked.filter((id) => id !== appId);
+    if (asked.length === 0) return back();
+    show({ kind: "waiting", appIds: stage.appIds.filter((id) => id !== appId) });
+    follow();
+  });
+
   system.watchLocked((next) => {
     const was = isLocked;
     isLocked = next;
@@ -291,19 +332,17 @@ export function diskFlow(system: DiskSurroundings): DiskFlow {
     },
     quitAndEject: (input) => {
       if (stage?.kind !== "asking" || !counts(input)) return;
-      asked = [...new Set(stage.holders.holders.flatMap(({ who }) => ("app" in who ? [who.app] : [])))];
-      if (asked.length === 0) return;
+      const open = openOf(stage.holders);
+      if (open.length === 0) return;
       stopTimer?.();
       turn++;
-      const open = asked.filter((id) => windows === undefined || (windows.get(id) ?? 0) > 0);
-      // The order first: it is good only with the press that was just made.
-      const sent = open.length > 0 ? system.quitWindows(open) : [];
-      const closed = asked.filter((id) => !open.includes(id));
-      closed.forEach(system.stop);
-      // Those that did not fit in the order are not waited for: they are named when the eject says busy.
-      asked = [...sent, ...closed];
+      // The order first: it is good only with the press that was just made. Those that did not fit in
+      // it are not waited for: they are named when the others have gone.
+      asked = system.quitWindows(open);
+      hasPressedQuit = true;
+      isStillOpen = false;
       goneAt = undefined;
-      show({ kind: "waiting", appIds: sent });
+      show({ kind: "waiting", appIds: asked });
       follow();
     },
     tryAgain: (input) => {

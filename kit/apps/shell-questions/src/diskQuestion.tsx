@@ -62,7 +62,7 @@ export const DiskQuestion: FC = () => {
     return (
       <ShellSurface name="disk" level="aboveAll" keyboard="whileShown" testID="disk-surface">
         <Whole role="none" assistiveRefusal={{ withKeyboard: key, without: key }}>
-          <DiskQuestionDialog disk={question.disk} users={question.users} isStillOpen={question.isStillOpen} onShow={show} onQuitAndEject={() => quitAndEject(inputBegan())} onTryAgain={() => tryAgain(inputBegan())} onCancel={cancel} />
+          <DiskQuestionDialog disk={question.disk} users={question.users} openCount={question.openCount} isStillOpen={question.isStillOpen} onShow={show} onQuitAndEject={() => quitAndEject(inputBegan())} onTryAgain={() => tryAgain(inputBegan())} onCancel={cancel} />
         </Whole>
       </ShellSurface>
     );

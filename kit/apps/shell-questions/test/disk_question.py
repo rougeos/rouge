@@ -7,6 +7,7 @@
 - Quit and Eject half a second on asks that app's window to close, and no other app's; the notice
   stands while the window does; the window gone and nothing holding, the disk is ejected once;
 - Cancel on the notice ejects nothing, then or when the window goes later;
+- no said to the app's own question gives the dialog back, and the window closed later ejects nothing;
 - what let go of the disk by itself has it ejected;
 - Escape closes the dialog with no eject, and a disk pulled out takes its dialog with it.
 
@@ -172,6 +173,24 @@ def run():
         time.sleep(3)
         check("disk.cancel-ejects-nothing", came and waiting and gone and not disks.ejects and not there("disk-question"),
               {"came": came, "waiting": waiting, "gone": gone, "ejects": disks.ejects})
+
+        # The app asks about unsaved work and the person says no: the compositor says that the window stays.
+        disks.held_by(PHOTOS)
+        photos = window(PHOTOS)
+        came = dialog()
+        click("disk-question-confirm")
+        waiting = comes("disk-waiting")
+        photos.say("d open dlg 120 80 cc2222 over=main")
+        time.sleep(0.5)
+        photos.say("d close dlg")
+        back = bool(wait_for(lambda: there("disk-question"), 12, 0.05))
+        disks.held_by()
+        photos.close()
+        time.sleep(3)
+        check("disk.said-no-in-the-app-nothing-is-ejected-later", came and waiting and back and not disks.ejects and there("disk-question"),
+              {"came": came, "waiting": waiting, "back": back, "ejects": disks.ejects})
+        d.key(ESC)
+        goes("disk-question")
 
         disks.held_by(PHOTOS)
         came = dialog()

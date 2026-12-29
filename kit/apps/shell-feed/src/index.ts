@@ -409,6 +409,7 @@ let question: QuestionFeed | undefined;
 let focus: FocusedApp | undefined;
 const endingListeners = new Set<(ending: Ending) => void>();
 const endRefusedListeners = new Set<() => void>();
+const quitListeners = new Set<(said: QuitSaid) => void>();
 const leaveListeners = new Set<(order: LeaveOrder, number: number) => void>();
 const joinListeners = new Set<(order: JoinOrder) => void>();
 let ending: Ending = { canEnd: false, left: undefined };
@@ -835,6 +836,10 @@ function openFeed(): void {
     if (typeof message.app_menu === "string" && typeof message.n === "number") {
       endHandOver(message.n, message.app_menu === "now");
     }
+    if (message.quit === "refused" || message.quit === "kept") {
+      const said = { word: message.quit, by: message.by as QuitSender, appId: typeof message.id === "string" ? message.id : undefined } as const;
+      quitListeners.forEach((listener) => listener(said));
+    }
     if (message.end === "refused") {
       endRefusedListeners.forEach((listener) => listener());
     }
@@ -1067,17 +1072,37 @@ export function endProgram(program: number): void {
 /** The longest line that the compositor hears, in bytes (feed.rs, `HEARD_MAX`). At a longer one it
  *  hears nothing more of this program. */
 const HEARD_MAX = 512;
+/** The most apps that the compositor takes in one order (apps.rs, `QUIT`). */
+const QUIT_MOST = 64;
+
+/** What gives an order to quit: each has one of its own that stands. */
+export type QuitSender = "disk" | "dock";
 
 /** Has the compositor ask every window of these apps to close, at a press of the person's on this
  *  program; with none, takes that order back. An app's unsaved question comes forward by itself.
  *  Returns the apps of the order: those that fit in one line, as one press is one order. */
-export function quitApps(ids: readonly string[]): readonly string[] {
+export function quitApps(by: QuitSender, ids: readonly string[]): readonly string[] {
   const sent = [...ids];
-  while (Buffer.byteLength(JSON.stringify({ apps: "quit", ids: sent })) > HEARD_MAX) {
+  while (sent.length > QUIT_MOST || Buffer.byteLength(JSON.stringify({ apps: "quit", by, ids: sent })) > HEARD_MAX) {
     sent.pop();
   }
-  sayBack("the apps could not be asked to quit", { apps: "quit", ids: sent });
+  sayBack("the apps could not be asked to quit", { apps: "quit", by, ids: sent });
   return sent;
+}
+
+/** What the compositor says of an order of `by`: it was not taken, or a window of the app `appId` stays
+ *  (its question was answered with no, or it did not close). */
+export interface QuitSaid {
+  readonly by: QuitSender;
+  readonly word: "refused" | "kept";
+  readonly appId: string | undefined;
+}
+
+/** Each of those lines; returns the way to stop. */
+export function watchQuit(listener: (said: QuitSaid) => void): () => void {
+  openFeed();
+  quitListeners.add(listener);
+  return () => quitListeners.delete(listener);
 }
 
 /** The person's windows, the one used last first (undefined: the compositor does not say, as behind the

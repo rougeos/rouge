@@ -162,7 +162,7 @@
 //!   press on that app's icon or menu, `{"apps":"ask"}` once a second while it
 //!   shows a list of them: whether they answer is looked at then. And
 //!   `{"apps":"end","program":3}` for a Force Quit: that program is ended. And
-//!   `{"apps":"quit","ids":["…"]}`, at a press, for those apps' windows to be
+//!   `{"apps":"quit","by":"disk","ids":["…"]}`, at a press, for those apps' windows to be
 //!   asked to close (closing.rs).
 //! - **The apps of the last session** (T426, restore.rs): for a piece whose file
 //!   also says `restores = yes`, the state line carries
@@ -1093,7 +1093,7 @@ impl Comp {
                         Said::Switcher(_) | Said::Words(_) => {}
                         Said::Dock(s) => self.dock_said(i, s),
                         // In the order said, as it is judged by the last press.
-                        Said::Apps(crate::apps::Say::Quit(ids)) => self.quit_said(i, generation, &ids),
+                        Said::Apps(crate::apps::Say::Quit(by, ids)) => self.quit_said(i, generation, by, &ids),
                         Said::Apps(s) => _ = apps.insert(s),
                         Said::Restore(s) => restore.push(s),
                         Said::AppMenu(s) => self.app_menu_said(i, generation, &s),

@@ -6,8 +6,8 @@ import { startApp } from "@rouge-kit/apps";
 import type { Text } from "@rouge-kit/intl";
 import { controller, log } from "@rouge-kit/react";
 import type { InputBegan } from "@rouge-kit/react/platform";
-import { quitApps, watchApps, watchLocked, type ToldApps } from "@rouge-kit/shell-feed";
-import { accounts, apps, forceQuit, useSystemValue, type AppRuns } from "@rouge-kit/system";
+import { quitApps, watchApps, watchLocked, watchQuit, type ToldApps } from "@rouge-kit/shell-feed";
+import { accounts, apps, useSystemValue } from "@rouge-kit/system";
 import { diskHoldersOf } from "@rouge-kit/system/disk-holders";
 import { diskName, disks, disksAt } from "@rouge-kit/system/disks";
 import { diskFlow, type DiskFlow } from "./diskFlow.ts";
@@ -19,7 +19,8 @@ import { diskUsers, type DiskApp, type DiskUsers } from "./diskHolders.ts";
 
 export interface DiskQuestionController {
   /** The dialog; undefined while there is none. */
-  readonly question: { readonly disk: Text; readonly users: DiskUsers; readonly isStillOpen: boolean } | undefined;
+  /** `openCount`: how many of the apps have a window, and so can be asked to quit. */
+  readonly question: { readonly disk: Text; readonly users: DiskUsers; readonly openCount: number; readonly isStillOpen: boolean } | undefined;
   /** The notice while apps quit, with the names of those waited for. */
   readonly waiting: { readonly disk: Text; readonly apps: readonly string[] } | undefined;
   readonly drawing: number | undefined;
@@ -41,7 +42,6 @@ const { ROUGE_DISKS_FILE: file, ROUGE_DISKS_SOCKET: socket, ROUGE_DISK_HOLDERS: 
 const service = file && socket ? disksAt({ file, socket, isMountRoot: async () => true }) : disks;
 
 let flow: DiskFlow | undefined;
-let runs: AppRuns | undefined;
 
 function theFlow(): DiskFlow {
   return (flow ??= diskFlow({
@@ -53,13 +53,8 @@ function theFlow(): DiskFlow {
     watchLocked: (listener) => void watchLocked(listener),
     look: (attachment) => diskHoldersOf(attachment, file, helper),
     eject: (attachment) => service.eject(attachment),
-    quitWindows: quitApps,
-    // As the menu bar's Quit does for an app with no window: every start of it there is.
-    stop: (id) => {
-      for (const run of runs?.runs.filter((run) => run.id === id) ?? []) {
-        void forceQuit(run.start);
-      }
-    },
+    quitWindows: (ids) => quitApps("disk", ids),
+    watchQuit: (listener) => void watchQuit(({ by, word, appId }) => by === "disk" && listener(word, appId)),
     after: (ms, then) => {
       const timer = setTimeout(then, ms);
       return () => clearTimeout(timer);
@@ -77,9 +72,7 @@ export const useDiskQuestion = controller(function useDiskQuestion(): DiskQuesti
   const { view: now, subscribe, drawn, quitAndEject, tryAgain, cancel } = theFlow();
   const view = useSyncExternalStore(subscribe, now);
   const installed = useSystemValue(apps.names);
-  const started = useSystemValue(apps.runs);
   const list = useSystemValue(accounts.list);
-  runs = started.kind === "value" ? started.value : undefined;
 
   const appOf = (id: string) =>
     installed.kind === "value" ? { name: installed.value.names.get(id), icon: installed.value.icons.get(id) } : {};
@@ -92,7 +85,7 @@ export const useDiskQuestion = controller(function useDiskQuestion(): DiskQuesti
 
   return {
     question: view && stage && stage.kind !== "waiting"
-      ? { disk: disk!, users: diskUsers(stage.holders, view.item.heldBy.map(personOf), appOf), isStillOpen: stage.kind === "stillOpen" }
+      ? { disk: disk!, users: diskUsers(stage.holders, view.item.heldBy.map(personOf), appOf), openCount: stage.openIds.length, isStillOpen: stage.kind === "stillOpen" }
       : undefined,
     waiting: stage?.kind === "waiting" ? { disk: disk!, apps: stage.appIds.map((id) => appOf(id).name ?? id) } : undefined,
     drawing: view?.drawing,

@@ -140,13 +140,17 @@ if (process.argv[2] === "area") {
   });
 } else if (process.argv[2] === "quit") {
   globalThis.__kitShellFeed = 3;
-  const { quitApps, watchApps } = await import("../src/index.ts");
+  const { quitApps, watchApps, watchQuit } = await import("../src/index.ts");
+  watchQuit((said) => process.stdout.write(`SAW ${JSON.stringify(said)}\n`));
   let isAsked = false;
   watchApps(() => {
     if (!isAsked) {
       isAsked = true;
-      process.stdout.write(`SAW ${JSON.stringify(quitApps(Array.from({ length: 40 }, (_, i) => `org.example.App${100 + i}`)))}\n`);
-      quitApps([]);
+      const sent = (ids) => process.stdout.write(`SAW ${JSON.stringify(quitApps("disk", ids))}\n`);
+      sent(Array.from({ length: 40 }, (_, i) => `org.example.App${100 + i}`));
+      sent(["a".repeat(255), "b".repeat(255)]);
+      sent(Array.from({ length: 70 }, () => "a"));
+      quitApps("dock", []);
     }
   });
 } else if (process.argv[2] === "windows") {
@@ -386,13 +390,16 @@ if (process.argv[2] === "area") {
   });
 
   test("an order to quit more apps than one line holds is cut, and says which are in it (T111)", async () => {
-    const lines = [{ feed: 1 }, { focus: null, apps: [], programs: [] }];
+    const lines = [{ feed: 1 }, { focus: null, apps: [], programs: [] }, { quit: "refused", by: "disk" }, { quit: "kept", by: "disk", id: "org.example.Draw" }];
     const { saw, back } = await seen(lines.map((l) => `${JSON.stringify(l)}\n`), "quit");
-    const [order, takenBack] = back.trimEnd().split("\n");
+    const [order, long, short, takenBack] = back.trimEnd().split("\n");
+    assert.equal(JSON.parse(long).ids.length, 1, "one id of 255 characters fits, the second is left out");
+    assert.equal(JSON.parse(short).ids.length, 64);
+    assert.deepEqual(saw.slice(3), [{ word: "refused", by: "disk" }, { word: "kept", by: "disk", appId: "org.example.Draw" }]);
     assert.ok(Buffer.byteLength(order) <= 512 && Buffer.byteLength(order) > 512 - 24, `${Buffer.byteLength(order)} bytes`);
     assert.deepEqual(JSON.parse(order).ids, saw[0]);
     assert.equal(saw[0][0], "org.example.App100");
-    assert.equal(takenBack, '{"apps":"quit","ids":[]}');
+    assert.equal(takenBack, '{"apps":"quit","by":"dock","ids":[]}');
   });
 
   test("the person's windows come at each change, one is brought by its number, and no title is logged (T2390)", async () => {

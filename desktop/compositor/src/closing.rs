@@ -35,24 +35,31 @@
 //! with the line `{"end":"refused"}`.
 //!
 //! **Quitting apps** (T111). The piece whose file says `apps = yes` says
-//! `{"apps":"quit","ids":["org.example.Draw"]}`, with a press of the person's on
-//! it: every window of those apps is asked to close, by the rules above for a
-//! dialog, the window it holds, a minimized one and a paused app. Whether an app
-//! names its windows says nothing here. The order stands, so that a question that
-//! an app asks then comes forward, until `{"apps":"quit","ids":[]}` takes it back,
-//! its windows have all gone, the screen locks, an end begins, or the feed goes.
-//! What is left is what the state line's `apps` says.
+//! `{"apps":"quit","by":"disk","ids":["org.example.Draw"]}`, with a press of the
+//! person's on it: every window of those apps is asked to close, by the rules
+//! above for a dialog, the window it holds, a minimized one and a paused app.
+//! Whether an app names its windows says nothing here. `by` is one of a short
+//! list, and each has one order of its own: a new one takes its place, an empty
+//! one takes it back, and a window that two orders name is asked once. A window
+//! that was asked and then has a question is brought forward once. It is the
+//! order's no longer, but for one thing: where it stands 5 s with no dialog of its
+//! own (the person said no, or it is still saving), the piece is told
+//! `{"quit":"kept","by":"disk","id":"org.example.Draw"}`, and after 30 s one that
+//! was asked and never had a dialog. An order that is not taken (no press, an end
+//! stands, the lock) is answered `{"quit":"refused","by":"disk"}`. The lock, an
+//! end that begins and the feed going take every order back.
 
 use std::{collections::HashSet, sync::atomic::Ordering};
 
 use smithay::{
     desktop::Window,
+    reexports::calloop::timer::{TimeoutAction, Timer},
     reexports::wayland_server::{Resource, backend::ClientId},
     utils::IsAlive,
 };
 
 use crate::{
-    apps::Which,
+    apps::{Asker, Which},
     dialogs::{parent_of, root_of},
     leave::Order,
     state::{ClientState, Comp, client_id},
@@ -75,12 +82,30 @@ pub struct Closing {
     pub left: serde_json::Value,
 }
 
-/// The order to quit apps that stands, and who gave it.
+/// An order to quit apps that stands, and who gave it.
 #[derive(Debug)]
 pub struct Quitting {
     piece: usize,
     generation: u64,
+    by: Asker,
     asked: Asked,
+    /// Those that were asked and whose question was then brought forward: what the person does with them,
+    /// and with a dialog they open later, is theirs. They are only watched for staying.
+    answering: Vec<Window>,
+    /// Those of both that stand with no dialog, and since when.
+    quiet: Vec<(Window, Duration)>,
+}
+
+/// How long a window that was asked may stand with no dialog of its own before the order gives it up:
+/// its app may be asking inside the window.
+const NO_DIALOG: Duration = Duration::from_secs(30);
+/// The same after its dialog went: the person said no to the app's question, or the app is still saving.
+const KEPT: Duration = Duration::from_secs(5);
+
+impl Quitting {
+    fn holds(&self, window: &Window) -> bool {
+        self.asked.windows.iter().any(|(w, _)| w == window) || self.answering.contains(window)
+    }
 }
 
 /// The windows that are to close.
@@ -96,32 +121,118 @@ struct Asked {
 }
 
 impl Comp {
-    /// The piece's order to quit the apps of `ids`, in the place of one that stands; with none, it takes
-    /// its order back.
-    pub fn quit_said(&mut self, i: usize, generation: u64, ids: &[String]) {
+    /// The order of `by` to quit the apps of `ids`, in the place of one of its own that stands; with none,
+    /// it takes that one back.
+    pub fn quit_said(&mut self, i: usize, generation: u64, by: Asker, ids: &[String]) {
         if ids.is_empty() {
-            if self.quitting.as_ref().is_some_and(|q| q.piece == i) {
-                self.quit_back();
-            }
-            return;
+            return self.quit_back(|q| q.piece == i && q.by == by);
         }
         // An end that stands asks every window itself.
         if !self.feed_is_pressed(i, "apps to quit") || self.closing.is_some() || self.lock.is_shut() {
-            return;
+            return self.feed_event(i, &serde_json::json!({"quit": "refused", "by": by}));
         }
-        self.quit_back();
+        self.quit_back(|q| q.by == by);
         let who = self.apps_who();
         let is_named = |w: &Window| matches!(client_id(w).and_then(|c| who.get(&c).cloned()), Some(Which::App(id)) if ids.contains(&id));
         let of: Vec<Window> = self.windows().filter(|w| w.alive() && is_named(w)).cloned().collect();
         let asked = self.ask_from_now(of);
-        self.quitting = Some(Quitting { piece: i, generation, asked });
+        self.quitting.push(Quitting { piece: i, generation, by, asked, answering: Vec::new(), quiet: Vec::new() });
         self.closing_follow();
     }
 
-    /// The order to quit is over: what was not asked yet is not asked.
-    fn quit_back(&mut self) {
-        let Some(quitting) = self.quitting.take() else { return };
-        self.ask_no_more(&quitting.asked);
+    /// The orders to quit that `is_over` names are taken back: what was not asked yet is not asked. A
+    /// window that another order holds too stays as it is.
+    fn quit_back(&mut self, is_over: impl Fn(&Quitting) -> bool) {
+        let (over, stand): (Vec<_>, Vec<_>) = std::mem::take(&mut self.quitting).into_iter().partition(|q| is_over(q));
+        self.quitting = stand;
+        for mut order in over {
+            let is_held = |w: &Window| self.quitting.iter().any(|q| q.holds(w));
+            order.asked.windows.retain(|(w, _)| !is_held(w));
+            order.asked.minimized.retain(|w| !is_held(w));
+            self.ask_no_more(&order.asked);
+        }
+    }
+
+    /// Each order to quit: what may be asked now, which window has a question, and which one stays.
+    fn quit_follow(&mut self) {
+        let is_shut = self.lock.is_shut();
+        let lost: Vec<(usize, u64)> = self.quitting.iter().map(|q| (q.piece, q.generation)).filter(|&(i, g)| is_shut || !self.feed_stands(i, g)).collect();
+        if !lost.is_empty() {
+            self.quit_back(|q| lost.contains(&(q.piece, q.generation)));
+        }
+        if self.quitting.is_empty() {
+            return;
+        }
+        let mut orders = std::mem::take(&mut self.quitting);
+        let open: Vec<Window> = self.windows().filter(|w| w.alive()).cloned().collect();
+        let now = crate::apps::now();
+        for k in 0..orders.len() {
+            // A window that two orders name is asked once, and its question brought forward once.
+            let others = || orders.iter().enumerate().filter(move |(j, _)| *j != k).map(|(_, q)| q);
+            let sent: Vec<Window> = others().flat_map(|q| q.asked.windows.iter().filter(|(_, is_asked)| *is_asked).map(|(w, _)| w).chain(&q.answering)).cloned().collect();
+            let brought: Vec<Window> = others().flat_map(|q| &q.asked.shown).cloned().collect();
+            let order = &mut orders[k];
+            for (w, is_asked) in &mut order.asked.windows {
+                *is_asked |= sent.contains(w);
+            }
+            order.asked.shown.extend(brought);
+            self.ask_to_close(&mut order.asked, &open);
+            let Asked { windows, shown, minimized } = &mut order.asked;
+            let answering = &mut order.answering;
+            windows.retain(|(w, is_asked)| {
+                let has_question = *is_asked && shown.iter().any(|d| parent_of(d).as_ref() == Some(w));
+                if has_question {
+                    answering.push(w.clone());
+                    minimized.retain(|m| m != w);
+                }
+                !has_question
+            });
+            self.quit_stays(order, &open, now);
+        }
+        orders.retain(|q| !q.asked.windows.is_empty() || !q.answering.is_empty());
+        self.quitting = orders;
+    }
+
+    /// Gives up the windows of `order` that stand with no dialog for too long, and tells its piece.
+    fn quit_stays(&mut self, order: &mut Quitting, open: &[Window], now: Duration) {
+        order.answering.retain(|w| open.contains(w));
+        let has_dialog = |w: &Window| parent_of(w).is_some() || open.iter().any(|d| parent_of(d).as_ref() == Some(w));
+        let asked = order.asked.windows.iter().filter(|(_, is_asked)| *is_asked).map(|(w, _)| (w, NO_DIALOG));
+        let quiet: Vec<(Window, Duration)> = asked.chain(order.answering.iter().map(|w| (w, KEPT))).filter(|(w, _)| !has_dialog(w)).map(|(w, limit)| (w.clone(), limit)).collect();
+        order.quiet.retain(|(w, _)| quiet.iter().any(|(other, _)| other == w));
+        let mut kept = Vec::new();
+        for (w, limit) in quiet {
+            match order.quiet.iter().find(|(other, _)| *other == w) {
+                None => {
+                    order.quiet.push((w, now));
+                    // (The loop turns then, and this is looked at.)
+                    if let Err(e) = self.handle.insert_source(Timer::from_duration(limit), |_, _, _| TimeoutAction::Drop) {
+                        tracing::warn!("an order to quit cannot be timed: {e}");
+                    }
+                }
+                Some(&(_, since)) if now.saturating_sub(since) >= limit => kept.push(w),
+                Some(_) => {}
+            }
+        }
+        if kept.is_empty() {
+            return;
+        }
+        order.asked.windows.retain(|(w, _)| !kept.contains(w));
+        order.answering.retain(|w| !kept.contains(w));
+        // (One whose app is paused has not read its word to close: it is not to close later.)
+        self.close_taken_back(&kept.iter().map(|w| (w.clone(), true)).collect::<Vec<_>>());
+        let who = self.apps_who();
+        let mut ids: Vec<&String> = kept
+            .iter()
+            .filter_map(|w| match client_id(w).and_then(|c| who.get(&c)) {
+                Some(Which::App(id)) => Some(id),
+                _ => None,
+            })
+            .collect();
+        ids.dedup();
+        for id in ids {
+            self.feed_event(order.piece, &serde_json::json!({"quit": "kept", "by": order.by, "id": id}));
+        }
     }
 
     /// Those windows are to be asked from now on: each is asked whether it answers, and a minimized one
@@ -209,7 +320,7 @@ impl Comp {
         self.restore.stands |= began;
         // An order to quit is taken back first: what it brought up or left waiting is put back, and the
         // end asks for itself.
-        self.quit_back();
+        self.quit_back(|_| true);
         let of: Vec<Window> = self.windows().filter(|w| w.alive() && !names_its_windows(w)).cloned().collect();
         let apps = of.iter().filter_map(client_id).collect();
         let asked = self.ask_from_now(of);
@@ -243,24 +354,7 @@ impl Comp {
         if self.end_permit.is_some_and(|(i, generation)| self.lock.is_shut() || !self.feed_stands(i, generation)) {
             self.end_permit = None;
         }
-        if self.quitting.as_ref().is_some_and(|q| self.lock.is_shut() || !self.feed_stands(q.piece, q.generation)) {
-            self.quit_back();
-        }
-        if let Some(mut quitting) = self.quitting.take() {
-            let open: Vec<Window> = self.windows().filter(|w| w.alive()).cloned().collect();
-            self.ask_to_close(&mut quitting.asked, &open);
-            // A window that was asked, and whose question was then brought forward, leaves the order: what
-            // the person does with it, and with a dialog it opens later, is theirs.
-            let Asked { windows, shown, minimized } = &mut quitting.asked;
-            windows.retain(|(w, is_asked)| {
-                let is_answered = *is_asked && shown.iter().any(|d| parent_of(d).as_ref() == Some(w));
-                if is_answered {
-                    minimized.retain(|m| m != w);
-                }
-                !is_answered
-            });
-            self.quitting = Some(quitting).filter(|q| !q.asked.windows.is_empty());
-        }
+        self.quit_follow();
         let Some(mut closing) = self.closing.take() else { return };
         if (self.lock.is_shut() && !self.leave_stands()) || !self.feed_stands(closing.piece, closing.generation) {
             self.closing = Some(closing);

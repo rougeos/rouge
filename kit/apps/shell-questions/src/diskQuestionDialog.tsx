@@ -16,6 +16,8 @@ interface DiskQuestionDialogProps {
   /** The disk's name, as a sentence has it. */
   readonly disk: Text;
   readonly users: DiskUsers;
+  /** How many of the apps have a window: those can be asked to quit. */
+  readonly openCount: number;
   /** The apps were asked to quit, or their windows have gone, and the disk is still held. */
   readonly isStillOpen: boolean;
   readonly onShow: (app: DiskApp) => void;
@@ -43,12 +45,12 @@ const More = tiwi.text`
 //
 
 export const DiskQuestionDialog: FC<DiskQuestionDialogProps> = props => {
-  const { disk, users, isStillOpen, onShow, onQuitAndEject, onTryAgain, onCancel } = props;
+  const { disk, users, openCount, isStillOpen, onShow, onQuitAndEject, onTryAgain, onCancel } = props;
   const { apps, programs, hasEnvironment, hasMore, people } = users;
   const others = programs.length + (hasEnvironment ? 1 : 0);
   const isOneApp = apps.length === 1 && others === 0;
   // Ending our own apps would not free a disk that another person holds.
-  const canQuit = !isStillOpen && apps.length > 0 && people.length === 0;
+  const canQuit = !isStillOpen && openCount > 0 && people.length === 0;
   const app = apps[0]?.name ?? "";
   const person = people[0] ?? "";
   const program = programs[0] ?? "";
@@ -79,7 +81,7 @@ export const DiskQuestionDialog: FC<DiskQuestionDialogProps> = props => {
   if (canQuit && isOneApp) {
     confirmLabel = t`Quit and Eject`;
   } else if (canQuit) {
-    confirmLabel = others === 0 ? t`Quit All and Eject` : t`Quit Apps and Eject`;
+    confirmLabel = others === 0 && openCount === apps.length ? t`Quit All and Eject` : t`Quit Apps and Eject`;
   }
 
   return (

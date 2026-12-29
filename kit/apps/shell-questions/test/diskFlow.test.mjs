@@ -31,7 +31,7 @@ function desktop() {
     },
     eject: (attachment) => new Promise((resolve) => (d.calls.push(`eject ${attachment}`), d.ejects.push(resolve))),
     quitWindows: (ids) => (d.calls.push(`quit [${ids.join(" ")}]`), ids.slice(0, d.fits)),
-    stop: (id) => d.calls.push(`stop ${id}`),
+    watchQuit: (listener) => (on.quit = (said) => listener(...said)),
     after: (ms, then) => {
       const timer = { at: d.clock + ms, then };
       d.timers.add(timer);
@@ -120,14 +120,72 @@ test("Quit and Eject asks, waits for the windows to go, and ejects once", async 
   assert.equal(d.flow.view(), undefined);
 });
 
-test("an app with no window is stopped, and nothing is asked of the compositor for it", async () => {
+test("an app with no window runs on: nothing is asked or stopped, and nothing is ejected", async () => {
   const d = await asking([app(PHOTOS)], new Map());
+  assert.deepEqual(d.flow.view().stage.openIds, []);
   await d.press("quitAndEject");
-  assert.deepEqual(d.asked("stop"), [`stop ${PHOTOS}`]);
-  assert.deepEqual(d.asked("quit"), []);
+  assert.equal(d.kind(), "asking");
+  assert.deepEqual(d.calls.filter((call) => !call.startsWith("look")), []);
+});
+
+const FILM = "org.example.Film";
+const both = () => new Map([[PHOTOS, 1], [FILM, 1]]);
+
+/** The order stands. */
+async function quitting(holders = [app(PHOTOS)], windows) {
+  const d = await asking(holders, windows);
+  await d.press("quitAndEject");
+  return d;
+}
+
+test("an order that is not taken gives the dialog back", async () => {
+  const d = await quitting();
+  await d.tell("quit", ["refused", undefined]);
+  assert.equal(d.kind(), "asking");
+});
+
+test("Cancel in the app's own question gives the dialog back, and a window closed later ejects nothing", async () => {
+  const d = await quitting();
+  await d.tell("quit", ["kept", PHOTOS]);
+  assert.equal(d.kind(), "asking");
   d.held.a = [];
-  await d.pass(LOOK_AGAIN);
-  assert.deepEqual(d.asked("eject"), ["eject a"]);
+  await d.tell("windows", new Map());
+  await d.pass(60_000);
+  assert.deepEqual(d.asked("eject"), []);
+});
+
+test("nor is anything ejected by itself after a refusal, a still open or a cancel", async () => {
+  for (const end of [
+    (d) => d.tell("quit", ["refused", undefined]),
+    async (d) => (await d.tell("windows", new Map()), await d.pass(LET_GO + LOOK_AGAIN)),
+    async (d) => d.flow.cancel(),
+  ]) {
+    const d = await quitting();
+    await end(d);
+    d.held.a = [];
+    await d.tell("windows", new Map());
+    await d.pass(60_000);
+    assert.deepEqual(d.asked("eject"), [], end.toString());
+  }
+});
+
+test("of two apps one closes and one is kept: the one left is waited for no more, and is named", async () => {
+  const d = await quitting([app(PHOTOS), app(FILM)], both());
+  await d.tell("quit", ["kept", FILM]);
+  assert.deepEqual(d.flow.view().stage, { kind: "waiting", appIds: [PHOTOS] });
+  d.held.a = [app(FILM)];
+  await d.tell("windows", new Map([[FILM, 1]]));
+  assert.equal(d.kind(), "stillOpen");
+  assert.deepEqual(d.flow.view().stage.holders.holders, [app(FILM)]);
+  assert.deepEqual(d.asked("eject"), []);
+});
+
+test("somebody that was not asked holds it: named at once, with no eject tried", async () => {
+  const d = await quitting([app(PHOTOS), program("rsync")]);
+  d.held.a = [program("rsync")];
+  await d.tell("windows", new Map());
+  assert.equal(d.kind(), "stillOpen");
+  assert.deepEqual(d.asked("eject"), []);
 });
 
 test("an app that still holds the disk after its windows went is still open, with no eject", async () => {
@@ -243,13 +301,27 @@ test("a look that fails after the windows went ends in still open, with no eject
   assert.deepEqual(d.asked("eject"), []);
 });
 
-test("apps that do not fit in one order are not waited for", async () => {
-  const other = "org.example.Film";
-  const d = await asking([app(PHOTOS), app(other)], new Map([[PHOTOS, 1], [other, 1]]));
+test("apps that do not fit in one order are not waited for, and are asked by a second one", async () => {
+  const d = await asking([app(PHOTOS), app(FILM)], both());
   d.fits = 1;
   await d.press("quitAndEject");
   assert.deepEqual(d.flow.view().stage, { kind: "waiting", appIds: [PHOTOS] });
-  d.held.a = [app(other)];
-  await d.tell("windows", new Map([[other, 1]]));
-  assert.deepEqual(d.asked("eject"), ["eject a"]);
+  d.held.a = [app(FILM)];
+  await d.tell("windows", new Map([[FILM, 1]]));
+  assert.equal(d.kind(), "stillOpen");
+  await d.press("tryAgain");
+  await d.answer({ kind: "busy", heldBy: [] });
+  await d.press("quitAndEject");
+  assert.equal(d.asked("quit [").at(-1), `quit [${FILM}]`);
+});
+
+test("a window that goes while the dialog is on its way back ejects nothing", async () => {
+  const d = await quitting();
+  d.held.a = [];
+  // Both are said before the look comes back.
+  const kept = d.tell("quit", ["kept", PHOTOS]);
+  const gone = d.tell("windows", new Map());
+  await Promise.all([kept, gone]);
+  await d.pass(60_000);
+  assert.deepEqual(d.asked("eject"), []);
 });
