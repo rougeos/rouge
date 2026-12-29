@@ -9,7 +9,7 @@
   "counts": {
     "events": 59,
     "examples": 114,
-    "fields": 339,
+    "fields": 340,
     "kinds": 13,
     "listen": 22,
     "operations": 26,
@@ -515,6 +515,7 @@
       "bar_end": "number or null",
       "bar_start": "number or null",
       "bar_top": "number or null",
+      "basisAuto": "bool or null",
       "bblur": "number or null",
       "bc": "as style::values::ColorValue or null",
       "blur": "number or null",

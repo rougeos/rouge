@@ -191,6 +191,8 @@ test("insets keep every edge (defect 2), unset values are explicit", () => {
   assert.deepEqual(resolve("absolute md:static").style, { abs: [null, null], md: { abs: false } });
   assert.deepEqual(resolve("absolute left-2 md:left-4").style.md.abs, [16, null]);
   assert.deepEqual(resolve("h-10 md:h-auto max-w-none").style, { h: 40, max_w: "auto", md: { h: "auto" } });
+  assert.deepEqual(resolve("flex-auto").style, { grow: 1, shrink: 1, basisAuto: true });
+  assert.deepEqual(resolve("flex-auto md:flex-1").style, { grow: 1, shrink: 1, basisAuto: true, md: { grow: 1, shrink: 1, basisAuto: false } });
   assert.deepEqual(resolve("hidden md:flex").style, { hidden: true, md: { dir: "row", hidden: false } });
   assert.deepEqual(errorsOf("left-2"), ["left-2"], "insets without absolute");
   // Inline-start and inline-end are left and right while text runs left to right (D75).

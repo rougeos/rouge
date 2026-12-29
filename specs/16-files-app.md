@@ -31,6 +31,8 @@ Decided elsewhere and binding here: the file manager shows a user's `user` folde
 
 **New Window ([D556](../decisions/D556-files-new-window-folder.md), T1709).** Open the folder visible in the window that received the command. Start with nothing selected, an empty search field and a fresh history. Leave the original window unchanged. Publish the command in the desktop File menu (T2369) and bind it to the usual New Window shortcut. The File button beside Search was for the preview only. An explicit request to open a folder and the restoration of an existing window still supply their own locations.
 
+On an external volume (T2031), give the new window its own reader for the same opening through `opened.again()`. Keep the folder path in memory. Its saved Home location starts at Home. Neither opening this window nor restoring its saved row may remount the drive. If the opening has ended, leave the new window in Home.
+
 ## Standard folders
 
 [D407](../decisions/D407-the-standard-folders-of-a-person.md) specifies Documents, Downloads and Projects for new accounts. Files and the Open and Save dialogs read all three locations from the account’s `user-dirs.dirs` through Kit (T660 and T689). Display translated labels and keep the exact on-disk names for navigation and file operations.
@@ -80,13 +82,13 @@ Test by switching accounts with a document open. Check that the second person mu
 | The system confirms the whole drive can come out | Say “Safe to unplug”. Withdraw it before another use. |
 | The service is unavailable, an eject failed or the outcome is unknown | Explain what is uncertain and offer a check or a retry. Keep any warning about earlier writes separate from the current status. |
 
-**Today** only a confirmed eject qualifies. **Under study in T2305** the system could close idle volumes after writing everything out and confirm safety without an explicit eject. No timer, missing activity or empty list of apps can substitute for that confirmation.
+The [disk service](../os/docs/external-disks.md) can also confirm that a newly connected drive nobody has opened is safe. An eject result and the current status answer different questions. An open drive still needs ejecting. Keep automatic closing off in Files pending the handoff trials in T2305. No timer, missing activity or empty list of apps can substitute for system confirmation.
 
 **Connected drives (T2031, T2305).** Before showing “Safe to unplug”, read the [disk state](../os/docs/external-disks.md) again through Kit. Check that the same attachment still has `takingOut.now === "safe"` and the same `since` number. A queued notice expires when that number changes. Closing every volume alone gives no assurance. Another account opening a volume, even for reading, ends the previous confirmation. Treat a missing, unfamiliar or stale value and a lost service as `notKnown`.
 
 **Before displaying the label (T2497).** Desktop 68 supplies the check. When the watch reports `safe`, call `disks.isSafeNow(attachment, since)` and leave the label hidden until it returns true for the current display. Keep watching `disks.state` to withdraw the label. A disk that leaves the list still needs its own matching eject result.
 
-Give the status component a key containing the attachment and `since`. Unmount it when hidden, when the reading becomes uncertain or when Files asks to open a volume. Discard late replies. Recheck on returning to the sidebar or resuming a session, even if the watch still shows the old number.
+Keep one check per window, attachment and `since` for the current showing. Discard it when hidden, when the reading becomes uncertain or when Files asks to open a volume. Discard late replies. Recheck on returning to the sidebar or resuming a session, even if the watch still shows the old number. A new request or a failed safety check in one window withdraws the old advice in every window.
 
 Test by confirming drive A, switching to B and opening A elsewhere while the watch is delayed. On returning to A, the label must stay hidden both while the new reading is pending and after it returns false. Also measure how long the sidebar takes to withdraw a visible label after another app opens the drive.
 
@@ -124,7 +126,9 @@ Check a drive still mounted in a development environment after the desktop close
 
 **When eject is blocked (T111, T2305).** Release idle previews, watchers and search work first. They must never reopen the disk behind a removal notice. Files calls `disks.eject(attachment)` once. The desktop watches the disk service for a new `busy` result from this person’s eject request, even if the request came from another app.
 
-For `kind: "busy"`, Files refreshes its volumes silently. The desktop alone names the apps using the disk (D173), shows the dialog and handles retries on the same attachment. A failed write needs a system notification even if the drive has already left the sidebar (T2580). The existing call gives Files neither a list of apps nor a separate reply from the dialog.
+For `kind: "busy"`, Files refreshes its volumes silently. The desktop alone names the apps using the disk (D173), shows the dialog and handles retries on the same attachment. The existing call gives Files neither a list of apps nor a separate reply from the dialog.
+
+**System notifications (T2580).** The desktop will issue one warning across all windows for a failed write, an eject that failed after sleep or a drive that vanished when a write was in progress or uncertain. Files does not send a second warning. Only the connected drive’s row in Files gives advice about unplugging.
 
 The desktop can offer to show an app, ask one or all to quit normally and eject, or cancel. It never forces an app to quit. If an app has no windows and cannot be asked to quit normally, leave it running and offer Try Again. An unknown holder, another account or a system task never gets an app quit action.
 

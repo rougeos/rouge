@@ -9,18 +9,30 @@ import {
 // Types.
 //
 
-interface Row {
+type Permission = "reauthentication" | "microphone";
+type IdentityState = AnswerState | "pending" | "unavailable";
+type MicrophoneState = "yes" | "no";
+
+interface Row<State> {
   readonly id: string;
   readonly name: string;
-  readonly state: AnswerState | "pending" | "unavailable";
+  readonly state: State;
 }
 
-export interface IdentityChecksController {
+interface AppRows {
+  readonly identity: Row<IdentityState> | undefined;
+  readonly microphone: Row<MicrophoneState> | undefined;
+  readonly isIncomplete: boolean;
+}
+
+export interface AppPermissionsController {
   readonly status: "loading" | "unavailable" | "ready";
-  readonly rows: readonly Row[];
-  readonly saving: string | undefined;
+  readonly identity: readonly Row<IdentityState>[];
+  readonly microphone: readonly Row<MicrophoneState>[];
+  readonly isIncomplete: boolean;
+  readonly saving: { readonly id: string; readonly word: Permission } | undefined;
   readonly problem: "changed" | "refused" | "unknown" | undefined;
-  readonly set: (id: string, isAllowed: boolean) => void;
+  readonly set: (id: string, word: Permission, isAllowed: boolean) => void;
   readonly refresh: () => void;
 }
 
@@ -28,7 +40,6 @@ export interface IdentityChecksController {
 // Controller.
 //
 
-const word = "reauthentication";
 const readers = {
   answers,
   read: answersService.read,
@@ -37,11 +48,12 @@ const readers = {
   follow: (signal: AbortSignal, onProgress: (jobs: AppJobs) => void) => followService(appsService.watch, {}, { signal, onProgress }),
 };
 
-const loading: IdentityChecksController = {
-  status: "loading", rows: [], saving: undefined, problem: undefined, set: () => {}, refresh: () => {},
+const loading: AppPermissionsController = {
+  status: "loading", identity: [], microphone: [], isIncomplete: false,
+  saving: undefined, problem: undefined, set: () => {}, refresh: () => {},
 };
 
-function answer(app: AppAnswers | undefined) {
+function answer(app: AppAnswers | undefined, word: Permission) {
   return app?.words.find(entry => entry.word === word)?.state;
 }
 
@@ -49,36 +61,54 @@ function sameBuild(app: InstalledApp, other: Pick<InstalledApp, "id" | "place" |
   return app.id === other.id && app.place === other.place && app.source === other.source && app.commit === other.commit;
 }
 
-async function rowFor(
+async function rowsFor(
   source: typeof readers, app: InstalledApp, saved: AppAnswers | undefined, revision: number, signal: AbortSignal,
-): Promise<Row | undefined> {
+): Promise<AppRows> {
   const { id } = app;
   const label = app.name.kind === "value" ? cleaned(app.name.value).trim() : "";
   const name = label && label !== id ? isolated(Array.from(label).slice(0, 100).join("")) : id;
   const result = await source.access(id, signal);
   const access = result.kind === "done" && sameBuild(app, result.value) ? result.value : undefined;
-  const declares = access?.asks.kind === "value" ? access.asks.value.includes(word) : undefined;
-  let state = answer(saved);
-  if (!declares && state !== "yes" && state !== "no") {
-    if (declares === undefined) throw new Error("Unknown app permissions");
-    return undefined;
-  }
-  if (declares === undefined || access?.isFirstStart.kind !== "value") return { id, name, state: "unavailable" };
-  if (declares && access.isFirstStart.value) return { id, name, state: "pending" };
+  const declares = access?.asks.kind === "value" ? access.asks.value.includes("reauthentication") : undefined;
+  const isFirstStart = access?.isFirstStart.kind === "value" ? access.isFirstStart.value : undefined;
+  const hasInstallation = app.place !== "account" || app.installation.kind === "value";
 
-  // The list omits apps without saved answers. Read this one explicitly so an older
-  // service that doesn't know the word cannot be mistaken for an unanswered choice.
-  if (!saved && !signal.aborted) {
-    const result = await source.read(id, { signal });
-    if (result.kind === "read" && result.revision === revision) state = answer(result.apps.find(entry => entry.id === id));
+  // The system asks about recording on first use, independently of the launch questions.
+  // A fresh installation can still have its predecessor's answers until it starts.
+  const recording = answer(saved, "microphone");
+  const hasRecordingAnswer = recording === "yes" || recording === "no";
+  const microphone: Row<MicrophoneState> | undefined = hasRecordingAnswer && isFirstStart === false && hasInstallation
+    ? { id, name, state: recording } : undefined;
+
+  let state = answer(saved, "reauthentication");
+  let identity: Row<IdentityState> | undefined;
+  if (declares || state === "yes" || state === "no") {
+    if (declares === undefined || isFirstStart === undefined) {
+      identity = { id, name, state: "unavailable" };
+    } else if (isFirstStart) {
+      if (declares) {
+        identity = { id, name, state: "pending" };
+      }
+    } else {
+      // The list omits apps without saved answers. Read this one explicitly so an older
+      // service that doesn't know the word cannot be mistaken for an unanswered choice.
+      if (!saved && !signal.aborted) {
+        const result = await source.read(id, { signal });
+        if (result.kind === "read" && result.revision === revision) {
+          state = answer(result.apps.find(entry => entry.id === id), "reauthentication");
+        }
+      }
+      identity = { id, name, state: hasInstallation && state ? state : "unavailable" };
+    }
   }
-  if (app.place === "account" && app.installation.kind !== "value") state = undefined;
-  return { id, name, state: state ?? "unavailable" };
+  const isIncomplete = declares === undefined || identity?.state === "unavailable" ||
+    (hasRecordingAnswer && (isFirstStart === undefined || !hasInstallation));
+  return { identity, microphone, isIncomplete };
 }
 
-export const useIdentityChecks = controller(function useIdentityChecks(
+export const useAppPermissions = controller(function useAppPermissions(
   writer: Pick<AnswersService, "save">, source: typeof readers = readers,
-): IdentityChecksController {
+): AppPermissionsController {
   const surface = useContext(SurfaceContext);
   const [page, setPage] = useState(loading);
 
@@ -86,11 +116,11 @@ export const useIdentityChecks = controller(function useIdentityChecks(
     let stream: AbortController | undefined;
     let request = new AbortController();
     let shown = loading;
-    let problem: IdentityChecksController["problem"];
+    let problem: AppPermissionsController["problem"];
     let isRefreshing = false;
     let hasChanged = false;
 
-    function show(next: IdentityChecksController) {
+    function show(next: AppPermissionsController) {
       shown = next;
       setPage(next);
     }
@@ -100,7 +130,7 @@ export const useIdentityChecks = controller(function useIdentityChecks(
       stream?.abort();
       stream = undefined;
       isRefreshing = false;
-      const failure: IdentityChecksController = {
+      const failure: AppPermissionsController = {
         ...loading, status: "unavailable", problem,
         refresh: () => { if (shown === failure) refresh(); },
       };
@@ -130,27 +160,32 @@ export const useIdentityChecks = controller(function useIdentityChecks(
         if (installed.size !== apps.length || apps.some(app => !app.id || cleaned(app.id) !== app.id)) return unavailable();
         const { revision } = reading.value;
         const saved = new Map(reading.value.apps.map(app => [app.id, app]));
-        const rows: (Row | undefined)[] = [];
+        const rows: AppRows[] = [];
         // One Access per installed app. Bound concurrent requests and keep List order.
         const queue = apps.entries();
         async function readNext() {
           for (const [index, app] of queue) {
             if (signal.aborted) return;
-            rows[index] = await rowFor(source, app, saved.get(app.id), revision, signal);
+            rows[index] = await rowsFor(source, app, saved.get(app.id), revision, signal);
           }
         }
         await Promise.all(Array.from({ length: Math.min(4, apps.length) }, readNext));
         if (signal.aborted) return;
 
-        const ready: IdentityChecksController = {
-          status: "ready", rows: rows.filter(row => row !== undefined), saving: undefined, problem,
+        const ready: AppPermissionsController = {
+          status: "ready",
+          identity: rows.map(app => app.identity).filter(row => row !== undefined),
+          microphone: rows.map(app => app.microphone).filter(row => row !== undefined),
+          isIncomplete: rows.some(app => app.isIncomplete),
+          saving: undefined, problem,
           refresh: () => { if (shown === ready) refresh(); },
-          set: (id, isAllowed) => {
+          set: (id, word, isAllowed) => {
             if (signal.aborted || shown !== ready) return;
-            const row = ready.rows.find(row => row.id === id);
+            const choices = word === "reauthentication" ? ready.identity : word === "microphone" ? ready.microphone : [];
+            const row = choices.find(row => row.id === id);
             if (!row || row.state === "pending" || row.state === "unavailable") return;
             if (row.state === (isAllowed ? "yes" : "no")) return;
-            void save(ready, installed.get(id)!, isAllowed, revision, signal);
+            void save(ready, installed.get(id)!, word, isAllowed, revision, signal);
           },
         };
         show(ready);
@@ -159,10 +194,12 @@ export const useIdentityChecks = controller(function useIdentityChecks(
       }
     }
 
-    async function save(ready: IdentityChecksController, app: InstalledApp, isAllowed: boolean, revision: number, signal: AbortSignal) {
+    async function save(
+      ready: AppPermissionsController, app: InstalledApp, word: Permission, isAllowed: boolean, revision: number, signal: AbortSignal,
+    ) {
       hasChanged = false;
       problem = undefined;
-      show({ ...ready, saving: app.id, problem, refresh: loading.refresh });
+      show({ ...ready, saving: { id: app.id, word }, problem, refresh: loading.refresh });
       try {
         // A new copy can have the same id and commit. Check the installation too.
         const list = await source.list(signal);

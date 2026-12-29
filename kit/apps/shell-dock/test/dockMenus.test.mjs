@@ -85,3 +85,10 @@ test("Quit has Force Quit as its alternate (T2541)", () => {
   assert.equal(quit.alternate.value, "quitByForce");
   assert.equal(quit.alternate.isDestructive, true);
 });
+
+test("Force Quit on an entry of a package names the package, which it ends (T2549)", () => {
+  const label = packageName => appMenu({ name: "LibreOffice Calc", packageName, isKept: false, isSystem: false, windows: [] }, "stuck").find(e => e.value === "quitByForce").label;
+  assert.equal(label(undefined).message, "Force Quit");
+  // (Run with no transform, the name is under a number.)
+  assert.deepEqual([label("LibreOffice").message, label("LibreOffice").values], ["Force Quit {$_0}", { _0: "LibreOffice" }]);
+});

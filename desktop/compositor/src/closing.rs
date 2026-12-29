@@ -100,6 +100,8 @@ pub struct Quitting {
     from: From,
     /// The apps that a piece named, or the starts that Task Manager did.
     ids: Vec<String>,
+    /// Of a piece's order: each window with the name that it was chosen by, which is told if it stays.
+    names: Vec<(Window, String)>,
     asked: Asked,
     /// Those that were asked and whose question was then brought forward: what the person does with them,
     /// and with a dialog they open later, is theirs. They are only watched for staying.
@@ -157,9 +159,18 @@ impl Comp {
         self.menu_goes();
         self.quit_back(|q| matches!(q.from, From::Piece { by: its, .. } if its == by) && q.ids.iter().any(|id| ids.contains(id)));
         let who = self.apps_who();
-        let is_named = |w: &Window| matches!(client_id(w).and_then(|c| who.get(&c).cloned()), Some(Which::App(id)) if ids.contains(&id));
-        let of: Vec<Window> = self.windows().filter(|w| w.alive() && is_named(w)).cloned().collect();
-        self.quit_order(From::Piece { i, generation, by }, ids, of);
+        // By what a window is shown as, or by its package: a part's Quit is that part's windows, and
+        // a package's is all of them.
+        let name_of = |w: &Window| {
+            let its = who.get(&client_id(w)?)?;
+            let names = [self.shown_as(w, &who)?, its.clone()];
+            names.into_iter().find_map(|a| match a {
+                Which::App(id) if ids.contains(&id) => Some(id),
+                _ => None,
+            })
+        };
+        let names: Vec<(Window, String)> = self.windows().filter(|w| w.alive()).filter_map(|w| Some((w.clone(), name_of(w)?))).collect();
+        self.quit_order(From::Piece { i, generation, by }, ids, names.iter().map(|(w, _)| w.clone()).collect(), names);
     }
 
     /// Task Manager's order (quit_orders.rs) to quit the copies of `starts`, each a unit's start with
@@ -195,15 +206,15 @@ impl Comp {
             quit_orders::tell(&order, if has_window { Word::Asked(copy) } else { Word::NoWindow(copy) });
         }
         let of: Vec<Window> = copies.iter().map(|(_, w)| w.clone()).collect();
-        self.quit_order(From::Copies { order, program: peer.number, copies }, &ids, of);
+        self.quit_order(From::Copies { order, program: peer.number, copies }, &ids, of, Vec::new());
     }
 
-    fn quit_order(&mut self, from: From, ids: &[String], of: Vec<Window>) {
+    fn quit_order(&mut self, from: From, ids: &[String], of: Vec<Window>, names: Vec<(Window, String)>) {
         // One that another order brought back from being minimized is this one's to put back too.
         let was_minimized: Vec<Window> = of.iter().filter(|w| self.quitting.iter().any(|q| q.asked.minimized.contains(w))).cloned().collect();
         let mut asked = self.ask_from_now(of);
         asked.minimized.extend(was_minimized);
-        self.quitting.push(Quitting { from, ids: ids.to_vec(), asked, answering: Vec::new(), quiet: Vec::new() });
+        self.quitting.push(Quitting { from, ids: ids.to_vec(), names, asked, answering: Vec::new(), quiet: Vec::new() });
         self.closing_follow();
     }
 
@@ -328,15 +339,7 @@ impl Comp {
         order.asked.minimized.retain(|w| !kept.contains(w));
         // (One whose app is paused has not read its word to close: it is not to close later.)
         self.close_taken_back(&kept.iter().filter(|w| !held.contains(w)).map(|w| (w.clone(), true)).collect::<Vec<_>>());
-        let who = self.apps_who();
-        let mut ids: Vec<&String> = kept
-            .iter()
-            .filter_map(|w| match client_id(w).and_then(|c| who.get(&c)) {
-                Some(Which::App(id)) => Some(id),
-                _ => None,
-            })
-            .collect();
-        ids.dedup();
+        let ids: std::collections::BTreeSet<&String> = order.names.iter().filter(|(w, _)| kept.contains(w)).map(|(_, id)| id).collect();
         match &order.from {
             From::Piece { i, by, .. } => {
                 for id in ids {
@@ -482,12 +485,12 @@ impl Comp {
         self.ask_to_close(&mut closing.asked, &open);
         let who = self.apps_who();
         let mut left: Vec<(Which, bool, bool)> = Vec::new();
-        for client in open.iter().filter_map(client_id).filter(|c| closing.apps.contains(c)) {
-            let Some(which) = who.get(&client) else { continue };
+        for (w, client) in open.iter().filter_map(|w| Some((w, client_id(w)?))).filter(|(_, c)| closing.apps.contains(c)) {
+            let Some(which) = self.shown_as(w, &who) else { continue };
             let (answers, is_paused) = (!self.client_stuck(&client), self.client_paused(&client));
-            match left.iter_mut().find(|(w, ..)| w == which) {
+            match left.iter_mut().find(|(w, ..)| *w == which) {
                 Some((_, a, p)) => (*a, *p) = (*a && answers, *p || is_paused),
-                None => left.push((which.clone(), answers, is_paused)),
+                None => left.push((which, answers, is_paused)),
             }
         }
         let left = serde_json::Value::Array(

@@ -32,6 +32,9 @@ def check(name, *commands, linux=None, timed=False):
 
 
 CHECKS = [
+    # AGENTS.md is read whole by every harness (T2585).
+    check("AGENTS.md is short enough to be read whole",
+          PY + ["os/tools/agents-size", "self-test"], PY + ["os/tools/agents-size"]),
     # The services checker against its planted faults (T213), as a user (an
     # unreadable folder) and as root (a device node, a file capability).
     check("self-test of the services checker, as a user", PY + ["os/tools/service-check-test"]),

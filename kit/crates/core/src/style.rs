@@ -46,6 +46,9 @@ pub struct Style {
     pub max_h: Option<Length>,
     pub grow: Option<f32>,
     pub shrink: Option<f32>,
+    /// `grow` starts from the content's size (`flex-auto`), not from nothing.
+    #[serde(rename = "basisAuto")]
+    pub basis_auto: Option<bool>,
     pub aspect: Option<f32>,
     pub pt: Option<f32>,
     pub pr: Option<f32>,
@@ -322,7 +325,7 @@ impl Style {
 
     /// Later wins, field by field; conditional parts merge recursively.
     pub fn merge(&mut self, o: &Style) {
-        merge_fields!(self, o; dir wrap items justify self_ w h min_w max_w min_h max_h grow shrink aspect
+        merge_fields!(self, o; dir wrap items justify self_ w h min_w max_w min_h max_h grow shrink basis_auto aspect
             pt pr pb pl mt mr mb ml gap abs hidden fill grad radius corners curve corner_smoothing bw bws bc bstyle opacity shadow
             blur bblur bsat rot rotate_x rotate_y perspective transform_origin scale scale_x scale_y off clip ring bar_top bar_bottom bar_start bar_end bar_edge bar_corners bounce_x bounce_y fade fade_s fade_e fade_share fade_min_s fade_min_e fade_reveal_s fade_reveal_e fade_inset_s fade_inset_e edge_fade edge_fade_s edge_fade_e edge_fade_t edge_fade_b
             edge_fade_inset_s edge_fade_inset_e edge_fade_inset_t edge_fade_inset_b edge_fade_band_s edge_fade_band_e edge_fade_band_t edge_fade_band_b

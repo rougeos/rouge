@@ -28,6 +28,7 @@ interface ReportSectionProps {
 //
 
 const Layout = tiwi(Column)`
+  select-text
   w-full
   gap-3
 `;

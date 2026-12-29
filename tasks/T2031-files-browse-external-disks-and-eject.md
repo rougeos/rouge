@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-29T09:59Z
+updated: 2026-12-29T10:47Z
+blocked: Waiting for the image 26 VM evidence on df51840afd and Kit’s desktop 72 integration through e59dbbe24f. Recheck New Window after installation. The chooser and NTFS Save trials still need T659, T2035 and T2305.
 parent: T117
 ---
 
@@ -345,3 +346,37 @@ Start with a focused design round and the interface with the system. Check the i
 - 2026-12-29T09:57Z The disk controller compiles. Files now shares pending requests across windows so a second sidebar can withdraw removal advice even before the disk watch catches up. Each window keeps its own volume reader.
 - 2026-12-29T09:58Z OS confirmed image 26 has desktop 70 and plans T2321. Requested a trial with disposable media. Filed Kit T2580 for the warning when a drive vanishes and its sidebar row is gone. Keep numbered busy eject with the desktop’s T111 dialog.
 - 2026-12-29T09:59Z OS agreed to stage this branch on a disposable image 26 VM when its test images exist. Include two partitions, two people, reconnect, a busy eject, eject just after opening and eject during a write. A physical drive’s power-off is a separate test.
+- 2026-12-29T10:00Z Kit confirmed it will watch for failed writes and unexpected removal on the desktop in T2580, once across Files windows. The earliest build for those warnings is desktop 72. Files does not send a second notice.
+- 2026-12-29T10:02Z The first 15 controller tests pass. A queue refusal and a lost eject reply both keep the live reader until Kit reports a change.
+  - A rejected safety check withdraws an earlier confirmation in both simulated Files windows. The held Kit watch test also saw the new file state before the watch caught up.
+- 2026-12-29T10:03Z Handed the external disk controller and its tests to Apps for integration. TypeScript and all 17 targeted tests pass, including blur and refocus, stale clicks, and late replies during a switch or close.
+  - The checks used controlled replies and Kit’s simulated disk service. They did not mount external media or run on the installed desktop.
+- 2026-12-29T10:05Z The signed Files branch c18b94bdd1 passed 66 focused checks, type and component checks, production bundling and German and Korean catalog validation. Both translations are drafts.
+  - The Linux trials in T2032 also open Photos on a test partition, eject from its sibling and open Photos in Home. Only the Home file should remain there.
+- 2026-12-29T10:07Z The sidebar ignores a click on its current selection. While a slow disk opens, keeping Home selected can prevent a return to Home from cancelling the request. I’m checking cancellation and consecutive keyboard selections across volume changes.
+- 2026-12-29T10:09Z A new Files UI test held three Open replies. Returning Home, starting a search and beginning a New Folder draft each cancelled the pending request. Delivering all three replies afterwards left Home and the draft intact.
+- 2026-12-29T10:10Z One local Retry check read the cache as a new visitor during a refresh and failed twice. The existing browser still had its error snapshot. The check now uses the mounted reader’s view and verifies the same failure after Retry. Both this and the slow drive case passed 12 consecutive runs.
+- 2026-12-29T10:11Z Both first Linux trials passed including the return from Studio to Home after eject from Archive. Following up on df51840afd with a connected card and the keyboard focus fix in T2032. The ordinary Files app and the scenes share these controls.
+- 2026-12-29T10:12Z Clarified the Files spec against OS and Kit. The system can confirm a newly connected drive before anyone opens it. Files checks the current interval each time the sidebar is shown. An old eject result alone cannot give that assurance. T2580 warnings stay with the desktop.
+- 2026-12-29T10:16Z Sent OS the tested Files revision df51840afd for a disposable image 26 VM with two accounts. Sent Kit both signed commits for integration after desktop 71.
+  - The branch adds browsing and whole-drive eject. The chooser, volume edits, transfers and automatic closing stay outside this change. Verify immediate eject, a busy writer, cancelling Save and reconnecting a different drive with the same name. Test actual power-off separately.
+- 2026-12-29T10:16Z blocked: Waiting for OS image 26 and Kit’s joint build. Check the installed sidebar, removal while writing, a second account and reconnect. The chooser and NTFS Save trials also need T659, T2035 and the T2305 handoffs.
+- 2026-12-29T10:19Z OS confirmed all five cases at df51840afd in a disposable two-account VM. The arm64 test image is building in run 52497626092. OS is preparing two-partition drives with the same labels and a slow background writer.
+  - OS will supply pictures, logs and the disk tree for each step. Only cancelling Save in a foreground app might need a separate test app. Physical power-off remains with OS on the test PC.
+- 2026-12-29T10:21Z Preparing the installed trial of the Files disk sidebar in a virtual machine: bundle built, scripts and a dry run on an older image first.
+- 2026-12-29T10:27Z Dry run of the trial scripts on an older image in a VM went through; ready to run on image 26.
+- 2026-12-29T10:28Z OS rehearsed the steps on image 23, which does not count as the image 26 trial. Keep df51840afd pinned. One retry is expected while the original eject is still pending and nobody has cancelled. After Cancel, closing the window later must not eject.
+  - The VM will use a small editor to ask about saving. Its second account has a terminal session. This checks the first user’s dialog and the other user’s access. Switching between two graphical sessions remains separate.
+- 2026-12-29T10:29Z unblocked: Fix the New Window behavior found in the image 23 rehearsal while image 26 builds. The installed trial stays on df51840afd.
+- 2026-12-29T10:29Z started: Use the active volume opening and current folder for a new browser under D556. Keep external paths out of Home and restored windows.
+- 2026-12-29T10:29Z The new browser currently copies the saved Home path. That is wrong while the visible folder belongs to a volume. Kit’s opened.again() can give the second window a separate reader for the same opening, even if the first window closes. It refuses an intervening eject or different opening.
+- 2026-12-29T10:31Z All 19 disk controller tests passed. The second reader survives closing its source, and a late reply after returning Home, ejecting or changing the opening is released. Added Linux checks for Ctrl+N and Ctrl+W in Studio/Photos, the saved Home rows and selection in each window.
+- 2026-12-29T10:31Z Signed e59dbbe24f on kit/t2032-files-disks. The local bundle, type check, component structure, translation checks and 69 focused tests passed. OS still has df51840afd for the first image 26 trial.
+- 2026-12-29T10:32Z Hosted trial runs 52501680823 (arm64) and 52501689037 (x86_64) now exercise New Window, disk and Home in the same session. The comparison uses different files in Photos under each root.
+- 2026-12-29T10:32Z Asked Kit about a quick separate Close after cancelling Save. The existing T111 desktop check waits until the busy dialog returns before closing the app. The delay depends on whether the compositor saw a child dialog. This is a question about coverage, with no installed failure observed.
+- 2026-12-29T10:34Z Kit asked to test the interval before the busy dialog returns. Asked OS to repeat case 4 with a separate manual close within two seconds of cancelling Save, alongside the delayed close. Check whether the eject number or mounted state changes without another request.
+- 2026-12-29T10:36Z Hosted trials 52501680823 on arm64 and 52501689037 on x86_64 passed 867 tests and 186 behavior checks on each, including 24 disk checks. The one macOS-only check passed locally. All nine disk pictures match across processors.
+  - Both windows showed the card’s Harbor.jpg, selected only in the first. Closing the second kept the original selection. Their saved rows stayed in Home. Eject from the other partition returned to Home and its different Photos folder.
+  - Sent Kit e59dbbe24f for desktop 72. OS confirmed case 4b on the pinned df51840afd build will record the quick separate close after cancelling Save, the eject number and mount state.
+- 2026-12-29T10:36Z blocked: Waiting for the image 26 VM evidence on df51840afd and Kit’s desktop 72 integration through e59dbbe24f. Recheck New Window after installation. The chooser and NTFS Save trials still need T659, T2035 and T2305.
+- 2026-12-29T10:47Z Kit confirmed e59dbbe24f is in the desktop 72 queue after both sidebar commits. Kit is investigating the quick close after cancelling Save in T111.
