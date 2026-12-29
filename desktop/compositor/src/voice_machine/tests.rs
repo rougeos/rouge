@@ -192,7 +192,8 @@ fn off_the_target_and_the_connection_go_after_ten_seconds() {
     };
     let mut walk = Walk::new(true);
     walk.up_to("on", true, 0);
-    assert!(!off(&mut walk).contains(&Act::Target(true)));
+    // (A change of the reader is told on, though the target stays wanted.)
+    assert_eq!(off(&mut walk)[0], Act::Target(true));
     for code in [213, 201, 230, 225] {
         walk.reply(code);
     }
