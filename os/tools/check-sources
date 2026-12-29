@@ -122,6 +122,7 @@ CHECKS = [
     # Which cache entries are deleted (T2107).
     check("self-test of os/tools/gh-cache", PY + ["os/tools/gh-cache", "self-test"]),
     # What is saved under an exact name, and that name (T2107).
+    check("self-test of os/tools/ci-keys", ["os/tools/ci-keys", "self-test"]),
     check("self-test of os/tools/own-cache and os/tools/ci-blobs-key",
           ["os/tools/own-cache", "self-test"], ["os/tools/ci-blobs-key", "self-test"]),
     # The count of the Mac's virtual machines and the wait for room (T2639).
