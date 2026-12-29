@@ -149,6 +149,12 @@ export const FileDialog: FC<FileDialogProps> = props => {
     setRefusal(undefined);
   }, [path, snapshot]);
 
+  useLayoutEffect(() => {
+    if (check?.kind === "nameRefused") {
+      void native.focusFirst(nameField);
+    }
+  }, [check]);
+
   const { destinations } = useStandardFolders();
   const { folder, places, sections, fullPath, needsPath } = useMemo(() => {
     const home = t.string`Home`;
@@ -194,6 +200,8 @@ export const FileDialog: FC<FileDialogProps> = props => {
     : check?.kind === "notAllowed" ? t`Choose a different file.`
     : check?.kind === "folderUnavailable" || snapshot?.error ? t`Can’t open this folder`
     : check?.kind === "noAnswer" ? t`The disk didn’t respond. Try again.`
+    : check?.kind === "noRoom" ? t`Not enough space. Try another disk.`
+    : check?.kind === "roomUnknown" ? t`Can’t check free space. Try again.`
     : reviewDestination ? t`Check the destination again.`
     : openChoice?.kind === "tooMany" ? t`Choose at most ${openChoice.limit} files.`
     : openChoice?.kind === "reselect" ? t`Select the files again.`
@@ -325,7 +333,8 @@ export const FileDialog: FC<FileDialogProps> = props => {
       status={status}
       name={name}
       nameField={nameField}
-      error={refusal?.name === name ? refusal.reason : undefined}
+      error={check?.kind === "nameRefused" ? t`Choose a name Windows can use on this disk.`
+        : refusal?.name === name ? refusal.reason : undefined}
       isLoading={!snapshot}
       isQuickLookOpen={!!item}
       canSave={canConfirm && !isReplacing}

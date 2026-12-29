@@ -148,3 +148,25 @@ test("the run-time merge is stable by identity", () => {
   twreg({ "px-9": { pl: 36, pr: 36 } });
   assert.deepEqual(twm("px-9"), { pl: 36, pr: 36 });
 });
+
+test("styled templates: two variants that can both be on, each with a part of one value, are refused", () => {
+  const errors = (body) => transformSource(`import { tiwi } from "@rouge-kit/style";\nexport const A = tiwi.view\`${body}\`;\n`, "/app/src/A.tsx", r).diagnostics.map((d) => d.message);
+  const curve = "ease-[cubic-bezier(0.8,-0.001,0.2,1)]";
+  for (const [base, a, b] of [["transition", "duration-[400ms]", curve], ["absolute", "left-2", "top-2"], ["", "rounded-t-lg", "rounded-b-lg"], ["border", "border-l-4", "border-t-4"], ["shadow-sm", "shadow-md", "shadow-red-200"]]) {
+    const [message, ...more] = errors(`${base} \${{ isA: "${a}", isB: "${b}" }}`);
+    assert.ok(message?.includes(`"${a}" and "${b}"`) && message.endsWith("write both in one variant"), `${a} ${b}: ${message}`);
+    assert.deepEqual(more, []);
+    // The options of one group are never on together, and the base alone may set the other part.
+    assert.deepEqual(errors(`${base} \${{ group: { one: "${a}", two: "${b}" } }}`), [], a);
+  }
+  assert.deepEqual(errors('transition duration-300 \${{ isA: "ease-in-out", isB: "bg-black" }}'), []);
+  assert.deepEqual(errors('transition \${{ isA: "duration-200", isB: "duration-300" }}'), []);
+  // A component's variant against one of the component it extends.
+  const extended = transformSource('import { tiwi } from "@rouge-kit/style";\nconst Card = tiwi.view`shadow-md ${{ isUrgent: "shadow-red-200" }}`;\nconst Big = tiwi(Card)`${{ glow: "shadow-xl" }}`;\n', "/app/src/A.tsx", r);
+  assert.match(extended.diagnostics.map((d) => `${d.line} ${d.message}`).join(), /^3 "shadow-red-200" and "shadow-xl"/);
+  // Under CSS variants in one string, too.
+  assert.match(r.resolveClasses("transition sm:duration-500 dark:ease-in-out".split(" ")).issues[0].message, /^"sm:duration-500" and "dark:ease-in-out"/);
+  assert.deepEqual(r.resolveClasses("border-2 dark:border-l-4".split(" ")).style.dark.bws, [2, 2, 2, 4]);
+  const { radius, dark } = r.resolveClasses("rounded-lg dark:rounded-t-none".split(" ")).style;
+  assert.deepEqual(dark.corners, [0, 0, radius, radius]);
+});

@@ -28,6 +28,7 @@ const JUDGED_BY = {
   id: "packages/components/test/description.py",
   title: "packages/components/test/description.py",
   windows: "packages/components/test/several_windows.py",
+  windowPictures: "apps/shell-dock/test/dock.py",
 };
 
 /** The text from the first `opening` after `start` to the bracket that closes it. */

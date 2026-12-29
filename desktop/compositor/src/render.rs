@@ -75,15 +75,15 @@ fn last_frame(states: &SurfaceData) -> &Cell<Option<LastFrame>> {
 }
 
 /// A surface that no screen shows: the callbacks it waits for go out, unless its last ones did less
-/// than `FRAME_THROTTLE` ago. Then, when they do.
-fn answer_unseen(states: &SurfaceData, time: Duration) -> Option<Duration> {
+/// than `apart` ago. Then, when they do.
+fn answer_unseen(states: &SurfaceData, time: Duration, apart: Duration) -> Option<Duration> {
     let mut attrs = states.cached_state.get::<SurfaceAttributes>();
     let pending = &mut attrs.current().frame_callbacks;
     if pending.is_empty() {
         return None;
     }
     let last = last_frame(states);
-    let due = last.get().map_or(Duration::ZERO, |l| l.0 + FRAME_THROTTLE);
+    let due = last.get().map_or(Duration::ZERO, |l| l.0 + apart);
     if time < due {
         return Some(due);
     }
@@ -174,6 +174,8 @@ smithay::backend::renderer::element::render_elements! {
     Black=Black,
     /// A popup or a window that has gone, as its picture (leaving.rs).
     Leaving=crate::leaving::LeavingElement<<R as smithay::backend::renderer::RendererSuper>::TextureId>,
+    /// A minimized window's small picture in the dock (pictures.rs).
+    WindowPicture=Rounded<crate::leaving::LeavingElement<<R as smithay::backend::renderer::RendererSuper>::TextureId>>,
 }
 
 /// The scene's elements for a renderer.
@@ -222,6 +224,8 @@ pub struct SceneInput<'a> {
     pub edge: Option<&'a crate::edge::Edge>,
     /// Where the dock is while it hides (hiding.rs).
     pub hiding: &'a crate::hiding::Hiding,
+    /// The small pictures of the minimized windows (pictures.rs).
+    pub pictures: &'a crate::pictures::WindowPictures,
     /// The grips' tints, when shown (grips_show.rs).
     pub grip_tints: &'a crate::grips_show::Tints,
     /// Whether surfaces' materials are blurred (material.rs, blur.rs).
@@ -328,6 +332,7 @@ macro_rules! scene_input {
             corners_top: $c.corners_top(screen),
             edge: Some(&$c.edge).filter(|e| e.is_drawn() && screen == $c.main_screen()),
             hiding: &$c.hiding,
+            pictures: &$c.window_pictures,
             grip_tints: &$c.screens[screen].grip_tints,
             // Off for a failure, the materials stay in the scene, drawn as nothing, so that a
             // blur can be tried again on one (schedule.rs, `Health`).
@@ -1106,6 +1111,23 @@ pub struct Rounded<E> {
     at: Point<i32, Physical>,
 }
 
+/// The dark layer over what is cut by `clip`, as strong as its `dim`: `black` over `geo`, but for the
+/// squares at the corners, where what is cut is drawn as dark itself.
+pub fn dark_layer<R>(r: &mut R, black: &MemoryRenderBuffer, size: Size<i32, Logical>, geo: Rectangle<i32, Physical>, clip: RoundClip, was: Option<RoundClip>) -> Option<OutElem<R>>
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    let src = Rectangle::from_size((1.0, 1.0).into());
+    match MemoryRenderBufferRenderElement::from_buffer(r, geo.loc.to_f64(), black, Some(clip.dim), Some(src), Some(size), Kind::Unspecified) {
+        Ok(inner) => Some(OutElems::RoundedLayer(Rounded { inner: Snapped { inner, geo, id: None }, clip, was, hidden: Vec::new(), outside_only: true, at: geo.loc })),
+        Err(e) => {
+            tracing::warn!("a dark layer: {e:?}");
+            None
+        }
+    }
+}
+
 /// The most rectangles of a window's own opaque surfaces kept to hide what
 /// is under them in its corners (`window_framed`).
 const HIDDEN_MAX: usize = 32;
@@ -1119,6 +1141,11 @@ fn relative(rects: impl IntoIterator<Item = Rectangle<i32, Physical>>, at: Point
 }
 
 impl<E> Rounded<E> {
+    /// One that is whole of its own, with nothing in front of it that belongs to it.
+    pub fn new(inner: E, clip: RoundClip) -> Rounded<E> {
+        Rounded { inner, clip, was: None, hidden: Vec::new(), outside_only: false, at: clip.rect.loc }
+    }
+
     pub fn corner_squares(&self) -> Vec<Rectangle<i32, Physical>> {
         self.clip.squares()
     }
@@ -2371,6 +2398,12 @@ where
             let app = App::of(l.wl_surface());
             let before = out.len();
             out.extend(l.render_elements::<AppSurface<R>>(r, loc, Scale::from(scale), 1.0).into_iter().map(|e| OutElems::Surface(Counted::new(app, e))));
+            // Behind its popups.
+            let pictures = s.pictures.elements(r, l.wl_surface(), geo.size, loc, scale);
+            if !pictures.is_empty() {
+                let own = before + crate::pictures::own_from(&out[before..], l.wl_surface());
+                out.splice(own..own, pictures);
+            }
             tag(s, &out[before..], &format!("layer {}", l.namespace()));
             // A layer's material behind it, its fill first (its popups' are not drawn yet).
             let parts = crate::blur::parts_px(l.wl_surface(), loc, scale);
@@ -2753,12 +2786,7 @@ pub fn window_framed<R>(
             None => clip.rect,
         };
         if let Some((at, buf)) = &f.dim_round {
-            let geo = placed(*at);
-            let src = Rectangle::from_size((1.0, 1.0).into());
-            match MemoryRenderBufferRenderElement::from_buffer(r, geo.loc.to_f64(), buf, Some(crate::frames::STUCK_DIM), Some(src), Some(at.size), Kind::Unspecified) {
-                Ok(e) => out.push(OutElems::RoundedLayer(Rounded { inner: Snapped { inner: e, geo, id: None }, clip, was, hidden: Vec::new(), outside_only: true, at: geo.loc })),
-                Err(e) => tracing::warn!("frame: {e:?}"),
-            }
+            out.extend(dark_layer(r, buf, at.size, placed(*at), clip, was));
         }
         if !cut.is_empty() {
             // Front to back: each surface is hidden, in the squares, where
@@ -3547,6 +3575,7 @@ impl Comp {
     /// A surface shown nowhere (covered) gets its pending ones once a second
     /// (`FRAME_THROTTLE`) after its last, here, even when nothing is drawn: a
     /// client waiting on one would otherwise wait for ever on an idle screen.
+    /// (A dock that hides gets them sooner for a moment: hiding.rs.)
     /// The wake-up is at the earliest such deadline.
     pub fn send_frame_callbacks(&mut self, screen: ScreenId) {
         self.mark_windows(screen);
@@ -3587,7 +3616,7 @@ impl Comp {
                 // Smithay sent them (or there were none): counted from now.
                 last_frame(states).set(Some(LastFrame(time)));
             } else {
-                next = earlier(next, answer_unseen(states, time));
+                next = earlier(next, answer_unseen(states, time, self.hiding.callbacks_apart(surface, self.frame_duration(screen))));
             }
         };
         for w in self.windows_shown(screen) {
@@ -3615,7 +3644,7 @@ impl Comp {
         let time = self.start.elapsed();
         let mut next = None;
         for l in self.lock_program.on(&self.screens[screen].output) {
-            l.with_surfaces(|_, states| next = earlier(next, answer_unseen(states, time)));
+            l.with_surfaces(|_, states| next = earlier(next, answer_unseen(states, time, FRAME_THROTTLE)));
         }
         let _ = self.dh.flush_clients();
         if let Some(at) = next {
@@ -3643,7 +3672,7 @@ impl Comp {
         let time = self.start.elapsed();
         let mut next = None;
         for w in self.windows().filter(|w| only.is_none_or(|o| o == *w) && self.space.away(w).is_some()) {
-            w.with_surfaces(|_, states| next = earlier(next, answer_unseen(states, time)));
+            w.with_surfaces(|_, states| next = earlier(next, answer_unseen(states, time, FRAME_THROTTLE)));
         }
         let _ = self.dh.flush_clients();
         let Some(at) = next else { return };

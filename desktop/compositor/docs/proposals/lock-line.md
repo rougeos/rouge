@@ -55,7 +55,7 @@ At the sign-in screen, and only there, a state has four more (T2326):
 | Word | Meaning |
 | --- | --- |
 | `people` | Everyone with an account, in the list's order: `user` (the sign-in name), `name` (the full name, or null), `state` as the account service says it (`active`: signed in; `closing`: just being signed out), `unsaved` (the last sign-out could not save everything) |
-| `chosen` | The `user` whose password the field takes. Null: nobody, and then there is no field. There is none either while everyone is `closing`, but for a sign-in that runs |
+| `chosen` | The `user` whose password the field takes. Null: nobody, and then there is no field: there is nobody at all, or, for 2 s at most, who was picked on the screen before is not in the list yet. There is none either while everyone is `closing`, but for a sign-in that runs |
 | `step` | Of a sign-in that runs, once the service has said it: `checking`, `starting` (the password was right, the desktop starts), `showing`. Else null |
 | `why` | Of a sign-in too. Beside `cannot` and `wait`, where there is a reason: the service's (`memory`, `space`, `closing`, `image`, `repair`, `account`, `error`, `request`), or `desktop` for one that did not start. Else null |
 
@@ -114,6 +114,9 @@ of a percent.
 The last three stand until the next key, or for 10 s. `closed` says that apps were asked to close before that. No
 name and no number of anything is told.
 
+`join` is there after a saved network was chosen here: `goes` while the desktop's program joins it, for 100 s at most,
+and `failed` until the next key, or for 10 s. Nothing says which network, and nothing is said of one that was joined.
+
 ## What it says
 
 | Line | Counts |
@@ -121,8 +124,9 @@ name and no number of anything is told.
 | `{"drawn":7}` | Its pictures of state 7 are committed, on every output |
 | `{"submit":"now"}` | Return. After a press on it, once for each press, and not with an empty field, but for somebody who is signed in |
 | `{"choose":"tom"}` | At the sign-in screen: this person is chosen, by the sign-in name. After a press on it, once for each press, and only one of `people`. It empties the field and gives up a sign-in that runs. **On a person's own locked screen**, with `others`: the service is asked to bring that person forward. It empties the field and ends a check. Null is somebody else, who is then picked at the sign-in screen. While `change` is true it counts nowhere |
-| `{"menu":"open"}`, `{"menu":"closed"}` | `open` after a press on it, once for each press; else it is answered with `closed` |
+| `{"menu":"open"}`, `{"menu":"closed"}` | `open` after a press on it, once for each press; else, and while it rests or a password is checked, it is answered with `closed`. After one that comes while it rests it is told a state anew, and is at rest once it has drawn that: the menu may be on the picture before |
 | `{"start":"restart"}` | One of the list above. After a press on it, once for each press, not while a password is checked, and never at the sign-in screen, which has no desktop to do it. Sleep goes on at once, and the others have the question first |
+| `{"join":"7f3a90c2"}` | A saved network, by the network service's id for it: 1 to 64 letters and digits, and anything else ends the program. As `start`, and 5 s after the last one at the earliest. (One with no password is joined only while the computer is on no network: lock-and-sign-in.md, section 8) |
 | `{"answer":"yes"}`, `{"answer":"no"}` | To that question. `yes` after a press on it that began when the question was drawn |
 | `{"bar":"closed"}` | Tab went past the bar's last stop, or `backtab` before its first: the keys are the field's again. It is not answered |
 

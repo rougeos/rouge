@@ -18,7 +18,7 @@ trap '[ -z "$hang" ] || { sudo umount -l "$dir/hangs"; sudo kill "$hang"; } || t
   [ -z "$puller" ] || kill "$puller" 2>/dev/null || true
   unmount pull || true; [ ! -e /dev/mapper/kit-pull ] || sudo dmsetup remove --force kit-pull || true
   [ -z "${loop:-}" ] || sudo losetup -d "$loop" || true
-  for v in btrfs ext4 exfat vfat small disk; do unmount $v || true; done; rm -rf "$dir"' EXIT
+  for v in btrfs ext4 exfat vfat ntfs small disk; do unmount $v || true; done; rm -rf "$dir"' EXIT
 
 check() { # check NAME yes|no SEEN
   if [ "$2" = yes ]; then echo "PASS fs-volumes.$1: $3"; else echo "FAIL fs-volumes.$1: $3"; failed=$((failed + 1)); fi
@@ -36,6 +36,7 @@ missing=()
 command -v mkfs.btrfs >/dev/null || missing+=(btrfs-progs)
 command -v mkfs.exfat >/dev/null || missing+=(exfatprogs)
 command -v mkfs.vfat >/dev/null || missing+=(dosfstools)
+command -v mkntfs >/dev/null || missing+=(ntfs-3g)
 [ ${#missing[@]} = 0 ] || sudo apt-get install -y -q --no-install-recommends "${missing[@]}" >/dev/null
 
 for fs in btrfs ext4; do
@@ -73,6 +74,15 @@ for fs in exfat vfat; do
   check "$fs.unavailable" "$(same "$(grep -c 'cannot prove which item it is$' <<<"$answer")" 2)" "$(tr '\n' ' ' <<<"$answer")"
   check "$fs.not-there.missing" "$(same "$(tail -1 <<<"$answer")" "none: the item is not there")" "$(tail -1 <<<"$answer")"
 done
+
+# NTFS, which the kernel's own driver mounts, as the base does. Small: a check fills it.
+ntfs=
+mkdir "$dir/ntfs"; truncate -s 64M "$dir/ntfs.img"; mkntfs -q -F -Q "$dir/ntfs.img" >/dev/null
+if why=$(sudo mount -t ntfs3 -o "loop,uid=$(id -u),gid=$(id -g),iocharset=utf8" "$dir/ntfs.img" "$dir/ntfs" 2>&1); then
+  ntfs=/v/ntfs
+else
+  echo "UNJUDGED fs-volumes.ntfs.unavailable: this runner does not mount it: $why"
+fi
 
 # A volume that a copy fills.
 mkdir "$dir/small"; truncate -s 16M "$dir/small.img"; mkfs.ext4 -q "$dir/small.img"; mount_ small
@@ -127,6 +137,14 @@ out=$(docker run --rm --privileged --network none -u 0 -v /dev:/dev -v "$repo:/s
 grep -E "^on a mount" <<<"$out" || true
 [ $ok = yes ] || tail -40 <<<"$out"
 check holds.own-volume "$([ $ok = yes ] && [ "$(grep -c '^on a mount' <<<"$out")" = 6 ] && echo yes || echo no)" "$(grep -E '^test result' <<<"$out" || echo 'no result')"
+
+# NTFS: its type number, the names that Windows does not allow, and its room.
+if [ -n "$ntfs" ]; then
+  out=$(inside env KIT_FS_NTFS="$ntfs" bash -c "$program" test fs::tests::on_ntfs --exact --nocapture 2>&1) && ok=yes || ok=no
+  grep -E "^on ntfs" <<<"$out" || true
+  [ $ok = yes ] || tail -40 <<<"$out"
+  check ntfs.names-and-room "$([ $ok = yes ] && grep -q '^on ntfs' <<<"$out" && echo yes || echo no)" "$(grep -E '^test result' <<<"$out" || echo 'no result')"
+fi
 
 # A folder opened below an open one: a mount under it, and another disk that comes to the same path.
 below=
