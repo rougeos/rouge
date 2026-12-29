@@ -242,6 +242,9 @@ def swallowed_start():
         held = s.has("installer-confirm") and s.starts() == 1
         back = s.comes("installer-disks", 120)
         said = s.says()
+        if not back:
+            check("installer.a-start-that-never-arrives-gives-the-choice-back", False, {"held": held, "says": said, "log": s.logged()})
+            return
         # Nothing is held: the disk is chosen anew, and the question asked, before a second Start.
         plans = s.relay.calls.count("Plan")
         s.press("installer-choose-11")
