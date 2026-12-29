@@ -8,14 +8,24 @@ use rustix::fs::{Mode, OFlags};
 
 /// The text of a file of `most` bytes or fewer. Links are followed.
 pub fn text(path: &Path, most: u64) -> io::Result<String> {
+    counted(path, most, &mut 0)
+}
+
+/// The same; `read` grows by the bytes that were read, whatever came of them.
+pub fn counted(path: &Path, most: u64, read: &mut u64) -> io::Result<String> {
     let flags = OFlags::RDONLY | OFlags::NONBLOCK | OFlags::NOCTTY | OFlags::CLOEXEC;
     let file = File::from(rustix::fs::open(path, flags, Mode::empty())?);
     if !file.metadata()?.is_file() {
         return Err(io::ErrorKind::InvalidInput.into());
     }
-    let mut text = String::new();
-    file.take(most.saturating_add(1)).read_to_string(&mut text)?;
-    if text.len() as u64 > most { Err(io::ErrorKind::FileTooLarge.into()) } else { Ok(text) }
+    let mut text = Vec::new();
+    let done = file.take(most.saturating_add(1)).read_to_end(&mut text);
+    *read = read.saturating_add(text.len() as u64);
+    done?;
+    if text.len() as u64 > most {
+        return Err(io::ErrorKind::FileTooLarge.into());
+    }
+    String::from_utf8(text).map_err(|_| io::ErrorKind::InvalidData.into())
 }
 
 /// The file with this text in the place of what it had, all at once. What stands where it is written
