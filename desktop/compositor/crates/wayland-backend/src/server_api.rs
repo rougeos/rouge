@@ -582,12 +582,12 @@ impl<D> Backend<D> {
         self.backend.poll_fd()
     }
 
-    /// From `end` on, a client's requests are left for a later call of
-    /// [`Backend::dispatch_all_clients`], after at least one.
+    /// Past `time` in one call, what a client has left waits for a later call of
+    /// [`Backend::dispatch_all_clients`]. At least one request is done.
     #[cfg(any(target_os = "linux", target_os = "android", target_os = "redox"))]
     #[inline]
-    pub fn turn_ends(&mut self, end: std::time::Instant) {
-        self.backend.turn_ends(end)
+    pub fn turn_lasts(&mut self, time: std::time::Duration) {
+        self.backend.turn_lasts(time)
     }
 
     /// Dispatches all pending messages from the specified client.

@@ -28,7 +28,7 @@
  use std::{
      os::unix::io::{AsRawFd, BorrowedFd, OwnedFd},
      sync::{Arc, Mutex},
-+    time::Instant,
++    time::{Duration, Instant},
  };
  
  use super::{
@@ -68,9 +68,9 @@
 +        Ok(Self { state: Arc::new(Mutex::new(State::new(poll_fd, waiting_fd))) })
      }
  
-+    /// From this moment on a client's requests are left for a later call, after at least one.
-+    pub fn turn_ends(&self, end: Instant) {
-+        self.state.lock().unwrap().turn_ends = Some(end);
++    /// Past this long, what a client has left waits for a later call. At least one request is done.
++    pub fn turn_lasts(&self, time: Duration) {
++        self.state.lock().unwrap().turn_lasts = Some(time);
 +    }
 +
      pub fn flush(&self, client: Option<ClientId>) -> std::io::Result<()> {
@@ -81,7 +81,7 @@
      }
  
 +    /// Reads one client's socket once and does what it asked. The kernel goes round those that wait
-+    /// (epoll_wait(2)), so each has its turn. Those that `turn_ends` stopped come one a call, first
++    /// (epoll_wait(2)), so each has its turn. Those that `turn_lasts` stopped come one a call, first
 +    /// come first, and have one place in the kernel's round together. 0: nobody waits.
      #[cfg(any(target_os = "linux", target_os = "android", target_os = "redox"))]
      pub fn dispatch_all_clients(&self, data: &mut D) -> std::io::Result<usize> {
@@ -119,16 +119,26 @@
              let cleanup = self.state.lock().unwrap().cleanup();
              cleanup(&self.handle(), data);
          }
-@@ -147,13 +170,19 @@
+@@ -114,8 +137,6 @@
+         target_os = "macos"
+     ))]
+     pub fn dispatch_all_clients(&self, data: &mut D) -> std::io::Result<usize> {
+-        use std::time::Duration;
+-
+         let poll_fd = self.poll_fd();
+         let mut dispatched = 0;
+         let mut events = Vec::<Event>::with_capacity(32);
+@@ -147,13 +168,20 @@
          client_id: InnerClientId,
      ) -> std::io::Result<usize> {
          let mut dispatched = 0;
 +        let mut may_read = true;
++        let since = Instant::now();
          let handle = self.handle();
          let mut state = self.state.lock().unwrap();
          loop {
-+            // A request is done: the next one waits when the caller's turn is over.
-+            let over = dispatched > 0 && state.turn_ends.is_some_and(|end| Instant::now() >= end);
++            // A request is done: the next one waits when this client's turn is over.
++            let over = dispatched > 0 && state.turn_lasts.is_some_and(|time| since.elapsed() >= time);
 +            if over && state.wait_its_turn(client_id.clone()) {
 +                break;
 +            }
@@ -151,7 +161,7 @@
          net::UnixStream,
      },
      sync::{Arc, Mutex, Weak},
-+    time::Instant,
++    time::Duration,
  };
  
  use crate::{
@@ -163,8 +173,8 @@
 +    /// meanwhile; `waiting_fd` is in it for them all, and is ready while somebody waits.
 +    pub(crate) waiting: VecDeque<InnerClientId>,
 +    pub(crate) waiting_fd: OwnedFd,
-+    /// When the caller wants to have its thread back.
-+    pub(crate) turn_ends: Option<Instant>,
++    /// How long one client's requests are done before the rest is left for a later call.
++    pub(crate) turn_lasts: Option<Duration>,
      pub(crate) default_max_buffer_size: usize,
  }
  
@@ -180,7 +190,7 @@
              poll_fd,
 +            waiting: VecDeque::new(),
 +            waiting_fd,
-+            turn_ends: None,
++            turn_lasts: None,
              default_max_buffer_size: DEFAULT_MAX_BUFFER_SIZE,
          }
      }
@@ -246,12 +256,12 @@
          self.backend.poll_fd()
 +    }
 +
-+    /// From `end` on, a client's requests are left for a later call of
-+    /// [`Backend::dispatch_all_clients`], after at least one.
++    /// Past `time` in one call, what a client has left waits for a later call of
++    /// [`Backend::dispatch_all_clients`]. At least one request is done.
 +    #[cfg(any(target_os = "linux", target_os = "android", target_os = "redox"))]
 +    #[inline]
-+    pub fn turn_ends(&mut self, end: std::time::Instant) {
-+        self.backend.turn_ends(end)
++    pub fn turn_lasts(&mut self, time: std::time::Duration) {
++        self.backend.turn_lasts(time)
      }
  
      /// Dispatches all pending messages from the specified client.

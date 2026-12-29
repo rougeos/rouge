@@ -1,7 +1,7 @@
 use std::{
     os::unix::io::{AsRawFd, BorrowedFd, OwnedFd},
     sync::{Arc, Mutex},
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 use super::{
@@ -70,9 +70,9 @@ impl<D> InnerBackend<D> {
         Ok(Self { state: Arc::new(Mutex::new(State::new(poll_fd, waiting_fd))) })
     }
 
-    /// From this moment on a client's requests are left for a later call, after at least one.
-    pub fn turn_ends(&self, end: Instant) {
-        self.state.lock().unwrap().turn_ends = Some(end);
+    /// Past this long, what a client has left waits for a later call. At least one request is done.
+    pub fn turn_lasts(&self, time: Duration) {
+        self.state.lock().unwrap().turn_lasts = Some(time);
     }
 
     pub fn flush(&self, client: Option<ClientId>) -> std::io::Result<()> {
@@ -102,7 +102,7 @@ impl<D> InnerBackend<D> {
     }
 
     /// Reads one client's socket once and does what it asked. The kernel goes round those that wait
-    /// (epoll_wait(2)), so each has its turn. Those that `turn_ends` stopped come one a call, first
+    /// (epoll_wait(2)), so each has its turn. Those that `turn_lasts` stopped come one a call, first
     /// come first, and have one place in the kernel's round together. 0: nobody waits.
     #[cfg(any(target_os = "linux", target_os = "android", target_os = "redox"))]
     pub fn dispatch_all_clients(&self, data: &mut D) -> std::io::Result<usize> {
@@ -137,8 +137,6 @@ impl<D> InnerBackend<D> {
         target_os = "macos"
     ))]
     pub fn dispatch_all_clients(&self, data: &mut D) -> std::io::Result<usize> {
-        use std::time::Duration;
-
         let poll_fd = self.poll_fd();
         let mut dispatched = 0;
         let mut events = Vec::<Event>::with_capacity(32);
@@ -171,11 +169,12 @@ impl<D> InnerBackend<D> {
     ) -> std::io::Result<usize> {
         let mut dispatched = 0;
         let mut may_read = true;
+        let since = Instant::now();
         let handle = self.handle();
         let mut state = self.state.lock().unwrap();
         loop {
-            // A request is done: the next one waits when the caller's turn is over.
-            let over = dispatched > 0 && state.turn_ends.is_some_and(|end| Instant::now() >= end);
+            // A request is done: the next one waits when this client's turn is over.
+            let over = dispatched > 0 && state.turn_lasts.is_some_and(|time| since.elapsed() >= time);
             if over && state.wait_its_turn(client_id.clone()) {
                 break;
             }

@@ -234,6 +234,8 @@ def step(hc, renderer, target, work):
             # 47 ms a frame where four processors are for them all. So the longest answer is judged, not the frames.
             say(other[-1] < APP and len(other) > 10, f"{who}: another app is answered: {len(other)} times, {other[len(other) // 2] * 1000:.1f} ms, {other[-1] * 1000:.0f} at the longest, and draws {FRAMES} frames in {drawn} ms")
             say(seen[0] * 2 > seen[-1] > 0, f"{who}: each of them has its turn: from {seen[0]} to {seen[-1]} answers, {seen[n // 2]} in the middle")
+        # Their windows go once what they had sent is done, and would cover the next.
+        hc.wait_for(lambda: not any(x["app_id"] == "org.example.Parts" for x in hc.ask(ctl, {"cmd": "windows"}, timeout=60)["windows"]), 60)
         path = os.path.join(rt, "wayland-turns")
         in_order(hc, path, ctl, say)
         leaves(hc, path, ctl, app, comp, say)

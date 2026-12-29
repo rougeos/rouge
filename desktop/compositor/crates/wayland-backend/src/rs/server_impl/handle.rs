@@ -6,7 +6,7 @@ use std::{
         net::UnixStream,
     },
     sync::{Arc, Mutex, Weak},
-    time::Instant,
+    time::Duration,
 };
 
 use crate::{
@@ -32,8 +32,8 @@ pub struct State<D: 'static> {
     /// meanwhile; `waiting_fd` is in it for them all, and is ready while somebody waits.
     pub(crate) waiting: VecDeque<InnerClientId>,
     pub(crate) waiting_fd: OwnedFd,
-    /// When the caller wants to have its thread back.
-    pub(crate) turn_ends: Option<Instant>,
+    /// How long one client's requests are done before the rest is left for a later call.
+    pub(crate) turn_lasts: Option<Duration>,
     pub(crate) default_max_buffer_size: usize,
 }
 
@@ -48,7 +48,7 @@ impl<D> State<D> {
             poll_fd,
             waiting: VecDeque::new(),
             waiting_fd,
-            turn_ends: None,
+            turn_lasts: None,
             default_max_buffer_size: DEFAULT_MAX_BUFFER_SIZE,
         }
     }
