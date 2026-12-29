@@ -119,6 +119,7 @@ An app of another maker that opens a file through the desktop has that file itse
 Between a press on "Open with" and the app's having the file, nothing may use the drive. So Kit, before it hands a file over, asks for a hold on the socket `$XDG_RUNTIME_DIR/rouge-portal/hold`, and our file dialog holds before it answers.
 
 - **Who may ask:** the person's own programs outside a sandbox (`rouge-peer`). An app in a sandbox cannot reach the socket.
+- **How many at once:** four of one process, 16 in all. One more is not answered, and its files go as they would without a hold.
 - **The words:** one line `{"app":"ID","uris":[…]}`, answered `{"paths":[…]}` with `held`, `closed` (on a volume that is not open any more) or `other` for each; without `app`, nothing is held and only what is closed is told. Then `{"handed":["UNIT",…]}`: the files went out, to an app that these units start; or `{"left":true}`: nothing did. A connection that ends without a word counts as `handed`, with no unit.
 - **How long:** while the caller is connected, ten minutes at most. Then while a unit that was asked to start the app has processes, and 60 s more. An app that is seen running has a hold of its own, by the rule above, beside this one. An app outside Flatpak is never seen: its hold ends with those limits. Only a unit named for the app counts.
 - **`held` is proof:** a handle on a volume that is mounted there.

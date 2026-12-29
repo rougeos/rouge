@@ -1931,7 +1931,8 @@ shares no build with the renderer.
     is looked at: an app that closes everything and comes back has quit, for the person, and if it asks
     again it is in the list again. A new connection that is taken before the end of the old one is seen
     keeps the stop, one taken after it does not. A stop outlives a restart of the piece.
-  - One app has 64 surfaces that ask, at most; one more is not counted.
+  - One app has 64 surfaces that ask, at most; one more is not counted. The list has 128 apps at most, the
+    first by name; one more is not counted either.
   - **An app that asks through the portal** (T1119) names no surface. The portal's service says which app
     it is, over `rouge_awake_v1` ([protocols/rouge-awake-v1.xml](protocols/rouge-awake-v1.xml)), and it
     counts while the last frame showed any window of that app. The rest is the same: one line in the

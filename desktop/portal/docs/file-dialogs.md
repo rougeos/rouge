@@ -278,12 +278,12 @@ The service keeps one record for each request, in one place, changed by one task
 
 - **The bus calls `Choose` and `Alive` carry no time limit,** and that is said in the code: bus libraries commonly end a call after 25 seconds by themselves. What ends a request is this table alone.
 - **`Alive` is asked every 5 seconds,** one question at a time, and only while a request waits.
-- **Before the 30 or the 10 seconds of the table end a request, it is asked once more** and has 2 seconds to answer: a dialog shown in the last moment counts (found by Apps). That question goes out also while another one is open, for the answer to an older one says how it was then. So Files can have 17 of them at most, and an answer to one counts for those before it.
+- **Before the 30 or the 10 seconds of the table end a request, it is asked once more** and has 2 seconds to answer: a dialog shown in the last moment counts (found by Apps). That question goes out also while another one is open, for the answer to an older one says how it was then. So Files can have 65 of them at most, and an answer to one counts for those before it.
 - **The 10 seconds begin** when the service first hears a 2, whatever it heard before.
 - **`Close` goes to the connection that has the request,** also when Files' name is another one's by now.
 - **`Close` can come right behind its request,** on another interface and another path. So both go through one place, in the order they arrive, and no object is made for a request. A request's path is free for the next one as soon as `Close` is answered.
 - **The front end's call is always answered,** also after `Close`, so that nothing waits there.
-- **At most** 8 requests for one app and 16 in all. All apps with no id share one app's part. One more ends at once. So two names that a program outside a sandbox makes up can fill all 16: accepted, for the person sees the dialogs.
+- **At most** 8 requests for one app. An app that has none open always gets one, up to 64 in all; one that has some gets another while fewer than 16 are open. All apps with no id share one app's part. One more ends at once. Only a program outside a sandbox can make up names: accepted, for the person sees the dialogs.
 - **An app that asks too often is refused at once,** without Files: more than 4 requests at a stroke, then more than one a second. So one app cannot keep Files or this service busy with requests it closes again. 64 apps are counted at a time, each by itself. New names beyond that count as one app together, and those that were there keep their own count.
 - **When this service ends,** the front end tells the apps, and Files sees the name go and closes its dialogs. A request does not survive a restart of the service.
 - **Before the session is up,** or after it, there is nobody to choose: Files cannot start, and the request ends as a start that failed.
