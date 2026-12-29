@@ -7,6 +7,8 @@
 // or started what is in it. Never by their name or their time. Where a scope cannot be tied so, the
 // app's copies are marked `isLaunchUnsure`.
 //
+// A launch whose app has not been started (`isWaiting`, as `apps.runs` tells it) is no copy yet.
+//
 // Who reads it: any program outside a sandbox, as it could ask the service manager itself. No
 // sandboxed app can: it has neither the manager nor the control groups.
 import { ownSlice, observeUnitUse, type UnitUse } from "./runningApps.ts";
@@ -48,6 +50,8 @@ export interface StartedRun {
   readonly unit?: string;
   readonly since?: number;
   readonly pid?: number;
+  /** The unit is up and its app has not been started: it waits for the person's answer. */
+  readonly isWaiting?: true;
 }
 
 /** What the desktop kept of a start that it saw (appStarts.ts). */
@@ -75,6 +79,7 @@ export function joinCopies(
   isEntryStill: (id: string, entry: SeenStart["entry"]) => boolean | undefined, joined: Joined,
 ): readonly AppCopy[] {
   const useOf = (run: StartedRun) => (run.unit === undefined ? undefined : use.get(run.unit));
+  runs = runs.filter((run) => !run.isWaiting);
   const services = runs.filter((run) => !isScope(run.unit ?? ""));
   const scopesOf = new Map<StartedRun, StartedRun[]>();
   const loose: StartedRun[] = [];

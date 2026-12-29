@@ -558,7 +558,7 @@ Its value is `{"runs":[…],"ends":[…]}`:
   over: `starting`, `running` or `ending`. `start` is the manager's id of that one start (its invocation id).
   Each also has, where known, `unit` (its name), `since` (when it began, milliseconds since 1970) and `pid` (a
   service's main process), for `apps.copies`, which is made in the app's own process
-  (packages/system/src/appCopies.ts);
+  (packages/system/src/appCopies.ts), and `waits` where its app has not been started (below);
 - an end, `{"id":…,"start":…,"how":"fault","status":11}`, for each start that ended by itself, until the app's
   next start. 64 at most, and 512 runs.
 
@@ -585,6 +585,27 @@ change comes whole in the manager's own signals, and nothing is read again but a
   60, and what was being ended still is: a manager that is slow is when that is needed.
 - **512 units at most.** Those that run are read first, and one that is over gives way to one that runs.
 - **A manager that comes back** has another connection, and all of it is read anew.
+
+**A start that has not started its app** (T2649). The manager calls a unit up as soon as its program runs, and
+for a Flatpak that program is `flatpak run`, which may wait for the person's answer about what the app may do
+([Flatpak's patch](../../os/docs/flatpak-ceiling.md)), for an hour if it stands so long. So a service whose main
+process is `flatpak run` and is in no Flatpak scope is told as `starting`, with `waits`. `apps.running` and
+`apps.copies` leave such a unit out. It is `flatpak` by the file that the process runs, the image's own
+`/usr/bin/flatpak`, never by what the process calls itself: a program could otherwise hide itself from Task
+Manager. Where the file cannot be read, or is another, the start is as any.
+
+- **What ends the wait** is the sandbox's scope: `flatpak run` moves into it before it starts the sandbox, and
+  stays the unit's main process. Its unit's appearing is a signal that the helper follows.
+- **The processes are read when a run is new or comes up,** and again when another run is new. Nothing is read
+  on a timer.
+- **No answer, no scope:** a no, or a closed question, ends `flatpak run`, and the start ends as any does.
+- **Nothing is hidden for ever.** Only the unit that `flatpak run` itself sits in is left out. Once it is in its
+  scope the scope is there for itself, whether or not the two can be tied.
+- **A start from a terminal** has no unit of the app's until the scope is made.
+- **Anything else as the main process** is as before: an app that is no Flatpak, a script that runs `flatpak run`
+  and stays, a unit of `Type=simple` that was judged before its program ran.
+- While the manager is still running the program of a start's own unit (`app-ID@….service`), which takes
+  milliseconds, it is `waits` too, so that a Flatpak's is not counted before it is told apart.
 
 **How an end is judged,** from the unit's result and its main process's:
 

@@ -152,6 +152,29 @@ test("a new sandbox's scope is not a row of its own while it is not read", async
   assert.deepEqual(it.told.slice(from).filter((all) => all.length !== 1 || all[0].isLaunchUnsure), []);
 });
 
+test("a launch that still waits is no copy, beside another of its app too, until it has started", async (t) => {
+  const it = computer(t);
+  it.group(SERVICE, { memory: 100, pids: [10] });
+  it.group(SECOND, { memory: 30, pids: [11] });
+  const running = run("org.a.Maps", "a", SERVICE), waiting = run("org.a.Maps", "b", SECOND, { pid: 11, state: "starting", isWaiting: true });
+  it.runs([waiting]);
+  it.watch();
+  await it.until((all) => all.length === 0, "none");
+  it.runs([running, waiting]);
+  const one = await it.until((all) => all[0]?.cpu !== undefined, "the other copy");
+  assert.deepEqual(one.map((c) => c.start), ["a"]);
+  assert.deepEqual(it.told.filter((all) => all.some((c) => c.start === "b")), [], "never told");
+
+  // It moved into its sandbox's scope, and waits no more.
+  it.group(SERVICE, { memory: 100, pids: [10] });
+  it.group(SECOND, { memory: 0, pids: [] });
+  it.group(SCOPE, { memory: 200, pids: [11] });
+  it.process(11, 1);
+  it.runs([running, run("org.a.Maps", "b", SECOND, { pid: 11 }), run("org.a.Maps", "s", SCOPE)]);
+  const two = await it.until((all) => all.length === 2 && all[1].memory === 200, "both");
+  assert.deepEqual(two.map((c) => c.starts), [["a"], ["b", "s"]]);
+});
+
 test("a launch once seen whole stays one copy of one id as it ends", async (t) => {
   const it = computer(t);
   it.group(SERVICE, { pids: [] });

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T12:31Z
+updated: 2026-12-29T19:18Z
 ---
 
 ## Goal
@@ -38,3 +38,7 @@ The trials and the choice between the ways are with the coordinator.
   - Two small places give up where they should ask once more, and only while a service is restarting: the installer's text for a screen that cannot be shown, and the certificates an app gets at its start. Both are being repaired; image 27 does not wait for them.
 - 2026-12-29T12:31Z Callers under os/ read for how they take a closed connection; two reads now ask again, committed locally with tests for the coordinator to read.
 - 2026-12-29T12:31Z Read, and right: the installer's text screen and an app's certificates ask again while a service starts anew. This goes with image 28.
+- 2026-12-29T17:25Z Image 28's second full run is in its tests, none red at 17:25Z; the task goes on when that image is on main.
+- 2026-12-29T18:35Z Trial on the test image on a hosted runner begins, for the proof still missing.
+- 2026-12-29T18:57Z Seen on the test image (hosted): the new row SV17 passes, 15 starts and 1.7 s of processor time in a minute of calls, one call answered after mending, socket untouched. With the waits taken out it fails (757 starts, 67 s). The row is on base/two-proofs for the coordinator.
+- 2026-12-29T19:18Z Coordinator: the new test row SV17 (a service that cannot start, called for a minute without pause: 15 starts, 1.7 s of processor time, and it answers again once its reason is gone) is read and accepted for image 31. The first point stays open until one more case is measured.

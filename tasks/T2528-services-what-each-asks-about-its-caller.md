@@ -1,11 +1,11 @@
 ---
 id: T2528
 title: Services: what each asks about its caller is written once
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T11:33Z
+updated: 2026-12-29T18:24Z
 ---
 
 ## Goal
@@ -18,8 +18,8 @@ When: after the twenty-fourth joint branch and the administrator's question (T87
 
 ## Done when
 
-- [ ] One function each in os/peer for: the caller has left, who may call, the state file; the services use them
-- [ ] The services' tests are green and unchanged, and the rule on who may call is tested once
+- [x] One function each in os/peer for: the caller has left, who may call, the state file; the services use them
+- [x] The services' tests are green and unchanged, and the rule on who may call is tested once
 
 ## Log
 
@@ -27,3 +27,7 @@ When: after the twenty-fourth joint branch and the administrator's question (T87
 - 2026-12-29T10:35Z Copies listed; moving each question into os/peer, with no change of rule.
 - 2026-12-29T11:32Z Committed locally, not pushed: has_left, may_call, PEOPLE and the state file writer are in os/peer; review points for the coordinator are in the agent's report.
 - 2026-12-29T11:33Z Written and read: whether a caller has left, who may call and who counts as a person are each written once now, with no rule changed. It goes with image 27.
+- 2026-12-29T18:24Z checked: One function each in os/peer for: the caller has left, who may call, the state file; the services use them
+- 2026-12-29T18:24Z checked: The services' tests are green and unchanged, and the rule on who may call is tested once
+- 2026-12-29T18:24Z Each point is shown by image 28's green run (52568480452) or by the code on main (5388602ded).
+- 2026-12-29T18:24Z done

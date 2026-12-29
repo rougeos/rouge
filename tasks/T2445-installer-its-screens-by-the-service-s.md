@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T10:59Z
+updated: 2026-12-29T19:28Z
 parent: T1558
 ---
 
@@ -83,3 +83,12 @@ They are the system's own screens, drawn before there is a desktop, from the sam
   - Left: the pages on the stick with the real service, and the owner's look.
 - 2026-12-29T10:59Z The pages are on main with the desktop's 71st build (7fa4482bd6). The base confirms that the stick runs in English with a US keyboard, as the two lists show.
 - 2026-12-29T10:59Z assigned: kit-coordinator
+- 2026-12-29T16:23Z The plan's warnings are shown on the last page before erasing, where they were dropped before: little room on the disk, and two about the start-up keys beside Windows (T2625). Drawn and looked at; in the seventy-fourth's joint branch.
+- 2026-12-29T17:20Z The end page and the page before erasing are to say what happens to the start-up keys (T2625): today the app reads none of the service's fields on it. Asked of the base: the exact form of the new reason. For the seventy-fifth build.
+- 2026-12-29T17:22Z The start-up keys are on the pages, in the seventy-fifth's joint branch: before erasing, that they will be set or that Secure Boot is off; at the end, that they are set, or why not. Drawn and looked at, light and dark; no sentence is cut.
+  - Its check with real presses runs now. Open with the base: what sets the keys after a person has restored the factory ones.
+- 2026-12-29T17:23Z The base's answer: only the stick writes our keys, and with the factory keys back and Secure Boot on our system would not start. So the end page says why no keys were changed, and gives no advice.
+  - The two warnings before erasing keep theirs, and now say that it is done before installing.
+- 2026-12-29T17:45Z The installer's whole check passes on arm64 and x86_64 on the joint branch, with the three new ones about the start-up keys (gh-52574369575, gh-52574398342; those jobs' reds are the dock's).
+- 2026-12-29T18:47Z On main (6e252fc20d): the warnings about little room and about start-up keys beside Windows. The start-up keys' own pages come with the 75th.
+- 2026-12-29T19:28Z On main (cbceefe867): the start-up keys' pages. Left: the owner's look at the pages, and the stick's own mode with the real service.

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T15:44Z
+updated: 2026-12-29T19:05Z
 parent: T826
 ---
 
@@ -38,3 +38,5 @@ It waits for dev mode's switch and for the network of each person's apps (T2143)
   - Both outside readers get the service now, before its first piece goes to main with image 28.
 - 2026-12-29T15:41Z Review points repaired; the engine test's 25 rows pass in a Linux machine (arm64). Local commits, not pushed.
 - 2026-12-29T15:44Z Two outside readings are judged; what was right is repaired. The first piece is in image 28, the second (the engine ends when nobody uses it, and starts again at the next command) in image 29.
+- 2026-12-29T17:25Z Image 28's second full run is in its tests, none red at 17:25Z; the task goes on when that image is on main.
+- 2026-12-29T19:05Z In image 29, whose full run began at 18:34Z; it goes on with that run's result.

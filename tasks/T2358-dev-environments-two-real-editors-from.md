@@ -5,7 +5,8 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T10:04Z
+updated: 2026-12-29T19:01Z
+blocked: Waits for T2356 and T2357
 parent: T826
 ---
 
@@ -20,3 +21,7 @@ It waits for the links and the dialog.
 - [ ] Both are tried in their windows on the test PC: files, terminal, containers
 - [ ] A server started in the environment opens at localhost in the browser
 - [ ] What does not work is written down with its cause
+
+## Log
+
+- 2026-12-29T19:01Z blocked: Waits for T2356 and T2357

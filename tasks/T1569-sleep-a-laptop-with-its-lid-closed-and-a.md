@@ -5,7 +5,8 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-25
-updated: 2026-12-26T11:36Z
+updated: 2026-12-29T19:01Z
+blocked: Waits for T985, the second screen, and then for a real laptop
 parent: T985
 ---
 
@@ -54,3 +55,4 @@ Lean: 1
   - Read in the login service's source: its settings cannot say this. As it comes, it keeps a laptop with a monitor awake on battery too. No image of ours changes that today.
   - How it is meant to be built: a closed lid sleeps in every case, and a small part of ours holds that back only while both are connected.
   - It is built when the desktop draws on a second screen (T985), and tried on a real laptop.
+- 2026-12-29T19:01Z blocked: Waits for T985, the second screen, and then for a real laptop

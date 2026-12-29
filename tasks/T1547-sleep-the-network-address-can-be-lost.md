@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-25
-updated: 2026-12-29T16:15Z
+updated: 2026-12-29T17:46Z
 parent: T090
 ---
 
@@ -22,9 +22,9 @@ A person opening and closing a laptop's lid quickly could do the same. Which net
 
 ## Done when
 
-- [ ] The cause is known, from the network service's log and its source: ours, or the project's own
+- [x] The cause is known, from the network service's log and its source: ours, or the project's own
 - [x] Tried on the test PC, a few minutes: does a real card do it
-- [ ] Tried with the other network software (T897)
+- [x] Tried with the other network software (T897)
 - [ ] Repaired, or on the list in os/docs/upstream.md, with a test if it is ours
 
 ## Log
@@ -35,3 +35,12 @@ A person opening and closing a laptop's lid quickly could do the same. Which net
 - 2026-12-25T10:49Z checked: Tried on the test PC, a few minutes: does a real card do it
 - 2026-12-29T16:14Z started
 - 2026-12-29T16:15Z Making the case again in a virtual machine, with the network service's log and the link's events
+- 2026-12-29T17:01Z Happens again in the virtual machine with the network service that the first sighting used; its log points at what it does after a wake
+- 2026-12-29T17:12Z Cause seen: the network service's own handling of the wake; checking it with a trial that turns on that one thing and one that avoids it
+- 2026-12-29T17:24Z The cause is the network service's own: after a wake it can drop the request for the address and not ask again. Its project knows it and has a repair waiting to be merged. A small setting of ours avoided it in the trial
+  - The network software that today's image starts kept its address in every try
+- 2026-12-29T17:42Z Trials done, the trial machine removed. A proposal for the list of other projects' faults goes to the coordinator; nothing was reported anywhere
+- 2026-12-29T17:42Z checked: The cause is known, from the network service's log and its source: ours, or the project's own
+- 2026-12-29T17:46Z checked: Tried with the other network software (T897)
+- 2026-12-29T17:46Z The cause lies in the network service of systemd, which today's image does not start: at a wake it sets the connection up again and forgets to ask for an address. NetworkManager, which does start, kept its address in about 100 sleeps.
+  - A repair is already proposed in that project; it is on our list in os/docs/upstream.md, which comes with image 29. The task closes then.

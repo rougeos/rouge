@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-29T15:12Z
+updated: 2026-12-29T18:47Z
 ---
 
 ## Goal
@@ -208,3 +208,8 @@ More parts mean more machines at once, and each pays for its own start. So measu
 - 2026-12-29T14:36Z The red lines of column, the Wi-Fi question and popup-typing come from the faster picture reader alone: red 6 of 6 rounds (popup-typing 5 of 6), 0 of 6 without and 0 of 6 with the single-piece reply (gh-52538298483, gh-52538323475, gh-52538348565). Cause: reading a whole screen slowly had been a wait; the column was pressed while still sliding in, and the popover was read while fading in. Both are faults of the checks, not of the programs; repaired by waiting for rest.
 - 2026-12-29T14:38Z canvas-zoom's fit-swipe line comes from the single-piece reply alone: red 6 of 6 (gh-52538360499), 0 of 6 base and reader. The read now comes before the zoom's first frame; the check waits to see it move. The waits for inputs are left out: a check that nothing happens after a key would have waited less. A kit run is started on the branch.
 - 2026-12-29T15:12Z With all kept changes and repairs: popup-typing, column, the Wi-Fi questions and bar-walk green 6 rounds of 6 (gh-52544877335), canvas-zoom 6 of 6 (gh-52544885955).
+- 2026-12-29T15:27Z Kit run 52543278718: every behaviour part has the same PASS lines as main's 52537561521 on arm64, no new FAIL. Behaviour parts took 8722 s against 9915 (12%), the longest shard 978 s against 1150. One red line, the installer's picture script not ending within 60 s after its last check (it imports nothing changed here); the failed job is run again. dock, questions, memory-guarded, assistive and notices green 4 of 4 (gh-52544893802).
+- 2026-12-29T15:44Z Kit run 52543278718 is green on arm64 and macOS after the pictures job ran again: the installer's stop was not repeated. x86_64 did not run (the plan found nothing of it changed).
+  - The framework half saves 12% of the behaviour parts' time on arm64 (9915 s to 8722 s; longest shard 1150 to 978 s), under the 15% that was asked for. Proposal: by that bar, do not land it; the branch kit/t1394-parts-again is complete and green if the coordinator wants the 12%.
+- 2026-12-29T15:46Z The framework's half is read and in the seventy-fourth's joint branch, although it saves 12 percent of the work: the longest shard, which is what people wait for, goes from 1150 to 978 seconds. Every check runs as often as before, with the same number of passes.
+- 2026-12-29T18:47Z On main (6e252fc20d): pictures and the accessibility tree are read faster. The time of main's run is measured next.

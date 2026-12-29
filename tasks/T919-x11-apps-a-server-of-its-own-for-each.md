@@ -5,8 +5,7 @@ status: in-progress
 owner: t919-x11
 area: os
 created: 2026-12-23
-updated: 2026-12-29T03:19Z
-blocked: On main, in the test images. Left: memory and start time on the test PC with the new image, and the folder of its sockets on the list of what no app is ever given, which waits for T527.
+updated: 2026-12-29T18:52Z
 parent: T346
 ---
 
@@ -68,3 +67,8 @@ It starts once the ids kept for our own apps are on main (T527), since both chan
 - 2026-12-26T23:09Z checked: The program is an element of the image, pinned, with its licence and the few patches the owner allowed (D423); its size and what it links are written
 - 2026-12-29T03:19Z Game mode and X11, for the day apps get X11 (asked by the desktop for T1961): the desktop finds the game's own scope by the name, `rouge-x11@K.service` belongs to `app-flatpak-K.scope`.
   - To do then: the game's X server gets the same share of the processor as the game, because it draws for it (`os/files/game-mode/rouge-game`), with a row in the game mode's test.
+- 2026-12-29T18:20Z What the last part waited for (T527) has been on main for days; it goes on today. Without it an app that only knows X11, such as VLC from Flathub, opens no window: seen on the test image, and the Flatpak coordinator confirms that VLC asks for nothing else.
+- 2026-12-29T18:20Z started
+- 2026-12-29T18:21Z Flatpak's part (item 3) started on base/x11-flatpak.
+- 2026-12-29T18:35Z Flatpak patch 0020 written and building in a hosted trial; it gives each start its own X server and never the caller's. Test F34/F35 written.
+- 2026-12-29T18:52Z unblocked

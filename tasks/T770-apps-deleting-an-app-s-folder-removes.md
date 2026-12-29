@@ -1,11 +1,11 @@
 ---
 id: T770
 title: Apps: deleting an app's folder removes the app
-status: queued
+status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-28T05:33Z
+updated: 2026-12-29T19:04Z
 ---
 
 ## Goal
@@ -75,3 +75,9 @@ To settle in the design: which program does it (a small service of the account, 
 - 2026-12-28T05:33Z From Apps, with D448 (a Home of its own for every app):
   - an app whose only saved file lies in its own Home counts as one that has kept data.
   - So what this task reports about retained data looks into `home` too, once T2297 is on an image.
+- 2026-12-29T19:01Z started
+- 2026-12-29T19:03Z Apps confirms the agreements of December; the first piece needs no more fields.
+  - A document saved only at the root of the app's folder counts as data, also a file moved aside; empty mount points there do not.
+  - At a removal all branches are read again. One that arrived since the person confirmed means: nothing is removed, and the person is asked again.
+- 2026-12-29T19:03Z Piece 1 (record of an installed app): page written, work on branch base/app-record. The record is ~/apps/<id>/app.toml, written by the apps service's second half.
+- 2026-12-29T19:04Z Put right, from Apps: the folder meant is the app's home (~/apps/<id>/home). Only its empty mount points apps, config and user do not count; the config folder beside home is real data, and app.toml alone is none.
