@@ -1,0 +1,19 @@
+---
+id: T2629
+title: Accounts: an open folder stays writable when the whole disk is filled past the reserve
+status: queued
+owner: os-coordinator
+area: os
+created: 2026-12-29
+updated: 2026-12-29T14:53Z
+---
+
+## Goal
+
+When the disk is filled to its last byte, the reserve included, an open folder must keep what it has accepted.
+
+Seen once on main's run of image 25 (52522842964, stress part C), and not in image 27's run of the same test: after a program of the system's had filled data and bookkeeping, a write into the folder's own set-aside room failed. The folder's file system turned read-only, and the sign-out said that data may be lost. The files the test knew were all there at the next sign-in.
+
+A person cannot fill the reserve; only the system itself can. So it is rare, but it is about people's files.
+
+To find out first: whether a write into room that is already set aside can need new bookkeeping on the outer file system, and how much has to be kept free for it.

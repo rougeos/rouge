@@ -5,7 +5,7 @@ status: in-progress
 owner: t1619-beside
 area: os
 created: 2026-12-26
-updated: 2026-12-29T13:03Z
+updated: 2026-12-29T14:31Z
 parent: T1558
 ---
 
@@ -223,3 +223,9 @@ Lean: 1
 - 2026-12-29T12:55Z On image 25: beside a stand-in for Windows, our installer changed nothing outside the partitions it was given, also when it was cut off in the middle. The other system still started by its own entry.
 - 2026-12-29T12:59Z started
 - 2026-12-29T13:03Z A test for both systems starting with Secure Boot on beside another system (stand-in for Windows, throwaway keys) is written; a first trial runs on virtual firmware.
+- 2026-12-29T14:30Z Both systems start with Secure Boot on, on virtual firmware with a stand-in for Windows and throwaway keys: same disk and second disk, before and after an update and going back; registers 4, 7 and 11 equal from our list and from the firmware's.
+  - The installer does not yet write the keys or the start entry for this; the test writes them. With the other maker's keys alone, ours is refused.
+  - The test is on a work branch (I21, part IW), for the coordinator to read.
+- 2026-12-29T14:31Z In a virtual machine with Secure Boot on, our system and a stand-in for Windows both start, before an update, after it and after going back, on one disk and on two. The test writes the keys and the start entries itself.
+  - The installer does neither yet, so the point stays open: two tasks of their own now.
+  - The test goes in with image 29.

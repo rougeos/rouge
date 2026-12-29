@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T13:04Z
+updated: 2026-12-29T14:32Z
 blocked: Waiting for the installed Settings menu and service trials, a saved microphone change with a test recorder on desktop 71 or later, and the design review in T372. Additional Sound cases are in T2477.
 parent: T118
 ---
@@ -370,3 +370,5 @@ Kit is designing the layout in T372. Start with one real setting or status, such
   - Watch removes and restores disk choices as disks leave and return. Show the disk name and distinguish equal names without exposing IDs. DiskGone requires a fresh reading. No restart is needed to see a reconnected disk.
 - 2026-12-29T13:04Z Kit T2608 also found direct calls from App Permissions. A closed List makes the page unavailable. A closed Access leaves an incomplete row. An ended Watch disables editing. Losing the shared answers reading drops the apps Watch, so the page ignores the later return of the shared reading.
   - The new Kit code is internal at c5fa06f544. Asked Kit about its public interface. Keep the read recovery for the next Apps cycle after the desktop 72 cut. Never resume a save from an interrupted preflight check.
+- 2026-12-29T14:19Z Use image 27 with desktop 71 as the next installed baseline. Check first use and saved microphone and identity choices there. Check automatic updates and Software after a service restart with desktop 72. T2618 follows separately for an interrupted App Permissions read.
+- 2026-12-29T14:32Z T2618 landed on main at d66c3e8726 after the desktop 72 cut. On the first image that includes it, leave App Permissions open during a service restart. Recheck the saved microphone and identity choices. Interrupt the check before a save, remove and reinstall the app, and confirm no write happens until a new press.

@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-29T09:55Z
-blocked: Waiting for image 26 with desktop 70 to verify Rename from the item menu in each view and after switching between folders with the same file name.
+updated: 2026-12-29T14:19Z
+blocked: OS moved the installed trial to image 27 with desktop 71. Verify Rename from the item menu in all three views, including a switch between folders with the same file name.
 ---
 
 ## Goal
@@ -63,3 +63,4 @@ Update Files:
 - 2026-12-29T07:24Z Image 23 has desktop 67. OS confirmed Return and Escape in the earlier inline editor in all three views. It predates the menu and toolbar changes. T776 covers the separate sidebar focus check.
 - 2026-12-29T09:55Z Desktop 70 landed on main at 321a7949e8, including 9ecd629438. Compared apps with bd4afefdff. The tested Files tree is unchanged. T2539’s second check now records the shared controls and handoff.
 - 2026-12-29T09:55Z blocked: Waiting for image 26 with desktop 70 to verify Rename from the item menu in each view and after switching between folders with the same file name.
+- 2026-12-29T14:19Z blocked: OS moved the installed trial to image 27 with desktop 71. Verify Rename from the item menu in all three views, including a switch between folders with the same file name.

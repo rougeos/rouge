@@ -2,10 +2,10 @@
 id: T1394
 title: Checks: the desktop's workflow gives its verdict in about 14 minutes, twice what our notes say
 status: in-progress
-owner: t1394-round8
+owner: kit-coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-29T10:50Z
+updated: 2026-12-29T14:08Z
 ---
 
 ## Goal
@@ -188,3 +188,16 @@ More parts mean more machines at once, and each pays for its own start. So measu
 - 2026-12-29T10:36Z assigned: t1394-round8
 - 2026-12-29T10:39Z t1394-round8: the slices and the parts are on kit/t1394-round8 (af23bc4c68, base ccf8cd9c19); neither was on the 71st tree. The desktop workflow is started on it, both processors.
 - 2026-12-29T10:50Z Run 52502960718 (af23bc4c68): arm64 verdict after 7 min 54 s, two red lines, both from load, both on arm64 only: kept_panels bound a screen the probe had not heard of yet; lock_cover's looks missed the 0.2 s of the fade. Both repaired locally. PASS lines match 52498444481 apart from the 5 lines the stopped slice never reached.
+- 2026-12-29T11:29Z Menu bar line: 11 rounds of the part, 91 PASS each, no red (gh-52503151803). The red run predates bd4afefdff, on joint-71 since, which reads the tree again when a surface goes during the read; no further change. Second desktop run 52511038181 on 7067ec2a0f.
+- 2026-12-29T11:39Z Run 52511038181 (7067ec2a0f): arm64 verdict after 9 min 26 s, build 213 s. PASS lines equal 52498444481's on both processors; the one red line was the slices' own check, which did not list lock_cover. Repaired (seen red here before, green after). A third run follows.
+- 2026-12-29T12:15Z Framework run 52514267330 (fd92142416) on arm64: pictures and clean-install red as on joint-71-all (52498517696). Five more lines red: memoryGuarded stopped, because atspi.py now imports gi and the check had the compositor's steps folder, with its typing.py, first on the path (repaired, f8f2ee24e1); and column keep-awake, wifi-question-stays, popup-typing erasing, zoom fit-swipe, menus its-own-stay, one line each, not attributed yet. A second run is under way to see which repeat.
+- 2026-12-29T12:41Z t1394-round8 ends. kit/t1394-round8 f8f2ee24e1, base ccf8cd9c19.
+  - Desktop half: ready. Run 52512661260 green on both processors, arm64 verdict in 7 min 54 s, 12,388 PASS lines each (base 12,342, plus 40 slice endings and 6 checks of the slicing).
+  - Behaviour-parts half (af23bc4c68, f8f2ee24e1): not ready. Framework run 52518469719 repeats red lines that kit/joint-72's run does not have: popup-typing erasing, column keep-awake, wifi-question-stays column (4), zoom fit-swipe, system menus (2). Cause not found; x86_64 did not run.
+  - To land the desktop half alone: 98a5b650e4, 7067ec2a0f, 343de33adc, fd92142416.
+- 2026-12-29T12:42Z The desktop half of the eighth round is read by the coordinator and joined to the 72nd build (7fab780722).
+  - The desktop's result on arm64 comes after about 8 minutes instead of about 20. Each part runs its steps in four slices at once; the few that need a quiet machine run by themselves after them.
+  - No check is lost: 12,388 passing lines against 12,342 before, the 46 more being the slicing's own.
+  - The framework's half stays out: on its branch some behaviour checks are red that are green on the joint branch, and the cause is not known. Next: its three changes taken out one at a time in hosted jobs (the reply with a single piece, the one bus connection, the faster picture reader).
+- 2026-12-29T12:42Z assigned: kit-coordinator
+- 2026-12-29T14:08Z The desktop's half is on main (72nd, 5d1470103d): each part in four slices, about 8 minutes instead of 20, with every line of the check still there. The framework's half goes to an agent now.
