@@ -260,7 +260,7 @@ class Person:
             if on:
                 with open(path, "w") as f:
                     f.write(f"[Desktop Entry]\nType=Application\nName={name}\nExec=/bin/sh {BASE}/browser.sh {name} %u\n"
-                            "MimeType=x-scheme-handler/http;x-scheme-handler/https;\nCategories=Network;WebBrowser;\nStartupNotify=true\n")
+                            "MimeType=x-scheme-handler/http;x-scheme-handler/https;x-scheme-handler/mailto;\nCategories=Network;WebBrowser;\nStartupNotify=true\n")
                 os.chown(path, self.lent.UID, self.lent.USER.pw_gid)
             elif os.path.exists(path):
                 os.unlink(path)
