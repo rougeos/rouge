@@ -840,6 +840,10 @@ the image.
 as a child on a pipe, tells it of the window in front as the compositor's feed has it, and draws what it answers. Its
 lines, in and out, are at the top of `menus/src/lib.rs`.
 
+- **Declared menus** (`menus/src/declared.rs`, `package.rs`, `instead.rs`; T2542, ../docs/proposals/declared-menus.md). A
+  sandboxed app with no menu of its own may have them in its package, or in the image for one that we do not package. The
+  file is read each time one of its windows comes to the front; a change shows then. Its rows are gray until the
+  compositor can press them. `rouge-menus check FILE [--entry DESKTOP_ENTRY]` says which rules a file breaks.
 - **Whose menu it is** (`menus/src/whose.rs`). An app names a bus address for its menus, and any program can name another's.
   So nothing is read or called at an address before the bus has said which process holds that connection, and that it is
   the window's: the same process or, for an app in a sandbox, the same running instance of it. Only that connection's own

@@ -11,7 +11,7 @@
 use std::collections::HashMap;
 use std::io::Read;
 use std::os::fd::{AsFd, AsRawFd, OwnedFd};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use zbus::Connection;
@@ -120,6 +120,13 @@ fn is_running(process: &OwnedFd) -> bool {
     poll(&mut fds, Some(&Timespec { tv_sec: 0, tv_nsec: 0 })) == Ok(0)
 }
 
+/// The folder of the files (`/app` inside) of the build that a running instance of the sandboxed app `app` runs, as the
+/// facts of that instance have it, which are out of the app's reach.
+pub fn app_files(app: &str, instance: &str) -> Option<PathBuf> {
+    let info = small(folder::instance(instance)?.info)?;
+    (name_in(&info)? == app).then(|| said(&info, "[Instance]", "app-path").map(PathBuf::from))?
+}
+
 /// `…/app-flatpak-<app id>-<instance>.scope`, the last of the group's names: the app and the number
 /// of its running instance. A dash of the id is escaped in it (`\x2d`), as a unit's name has it.
 fn scope(group: &str) -> Option<(String, String)> {
@@ -152,19 +159,24 @@ fn unescaped(name: &str) -> Option<String> {
 }
 
 /// An app's id, as one name of a path: two parts or more of letters, digits, `_` and `-`.
-fn is_app_id(id: &str) -> bool {
+pub fn is_app_id(id: &str) -> bool {
     let is_part = |p: &str| !p.is_empty() && p.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
     id.len() <= 255 && id.contains('.') && id.split('.').all(is_part)
 }
 
 /// `name` in the `[Application]` part of an instance's facts.
 fn name_in(info: &str) -> Option<&str> {
+    said(info, "[Application]", "name")
+}
+
+/// What `key` is in the part `group` of an instance's facts.
+fn said<'i>(info: &'i str, group: &str, key: &str) -> Option<&'i str> {
     let mut is_there = false;
     for line in info.lines() {
         if line.starts_with('[') {
-            is_there = line == "[Application]";
-        } else if is_there && let Some(name) = line.strip_prefix("name=") {
-            return Some(name);
+            is_there = line == group;
+        } else if is_there && let Some(value) = line.strip_prefix(key).and_then(|rest| rest.strip_prefix('=')) {
+            return Some(value);
         }
     }
     None
