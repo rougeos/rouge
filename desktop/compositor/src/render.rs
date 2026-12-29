@@ -3338,12 +3338,15 @@ impl Comp {
         // again a whole frame after a blur tried again is drawn (schedule.rs, `Health`), a
         // frame being drawn at each try's time.
         let failed = self.backend.material_failed();
+        // (Another frame then: the bars of the frames follow what clients are told; fill.rs, `bar_tone`.)
         if self.material_global.drawn && failed {
             self.material_global.set_drawn(false);
             self.material_global.off_for_failure = true;
+            self.schedule_redraw();
         } else if self.material_global.off_for_failure && !failed {
             self.material_global.off_for_failure = false;
             self.material_global.set_drawn(true);
+            self.schedule_redraw();
         }
         // On a timer of its own: `render_after`'s would hold back every frame asked for until then.
         // (None while it is locked, which draws no material: the desktop's return draws, and comes

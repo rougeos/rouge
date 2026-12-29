@@ -443,7 +443,9 @@ is: the frame's chrome is `bg-chrome translucent:bg-material`.
   - **The compositor paints the marked elements' background** (T815; version 2 of its protocol):
     the backend tells it the background the element resolves to, in the translucent form and in the
     opaque one, and leaves it unpainted. The compositor puts it over the blur, tinted by the
-    wallpaper's color (D238). No app is told that color, nor when it changes.
+    wallpaper's color (D238). No app is told that color, nor when it changes. Nor is it told of a frame
+    that has no room for its blur (32 are drawn at most): the compositor then puts one even color under
+    the translucent form, near the blur's own, so that the desktop never shows through it sharp.
     - So a picture an app makes of its own window (`snapshot`) does not have that background in it.
       A check that judges the chrome's color reads the compositor's picture of the screen.
     - What the element resolves to is unchanged: `node` gives its `fill` as ever.
