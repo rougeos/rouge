@@ -1,4 +1,4 @@
-"""F36: the video player reaches the system's decoder, and no other app does
+"""F37: the video player reaches the system's decoder, and no other app does
 (task T2628; os/docs/flatpak-ceiling.md). Part of the Flatpak tests (accounts.py
 part FP): pushed to the guest as media.py, beside flatpak-guest.py (fg.py) and
 apps-software-guest.py (software.py), and run as root for a signed-in USER.
