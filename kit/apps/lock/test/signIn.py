@@ -443,8 +443,14 @@ def run(work):
         accounts.people = signed_out
         gone = says(row=[row[0], "Meifang Ordinary", TOM])[0] and bool(wait_for(lambda: is_seen() and not mic(), 8))
         picture("nobody-signed-in")
-        # Nor where the service does answer, that a program records: with somebody signed in that shows.
-        records = lambda: find(inspect.tree(), "lock-recording-recording") is not None
+        other = {}
+        for state in ("active", "closing", "opening", "unknown"):
+            accounts.people = signed_out
+            wait_for(lambda: is_seen() and not mic(), 8)
+            accounts.people = [signed_out[0], someone(MEI, state), signed_out[2]]
+            other[state] = bool(wait_for(lambda: is_seen() and mic(), 8))
+        # Nor where the service does answer, that a program records: with somebody signed in that is said.
+        records = lambda: (find(inspect.tree(), "lock-recording") or {}).get("label") == "Microphone in use"
         uses.tell([{"word": "microphone", "state": "open", "app": "org.example.Recorder", "name": "", "since": 5}])
         accounts.people = EVERYONE
         # (The program asks again after a pause, which has grown to 30 s by now: followAlways.ts.)
@@ -452,15 +458,6 @@ def run(work):
         accounts.people = signed_out
         gone_recording = bool(wait_for(lambda: is_seen() and not mic(), 8))
         uses.tell(None)
-        # (It is not known again once that has lasted 5 s.)
-        accounts.people = EVERYONE
-        wait_for(lambda: is_seen() and mic() and not records(), SOON)
-        other = {}
-        for state in ("active", "closing", "opening", "unknown"):
-            accounts.people = signed_out
-            wait_for(lambda: is_seen() and not mic(), 8)
-            accounts.people = [signed_out[0], someone(MEI, state), signed_out[2]]
-            other[state] = bool(wait_for(lambda: is_seen() and mic(), 8))
         check("sign-in.no-microphone-sign-with-nobody-signed-in", gone and arrived and gone_recording,
               {"not known: gone": gone, "a recording arrived": arrived, "recording: gone": gone_recording})
         check("sign-in.the-microphone-is-not-known-with-somebody-signed-in", stays and all(other.values()), {"as it began": stays, "with one of them": other})
