@@ -130,7 +130,8 @@ method ForgetLink(scheme: string) -> ()
 # Every choice, by kind, for Settings.
 method ListLinks() -> (links: []Link)
 
-# The caller is a sandboxed app, a service, or root.
+# The caller is a sandboxed app, a service of the system (system.slice), or
+# root. A unit in the person's own session is the person, and is let in.
 error NotAllowed ()
 
 # The call is not written as above, or `app` is not an app's id.

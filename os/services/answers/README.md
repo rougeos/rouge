@@ -67,7 +67,7 @@ An app's own kind of link, such as `example://` ([D473](../../../decisions/D473-
 ## Threat list
 
 - **Who can reach the socket.** Every local process (mode 0666). A Flatpak app does not see it by default.
-- **Who gets what.** A person's programs outside a sandbox: that person's answers and links, every call. Root, services and sandboxed apps: `NotAllowed`, before anything of the call is read. No call names a person.
+- **Who gets what.** A person's programs outside a sandbox, the units of their own session among them (the portal's, `rouge-portal.service`): that person's answers and links, every call. Root, the system's services and sandboxed apps: `NotAllowed`, before anything of the call is read. No call names a person.
 - **What it cannot tell.** One of a person's unsandboxed programs from another ([D183](../../../decisions/D183-an-apps-name-only-restricts.md)). Any of them can answer for the person. It already has what a yes gives.
 - **What it can do that its caller cannot.** Write its own folder in the machine area and its own in `/run`, and nothing else.
 - **What it reads that others control.** One call of at most 4,096 bytes within 10 s, into its type. An app's id is held to Flatpak's rule: letters, digits, `_` and `-` between dots, no empty part. The account's name comes from the account service, the UUID from the kernel.
