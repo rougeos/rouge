@@ -18,6 +18,7 @@ macro_rules! eprintln {
     ($($part:tt)*) => { ::kit_core::lines::say(::std::format_args!($($part)*)) };
 }
 
+pub mod accent;
 mod activation;
 mod app_size;
 mod arc;
@@ -471,6 +472,7 @@ pub(crate) fn app_for(slot: Slot) -> App<Host> {
         scroll_record::encoded(f);
         drags::frame_encoded(f);
         present::frame_ended(f);
+        closing::frame_drawn();
         if records_first_rows {
             first_rows::encoded(slot, f);
         }
@@ -582,6 +584,7 @@ fn run_loop(w: WindowSpec) {
     let _ = HANDLE.set(Handle { app: app.handle() });
     // Kept for the life of the program.
     let _shortcut_key = w.is_command_logo.then(|| shortcut_key::follow(app.handle()));
+    let _accent = accent::follow(accent::changed);
     // Before any launch is handed over (launches.rs).
     launches::ask_the_desktop(if shape::can_restore() { window_names::kept_session() } else { None });
     if !w.shell {

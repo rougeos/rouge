@@ -195,6 +195,9 @@ def an_app(d):
         time.sleep(QUIET_S)
         check("app-menus.another-in-front", bool(away) and w.ran()[5:] == [], {"away": bool(away), "ran": w.ran()[5:], "in front": d.in_front(), "open": d.open()})
         # The same, and a press at once where its row was. (It is on the desktop by then, and leaves no window in front.)
+        # Not seen to fail by a fault of its own: several things each see to it. The bar's menus are another window's, a
+        # menu ends as it loses the keyboard, what was read of it counts no more, and the compositor refuses a press for
+        # a window that is not in front.
         d.front("Window b")
         settled(d)
         d.opens_menu("Text", "Bold")
@@ -209,6 +212,7 @@ def an_app(d):
         d.front("Window b")
         settled(d)
         d.opens_menu("Text", "Bold")
+        # (Not seen to fail by a fault of its own either: a menu that is made to stay is seen in `another-in-front`.)
         w.set({"key": "a", "isBold": True})
         away = wait_for(lambda: d.open() == [], 5, 0.01)
         d.key(ENTER)

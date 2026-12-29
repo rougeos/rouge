@@ -6,7 +6,7 @@
 // gold's light, or the interface over a wallpaper), it crosses with a blur fade, the date staying.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { AnimatedNumber, Column, CrossFade, formatNumber, Row } from "@rouge-kit/components";
+import { AnimatedNumber, Column, CrossFade, Row } from "@rouge-kit/components";
 import type { Text } from "@rouge-kit/intl";
 
 //
@@ -73,8 +73,6 @@ const Time = tiwi(Row)`
   }}
 `;
 
-const Figures = tiwi.text``;
-
 //
 // Component.
 //
@@ -87,11 +85,7 @@ export const LockClock: FC<LockClockProps> = props => {
     <Layout role="group" aria-label={label} testID="lock-clock">
       <CrossFade contentKey={timeID} duration={fadeLength} blurFade={12} resize="instant">
         <Time role="none" testID={timeID} $size={size}>
-          {hasMoves ? (
-            <AnimatedNumber value={minutes % (24 * 60)} format={HOURS_MINUTES} direction="up" hasSteadyWidth testID={`${timeID}-number`} />
-          ) : (
-            <Figures testID={`${timeID}-number`}>{formatNumber(minutes % (24 * 60), HOURS_MINUTES, undefined)}</Figures>
-          )}
+          <AnimatedNumber value={minutes % (24 * 60)} format={HOURS_MINUTES} direction="up" hasSteadyWidth isStill={!hasMoves} testID={`${timeID}-number`} />
         </Time>
       </CrossFade>
     </Layout>

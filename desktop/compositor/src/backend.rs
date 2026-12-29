@@ -1336,6 +1336,9 @@ impl Comp {
         if is_captured && let Some(cover) = self.lock.cover_captured(scale) {
             (input.cover, input.lock, input.moved, input.pointer) = (Some(cover), None, None, None);
         }
+        if is_captured {
+            input.question = None;
+        }
         match &mut self.backend {
             Backend::Headless(h) if is_captured => {
                 let head = head_of(&mut h.heads, screen);

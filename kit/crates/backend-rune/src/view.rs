@@ -669,11 +669,13 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         e = e.a11y_actions(&[rune::a11y::Action::ShowContextMenu])
     }
     // Asked for here, answered by the element around that refuses, which says why.
-    let is_refused = tree.refuses_assistive(id);
+    let refusal = tree.refusal_around(id);
+    let is_refused = refusal.is_some();
     if is_refused && (n.takes_focus() || p.listens(listen::PRESS)) {
         e = e.a11y_actions(&[rune::a11y::Action::Click, rune::a11y::Action::Focus])
     }
-    if let Some(words) = p.assistive_refusal.clone() {
+    // An overlay is drawn in a layer of its own, where what is asked does not reach the element around it.
+    if let Some(words) = p.assistive_refusal.as_ref().or(refusal.filter(|_| p.overlay.is_some())).cloned() {
         e = e.on_a11y_action(move |h: &mut Host, _, _, tx: &mut Tx| {
             // What it has heard: a frame late at most, and only the sentence hangs on it.
             let words = if h.window_in_use { &words.with_keyboard } else { &words.without };
@@ -1125,6 +1127,7 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     crate::zoom_view::at_scale(cx.env().scale);
     let t0 = Instant::now();
     h.built.set(0);
+    crate::accent::before_view(h);
     let (width, height) = cx.window_size();
     if !crate::shell::active() {
         crate::resized::seen(h.slot, cx, (width, height));

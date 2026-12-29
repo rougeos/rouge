@@ -368,6 +368,7 @@ fn spec(overlay: &'static str, slot: Slot, s: &ShellSurface) -> OverlaySpec<Host
         .on_frame_encoded(move |f: &rune::FrameEncoded| {
             crate::rows::frame_encoded(slot, f);
             crate::present::frame_ended(f);
+            crate::closing::frame_drawn();
         })
         .on_frame_drawn(move |rt: &rune::Runtime<Host>| {
             crate::caret::drawn(rt);
@@ -657,7 +658,9 @@ struct Handed {
 
 impl Drop for Handed {
     fn drop(&mut self) {
-        emit(Event::Handed { ask: self.ask, handed: *self.left.get_mut() == 0 });
+        let handed = *self.left.get_mut() == 0;
+        trace_at(if handed { "every surface has given its picture" } else { "a surface went before it gave its picture" });
+        emit(Event::Handed { ask: self.ask, handed });
     }
 }
 

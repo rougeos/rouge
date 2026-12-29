@@ -11,7 +11,7 @@
 // yet. It is the set's filled twin; Wi-Fi's glyph is our own drawing, shaped by the owner over
 // several rounds here and now the set's (T676), and the bar's own item (T1897).
 import { useEffect, useRef, useState, type FC } from "react";
-import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
+import { entry, knob, setKnobs, useKnobs, runNow } from "@rouge-kit/canvas";
 import { volume2 } from "@rouge-kit/icons";
 import { Button, Icon, Preview, SegmentedControl } from "@rouge-kit/components";
 import { fake, Fakes, type Fake } from "@rouge-kit/react";
@@ -124,7 +124,7 @@ const OUTLINES = [
 ];
 
 /** Thursday, January 15, 2026, 4:40 PM in UTC: the prototype's fixed clock. */
-const NOW = Date.UTC(2026, 0, 15, 16, 40);
+const NOW = runNow(Date.UTC(2026, 0, 15, 16, 40)).getTime();
 
 const TASKS: FocusedApp = { appId: "com.rougeos.Tasks", title: "Tasks" };
 /** The apps installed here; any other id shows as itself. */

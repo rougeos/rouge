@@ -88,7 +88,7 @@ pub fn opaque() -> Vec<Opaque> {
         ),
         o(
             "style::values::ColorValue",
-            json!(["#abc", "#aabbcc", "#aabbccdd", {"l": "#ffffff", "d": "#000000"}]),
+            json!(["#abc", "#aabbcc", "#aabbccdd", {"l": "#ffffff", "d": "#000000"}, {"a": "accent-ink", "l": "#ffffff", "d": "#000000"}]),
             |v| json!({"tw": {"fill": v}}),
             &[(VALUES, "pub enum ColorValue {")],
         ),
@@ -388,6 +388,7 @@ pub fn events() -> Vec<Event> {
         Event::CutText { req: 5, text: None, rect: None },
         Event::Copied { req: 2, taken: true },
         Event::CommandKey,
+        Event::Accent,
         Event::DisplayScale { scale: 1.5, root: None },
         Event::DisplayScale { scale: 1.5, root: Some(7) },
         Event::MotionReduced { on: true },
