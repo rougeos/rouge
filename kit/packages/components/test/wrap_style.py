@@ -109,15 +109,20 @@ def window():
                 pictures.append(C.read_png(path))
             seen[width] = differing(*pictures) if is_inked(pictures[1]) else "nothing drawn"
             a.action("ws-wider")
-        size = {id: find(a.tree(), id)["bounds"][2:] for id in ("ws-small-want", "ws-tip-tip", "ws-field-error")}
+        a.inspect.idle(5)
         a.inspect.snapshot(os.path.join(SHOTS, "window.png"))
+        small, tip, field = (find(a.tree(), id)["bounds"] for id in ("ws-small-want", "ws-tip-tip", "ws-field"))
     finally:
         a.stop()
     check("wrap-style.window", set(seen.values()) == {0}, {"pixels that differ": {w: d for w, d in seen.items() if d} or 0, "widths": len(seen)})
-    # Their padding, and the reason's sign with its gap.
-    for name, id, more in (("tooltip", "ws-tip-tip", (16, 8)), ("reason", "ws-field-error", (36, 8))):
-        want = [size["ws-small-want"][i] + more[i] for i in (0, 1)]
-        check(f"wrap-style.{name}", all(abs(a - b) <= 1 for a, b in zip(size[id], want)), {"size": size[id], "want": want})
+    want = [small[2] + 16, small[3] + 8]
+    check("wrap-style.tooltip", all(abs(a - b) <= 1 for a, b in zip(tip[2:], want)), {"size": tip[2:], "want": want})
+    # The reason is in no tree: its edge is read from the picture, in the row through its middle. It has
+    # the padding, and its sign with the gap.
+    _, _, rows = C.read_png(os.path.join(SHOTS, "window.png"))[:3]
+    row = rows[round(field[1] + field[3] + 4 + want[1] / 2)]
+    edge = max((x + 1 for x, px in enumerate(row) if max(abs(px[i] - row[-1][i]) for i in range(3)) > 12), default=0)
+    check("wrap-style.reason", abs(edge - field[0] - small[2] - 36) <= 1.5, {"width": edge - field[0], "want": small[2] + 36})
 
 
 def main():

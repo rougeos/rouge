@@ -13,7 +13,6 @@ import type { FC } from "react";
 import { triangleAlert } from "@rouge-kit/icons";
 import type { Text } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
-import { Column } from "./column.tsx";
 import type { ControlMetrics } from "./scale.ts";
 
 //
@@ -73,12 +72,8 @@ const Sign = tiwi.icon`
   text-danger
 `;
 
-// As wide as the text's longest line. A wrapped text in a row is as wide as the most it may be.
-const Words = tiwi(Column)`
+const Words = tiwi.text`
   shrink
-`;
-
-const Reason = tiwi.text`
   text-balance
   whitespace-normal
   text-primary
@@ -100,9 +95,8 @@ export const FieldReason: FC<FieldReasonProps> = props => {
         <Bubble overlay={{ anchor, side, align, gap: 4, passive: true, restore: false }} style={size} role="none" testID={`${anchor}-error`}>
           {/* Centered on the first line. */}
           <Sign glyph={triangleAlert} stroke={2} style={{ w: SIGN, h: SIGN, mt: (metrics.line - SIGN) / 2 }} />
-          <Words role="none">
-            <Reason style={{ max_w: MOST - 2 * metrics.pad - SIGN - GAP }}>{text}</Reason>
-          </Words>
+          {/* A balanced text with a limit of its own is as wide as its longest line, and the bubble with it. */}
+          <Words style={{ max_w: MOST - 2 * metrics.pad - SIGN - GAP }}>{text}</Words>
         </Bubble>
       ) : undefined}
     </>

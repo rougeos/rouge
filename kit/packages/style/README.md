@@ -90,8 +90,9 @@ Among the cases:
   `text-balance` on a wrapped text makes its lines about equally long; `text-pretty` fills the lines
   and keeps the last one from being a short word alone; `text-wrap` takes either back. Neither takes
   more lines than the text has without it. Balanced is for a title or a sentence: a text of more than
-  six lines, a text that is cut and a monospaced one stay as they were. A box that is to be as narrow
-  as the lines gives the text its own `max-w-*` in a column (`tooltipPanel.tsx`; T1602);
+  six lines, a text that is cut and a monospaced one stay as they were. A balanced text with a
+  `max-w-*` of its own is as wide as its longest line, and so is a box around it (`tooltipPanel.tsx`;
+  T1602);
   `truncate` is one line, clipped, with an ellipsis (`truncate-fade` fades it instead and
   `truncate-middle` cuts its middle, below);
   `underline` underlines in the text's colour (at the font's own position: `underline-offset-*`,

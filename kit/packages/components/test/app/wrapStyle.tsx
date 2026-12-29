@@ -8,7 +8,7 @@
 import { createHash } from "node:crypto";
 import { renameSync, writeFileSync } from "node:fs";
 import { useEffect, useState, type FC, type ReactNode } from "react";
-import { Button, TextInput, Tooltip } from "@rouge-kit/components";
+import { Button, Preview, TextInput, Tooltip } from "@rouge-kit/components";
 import { render, renderPicture, type Picture } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
@@ -84,7 +84,10 @@ const Words = tiwi.text`
     way: {
       balance: `text-balance`,
       pretty: `text-pretty`,
-      back: `text-balance text-wrap`,
+      back: `
+        text-balance
+        text-wrap
+      `,
     },
     align: {
       center: `text-center`,
@@ -147,7 +150,7 @@ const boxed = (width: number, children: ReactNode) => (
 const AROUND = {
   got: (
     <Page>
-      <Around><Box><Words className="max-w-68" $way="balance">{CHOOSE}</Words></Box></Around>
+      <Around><Words className="max-w-68" $way="balance">{CHOOSE}</Words></Around>
     </Page>
   ),
   want: (
@@ -214,7 +217,7 @@ const App: FC = () => {
       <Box testID="ws-want-box" style={{ w: width }}>{CHOSEN.map(line => <Words key={line}>{line}</Words>)}</Box>
       <Box testID="ws-small-want">{CHOSEN.map(line => <Small key={line}>{line}</Small>)}</Box>
       <Tooltip label={CHOOSE} side="end" testID="ws-tip" isInitiallyOpen><Button>Tip</Button></Tooltip>
-      <TextInput label="Refused" value="Refused" error={CHOOSE} forceState={["focus"]} testID="ws-field" />
+      <Preview><TextInput label="Refused" value="Refused" error={CHOOSE} forceState={["focus"]} testID="ws-field" /></Preview>
     </Sheet>
   );
 };

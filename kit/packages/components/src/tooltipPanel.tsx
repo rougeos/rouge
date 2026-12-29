@@ -9,7 +9,6 @@ import type { Text } from "@rouge-kit/intl";
 import type { OverlaySpec } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import type { FC } from "react";
-import { Column } from "./column.tsx";
 import { useMetrics } from "./scale.ts";
 import { Shortcut } from "./shortcut.tsx";
 
@@ -46,13 +45,10 @@ const Panel = tiwi.view`
   shadow-xs
 `;
 
-// As wide as the label's longest line. A wrapped text in a row is as wide as the most it may be.
-const Words = tiwi(Column)`
-  shrink
-`;
-
-// The panel's most, less its padding.
+// The panel's most less its padding: a balanced text with a limit of its own is as wide as its longest
+// line, and the panel with it.
 const Label = tiwi.text`
+  shrink
   max-w-68
   text-balance
   whitespace-normal
@@ -72,9 +68,7 @@ export const TooltipPanel: FC<TooltipPanelProps> = props => {
 
   return (
     <Panel overlay={{ ...place, gap: 2, passive: true }} style={size} role="tooltip" aria-label={label} testID={testID}>
-      <Words role="none">
-        <Label>{label}</Label>
-      </Words>
+      <Label>{label}</Label>
       {shortcut ? <Shortcut shortcut={shortcut} /> : undefined}
     </Panel>
   );
