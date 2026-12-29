@@ -401,7 +401,7 @@ impl Comp {
         reach = reach.merge(around);
         let is_shadowed = crate::mode::mode_of(window) == crate::mode::Mode::Normal
             && (framed.is_some()
-                || self.shape_radius(window).unwrap_or_else(|| window.user_data().get::<RefCell<WinData>>().and_then(|d| d.borrow().radius).unwrap_or(0)) > 0);
+                || self.shape_radius(window).unwrap_or_else(|| window.user_data().get::<RefCell<WinData>>().and_then(|d| d.borrow().radius).or_else(|| self.own_frame_radius(window)).unwrap_or(0)) > 0);
         if is_shadowed || self.grips_show {
             let by = crate::frames::SHADOW_REACH_MAX as i32;
             reach = reach.merge(Rectangle::new(

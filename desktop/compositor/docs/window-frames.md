@@ -130,14 +130,18 @@ instead of doing nothing.
 ## 5. Shadows and corners of client-drawn windows
 
 - **Who draws them:** the compositor, from the painter's shadow nine-slice and corner mask, for a
-  server-framed window and for a window that declared a corner radius (our own apps). The app draws
-  neither (kit's `WindowFrame` with `isAppWindow` already draws no edge and no shadow).
+  server-framed window, for a window that declared a corner radius (our own apps), and for a window
+  that draws its own frame (T2535). Our apps draw neither (kit's `WindowFrame` with `isAppWindow`
+  already draws no edge and no shadow).
 - **How it learns the bounds:** `xdg_surface.set_window_geometry`, which says where the visible
   window is inside the surface; the shadow is laid around that rectangle, and the corners of the
   content inside it are clipped with the mask.
-- **The radius:** `set_corner_radius` (section 4). A window that does not declare one gets no
-  shadow and no clip from us: a GTK app draws its own shadow outside its geometry, and a second one
-  would double it.
+- **The radius:** `set_corner_radius` (section 4). A window that declares none and draws its own
+  frame has the radius of a window we frame (T2535): its client says so through either decoration
+  protocol, or it draws outside its geometry. What it draws outside its geometry is not drawn, so
+  its own shadow does not double ours; a press there still reaches it, where such apps keep their
+  resize edges. Not maximized or fullscreen. A window that neither says it nor draws outside its
+  geometry (a game, a picture viewer) stays as it draws: nothing says it has a frame to round.
 - **Renderers:** GLES draws the mask with a custom texture shader (Smithay has
   `compile_custom_texture_shader` at our pin). Smithay's pixman renderer uses a mask only for
   opacity: a clip by a picture there needs an element of our own, or a change in Smithay
