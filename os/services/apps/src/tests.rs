@@ -689,8 +689,9 @@ fn who_an_app_is_from() {
         order(&apps.folders, &format!("{line}\n"));
         assert_eq!(about(&apps, EDITOR), ("The Editor".into(), true, shop.clone(), is, None), "{line}");
     }
-    assert_eq!(about(&apps, "org.example.Sure"), ("The Sure".into(), true, shop.clone(), Maker::Confirmed, None));
-    // Nor when it confirms the one app.
+    // Its list's mark is that source's own, and the address goes with it.
+    assert_eq!(about(&apps, "org.example.Sure"), ("The Sure".into(), true, shop.clone(), Maker::Confirmed, Some("example.org".into())));
+    // Not when it confirms the one app.
     order(&apps.folders, "");
     std::fs::write(&apps.folders.confirmed, format!("{SOURCE} org.example.Sure\n")).unwrap();
     assert_eq!(about(&apps, "org.example.Sure"), ("The Sure".into(), true, shop.clone(), Maker::Confirmed, None));
@@ -733,6 +734,52 @@ fn who_an_app_is_from() {
     let empty = account("http://127.0.0.1:1/x").account;
     assert_eq!(about(&of_image(&empty), EDITOR), ("The Editor".into(), false, Err("unknown-source"), Maker::Ours, None));
     assert_eq!(about(&of_image(&none.account), EDITOR).3, Maker::NotConfirmed);
+}
+
+/// Whether the source made an app's package: said only of a source that the
+/// image confirms as a whole, by that source's own list.
+#[test]
+fn who_packaged_an_app() {
+    let dir = copied();
+    let value = |name: &str, text: &str| format!(r#"<value key="flathub::verification::{name}">{text}</value>"#);
+    let custom = format!("<custom>{}{}</custom>", value("verified", "true"), value("website", "example.org"));
+    // One whose maker verified it, and one that no list names.
+    publish(&dir.join("repo"), &format!("eval \"$(declare -f app | sed 's#</releases>\"#</releases>$SAID\"#')\"\nSAID='{custom}' app org.example.Sure org.example.Platform 1\n\
+eval \"$(declare -f app | sed 's#share/app-info/xmls/#share/#')\"\nSAID= app org.example.Quiet org.example.Platform 1"));
+    let apps = account(&format!("{}/ok", serve(dir.join("repo"))));
+    for id in [EDITOR, "org.example.Sure", "org.example.Quiet"] {
+        install(&apps, id);
+    }
+    let about = |apps: &Apps, id: &str| {
+        let a = apps.about(id).unwrap();
+        (a.maker, a.publisher, a.is_packaged_by_source)
+    };
+    let confirmed = |publisher: Option<&str>, is_packaged| (Maker::Confirmed, publisher.map(String::from), is_packaged);
+    order(&apps.folders, &format!("{SOURCE} confirmed\n"));
+    assert_eq!(about(&apps, EDITOR), confirmed(None, None), "no list yet");
+    refresh(&apps).unwrap();
+    assert_eq!(about(&apps, EDITOR), confirmed(None, Some(true)));
+    assert_eq!(about(&apps, "org.example.Sure"), confirmed(Some("example.org"), Some(false)));
+    assert_eq!(about(&apps, "org.example.Quiet"), confirmed(None, None), "the list does not name it");
+    // The image confirms the one app, also where it confirms the source.
+    std::fs::write(&apps.folders.confirmed, format!("{SOURCE} {EDITOR}\n{SOURCE} org.example.Sure\n")).unwrap();
+    for id in [EDITOR, "org.example.Sure"] {
+        assert_eq!(about(&apps, id), confirmed(None, None), "{id}");
+    }
+    std::fs::remove_file(&apps.folders.confirmed).unwrap();
+    // A source that the image does not confirm as a whole.
+    order(&apps.folders, "");
+    assert_eq!(about(&apps, EDITOR), (Maker::NotConfirmed, None, None));
+    assert_eq!(about(&apps, "org.example.Sure"), confirmed(Some("example.org"), None));
+    // One of ours.
+    let ours = Folders { ours: fresh("ours"), ..Folders::of(&root().join("none")) };
+    let config = std::fs::read_to_string(apps.account.join("repo/config")).unwrap();
+    let url = config.lines().find_map(|l| l.strip_prefix("url=")).unwrap().to_string();
+    std::fs::write(ours.ours.join(format!("{SOURCE}.source")), format!("url={url}\ntitle=Ours\n")).unwrap();
+    let own = Apps { folders: ours, ..apps };
+    set_source(&own, SOURCE, "url-is-set", "true");
+    std::fs::remove_file(own.account.join(format!("repo/{SOURCE}.trustedkeys.gpg"))).unwrap();
+    assert_eq!(about(&own, "org.example.Sure"), (Maker::Ours, None, None));
 }
 
 /// Makes the account's source one that the image keeps: its address and its
