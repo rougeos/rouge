@@ -111,7 +111,12 @@ fn runtime_folder() -> Option<PathBuf> {
 
 fn start(folder: PathBuf, disks: PathBuf) -> Result<(), Failure> {
     let (send, values) = watch::channel(None);
-    std::thread::Builder::new().name("store".into()).spawn(move || store::follow(&folder, &send))?;
+    // Where `rouge-gtk-style` writes KDE's file of ours.
+    let data = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".local/share")));
+    let look = data.filter(|data| data.is_absolute()).map(|data| data.join("icons/rouge-look"));
+    let written = Arc::new(Notify::new());
+    let tell_written = written.clone();
+    std::thread::Builder::new().name("store".into()).spawn(move || store::follow(&folder, &send, look, &tell_written))?;
     let (tell_disks, of_disks) = mpsc::channel(EVENTS);
     let (tell_news, news) = mpsc::unbounded_channel();
     if let Some(watched) = disks::watch(&disks) {
@@ -119,13 +124,13 @@ fn start(folder: PathBuf, disks: PathBuf) -> Result<(), Failure> {
     }
     // One thread answers everything: no handler does blocking work.
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().thread_keep_alive(Duration::from_millis(1)).build()?;
-    runtime.block_on(serve(values, tell_disks, (of_disks, news)))
+    runtime.block_on(serve((values, written), tell_disks, (of_disks, news)))
 }
 
 /// Returns only when it could not start, the bus is gone, or a part of it has ended. Each is an error,
 /// and the service manager starts the program again.
 async fn serve(
-    mut file: watch::Receiver<Option<Appearance>>, tell_disks: mpsc::Sender<disks::Event>,
+    (mut file, written): (watch::Receiver<Option<Appearance>>, Arc<Notify>), tell_disks: mpsc::Sender<disks::Event>,
     (of_disks, news): (mpsc::Receiver<disks::Event>, mpsc::UnboundedReceiver<disks::Snapshot>),
 ) -> Result<(), Failure> {
     tokio::spawn(alive());
@@ -157,7 +162,7 @@ async fn serve(
         let disks = tokio::spawn(disks::run(connection.clone(), keeper, of_disks, news));
         let mut tasks = [("the file dialogs", dialogs), ("the requests to keep the screen on", awake), ("what tells the compositor of them", told), ("the files on external disks", disks)];
         let emitter = SignalEmitter::new(&connection, PATH)?;
-        let mut announcer = pin!(settings::announce(&emitter, file, show, &front_end_came));
+        let mut announcer = pin!(settings::announce(&emitter, file, show, &front_end_came, &written));
         let why: String = poll_fn(|context| match first_end(&mut tasks, context) {
             Poll::Pending => announcer.as_mut().poll(context),
             ended => ended,

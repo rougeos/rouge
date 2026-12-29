@@ -6,18 +6,21 @@ use std::io::{self, Read};
 use std::mem::MaybeUninit;
 use std::os::fd::OwnedFd;
 use std::os::unix::ffi::OsStrExt;
-use std::path::Path;
+use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use rustix::fs::{Mode, OFlags, inotify};
 use rustix::io::Errno;
-use tokio::sync::watch;
+use tokio::sync::{Notify, watch};
 
 use crate::appearance::{Appearance, ShortcutKey};
 use crate::say;
 
 const FILE: &str = "appearance.json";
+/// KDE's file of ours, which `rouge-gtk-style` writes.
+const KDE: &str = "kdeglobals";
 const KEYS: &str = "keyboard.json";
 const FOLDER: &str = "the folder of the settings";
 /// Four keys are some hundred bytes.
@@ -31,17 +34,31 @@ const RETRY: Duration = Duration::from_secs(30);
 ///
 /// A file that is not there is its defaults. One that cannot be read or understood changes nothing of
 /// its own: the defaults at the start, and afterwards what was last understood.
-pub fn follow(folder: &Path, values: &watch::Sender<Option<Appearance>>) {
-    let (mut look, mut keys) = (Appearance::default(), ShortcutKey::default());
+///
+/// `written` is notified each time KDE's file of ours in `look` is replaced. A KDE app reads it when it
+/// is told of a change, and may have been told before it was written.
+pub fn follow(folder: &Path, values: &watch::Sender<Option<Appearance>>, look: Option<PathBuf>, written: &Notify) {
+    let file = look.as_ref().map(|look| look.join(KDE));
+    let identity = || file.as_ref().and_then(|file| file.symlink_metadata().ok()).map(|found| (found.ino(), found.mtime(), found.mtime_nsec()));
+    let mut seen = identity();
+    let (mut appearance, mut keys) = (Appearance::default(), ShortcutKey::default());
     let (mut look_log, mut keys_log, mut folder_log) = (Log::default(), Log::default(), Log::default());
     loop {
         // Watched first and read second: a change between the two is an event already waiting.
-        let watched = Watch::new(folder, &[FILE, KEYS]);
+        let watched = Watch::new(folder, &[FILE, KEYS]).and_then(|watch| match &look {
+            Some(look) => watch.also(look, KDE),
+            None => Ok(watch),
+        });
         let started = Instant::now();
-        look_log.say(FILE, take(folder, FILE, &mut look, Appearance::parse));
+        look_log.say(FILE, take(folder, FILE, &mut appearance, Appearance::parse));
         keys_log.say(KEYS, take(folder, KEYS, &mut keys, ShortcutKey::parse));
-        let now = Appearance { shortcut_key: keys, ..look };
+        let now = Appearance { shortcut_key: keys, ..appearance };
         values.send_if_modified(|value| value.replace(now) != Some(now));
+        let found = identity();
+        if found.is_some() && found != seen {
+            written.notify_one();
+        }
+        seen = found;
 
         match watched.and_then(|watch| watch.wait()) {
             Ok(()) => {
@@ -136,6 +153,18 @@ impl Watch {
             Err(error) => return Err(error.into()),
         }
         Ok(Self { queue, names: files.iter().map(|file| file.as_bytes()).chain([name.as_bytes()]).map(Vec::from).collect() })
+    }
+
+    /// Watches this folder too, for `file` in it. One that is not there is looked for again at the
+    /// next wait.
+    fn also(mut self, folder: &Path, file: &str) -> io::Result<Self> {
+        let written = inotify::WatchFlags::MOVED_TO | inotify::WatchFlags::CLOSE_WRITE;
+        match inotify::add_watch(&self.queue, folder, written | inotify::WatchFlags::ONLYDIR) {
+            Ok(_) | Err(Errno::NOENT | Errno::NOTDIR) => {}
+            Err(error) => return Err(error.into()),
+        }
+        self.names.push(file.as_bytes().to_vec());
+        Ok(self)
     }
 
     /// Returns at the first event that can change what the file says.

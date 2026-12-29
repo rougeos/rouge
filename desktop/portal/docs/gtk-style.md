@@ -89,6 +89,8 @@ PLASMA_INTEGRATION_USE_PORTAL=1
 XDG_CONFIG_DIRS=/run/host/user-share/icons/rouge-look:/app/etc/xdg:/etc/xdg
 ```
 
+An app reads the file when the portal tells it of a change, and the portal may tell it first. So the portal watches the file and tells KDE's values once more when it has been replaced (seen: KClock was one change behind without this).
+
 The person's own `kdeglobals` is never read, written or moved. High contrast has no colors of its own: the faint words are written as the others. Dolphin turns only in part until it is opened again (T482; the cause is not known).
 
 ## The switch
