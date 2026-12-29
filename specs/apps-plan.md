@@ -4,7 +4,9 @@
 
 **Installed on image 24.** Both the launcher and the shortcut list opened the front Files window’s folder with nothing selected (T1709). The active output name matched in Settings, the sound menu and the sound server (T498, T2477).
 
-**Next installed checks.** On image 26 with desktop 70, check the desktop File menu (T2369), the Rename context menu (T2536) and Return while Favorites has focus (T776). Desktop 71 is on main at `7fa4482bd6`. Check the sidebar focus ring (T2560) and the saved microphone choice (T498) when it reaches an image. The [board](14-task-board.md) holds evidence and outstanding work. The [app list](17-first-party-apps.md) records the product scope.
+**Next installed checks.** On image 27 with desktop 71, check the desktop File menu (T2369), Rename from the item menu (T2536), the focus ring and Return in Favorites (T2560, T776). Check the saved microphone and identity choices in Settings (T498, T2559) and actual app exits in Task Manager (T2544).
+
+Desktop 72 reached main at `5d1470103d`. On the first image with that build, check the external disk sidebar (T2031), New Window placement (T2589) and recovery after a service restart (T2609). The [board](14-task-board.md) holds evidence and outstanding work. The [app list](17-first-party-apps.md) records the product scope.
 
 The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner’s authority for priorities and approvals (T2284). Apps owns design follow-up, review, verification and landing. T2286 groups related changes and checks into one task and one branch per Kit cycle. Use the [shared listener](../agents/coordinators.md#checking-that-a-listener-wakes-its-session) for actual board and mailbox events.
 
@@ -38,7 +40,7 @@ Settings opens on the test PC from the launcher, dock and system menu (T2387). O
 
 Open the matching Settings page from each menu bar status menu (T2533, T498). Kit owns the menu items and shared link names. Apps adds Wi-Fi, Bluetooth and Keyboard in that order and enables each item with its page. Check each link at launch and in an existing window, including when a search hides the destination. Preserve window size and restore the last page on an ordinary launch.
 
-Settings and the sound menu share device names as of desktop 68 (T2492). Image 24 confirmed one connected output. With the image 26 checks in T2477, compare two outputs of the same kind and a device actually named “Speakers”. Check that the kind and number translate together, an unknown kind keeps the full device name and the selection stays with the same `node.name`.
+Settings and the sound menu share device names as of desktop 68 (T2492). Image 24 confirmed one connected output. With the installed checks in T2477, compare two outputs of the same kind and a device actually named “Speakers”. Check that the kind and number translate together, an unknown kind keeps the full device name and the selection stays with the same `node.name`.
 
 Review Keyboard with Kit (T1922, T2481). Use Kit’s translated layout names and check how people add, order and switch typing methods and forget learned words. Once Storage is available (T802), open it from both low-space warnings (T1781, T2479). Try with Settings closed and already open.
 
@@ -51,6 +53,8 @@ On image 23, only the new password opened the disposable account and its folder 
 Try Kit’s protected recovery key display against the installed service (T1984) for adding a person, replacing a key and turning on advanced protection. Confirm only after the whole key has appeared. Dismissing the page must end the offer.
 
 Files restored the selection in Documents on image 22. Image 23 confirmed the selection in Home and the order of the two windows before either was activated (T1709). On image 24 both New Window commands worked (T741), but the new window covered Home completely. Recheck placement with Kit (T2589) and keep sign-in positions intact.
+
+In Large Icons, the hosted screen reader announced the selected item on desktop 72. Shift+Left added a second item silently. In List, the reader gave the previous folder’s row count on five of six visits. Repeat both routes after Kit T2623 and listen on an installed image with speech (T1105, T2423).
 
 On image 22 the dock showed each Files window’s folder name, including the minimized window (T2451, T2390). The app switcher showed Files once. Command or Alt with the key above Tab cycles through its windows directly ([D264](../decisions/D264-a-row-of-icons-switches-between-apps.md)).
 
