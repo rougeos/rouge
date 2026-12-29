@@ -113,6 +113,8 @@ Measured with the image's systemd 261.5 in a container, one minute each, a calle
 
 With the skeleton's own hardened unit and a program that fails, a minute of tries costs 3.2 s (45 starts) at one a second and 1.2 s (13 starts) with the steps.
 
+On the TEST image (row `SV17`, a hosted x86_64 virtual machine, the skeleton's start made to fail by a drop-in's `ExecStartPre=`), called without pause for 64 s: 15 starts and 1.7 s of processor time, every call closed unanswered; with the cause gone one call was answered after 5.3 s, the socket never stopped. With `RestartSec=0` and `RestartSteps=0`: 757 starts and 67 s in a minute.
+
 A socket with `Accept=yes` needs only `TriggerLimitIntervalSec=0`: a failed start takes its connection with it. A socket that is meant to start once (`rouge-x11@.socket`) keeps its own limit.
 
 **Who it runs as.** A fixed system user, in `/usr/lib/sysusers.d/<service>.conf` **with its number**: `u rouge-example 850 "Rouge example service" / -`. Ask the OS coordinator for a number in `os/files/services/users` (range 850 to 899). System users are made when the image is built, and sysusers gives out numbers in the order of its files: a number left to it can move at an update, and every file you own would then belong to someone else. Your service owns no file outside its `StateDirectory=` (systemd keeps that folder's owner right; nothing keeps any other's). Root, or a user with `AmbientCapabilities=`, only if the service must act as root: that makes it privileged.
@@ -276,6 +278,7 @@ A part of the accounts test (`os/tests/accounts.py`, as part `SV` runs `os/tests
 8. A per-user half: nothing written when the person's folder is not mounted, the folder seen whole before and after (`SV10`).
 9. No machine area, no service, and nothing written on `/var`: each case's socket, start job, process and folder proven (`SV11`).
 10. One user's flood of connections does not keep root out, and the service's tasks stay at its fixed number (`SV12`).
+11. A start that fails costs next to nothing and the service comes back by itself: made to fail by a drop-in, called without pause for a minute, then mended and called once, the socket never touched (`SV17`).
 
 Every command's status is read before its output, and a check that cannot run fails.
 

@@ -12,7 +12,7 @@ from accounts_lib import *  # noqa: E402,F401,F403
 SG = os.path.join(HERE, "service-guest.py")
 
 
-SV_BEFORE = ["SV1", "SV2", "SV3", "SV4", "SV5", "SV6", "SV7", "SV9", "SV10", "SV12", "SV16"]
+SV_BEFORE = ["SV1", "SV2", "SV3", "SV4", "SV5", "SV6", "SV7", "SV9", "SV10", "SV12", "SV16", "SV17"]
 SV_AFTER = ["SV8", "SV15", "SV13", "SV14", "SV11"]
 SV_TITLES = {
     "SV1": ("Starts hardened", "runs as its fixed user 850 (all four IDs) with no capability, no new privileges and a "
@@ -74,11 +74,14 @@ SV_TITLES = {
     "SV16": ("No lock of the system's that a person can hold", "every file under /run that a signed-in user can open and "
              "does not own, when its name says lock or a lock is held on it: none; of three made for the test, the two "
              "that can be opened are seen"),
+    "SV17": ("A service that cannot start costs little and comes back", "its start made to fail by a drop-in and the "
+             "socket called without pause for a minute: no call is answered, at most 30 starts and 10 s of processor "
+             "time over the idle machine's; the reason taken away, one call is answered, the socket never stopped"),
 }
 
 
 def part_sv():
-    """SV1 to SV15: the skeleton of a service (os/docs/service.md, task
+    """SV1 to SV17: the skeleton of a service (os/docs/service.md, task
     T213), as a service of another team's must be tested. Four people: two
     signed in with their service managers running, one signed in once and
     out again, one never; os/tests/service-guest.py does the checks (each
