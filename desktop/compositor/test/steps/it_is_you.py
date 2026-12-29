@@ -475,7 +475,9 @@ def shortcuts(hc, c, q, say, ask, other):
     for code in (KEY_M, KEY_H, hc.KEYS["q"], hc.KEYS["w"], SUPER_TAB):
         hc.press(c.ctl, code, held=(hc.SUPER,))
     time.sleep(0.3)
-    syms = other.probe("syms").split()[1:]
+    syms = [s.split("@")[0] for s in other.probe("syms").split()[1:]]
+    # (That the probe tells the keys it gets at all: the one that opens them is among them.)
+    assert any(s.startswith("Super") for s in syms), f"the window is told no key: {syms}"
     got = sorted({s for s in syms if s.lower() in ("m", "h", "q", "w", "tab")}), q.windows() == before
     say(got == ([], True) and other.has(*codes(hc, "v")), f"the shortcuts that switch, close, minimize or hide reach no window and do nothing; another key goes on to the app: {got}, {syms}")
     q.click()
