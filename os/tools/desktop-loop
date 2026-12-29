@@ -5,11 +5,13 @@ building an image (task T210; how to use it: desktop/compositor/README.md,
 
     os/tools/desktop-loop PATH...          local builds, each known by its name:
                                            rouge-compositor, kit-system,
-                                           rouge-menus, and the folders shell
-                                           and lock (desktop/apps/, built)
-    os/tools/desktop-loop --branch NAME    what CI kept of a branch's compositor
-                                           and helper, and shell and lock built
-                                           here from that same commit
+                                           rouge-menus, kit_node_host.node,
+                                           and the folders shell and lock
+                                           (desktop/apps/, built)
+    os/tools/desktop-loop --branch NAME    what CI kept of a branch's compositor,
+                                           helper and native module, and shell
+                                           and lock built here from that same
+                                           commit
     os/tools/desktop-loop --checkout DIR   shell and lock built here from that
                                            checkout as it is; with --branch or
                                            --run, the rest comes from there
@@ -48,18 +50,22 @@ PUT_DIR = "/run/desktop-loop"
 COMPOSITOR = "rouge-compositor"
 PUT = PUT_DIR + "/" + COMPOSITOR
 # What a mount over the image's path replaces. A program is a file that runs
-# from that path; a bundle is the dist/ folder of an app that Node runs.
+# from that path; the native module is a file that Node loads from it; a bundle
+# is the dist/ folder of an app that Node runs.
+MODULE = "kit_node_host.node"
 PROGRAMS = {"kit-system": "/usr/lib/rouge/kit/kit-system",
-            "rouge-menus": "/usr/lib/rouge/kit/rouge-menus"}
+            "rouge-menus": "/usr/lib/rouge/kit/rouge-menus",
+            MODULE: "/usr/lib/rouge/kit/" + MODULE}
 APPS = "/usr/lib/rouge/apps"
 # The apps that the session starts itself. Any other app, and the menus reader
 # (started for a focused window with menus), need not run in a session that has
 # just started: nothing is said of it then.
 SHELL = ("shell", "lock")
-AT_START = (COMPOSITOR, "kit-system", *SHELL)
+AT_START = (COMPOSITOR, "kit-system", MODULE, *SHELL)
 # What CI keeps: artifact -> where each program is in it.
 ARTIFACTS = {"desktop-bin-arm64": {COMPOSITOR: COMPOSITOR},
-             "kit-bin-ARM64": {"kit-system": "addon/kit-system", "rouge-menus": "addon/rouge-menus"}}
+             "kit-bin-ARM64": {"kit-system": "addon/kit-system", "rouge-menus": "addon/rouge-menus",
+                               MODULE: "addon/" + MODULE}}
 # The command of the TEST image's session (os/files/test-session/
 # 40-rouge-test-open.conf), with our program's path; self-test holds them alike.
 OPTIONS = "--control --start open --cursor-theme /usr/share/icons/rouge"
@@ -227,7 +233,8 @@ def undo(user, run=machine):
 
 def look_script(user, names):
     """What runs now: the unit's state, and for each name one line a process,
-    `name=PID SHA`, of the person's processes that run that very path."""
+    `name=PID SHA`, of the person's processes that run that very path, or for
+    the native module that have it loaded (the SHA of the file they loaded)."""
     unit = f"rouge-session@{user}.service"
     s = (f"echo state=$(systemctl show -P ActiveState {unit})\n"
          f"echo restarts=$(systemctl show -P NRestarts {unit})\n")
@@ -236,6 +243,12 @@ def look_script(user, names):
             s += (f"pid=$(systemctl show -P MainPID {unit})\n"
                   'echo exe=$(readlink /proc/$pid/exe)\n'
                   f'echo "{n}=$pid $(sha256sum /proc/$pid/exe | cut -c1-64)"\n')
+        elif n == MODULE:
+            s += (f"for p in $(pgrep -u {user}); do\n"
+                  f"  m=$(awk '$6 == \"{PROGRAMS[n]}\" {{ print $1; exit }}' /proc/$p/maps 2>/dev/null)\n"
+                  '  [ -n "$m" ] || continue\n'
+                  f'  echo "{n}=$p $(sha256sum /proc/$p/map_files/$m | cut -c1-64)"\n'
+                  "done\n")
         elif not is_app(n):
             s += (f"for p in $(pgrep -u {user}); do\n"
                   f'  [ "$(readlink /proc/$p/exe)" = {PROGRAMS[n]} ] || continue\n'
@@ -270,19 +283,21 @@ def look(user, names, run):
 
 def judge(builds, facts, first, last):
     """Why it is not up, or nothing: `first` when everything was seen to run,
-    `last` some seconds later."""
+    `last` some seconds later. Of a name in `first` that was not given, only
+    that it runs and stays."""
     why = []
     if facts.get("state") != "active" or facts.get("restarts") != "0":
         why.append(f"the session is {facts.get('state')}, restarted {facts.get('restarts')} times")
     if COMPOSITOR in builds and facts.get("exe") != PUT:
         why.append(f"the compositor is {facts.get('exe')}")
-    for name, files in builds.items():
-        sha = hashlib.sha256(files["app.mjs" if is_app(name) else ""]).hexdigest()
+    for name in first:
+        files = builds.get(name)
+        sha = files and hashlib.sha256(files["app.mjs" if is_app(name) else ""]).hexdigest()
         if name not in AT_START and not first[name] and not last[name]:
             continue
         if not last[name]:
-            why.append(f"{name} does not run")
-        elif {s for _, s in last[name]} != {sha}:
+            why.append(f"no process has loaded {name}" if name == MODULE else f"{name} does not run")
+        elif sha and {s for _, s in last[name]} != {sha}:
             why.append(f"{name} runs from another build")
         elif first[name] - last[name]:
             # More may start as apps open; one that went away was not up.
@@ -296,7 +311,7 @@ def opener(user, name):
 
 
 def put(given, user, run=machine, sleep=time.sleep, commits=(None, None)):
-    """`commits`: what the helper and the apps given are of, where known."""
+    """`commits`: what the framework's parts and the apps given are of, where known."""
     builds = read_given(given)
     started = time.monotonic()
     images = preflight(user, run, builds)
@@ -305,11 +320,11 @@ def put(given, user, run=machine, sleep=time.sleep, commits=(None, None)):
     if COMPOSITOR in builds and options_of(builds[COMPOSITOR][""]) != OPTIONS:
         say("a compositor for people: no control socket, so no `rouge-session scale`")
     # What is not given is the image's, of the image's commit.
-    helper = commits[0] if set(builds) & set(PROGRAMS) else images
+    framework = commits[0] if set(builds) & set(PROGRAMS) else images
     apps = commits[1] if any(map(is_app, builds)) else images
-    if helper and apps and helper != apps:
-        say(f"the helper is of commit {helper[:10]}, the apps of {apps[:10]}: if what they say to each "
-            "other has changed, give both of one commit")
+    if framework and apps and framework != apps:
+        say(f"the module and helpers are of commit {framework[:10]}, the apps of {apps[:10]}: if what they say "
+            "to each other has changed, give all of one commit")
     new = PUT_DIR + ".new"
     code, out = run(
         f"set -e; rm -rf {new}; mkdir -m 755 {new}; tar -x --no-same-owner -p -f - -C {new}\n"
@@ -344,15 +359,18 @@ def put(given, user, run=machine, sleep=time.sleep, commits=(None, None)):
         # Its own words name the image's path: kept for a start that fails.
         f"rouge-session start {user} >{PUT_DIR}/start.log 2>&1 || {{ grep '^rouge-session:' {PUT_DIR}/start.log | grep -v 'our compositor'; exit 1; }}")
     facts, why = {}, ["the session did not start"]
+    # The shell and the lock load the module: with it they must run too, the
+    # image's own where none is given.
+    watched = [*builds, *(n for n in SHELL if MODULE in builds and n not in builds)]
     if not code:
         # A program starts after the compositor is ready: wait for each.
         for _ in range(APPEAR // 2):
-            facts, first = look(user, builds, run)
+            facts, first = look(user, watched, run)
             if all(seen for n, seen in first.items() if n in AT_START) or facts.get("state") != "active":
                 break
             sleep(2)
         sleep(SETTLE)
-        facts, last = look(user, builds, run)
+        facts, last = look(user, watched, run)
         why = judge(builds, facts, first, last)
     if not why:
         unseen = [n for n in builds if n not in AT_START and not last[n]]
@@ -374,7 +392,7 @@ def put(given, user, run=machine, sleep=time.sleep, commits=(None, None)):
                  f"journalctl -b -u rouge-session@{user}.service --since $since --no-pager -n 8 -o cat\n"
                  f"journalctl -b -t rouge-compositor _UID=$(id -u {user}) --since $since --no-pager -n 20 -o cat\n"
                  f"journalctl -b _UID=$(id -u {user}) --since $since --no-pager -o cat | "
-                 "grep -E 'kit-system|rouge-menus|GLIBC|kit-react' | tail -n 8")
+                 "grep -E 'kit-system|rouge-menus|kit_node_host|GLIBC|kit-react' | tail -n 8")
     say("the journal of this start:\n" + log.strip())
     say("DID NOT COME UP: putting everything of the image back")
     undo(user, run)
@@ -860,19 +878,42 @@ def self_test():
         run, calls = stand_in([seen(kit_system=h)], said="a" * 40)
         code, out = quiet(put, {"kit-system": program(folder, "kit-system", b"helper")}, "dev", run, wait,
                           ("b" * 40, None))
-        expect("a helper of another commit than the image's apps is told of", "give both of one commit" in out)
+        expect("a helper of another commit than the image's apps is told of", "give all of one commit" in out)
         app = {"task-manager": shell}
         run, calls = stand_in([seen()], said="a" * 40)
         code, out = quiet(put, app, "dev", run, wait, (None, "b" * 40))
         expect("an app a person opens is in place, not called up, and how to open it is said",
                code == 0 and "UP:" not in out and "NOT JUDGED: task-manager" in out and "apps/task-manager" in out)
-        expect("apps of another commit than the image's helper are told of", "give both of one commit" in out)
+        expect("apps of another commit than the image's helper are told of", "give all of one commit" in out)
         expect("its bundle is mounted over its own folder, and a reset takes any app's mount",
                f"mount --bind -o ro {PUT_DIR}/task-manager {APPS}/task-manager/dist\n" in calls[2][0]
                and f" {APPS}/*/dist;" in calls[2][0])
         run, calls = stand_in([seen(task_manager=f"50 {'0' * 64}")])
         code, out = quiet(put, app, "dev", run, wait)
         expect("an app that runs is judged", code == 1 and "task-manager runs from another" in out)
+        module = program(folder, "kit_node_host.node", b"module")
+        m = f"60 {sha_of(module)}"
+        loaded = good + f"lock={b}\nkit_node_host.node={m}\n"
+        run, calls = stand_in([loaded])
+        code, out = quiet(put, {"kit_node_host.node": module}, "dev", run, wait)
+        expect("the native module is mounted read-only over the image's own, and a reset takes the mount",
+               code == 0 and "UP:" in out
+               and f"mount --bind -o ro {PUT_DIR}/kit_node_host.node /usr/lib/rouge/kit/kit_node_host.node\n" in calls[2][0]
+               and " /usr/lib/rouge/kit/kit_node_host.node " in undo_script("dev"))
+        expect("the module is judged by what a process has loaded", "/map_files/" in calls[3][0])
+        for what, seen_, word in (
+                ("no process loaded the module", good, "no process has loaded kit_node_host.node"),
+                ("another module is loaded", good + f"lock={b}\n"
+                 f"kit_node_host.node=60 {'0' * 64}\n", "runs from another"),
+                ("the module without the shell", seen(lock=b, kit_node_host_node=m).replace(
+                    "kit_node_host_node", "kit_node_host.node"), "shell does not run")):
+            failed(what, [seen_], word, {"kit_node_host.node": module})
+        run, calls = stand_in([loaded], said="a" * 40)
+        code, out = quiet(put, {"kit_node_host.node": module}, "dev", run, wait, ("b" * 40, None))
+        expect("a module of another commit than the image's apps is told of, and put all the same",
+               code == 0 and "of commit bbbbbbbbbb, the apps of aaaaaaaaaa" in out)
+        expect("a run of `kit` has the module", ARTIFACTS["kit-bin-ARM64"].get("kit_node_host.node")
+               == "addon/kit_node_host.node")
         choosing(expect, quiet)
     real_shell(expect, quiet)
     u = undo_script("dev")

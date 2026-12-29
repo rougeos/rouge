@@ -3353,6 +3353,7 @@ os/tools/desktop-loop --undo                           # the image's again; a re
 | --- | --- | --- |
 | the compositor | `rouge-compositor` | `desktop-bin-arm64`, 3 days |
 | the system helper | `kit-system` | `kit-bin-ARM64`, 7 days |
+| the framework's native module | `kit_node_host.node` | `kit-bin-ARM64`, 7 days |
 | the menus reader | `rouge-menus` | `kit-bin-ARM64`, 7 days |
 | the menu bar, Dock, launcher and the rest | `desktop/apps/shell`, built | not kept: built here |
 | the lock's program | `desktop/apps/lock`, built | not kept: built here |
@@ -3362,7 +3363,10 @@ os/tools/desktop-loop --undo                           # the image's again; a re
   `rouge-menus` starts only for a focused window with menus: until then it says `IN PLACE, NOT JUDGED` of it.
   The helper is several processes: one that fails to start while the others run is not seen.
   A step that fails between stopping the session and starting it starts the image's own again.
-- `--checkout` with `--branch` or `--run` takes the compositor and helper from there and the apps from DIR.
+- The shell and lock load the native module at start, so with it they must come up and stay, given or not; an app
+  opened later loads it too. CI builds it with the behaviour checks' `test-hooks` feature, which the image's has
+  not: a trial's module, not the one that ships. A Flatpak app has the framework extension's copy, not this one.
+- `--checkout` with `--branch` or `--run` takes the compositor, helper and module from there and the apps from DIR.
 - An app is built on the Mac with `node`, as its image element builds it, with no install step: a checkout with
   no `node_modules` borrows a clone of the main checkout's for the build. A build that fails (a new string with
   no translation fails it) leaves the machine as it was. A build runs that code on your Mac: `--branch` fetches
@@ -3370,11 +3374,11 @@ os/tools/desktop-loop --undo                           # the image's again; a re
 - `--app NAME` is an app in `apps/` or `desktop/apps/` that the image has. One that nothing has opened yet is
   `IN PLACE, NOT JUDGED`, and the tool says how to open it.
 - A branch that changes apps alone has no `kit-bin-ARM64`: `--branch` builds the apps of its newest commit and
-  the image's helper stays. For that branch's helper, the `plan` job's summary names the matching `main` runs
+  the image's helper and module stay. For that branch's, the `plan` job's summary names the matching `main` runs
   (`kit/docs/ci.md`, "A change to our apps alone"); give one with `--run` beside `--checkout`.
 - What is not given is the image's. Each use starts from the image again, so give all you want in one command.
 - What passes between the programs changes together: give the ones of one commit. A helper of another commit
-  than the apps is told of. The native module (`kit_node_host.node`) is not replaced.
+  or module than the apps is told of. `kit-artwork` and the picture helper are not replaced.
 - A local program is aarch64 Linux, with libraries no newer than the image's (above); the compositor built with
   `--features test-hooks` for the control socket.
 - The compositor runs from `/run/desktop-loop/`. The others are mounted read-only over the image's own paths,
