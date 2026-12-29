@@ -100,9 +100,7 @@ pub fn arrived_in_translator(
     state: FrameState,
     doing: Doing,
 ) {
-    const FROM_THE_KERNEL: i32 = 0x80;
-    let is_ours =
-        matches!(signal, SEGV | BUS | SYS | ILL | FPE) && info.code > 0 && info.code != FROM_THE_KERNEL;
+    let is_ours = matches!(signal, SEGV | BUS | SYS | ILL | FPE) && info.code > 0;
     if is_ours {
         give_up("a fault of the translator's own");
     }

@@ -29,10 +29,10 @@ limit=${SECONDS_EACH:-60}
 for name; do
     # Both run in a folder of the same name: a program may show how long its path is.
     rm -rf folder && mkdir folder
-    (cd folder && timeout $limit "$programs/$name" >../native.txt 2>&1; echo "exit $?" >>../native.txt)
+    (cd folder && timeout -k 5 $limit "$programs/$name" >../native.txt 2>&1; echo "exit $?" >>../native.txt)
     rm -rf folder && mkdir folder
     register
-    (cd folder && timeout $limit "$programs/refuse32" "$translator" "$programs/$name" >../translated.txt 2>&1; echo "exit $?" >>../translated.txt)
+    (cd folder && timeout -k 5 $limit "$programs/refuse32" "$translator" "$programs/$name" >../translated.txt 2>&1; echo "exit $?" >>../translated.txt)
     unregister
     if ran_out native.txt; then
         # Nothing to compare with, also when the other side ran out of time as well.
