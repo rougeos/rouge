@@ -277,9 +277,12 @@ As a Mac's lists do (D63):
 - The press gives the table the focus. While a cell is edited, a press on another row ends the edit, as
   the other button's does, and opens no menu.
 - The outline is the only ring drawn while the menu is open, and the selection keeps the ink it had.
-- `Table` and `Sidebar` do this by themselves in such a menu; `List` does not yet. What it needs is
-  `useRowMenu` (`packages/components/src/row-menu.ts`), and in the row
-  `onContextMenu={(at) => menu.onPress(row.key, at)}`.
+- `Table`, `List`, `IconGrid` and `Sidebar` do this by themselves in such a menu (`useRowMenu`,
+  `packages/components/src/row-menu.ts`). In `IconGrid` a "row" is an item: the outline goes around the
+  item's own shape, and the space between items and between lines is beside them. While a name is
+  edited, its own item opens no menu; the field has its own.
+- A key is the item's identity: an app whose next folder could hold the same keys (names) gives keys
+  that differ between folders (paths), so that a menu that is open closes with the change.
 
 A `Sidebar` differs from a table in that selecting a row opens it:
 
@@ -295,7 +298,8 @@ A `Sidebar` differs from a table in that selecting a row opens it:
   first, which opens it, as on macOS.
 - No screen reader command opens the menu yet, here or in a table: the menu key or Shift F10 does.
 
-Checked by `row-menu.*` and `row-menu-sidebar.*` in the behaviour suite.
+Checked by `row-menu.*`, `row-menu-list.*`, `row-menu-grid.*` and `row-menu-sidebar.*` in the behaviour
+suite.
 
 Rows are dragged into another order with `reorder` (docs/drags.md, "Rows in another order").
 
