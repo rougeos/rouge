@@ -5,7 +5,7 @@ outside this computer (a network namespace behind a veth pair), looks from
 apps' sandboxes and from containers, and takes things away to see that what is
 left is no network, never an open one.
 
-    person-net-guest.py setup | look | broken | containers | ipv6 | home
+    person-net-guest.py setup | look | broken | containers | ipv6 | home | reached
 
 Prints `check NAME: True|False ...` and `fact NAME: ...`, and at its end
 `end PART`.
@@ -863,7 +863,212 @@ def home():
     fact("its restrictions, in systemd's count", sh(f"systemd-analyze security --no-pager {relay(A)} | tail -1")[1])
 
 
+# Another subnet than G41's: both parts may run in one machine.
+REACH4, REACH6, DEVICE4, DEVICE6 = "192.168.42.1", "fd42::1", "192.168.42.50", "fd42::50"
+# A routed address beyond the home network, and a network that is no cable or
+# Wi-Fi (a pair of virtual cards, as a VPN's interface is one of a program's).
+BEYOND, VPN, OVER_VPN = "203.0.113.9", "10.66.0.1", "10.66.0.2"
+OTHER = "org.rouge.Other"
+SERVE = """
+import socket, sys, threading
+s = socket.socket(socket.AF_INET6)
+s.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
+s.bind(("::", int(sys.argv[1])))
+s.listen()
+def talk(c, who):
+    try:
+        c.sendall((sys.argv[2] + " " + who + chr(10)).encode())
+        while True:
+            d = c.recv(100)
+            if not d:
+                return
+            c.sendall(d)
+    except OSError:
+        pass
+while True:
+    c, who = s.accept()
+    threading.Thread(target=talk, args=(c, who[0].removeprefix("::ffff:")), daemon=True).start()
+"""
+DIAL = """
+import socket, sys, time
+try:
+    c = socket.create_connection((sys.argv[1], int(sys.argv[2])), 3, (sys.argv[3], 0) if sys.argv[3] else None)
+    c.settimeout(3)
+    said = c.makefile().readline().strip()
+except OSError as e:
+    said = ""
+print(said or "refused", flush=True)
+if said and len(sys.argv) > 4:
+    began = time.time()
+    try:
+        while time.time() - began < 120:
+            c.sendall(b"x")
+            if not c.recv(1):
+                break
+            time.sleep(0.2)
+    except OSError:
+        pass
+    print("ended", time.time(), flush=True)
+"""
+SAVE = """
+import json, socket, sys
+def call(method, **parameters):
+    s = socket.socket(socket.AF_UNIX)
+    s.connect("/run/rouge-answers/answers")
+    s.sendall(json.dumps({"method": "com.rougeos.Answers." + method, "parameters": parameters}).encode() + bytes(1))
+    got = b""
+    while not got.endswith(bytes(1)):
+        more = s.recv(65536)
+        if not more:
+            break
+        got += more
+    return json.loads(got[:-1])
+app, what = sys.argv[1:]
+if what == "forget":
+    print(call("Forget", app=app))
+else:
+    revision = call("Read", app=app)["parameters"]["revision"]
+    print(call("Save", app=app, origin="settings", revision=revision, answers=[{"word": "reached", "yes": what == "yes"}]))
+"""
+
+
+def say(user, app, what):
+    rc, o = managed(user, f"/usr/bin/python3 -I {RUN}/save.py {app} {what}")
+    check(f"{user}: {what} for {app} is kept", rc == 0 and "error" not in o, o[-300:])
+
+
+def dial(address, port, source="", netns="t2334"):
+    """What the other device hears: whom it reached and as whom it was seen, or `refused`."""
+    where = f"ip netns exec {netns} " if netns else ""
+    return sh(f"{where}/usr/bin/python3 -I {RUN}/dial.py {address} {port} '{source}'")[1].strip()
+
+
+def service(user, what="ActiveState"):
+    return sh(f"{person(user)} systemctl --user show -P {what} rouge-person-reached.service")[1]
+
+
+def serve(user, unit, port, name):
+    with open(f"{data(user)}/serve.py", "w") as f:
+        f.write(SERVE)
+    os.chmod(f"{data(user)}/serve.py", 0o644)
+    sh(f"{person(user)} systemd-run --user --quiet --collect --unit={unit} -- /usr/bin/flatpak run --share=network "
+       f"--command=python3 {APP} {data(user)}/serve.py {port} {name}")
+
+
+def other(port):
+    """A second app of A's: a program in the network, in a scope as Flatpak names an app's."""
+    sh(f"{person(A)} systemd-run --user --quiet --collect --scope --slice=app.slice --unit=app-flatpak-{OTHER}-1 -- "
+       f"/usr/libexec/rouge-person-net/enter /usr/bin/python3 -I {RUN}/serve.py {port} other >/dev/null 2>&1 &")
+
+
+def listens(user, port):
+    return wait(lambda: f":{port} " in sh(f"{person(user)} /usr/libexec/rouge-person-net/enter ss -Hltn")[1], 30)
+
+
+def reached():
+    """T2334: another device at home reaches a server in an app after the person's yes, and not before."""
+    sh("ip netns del g41 2>/dev/null; ip netns del t2334 2>/dev/null; ip netns del t2334v 2>/dev/null")
+    time.sleep(2)
+    cable, far = card(CABLE), card(FAR_END)
+    for name, text in (("serve.py", SERVE), ("dial.py", DIAL), ("save.py", SAVE)):
+        with open(f"{RUN}/{name}", "w") as f:
+            f.write(text)
+        os.chmod(f"{RUN}/{name}", 0o644)
+    sh(f"ip netns add t2334; ip link set {far} netns t2334; ip -n t2334 link set lo up; ip -n t2334 link set {far} up")
+    sh(f"ip -n t2334 addr add {DEVICE4}/24 dev {far}; ip -n t2334 addr add {DEVICE6}/64 dev {far} nodad; "
+       f"ip -n t2334 addr add {BEYOND}/32 dev {far}")
+    sh(f"ip link set {cable} up; ip addr replace {REACH4}/24 dev {cable}; ip addr replace {REACH6}/64 dev {cable} nodad; "
+       f"ip route replace {BEYOND}/32 dev {cable}")
+    sh(f"ip -n t2334 route replace default via {REACH4}")
+    sh(f"ip netns add t2334v; ip link add t2334a type veth peer name t2334b; ip link set t2334b netns t2334v; "
+       f"ip addr add {VPN}/24 dev t2334a; ip link set t2334a up; ip -n t2334v addr add {OVER_VPN}/24 dev t2334b; "
+       f"ip -n t2334v link set t2334b up")
+    time.sleep(3)
+    check("the device is on the wire", sh(f"ip netns exec t2334 ping -c1 -W3 {REACH4}")[0] == 0)
+    for user in (A, B):
+        for app in (APP, OTHER):
+            say(user, app, "forget")
+
+    serve(A, "t2334-a", 6000, "first")
+    other(6001)
+    serve(B, "t2334-b", 6002, "bs")
+    up = listens(A, 6000) and listens(A, 6001) and listens(B, 6002)
+    check("three servers listen inside", up)
+    time.sleep(2)
+    got = [dial(a, 6000) for a in (REACH4, REACH6)]
+    check("before the yes the app is not reached", got == ["refused"] * 2, got)
+    check("and nothing runs for it", [service(u) for u in (A, B)] == ["inactive"] * 2, [service(u) for u in (A, B)])
+
+    say(A, APP, "yes")
+    wait(lambda: dial(REACH4, 6000) != "refused", 20)
+    got = [dial(REACH4, 6000), dial(REACH6, 6000)]
+    check("after the yes it is answered, over IPv4", got[0].startswith("first "), got)
+    check("and over IPv6", got[1].startswith("first "), got)
+    check("the app sees the other device's IPv4 address", got[0] == f"first {DEVICE4}", got)
+    check("the app sees the other device's IPv6 address", got[1] == f"first {DEVICE6}", got)
+    got = [dial(a, 6001) for a in (REACH4, REACH6)]
+    check("a second app of the same person is not reached by it", got == ["refused"] * 2, got)
+    got = [dial(a, 6002) for a in (REACH4, REACH6)]
+    check("nor a second person's app", got == ["refused"] * 2, got)
+    got = dial(REACH4, 6000, BEYOND)
+    check("nor the first from beyond the home network", got == "refused", got)
+    got = dial(VPN, 6000, netns="t2334v")
+    check("nor over a network that is no cable or Wi-Fi", got == "refused", got)
+    got = dial(REACH4, 6000, netns="")
+    check("nor from this computer", got == "refused", got)
+
+    long = f"{RUN}/long"
+    sh(f"ip netns exec t2334 /usr/bin/python3 -I {RUN}/dial.py {REACH4} 6000 '' stay >{long} 2>&1 &")
+    wait(lambda: "first" in open(long).read(), 10)
+    time.sleep(2)
+    check("a connection stays open", "ended" not in open(long).read(), open(long).read())
+    no = time.time()
+    say(A, APP, "no")
+    ended = wait(lambda: "ended" in open(long).read(), 10)
+    check("turned off, the open connection ends at once", ended and float(open(long).read().split()[-1]) - no < 5, open(long).read())
+    got = [dial(a, 6000) for a in (REACH4, REACH6)]
+    check("and the app is refused again", got == ["refused"] * 2, got)
+    check("and nothing runs for it again", wait(lambda: service(A) == "inactive", 10), service(A))
+    rules = sh(f"{person(A)} /usr/libexec/rouge-person-net/enter ip rule; {person(A)} /usr/libexec/rouge-person-net/enter ip -6 rule")[1]
+    check("and no rule is left inside", "4545" not in rules, rules)
+
+    # The same port taken by another app, and held by both.
+    say(A, APP, "yes")
+    wait(lambda: dial(REACH4, 6000) != "refused", 20)
+    sh(f"{person(A)} systemctl --user stop app-flatpak-{OTHER}-1.scope")
+    other(6000)
+    time.sleep(3)
+    got = [dial(REACH4, 6000) for _ in range(6)]
+    check("a port that two apps hold, one without a yes, is not offered", got == ["refused"] * 6, got)
+    stop(A, "t2334-a")
+    time.sleep(3)
+    check("the other app alone listens on the port", listens(A, 6000))
+    got = dial(REACH4, 6000)
+    check("an app that takes the port of one with a yes is not reached", got == "refused", got)
+
+    # What would have shown the two that were refused, if they had not been.
+    say(B, APP, "yes")
+    wait(lambda: dial(REACH4, 6002) != "refused", 20)
+    got = dial(REACH4, 6002)
+    check("the second person's app is reached after their own yes", got == f"bs {DEVICE4}", got)
+    say(A, OTHER, "yes")
+    wait(lambda: dial(REACH4, 6000) != "refused", 20)
+    got = dial(REACH4, 6000)
+    check("the second app is reached after a yes of its own", got == f"other {DEVICE4}", got)
+
+    fact("the units' lines", sh("journalctl -b -o cat --no-pager -t rouge-person-net | grep -v '^$' | tail -12")[1][-900:])
+    for user in (A, B):
+        for app in (APP, OTHER):
+            say(user, app, "forget")
+    stop(A, "t2334-a")
+    stop(B, "t2334-b")
+    sh(f"{person(A)} systemctl --user stop app-flatpak-{OTHER}-1.scope")
+    sh(f"ip netns del t2334; ip netns del t2334v; ip link del t2334a; ip addr flush dev {cable}; rm -f {long}")
+
+
 if __name__ == "__main__":
     part = sys.argv[1]
-    {"setup": setup, "look": look, "broken": broken, "containers": containers, "ipv6": ipv6, "home": home}[part]()
+    {"setup": setup, "look": look, "broken": broken, "containers": containers, "ipv6": ipv6, "home": home, "reached": reached}[part]()
     print(f"end {part}", flush=True)

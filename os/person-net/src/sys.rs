@@ -188,6 +188,15 @@ pub fn connect_tcp(to: SocketAddrV4) -> io::Result<TcpStream> {
     connecting(libc::AF_INET, &a, size).map(TcpStream::from)
 }
 
+/// Connects a socket that blocks; its write time bounds the wait.
+pub fn connect(s: &impl AsRawFd, to: SocketAddr) -> io::Result<()> {
+    let (a, size) = address(to);
+    match unsafe { libc::connect(s.as_raw_fd(), (&a as *const libc::sockaddr_in6).cast(), size) } {
+        0 => Ok(()),
+        _ => Err(io::Error::last_os_error()),
+    }
+}
+
 pub fn connect_unix(path: &Path) -> io::Result<UnixStream> {
     let mut a: libc::sockaddr_un = unsafe { std::mem::zeroed() };
     a.sun_family = libc::AF_UNIX as _;

@@ -52,8 +52,8 @@ const WAYS: [(Kind, bool); 6] =
 
 /// One network of the computer's that a device may be on.
 #[derive(Clone, Debug, PartialEq)]
-struct Home {
-    link: u32,
+pub struct Home {
+    pub link: u32,
     /// How often its connection was lost. What is there afterwards may look
     /// the same and be another network.
     lost: String,
@@ -62,10 +62,17 @@ struct Home {
 }
 
 #[derive(Default)]
-struct Computer {
-    homes: Vec<Home>,
+pub struct Computer {
+    pub homes: Vec<Home>,
     /// Every address of this computer.
     own: BTreeSet<IpAddr>,
+}
+
+impl Home {
+    /// Whether the computer has an address of that family there.
+    pub fn has(&self, six: bool) -> bool {
+        self.nets.iter().any(|(a, _)| a.is_ipv6() == six)
+    }
 }
 
 fn in_net(who: IpAddr, (net, bits): (IpAddr, u32)) -> bool {
@@ -80,12 +87,12 @@ fn in_net(who: IpAddr, (net, bits): (IpAddr, u32)) -> bool {
 impl Computer {
     /// Whether an answer that came by `home` may be a device's there. What
     /// network it is, and whose, makes no difference: as for the helper.
-    fn takes(&self, home: &Home, who: IpAddr) -> bool {
+    pub fn takes(&self, home: &Home, who: IpAddr) -> bool {
         !self.own.contains(&who) && home.nets.iter().any(|n| in_net(who, *n))
     }
 
     /// `at`: the kernel's folder of interfaces.
-    fn now(at: &Path) -> Res<Computer> {
+    pub fn now(at: &Path) -> Res<Computer> {
         let mut all = Computer::default();
         for (name, flags, a, mask) in addresses()? {
             all.own.insert(a);
