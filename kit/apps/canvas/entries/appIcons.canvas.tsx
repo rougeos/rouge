@@ -177,7 +177,6 @@ const Asked: FC = () => (
               question: { number: name, kind: "first", id: idOf(name), name, nameFrom: "source", source: "Rouge", maker: "ours", risks: [], isRunning: false, permissions: [] },
               isAsked: false, isSaid: false, reached: 0, isDefault: false, allowed: new Set(), isFailed: false, drawing: 1,
             }}
-           
             onChange={nothing}
             onAnswer={nothing}
             onRefuse={nothing}
