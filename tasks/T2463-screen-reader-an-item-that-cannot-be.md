@@ -5,7 +5,8 @@ status: in-progress
 owner: t2060-lists
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T00:19Z
+updated: 2026-12-29T01:59Z
+blocked: Its last item is in the desktop's 68th build and is ticked when that is on main.
 ---
 
 ## Goal
@@ -33,3 +34,4 @@ Heard in the trial of the icon grid (T2395) on 28 December. It waits until the r
   - Orca 50.3, read from its speech generator and not heard: it says "grayed" for a table's or grid's cell, and its list-item speech has no state word, so in a list it says nothing of it. That is Orca's own. Branch kit/t2463-unavailable afb611fbcf (check and test page only).
 - 2026-12-29T00:16Z checked: It is known what Orca and VoiceOver say of an item that cannot be used, in the icon grid, a list and a table
 - 2026-12-29T00:19Z In the 68th joint tree (the check and its page). Item 2: Orca's list-item speech has no word for a state; that is Orca's own, nothing of ours is missing, and the item is met by the states being right.
+- 2026-12-29T01:59Z blocked: Its last item is in the desktop's 68th build and is ticked when that is on main.

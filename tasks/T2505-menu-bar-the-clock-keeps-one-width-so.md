@@ -5,7 +5,7 @@ status: in-progress
 owner: t2301-status-icons
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T01:28Z
+updated: 2026-12-29T02:11Z
 ---
 
 ## Goal
@@ -43,3 +43,7 @@ It is a visual matter. No code before the owner has seen it with the bar's other
   - The room is as wide as the widest of the times that the day writes with as many figures, laid out with no height under the words. So no width is written down, and it goes with the font, the text's size and the language.
   - Only the bar of the desktop draws this clock. The lock screen has a clock of its own, with figures of one width already, and is as it was.
   - Two jobs check it, with three faults, and draw the hour's change and the 24-hour clock (gh-52425312737 on arm64, gh-52425331679 on x86_64).
+- 2026-12-29T02:11Z The first two jobs are green on both processors, with every fault caught (gh-52425312737, gh-52425331679): the bar's check 90 passed and none failed, the icons' check 23 and none.
+  - From 4:09 to 4:12 PM nothing at the bar's end moves. Without the room the clock's own line goes red, and the icons' case too as the minute turns within it.
+  - In ten pairs of a language and formats no minute of the day is wider than the room.
+  - Seen in that comparison: at ten, eleven and twelve o'clock the room was 3 pt wider than any time that exists. Repaired (45b438d9fd). The joint branch is merged in, and both jobs run again on that head (gh-52431085527, gh-52431102072).

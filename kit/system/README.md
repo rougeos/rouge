@@ -214,13 +214,16 @@ some machines 0) for the cycles, and with 0 for the health. A null is never sent
 
 ### `sound`
 
-`sound.output`: the default output's `name`, `volume` (on the cubic scale volume controls show, as
-the session manager's tool does: 1 is full, above 1 amplified) and `isMuted`, with `isPresent`
-false when the server has no default output.
+`sound.output`: the default output's `name`, `kind` and `number` (below), `volume` (on the cubic
+scale volume controls show, as the session manager's tool does: 1 is full, above 1 amplified) and
+`isMuted`, with `isPresent` false when the server has no default output.
 
 `sound.devices`, served only while watched: `outputs` and `inputs`, each a list of `id` (the
 server's number for the node), `name` (no control character, nothing that turns the text's
-direction, 200 characters at most) and `isDefault`. A write names one, `{"output":N}` or
+direction, 200 characters at most), `kind`, `number` and `isDefault`. `kind` and `number` are what the
+base system says beside the name (`os/docs/sound.md`): the word for a socket
+of the computer (`headphones`), 40 characters at most and passed on whatever it is, and 2 for the second
+that would read the same; each `null` where it says none. A write names one, `{"output":N}` or
 `{"input":N}`: the number must be one of that list's, and it is given to `wpctl set-default`. The
 session manager saves the choice in its state folder (`XDG_STATE_HOME/wireplumber`) and follows it
 again after a restart, and when a device that had gone comes back. The sound server (PipeWire) has no
@@ -384,6 +387,14 @@ nothing has to be put together from what a player said and what it answered.
   - Of the places waiting, the last one goes.
   - The position shown is read back: the player is read again once it has taken the call, whether it says
     `Seeked` or not. "Done" means that it took the call, not that it moved.
+- **A pause of all.** `{"action":"pauseAll"}` names no player (T2489): the desktop says it as somebody
+  else's desktop comes to the front.
+  - Each player that plays and says that it can pause is asked once, whichever is shown, and so is one
+    that has not answered yet. One known to be paused or stopped is told nothing.
+  - They are asked side by side, apart from the one call at a time above: one that does not answer in
+    2 seconds holds up no other, and the answer is `unknown` with how many did not say that they paused.
+  - The presses that wait are `superseded`, so that no play starts one after it. Said before the players
+    are known, it waits until they are; with no bus to ask, or one that goes first, it is `unavailable`.
 - **The bus.** Where `DBUS_SESSION_BUS_ADDRESS` says; without it, zbus takes
   `$XDG_RUNTIME_DIR/bus`, else `/run/user/<uid>/bus`. No session bus, or one that takes the
   connection and never answers (3 seconds), is `noService`; one that lets nobody follow it is
@@ -623,8 +634,8 @@ What the desktop asks before and at the end of a session (T2200), of the login s
 
 ### `statusIcons`
 
-One source, `statusIcons.items` (T2301): the icons that apps ask to have in the bar, so that one which runs
-without a window can be seen and ended. The family is `org.kde.StatusNotifierWatcher` on the session bus, the
+Two sources (T2301): `statusIcons.items`, the icons that apps ask to have in the bar, so that one which runs
+without a window can be seen and ended, and `statusIcons.menu`, the app's own menu of the one that is open. The family is `org.kde.StatusNotifierWatcher` on the session bus, the
 name that apps look for; `helper/src/status_icons.rs` has the name and the limits, and `status_icon.rs` reads
 one icon.
 
@@ -640,6 +651,22 @@ one icon.
 - **An app learns of its own icons only.** The list it can read has no other, no signal is sent, and nobody
   is taken as a host. A name that nobody has gets the same answer as another's, after the same steps, so that the
   answers do not say who runs.
+- **The app's own menu** (`status_menu.rs`) is read by the reader of the windows' menus ("The menus program"), at the
+  path in the icon's `Menu` and only on the connection that the icon is on, whatever the app says. One is open at
+  a time, and an app is asked for its menu as a person opens it, never before.
+  - The writes have the shell's number for the opening: `{"opening":7,"open":ICON}`, `{"opening":7,"press":ROW}`,
+    `{"opening":7,"close":true}`. A press goes to the app once an opening, and is `refused` for a row that was
+    not told last, or cannot be chosen.
+    With a `"token":TEXT` beside the row the app is given that first (`ProvideXdgActivationToken`, at its icon), so
+    that a window it opens for the press comes forward.
+  - The value: `{"opening":7,"state":"ready"|"none"|"silent","items":[…]}`, or null once it is closed or another
+    is opened. Of a menu 60 rows are told and 300 in all, 64 KB at most, those of the outer menus first; ten lines a
+    second at most.
+  - It is read by a task of its own: an app that hangs with its menu open holds up neither the icons nor another's
+    menu. Each opening has a connection of its own, with no name, that answers nobody and ends with the menu: what
+    an app sends there is in no other menu's way, and no app can tell by it that another's was opened.
+  - It ends with its icon, and as the app registers that anew: a press is only for the icon that the menu was opened
+    at. The app is told that its menu closed, before its next one opens.
 - **What is read of an icon:** `Status`, `Title`, `IconPixmap`, and `AttentionIconPixmap` when it asks for
   attention, each by its type, once it registers and when it says that something changed. An icon named by a file or
   by a theme's name has no picture yet. What does not fit its type, its size or its limit is as if it were not said.
@@ -842,6 +869,7 @@ lines, in and out, are at the top of `menus/src/lib.rs`.
 - **What an app sends** is held to limits (`helper/src/menus/menu.rs`): 2,000 items a reading, 5 levels, 255 characters a title,
   1 MB an answer. A menu below the fifth level is shown as a gray item. Control and direction characters are taken out,
   and none of it goes in a log.
+- **Its own memory** is limited to 64 MB, five times what it needs for the largest menus that it reads. Past that it ends, and the shell starts it again after a pause.
 - **An app that does not answer** in a second is `silent`, and holds up nothing: the menu of the window in front is a task
   of its own, which ends as another window comes to the front. Whatever opening a menu takes, it takes a second in all, and the whole
   menu for the launcher three, with what there is by then. Of an app that says more than 20 changes in a second, the rest

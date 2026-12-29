@@ -1,12 +1,11 @@
 ---
 id: T2442
 title: Session: a desktop that hangs is ended by its unit's watch, started again and locked
-status: in-progress
+status: done
 owner: t1940-between
 area: os
 created: 2026-12-28
-updated: 2026-12-29T00:02Z
-blocked: Written and read. It waits for the desktop's sixty-fifth version, which has the other half, and goes with it into the twenty-second joint branch.
+updated: 2026-12-29T02:46Z
 ---
 
 ## Goal
@@ -45,7 +44,7 @@ Asked for by kit-coordinator, 2026-12-28.
 - [x] The same test stays red when the unit is not watched (the compositor before T2425, or WATCHDOG_USEC=0)
 - [x] Several ends by the watch in a row end at the sign-in screen, also where each hang comes 10 s after the start; what a person sees meanwhile, and for how long, is written down
 - [x] Shown that the end by SIGABRT writes no core of the compositor, and how long the process takes to be gone
-- [ ] Once on the real machine: a hang made with SIGSTOP, and the seconds from there to a desktop that can be used
+- [x] Once on the real machine: a hang made with SIGSTOP, and the seconds from there to a desktop that can be used
 
 ## Log
 
@@ -86,3 +85,8 @@ Asked for by kit-coordinator, 2026-12-28.
   - The same visit has two things of T2398 to look at: the seconds from the cover to the look with a real card, and the look at the real size of its screen.
   - With Kit, for a later version: READY=1 (T2398).
 - 2026-12-29T00:02Z On main (463cddb27f, full run 52404729987). Left: once on the real machine, with the new image.
+- 2026-12-29T02:45Z On the test PC, with the twenty-second image (1.20261229.8505): a desktop stopped with SIGSTOP was ended by its watch after 29.6 s, and a new one ran at 31.4 s; within half a second more the bar, the dock and the lock's program were in.
+  - All windows came back where they were, those of an app from the store too.
+  - It came back open, because the TEST image starts its desktop open (`--start open`). That it comes back locked is seen by G42, in a virtual machine.
+- 2026-12-29T02:46Z checked: Once on the real machine: a hang made with SIGSTOP, and the seconds from there to a desktop that can be used
+- 2026-12-29T02:46Z done

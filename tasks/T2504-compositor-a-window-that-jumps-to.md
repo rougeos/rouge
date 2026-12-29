@@ -5,7 +5,8 @@ status: in-progress
 owner: t2390-dock-windows
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T01:43Z
+updated: 2026-12-29T02:05Z
+blocked: Done; waits for the landing of the desktop's 68th build alone.
 parent: T1116
 ---
 
@@ -34,3 +35,6 @@ First the cause: which screen a surface is counted to after a jump, and whether 
 - 2026-12-29T01:43Z Proven (gh-52426143459): without the repair the window has no picture in 3 of 3 crossings, on both renderers; with it, always.
   - It happens when the whole crossing lies between two refreshes and the new screen's refresh comes first.
   - Its app's frames do not suffer, against what was thought at first: ten frames take 151 to 171 ms after it, without the repair. So there is no line on them.
+- 2026-12-29T02:03Z Handed in for the 68th: kit/t2504-jump, 588f6ec198, green on both processors with the fault seen red on both renderers (gh-52427355476, gh-52427375342).
+- 2026-12-29T02:05Z Read by the coordinator and joined into the desktop's 68th build (branch head 588f6ec198).
+- 2026-12-29T02:05Z blocked: Done; waits for the landing of the desktop's 68th build alone.

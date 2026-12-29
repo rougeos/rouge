@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T02:09Z
+updated: 2026-12-29T02:32Z
 parent: T1558
 ---
 
@@ -42,3 +42,8 @@ It blocks the first installation that a person can do with our own pages. Nothin
 - 2026-12-29T02:07Z Design page written and sent to the coordinator. Kit settled that the stick starts its own program. Open: the desktop's screen program may need a small change first; waiting for the answer.
 - 2026-12-29T02:09Z Answer received: a session without a user service manager; Kit makes the compositor's part. First trying whether the compositor comes up in such a session.
 - 2026-12-29T02:09Z The design page is read and approved. No service manager runs for the person on the stick, so that nothing starts there that the list does not name. The desktop's compositor needs one small change for it, asked for today. First comes a trial of that kind of start in a virtual machine.
+- 2026-12-29T02:26Z Tried in a virtual machine: the compositor comes up in a session without a user service manager, and shows a test picture full screen.
+- 2026-12-29T02:26Z The trial passed in a virtual machine: with no service manager for the person, our compositor gets the screen, the graphics card and the input devices, and shows a full-screen picture. The one thing that failed is the one that the desktop's team has changed already. That was with today's compositor; one more start with the changed one follows.
+- 2026-12-29T02:26Z The compositor's part is in the desktop's 68th build (kit/joint-68 f4a56d9a3b): a setup starts with no service manager of its own, and says so in the log. The check of an early start is green.
+- 2026-12-29T02:26Z The base's trial on a virtual machine: without a service manager the compositor had the seat, the card and the input devices and showed a full-screen picture. The one thing that failed is what this change repairs.
+- 2026-12-29T02:32Z The code and its tests are written and committed on a work branch. Waiting for a build slot to compile and to try Kit's compositor change. The new checks have not run yet.

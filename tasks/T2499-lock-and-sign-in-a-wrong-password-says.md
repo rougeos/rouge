@@ -5,7 +5,7 @@ status: in-progress
 owner: t2315-between-people
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T01:43Z
+updated: 2026-12-29T01:58Z
 parent: T2341
 ---
 
@@ -47,3 +47,7 @@ Neither the sign-in screen nor the lock reads it yet.
   - At the lock the answer is a stand-in's, since the base's lock check says nothing of this yet (T2500).
   - Left: the merge with kit/t2380-keys, which is not in the joint branch yet, and then the hand-in for the 69th.
 - 2026-12-29T01:43Z kit/t2380-keys is in the joint branch: merged at 892fde4928, both sides kept, the catalogs by message. One place would not have compiled without a word from git (administrator.rs names every field of a wrong answer); repaired. On the Mac: 57 tests of the program, types, catalogs green. Both jobs run on this head, with the question's own part and steps: gh-52427345571, gh-52427366232.
+- 2026-12-29T01:57Z On 892fde4928, with kit/t2380-keys merged in: the compositor is green (669 unit tests, clippy both ways, 319 step checks with the administrator's question, gh-52427345571). The program: 104 checks pass and one is red, lock.the-microphones-sign-is-in-the-bar (gh-52427366232), which was green in the two jobs before.
+  - It is T110's check and nothing of this change. The sign came and went; red is only the last comparison, with a picture of the bar taken right after the program was started again. My guess, not shown yet: that picture is sometimes taken before the bar is whole. gh-52429223828 repeats the part up to eight times and records how the bar changes after that picture.
+- 2026-12-29T01:58Z Handed in for the 69th: kit/t2499-password-changed, base 5bcc2b3a99, head 892fde4928. It merges clean into the joint head fbe57815e5.
+  - The one red check, the microphone's sign, is known: T110's check took its picture of the bar too early, as guessed, and is repaired on kit/T110-pictures. My job that repeated it (gh-52429223828) was ended before it said anything.

@@ -30,6 +30,9 @@ interface LockClockProps {
   readonly fadeLength?: 300 | 600;
   /** The time, in minutes since midnight. */
   readonly minutes: number;
+  /** A digit that changes rolls; else the figures change at once. No where no graphics card draws:
+   *  the roll there costs the processor seconds at each minute (T2484). */
+  readonly hasMoves: boolean;
   readonly isLarge?: boolean;
 }
 
@@ -75,14 +78,14 @@ const Time = tiwi(Row)`
 //
 
 export const LockClock: FC<LockClockProps> = props => {
-  const { label, timeID, fadeLength = 600, minutes, isLarge } = props;
+  const { label, timeID, fadeLength = 600, minutes, hasMoves, isLarge } = props;
   const size = isLarge ? "large" : "medium";
 
   return (
     <Layout role="group" aria-label={label} testID="lock-clock">
       <CrossFade contentKey={timeID} duration={fadeLength} blurFade={12} resize="instant">
         <Time role="none" testID={timeID} $size={size}>
-          <AnimatedNumber value={minutes % (24 * 60)} format={HOURS_MINUTES} direction="up" hasSteadyWidth testID={`${timeID}-number`} />
+          <AnimatedNumber value={minutes % (24 * 60)} format={HOURS_MINUTES} direction="up" hasSteadyWidth isStill={!hasMoves} testID={`${timeID}-number`} />
         </Time>
       </CrossFade>
     </Layout>

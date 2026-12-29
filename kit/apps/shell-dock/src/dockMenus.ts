@@ -1,11 +1,12 @@
 // What a secondary press on an app in the dock offers, and the words for how the app is (T780): its
 // windows, each brought forward by its line, the one in front checked and a minimized one named as such.
+// Move Window is for the one used last, also of an app that does not answer (T2456, D202).
 // One that is slow to open, does not answer or ended by a fault says so in its menu's first line. And
 // what a folder offers, and lists where it is shown as a menu (T774); and the dock's own menu.
 import { plural, t, type Text } from "@rouge-kit/intl";
 import type { MenuEntry, MenuItem } from "@rouge-kit/components";
 import type { ToldWindow } from "@rouge-kit/shell-feed";
-import { hasEnded, type DockApp, type DockCondition } from "./dockRow.ts";
+import { canMove, hasEnded, type DockApp, type DockCondition } from "./dockRow.ts";
 import type { ShownFolder, ShownItem } from "./folderContents.ts";
 import type { FolderView } from "./tables.ts";
 
@@ -29,11 +30,13 @@ const TITLE_MAX = 60;
 // Menus.
 //
 
-/** Its values are a window's, `open`, `dismiss`, `quit` and `keep`. */
+/** Its values are a window's, `move`, `open`, `dismiss`, `quit` and `keep`. */
 export function appMenu({ name, isKept, windows }: Pick<DockApp, "name" | "isKept" | "windows">, condition: DockCondition): MenuEntry[] {
   const kept: MenuEntry[] = [{ separator: true }, { value: "keep", label: t`Keep in Dock`, isChecked: isKept }];
+  const move: MenuEntry[] = windows.some(canMove) ? [{ value: "move", label: t`Move Window` }] : [];
   if (condition === "running" && windows.length > 0) {
-    return [...windows.map((window): MenuEntry => ({ value: `${WINDOW_VALUE}${window.window}`, label: lineOfWindow(window, name), isChecked: window.isInFront })), ...kept];
+    const lines = windows.map((window): MenuEntry => ({ value: `${WINDOW_VALUE}${window.window}`, label: lineOfWindow(window, name), isChecked: window.isInFront }));
+    return [...lines, ...(move.length > 0 ? [{ separator: true } as const, ...move] : []), ...kept];
   }
   if (condition === "closed" || condition === "running") {
     return [{ value: "open", label: t`Open` }, ...kept];
@@ -42,7 +45,7 @@ export function appMenu({ name, isKept, windows }: Pick<DockApp, "name" | "isKep
     // Dismiss takes the mark away, and no more.
     return [{ group: lineOf(name, condition) }, { value: "open", label: t`Open` }, { value: "dismiss", label: t`Dismiss` }, ...kept];
   }
-  return [{ group: lineOf(name, condition) }, { value: "quit", label: t`Force Quit`, isDestructive: true }, ...kept];
+  return [{ group: lineOf(name, condition) }, ...move, { value: "quit", label: t`Force Quit`, isDestructive: true }, ...kept];
 }
 
 /** The dock's own, on the Apps button. */

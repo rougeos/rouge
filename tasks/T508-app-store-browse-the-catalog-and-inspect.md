@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T00:03Z
+updated: 2026-12-29T02:50Z
 blocked: Waiting for the signed Software package and apps service grant (T2397, T515 and T516). Check the installed catalog on both architectures in T2069.
 parent: T118
 preview: canvas kit/t508-software-design: Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
@@ -455,3 +455,5 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
   - A writable folder, arm64 and the Save dialog itself were outside the trial. Image 22 includes T2441 and T1733 for first-launch questions. Software still lacks permission to request that report.
 - 2026-12-29T00:03Z Image 22 landed at 463cddb27f with both the service and the Kit reader for first-launch questions (T1733, T2441). Confirmed the two commits are on main. The read-only Software app still uses List, Watch, Text and Art. It cannot call Look or Access and keeps the permission report hidden.
   - When Look is authorized, show the questions beside the matching requests and keep unrelated refusals visible. A missing list leaves the questions unknown. An empty list still permits a publisher check. T515 adds the image’s own installation, but the signed Software package and grant still need T2397.
+- 2026-12-29T02:49Z OS confirmed the first-launch question on image 22 with Firefox and Chromium. I checked the Firefox prompt. Software was absent, so this leaves its own connection to the apps service untested (T2403). Verify that with the signed package and grant in T2397, T515 and T516.
+- 2026-12-29T02:50Z T2510 changes the American English date in a hardware report to “Jan 1, 2026”. Checked the matching Software assertion in 9304795735 and the pending Kit 69 commit 86ae1098a6. Verify that both arrive together on main.

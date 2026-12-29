@@ -38,6 +38,7 @@ test("the player shown, read as the helper writes it, and a press on it", () => 
     assert.deepEqual([p.length, p.position], [undefined, undefined], JSON.stringify({ length, position }));
   }
   assert.deepEqual(player.current.write({ action: "next", player: 3 }), { action: "next", player: 3 });
+  assert.deepEqual(player.current.write({ action: "pauseAll" }), { action: "pauseAll" });
   assert.deepEqual(player.current.write({ action: "seek", player: 3, track: 8, seconds: 90.5 }), { action: "seek", player: 3, track: 8, seconds: 90.5 });
 });
 
@@ -123,9 +124,10 @@ test("the apps installed, by their ids, whatever the id", () => {
 });
 
 test("the sound devices, read as the helper writes them, and a choice", () => {
-  const speakers = { id: 29, name: "Speakers", isDefault: true };
-  assert.deepEqual(sound.devices.read({ outputs: [speakers, { id: 30, name: null, isDefault: "yes" }, { name: "no id" }, null], inputs: 7 }, 0), {
-    outputs: [speakers, { id: 30, name: undefined, isDefault: false }],
+  const speakers = { id: 29, name: "Speakers 2", kind: "speakers", number: 2, isDefault: true };
+  const nameless = { id: 30, name: undefined, kind: undefined, number: undefined, isDefault: false };
+  assert.deepEqual(sound.devices.read({ outputs: [speakers, { id: 30, name: null, kind: 7, number: "2", isDefault: "yes" }, { name: "no id" }, null], inputs: 7 }, 0), {
+    outputs: [speakers, nameless],
     inputs: [],
   });
   assert.deepEqual(sound.devices.read(null, 0), { outputs: [], inputs: [] });

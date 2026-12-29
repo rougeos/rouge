@@ -5,7 +5,7 @@ status: in-progress
 owner: t2414-reader-press
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T01:04Z
+updated: 2026-12-29T02:22Z
 parent: T1733
 ---
 
@@ -88,3 +88,8 @@ The base's side is on its way (test G38). Nothing here holds the switch for the 
 - 2026-12-29T01:04Z Found why the dock's line `nobody-could-be-asked` is red now and then: it is the check, not the dock (gh-52417492710).
   - In the check an app has 1.2 s to open, and its start was told only once the check had read that it opens. Where that reading waits, the launch is over before the start is told, and then nothing is said.
   - Held for 1.3 s at that place, the old check gives exactly the values of the red runs; with the start told first and the real 10 s it is green. A first form of the repair could take the launch before for the new one, so the start is now told once it was asked for (kit/t2422-dock-start). Runs on both processors go on: gh-52422038411, gh-52422057833.
+- 2026-12-29T02:20Z The dock's check is repaired, for the sixty-eighth: kit/t2422-dock-start, 02a8bbdd83. The start is told once the stand-in was asked for it, and the launch has the real 10 s; the check of the dock's folders had the same order and has the same repair.
+  - Green on that head: gh-52426857064 (x86_64), gh-52426873732 (arm64): dock 65, folders 20, the stand-in's own check 57, and the lint.
+  - Held for 1.3 and 4 s, and with three faults put back, each red as named: gh-52422038411, gh-52422057833.
+  - Not explained: one older run (gh-52363070509) where the words came after more than 5 s.
+- 2026-12-29T02:22Z The repair of the dock's check is in the desktop's 68th build (kit/joint-68 33659f6c09): read by the coordinator, right.

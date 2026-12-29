@@ -1,7 +1,7 @@
 // What a typed text finds in the launcher, and in which order (src/rankNames.ts).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { filterNames, foldNames, rankNames } from "../src/rankNames.ts";
+import { filterNames, foldNames, rankBoth, rankNames } from "../src/rankNames.ts";
 
 const APPS = ["Files", "Settings", "Task Manager", "Tasks", "Éditeur de texte", "Office Files", "Profiles", "Παιχνίδια", "日本語入力", "V8 Studio Code"];
 const MOST = 8;
@@ -38,4 +38,18 @@ test("a list that keeps its order: every one that is found, the first ones first
   const names = foldNames(["Close Window", "New Window", "Open", "Window"].map((name) => ({ name })));
   assert.deepEqual(filterNames(names, "win").map((c) => c.name), ["Close Window", "New Window", "Window"]);
   assert.deepEqual(filterNames(names, "").map((c) => c.name), ["Close Window", "New Window", "Open", "Window"]);
+});
+
+test("apps and commands together: a few commands beside many apps, never in the place of an app that starts with the text", () => {
+  const both = (text, apps, commands, rows) => rankBoth(...[apps, commands].map((names) => foldNames(names.map((name) => ({ name })))), text, rows).map((all) => all.map(({ name }) => name));
+  const many = (word, n) => Array.from({ length: n }, (_, i) => `${word} ${i}`);
+  const commands = many("New Tab", 9);
+  // Eight that start with it: they are all there, and the commands take what is left.
+  assert.deepEqual(both("ne", many("Net", 9), commands, 11), [many("Net", 8), commands.slice(0, 3)]);
+  assert.deepEqual(both("ne", many("Net", 9), commands, 9), [many("Net", 8), commands.slice(0, 1)]);
+  assert.deepEqual(both("ne", many("Net", 9), commands, 7), [many("Net", 7), []]);
+  // Those that have it elsewhere make room for four commands.
+  assert.deepEqual(both("ne", [...many("My Net", 9), "Nest"], commands, 11), [["Nest", ...many("My Net", 6)], commands.slice(0, 4)]);
+  assert.deepEqual(both("ne", many("Net", 2), commands, 11), [many("Net", 2), commands.slice(0, 4)]);
+  assert.deepEqual(both("ne", many("Net", 9), [], 11), [many("Net", 8), []]);
 });

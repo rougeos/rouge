@@ -7,12 +7,12 @@ import { decodedImage, fake, Fakes, type DecodedImage } from "@rouge-kit/react";
 import { bluetoothFixture, fixtureHeadphones } from "@rouge-kit/shell-controls/bluetoothFixture";
 import { useBluetooth } from "@rouge-kit/shell-controls/useBluetooth";
 import { tiwi } from "@rouge-kit/style";
+import { readAppMenuRows } from "@rouge-kit/system";
 import { AppStatusItems } from "./appStatusItems.tsx";
 import { BluetoothStatus } from "./bluetoothStatus.tsx";
 import { pictureOnBlack } from "./pictureOnBlack.ts";
 import { AppStatusItem } from "./appStatusItem.tsx";
 import { AppStatusRest } from "./appStatusRest.tsx";
-import type { AppMenuRows } from "./appStatusMenu.ts";
 import { useAppStatusIcons, type AppStatusIcon } from "./useAppStatusIcons.ts";
 import { useAppStatusMenu, type AppStatusMenuController } from "./useAppStatusMenu.ts";
 
@@ -65,20 +65,23 @@ const severalOfOne = () => [
   icon(-2, "Mail Box", undefined, { title: "The archive of everything that was ever sent to this address" }),
 ];
 
-const ROWS: AppMenuRows = {
-  kind: "rows",
-  rows: [
+type App = AppStatusMenuController["app"];
+
+const NO_ROWS: App = { state: "none", rows: [] };
+const ROWS: App = {
+  state: "ready",
+  rows: readAppMenuRows([
     { id: 1, title: "2 New Messages" },
     { id: 2, isSeparator: true },
     { id: 3, title: "Status", isMenu: true, items: [{ id: 4, title: "Available", isMarked: true }, { id: 5, title: "Away" }] },
     { id: 6, title: "Mute Notifications", isMarked: true },
     { id: 7, title: "Check for Updates", isDisabled: true },
-    { id: 8, title: "Quit Harbor Chat" },
-  ],
+    { id: 8, title: "Quit Harbor Chat", shortcut: ["Control", "q"] },
+  ]),
 };
 
-const menuFixture = (app: AppMenuRows, hasWindow = false, hasQuitFailed = false): AppStatusMenuController =>
-  ({ app, hasWindow, hasQuitFailed, onMenuOpenChange: () => undefined, open: () => undefined, quit: () => undefined, quitByForce: () => undefined });
+const menuFixture = (app: App, hasWindow = false, hasQuitFailed = false): AppStatusMenuController =>
+  ({ app, isReady: true, hasWindow, hasQuitFailed, onMenuOpenChange: () => undefined, open: () => undefined, quit: () => undefined, press: () => undefined });
 
 const many = () => Array.from({ length: 11 }, (_, i) => icon(20 - i, `App ${20 - i}`, drawn("disc", i % 2 ? GREEN : BLUE)));
 
@@ -91,7 +94,7 @@ interface CaseProps {
 }
 
 interface MenuCaseProps {
-  readonly app: AppMenuRows;
+  readonly app: App;
   readonly hasWindow?: boolean;
   readonly hasQuitFailed?: boolean;
 }
@@ -172,14 +175,14 @@ export const None = entry("No app has one", () => <Case make={() => []} />, OPTI
 
 const MENU = { ...OPTIONS, size: [468, 360] as [number, number] };
 
-export const OwnRows = entry("Menu: the app's rows and ours", () => <MenuCase app={ROWS} />, MENU);
+export const OwnRows = entry("Menu: ours, and the app's rows", () => <MenuCase app={ROWS} />, MENU);
 
-export const NoRows = entry("Menu: an app with none", () => <MenuCase app={{ kind: "none" }} />, MENU);
+export const NoRows = entry("Menu: an app with none", () => <MenuCase app={NO_ROWS} />, MENU);
 
-export const Silent = entry("Menu: an app that is not answering", () => <MenuCase app={{ kind: "silent" }} />, MENU);
+export const Silent = entry("Menu: an app that is not answering", () => <MenuCase app={{ state: "silent", rows: [] }} />, MENU);
 
-export const WithWindow = entry("Menu: an app with a window", () => <MenuCase app={{ kind: "none" }} hasWindow />, MENU);
+export const WithWindow = entry("Menu: an app with a window", () => <MenuCase app={NO_ROWS} hasWindow />, MENU);
 
-export const QuitFailed = entry("Menu: an app that goes on", () => <MenuCase app={{ kind: "none" }} hasQuitFailed />, MENU);
+export const QuitFailed = entry("Menu: an app that goes on", () => <MenuCase app={NO_ROWS} hasQuitFailed />, MENU);
 
 export const Rest = entry("Menu: those with no place", () => <RestCase />, MENU);

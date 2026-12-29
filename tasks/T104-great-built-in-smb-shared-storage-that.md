@@ -5,7 +5,7 @@ status: in-progress
 owner: t104-shares
 area: os
 created: 2026-12-17
-updated: 2026-12-29T01:56Z
+updated: 2026-12-29T02:40Z
 ---
 
 ## Goal
@@ -168,3 +168,7 @@ The work, in the coordinator's reading:
 - 2026-12-29T01:56Z The guest test has run its first half on an image with the elements laid over it. It found two faults in the service, both repaired and committed locally, each with a test that fails without the repair: an address of four numbers with a port was refused, and what waits for a server was shown as not known after half a minute when a second share had been open.
   - Nothing that an app had been told was saved got lost in it.
   - Now: the elements once more from the committed state, then both halves on a freshly started machine.
+- 2026-12-29T02:22Z The guest test has now passed both halves but for one count of its own, which is repaired; a last whole round follows on the elements as built.
+  - Measured beside it: how long the computer takes to stop with a folder connected. With the server there it is 1 second. With the server gone it takes too long, so the service is to look after that as well; the cases are being measured now.
+- 2026-12-29T02:40Z The service now also looks after a computer that is being stopped while a server is gone: it does not wait for that server any more. Measured on the machine, it is off after 7 seconds; with the server there it is 1 second. Committed locally, with a test that fails without it.
+  - Next: the elements from the committed state, the whole guest test on them on a freshly started machine, and the service's two trials once more on this last program.

@@ -178,7 +178,7 @@ export function readHelper(family: string, on: HelperReader): (chunk: string) =>
     if (state === "accepted") return on.onLine(line);
     let first: { protocol?: unknown; family?: unknown } = {};
     try {
-      first = JSON.parse(line);
+      first = JSON.parse(line) ?? {};
     } catch {}
     if (first.protocol === PROTOCOL && first.family === family) {
       state = "accepted";

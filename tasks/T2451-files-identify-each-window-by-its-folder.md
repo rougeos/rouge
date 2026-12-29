@@ -1,26 +1,25 @@
 ---
 id: T2451
-title: Files — Identify each window by its folder in the dock and window switcher
-status: in-progress
+title: Files — Identify each window by its folder in the dock
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-28
-updated: 2026-12-28T19:20Z
-blocked: Waiting for the combined Kit 65 checks and landing. On the image carrying it, minimize windows in different folders and check both the dock menu and window switcher.
+updated: 2026-12-29T02:48Z
 parent: T1709
 ---
 
 ## Goal
 
-Two Files windows currently have the same name in the dock and window switcher. Give each window the title already shown in its header so a person can choose the right folder.
+Give each Files window the title already shown in its header so a person can choose the right folder in the dock. Keep paths out of the desktop title and keep the window’s existing identity (T2390).
 
-Kit requested this for the desktop with minimized windows (T2390). Use only the visible name. Keep paths out of the desktop title and keep the window’s existing identity.
+The app switcher shows one entry for Files. The separate keyboard shortcut cycles through its windows directly (D264, T2208).
 
 ## Done when
 
 - [x] The desktop title follows the visible Files header for Home, a named folder and a selected folder in Columns. A name that contains invalid text is shown the way Files displays it.
 - [x] Two windows navigate independently and reopen with their own titles. Verify the title changes on both architectures without changing window identity or saved placement.
-- [ ] On the installed desktop, minimize windows in different folders and confirm that the dock menu and window switcher distinguish them by name.
+- [x] On the installed desktop, check the two folder names in the dock menu, the minimized window’s label and tile, and the single Files entry in the app switcher (D264).
 
 ## Log
 
@@ -48,3 +47,21 @@ Kit requested this for the desktop with minimized windows (T2390). Use only the 
 - 2026-12-28T19:20Z The x86_64 trial 52364675220 built the compositor and native module and passed at bbd12b3f1. Each architecture passed the same 132 Files checks and 835 unit tests. Only the case without a helper skipped.
   - I compared the Home and selected Pictures views and read the two-window results. Both restored Home in front at (20,82) and Work behind at (10,20). The title patch applies to Kit 65 at f866c4471, including the new icon grid test.
 - 2026-12-28T19:20Z blocked: Waiting for the combined Kit 65 checks and landing. On the image carrying it, minimize windows in different folders and check both the dock menu and window switcher.
+- 2026-12-28T19:21Z Kit joined the patch in d6d99e3ed on kit/joint-65. All eight files from bbd12b3f1 match exactly. The only other Files difference is the icon grid test from T2395. Combined checks and the installed dock trial are still pending.
+- 2026-12-28T19:56Z On main with the 65th build (3d698d72c). Each window of Files goes by the name of its folder. Left: seen on the image in the dock and the window switcher.
+- 2026-12-28T19:59Z Kit 65 landed on main as 3d698d72c with the reviewed Files window titles. Both main workflows have started. The image 22 trial needs two folders with distinct names in the dock and switcher.
+- 2026-12-28T19:59Z blocked: Waiting for image 22. Check that the dock and window switcher show each folder’s name, including after minimizing a window.
+- 2026-12-29T02:48Z I checked the test PC pictures from image 22 (1.20261229.8505). The dock showed Home and Documents. After minimizing Documents its menu entry said “Documents (minimized)” and its tile said “Documents”. After navigation the menu showed Downloads and Home.
+  - The Alt+Tab row showed one Files icon. My original check expected folder names there. D264 and T2208 put the names in the dock and switch between apps with Alt+Tab. Alt with the key above Tab cycles windows directly, without a list.
+  - The title changes in bbd12b3f1 match the eight reviewed files in Kit 65 on main (3d698d72c).
+- 2026-12-29T02:48Z reworded the title; it was: Files — Identify each window by its folder in the dock and window switcher
+- 2026-12-29T02:48Z reworded the goal; it was:
+  - Two Files windows currently have the same name in the dock and window switcher. Give each window the title already shown in its header so a person can choose the right folder.
+  - Kit requested this for the desktop with minimized windows (T2390). Use only the visible name. Keep paths out of the desktop title and keep the window’s existing identity.
+- 2026-12-29T02:48Z reworded item 3 of 'Done when'; it was: On the installed desktop, minimize windows in different folders and confirm that the dock menu and window switcher distinguish them by name.
+- 2026-12-29T02:48Z checked: On the installed desktop, check the two folder names in the dock menu, the minimized window’s label and tile, and the single Files entry in the app switcher (D264).
+- 2026-12-29T02:48Z done
+
+## Result
+
+Each Files window supplies its visible folder name. On image 22 the dock distinguished Home and Documents, marked the minimized window and showed its name on the tile. Alt+Tab showed Files once, as decided in D264.

@@ -579,7 +579,10 @@ impl Comp {
         let l = &mut self.apps.launches[n];
         l.timer = None;
         let left = (l.since + self.apps.late).saturating_sub(now());
-        if left.is_zero() {
+        if left.is_zero() && self.paused.is_any() {
+            // Nothing that opens now is quick, or runs at all: it has its time again.
+            return self.launch_waits(n, self.apps.late);
+        } else if left.is_zero() {
             l.is_late = true;
         } else if self.seen().has(&self.apps.launches[n].id) {
             // One came again.

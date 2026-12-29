@@ -5,7 +5,7 @@ status: in-progress
 owner: t741-commands
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T01:34Z
+updated: 2026-12-29T02:20Z
 parent: T1709
 preview: canvas kit/t2369-bar-menus: Menu bar: the app's menus
 ---
@@ -47,3 +47,4 @@ Use two Files windows in different folders. New Window should open another visit
   - One line of the icons' part was red once, as the clock's minute turned inside it. It is repaired in T2301 and taken over
   - A change to Files alone now runs this part too (the apps' short path)
   - The last faults waited 14 minutes for a hosted runner, from 01:11Z to 01:26Z
+- 2026-12-29T02:20Z The reader of the menus and the bar's half are read by the coordinator, right (branch head 5587857870). For the desktop's 69th build, once the whole run and the last faults are read.

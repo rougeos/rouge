@@ -5,7 +5,7 @@ status: in-progress
 owner: t1940-between
 area: os
 created: 2026-12-27
-updated: 2026-12-29T01:58Z
+updated: 2026-12-29T02:22Z
 blocked: At work: a change of person, first by the account service alone, then with both people's programs going on (pieces 4a and 4b, which land together after both outside readings). The trial with a desktop that hangs is done: the next person comes forward in 0.14 s.
 parent: T1939
 ---
@@ -221,3 +221,7 @@ What is missing:
   - The memory limit counts desktops and no longer everybody who is signed in: a small computer keeps nobody out because somebody is signed in from afar.
   - Checked: 467 tests of the account service passed, and the source checks. Two of the new tests could fail by chance on a busy machine; that is repaired, and they are run thirty times.
   - Left: the test with the real sign-in screen in between has not run yet. It runs on a hosted machine after the push.
+- 2026-12-29T02:20Z The repair is committed (daf181fdec, signed, not pushed) and goes to the coordinator to read.
+  - Thirty runs of the changed parts' tests, three at once, had no failure. Each piece of the change was taken out once, and a test failed each time.
+  - Next: one hosted run with the image and the two tests of this part (G45, G27).
+- 2026-12-29T02:22Z The repair of the sign-in screen's side is read and pushed with main merged into it. Its first run on an image has begun (52432487496), with the way from one person to the other by the real sign-in screen, and the service's tests as root beside it (52432485282). An outside reader has the functions that changed.
