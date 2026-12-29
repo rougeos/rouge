@@ -467,9 +467,12 @@ def with_the_rule(desk):
         # What the computer plays, with a yes to the microphone and with a no.
         player = subprocess.Popen(AS + ["pw-play", f"{WORK}/{OTHER}.wav"], stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         played = [recording(app, "--device=g39-speakers.monitor") for app in (None, ONE, TWO)]
-        time.sleep(0.5)
-        o = seen["what the computer plays"] = dict(zip(("outside", "an app with a yes", "one with a no"), [r.now() for r in played]))
-        checks["what the computer plays is silence for an app, whatever the answer"] = list(o.values()) == ["other", "silence", "silence"]
+        # The apps' silence says something only while a program outside hears it: before it and after it.
+        played[0].first("other", 0, 15)
+        o = seen["what the computer plays"] = dict(zip(("outside", "an app with a yes", "one with a no", "outside, after them"),
+                                                       [r.now() for r in (*played, played[0])]))
+        checks["what the computer plays is silence for an app, whatever the answer"] = (
+            list(o.values()) == ["other", "silence", "silence", "other"])
         o = seen["sources meanwhile"] = {app: sources(app) for app in (ONE, TWO)}
         checks["and the source of that silence is listed for no other connection"] = o == {ONE: ["g39-microphone"], TWO: []}
         player.kill()
