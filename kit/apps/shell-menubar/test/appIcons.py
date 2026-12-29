@@ -11,7 +11,10 @@ service manager (kit/system/fake-units).
 - `app-icons.menu`: a press opens a menu that is the app's name, Open and Quit;
 - `app-icons.the-apps-own-rows-are-under-ours`: an app with a menu is asked for it as it is opened and not
   before; its rows come under the bar's, with their marks;
-- `app-icons.a-row-pressed-is-told-once`: the app hears of that row, then that its menu is closed;
+- `app-icons.a-row-pressed-is-told-once`: the app is given a token, hears of that row, then that its menu is
+  closed;
+- `app-icons.a-row-leaves-the-keyboard-where-it-was`: no window is waited for after it, and the one in front
+  has the keyboard again at once;
 - `app-icons.a-menu-is-not-seen-to-grow`: an app that takes 60 ms: the menu is there with its rows at once;
 - `app-icons.one-that-is-late-moves-nothing`: one that takes longer than the bar waits: the menu opens
   without its rows, and they come under Open and Quit, which stay where they are, and are drawn to the last;
@@ -322,8 +325,25 @@ def icons():
         picked = b.pick("Chat", "row:1")
         after = []
         wait_for(lambda: after.extend(heard()) or "Event 0 closed" in after, 5, 0.05)
-        check("app-icons.a-row-pressed-is-told-once", picked and after == ["Event 1 clicked", "Event 0 closed"] and b.d.node(f"{b.item('Chat')['id']}-menu") is None,
+        # (The token is a secret for a while: only that there was one is said.)
+        after = [line if line.startswith("Event") else re.sub(r" \S+$", " …", line) for line in after]
+        check("app-icons.a-row-pressed-is-told-once", picked and after == ["token /a …", "Event 1 clicked", "Event 0 closed"] and b.d.node(f"{b.item('Chat')['id']}-menu") is None,
               {"picked": picked, "told": after})
+
+        front = Window(b.d, "org.example.Front")
+        b.windows.append(front)
+        focused = lambda: [w["id"] for w in ask(b.d.ctl, {"cmd": "windows"})["windows"] if w["focused"]]
+        had = wait_for(focused, 5, 0.05)
+        b.menu("Chat")
+        picked, after = b.pick("Chat", "row:2"), []
+        wait_for(lambda: after.extend(heard()) or "Event 0 closed" in after, 5, 0.05)
+        # (An app that opens is waited for longer than this.)
+        began = time.monotonic()
+        kept = wait_for(lambda: focused() == had, 2, 0.02)
+        check("app-icons.a-row-leaves-the-keyboard-where-it-was", picked and "Event 2 clicked" in after and bool(had) and bool(kept),
+              {"had": had, "has": focused(), "ms": round((time.monotonic() - began) * 1000)})
+        front.close()
+        b.windows.remove(front)
 
         chat.tell({"menuAt": "/menu", "slow": 30}, "set")
         # (On a busy machine it may take longer than the bar waits, and is late then: it is tried again.)
