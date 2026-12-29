@@ -434,12 +434,14 @@ def otherwise(hc, d, say):
 
     # No way at all: the fade in its place.
     def fades(what):
-        was, looks = d.ways()["set_off"], []
+        stats = lambda: d.ask(cmd="leaving")["leaving"]["window_stats"]  # noqa: E731
+        was, made, looks = d.ways()["set_off"], stats()["made"], []
         for does in (lambda: d.minimize(p, i), lambda: d.bring(i)):
             does()
-            looks.append((d.ways()["windows"], d.ways()["set_off"] - was))
+            small = str(i) in d.ask(cmd="window_pictures")["window_pictures"]["sizes"]
+            looks.append((d.ways()["windows"], d.ways()["set_off"] - was, stats()["made"] - made, small))
             d.still()
-        say(looks == [([], 0)] * 2, f"{what} it goes and comes by the fade: {looks}")
+        say([look[:3] for look in looks] == [([], 0, 1)] * 2 and looks[0][3], f"{what} it goes and comes by the fade, and has its small picture: {looks}, {stats()['why']}")
 
     for word, want in (("reduced", True), ("full", False)):
         assert d.dock("feed-write " + (json.dumps({"motion": word}) + "\n").encode().hex()) == "wrote"
