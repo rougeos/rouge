@@ -186,7 +186,6 @@ license = "MIT"
 used = "inside the compositor"
 keeper = "kit"
 text = ["desktop/compositor/crates/wayland-backend/LICENSE.txt", "desktop/compositor/crates/wayland-backend/NOTICE"]
-image = "not yet: the compositor's element installs the texts of the crates it fetches, and this one is in the tree (T109)"
 
 [[notice]]
 name = "Code taken from Smithay's examples"
