@@ -90,6 +90,11 @@ fn person(folder: &str) -> Option<&str> {
     (!person.is_empty() && person != "root" && !volume.is_empty() && !volume.contains('/')).then_some(person)
 }
 
+/// By its name: see `disks::folder_of_view`. udisks' own end with a number alone.
+fn is_view(folder: &str) -> bool {
+    folder.rsplit_once("-v").is_some_and(|(_, n)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
 fn kind(device: &str, drive: Option<&Properties>, is_removable: bool) -> Kind {
     let media = drive.and_then(|d| d.get("MediaCompatibility")?.downcast_ref::<&Array>().ok());
     let has = |start: &str| media.is_some_and(|m| m.iter().any(|m| m.downcast_ref::<&str>().is_ok_and(|m| m.starts_with(start))));
@@ -146,9 +151,14 @@ pub fn disks(objects: &Objects, of: &Device, mounts: &[Mounted]) -> Vec<Disk> {
         let mut volume = |path: &str, object: &HashMap<String, Properties>, block: &Properties, place: u32| -> Option<Volume> {
             let (name, numbers) = (device(block)?, numbers(block));
             let here = mounts.iter().filter(|m| m.numbers == numbers || m.source.strip_prefix("/dev/") == Some(&name));
-            let mount = here.clone().find_map(|m| Some(Mount { person: person(&m.folder)?.to_owned(), folder: m.folder.clone(), is_read_only: m.is_read_only }));
+            let mut mounts: Vec<Mount> = Vec::new();
+            for (person, m) in here.clone().filter_map(|m| Some((person(&m.folder)?, m))) {
+                if mounts.iter().all(|m| m.person != person) {
+                    mounts.push(Mount { person: person.to_owned(), folder: m.folder.clone(), is_read_only: m.is_read_only, is_view: is_view(&m.folder) });
+                }
+            }
             // Also by a part that is not shown.
-            is_machines |= of.is_held(&name) || (mount.is_none() && here.count() > 0);
+            is_machines |= of.is_held(&name) || (mounts.is_empty() && here.count() > 0);
             let content = match text(block, "IdUsage") {
                 _ if is_spread(disk, block) => Content::Unreadable,
                 _ if object.contains_key(FILES) && is_openable => Content::Files,
@@ -166,7 +176,7 @@ pub fn disks(objects: &Objects, of: &Device, mounts: &[Mounted]) -> Vec<Disk> {
                 size: number(block, "Size"),
                 content,
                 is_locked: is(block, "ReadOnly"),
-                mount,
+                mounts,
             })
         };
         let parts = all(PARTITION).filter(|(_, _, p)| self::path(p, "Table").as_deref() == Some(*path));
@@ -544,12 +554,17 @@ mod tests {
         assert_eq!((disk.seq, disk.device.as_str(), disk.name.as_ref().unwrap().text(), disk.kind), (41, "sda", "SanDisk Cruzer Blade", Kind::Stick));
         let volumes: Vec<_> = disk.volumes.iter().map(|v| (v.place, v.name.as_ref().map(Name::text), v.file_system.as_deref(), v.content)).collect();
         assert_eq!(volumes, [(2, Some("MY HOLIDAY"), Some("exfat"), Content::Files), (3, Some("not to be shown"), Some("crypto_LUKS"), Content::Encrypted), (4, Some("not to be shown"), None, Content::Unreadable)]);
-        assert_eq!(disk.volumes[0].mount.as_ref().map(|m| m.person.as_str()), Some("ann"));
+        assert_eq!(disk.volumes[0].mounts, [Mount { person: "ann".into(), folder: "/run/media/ann/boot-41-p2-7".into(), is_read_only: false, is_view: false }]);
         assert!(!disk.is_machines);
+        // By three, one of them twice, and once more by nobody that is a person.
+        let folders = ["/mnt", "/run/media/bob/boot-41-p2-7", "/run/media/ann/boot-41-p2-v9", "/run/media/bob/boot-41-p2-v10", "/run/media/eve/boot-41-p2-v"];
+        let disk = list.read(&folders.map(|f| mount("8:2", "x", f))).remove(0);
+        let mounts: Vec<_> = disk.volumes[0].mounts.iter().map(|m| (m.person.as_str(), m.folder.as_str(), m.is_view)).collect();
+        assert_eq!((mounts, disk.is_machines), (vec![("bob", folders[1], false), ("ann", folders[2], true), ("eve", folders[4], false)], false));
         // Opened by nobody that is a person.
         for folder in ["/mnt", "/run/media/root/x", "/run/media/ann", "/run/media/ann/x/y", "/run/media//x"] {
             let disk = list.read(&[mount("0:44", "/dev/sda2", folder)]).remove(0);
-            assert!(disk.is_machines && disk.volumes[0].mount.is_none(), "{folder}");
+            assert!(disk.is_machines && disk.volumes[0].mounts.is_empty(), "{folder}");
         }
         // Also by the first part, which is not in the list of volumes.
         assert!(list.read(&[mount("8:1", "/dev/sda1", "/boot")])[0].is_machines);

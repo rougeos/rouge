@@ -1,5 +1,6 @@
 //! rouge-leave: one call to sign out, restart or shut down, for the person
-//! at the screen (os/services/leave/README.md). Socket-activated, as its own
+//! at the screen, or to restart or shut down for the sign-in screen while that
+//! is in front (os/services/leave/README.md). Socket-activated, as its own
 //! user, with no capability. It speaks Varlink on /run/rouge-leave/socket,
 //! one call per connection, asked with `more`:
 //!
@@ -11,8 +12,12 @@
 //! `Prepare` says whether one of the others may happen now, and orders
 //! nothing. That one may then follow on the same connection.
 //!
-//! With someone else signed in, a restart and a shutdown do nothing: they
-//! take an administrator (D422), whom it cannot ask yet.
+//! At the sign-in screen the leader of its session is answered, which is its
+//! compositor, and no other program there.
+//!
+//! With someone else signed in, for the sign-in screen anybody, a restart and
+//! a shutdown do nothing: they take an administrator (D422), whom it cannot ask
+//! yet.
 //!
 //! It answers at once that the call has begun, or why it has not. After
 //! "begun" the call stays open. When all goes well the caller ends with its
@@ -29,9 +34,9 @@ mod messages;
 mod rule;
 mod seat;
 
-use login::{Fault, Login, NotTaken};
+use login::{Fault, Login, NotTaken, SIGN_IN_SCREEN};
 use messages::{Answer, Call, How, Reason, BEGUN, CALL_MAX, READY};
-use rouge_peer::{read_message, write_message, Caller, ReadError, Slots};
+use rouge_peer::{read_message, session, write_message, Caller, ReadError, Slots};
 use rule::Decision;
 use seat::{timer, Seat};
 use std::collections::HashMap;
@@ -66,6 +71,8 @@ const PREPARED_TIME: Duration = Duration::from_secs(600);
 /// so there are never more than 41, which is TasksMax= in the unit.
 const PER_UID: usize = 4;
 const TOTAL: usize = 16;
+/// The PAM service of the sign-in screen's session (rouge-greeter.service).
+const GREETER: &str = "rouge-greeter";
 
 /// What it works with; other programs and times in the tests.
 struct Service {
@@ -81,6 +88,8 @@ struct Service {
     /// Is this connection still that of a program of this user's, outside a
     /// sandbox?
     is_theirs: fn(&UnixStream, u32) -> bool,
+    /// The process at the other end, for the session that it leads.
+    peer: fn(&UnixStream) -> Box<dyn session::Peer>,
     /// Each person's prepared connection while it waits.
     prepared: Mutex<HashMap<u32, Arc<UnixStream>>>,
 }
@@ -159,8 +168,13 @@ fn is_account_name(n: &str) -> bool {
 }
 
 impl Service {
-    /// Is `uid` the person at the screen? The answer to them if not.
-    fn check(&self, uid: u32, until: Instant) -> Result<(), Answer> {
+    /// Is `uid` the person at the screen, or the sign-in screen while it is in
+    /// front? The answer to them if not. Of the sign-in screen's programs only
+    /// the leader of its session is answered.
+    fn check(&self, s: &UnixStream, uid: u32, until: Instant) -> Result<(), Answer> {
+        if uid == SIGN_IN_SCREEN && session::leads(&*(self.peer)(s), GREETER).is_none() {
+            return Err(Answer::NotAllowed {});
+        }
         match self.login.at_the_screen(until) {
             Ok(Some(u)) if u == uid => Ok(()),
             Ok(_) => Err(Answer::NotAllowed {}),
@@ -174,7 +188,7 @@ impl Service {
         // Before anything is read: the silent connections of others would
         // otherwise hold every slot for as long as a message may take.
         let until = Instant::now() + self.ask_time;
-        if let Err(a) = self.check(uid, until) {
+        if let Err(a) = self.check(s, uid, until) {
             return Some(a);
         }
         let reading = Instant::now();
@@ -202,11 +216,15 @@ impl Service {
                 return None;
             }
         }
+        // Nobody is in front there who could sign out.
+        if uid == SIGN_IN_SCREEN && call == Call::SignOut {
+            return Some(Answer::NotAllowed {});
+        }
         if is_to_prepare {
             return self.prepare(s, uid, call, until, order);
         }
         // And after it: a caller may send it long after it connected.
-        if let Err(a) = self.check(uid, until) {
+        if let Err(a) = self.check(s, uid, until) {
             return Some(a);
         }
         if TOLD_TO_STOP.load(SeqCst) {
@@ -226,7 +244,7 @@ impl Service {
             Ok(all) => all,
             Err(e) => return Some(unknown(Fault::new(format!("nothing can be prepared: {e}")))),
         };
-        let looks = self.check(uid, until).and_then(|()| match what {
+        let looks = self.check(s, uid, until).and_then(|()| match what {
             Call::SignOut => self.account(uid, until).map(drop),
             Call::Stop(_) => self.look(uid, until).map(drop),
         });
@@ -355,7 +373,15 @@ impl Service {
     fn stop(&self, s: &mut UnixStream, uid: u32, how: How, until: Instant, order: &mut Option<Order>) -> Option<Answer> {
         // Twice: a line of the system's that came between the look and the
         // order is then seen, and named.
-        for _ in 0..2 {
+        for is_second in [false, true] {
+            // The first order may have taken its ten seconds: they are not the
+            // looks', and somebody else may be in front by now.
+            let until = if is_second { Instant::now() + self.ask_time } else { until };
+            if is_second {
+                if let Err(a) = self.check(s, uid, until) {
+                    return Some(a);
+                }
+            }
             let past_lines = match self.look(uid, until) {
                 Ok(past_lines) => past_lines,
                 Err(a) => return Some(a),
@@ -502,6 +528,7 @@ fn main() {
         prepared_time: std::env::var("ROUGE_LEAVE_PREPARED_SECONDS").ok().and_then(|s| s.parse().ok()).filter(|s| *s > 0).map_or(PREPARED_TIME, Duration::from_secs),
         seats: "/run/systemd/seats".into(),
         is_theirs: |s, uid| rouge_peer::caller(s.as_fd()).is_ok_and(|c| c.is_user_unsandboxed() && c.uid() == uid),
+        peer: |s| Box::new(session::Real::of(s)),
         prepared: Mutex::default(),
     };
     let slots = Slots::new(PER_UID, TOTAL);

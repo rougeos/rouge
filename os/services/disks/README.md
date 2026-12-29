@@ -13,14 +13,15 @@ What Files and the desktop speak to about the disks that a person plugs in (task
 | `src/messages.rs` | The interface's words as types. A call is read straight into them. |
 | `src/main.rs` | Who may call, and the threads. |
 | `src/hub.rs` | Where the threads that serve callers and the main one meet. |
-| `src/disks.rs` | The rules: whose a disk is, how a volume is opened, what has to be true before a disk may be taken out. |
+| `src/disks.rs` | The rules: who has what open, how a volume is opened, what has to be true before a disk may be taken out. |
 | `src/records.rs` | What is known of each disk: whether everything is on it, and whether somebody was told of a loss. |
 | `src/view.rs` | What each person's file says. |
 | `src/base.rs` | What the rules ask of the computer. The tests put one of their own in its place. |
-| `src/real.rs` | The computer: the four files below together. |
+| `src/real.rs` | The computer: the five files below together. |
 | `src/bus.rs` | udisks and the sign-in service, on the system bus. |
 | `src/device.rs` | The kernel and udev: numbers, errors, what is mounted, the flush. |
 | `src/file.rs` | A person's folder and file. |
+| `src/views.rs` | The small program that makes a second person's folder. |
 | `src/asleep.rs` | Whether a Windows sleeps on an NTFS volume, read from the volume itself. |
 
 At every message of udisks or of the sign-in service, everything is read again. So nothing rests on having heard each message, or on their order. What is open is what the kernel says is mounted, so a service that starts again finds what the one before it left.
@@ -50,7 +51,7 @@ One thing cannot be read again: whether everything that was written is on a disk
 
 **A count begins anew only where nothing can be untold:** from `clean`, `told` and `read`, and from `closing` without a count.
 
-**The next process takes `closing` with a count for `lost`.** It does not know how far the one before it had come, and the kernel says once that it could not write something, and not again. So after a process that ended in the middle of an opening or a closing, or after an eject that has failed because something used the disk, an eject can say `failed` once though nothing is missing. One `failed` too many is better than one too few.
+**The next process takes `closing` with a count for `lost`.** It does not know how far the one before it had come, and the kernel says once that it could not write something, and not again. So after a process that ended in the middle of an opening or a closing, or after an eject that has failed because something used the disk, or while something was still open and something else had been closed before (another volume at rest, or what one of several people had open, at their sign-out), an eject can say `failed` once though nothing is missing. One `failed` too many is better than one too few.
 
 One place in the code says that everything is on a disk, at the end of a closing that has the disk's turn still. A closing whose disk was off the list meanwhile says nothing good of it any more.
 
@@ -82,10 +83,20 @@ udisks takes a name for the volume and not the disk's number. So a card that is 
 
 An opening that fails changes nothing of what was known of the disk. After one that cannot be followed to its end, the disk is `lost`. One that was open for a moment, or may have been, and was closed again counts as written to. A volume that the system lets nobody write to by the time it is open, because of a fault, makes the disk `lost` too, whoever has opened it, and also when another volume was open before it.
 
+**Several people** can have one volume open, each with an opening of their own: a folder, a number, a rest. The first one gets it from udisks. udisks opens no volume that is open already, so each further one gets a view of it, a second mount in that person's folder. The service cannot make one: it has no right to mount. It asks a small program of the base for it, and for its end: [rouge-disk-views](../../disk-views/README.md), which runs as root, is told numbers alone, and looks for itself whether that person is at the screen and the volume is open.
+
+- The service chooses the number at the end of a view's folder. It goes up with the time since the computer's start, so no folder's name comes back. A `v` before it tells it from one that udisks made.
+- What a disk has counted, and its word, belong to the disk and not to an opening. When one person's volume is closed while anything of the disk is open for somebody else, nothing is flushed and nothing compared, and the word stays `closing` if something may be written to the disk. So what was lost is said at the eject, whoever has come and gone meanwhile, and the opening of one more person begins no new account.
+- Discs, and kinds that were not tried (such as XFS), cannot be shared. `Open` ends `NotOpened` then, before anything is asked, and the file says who has it.
+- If the answer of the small program does not come, the view may be there. It is asked for its end then, as udisks is.
+- When a disk is pulled out, udisks closes what it made, and the views stay on the kernel's list. The service has them taken away: at once, soon again, and then every minute until none is left. A view that a program holds goes too, but for one of a card whose reader stays.
+- Somebody who signs out while others go on has theirs closed as in a rest: one try every three seconds, which nobody is told of. When the last of them has signed out, the disk is closed, as told below.
+- An eject is for everybody. It closes the views of a volume first and what udisks made last. What one person holds keeps nobody else's open. Every file that has the disk gets the end, with who asked for it. The disk stays in the file of somebody behind until then, also when theirs is closed already.
+
 An eject:
 
 1. The disk's word is `closing` from here on, and so is what the file says.
-2. udisks closes each volume, and before each try the service looks whether it is the same disk still. Whoever holds one has a second to let go. A write under way is never cut off (udisks' `force` is never used). Only a volume that is held is `busy`; one that does not close for another reason makes the end `failed`.
+2. Each volume is closed, for everybody who has it open, and before each try the service looks whether it is the same disk still. Whoever holds one has a second to let go. A write under way is never cut off (udisks' `force` is never used). Only a volume that is held is `busy`; one that does not close for another reason makes the end `failed`.
 3. The service opens the disk for itself alone, which the kernel refuses while anything uses it, and has it write out what it holds. It keeps the disk so until step 4 is decided. The kernel says once only that it could not write something, so the service keeps that at once, and the word of step 1 is there if the process ends before it can. The kernel can still be writing a volume that is off its list already, after this service was started again. That is waited for until nothing was seen being written for a second. A longer gap in the writing makes the end `failed`, never `done`.
 4. The disk's own count of errors is compared with the one from before the first volume was opened that can be written to. If it is not the same, or could not be read at either time, or the system has stopped the writing to a volume meanwhile, the end is `failed`, and stays so at each further eject until a volume is opened anew. After a `done`, what the disk counts is not looked at until then. The kernel counts more than lost writing here. What is certain to be none is left out, as told below. So this can say `failed` though nothing is lost, and never the other way round. Where nothing was open that can be written to, such as an optical disc, the count is not looked at.
 5. The disk is switched off, or the tray is opened. A card, and a disk that shares its plug with another one, stays on.
@@ -119,10 +130,10 @@ Whether a disk can be taken out as it is, without an eject, is in every file tha
 
 A rest closes a volume that nobody uses, so that its disk is `safe` without an eject. It is only for an opening whose every caller agreed (`rests`):
 
-1. Once a second the service reads the kernel's count of what was read from the volume and written to it. After five seconds without a change the file says `soon` for the volume. While the count cannot be read, it never does. When the same person opens it again within half a minute of its rest, the next one waits twice as long, up to half a minute. So the disk is not safe and unsafe by turns for somebody who looks at one picture after the other.
+1. Once a second the service reads the kernel's count of what was read from the volume and written to it. After five seconds without a change the file says `soon` for the volume. While the count cannot be read, it never does. What moves on a volume is counted for all together, so one that somebody uses rests for nobody. When the same person opens it again within half a minute of its rest, the next one waits twice as long, up to half a minute. So the disk is not safe and unsafe by turns for somebody who looks at one picture after the other.
 2. The person's desktop answers with `MayRest`, once it holds what has to stay open. The number in the call has to be of a file that says this `soon`. Without the call nothing is closed. So a desktop that is stopped, stuck or older keeps the volume open.
 3. A second after `soon` the service holds the disk, looks at all of this once more, and asks udisks once to close the volume, if still nothing has moved and it is known how things are. The kernel refuses that while anything holds the volume, whatever anybody has said. Then the volume stays as it is, with the same `opening` and folder, and the next try comes later each time, up to five minutes. If udisks ends before it answers, the service does not ask again. It looks for 20 seconds whether the volume goes, and the try lasts until then. If the volume goes after that, the file says `closed` when it has gone, and whoever needs it opens it again; the disk's word stays `closing`, so the next eject says what was lost.
-4. When nothing on the disk is open any more, steps 3 and 4 of an eject follow. Only if they end well is the disk `safe`. It stays switched on. An eject that has begun meanwhile, or the closing after a sign-out, waits for step 3 and does step 4 by itself: what a rest has found is not its word. When the computer is being switched off by then, there is no step 4. systemd has the disks write everything, nobody tells the service how that ended, and the disk is `not_known`. A step 4 that had begun before is ended, and counts.
+4. When nothing on the disk is open any more, for anybody, steps 3 and 4 of an eject follow. Only if they end well is the disk `safe`. It stays switched on. An eject that has begun meanwhile, or the closing after a sign-out, waits for step 3 and does step 4 by itself: what a rest has found is not its word. When the computer is being switched off by then, there is no step 4. systemd has the disks write everything, nobody tells the service how that ended, and the disk is `not_known`. A step 4 that had begun before is ended, and counts.
 
 Nobody hears how a rest has ended. So when something may have been lost in one, the disk stays `lost`, over each opening after it and for the next process too, until an eject has said it. The closing after a sign-out with nobody there does not count. An opening that an earlier process of the service has made does not rest: who had agreed is not known.
 
@@ -132,25 +143,26 @@ A volume can be mounted a second time where this service does not see it, such a
 
 btrfs can be one file system on several disks, and the kernel writes to all of them, while an opening and an eject are of one. So a volume of that kind is not offered: it is `not_readable` on each external disk while another disk with a part of it is there, an internal one too. With only one of them there, it does not open (`failed`).
 
-A sign-out closes the person's disks in the same way, tries every 3 s until they are closed or the person is back, and leaves them on. When the computer is switched off, systemd closes them, and the service only says so.
+The sign-out of the last person who has something of a disk open closes it in the same way, tries every 3 s until it is closed or one of them is back, and leaves it on. When the computer is switched off, systemd closes them, and the service only says so.
 
 ## Threat list
 
 - **Who can reach the socket.** Every local process (mode 0666). A Flatpak app does not see it by default.
 - **What it can do that its caller cannot.** Have udisks open and close a volume of an external disk, and switch the disk off; read external disks as raw bytes, never write them. It has no capability and no network.
 - **Who gets what.**
-  - `Open`: a person's program outside a sandbox, while that person is at the screen and it is not locked. Not on a disk that somebody else has open.
-  - `Eject`: the same, with a locked screen too. Somebody behind may eject a disk that they have open.
-  - `MayRest`: the same as `Eject`, for a disk that nobody else has open. While the computer is switched off an eject is refused; this is answered, and nothing rests. Any unsandboxed program of the person can say it in the desktop's place. What it can bring about is that a volume closes which nothing holds at that moment, and an eject does that too. An app that was given a file and has it not open would lose it.
+  - `Open`: a person's program outside a sandbox, while that person is at the screen and it is not locked. Also of a volume that somebody else has open: whoever is at the computer can read a disk that is plugged into it (D456). What the rights on the disk itself allow is the view's matter.
+  - `Eject`: the same, with a locked screen too. It closes what others have open and do not hold, and tells them who did it. Somebody behind may eject a disk that they have open and nobody else has.
+  - `MayRest`: whoever is at the screen, and somebody behind for a disk that they have open. It is only ever for the caller's own opening. While the computer is switched off an eject is refused; this is answered, and nothing rests. Any unsandboxed program of the person can say it in the desktop's place. What it can bring about is that a volume closes which nothing holds at that moment, and an eject does that too. An app that was given a file and has it not open would lose it.
   - Everyone else is refused, root included: it can ask udisks. Whoever is not at the screen hears `behind` before anything that would tell whether a disk is there.
   - The desktop cannot be told from that person's other unsandboxed programs ([D183](../../../decisions/D183-an-apps-name-only-restricts.md)). Each of them can eject the person's disks.
-- **Who can read the files.** That one person, by an access list on the folder, and root. The person at the screen sees every external disk: names, labels, sizes, and the account name of somebody else who has it open. Somebody behind sees only the disks that they have open. The numbers in a file say that something was counted, not what.
+- **Who can read the files.** That one person, by an access list on the folder, and root. The person at the screen sees every external disk: names, labels, sizes, and the account names of those who have it open. Somebody behind sees only the disks that they have open. Of another person, a file says the account name alone: that they have a disk open, hold it or have ejected it. Never a folder, a program, or which volume they have open; which one they hold is in `busy`. The numbers in a file say that something was counted, not what.
 - **What it reads that others control.**
   - From a caller, one message of at most 4096 bytes within 10 s, into its type. The volume or disk in it is compared with those that are known, and never becomes a path.
   - From a disk: its maker, model, labels and kinds of file system, as udisks and udev read them. They are cut to 64 characters, and what cannot be shown is replaced. They are never logged, and never become a folder's name. The service interprets a disk's bytes itself in one place, [asleep.rs](src/asleep.rs), when an NTFS volume is opened: it only reads, no more than 64 MB and 256 KiB at once, checks each number where it is used, and has one of three answers. Otherwise it opens a disk and flushes it.
   - From udisks and the kernel, a device's name. It becomes a path under `/dev` and `/sys` only if it is letters and digits alone.
   - From the system bus, signals of udisks, of the sign-in service and of the bus itself. The bus keeps those of any other program from it ([rouge-disks.conf](../../files/disks-rights/rouge-disks.conf)). A signal of the first two has everything read again. Of what it says, one thing is used: the login service's word that the computer goes to sleep or has woken.
 - **What udisks lets it do.** The bus lets it make six calls: the list, and one for each of five rights that it has on removable drives alone, in [60-rouge-disks.rules](../../files/disks-rights/60-rouge-disks.rules): look again, open for a person, close, open a tray, switch off. Not format, unlock, change partitions or repair. Which mount options may be asked for is in [mount_options.conf](../../files/disks-rights/mount_options.conf): no program can be started from an external disk.
+- **What the small program lets it do.** Two things: a folder of an external volume that somebody has open, for the person at the screen, and the end of one. What it looks at itself is in [its README](../../disk-views/README.md).
 - **What stays with udisks and the kernel.** udisks runs as root, and the kernel reads a file system that a stranger may have made. This service does not make that safer. It keeps it to external disks, and to a person at the screen who asked for it: nothing is opened by itself.
 - **When it cannot tell.** How things are is not known: no file, and calls get `not_running`. Whether everything was written is not known: `failed`, never `done`. The service ends: systemd takes the files away and starts it again.
 - **Limits.** 8 connections per user ID and 24 in all, root apart: 34 threads, made at the start, and up to 16 that wait for disks (`TasksMax=56`). `MemoryMax=64M`; it uses about 4. At most 32 disks with 32 volumes each.
@@ -168,10 +180,10 @@ A sign-out closes the person's disks in the same way, tries every 3 s until they
 `src/tests.rs` runs the rules against a computer of its own, with a clock that the test moves. `src/bus.rs`, `src/device.rs` and `src/file.rs` have theirs beside them, and every line of `examples.jsonl` is held to the code. In every one of those tests, each file that is written is looked at: none may call a disk `safe` that is in use or whose last eject failed, and none may say it at the moment when a volume is about to be opened. `src/orders.rs` goes through every order of the few things that can happen to a disk, against a small computer that knows what was lost and what a person has read. It knows nothing of the words above. Its rules:
 
 - After a loss that nobody was told of, no file says `done` or `safe`. Nor does one while something of the disk is open, or udisks is still opening something under its name.
-- What a caller was given stays open until an eject, a rest or a sign-out.
+- What a caller was given stays open until an eject, or a rest or a sign-out of that person.
 - During a shut-down, nothing is asked again and again.
 - A good disk is `done` and `safe` again once its loss was told.
 
-The things are: opened, ejected, at rest, a loss, a fault, closed by somebody else, another card, a list without the disk, nobody can look, a sign-out, a shut-down, and the end of the process. Each comes at every moment of a call that is under way, while udisks answers well, late, in the wrong folder, or not at all. Every run goes through all of them up to three steps, and through those that can lose a card's one word up to five. `ORDERS=4 ORDERS_PART=0/7 cargo test no_order_hides_a_loss` goes further, in parts.
+The things are: opened, opened by a second person, ejected, at rest, a loss, a fault, closed by somebody else, another card, a list without the disk, nobody can look, a sign-out, a shut-down, and the end of the process. Each comes at every moment of a call that is under way, while udisks answers well, late, in the wrong folder, or not at all. Every run goes through all of them up to three steps, and through those that can lose a card's one word up to five. `ORDERS=4 ORDERS_PART=0/7 cargo test no_order_hides_a_loss` goes further, in parts.
 
 On the TEST image: G29 of `os/tests/integrity.py` (`os/tests/external-disks-guest.py`), with virtual USB disks.

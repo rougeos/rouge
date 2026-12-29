@@ -1,6 +1,7 @@
 # rouge-disks (T2034): external disks, for the person at the screen. A system
 # service as its own user with no capability (os/services/disks/README.md). What
-# the base gives it is in an element of its own (rouge/disks-rights.bst). In the
+# the base gives it is in elements of their own (rouge/disks-rights.bst, and
+# rouge/disk-views.bst: a second person's folder on a volume that is open). In the
 # TEST/dev image only until both outside readings are done
 # (os/files/product-absent).
 kind: manual
@@ -31,6 +32,7 @@ build-depends:
 depends:
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
 - rouge/disks-rights.bst
+- rouge/disk-views.bst
 
 environment:
   CARGO_HOME: '%{build-root}/.cargo-home'

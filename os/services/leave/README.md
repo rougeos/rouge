@@ -1,6 +1,6 @@
 # rouge-leave: sign out, restart, shut down
 
-One call each, for the person at the screen (task T878). The desktop's menu calls it. The service itself can do nothing: a restart is the login service's, a sign-out the account service's.
+One call each, for the person at the screen (task T878), or for the sign-in screen while it is in front (T2455): that one may restart and shut down, not sign out. The desktop's menu calls it, and the sign-in screen's compositor. The service itself can do nothing: a restart is the login service's, a sign-out the account service's.
 
 Varlink on `/run/rouge-leave/socket`, asked with `"more": true` because there may be a second reply. One call a connection, or `Prepare` and then the call that it prepared:
 
@@ -9,7 +9,9 @@ Varlink on `/run/rouge-leave/socket`, asked with `"more": true` because there ma
 - `com.rougeos.Leave.ShutDown()`
 - `com.rougeos.Leave.Prepare(what)`, with `"signOut"`, `"restart"` or `"shutDown"`: may that happen now? It orders nothing, and that call may then follow on the same connection ([below](#prepared-first)).
 
-With someone else signed in, a restart and a shutdown take an administrator ([D422](../../../decisions/D422-a-restart-with-someone-else-signed-in.md)). The service cannot ask one yet, so it says who is signed in and does nothing. Nothing in a call goes past that.
+With someone else signed in, a restart and a shutdown take an administrator ([D422](../../../decisions/D422-a-restart-with-someone-else-signed-in.md)). For the sign-in screen, anybody is someone else. The service cannot ask one yet, so it says who is signed in and does nothing. Nothing in a call goes past that.
+
+**[examples.jsonl](examples.jsonl)** has each call and each answer once. `callers` says who may make the call, or can get the answer: `person`, `sign_in_screen`. Anybody who is not named at a call gets `NotAllowed`. A line with `after` is the last reply of a call that had "begun" before; one without it is a first reply. The service's own test brings each line about.
 
 ## The answers
 
@@ -20,18 +22,18 @@ The first comes at once, but for the case at the end of this section:
 | `{"parameters":{"state":"begun"},"continues":true}` | Begun: the login service has taken the restart, or the service manager the sign-out. The call stays open. |
 | `{"parameters":{"state":"ready"}}` | To `Prepare` only: it may happen now, and nothing was begun. The connection stays open for the call itself. |
 | `com.rougeos.Leave.Held` `{lines: [{who, why}]}` | The system has to finish something first, a firmware update for example. Nothing passes it. `who` and `why` are the holder's own words, in the language it was written in. |
-| `com.rougeos.Leave.AdministratorNeeded` `{people: [name], more}` | Others are signed in: `people` are their account names, ten at most, and `more` is how many there are beside those. Nothing was begun. Say who it is; they can sign out first. |
-| `com.rougeos.Leave.NotAllowed` | The caller is not a program of the person at the screen, or is in a sandbox. |
-| `com.rougeos.Leave.BadRequest` | Not a call that can be read, one with a parameter it does not have, or one over 4096 bytes. After "ready" also `Prepare` again, or another of these calls than the one that was prepared. |
+| `com.rougeos.Leave.AdministratorNeeded` `{people: [name], more}` | Others are signed in, or anybody at all where the sign-in screen asks. `people` are their account names, ten at most, and `more` is how many there are beside those. An account that has no name any more is its number. Nothing was begun. Say who it is; they can sign out first. `Held` comes before it, where both are so. |
+| `com.rougeos.Leave.NotAllowed` | The caller is not a program of the person at the screen, nor the sign-in screen's compositor while that is in front, or is in a sandbox. Also a sign-out asked by the sign-in screen. |
+| `com.rougeos.Leave.BadRequest` | Not a call that can be read, one with a parameter it does not have, or one over 4096 bytes. After "ready" also `Prepare` again, or another of these calls than the one that was prepared. That comes before the `NotAllowed` for a call: a sign-out from the sign-in screen, after it prepared a restart, is a `BadRequest`. |
 | `com.rougeos.Leave.Failed` `{reason: "unknown"}` | The login service did not say what has to be known first, or the computer is about to sleep. Nothing was begun, and nothing was refused: offer to try again. |
 | `com.rougeos.Leave.Failed` `{reason: "refused"}` | The system refused it, or could not take it. Nothing was begun, and trying again will not help. |
 | `com.rougeos.Leave.Failed` `{reason: "notYet"}` | A stop is under way already, or nobody said whether this one was taken. It may still happen. |
 
-**When the account service stands still altogether,** the first reply takes long, since polkit waits for that service: `refused` after 25 s for a sign-out, `notYet` after 10 s for a restart, which does not come later either. The power button is left: it asks nobody.
+**When the account service stands still altogether,** the first reply takes long, since polkit waits for that service: `refused` after 25 s for a sign-out, `notYet` after 10 s for a restart. That restart did not come later when it was tried, which is no promise: `notYet` always means that it still may. The power button is left: it asks nobody.
 
-A connection that is closed without any reply met more calls at that moment than there are places for, or a service that was being stopped, perhaps by the very restart. So nobody knows, and a caller does not send the call again by itself: if it is still there after the time in "What the caller does", counted from the call, it says so and offers to try again. Nor does it wait for "begun": the first reply can be the last. The other reasons, below, come only after "begun".
+A connection that is closed without any reply met more calls at that moment than there are places for, or a service that was being stopped, perhaps by the very restart. So nobody knows, and a caller does not send the call again by itself: if it is still there after the time in "What the caller does", counted from the call, it says so and offers to try again. Nor does it wait for "begun": the first reply can be the last. **Not so for `Prepare`,** which orders nothing: when it is closed without a word, the caller waits for nothing and asks again at once (a few times at most). The other reasons, below, come only after "begun".
 
-At most three lines, 120 characters a text. A name without an account behind it is the account's number, and a text can be empty. **The names and texts are other people's words: show them as plain text**, never as markup or a link.
+At most three lines, 120 characters a text. A text can be empty. **The names and texts are other people's words: show them as plain text**, never as markup or a link.
 
 What the others are doing is in no answer. The caller's own lines are not either: the desktop reads those itself and asks before it calls (T858).
 
@@ -63,8 +65,8 @@ The menu closes the windows before it restarts, and each may ask whether to save
 **The service ends the connection, without a word,**
 
 - ten minutes after `Prepare`, the time that the computer slept included;
-- when the person is no longer the one in front, though they come back at once. Also when a session behind them on that screen begins or ends;
-- when another program of the same person's prepares a call.
+- when the caller's session is no longer the one in front, though it comes back at once. Also when a session behind it on that screen begins or ends;
+- when another program of the same user's prepares a call.
 
 What the menu does then depends on whether it has sent the call:
 
@@ -76,10 +78,15 @@ What the menu does then depends on whether it has sent the call:
 ## How it decides
 
 1. The person at the screen is the one whose session is the active one on `seat0`. The caller's user ID, which the kernel gives, must be theirs: asked before anything of the call is read, and again after it. The call never names a person.
+   - **Or the active session is the sign-in screen's own,** by its user (`rouge-greeter`, 849) and its class (`greeter`), both. The setup of a new computer has a session of that class too, of another user, and gets `NotAllowed`.
+   - At the sign-in screen only the program that leads its session is answered, which is the compositor: any other gets `NotAllowed`, before anything is asked or an open `Prepare` is touched.
+   - What the sign-in screen has prepared ends when somebody's desktop comes in front of it, as a person's does (6).
+   - Someone whose sign-in is still under way has no session yet and is not seen here, so the sign-in screen offers neither call meanwhile. Should one come all the same, whoever was signing in finds a computer that restarts, and nothing worse (below).
 2. A restart is held by a shutdown line of mode `block` or `block-weak` whose holder is root or a system account. The login service takes that account from the bus, not from what the line says.
 3. Everyone else who has a session, at the screen or from afar, is signed in, and it takes an administrator. So is everyone whose service manager runs: while a crashed desktop is started again its person has nothing else. Not someone whose sessions are all ending. Root and the accounts of services hold nobody, an administrator at work as root from afar included.
-   - A sign-out ends the service manager before it closes the folder, so nobody is named once it is done. While it runs they are: their folder is still open.
+   - A sign-out ends the service manager first and closes the folder then. Once the manager has ended the person is not named any more, though the folder may still be closing. A restart in that moment cuts nothing: the account service's stop finishes the closing (below).
    - A session that ended without a sign-out (one from afar, or a desktop that was not started again) leaves the manager for up to a minute. Its person is named until then.
+   - **What is under way in the account service is safe without being named.** Its stop opens no folder any more, waits for one that is just being opened or closed, and closes all that are open; it has five minutes for that. And a cut at any point of a sign-in or a sign-out leaves a closed folder ([spec 26](../../../specs/26-account-service.md), sections 6.5 to 6.7).
 4. It asks the login service, past the lines of people's programs only when there are some. Of those it looks at the account and the kind, never at the texts. With no line at all the login service checks again itself, for lines of mode `block`.
 5. For a sign-out it starts `rouge-leave-signout@NAME.service`, a unit of the base's that runs `rouge-accounts signout NAME`. It has begun once the service manager has taken the job. How it ended is read from the unit. One that failed stays listed (`systemctl --failed`) until that person's next sign-out by this service.
 
@@ -92,11 +99,11 @@ What the menu does then depends on whether it has sent the call:
 - **Who can reach the socket.** Every local process (mode 0666). A Flatpak app does not see it by default.
 - **What it can do that its caller cannot.** Restart and power off past a person's line, and start the one unit that signs a person out. It has no capability, no network and no state.
 - **What it has the right to and does not do.** Restart while someone else is signed in. The login service compares the sessions with whoever asks it, and that is this service: the caller's own session is another's to it, so it asks for this right each time. That nobody else is signed in is checked here alone (`rule.rs`).
-- **Who gets what.** A program of the person at the screen, outside a sandbox: all four calls. Everyone else, root and system services included: `NotAllowed`. The desktop cannot be told from that person's other unsandboxed programs, and is given nothing more ([D183](../../../decisions/D183-an-apps-name-only-restricts.md)): any of them could restart the machine before, unless another person was signed in or held a line. What they gain is that another account's line does not stop them.
+- **Who gets what.** A program of the person at the screen, outside a sandbox: all four calls. The sign-in screen's compositor while that is in front: a restart and a shutdown, with nobody signed in; with anybody, their account names. That is more than the screen shows by itself: it lists the accounts, and learns here which of them are signed in, from afar too. Whoever stands there can hold the power button. Everyone else, root and system services included: `NotAllowed`. The desktop cannot be told from that person's other unsandboxed programs, and is given nothing more ([D183](../../../decisions/D183-an-apps-name-only-restricts.md)): any of them could restart the machine before, unless another person was signed in or held a line. What they gain is that another account's line does not stop them.
 - **A person signed in elsewhere** (another account behind the switch, or from afar) can sign nobody out and restart nothing. The same person, signed in both at the screen and from afar, is one person here: a call from afar passes.
-- **What it reads that others control.** From the person at the screen, one message of at most 4096 bytes within 10 s, into its type, and after "ready" one more; from anyone else nothing. The texts of the system's lines and the names of accounts: cleaned of control characters and of those that turn the direction of writing, cut to 120 characters, never put into a command or the journal. The account name, from the login service: checked against the account service's rule before it goes into a unit's name.
-- **What a prepared connection is worth.** Nothing but itself: no right, no name and nothing on the disk, and it ends with the connection. The second message passes every check that a first one does. The process that connected must also still run, as that person and outside a sandbox.
-- **When it cannot tell.** `Failed` with `unknown`, and nothing is begun. A list in which the caller is missing is not believed. When the login service cannot give its list, which is so when the list is too long too, the answer is `unknown`: the menu says so, and the power button is left.
+- **What it reads that others control.** From the caller, the person at the screen or the sign-in screen in front, one message of at most 4096 bytes within 10 s, into its type, and after "ready" one more; from anyone else nothing. The texts of the system's lines and the names of accounts: cleaned of control characters and of those that turn the direction of writing, cut to 120 characters, never put into a command or the journal. The account name, from the login service: checked against the account service's rule before it goes into a unit's name.
+- **What a prepared connection is worth.** Nothing but itself: no right, no name and nothing on the disk, and it ends with the connection. The second message passes every check that a first one does. The process that connected must also still run, as the same user and outside a sandbox.
+- **When it cannot tell.** `Failed` with `unknown`, and nothing is begun. A list in which the caller is missing, the sign-in screen too, is not believed. When the login service cannot give its list, which is so when the list is too long too, the answer is `unknown`: the menu says so, and the power button is left.
 - **How long it may take.** The questions before the order have 10 s together, the order itself 10 s.
 - **Limits.** Four calls per user ID and 16 in all, root apart: 21 threads made at the start, and one program at most for each that serves, so `TasksMax=41`; `MemoryMax=48M` (seen: 22 MB, with four calls at once over thousands of lines). Another account's call is answered before it is read, so a silent connection holds its place for that moment only. Four other accounts that keep opening them can still turn a call away; the next one gets through. A sandboxed app shares its person's four, and holds one for the moment of the check. That person's own programs can fill their four; they could end the desktop too.
 - **A prepared connection holds one of the four, and its thread, for ten minutes.** So there is one for a person at most. A new one ends the old one: were it refused, a program that hangs would keep the menu from asking for ten minutes. It never holds up a stop of the service, since nothing was ordered on it.

@@ -1,0 +1,58 @@
+#!/usr/bin/env python3
+"""TEST IMAGE ONLY (task T2512): a stand-in for the installer's screens, at the
+path of the real program (os/docs/install.md). One colour on the whole screen,
+drawn by the test client, and in the journal what the installer's service says:
+its state first, as the real program asks after it was started again, and on
+a computer where nothing runs what it found here. It never plans and never
+starts anything."""
+import json
+import os
+import signal
+import subprocess
+
+SOCKET = "/run/rouge-installer/installer"
+NAME = "com.rougeos.Installer"
+CLIENT = "/usr/libexec/rouge-test/graphics/rouge-gfx-client"
+
+
+def log(text):
+    print(f"installer-screen-standin: {text}", flush=True)
+
+
+def call(method):
+    """The answer, or None with what was said in the journal."""
+    r = subprocess.run(["varlinkctl", "--json=short", "call", "--timeout=180", SOCKET, f"{NAME}.{method}", "{}"],
+                       capture_output=True, text=True, timeout=200)
+    if r.returncode:
+        log(f"{method} failed: {(r.stderr or r.stdout).strip()[-300:]}")
+        return None
+    return json.loads(r.stdout)
+
+
+def ask():
+    state = call("Watch")
+    if state is None:
+        return
+    log(f"Watch: state={state['state']} step={state['step']}")
+    if state["state"] == "idle" and (found := call("Probe")):
+        log(f"Probe: {len(found['disks'])} disks, refusal={(found['computer']['refusal'] or {}).get('code')}")
+
+
+def main():
+    if os.environ.get("ROUGE_SETUP") != "stick":
+        raise SystemExit("installer-screen-standin: not on the installer's stick")
+    # The child asks, so that the picture does not wait for the answers. It
+    # holds no end of the compositor's connection open (no inherited
+    # descriptor in what it starts).
+    if os.fork() == 0:
+        try:
+            ask()
+        finally:
+            os._exit(0)
+    # The client does not wait for the child: it is not left behind as a zombie.
+    signal.signal(signal.SIGCHLD, signal.SIG_IGN)
+    os.execv(CLIENT, [CLIENT, "still", "--color", "ff00ff"])
+
+
+if __name__ == "__main__":
+    main()

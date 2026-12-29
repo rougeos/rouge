@@ -174,7 +174,10 @@ if sys.argv[2] == "--check":
         time.sleep(0.02)
     sys.exit()
 job = json.load(sys.stdin)
-json.dump(job, open(d + "/job", "w"))
+# Whole from the moment it is there: the test reads it as soon as it sees it.
+with open(d + "/job.new", "w") as f:
+    json.dump(job, f)
+os.rename(d + "/job.new", d + "/job")
 ev(step="erasing")
 while not os.path.exists(d + "/go"):
     if os.getppid() != parent:

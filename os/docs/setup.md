@@ -13,7 +13,7 @@ On a computer with no account, in the sign-in screen's place, on terminal 1. The
 
 | Variable | What |
 | --- | --- |
-| `ROUGE_SETUP` | `computer` on the installed computer, `stick` on the installer's stick (whose screens are not built yet) |
+| `ROUGE_SETUP` | `computer` on the installed computer, `stick` on the installer's stick, which starts a program of its own, `/usr/libexec/rouge-installer/program` ([install.md](install.md), "The stick's screen") |
 | `ROUGE_SETUP_PROGRESS` | the progress folder; there is no `STATE_DIRECTORY` |
 | `HOME`, `XDG_RUNTIME_DIR` | a folder in memory, and the session's |
 | `WAYLAND_DISPLAY`, `WAYLAND_SOCKET` | the compositor |

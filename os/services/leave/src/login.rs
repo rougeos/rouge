@@ -17,6 +17,9 @@ const ORDER_TIME: Duration = Duration::from_secs(10);
 /// The longest reply that is kept whole.
 const REPLY_MAX: usize = 1 << 20;
 
+/// The sign-in screen's user (os/files/session/rouge-greeter.conf).
+pub const SIGN_IN_SCREEN: u32 = 849;
+
 /// Why a question has no answer, for the journal.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Fault {
@@ -182,11 +185,19 @@ impl Session {
         self.context.class.starts_with("user") && self.runtime.state != "closing"
     }
 
+    /// One whose program is answered while it is in front: a person's own, or the
+    /// sign-in screen's, by its user and its class, both. The setup of a new
+    /// computer has a session of that class too, of another user.
+    fn is_of_a_caller(&self) -> bool {
+        if self.context.uid == SIGN_IN_SCREEN { self.context.class == "greeter" && self.runtime.state != "closing" } else { self.is_of_a_person() }
+    }
+
     /// Does it show that its person is signed in? Their service manager's
     /// does too: while their desktop is started again after a crash they have
-    /// no other. A sign-out ends the manager before it closes the folder.
+    /// no other. A sign-out ends the manager before it closes the folder. The
+    /// sign-in screen is there by its own session alone.
     fn is_of_someone_signed_in(&self) -> bool {
-        self.is_of_a_person() || self.context.class.starts_with("manager") && self.runtime.state != "closing"
+        self.is_of_a_caller() || self.context.uid != SIGN_IN_SCREEN && self.context.class.starts_with("manager") && self.runtime.state != "closing"
     }
 }
 
@@ -295,13 +306,14 @@ impl Login {
         }
     }
 
-    /// The person whose session is the active one at the screen.
+    /// The person whose session is the active one at the screen, or
+    /// `SIGN_IN_SCREEN` while that is.
     pub fn at_the_screen(&self, end: Instant) -> Result<Option<u32>, Fault> {
         let seats: Vec<Seat> = self.list("io.systemd.Login.ListSeats", r#"{"Id":"seat0"}"#, false, "io.systemd.Login.NoSuchSeat", end)?;
         let Some(id) = seats.into_iter().next().and_then(|s| s.runtime.active) else { return Ok(None) };
         let id = serde_json::json!({ "Id": id }).to_string();
         let sessions: Vec<Session> = self.list("io.systemd.Login.ListSessions", &id, false, "io.systemd.Login.NoSuchSession", end)?;
-        Ok(sessions.iter().find(|s| s.is_of_a_person() && s.runtime.state == "active").map(|s| s.context.uid))
+        Ok(sessions.iter().find(|s| s.is_of_a_caller() && s.runtime.state == "active").map(|s| s.context.uid))
     }
 
     /// The account name of `uid`, who is signed in.
@@ -310,9 +322,10 @@ impl Login {
         users.into_iter().find(|u| u.context.uid == uid).map(|u| u.context.name).ok_or_else(|| Fault::new(format!("no user {uid} is signed in")))
     }
 
-    /// Everyone who is signed in, once each. The names are asked for only when
-    /// one will be said, someone's who is not `caller`: with nobody else the
-    /// order comes one question sooner after the look.
+    /// Everyone who is signed in, once each, and the sign-in screen while it is
+    /// there. The names are asked for only when one will be said, someone's who is
+    /// not `caller`: with nobody else the order comes one question sooner after
+    /// the look.
     pub fn signed_in(&self, caller: u32, end: Instant) -> Result<Vec<Someone>, Fault> {
         let sessions: Vec<Session> = self.list("io.systemd.Login.ListSessions", "{}", true, "io.systemd.Login.NoSuchSession", end)?;
         let uids = || sessions.iter().filter(|s| s.is_of_someone_signed_in()).map(|s| s.context.uid);
