@@ -6,7 +6,7 @@ how fast this machine runs a fixed workload of ours (tests/lib/speed.mjs, its Re
 ratio to the figure stored for this architecture's runners in speed-reference.json. Over
 SLOW_RATIO a check prints UNJUDGED with the ratio and does not fail the run. Their limits are never
 scaled by the ratio: a scaled limit would hide what a slow machine really did. `canvas.switch` alone
-divides its frames by it (switch_checks.py, T2600): unjudged over SLOW_RATIO, it was never judged.
+divides its frames by it (switch_checks.py, T2600): unjudged over SLOW_RATIO, it was seldom judged.
 
 Two figures of the same render are taken (T438): the steady one, after the engine has compiled
 it, and the cold one, while it still compiles. arm64 is judged by the steady ratio, which follows
@@ -33,14 +33,14 @@ def arch():
     return {"aarch64": "arm64", "arm64": "arm64", "x86_64": "x86_64", "amd64": "x86_64"}.get(platform.machine().lower(), platform.machine())
 
 
-def runner_speed():
+def runner_speed(again=False):
     """{"jsMs", "reactMs", "reactColdMs", "reference", "ratios", "ratio", "judged_by", "arch"},
-    measured once a process. `ratios` holds each figure's time over its reference (over 1:
+    measured once a process, or `again`. `ratios` holds each figure's time over its reference (over 1:
     slower); `ratio` is the one that judges (the steady one on arm64, the larger on x86_64), None
     without a reference for this architecture (KIT_SPEED_REFERENCE names another file, for
     testing)."""
     global _measured
-    if _measured is None:
+    if _measured is None or again:
         try:
             out = subprocess.run([NODE, os.path.join(KIT, "tests", "lib", "speed.mjs")], cwd=KIT, capture_output=True, text=True, timeout=120).stdout
             m = json.loads(out.strip().splitlines()[-1])

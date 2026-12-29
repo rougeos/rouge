@@ -164,15 +164,14 @@ lines are REPORT lines and carry the ratio beside their figures.
 
 - **`canvas.switch` allows for a slow machine instead** (T2600). Hosted runners came to run at 1.5
   to 2 times their reference, over 1.3 in nearly every job, and the check was judged once in five
-  runs. So each switch's frames are divided by the gauge's ratio, never multiplied
-  (`tests/bench/switch.py --slower`), and the budgets and the median are of those figures
-  (`slower`, `scaled_median_frames` and `scaled_worst_frames` in the line, beside the raw ones): a
-  slow machine slows the gauge and the switches alike, slow code only the switches. It is UNJUDGED
-  only when other work on the machine could have made the result. What it cannot see: a wait of a
-  fixed time (not work) counts for less on a slower machine, and a runner that slows after the gauge
-  ran reads as slow code. A gauge timed before every press was tried and left: it read what the
-  entry shown before was still running (4 or 10 ms on one runner), not the runner, and 40 ms of
-  added work in every render passed.
+  runs. So a result over a limit is judged again with each switch's frames divided by the gauge's
+  ratio: a slow machine slows the gauge and the switches alike, slow code only the switches. The
+  ratio is the smaller of two readings, one before the switches and one after them, and never under
+  1 (`slower`, `gauge_ratios`, `scaled_median_frames`, `scaled_worst_frames` and `scaled_late` in
+  the line). It is UNJUDGED only when other work on the machine could have made the result. What it
+  cannot see: a wait of a fixed time (not work) counts for less on a slower machine. A gauge timed
+  before every press was tried and left: it read what the entry shown before was still running (4
+  or 10 ms on one runner), not the runner, and 40 ms of added work in every render passed.
 - **One entry has a budget of its own.** Panning, a stress fixture whose size is the fixture's,
   not the framework's (about 1,700 elements, half of every switch to it React's render), took up
   to 6.9 frames on a judged runner with nothing wrong; it is held to 8 frames on both visits, its

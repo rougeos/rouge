@@ -15,12 +15,6 @@ each entry's first visit, the later ones repeat visits), and reports per switch:
     python3 tests/bench/switch.py RUNDIR [--rounds N] [--only SUBSTR] [--hz 60]
     python3 tests/bench/switch.py RUNDIR --check FRAMES      # conformance: exit 1 if a switch is late
         [--budget ENTRY=FRAMES ...]                         # an entry judged against a budget of its own
-        [--slower RATIO]                                    # a machine slower than the reference
-
-With `--slower`, how many times slower than its reference this machine ran our fixed React render
-(tests/lib/speed.mjs, which none of the code under test changes), the budgets and the median are of
-each switch's frames divided by it (never multiplied: a faster machine is held to the same figures),
-so that a slow machine slows both and a slow switch only one (T2600, docs/ci.md).
 
 RUNDIR holds inspect.sock, canvas.log (the canvas's output) and, optionally, frames.jsonl.
 The load average is recorded with each switch: a figure above the machine's core count means
@@ -174,10 +168,7 @@ def main():
     ap.add_argument("--check", type=float, help="fail when a switch takes more than this many frames")
     ap.add_argument("--budget", action="append", default=[], metavar="ENTRY=FRAMES",
                     help="with --check: the entry named ENTRY (after the '#' of its id) has this budget instead")
-    ap.add_argument("--slower", type=float, default=1.0, help="the machine's time for the speed gauge over the reference machine's")
     a = ap.parse_args()
-    slower = max(1.0, a.slower)
-    scaled = lambda r: round(r["toPresentedFrames"] / slower, 2) if "toPresentedFrames" in r else None
     period = 1000.0 / a.hz
     c = Canvas(a.run)
     ids = c.entries(a.only)
@@ -196,16 +187,13 @@ def main():
     summary = {"event": "summary", "switches": len(recs), "missing": missing,
                "median_frames": statistics.median(got) if got else None, "worst_frames": max(got) if got else None,
                "load": loadavg()}
-    if got:
-        summary.update(slower=slower, scaled_median_frames=round(statistics.median(got) / slower, 3), scaled_worst_frames=round(max(got) / slower, 2))
     if a.check is not None:
         own = {k: float(v) for k, v in (b.split("=", 1) for b in a.budget)}
         limit = lambda entry: own.get(entry.rsplit("#", 1)[-1], a.check)
-        late = [{"entry": r["entry"], "round": r["round"], "frames": r.get("toPresentedFrames"), "scaled": scaled(r)}
-                for r in recs if "toPresentedFrames" not in r or scaled(r) > limit(r["entry"])]
+        late = [{"entry": r["entry"], "round": r["round"], "frames": r["toPresentedFrames"]} for r in recs if r.get("toPresentedFrames", 1e9) > limit(r["entry"])]
         summary["budget_frames"], summary["late"] = a.check, late
         if own:
-            summary["own_budgets"] = [{"entry": r["entry"], "round": r["round"], "frames": r.get("toPresentedFrames"), "scaled": scaled(r), "budget": limit(r["entry"])}
+            summary["own_budgets"] = [{"entry": r["entry"], "round": r["round"], "frames": r.get("toPresentedFrames"), "budget": limit(r["entry"])}
                                       for r in recs if r["entry"].rsplit("#", 1)[-1] in own]
     print(json.dumps(summary), flush=True)
     if a.check is not None and (summary["late"] or missing):

@@ -1,5 +1,5 @@
 """The conformance groups that time the canvas's switches (run.py): switch, and assistive."""
-import json, os, subprocess, sys, time
+import json, os, statistics, subprocess, sys, time
 
 from kitapp import NODE, RESULTS, RUN, Others, loadavg  # noqa: E402
 from verdicts import check, not_judged, report
@@ -42,12 +42,11 @@ def first_visits(lines):
 HEAVY = ("BounceLists", "BarInsets", "Bar")
 
 
-def switch_measure(rounds=2, name="switch", health=False, slower=None):
+def switch_measure(rounds=2, name="switch", health=False):
     """The canvas in dev mode on its own entries, every entry switched to `rounds` times
     (tests/bench/switch.py), with what everything else on the machine used meanwhile
     (kitapp.Others): {"lines", "summary", "firsts", "others", "code", "stderr", "health"};
-    `health` (asked for) is the canvas's own answer, read before it stops. With `slower` (the speed
-    gauge's ratio, speed.py) the budgets are of frames divided by it."""
+    `health` (asked for) is the canvas's own answer, read before it stops."""
     import shutil, signal
     from kitapp import line_call
     kit = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
@@ -68,8 +67,7 @@ def switch_measure(rounds=2, name="switch", health=False, slower=None):
         others = Others(p.pid)
         b = subprocess.run([sys.executable, os.path.join(kit, "tests", "bench", "switch.py"), run, "--rounds", str(rounds),
                             "--check", str(SWITCH_BUDGET_FRAMES),
-                            *(f"--budget={k}={v}" for k, v in OWN_BUDGET_FRAMES.items()),
-                            *([f"--slower={slower}"] if slower else [])], capture_output=True, text=True, timeout=600)
+                            *(f"--budget={k}={v}" for k, v in OWN_BUDGET_FRAMES.items())], capture_output=True, text=True, timeout=600)
         others.stop()
         lines = [json.loads(l) for l in b.stdout.splitlines() if l.startswith("{")]
         h = None
@@ -85,6 +83,26 @@ def switch_measure(rounds=2, name="switch", health=False, slower=None):
         p.wait(10)
 
 
+def slower_than_reference(before):
+    """How many times slower than the reference machine this one is, for frames to be divided by:
+    the smaller of the gauge's ratio before the switches and again now, after them, so that one
+    reading that something held up excuses nothing; never under 1, a faster machine is held to the
+    same figures."""
+    ratios = [r for r in (before.get("ratio"), runner_speed(again=True).get("ratio")) if r]
+    return max(1.0, min(ratios, default=1.0)), ratios
+
+
+def within(lines, slower):
+    """Whether every switch and the median are within their budgets with the frames divided by
+    `slower`, and what was so judged."""
+    got = [l for l in lines if l.get("event") == "switch"]
+    frames = {(l["entry"], l["round"]): l["toPresentedFrames"] / slower for l in got if "toPresentedFrames" in l}
+    late = [{"entry": e, "round": r, "scaled": round(f, 2)} for (e, r), f in frames.items() if f > OWN_BUDGET_FRAMES.get(e.rsplit("#", 1)[-1], SWITCH_BUDGET_FRAMES)]
+    median = statistics.median(frames.values()) if frames else None
+    ok = len(frames) == len(got) and not late and median is not None and median <= SWITCH_MEDIAN_FRAMES
+    return ok, {"scaled_median_frames": median and round(median, 3), "scaled_worst_frames": frames and round(max(frames.values()), 2), "scaled_late": late[:8]}
+
+
 def t_switch():
     switch_run()
 
@@ -96,9 +114,9 @@ def switch_run(suffix=""):
     (an entry of OWN_BUDGET_FRAMES within its own, its two visits printed as `own_budgets`), and
     the median within SWITCH_MEDIAN_FRAMES (tests/bench/switch.py).
 
-    The frames judged are divided by how many times slower than its reference the machine ran the
-    speed gauge just before (speed.py's `ratio`; tests/bench/switch.py `--slower`; T2600): a hosted
-    runner is 1.5 to 2 times slower, and until then the check there was never judged.
+    A result over a limit is judged again with each switch's frames divided by how many times slower
+    than its reference the machine runs the speed gauge (`slower_than_reference`; T2600): a hosted
+    runner is up to 2 times slower, and until then the check there was seldom judged.
 
     The times are wall times, so they hold only on a machine with cores to spare. What decides is
     how many cores everything else used while the switches were timed (kitapp.Others: busy CPU
@@ -133,7 +151,7 @@ def switch_run(suffix=""):
     not judged, and the canvas's `health` is read for whether it saw an assistive client.
     Either way each of the HEAVY entries' first visit is a REPORT line of its own."""
     speed = runner_speed()  # before the switches, on a machine they do not occupy
-    m = switch_measure(name="switch", health=bool(suffix), slower=speed.get("ratio"))
+    m = switch_measure(name="switch", health=bool(suffix))
     s, firsts, o = m["summary"], m["firsts"], m["others"]
     json.dump(m["lines"], open(os.path.join(RESULTS, f"switch{suffix}.json"), "w"), indent=1)
     print(f"first visits{suffix and ' (' + suffix[1:] + ')'}, slowest first (frames of 60 Hz, ms, React's render ms, ops in the batch, "
@@ -148,7 +166,6 @@ def switch_run(suffix=""):
     pan_ref = (speed.get("reference") or {}).get("panningMs")
     seen = {"speed_ratio": speed.get("ratio"), "speed_ratios": speed.get("ratios"), "panning_ratio": round(pan / pan_ref, 2) if pan and pan_ref else None,
             "react_ms": speed.get("reactMs"), "switches": s.get("switches"), "median_frames": s.get("median_frames"), "worst_frames": s.get("worst_frames"),
-            "scaled_median_frames": s.get("scaled_median_frames"), "scaled_worst_frames": s.get("scaled_worst_frames"), "slower": s.get("slower"),
             "late": s.get("late"), "own_budgets": s.get("own_budgets"), "missing": s.get("missing"), "others_cores": o.cores, "free_cores": free, "cores": o.cpus,
             "own_cores": o.own_cores, "wait_ms_per_switch": wait, "load": loadavg(),
             "slowest_first_visits": firsts[:5], "stderr": m["stderr"][-300:]}
@@ -161,10 +178,14 @@ def switch_run(suffix=""):
         check(f"canvas.health-assistive{suffix}", h.get("assistive") is True, {"assistive": h.get("assistive"), "error": h.get("error")})
         report(f"canvas.switch{suffix}", seen)
     else:
-        # Judged first: a pass is a pass, on any machine (a loaded one only makes it a stronger
-        # one). Only a result that would fail is left unjudged when other work on the machine
-        # could have made it; a slow machine is allowed for in the frames judged.
-        ok = m["code"] == 0 and whole and (s.get("scaled_median_frames", s.get("median_frames")) or 99) <= SWITCH_MEDIAN_FRAMES
+        # Judged first: a pass is a pass, on any machine (a slow or loaded one only makes it a
+        # stronger one). A result that would fail is judged again allowing for a slow machine, and
+        # is left unjudged only when other work on the machine could have made it.
+        ok = m["code"] == 0 and whole and (s.get("median_frames") or 99) <= SWITCH_MEDIAN_FRAMES
+        if not ok and whole:
+            slower, ratios = slower_than_reference(speed)
+            ok, scaled = within(m["lines"], slower)
+            seen = {"slower": slower, "gauge_ratios": ratios, **scaled, **seen}
         why = None
         if not ok and whole and free is not None and free < SWITCH_MIN_FREE_CORES:
             why = f"others used {o.cores} of {o.cpus} cores, leaving {free}, under {SWITCH_MIN_FREE_CORES}"
