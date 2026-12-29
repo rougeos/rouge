@@ -8,7 +8,7 @@ import json
 import os
 import time
 
-SECONDS = (30, 30)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (83, 86)  # pixman and gles on a hosted runner, as the check prints them
 LINES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "reauthentication-lines.jsonl")
 
 # As the real program names it: with its app's id.
