@@ -336,7 +336,9 @@ def name_menu(d):
         check("name-menu.no-quit-for-a-program", rows == ["Hide Once", "Hide Others", "Show All"], {"rows": rows})
         settled(d)
         chooses("Once", "Show All")
-        check("name-menu.show-all", becomes(a="there", b="minimized", c="there") and d.in_front() == "Window c", {"windows": state(), "in front": d.in_front()})
+        # (The menu keeps the keyboard until it is shut, and then gives it back to the window that had it.)
+        check("name-menu.show-all", becomes(a="there", b="minimized", c="there") and bool(wait_for(lambda: d.in_front() == "Window c", 5, 0.02)),
+              {"windows": state(), "in front": d.in_front()})
 
         front("Window a")
         d.hold(LOGO, KEY_H)

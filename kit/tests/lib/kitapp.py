@@ -148,6 +148,13 @@ class Inspect:
         return r["ok"]
 
     def tree(self):
+        """The app's tree. A shell surface that closes while it is read is told as an error: it is read again without it."""
+        for _ in range(3):
+            try:
+                return self.call("tree")
+            except InspectError as e:
+                if " not found (open: " not in str(e):
+                    raise
         return self.call("tree")
 
     # `surface`: in an app of shell surfaces, the surface's name; without one, the one shown
