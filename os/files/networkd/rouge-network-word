@@ -121,7 +121,9 @@ def to_cable():
     os.makedirs(os.path.dirname(NM_CONF), 0o755, exist_ok=True)
     with open(NM_CONF, "w") as f:
         f.write("# Written by rouge-network-word: the cables are networkd's (T2345).\n"
-                "[device-rouge-cable]\nmatch-device=type:ethernet\nmanaged=0\n")
+                # Not `[device] managed=0`: at a reload that leaves a card
+                # that NetworkManager holds already (seen on the image).
+                "[keyfile]\nunmanaged-devices=type:ethernet\n")
     os.chmod(NM_CONF, 0o644)
     reload_network_manager()
     os.makedirs(os.path.dirname(CABLE), 0o755, exist_ok=True)

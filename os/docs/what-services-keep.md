@@ -33,6 +33,7 @@ Backups are not built yet. The backup column is what the plan says: it takes eac
 | **Bluetooth** (BlueZ, not ours) | Connects devices | Paired devices and their keys | — | BlueZ, by its own rules | No: paired again |
 | **Bluetooth choices** (`rouge-bluetooth`) | What the desktop and Settings talk to about Bluetooth | Whether Bluetooth was switched off (one answer for the computer), and which account paired each device first | 64 KB | The service; only whoever paired a device, or an administrator, may forget it | No |
 | **External disks** (`rouge-disks`) | Opens and ejects plugged-in disks | Who has what open, and whether everything was written to each disk; forgotten at restart | 256 disks | The service, when a person asks to open or eject | No |
+| **Who holds the cables** (`rouge-network-word`) | Keeps one word: which of the two network managers holds the wired ports. It is the usual one unless an administrator's command said otherwise | One word | 4 KB | Root, by one command | No |
 | **Order of wired network ports** (`rouge-cable-write`, not switched on yet) | On a computer with several wired ports, writes which comes first | A small settings file per port, and when it last wrote; forgotten at restart | 8 ports | The service, asked by `rouge-network` alone | No |
 | **Memory guard** (`rouge-memory`) | Pauses apps when memory runs out | The list of what it paused; forgotten at restart | 512 apps | The service | No |
 | **Light sensor's setup** (Mac only, `rouge-apple-fwextract-als`) | Gets the Mac's light sensor ready at each start | The Mac's own factory calibration, one file | 64 KB | Put there once by hand by an administrator; the service only reads it | No |
@@ -110,6 +111,7 @@ This is looked at again when a service needs a search or thousands of entries.
 | `rouge-network` | `area/services/rouge-network/people.json`; `/run/rouge/network/state.json` | JSON | `rouge-network` |
 | `rouge-bluetooth` | `area/services/rouge-bluetooth/` (`off`, `people.json`); `/run/rouge/bluetooth/state.json` | a marker and JSON | `rouge-bluetooth` |
 | `rouge-disks` | `/run/rouge/disks/errors.json` and `<user number>/state.json` (memory) | JSON | `rouge-disks` |
+| `rouge-network-word` | `area/shared/network-word/word` | one line of text | root |
 | `rouge-cable-write` | `/run/systemd/network/50-rouge-cable-N.network.d/`, `/run/rouge-cable-write/times/times.json` (memory) | networkd settings and JSON | `rouge-cable-write` |
 | `rouge-memory` | `/run/rouge-memory/frozen` (memory) | text, one line a unit | root |
 | `rouge-apple-fwextract-als` | `area/services/rouge-apple-fwextract/` | the vendor's file | `rouge-apple-fwextract` |

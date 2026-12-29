@@ -604,8 +604,10 @@ NEIGHBOUR = "10.78.1.50"
 
 
 def the_word(is_there):
-    """What the program that writes the word does (spec 42, "Two managers in one
-    image"): it is not written yet, so the test does it in its place."""
+    """What rouge-network-word does (spec 42, "Two managers in one image"), done
+    by hand here: these cables are veth, which neither it nor NetworkManager's
+    rule of it takes for cards. The program itself: NC14 and NC15, in
+    network-word-guest.py."""
     if is_there:
         for unit in ("rouge-network.service", "rouge-cable-write-ask@.service"):
             # The test's cables are veth, which the two take for no cards.

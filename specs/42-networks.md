@@ -1,6 +1,6 @@
 # 42. The computer's networks: a manager of our own
 
-**Status: decided are the manager itself ([D411](../decisions/D411-networkmanager-now-our-own-later.md)), what it is made of and its order of building ([D461](../decisions/D461-networkd-for-the-plumbing-our-own-choosing.md)), who may change what ([D462](../decisions/D462-who-forgets-a-network-and-whose-wifi-switch.md)) and how a computer learns that it is online ([D453](../decisions/D453-a-small-server-says-whether-a-computer-is-online.md)). The rest is a design (T1901). What it leans on was tried in a virtual machine. Of the first stage (T2345) networkd's settings for a cable are built; it is not started yet.**
+**Status: decided are the manager itself ([D411](../decisions/D411-networkmanager-now-our-own-later.md)), what it is made of and its order of building ([D461](../decisions/D461-networkd-for-the-plumbing-our-own-choosing.md)), who may change what ([D462](../decisions/D462-who-forgets-a-network-and-whose-wifi-switch.md)) and how a computer learns that it is online ([D453](../decisions/D453-a-small-server-says-whether-a-computer-is-online.md)). The rest is a design (T1901). What it leans on was tried in a virtual machine. Of the first stage (T2345) networkd's settings for a cable, the service's half and the word that switches them are built. Every computer has the word `present`, so nothing uses them until root sets another.**
 
 A network manager joins the computer to Wi-Fi and cables, keeps the saved networks, and chooses between them. Today that is NetworkManager, behind a small service of ours. This page is about what takes its place. What is in the image today is in [spec 04](04-state-model.md), section 3.3, and in [the service's README](../os/services/network/README.md).
 
@@ -203,11 +203,24 @@ If logins of an organization by hand are added to today's service first, they mo
 ### Two managers in one image, and the way back
 
 - **One word in the machine area says who is in charge:** `present`, `cable` or `own`. It is read at the start of the computer, so exactly one program ever holds a link. If it cannot be read, it counts as `present`. Only root sets it.
-- **Who writes `/run/rouge/network-cable`** (the word `cable`, in the running system; a program of root's, not written yet) does so before `sockets.target` at a start: `rouge-cable-write-ask.socket` and `rouge-online-router.socket` listen only where it is. When the word comes while the computer runs, that program starts the two sockets and starts the network service again; when it goes, it stops them and starts the service again, which ends its watch on the cables.
-- With `cable`, NetworkManager is told to leave cables alone.
+- **Who writes `/run/rouge/network-cable`** (the word `cable`, in the running system) is `rouge-network-word`, a program of root's: `rouge-cable-write-ask.socket` and `rouge-online-router.socket` listen only where the file is. When the word comes while the computer runs, that program starts the two sockets and starts the network service again; when it goes, it stops them and starts the service again, which ends its watch on the cables. At a start it does the same once the machine area is open, before either manager and the network service. That is after `sockets.target`, so it starts the two sockets itself.
+- With `cable`, NetworkManager is told to leave cables alone. It lets go before networkd starts, and networkd stops before NetworkManager takes them again, so no card has two managers.
+- **Root sets the word with one command:** `rouge-network-word present`, `cable` or `own`. `own` is stage 2: it counts as `present`, with a line in the journal.
 - **Going over to stage 2:** a helper that runs once writes our files from the networks that are saved, with the same hardware address for each and the same name towards the router. The old files stay for the way back, but a network that is forgotten later is taken out of them too.
 - **Going back:** set the word to `present` and start again. Networks that were added in between must be joined again. This is accepted, and the release's notes say so.
-- **A computer that can be reached only through its network** changes with a timer. Without a confirmation within ten minutes it goes back by itself.
+- **A computer that can be reached only through its network** changes with a timer: `rouge-network-word cable --until-confirmed`, then `rouge-network-word confirm`. Without the confirmation within ten minutes the word is `present` again. A computer that was restarted or lost power before the confirmation starts with `present`, whatever the time.
+- **The default is `present` in every image**, the TEST image too. One reason is a gap that is not this stage's to close: at a wake networkd can lose a wired address (T1547).
+
+Which program writes what:
+
+| File | Written by | Read by |
+| --- | --- | --- |
+| `shared/network-word/word` in the machine area, root's: one of `present`, `cable`, `own`, or the word with `until confirmed` | `rouge-network-word` | `rouge-network-word` |
+| `/run/rouge/network-cable` | `rouge-network-word` | the two sockets, `rouge-cable-write`, `rouge-network` |
+| `/run/NetworkManager/conf.d/50-rouge-cable.conf` | `rouge-network-word` | NetworkManager |
+| `/run/rouge-network-word.trial`, there while this run of the computer may still confirm | `rouge-network-word` | `rouge-network-word` |
+| `/run/systemd/network/50-rouge-cable-N.network.d/10-rouge.conf` | `rouge-cable-write`; removed by `rouge-network-word` when the word goes | networkd |
+| `/run/rouge/network/state.json` | `rouge-network` | everyone |
 - NetworkManager stays in the image, switched off, for one release after stage 2 is the default. Then it goes, with its files.
 
 ## 6. The tests

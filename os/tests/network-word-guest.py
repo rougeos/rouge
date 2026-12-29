@@ -80,6 +80,12 @@ def held_by(manager):
     return len(CARDS) == 2 and all(x == {manager} for x in holders().values())
 
 
+def state(card):
+    """NetworkManager's word for the card. `connected (externally)` would be
+    what somebody else set up, and NetworkManager not asking for itself."""
+    return sh("nmcli", "-g", "GENERAL.STATE", "device", "show", card, check=False).partition("(")[2].rstrip(")")
+
+
 def stand_in():
     """The two networks, each on the other end of one card's hub."""
     for name in os.listdir("/sys/class/net"):
@@ -106,7 +112,8 @@ def on_the_network(manager, seconds=60):
         # there was none while this machine started.
         for card in CARDS:
             sh("nmcli", "--wait", "0", "device", "connect", card, check=False)
-    got = until("", lambda: held_by(manager) and all(page(c) == f"network {n}" for c, n in CARDS.items()), seconds, 0.3)
+    got = until("", lambda: held_by(manager) and (manager != NM or all(state(c) == "connected" for c in CARDS))
+                and all(page(c) == f"network {n}" for c, n in CARDS.items()), seconds, 0.3)
     return got, f"{now() - t:.1f} s, held by " + ", ".join(f"{c}: {sorted(x)}" for c, x in holders().items())
 
 
@@ -212,7 +219,7 @@ def part_one():
             sh("systemctl", "restart", "rouge-network-word.service")
             got, held = on_the_network(NM)
         check(f"a word that is {what} counts as present, with a line in the journal",
-              got and not w.two and not os.path.exists(CABLE) and journal_says("not built yet" if "own" in what else "present"), held)
+              got and not w.two and not os.path.exists(CABLE) and journal_says({"`own`, which is not built": "not built yet", "a link": "cannot be read"}.get(what, "damaged")), held)
         if os.path.islink(WORD):
             os.unlink(WORD)
 
@@ -260,7 +267,7 @@ def link():
 
 
 def journal_says(words):
-    return words in sh("journalctl", "-b", "--no-pager", "-o", "cat", "-n", "4", "-u", "rouge-network-word.service", check=False)
+    return words in sh("journalctl", "-b", "--no-pager", "-o", "cat", "-n", "8", "-u", "rouge-network-word.service", check=False)
 
 
 # ---- Around a restart and a power cut ----

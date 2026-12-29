@@ -1,6 +1,7 @@
-# systemd-networkd's settings: it will get addresses and set routes for cables,
-# in the place of NetworkManager (D461, T2345; specs/42-networks.md). It is not
-# started: files/presets/10-rouge.preset names NetworkManager alone.
+# systemd-networkd's settings: it gets addresses and sets routes for cables in
+# the place of NetworkManager (D461, T2345; specs/42-networks.md), where root
+# has set the word `cable` (rouge-network-word, installed here). Nothing enables
+# networkd itself, and every computer has the word `present`.
 #
 # Every wired card has 60-rouge-cable.network. The eight files before it name
 # no card. rouge-network gives a card one of them, by a small addition in

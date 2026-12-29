@@ -1,6 +1,6 @@
 # Where rouge-network asks for a card's place (rouge-cable-write). Not there
-# unless this computer's cables are networkd's, and nothing enables it yet: the
-# program of the word `cable` will (T2345).
+# unless this computer's cables are networkd's: rouge-network-word starts it
+# then (rouge/networkd.bst).
 [Unit]
 Description=Where a wired card's place is asked for (socket)
 ConditionPathExists=/run/rouge/network-cable
