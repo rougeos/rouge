@@ -14,7 +14,7 @@ fn colours_wide_letters_long_lines_and_history_come_back_as_they_were() {
     for i in 0..500 {
         out.extend(format!("\x1b[1;31;4:3mline {i}\x1b[0m 漢字 {}\r\n", "x".repeat(300)).bytes());
     }
-    out.extend(b"\x1b(0lqqk\x1b(B\r\n\x1b]8;;http://x\x1b\\link\x1b]8;;\x07\x1b[1;5r\x1b]2;title\x07$ ");
+    out.extend(b"\x1b(0lqqk\x1b(B\r\n\x1b]8;;http://x?a=1\x1b\\link\x1b]8;;\x1b\\\x1b[1;5r\x1b]2;title?\x1b\\$ ");
     assert_eq!(kept(&[&out]), out);
     // However the output was cut into reads.
     let mut screen = Screen::new(HISTORY, FULL);
@@ -25,10 +25,14 @@ fn colours_wide_letters_long_lines_and_history_come_back_as_they_were() {
 }
 
 #[test]
-fn a_sequence_that_is_half_there_is_given_so_that_the_rest_completes_it() {
-    assert_eq!(kept(&[b"a\x1b[3"]), b"a\x1b[3");
-    assert_eq!(kept(&[b"a\x1b[3", b"1mb"]), b"a\x1b[31mb");
+fn of_what_is_not_all_there_only_the_start_of_a_letter_is_given() {
     assert_eq!(kept(&[b"a\xe6\xbc"]), b"a\xe6\xbc");
+    assert_eq!(kept(&[b"a\xe6", b"\xbc", b"\xa2b"]), "a漢b".as_bytes());
+    for half in [&b"\x1b"[..], b"\x1b[3", b"\x1b[6", b"\x1b]52;c;c2VjcmV0", b"\x1b]0;title", b"\x1bP$q", b"\x1b(", b"\xc2"] {
+        assert_eq!(kept(&[b"a", half]), b"a", "{:?}", String::from_utf8_lossy(half));
+    }
+    // The rest of it completes it all the same.
+    assert_eq!(kept(&[b"a\x1b[3", b"1mb"]), b"a\x1b[31mb");
 }
 
 #[test]
@@ -131,5 +135,293 @@ fn text_with_no_line_or_sequence_in_it_is_cut_and_not_thrown_away() {
 fn a_control_or_a_leading_zero_inside_a_sequence_does_not_change_what_it_is() {
     for sequence in [&b"\x1b[6\x00n"[..], b"\x1b[\rc", b"\x1b]5\x002;c;eA==\x07", b"\x1b]052;c;eA==\x07"] {
         assert_eq!(kept(&[b"a", sequence, b"b"]).iter().filter(|&&c| c >= 0x20).count(), 2, "{sequence:?}");
+    }
+}
+
+#[test]
+fn what_is_left_out_joins_nothing_into_something_new() {
+    for output in [
+        &b"\x1b[\x1b[c6n"[..],
+        b"\x1b]5\x1b[c2;c;SGVsbG8=\x1b\\",
+        b"\x1b]1\x1b[c1;?\x1b\\",
+        b"\x1b]9\x1b[c9;;hi\x1b\\",
+        b"\x1bP\x1b[c$q\"p\x1b\\",
+        b"\x1b\x1bZZ",
+        b"\x1b\x07[6n",
+        b"\xc2\x1b[c\x9b6n",
+    ] {
+        let replay = kept(&[output]);
+        strict(&replay);
+        assert!(!replay.contains(&0x1b), "{:?} gave {:?}", String::from_utf8_lossy(output), String::from_utf8_lossy(&replay));
+    }
+    // A title that another sequence broke off does not swallow what follows.
+    assert_eq!(kept(&[b"\x1b]0;title\x1b[chello"]), b"hello");
+}
+
+#[test]
+fn a_sequence_is_read_as_a_terminal_reads_it() {
+    // Each of these is a question, or a clipboard written, to a terminal.
+    for output in [
+        &b"\x1b\x00[6n"[..],
+        b"\x1b\x7f[6n",
+        b"\x1b\x00]52;c;eA==\x1b\\",
+        b"\x1b \x1b[6n",
+        b"\x1b \x1b]52;c;eA==\x1b\\",
+        b"\x1b[6\x7fn",
+        b"\x1b[\x7fc",
+        b"\x1bP\x7f$q\"p\x1b\\",
+        b"\x1bP\x00$q\"p\x1b\\",
+        b"\x1b[18\x07t",
+        b"\x1b[\x07?u",
+        b"\x1b[?1$\x07p",
+        b"\x1b[18:0t",
+    ] {
+        assert_eq!(kept(&[b"a", output, b"b"]), b"ab", "{:?}", String::from_utf8_lossy(output));
+    }
+    // A control inside a sequence is carried out, and the sequence goes on; the
+    // bell and ENQ are not repeated.
+    assert_eq!(kept(&[b"\x1b[3\r1m\x1b[\x05m\x1b[\x07m"]), b"\r\x1b[31m\x1b[m\x1b[m");
+    assert_eq!(kept(&[b"\x1b\n7"]), b"\n\x1b7");
+    // DEL counts for nothing; CAN and SUB end what has begun.
+    assert_eq!(kept(&[b"a\x7f\x1b[3\x181m\x1b]0;t\x1ab"]), b"a1mb");
+}
+
+#[test]
+fn only_what_is_known_is_given_again() {
+    for output in [
+        &b"\x1b[?1;1;0S"[..],
+        b"\x1b[1;1;1;1;1;1*y",
+        b"\x1b[1$w",
+        b"\x1b[?4m",
+        b"\x1b['|",
+        b"\x1b[1$u",
+        b"\x1b[1t",
+        b"\x1b[3;0;0t",
+        b"\x1b[8;50;200t",
+        b"\x1b[9;1t",
+        b"\x1b[5i",
+        b"\x1b[?3h",
+        b"\x1b[?40h",
+        b"\x1b[?2048h",
+        b"\x1b[?5522h",
+        b"\x1b[12l",
+        b"\x1b[61\"p",
+        b"\x1b G",
+        b"\x1b%@",
+        b"\x1b]21;foreground=?\x1b\\",
+        b"\x1b]4;1;?\x07",
+        b"\x1b]1337;RequestAttention=yes\x07",
+        b"\x1b]1337;CopyToClipboard=\x07",
+        b"\x1b]60\x07",
+        b"\x1b]22;pointer\x07",
+        b"\x1b]52;c;eA==\x07",
+        b"\x1b_Ga=q,i=1;AAAA\x1b\\",
+        b"\x1bPq#0;2;0;0;0\x07~~\x1b\\",
+        b"\x1b^private\x07\x1b\\",
+        b"\x1bXstring\x1b\\",
+    ] {
+        assert_eq!(kept(&[b"a", output, b"b"]), b"ab", "{:?}", String::from_utf8_lossy(output));
+    }
+    // C1 controls as UTF-8, with all that is theirs; as single bytes they are
+    // no letter, and what follows is text.
+    let c1 = "a\u{9b}6n\u{9d}52;c;eA==\u{9c}\u{90}$qm\u{9c}\u{9f}G\u{1b}\\\u{85}b";
+    assert_eq!(kept(&[c1.as_bytes()]), b"ab");
+    assert_eq!(kept(&[b"a\x9b6nb"]), "a\u{fffd}6nb".as_bytes());
+    // Of modes set together, the known ones.
+    assert_eq!(kept(&[b"\x1b[?1006;2048;1000h"]), b"\x1b[?1006h\x1b[?1000h");
+    // A title and a link that end in a bell end as the others do.
+    assert_eq!(kept(&[b"\x1b]2;t\x07"]), b"\x1b]2;t\x1b\\");
+}
+
+#[test]
+fn a_long_string_is_left_out_to_its_own_end() {
+    let long = vec![b'z'; 70_000];
+    for (start, end) in [(&b"\x1bPq"[..], &b"\x1b\\"[..]), (b"\x1b_G", b"\x1b\\"), (b"\x1b]0;", b"\x07")] {
+        // A bell ends only an operating system command.
+        let inside: &[u8] = if start[1] == b']' { b"" } else { b"\x07\x1b7" };
+        let replay = kept(&[b"a", start, &long, inside, end, b"b"]);
+        assert_eq!(replay.len(), 2 + inside.len().saturating_sub(1), "{:?}", String::from_utf8_lossy(start));
+    }
+    // A sequence with no end in sight takes the text after it for its own, as
+    // a terminal does, up to the letter that ends it.
+    let digits = vec![b'1'; 70_000];
+    assert_eq!(kept(&[b"a\x1b[", &digits, b"mb"]), b"ab");
+}
+
+#[test]
+fn a_full_screen_entered_twice_is_not_begun_again() {
+    let output = b"\x1b[?1049hfirst\x1b[?1049h second";
+    assert_eq!(kept(&[output]), output);
+}
+
+/// What vim wrote: its start, some lines, and its end.
+const VIM: &[u8] = b"\
+vim -n -u NONE -i NONE -c 'syntax on' -c 'set nu' /tmp/f.py\r\n\x1b[?2004l\r\x1b[?1049h\x1b[22;0;0t\x1b[\
+>4;2m\x1b[?1h\x1b=\x1b[?2004h\x1b[1;24r\x1b[?12h\x1b[?12l\x1b[22;2t\x1b[22;1t\x1b[27m\x1b[23m\x1b[29m\
+\x1b[m\x1b[H\x1b[2J\x1b[?25l\x1b[24;1H\"/tmp/f.py\" 24 lines, 580 bytes\x1b[1;1H\x1b[38;5;130m      1 de\
+f\x1b[m \x1b[36mf0\x1b[m(x):\r\n\x1b[38;5;130m      2 \x1b[m    \x1b[38;5;130mreturn\x1b[m \x1b[31m'text\
+\x200'\x1b[m + \x1b[36mstr\x1b[m(x)  \x1b[34m# note\x1b[m\r\n\x1b[38;5;130m      3 def\x1b[m \x1b[36mf1\x1b\
+[m(x):\r\n\x1b[38;5;130m      4 \x1b[m    \x1b[38;5;130mreturn\x1b[m \x1b[31m'text 1'\x1b[m + \x1b[36mst\
+r\x1b[m(x)  \x1b[34m# note\x1b[m\r\n\x1b[38;5;130m     23 def\x1b[m \x1b[36mf11\x1b[m(x):\x1b[?25h\x1b[1\
+;9H\x1b[?4m\x1b[7;9H\x1b[?25l\x1b[24;1H\x1b[K\x1b[24;1H:q!\r\x1b[23;2t\x1b[23;1t\x1b[24;1H\x1b[K\x1b[24;\
+1H\x1b[?2004l\x1b[?1l\x1b>\x1b[?1049l\x1b[23;0;0t\x1b[?25h\x1b[>4;m\x1b[?2004h$ ";
+
+/// What dialog wrote for a box.
+const DIALOG: &[u8] = b"\
+dialog --title T --msgbox 'a box' 6 30\r\n\x1b[?2004l\r\x1b[?1049h\x1b[22;0;0t\x1b[1;24r\x1b(B\x1b[m\x1b\
+[4l\x1b[?7h\x1b[H\x1b[2J\x1b[?1049l\x1b[23;0;0t\x1b[H\x1b[2J\x1b[?1h\x1b=\x1b[?1006;1000h\x1b[39;49m\x1b\
+[?1h\x1b=\x1b[16d\x1b(B\x1b[0;1m\x1b[36m\x1b[44m\x1b[J\x1b[H\x1b[K\x1b[2d\x1b[K\x1b[3d\x1b[K\x1b[4d\x1b[\
+K\x1b[5d\x1b[K\x1b[6d\x1b[K\x1b[7d\x1b[K\x1b[8d\x1b[K\x1b[9;24H\x1b[1K\t\x1b(0\x1b[0;1m\x1b[37m\x1b[47ml\
+qqqqqqqqqqqq\x1b(B\x1b[0;1m\x1b[34m\x1b[47mT\x1b(0\x1b[0;1m\x1b[37m\x1b[47mqqqqqqqqqqqqqqq\x1b(0\x1b[0m\
+\x1b[30m\x1b[47mk\x1b(B\x1b[0;1m\x1b[36m\x1b[44m\x1b[K\x1b[10;24H\x1b[1K\t\x1b(0\x1b[0;1m\x1b[37m\x1b[47\
+mx\x1b(B\x1b[0m\x1b[30m\x1b[47m\x1b[28X\x1b[10;54H\x1b(0\x1b[0m\x1b[30m\x1b[47mx\x1b(B\x1b[0;1m\x1b[30m\
+\x1b[40m  \x1b[36m\x1b[44m\x1b[K\x1b[11;24H\x1b[1K\t\x1b(0\x1b[0;1m\x1b[37m\x1b[47mx\x1b(B\x1b[0m\x1b[30\
+m\x1b[47m\x1b[28X\x1b[11;54H\x1b(0\x1b[0m\x1b[30m\x1b[47mx\x1b(B\x1b[0;1m\x1b[30m\x1b[40m  \x1b[36m\x1b[\
+44m\x1b[K\x1b[12;24H\x1b[1K\t\x1b(0\x1b[0;1m\x1b[37m\x1b[47mtqqqqqqqqqqqqqqqqqqqqqqqqqqqq\x1b(0\x1b[0m\
+\x1b[30m\x1b[47mu\x1b(B\x1b[0;1m\x1b[30m\x1b[40m  \x1b[36m\x1b[44m\x1b[K\x1b[13;24H\x1b[1K\t\x1b(0\x1b[0\
+;1m\x1b[37m\x1b[47mx\x1b(B\x1b[0m\x1b[30m\x1b[47m         \x1b(B\x1b[0;1m\x1b[37m\x1b[44m<\x1b[33m\x1b[4\
+4m  \x1b[37m\x1b[44mO\x1b[33m\x1b[44mK  \x1b[37m\x1b[44m>\x1b(B\x1b[0m\x1b[30m\x1b[47m           \x1b(0\
+\x1b[0m\x1b[30m\x1b[47mx\x1b(B\x1b[0;1m\x1b[30m\x1b[40m  \x1b[36m\x1b[44m\x1b[K\x1b[14;24H\x1b[1K\t\x1b(\
+0\x1b[0;1m\x1b[37m\x1b[47mm\x1b(0\x1b[0m\x1b[30m\x1b[47mqqqqqqqqqqqqqqqqqqqqqqqqqqqqj\x1b(B\x1b[0;1m\x1b\
+[30m\x1b[40m  \x1b[36m\x1b[44m\x1b[K\x1b[15;26H\x1b[1K \x1b[30m\x1b[40m\x1b[30X\x1b[15;57H\x1b[36m\x1b[4\
+4m\x1b[K\x1b[13;38H\x1b[39;49m\x1b(B\x1b[m\x1b[10;27H\x1b[30m\x1b[47ma box\x1b[13;38H\x1b[39;49m\x1b(B\
+\x1b[m\x1b[15;56H\x1b[?1006;1000l\x1b[24;1H\x1b[?1049l\x1b[23;0;0t\r\x1b[?1l\x1b>\x1b[?2004h$ ";
+
+/// Reads a replay as strictly as can be, and fails at anything that is not
+/// allowed. Only its very end may be half a letter.
+fn strict(replay: &[u8]) {
+    let text = match std::str::from_utf8(replay) {
+        Ok(text) => text,
+        Err(e) => {
+            assert_eq!(e.error_len(), None, "bytes that are no letter");
+            std::str::from_utf8(&replay[..e.valid_up_to()]).unwrap()
+        }
+    };
+    let mut rest = text.chars().peekable();
+    while let Some(c) = rest.next() {
+        match c {
+            '\x08'..='\x0f' => {}
+            '\x1b' => match rest.next().expect("half a sequence") {
+                '[' => {
+                    let mut body = String::new();
+                    loop {
+                        let c = rest.next().expect("half a CSI");
+                        body.push(c);
+                        if ('@'..='~').contains(&c) {
+                            break;
+                        }
+                        assert!((' '..='?').contains(&c), "{c:?} in a CSI");
+                    }
+                    let last = body.pop().unwrap();
+                    let plain = body.chars().all(|c| c.is_ascii_digit() || c == ';');
+                    let allowed = match (body.chars().next(), last) {
+                        (Some('?'), 'h' | 'l') => [
+                            1, 5, 6, 7, 9, 12, 25, 45, 47, 66, 67, 69, 1000, 1002, 1003, 1004, 1005, 1006, 1007, 1015,
+                            1016, 1035, 1036, 1039, 1045, 1047, 1048, 1049, 2004, 2026, 2027, 2031,
+                        ]
+                        .contains(&body[1..].parse::<u32>().expect("one mode")),
+                        (Some('?'), 'J' | 'K') => true,
+                        (Some('>'), 'm' | 'n' | 'u') | (Some('<' | '='), 'u') => {
+                            body[1..].chars().all(|c| c.is_ascii_digit() || c == ';')
+                        }
+                        (_, 'h' | 'l') => body == "4" || body == "20",
+                        (_, 'm') => body.chars().all(|c| c.is_ascii_digit() || c == ';' || c == ':'),
+                        (_, 'q') => body.ends_with(' '),
+                        (_, 'p') => body == "!",
+                        (_, 'u') => body.is_empty(),
+                        (_, 't') => plain && matches!(body.split(';').next(), Some("22" | "23")),
+                        (_, 'T') => body.chars().all(|c| c.is_ascii_digit()),
+                        (_, last) => plain && "@ABCDEFGHIJKLMPSXZ`abdefgjkrs".contains(last),
+                    };
+                    assert!(allowed, "CSI {body}{last}");
+                }
+                ']' => {
+                    let mut body = String::new();
+                    loop {
+                        match rest.next().expect("half an OSC") {
+                            '\x1b' => break,
+                            c => {
+                                assert!(!c.is_control(), "{c:?} in an OSC");
+                                body.push(c);
+                            }
+                        }
+                    }
+                    assert_eq!(rest.next(), Some('\\'));
+                    let number: u32 = body.split(';').next().unwrap().parse().expect("a number");
+                    let allowed = [0, 1, 2, 4, 7, 8, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 104, 133];
+                    assert!(allowed.contains(&number) || (110..=119).contains(&number), "OSC {number}");
+                    if (4..=19).contains(&number) && !(7..=8).contains(&number) {
+                        assert!(!body.contains('?'), "a colour asked: {body}");
+                    }
+                }
+                '#' => assert!("34568".contains(rest.next().unwrap())),
+                '(' | ')' | '*' | '+' => assert!(rest.next().unwrap().is_ascii_graphic()),
+                c => assert!("78=>DEHMcno".contains(c), "ESC {c:?}"),
+            },
+            c => assert!(!c.is_control(), "control {c:?}"),
+        }
+    }
+}
+
+/// Numbers that look random, the same at every run.
+struct Random(u64);
+
+impl Random {
+    fn below(&mut self, limit: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 % limit as u64) as usize
+    }
+}
+
+/// Holds for any output, however it is cut into reads.
+fn check(output: &[u8], random: &mut Random) {
+    let whole = kept(&[output]);
+    strict(&whole);
+    let mut screen = Screen::new(HISTORY, FULL);
+    let mut rest = output;
+    while !rest.is_empty() {
+        let (piece, after) = rest.split_at(1 + random.below(rest.len().min(40)));
+        screen.push(piece);
+        rest = after;
+    }
+    assert_eq!(screen.replay(), whole, "{:?}", String::from_utf8_lossy(output));
+    assert_eq!(kept(&[&whole]), whole, "read again: {:?}", String::from_utf8_lossy(output));
+    // With little room, where the oldest is cut off.
+    let mut small = Screen::new(100, 100);
+    small.push(output);
+    strict(&small.replay());
+}
+
+#[test]
+fn any_output_gives_a_replay_of_allowed_things_only() {
+    let mut random = Random(0x2354);
+    let parts: &[&[u8]] = &[
+        b"\x1b", b"\x1b", b"\x1b", b"[", b"[", b"]", b"P", b"_", b"\\", b"?", b">", b"<", b"=", b" ", b"!", b"$", b"#",
+        b"(", b";", b";", b":", b"0", b"1", b"2", b"4", b"5", b"6", b"9", b"10", b"52", b"1049", b"2048", b"h", b"h", b"l",
+        b"m", b"n", b"c", b"t", b"q", b"p", b"r", b"u", b"7", b"8", b"B", b"Z", b"a", b"z", b"\x07", b"\x18", b"\x1a",
+        b"\x00", b"\x05", b"\r", b"\n", b"\x7f", b"\xc2", b"\x9b", b"\x9d", b"\x9c", b"\xe6", b"\xbc", b"\xff",
+        b"\x1b[?1049h", b"\x1b[?1049l", b"\x1b]0;", b"\x1b]8;;", b"\x1b[?25", b"\x1bc",
+    ];
+    for _ in 0..20_000 {
+        let output: Vec<u8> = (0..random.below(60)).flat_map(|_| parts[random.below(parts.len())].to_vec()).collect();
+        check(&output, &mut random);
+    }
+    for _ in 0..2_000 {
+        let output: Vec<u8> = (0..random.below(200)).map(|_| random.below(256) as u8).collect();
+        check(&output, &mut random);
+    }
+}
+
+#[test]
+fn what_real_programs_write_cut_anywhere_gives_the_same() {
+    let mut random = Random(0x826);
+    for output in [VIM, DIALOG] {
+        for _ in 0..500 {
+            let (a, b) = (random.below(output.len()), random.below(output.len()));
+            check(&output[a.min(b)..a.max(b)], &mut random);
+        }
+        check(output, &mut random);
     }
 }
