@@ -50,6 +50,8 @@ def warning_checks():
         click(a, "tile")
         settled(a)
         shown = has_off(a)
+        told = (find(a.tree(), OFF) or {}).get("description")
+        check("bluetooth-tile.the-item-says-the-warning", told == "Your keyboard will stop working.", told)
         shut(a)
         check("bluetooth-tile.warns", shown and out(a, "asked") == "nothing", [shown, out(a, "asked")])
         click(a, "tile")

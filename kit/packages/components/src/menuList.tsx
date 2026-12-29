@@ -703,7 +703,7 @@ export const MenuList: FC<MenuListProps> = props => {
                 range={isSlider(e) ? { v: e.level!, min: 0, max: 1, step: LEVEL_STEP } : undefined}
                 onAdjust={isSlider(e) ? (a: AdjustEvent) => setLevel(e, a.limit ? (a.limit === "min" ? 0 : 1) : a.value ?? e.level! + (a.step ?? 0) * LEVEL_STEP) : undefined}
                 aria-label={shownLabel(e)}
-                aria-description={e.detail ?? headings.get(e.value)}
+                aria-description={e.description ?? e.detail ?? headings.get(e.value)}
                 aria-selected={role === "listbox" ? isOn : undefined}
                 aria-checked={e.isSwitchedOn ?? (role === "menu" && e.isChecked !== undefined ? isOn : undefined)}
                 aria-haspopup={e.submenu ? "menu" : undefined}
