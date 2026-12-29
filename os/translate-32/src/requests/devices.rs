@@ -597,8 +597,9 @@ fn interfaces(thread: &'static Thread, file: u32, code: Code, place: u32) -> Ans
     let answer = ask!(thread, n::IOCTL, file, code.0, &mut list)?;
     let count = list.length / SIZE64;
     if from.entries != 0 {
-        for (i, entry) in entries.chunks_exact(NUMBERS).take(count as usize).enumerate() {
-            let &[first, second, ab, cd, _] = entry else { break };
+        for (i, &[first, second, ab, cd, _]) in
+            entries.as_chunks::<NUMBERS>().0.iter().take(count as usize).enumerate()
+        {
             let mut name = [0u8; 16];
             name[..8].copy_from_slice(&first.to_ne_bytes());
             name[8..].copy_from_slice(&second.to_ne_bytes());
