@@ -2754,7 +2754,8 @@ What a client can and cannot do today:
     end means that nothing is paused. It is opened again after 1 s, then more slowly, or as the
     socket is made; a system with no such socket has no guard.
   - The question to the person is one piece's of the shell. While it is seen, all else is under a
-    plain color and takes no press.
+    plain color and takes no press. A program that does not draw what it is told for 20 s is ended,
+    and the question comes back with the next one.
 - Floods. A client that never reads is disconnected when its store is full, and its windows go in
   the same turn of the loop. What is kept for it:
   the store, 32 KiB at most, and the kernel's buffer (about 210 KiB as the kernel counts it); for

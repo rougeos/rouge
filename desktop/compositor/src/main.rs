@@ -734,6 +734,9 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     if let Some(guard) = guard.or_else(|| (is_session && !is_nobodys).then(|| paused::SOCKET.into())) {
         paused::start(&mut state, guard);
     }
+    if let Some(ms) = test_hooks::parsed(Hook::MemoryLookMs).filter(|_| state.test_input) {
+        state.paused.look = std::time::Duration::from_millis(ms);
+    }
     // What the screen does when nobody uses it, by the person's choice (unused.rs).
     let second = test_hooks::parsed(Hook::ScreenSecondMs).filter(|_| state.test_input).map(std::time::Duration::from_millis);
     if let Err(e) = unused::start(&mut state, test_hooks::var_os(Hook::ShortcutKeyFolder), wait, second) {

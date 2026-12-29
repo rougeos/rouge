@@ -150,6 +150,9 @@ goes on.
 - The guard's line: no socket at the start, one that ends, one that says what is not known.
 - The question of the shell's program: what it is told, also behind the lock; which presses count and which do not;
   a refusal of the guard's; what is dimmed; and its program ended while it stands.
+- Its program when it does not draw the question: ended after a press, the next one asked with a later number and
+  given longer as it starts, and nobody waited for behind the lock. The time between two looks is 0.15 s here
+  (`ROUGE_COMPOSITOR_TEST_MEMORY_LOOK_MS`), 5 s otherwise.
 - An app that stands still with no word of the guard's is cut off, and its window goes in the same turn.
 
 Then the painter (task T120, stage 2 (i)), with the test painter (`examples/test-painter.rs`, a
