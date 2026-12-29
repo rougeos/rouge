@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-29T22:10Z
-blocked: Waiting for the joint desktop 77 checks and the installed trials with OS. Try Cancel, Save and reopen on image 31 with desktop 76. With desktop 77 check one unresponsive copy, the other responding and recovery on both processors. A visible X11 window needs T919.
+updated: 2026-12-29T23:02Z
+blocked: Waiting for the installed image trials on both architectures. Check Cancel, Save and reopen with desktop 76. Repeat the two-copy response and recovery on installed desktop 77. The visible X11 case needs T919.
 ---
 
 ## Goal
@@ -103,3 +103,10 @@ Coordinate with kit-coordinator (which is wiring Quit / Force Quit for running a
 - 2026-12-29T21:53Z blocked: Waiting for Kit to integrate kit/t2544-kept with T2656 in desktop 77 and run the joint checks. OS has the installed checks for both processors. Verify Save and reopen with desktop 76, then the unresponsive copy and recovery with desktop 77. The visible X11 case needs T919.
 - 2026-12-29T22:10Z The Quit fix in T2648 landed with desktop 76 at cbe2a7b0b6. Kit joined the new replies and Task Manager messages in kit/joint-77 at 5622992db4. Compared the Task Manager folder with ca70e4c5b0. It matches.
 - 2026-12-29T22:10Z blocked: Waiting for the joint desktop 77 checks and the installed trials with OS. Try Cancel, Save and reopen on image 31 with desktop 76. With desktop 77 check one unresponsive copy, the other responding and recovery on both processors. A visible X11 window needs T919.
+- 2026-12-29T22:49Z The first full joint runs for 958be9d6e6 are desktop 52630481003 and Kit 52630485417. Verified the Task Manager folder matches ca70e4c5b0. Preparing the T506 VM to check the installed response while the final desktop and image are still pending.
+- 2026-12-29T22:59Z unblocked: Checking Quit for two copies of the disposable test app with desktop 77 at 958be9d6e6 over the arm64 image 28 VM. The memory guard is off. Clean installed trials remain separate.
+- 2026-12-29T23:02Z In the early desktop 77 trial, Quit closed the responsive copy and the stopped copy showed a spinner. For the next 12 seconds Task Manager still suggested saving. Image 28 supplied the old native module, which cannot report changes in responsiveness.
+  - Loaded kit_node_host.node from the matching Kit run 52630485417 in the disposable VM. Reopened Task Manager from the launcher. Confirmed its process mapped the new file by comparing the inode.
+- 2026-12-29T23:02Z With the matching native module, I selected the two Papaya copies by name and chose Quit once. The responsive copy closed. After 3.005 s the notice changed to “Papaya” is not responding. You can choose Force Quit. No forced action ran.
+  - When I resumed the other copy, it closed and Task Manager cleared the warning. Checked the process list, tree and screen in the 2 GiB arm64 image 28 guest, guard off. The first automated click under CPU ordering had selected Tasks, so the target check stopped before Quit and I switched to name order.
+- 2026-12-29T23:02Z blocked: Waiting for the installed image trials on both architectures. Check Cancel, Save and reopen with desktop 76. Repeat the two-copy response and recovery on installed desktop 77. The visible X11 case needs T919.

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-29T22:40Z
+updated: 2026-12-29T22:49Z
 blocked: Waiting for desktop 77 to land and for OS to include it in the installed F14 trial on both Linux architectures. Image 31 is planned with desktop 76.
 parent: T851
 ---
@@ -33,3 +33,4 @@ Have the disposable F14 trial wait for that action before pressing it once. Keep
 - 2026-12-29T22:39Z Pushed 9256cf1668 on kit/t2661-store-update. Asked Kit to include it in the joint build and OS to identify the first F14 runs containing it. The test guest still expects one Install, one Update, one Remove and three jobs.
 - 2026-12-29T22:40Z Kit joined the fix in kit/joint-77 at 958be9d6e6. I compared the Software folder and rebuilt the guest entry from that joint commit. All 28 socket cases passed again. Watch first took 24 ms to Update and Watch delayed by a second took 1,013 ms. The stale case made no Update call.
 - 2026-12-29T22:40Z blocked: Waiting for desktop 77 to land and for OS to include it in the installed F14 trial on both Linux architectures. Image 31 is planned with desktop 76.
+- 2026-12-29T22:49Z The first desktop 77 runs use 958be9d6e6. The Software tree is unchanged from the replay. F14 remains a separate image check.
