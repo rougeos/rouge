@@ -135,11 +135,11 @@ def step(hc, renderer, target, work):
         ok = hc.wait_for(lambda: len(s.calls) == 2, 2, 0.01)
         say(ok and s.calls[1] == (0, {"method": "com.rougeos.Leave.ShutDown", "parameters": {}, "more": True}), f"and told to do it once that is so, on the same connection: {s.calls[1:]}")
         n = len(a.tries)
-        until(lambda t: t["typed"] == 0, "an empty field")
+        emptied = hc.wait_for(lambda: d.answers()["typed"] == 0, 2, 0.02)
         took = takes_input()
         types("right", hc.ENTER)
         time.sleep(0.2)
-        say(is_("shutDown", **goes) and took == (False, False) and len(a.tries) == n, f"from then on nothing that is typed or pressed counts, nor what was typed before, and nobody can sign in: {took}, {len(a.tries) - n}")
+        say(emptied and is_("shutDown", **goes) and took == (False, False) and len(a.tries) == n, f"from then on nothing that is typed or pressed counts, nor what was typed before, and nobody can sign in: {bool(emptied)}, {took}, {len(a.tries) - n}")
         s.says("begun")
         begun = is_("shutDown", **{"is": "begun"})
         for event in ("away", "front"):
@@ -149,8 +149,8 @@ def step(hc, renderer, target, work):
         say(begun and stays and took == (False, False), f"the program is told that it has begun, and another session in front changes nothing of it: {d.told().get('leave')}, {took}")
         s.says(error="com.rougeos.Leave.Failed", reason="takenBack")
         ok = is_("shutDown", **{"is": "failed"})
-        took = takes_input()
-        say(ok and took == (True, True), f"taken back, it says so, and the screen takes input again: {ok}, {took}")
+        took, closed = takes_input(), bool(hc.wait_for(lambda: len(s.gone) == len(s.conns), 1, 0.01))
+        say(ok and closed and took == (True, True), f"taken back, it says so, the connection ends, and the screen takes input again: {ok}, {closed}, {took}")
 
         # Why it does not happen.
         for error, parameters, want in (
