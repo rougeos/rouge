@@ -212,10 +212,10 @@ def window(user, device, out):
     command = f"flatpak run --env=SECONDS_SHOWN=600 --command=/app/bin/window {APP}"
     out["off"] = run(user, f"timeout -k 5 {SECONDS} {command}")
     out["start"] = switch(True)
-    out["launch"] = run(user, f"systemd-run --user --unit=t32-window -p StandardOutput=file:/home/{user}/window.txt "
-                              f"-p StandardError=file:/home/{user}/window.txt {command}")
+    out["launch"] = run(user, f"systemd-run --user --unit=t32-window -p StandardOutput=file:/tmp/t32-window.txt "
+                              f"-p StandardError=file:/tmp/t32-window.txt {command}")
     for _ in range(60):
-        out["said"] = run(user, "cat ~/window.txt")
+        out["said"] = run(user, "cat /tmp/t32-window.txt")
         if "drawn" in out["said"] or "exit 0" not in out["said"]:
             break
         time.sleep(1)
@@ -225,7 +225,7 @@ def window(user, device, out):
 
 
 def window_end(user, out):
-    out["said"] = run(user, "cat ~/window.txt")
+    out["said"] = run(user, "cat /tmp/t32-window.txt")
     out["state"] = run(user, "systemctl --user is-active t32-window")
     run(user, "systemctl --user stop t32-window")
     out["stop"] = switch(False)
