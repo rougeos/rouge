@@ -120,8 +120,9 @@ impl Client {
         surface.commit();
     }
 
-    fn finish(&mut self) {
-        for (mut db, fence, color) in std::mem::take(&mut self.held) {
+    /// The first `count` of the held pictures.
+    fn finish(&mut self, count: usize) {
+        for (mut db, fence, color) in self.held.drain(..count.min(self.held.len())).collect::<Vec<_>>() {
             self.fill(&mut db, color);
             // DRM_IOCTL_VGEM_FENCE_SIGNAL: the fence, no flags.
             let signal = [fence, 0];
@@ -275,7 +276,7 @@ fn main() {
                     }
                 }
             }
-            "finish" => c.finish(),
+            "finish" => c.finish(words.get(1).map_or(usize::MAX, |n| n.parse().expect("a number"))),
             "keep" => {
                 // SAFETY: the flag of a descriptor that is ours and open.
                 unsafe { libc::fcntl(c.card.0.as_raw_fd(), libc::F_SETFD, 0) };

@@ -31,12 +31,12 @@ use std::{
 use smithay::{
     backend::renderer::utils::RendererSurfaceStateUserData,
     reexports::wayland_server::{
-        Client, Resource,
+        Client, DisplayHandle, Resource,
         backend::{ClientId, ObjectId},
         protocol::wl_surface::WlSurface,
     },
     wayland::{
-        compositor::{SurfaceData, TraversalAction, is_sync_subsurface, with_states, with_surface_tree_upward},
+        compositor::{Cacheable, SurfaceData, TraversalAction, is_sync_subsurface, with_states, with_surface_tree_upward},
         shm::with_buffer_contents,
     },
 };
@@ -103,7 +103,27 @@ struct Part {
     pictures: AtomicU64,
 }
 
+/// How many commits a state of a surface is made of. The library keeps it with the state, and adds it up as it puts
+/// states together: so what is taken in says how many it was, whichever commits still wait behind it.
+#[derive(Default)]
+struct Commits(u32);
+
+impl Cacheable for Commits {
+    fn commit(&mut self, _: &DisplayHandle) -> Self {
+        std::mem::take(self)
+    }
+
+    fn merge_into(self, into: &mut Self, _: &DisplayHandle) {
+        into.0 = into.0.saturating_add(self.0);
+    }
+}
+
 impl Part {
+    fn taken(&self, commits: u32) {
+        self.waits.fetch_sub(commits, Relaxed);
+        self.share.waits.fetch_sub(commits, Relaxed);
+    }
+
     /// Its picture comes to so many bytes now. What all of the app's do then.
     fn shows(&self, bytes: u64) -> u64 {
         let more = bytes.wrapping_sub(self.pictures.swap(bytes, Relaxed));
@@ -369,6 +389,7 @@ impl Comp {
 
     /// Before a surface's commit: it may wait, until `commit_taken`.
     pub fn commit_asked(&mut self, surface: &WlSurface) {
+        with_states(surface, |s| s.cached_state.get::<Commits>().pending().0 = 1);
         let waits = part(surface, |p| {
             p.waits.fetch_add(1, Relaxed);
             let waits = p.share.waits.fetch_add(1, Relaxed) + 1;
@@ -382,9 +403,14 @@ impl Comp {
         }
     }
 
-    /// A surface's commit is taken in, with all that waited before it.
+    /// A surface's commit is taken in, with those that the library put together with it. Others may wait still.
     pub fn commit_taken(&mut self, surface: &WlSurface) {
-        part(surface, |p| p.share.waits.fetch_sub(p.waits.swap(0, Relaxed), Relaxed));
+        with_states(surface, |s| {
+            let commits = std::mem::take(s.cached_state.get::<Commits>().current()).0;
+            if let Some(p) = s.data_map.get::<Part>() {
+                p.taken(commits);
+            }
+        });
         // As the library takes the pictures in: the whole tree's, and none by a commit of a part that follows its
         // window's, which comes before that one.
         if is_sync_subsurface(surface) {
@@ -480,6 +506,25 @@ mod tests {
         assert_eq!(judge(400, 800, &[&app]), Weight::Fine);
         assert_eq!(judge(900, 800, &[&app]), Weight::TooMuch(None));
         assert_eq!(judge(900, 800, &[]), Weight::TooMuch(None));
+    }
+
+    /// As the library puts the states of a surface together: some are taken in, and others wait behind them.
+    #[test]
+    fn a_commit_counts_until_it_is_taken_in() {
+        let dh = smithay::reexports::wayland_server::Display::<Comp>::new().unwrap().handle();
+        let part = Part { share: Arc::default(), waits: AtomicU32::new(5), pictures: AtomicU64::new(0) };
+        part.share.waits.store(7, Relaxed);
+        let mut asked = Commits::default();
+        let [first, second, _third] = [0; 3].map(|_| {
+            asked.0 = 1;
+            asked.commit(&dh)
+        });
+        assert_eq!(asked.0, 0);
+        let mut now = Commits::default();
+        first.merge_into(&mut now, &dh);
+        second.merge_into(&mut now, &dh);
+        part.taken(now.0);
+        assert_eq!((part.waits.load(Relaxed), part.share.waits.load(Relaxed)), (3, 5));
     }
 
     #[test]

@@ -34336,6 +34336,18 @@ def held_pictures(renderer, target, work):
         is_seen(*mid, yellow, "the next finished picture is shown")
         check(held()["made"] == made, f"{renderer}: held: a client whose pictures are finished at the commit is never held: {held()}")
 
+        # Two that wait, each for its own picture: each is counted until it is taken in (shares.rs).
+        waits = lambda: next(s["waits"] for s in ask(ctl, {"cmd": "shares"})["shares"] if s["who"] == f"process {p.p.pid}")
+        p("commit 400 300 00ff00 held")
+        p("commit 400 300 ffff00 held")
+        both = waits()
+        p("finish 1")
+        is_seen(*mid, green, "of two that wait, the first one is shown when it is finished")
+        one = waits()
+        p("finish")
+        is_seen(*mid, yellow, "and then the second")
+        check((both, one, waits()) == (2, 1, 0), f"{renderer}: held: as many commits wait as are not taken in: {both}, {one}, {waits()}")
+
         # Beside it, another app's animation and the pointer go on while the picture is awaited.
         apps.append(subprocess.Popen([os.path.join(target, "examples", "test-client"), "100", "80", "808080", "beside", "animate"],
                                      env=cenv, stdout=subprocess.DEVNULL))
