@@ -3,8 +3,8 @@
 every drawn frame (the backend's frame recorder, KIT_WATCH_DRAWN). Run in the session of
 packages/components/test/behaviour.sh, part `segmented`.
 
-- `segmented.chosen.*`: over AT-SPI (T2607): the segment a person chooses is announced, also a
-  second time round; one the app chooses, or does not take, is not.
+- `segmented.chosen.*`: over AT-SPI (T2635): a chosen segment is told as checked, which the reader says
+  itself, and nothing is announced; one the app does not take is not told.
 - `segmented.told-once`: assistive technology is told the segments and nothing else of the control
   (the unseen row under them is hidden from it).
 - `segmented.rest`: at rest every control's pill lies exactly over its chosen segment (equal and
@@ -162,17 +162,21 @@ def chosen():
         c = Client(a.p.pid)
         time.sleep(1.0)
 
+        # What the reader is told: each segment that becomes checked, and no announcement beside it.
+        names = {c.find(n)["path"]: n for n in ("week", "month", "year")}
+
         def told(name, want, *acts):
             with c.events() as heard:
                 for act in acts:
                     a.action(act)
                     a.inspect.idle(5)
                     time.sleep(0.3)
-            check(f"segmented.chosen.{name}", said(heard.lines) == want, {"said": said(heard.lines), "want": want})
+            checked = [names.get(l.split(":")[0], l.split(":")[0]) for l in heard.lines if "StateChanged ('checked', 1," in l]
+            check(f"segmented.chosen.{name}", (checked, said(heard.lines)) == (want, []), {"checked": checked, "want": want, "said": said(heard.lines)})
 
         told("a-pick", ["month"], "eq-month")
         told("each-pick", ["week", "month"], "eq-week", "eq-month")
-        told("not-the-apps", [], "choose")
+        told("the-apps", ["year"], "choose")
         told("not-a-refused-one", [], "refuse-two")
     finally:
         a.stop()

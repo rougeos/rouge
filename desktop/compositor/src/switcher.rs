@@ -458,7 +458,7 @@ impl Comp {
     }
 }
 
-fn used(w: &Window) -> i64 {
+pub(crate) fn used(w: &Window) -> i64 {
     w.user_data().get::<std::cell::RefCell<WinData>>().map_or(0, |d| d.borrow().used)
 }
 

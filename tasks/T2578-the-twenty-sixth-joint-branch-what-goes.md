@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T15:44Z
+updated: 2026-12-29T18:12Z
 ---
 
 ## Goal
@@ -32,3 +32,5 @@ One image with what is ready after the twenty-fifth.
 - 2026-12-29T12:25Z Image 26 does not land by itself. Its desktop is one version too old for a new answer of the disk service, which a test of the build found. All of it is in image 27, which has the newer desktop, so the two land together and one full round is saved.
 - 2026-12-29T15:39Z Built and in image 28, whose full run is going. It closes when that image is on main.
 - 2026-12-29T15:44Z The four tests that were red on image 27 are repaired and green in a run of their own.
+- 2026-12-29T17:25Z Image 28's second full run is in its tests, none red at 17:25Z; the task goes on when that image is on main.
+- 2026-12-29T18:12Z On main with images 27 and 28 (5388602ded). Left: main's own run, then the test computer.

@@ -148,8 +148,8 @@ owner's design round, with the dock (T780).
 | Any, while the screen is locked | never |
 
 **Typing** is two or more plain keys in the parent within the last second. A modifier does not count, and a
-shortcut sets the count to zero. The compositor keeps the count, the time and whether the last key was a Tab,
-never which other. This was agreed with the file dialogs' design (`kit/docs/proposals/file-dialogs.md`, section 7).
+shortcut sets the count to zero. The compositor keeps the count, the time and whether only spaces came after a Tab,
+never which other key it was. This was agreed with the file dialogs' design (`kit/docs/proposals/file-dialogs.md`, section 7).
 
 Return sets the count to zero too, because it asks for something, as a shortcut does. Otherwise a command typed
 in a palette and sent with Return would open its dialog without the keyboard. The cost, accepted: in running
@@ -199,7 +199,7 @@ small protocol of ours, `rouge_press_v1` (`press_asked.rs`), with the app's id, 
 It is offered to the portal service's unit alone (`rouge-portal.service` in `session.slice`).
 
 The press is judged as for a token, but by the app and not by a serial: the last press went to a client of that app
-in Flatpak's sandbox (engine `org.flatpak`, the sandbox's own id; no unit's name counts here), is at most 10 s old, has not brought a window forward, was not asked about before, and the app has a window. A locked
+in Flatpak's sandbox (engine `org.flatpak`, the sandbox's own id; no unit's name counts here), is no plain key (as under "Typing" below: a letter or a space in a text opens nothing, one alone neither), is at most 10 s old, has not brought a window forward, was not asked about before, and the app has a window. A locked
 screen has forgotten it. The token stands for that press, so it brings the browser's window forward, on whichever
 desktop that window is.
 
@@ -210,7 +210,7 @@ All three are to be tuned, and are in one place in the code.
 | Value | Proposed | Why |
 | --- | --- | --- |
 | How long a press counts | 10 s | See below |
-| Typing | 2 plain keys in 1 s; Return, Escape, and a Space right after a Tab, are none | Agreed with T625; the Space, T664; Escape, T1070 |
+| Typing | 2 plain keys in 1 s; Return, Escape, and a Space right after a Tab, with each further Space, are none | Agreed with T625; the Space, T664; Escape, T1070 |
 | Tokens kept for each app | 16; those that open nothing are dropped first, and of them those made for no press, then the oldest | An app cannot fill the memory, or push out another's. Counted for a process with all its connections, or an app in a sandbox with all its processes and sandboxes, as its share of connections is (`clients.rs`) |
 | Tokens kept in all | 1,024, never more; then one that opens nothing is not kept, and a good one takes the place of one that opens nothing, or of the oldest good one | The same, for many processes at once. All the good ones are of the last press, but not of one app: each program started for it counts for itself |
 

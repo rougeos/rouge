@@ -5,7 +5,7 @@ status: in-progress
 owner: dev-keys
 area: os
 created: 2026-12-28
-updated: 2026-12-29T15:59Z
+updated: 2026-12-29T19:22Z
 parent: T1546
 priority: high
 ---
@@ -109,3 +109,5 @@ Until you delete the file, any program on your Mac can read it, agents included.
 - 2026-12-29T14:44Z On main. A branch's rehearsal sealed, signed and read back both images with keys of the new layout, and the image's own policy accepted them. Main's run now signs with the real ones for the first time; then the test PC moves over.
 - 2026-12-29T15:54Z The first image signed with the new keys is published, and every test of its run is green. The last step, which reads the published image back as a computer would, stopped on a fault of the checking tool: it wrote one setting twice, and only for the real name, so the rehearsal could not show it. It is repaired and being tried on the published image. Until it is through, computers are still offered the earlier image.
 - 2026-12-29T15:59Z The published images are accepted by the rule inside them, on both architectures, and the index carries a signature of the new keys. The repaired check is on main; its run moves the version that computers are offered. Then the test PC changes over.
+- 2026-12-29T17:42Z The repaired publishing step is in main's run, which is in its tests. One unrelated check there failed by chance and is run again at the end. After that the test computer moves to the new keys.
+- 2026-12-29T19:22Z Coordinator: main's run with images 27 and 28 (52582834591) is still building. The new keys reach the test PC and the Mac when it is green.

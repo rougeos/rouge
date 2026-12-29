@@ -61,6 +61,7 @@ async function mount(t, screen) {
   };
   return {
     props,
+    activity: () => tree.root.findByType(Table).parent.props,
     rows: () => list().items,
     update: next => act(() => tree.update(next)),
     select: key => press(key, "row"),
@@ -135,6 +136,67 @@ test("live activity keeps group totals, separate launches, local times and missi
     await act(() => ui.button(id).onPress());
   }
   assert.equal(ui.dialogs().length, 0);
+});
+
+test("groups and copies sort by the displayed tenths, with missing readings last", async t => {
+  const idle = { ...other, cpu: 0, memoryBytes: 20_000_000 };
+  const busy = { cpu: 0.0004, memoryBytes: 20_049_999 };
+  const group = {
+    ...studio, ...busy,
+    launches: [{ ...first, memoryBytes: idle.memoryBytes }, { ...second, ...busy }],
+  };
+  const missing = { app: { id: "away", name: "Away" } };
+  const ui = await mount(t, live([group, missing, idle]));
+  await ui.toggle("studio");
+  const keys = () => ui.rows().map(row => row.key);
+  const tied = ["other", "studio", "studio/one", "studio/two", "away"];
+  assert.deepEqual(keys(), tied);
+  assert.deepEqual(ui.rows().slice(0, 4).map(row => row.c1), Array(4).fill("0.0%"));
+  await act(() => ui.props(Table).onSort({ column: "memory", direction: "descending" }));
+  assert.deepEqual(keys(), tied);
+  await ui.update(live([{ ...group, memoryBytes: 20_050_000 }, missing, idle]));
+  assert.deepEqual(keys(), ["studio", "studio/one", "studio/two", "other", "away"]);
+  await act(() => ui.props(Table).onSort({ column: "cpu", direction: "ascending" }));
+  await ui.update(live([{ ...group, cpu: 0 }, missing, { ...idle, ...busy }]));
+  assert.deepEqual(keys(), tied);
+  // Intl rounds 0.5005 to 50.1%, though multiplying it by 1,000 gives just under 500.5.
+  await ui.update(live([{ ...studio, cpu: 0.5004 }, { ...idle, cpu: 0.5005 }]));
+  assert.deepEqual(ui.rows().filter(row => row.plate).map(row => row.c1), ["50.0%", "50.1%"]);
+});
+
+test("pointer motion briefly holds the order while readings, exits and launches stay live", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const ui = await mount(t, live([studio, { ...other, cpu: 0 }]));
+  const move = x => act(() => ui.activity().onPointerMove({ x, y: 60 }));
+  const tick = ms => act(() => { t.mock.timers.tick(ms); });
+  const keys = () => ui.rows().map(row => row.key);
+  await move(40);
+  await tick(300);
+  const high = { ...other, cpu: 3 };
+  await ui.update(live([high, studio]));
+  assert.deepEqual(ui.rows().map(row => row.c1), ["120.0%", "300.0%"]);
+  await move(50);
+  await tick(300);
+  assert.deepEqual(keys(), ["studio", "other"]);
+  await ui.update(live([high, { ...studio, cpu: undefined }]));
+  assert.deepEqual(ui.rows().map(row => row.c1), ["—", "300.0%"]);
+  await tick(500);
+  assert.deepEqual(keys(), ["other", "studio"]);
+  await move(60);
+  await ui.update(live([studio, { ...other, cpu: 0 }]));
+  assert.deepEqual(keys(), ["other", "studio"]);
+  await act(() => ui.activity().onHoverChange(false));
+  assert.deepEqual(keys(), ["studio", "other"]);
+  await move(70);
+  await ui.update(live([high, studio]));
+  await act(() => ui.props(Table).onSort({ column: "name", direction: "ascending" }));
+  assert.deepEqual(keys(), ["other", "studio"]);
+  await act(() => ui.props(Table).onSort({ column: "cpu", direction: "descending" }));
+  await ui.select("studio");
+  await move(80);
+  await ui.update(live([{ ...studio, launches: [second] }]));
+  assert.deepEqual(keys(), ["studio"]);
+  assert.deepEqual(ui.props(Table).selected, []);
 });
 
 test("a replacement with identical readings cannot inherit either selection", async t => {

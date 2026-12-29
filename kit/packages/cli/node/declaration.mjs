@@ -133,6 +133,9 @@
 //   line in English, at most 120 characters, translated as the app's other texts are. It grants
 //   nothing. `kit-react package` writes it into the package; an app in the image writes it nowhere.
 //   Default none.
+// - `playsSound`: true for an app that plays sound: `kit-react package` then asks the sandbox for the
+//   sound server's socket. The same socket would carry recording, which stays shut until the person
+//   says yes. Default false.
 // - `usesAppsService`: true for an app of ours that asks the service that installs apps
 //   (os/docs/apps-service.md): `kit-react package` then asks the sandbox for that service's socket, to
 //   read, and nothing else. It gives nothing by itself: the image says which app the service answers.
@@ -146,7 +149,7 @@ export const APP_ID_NAMESPACE = "com.rougeos";
 
 /** Every field of the declaration. A package and an app's files in the image refuse any other
  *  (refuseUnknownFields): a new field is added here and in readDeclaration. */
-export const DECLARED_FIELDS = ["id", "name", "summary", "description", "icon", "hasWindow", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "readsAppStates", "locksScreen", "ordersSessionEnd", "drawsLock", "restoresApps", "showsAwakeApps", "showsAppMenus", "launcherSurface", "areaSurface", "questionSurface", "memorySurface", "bannerSurface", "menuSurface", "switcherSurface", "wordsSurface", "dockSurface", "reservingSurfaces", "minSize", "size", "titleBar", "isListedInCanvas", "languages", "runsWithoutWindow", "endsWhenHung", "actions", "opens", "opensWithin", "links", "opensReadOnly", "helper", "permissions", "usesAppsService"];
+export const DECLARED_FIELDS = ["id", "name", "summary", "description", "icon", "hasWindow", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "readsAppStates", "locksScreen", "ordersSessionEnd", "drawsLock", "restoresApps", "showsAwakeApps", "showsAppMenus", "launcherSurface", "areaSurface", "questionSurface", "memorySurface", "bannerSurface", "menuSurface", "switcherSurface", "wordsSurface", "dockSurface", "reservingSurfaces", "minSize", "size", "titleBar", "isListedInCanvas", "languages", "runsWithoutWindow", "endsWhenHung", "actions", "opens", "opensWithin", "links", "opensReadOnly", "helper", "permissions", "playsSound", "usesAppsService"];
 
 /** The words of kit.permissions (D450), in the order a package writes them. */
 export const PERMISSIONS = ["microphone", "camera", "files", "notifications", "location"];
@@ -404,6 +407,7 @@ export function readDeclaration(dir = process.cwd()) {
       if (kit.links.indexOf(scheme) !== i) throw new Error(`${file}: kit.links: ${scheme} is named twice`);
     }
   }
+  if (kit.playsSound !== undefined && typeof kit.playsSound !== "boolean") throw new Error(`${file}: kit.playsSound must be true or false`);
   if (kit.usesAppsService !== undefined && typeof kit.usesAppsService !== "boolean") throw new Error(`${file}: kit.usesAppsService must be true or false`);
   if (kit.usesAppsService === true && kit.hasWindow === false) throw new Error(`${file}: kit.usesAppsService is for an app with a window (kit.hasWindow is false)`);
   if (kit.usesAppsService === true && !kit.id?.startsWith(`${APP_ID_NAMESPACE}.`)) throw new Error(`${file}: kit.usesAppsService is for our own apps, whose id begins with ${APP_ID_NAMESPACE}.`);
@@ -475,6 +479,7 @@ export function readDeclaration(dir = process.cwd()) {
     ...(kit.links ? { links: [...kit.links] } : {}),
     ...(kit.permissions ? { permissions: Object.fromEntries(PERMISSIONS.filter((word) => Object.hasOwn(kit.permissions, word)).map((word) => [word, { reason: kit.permissions[word].reason }])) } : {}),
     ...(kit.helper ? { helper: { name: kit.helper.name, purpose: kit.helper.purpose } } : {}),
+    ...(kit.playsSound ? { playsSound: true } : {}),
     ...(kit.usesAppsService ? { usesAppsService: true } : {}),
     ...(kit.actions?.length ? { actions: kit.actions.map((a) => ({ name: a.name, ...(a.input ? { input: a.input } : {}) })) } : {}),
   };

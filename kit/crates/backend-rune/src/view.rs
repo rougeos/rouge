@@ -1174,6 +1174,11 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     if let Some(on) = h.program.reduced_motion_override.get() {
         cx.reduced_motion(on);
     }
+    // The checks' own clock (inspect `motion_scale`, T2600): every motion of the window, and the
+    // waits before one, take 1 / scale times as long.
+    // Said at every run: the renderer keeps the last value it was given.
+    #[cfg(feature = "test-hooks")]
+    cx.time_scale(h.program.motion_scale.get().unwrap_or(1.0));
     // Read here, so the view runs again when it changes.
     crate::paint::set_reduced_motion(cx.is_reduced_motion());
     crate::motion_reduced::before_view(h, cx.is_reduced_motion());

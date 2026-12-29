@@ -136,7 +136,9 @@ The desktop can offer to show an app, ask one or all to quit normally and eject,
 
 If an app has unsaved changes, its save question comes to the front. Cancel there or in the desktop dialog must stop the eject. Check this by closing the window by hand one or two seconds after Cancel. Even if the disk is now free, the desktop must wait for another press of Eject.
 
-**Retest with desktop 72 (T111).** Use a separate save dialog attached to the app’s window. If Save lets the app quit on its own, the desktop can retry the eject. A press inside the main window could also be an unrelated action. If the app asks there, expect to press Eject again even after Save. Check that the desktop brings back the dialog when the service is busy or unavailable.
+**Image 28 trial (T111, T2031).** On desktop 72 in a virtual machine, closing the trial editor about 1.3 seconds after Cancel left the disk mounted for 45 seconds both times. The desktop offered Not Now and Eject. The sidebar still said “In use” after the editor closed. An open volume needs ejecting even when no app holds it.
+
+**Separate Save dialog still to check (T111).** Use a save dialog attached to the app’s window. If Save lets the app quit on its own, the desktop can retry the eject. A press inside the main window could also be an unrelated action. If the app asks there, expect to press Eject again even after Save. Check that the desktop brings back the dialog when the service is busy or unavailable.
 
 **Proposed for review in T111.** Before requesting eject, the desktop warns if a running app received a file from the drive and might still need to save. A grant alone does not prove the file is open or prevent the person from continuing. Cancelling here must preserve access without sending an eject request.
 
@@ -500,6 +502,14 @@ Kit T2154 tracks a fresh read after preparation for each file. Compare the accou
 **Decided in [D535](../decisions/D535-authorized-recovery-copy.md) (T1155).** A recovery copy already authorized from an opened file may finish after removal or reinstallation. Close the old view, keep using only the original open file and create the destination exclusively. Require fresh confirmation for any new copy. Do not remove an already published document on late cancellation.
 
 The owner also suggested keeping removed apps visible when the person chose to keep their data. [Group them by status](#folder-grouping) by default. Try dimming these rows, with an explicit status and the saved name and icon. They remain selectable (Kit T772). A double-click could offer to reinstall the app. How to handle a different installation source belongs to OS T770.
+
+**Planned checks with Kit (T770, T1331, T2655).** Show one row per removed app even when stable and beta shared its Home. The first list can omit entries beyond 200. If the service reports more entries or cannot read the saved records, a missing row leaves the app’s status unknown. Check that Files can still find the last app if someone removes the first record between pages.
+
+Before acting on a saved choice, read the app again through Kit. If the service cannot read the built-in apps or the records of removed apps, a failed lookup leaves the app’s status unknown. If the service cannot tell whether data remains, keep the warning and the option to keep data. Even a positive answer can mean only that the app saved settings. Use the separate storage reading for the size.
+
+**A running app after removal (T1444, T770).** An older version can stay open after Remove App Only. Before allowing changes to its saved data, check that the service read the list of open apps and reported this app as stopped in the same reading. If either answer is missing, keep the view read-only.
+
+For a new recovery copy, open the source first, then recheck the app’s status and installation through Kit (T1865). A copy already authorized follows D535.
 
 In the T771 design round, open actions with a context click on the app itself. If Notes is selected and someone opens the menu on Music, the actions belong to Music. Dismissing the menu leaves the original selection alone. A menu opened on a previous installation cannot act on its replacement.
 

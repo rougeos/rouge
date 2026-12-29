@@ -622,6 +622,25 @@ shares no build with the renderer.
   app is in front, its app id and its title, from a descriptor only the pieces that ask for it get
   (`feed = yes`; `ROUGE_SHELL_FEED`, lines of JSON; who can read it and what it says are in
   "Security notes").
+- **The dock's key** (T2613; `src/dock_keys.rs`, whose top has the rules; step `dock_key`): Control-F3 (or the
+  key that F3 is without Fn) gives the dock the keyboard and then the key; no window is sent it. The dock keeps the
+  keyboard through its own menus and cards and gives it back at the key again, at Escape, at a press elsewhere and
+  at `{"dock":"leave"}` on its feed. Its feed's state line says `dockKeys`; the launcher asks for it with
+  `{"toDock":true}`, on a press of its own. Not while the screen is locked, while another grab is open or a surface
+  holds the keyboard for itself, while a button is held, or over a full screen window.
+- **The screen reader's keys** (T2603; `src/reader.rs`, whose top has the rules): in a person's
+  session the compositor serves `org.freedesktop.a11y.KeyboardMonitor` under the name
+  `org.freedesktop.a11y.Manager`, for the unit `rouge-screen-reader.service` alone. Not there:
+  `PointerLocator`, and key repeat for a grabbed key.
+- **Turning the screen reader on and off** (T2603, D478; `src/reader_switch.rs`, whose top has the
+  rules and what the unit has to hold; step `reader_switch`): **Command-F5** or **Command-Option-S**,
+  in a person's session. The compositor keeps both keys from every app and from the reader, and
+  starts and stops the unit at the person's service manager. Off forgets the reader's keys at once.
+  It is stopped while the screen is locked, and the keys there change the wish for after it. The
+  choice is kept in `~/config/desktop/screen-reader.json` (`{"isOn": true}`). The piece with
+  `keys = system` is told `"reader"` in its state line and can say `{"reader":"on"}` or `"off"`.
+  A reader that does not stay up is started 5 times in 60 s at most, then it is off until asked
+  again. The image has no such unit yet.
 - **The lock** (T1360; `src/lock.rs`, `docs/proposals/lock-and-sign-in.md`). Whether the screen is locked is a
   state of the compositor and of nobody else: open, locking (1.2 s), locked, opening (1 s).
   - **It holds from the order on**, not from the end of the move. No client gets a key, the pointer or a
@@ -823,8 +842,8 @@ shares no build with the renderer.
     connection ends with it, so nothing that comes late has a way in.
 - **The question for an administrator** (T2380; `src/administrator.rs`): a restart with somebody else signed in,
   another person's network or device forgotten, one's own app data shown. The account service puts it to the
-  compositor in front, on the connection of the check, and has the password for it from there. The service is still
-  told that the words are not known (`people`, version 1), so that it puts none.
+  compositor in front, on the connection of the check, and has the password for it from there. It puts one only to a
+  compositor that has said version 2 of `people`.
   - Each has a number. An answer that has one is never taken for the lock's.
   - `test/administrator-lines.jsonl` has every line and whole conversations. It is the base system's own, for both halves.
   - **It is over all of the desktop**, on the screen with the pointer, and everything behind it is dimmed, on each
@@ -896,6 +915,11 @@ shares no build with the renderer.
     at once. Its standard error goes to the compositor's log a line at a time, at most 1000 a
     second, and is read a part a turn. The windows and the
     other shell processes are not touched at any step.
+  - **One that writes its core is not killed** (T2615, `src/dumping.rs`; step `core_left`). That takes seconds for
+    a large program, which is silent meanwhile, and a kill would cut the core short. Where one is to be ended and
+    its status says `CoreDumping: 1`, its connections are closed, the next one starts at once beside it, and the
+    helpers that it feeds are ended, so that their names on the bus are free. It is killed after 30 s. As the
+    compositor leaves, such a one is left to the system.
   - While a shell process is away, the exclusive zones of its layer surfaces are held: windows
     keep out of where its bar was, a window maximized in the gap fills only what is left, and
     nothing moves when it comes back. A held zone is released when a surface of the same

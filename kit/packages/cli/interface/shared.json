@@ -27,6 +27,7 @@
     "opensWithin",
     "ordersSessionEnd",
     "permissions",
+    "playsSound",
     "questionSurface",
     "readsAppStates",
     "readsShellFeed",

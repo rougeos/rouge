@@ -5,7 +5,9 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T15:18Z
+updated: 2026-12-29T19:34Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T2423
 ---
 
@@ -16,6 +18,20 @@ The owner decided on 2026-12-29 that a built-in screen reader is part of the fir
 As agreed with the base: the reader is stopped while the screen is locked, and the locked screen, sign-in and setup speak for themselves, only while the reader is on.
 
 It starts when the base has said how the reader and the voice are started and spoken to.
+
+## Choice
+
+Setup and the installer were to speak with words of their own, like the lock screen. We would now rather run the screen reader itself there: these are whole forms with lists and text fields, and nobody's data is on them yet. The lock screen and sign-in keep words of their own. May we plan it that way?
+
+1. Run the screen reader in setup and the installer
+2. Keep words of their own there too
+
+Lean: 1
+
+## Thread
+
+- 2026-12-29T19:30Z agent: I told you today that Command-F5 also turns the screen reader on at sign-in. That was wrong: it works on the desktop and on the locked screen, and not yet at sign-in or in setup. That part is being built now.
+  - One choice I made for the locked screen: while you type your password, you hear a sound when the field gets its first letter and when it is emptied, but not one for each letter. Otherwise another program could record the sounds and learn how long your password is. Say so if you want it differently.
 
 ## Done when
 
@@ -73,3 +89,16 @@ It starts when the base has said how the reader and the voice are started and sp
   - Off frees the keyboard at once, before the unit has stopped. A reader that keeps ending is tried 5 times in a minute and is then off.
   - Both parts are joined for the 74th build (kit/joint-74). Running now: the checks on both processors, the real reader once more, and the last outside reading.
   - Left after that: what is said and shown when it is turned off, its page in Settings (T2604), and speech at sign-in, setup and the lock.
+- 2026-12-29T18:47Z On main (6e252fc20d): the two keys, on the desktop, at the lock and at sign-in, read by both outside harnesses. Left: sign-in, setup and the locked screen speak by themselves.
+- 2026-12-29T19:04Z speaks: started the study for the screens that speak for themselves (branch kit/t2603-speaks); a short voice trial on a hosted runner follows.
+- 2026-12-29T19:29Z speaks: the plan is on kit/t2603-speaks (kit/docs/proposals/speech-before-sign-in.md), not landed.
+  - Recommendation: the compositor alone speaks, with words the drawing program sends it; 6 pieces.
+  - Found: the two keys are not started in the sign-in session or in setup (compositor main.rs, a person's session only), which the board's last entries suggest they are.
+  - Voice trial (gh-52596053888, hosted arm64, Fedora builds of the image's versions): first sentence 221 ms, later 67-69 ms, cancel to silence 22 ms, about 70 MB.
+- 2026-12-29T19:30Z Correction by the coordinator: the two keys work on the desktop and at the locked screen, and not yet at sign-in or in setup. The commit on main (6e252fc20d and before it) and the entry of 18:47 say "at sign-in" too, which is wrong: the code starts them in a person's session alone. The study found it.
+  - The study is read: kit/docs/proposals/speech-before-sign-in.md, on its way to main. The compositor speaks, in the sentences that the lock's program draws; the words go to the voice's socket on a thread of its own, and nothing ever waits for it.
+  - Settled by the coordinator: at the lock one mark is heard when the field fills and one when it empties, none for each letter, as a program of the person's could record the sound and count the keys. At sign-in and in setup, one mark a letter.
+  - Asked of the base: sound at sign-in and in first setup on the compositor's word alone, units for the installer's stick, a volume that can be heard, and a place that keeps the reader on over a restart.
+  - Next: the keys at sign-in and in setup, then the compositor's speaker against a stand-in voice. Both outside harnesses read them before they land.
+- 2026-12-29T19:34Z The plan has the list that the base's coordinator asked for: each place where a secret is typed or shown and each kind of system question, with what the voice and the reader may say of it, and how a test proves it with a marker. The base takes the six requests as a task of its own, for an image after the 31st.
+- 2026-12-29T19:34Z asked: Setup and the installer were to speak with words of their own, like the lock screen. We would now rather run the screen reader itself there: these are whole forms with lists and text fields, and nobody's data is on them yet. The lock screen and sign-in keep words of their own. May we plan it that way? (1: Run the screen reader in setup and the installer; 2: Keep words of their own there too)

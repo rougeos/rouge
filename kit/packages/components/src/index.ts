@@ -19,6 +19,8 @@ export type { FolderKind } from "./folder-drawing.ts";
 export { FileIcon, type FileIconProps } from "./fileIcon.tsx";
 export type { FileKind } from "./file-drawing.ts";
 export { drawnIcons, type DrawnIcon } from "./drawn-icons.ts";
+export { Video, type VideoProps } from "./video.tsx";
+export { useVideo, type VideoController, type VideoState } from "./useVideo.ts";
 export { Spinner, type SpinnerSize, type SpinnerTone } from "./spinner.tsx";
 export { EmptyState, type EmptyStateProps } from "./emptyState.tsx";
 export { Pressable, type PressableProps } from "./pressable.tsx";

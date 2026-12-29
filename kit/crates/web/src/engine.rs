@@ -1067,7 +1067,7 @@ impl Shared {
             }
             _ => return Ok(()),
         };
-        surface.present(p.layer, Frame { handle, width: p.width, height: p.height, alpha: Alpha::Premultiplied }, Some(held));
+        surface.present(p.layer, Frame { handle, width: p.width, height: p.height, alpha: Alpha::Premultiplied, form: Default::default() }, Some(held));
         Ok(())
     }
 }

@@ -1,12 +1,11 @@
 ---
 id: T961
 title: Task Manager — Compare a live reading with the session counters
-status: in-progress
+status: done
 owner: Apps measurement agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-26T23:29Z
-blocked: OS has the comparison. Waiting for T853 and independent timing of the controlled workloads on the installed image.
+updated: 2026-12-29T19:27Z
 parent: T506
 ---
 
@@ -20,7 +19,7 @@ Only report counts, differences and timing. Keep app identities and private info
 
 - [x] Show a known idle interval, two busy units of one app, a restart and a missing reading through the real controller. Determine whether a difference comes from the sampling interval or an incorrect calculation.
 - [x] Give OS a bounded read-only check that works without a window or a new service. Exercise it with generated inputs first and record the comparison method. Identify any needed Kit or image support.
-- [ ] Review the result with OS. Record the actual image readings when available. Keep installed window and account isolation checks in T853.
+- [x] Review the result with OS. Record the actual image readings when available. Keep installed window and account isolation checks in T853.
 
 ## Log
 
@@ -53,3 +52,13 @@ Only report counts, differences and timing. Keep app identities and private info
 - 2026-12-24T07:27Z OS ran the icon probe on the test PC with the image library at desktop b6fe0bf4. The 16 by 16 image stayed associated through sorting and no row remained after exit. This checks the icon path. The resource comparison still needs T853.
 - 2026-12-24T12:46Z T1449 verified consecutive poll boundaries on arm64 using a private reader with the installed sources. One silent active poll mattered. All seven eligible CPU rates fit the measured ranges. The broadest was 0.0565 core wide. All eight memory readings matched their surrounding gauges.
 - 2026-12-26T23:29Z T1840 showed why the sign-in peak needs an independent measurement. Ten generated apps with different peaks delivered identical readings. Adding staggered maxima also overstated the simultaneous peak. OS will use the account’s memory.peak for that interval. The installed Task Manager comparison remains separate.
+- 2026-12-29T19:24Z unblocked: T853 finished. Reviewing the recorded readings and which CPU intervals can be compared directly.
+- 2026-12-29T19:27Z Reviewed OS T853 and independently matched 41 displayed rows to the session counters on the installed x86_64 image 28. Across three observations of two steady loads, the largest CPU difference was 0.2 percentage point of a core. The idle load read zero. All nine memory differences were zero to the displayed precision.
+  - Both busy rows were gone after their units stopped. Four readings from installed packages differed by at most 0.1 MB. A changing built-in row differed by up to 3.4 percentage points for CPU and a built-in memory reading by up to 2.9 MB.
+  - The system sampled CPU for six seconds, then read the screen. These intervals do not identify the two endpoints of Kit’s shorter poll. Exact agreement for that interval remains inconclusive. T1449 separately measured consecutive polls.
+- 2026-12-29T19:27Z checked: Review the result with OS. Record the actual image readings when available. Keep installed window and account isolation checks in T853.
+- 2026-12-29T19:27Z done
+
+## Result
+
+Compared 41 rows with the image 28 counters and verified that both busy rows disappeared after exit. The six loaded comparisons differed by at most 0.2 percentage point. The installed trial cannot establish an exact CPU comparison between different sampling intervals.

@@ -12,6 +12,10 @@
 //! minimized one (minimize.rs) comes back to be asked, behind the others, and
 //! with its desktop once it has a question; `back` minimizes it again.
 //!
+//! An app may ask inside its window, where no dialog shows it. So one that still stands a moment after
+//! it was asked, with no dialog, comes forward once, as a dialog does: one window of an app, and none
+//! once the person has gone elsewhere since the order.
+//!
 //! The piece is told what is left, whole at each change, on its feed:
 //! `"ending":{"left":[{"id":"org.example.Draw","answers":true}]}` (`program`
 //! for what is no app's), no title. One whose app is paused has `"paused":true` too (paused.rs): it is
@@ -80,6 +84,7 @@ use crate::{
     leave::Order,
     quit_orders::{self, QuitOrder, Word},
     state::{ClientState, Comp, client_id},
+    switcher::used,
 };
 
 /// The order that stands.
@@ -133,6 +138,8 @@ enum From {
 const NO_DIALOG: Duration = Duration::from_secs(30);
 /// The same after its dialog went: the person said no to the app's question, or the app is still saving.
 const KEPT: Duration = Duration::from_secs(5);
+/// How long one that was asked stands with no dialog before it comes forward: one that just closes is gone.
+const MOMENT: Duration = Duration::from_secs(1);
 
 impl Quitting {
     fn holds(&self, window: &Window) -> bool {
@@ -150,6 +157,18 @@ struct Asked {
     /// Those that were minimized (minimize.rs): they are back to ask their question, and go again if the
     /// order is taken back.
     minimized: Vec<Window>,
+    /// Those that were asked and may yet come forward for it: since when they stand, none while paused.
+    waiting: Vec<(Window, Option<Duration>)>,
+    /// The connections of who gave the order, and of the windows that it named.
+    giver: Vec<ClientId>,
+    of: HashSet<ClientId>,
+    /// The window that had the keyboard at the order.
+    had: Option<Window>,
+    /// The number of the last press that was looked at, and whether one since the order was on the order's
+    /// own (its windows and who gave it, which may still have taken the person elsewhere) or on what is not.
+    press: u64,
+    is_touched: bool,
+    is_left: bool,
 }
 
 impl Comp {
@@ -178,7 +197,7 @@ impl Comp {
             })
         };
         let names: Vec<(Window, String)> = self.windows().filter(|w| w.alive()).filter_map(|w| Some((w.clone(), name_of(w)?))).collect();
-        self.quit_order(From::Piece { i, generation, by }, ids, names.iter().map(|(w, _)| w.clone()).collect(), names);
+        self.quit_order(From::Piece { i, generation, by }, ids, names.iter().map(|(w, _)| w.clone()).collect(), names, self.shell[i].client.iter().cloned().collect());
     }
 
     /// Task Manager's order (quit_orders.rs) to quit the copies of `starts`, each a unit's start with
@@ -214,13 +233,15 @@ impl Comp {
             quit_orders::tell(&order, if has_window { Word::Asked(copy) } else { Word::NoWindow(copy) });
         }
         let of: Vec<Window> = copies.iter().map(|(_, w)| w.clone()).collect();
-        self.quit_order(From::Copies { order, program: peer.number, copies }, &ids, of, Vec::new());
+        // (Any connection of Task Manager's may have its window.)
+        let giver = self.connections_of(&peer);
+        self.quit_order(From::Copies { order, program: peer.number, copies }, &ids, of, Vec::new(), giver);
     }
 
-    fn quit_order(&mut self, from: From, ids: &[String], of: Vec<Window>, names: Vec<(Window, String)>) {
+    fn quit_order(&mut self, from: From, ids: &[String], of: Vec<Window>, names: Vec<(Window, String)>, giver: Vec<ClientId>) {
         // One that another order brought back from being minimized is this one's to put back too.
         let was_minimized: Vec<Window> = of.iter().filter(|w| self.quitting.iter().any(|q| q.asked.minimized.contains(w))).cloned().collect();
-        let mut asked = self.ask_from_now(of);
+        let mut asked = self.ask_from_now(of, giver);
         asked.minimized.extend(was_minimized);
         let press = self.activation.presses.number();
         self.quitting.push(Quitting { from, ids: ids.to_vec(), names, asked, answering: Vec::new(), quiet: Vec::new(), press, is_pressed: false });
@@ -297,8 +318,10 @@ impl Comp {
                     order.asked.shown.push(d);
                 }
             }
-            self.ask_to_close(&mut order.asked, &open);
-            let Asked { windows, shown, minimized } = &mut order.asked;
+            let came = self.ask_to_close(&mut order.asked, &open);
+            // (The person may be answering inside one: it is not minimized under their hands later.)
+            order.asked.minimized.retain(|w| !came.contains(w));
+            let Asked { windows, shown, minimized, .. } = &mut order.asked;
             let answering = &mut order.answering;
             windows.retain(|(w, is_asked)| {
                 let has_question = *is_asked && shown.iter().any(|d| parent_of(d).as_ref() == Some(w));
@@ -386,7 +409,7 @@ impl Comp {
 
     /// Those windows are to be asked from now on: each is asked whether it answers, and a minimized one
     /// comes back.
-    fn ask_from_now(&mut self, of: Vec<Window>) -> Asked {
+    fn ask_from_now(&mut self, of: Vec<Window>, giver: Vec<ClientId>) -> Asked {
         for w in &of {
             self.ping_window(w);
         }
@@ -394,7 +417,15 @@ impl Comp {
         for w in minimized.iter().rev() {
             self.unminimize(w, true);
         }
-        Asked { windows: of.into_iter().map(|w| (w, false)).collect(), shown: Vec::new(), minimized }
+        Asked {
+            giver,
+            of: of.iter().filter_map(client_id).collect(),
+            had: self.switch_front(),
+            press: self.activation.presses.number(),
+            windows: of.into_iter().map(|w| (w, false)).collect(),
+            minimized,
+            ..Asked::default()
+        }
     }
 
     /// The order is taken back before all have closed.
@@ -405,9 +436,9 @@ impl Comp {
         }
     }
 
-    /// Asks what may be asked now, and brings a dialog that holds a window forward. `open`: every
-    /// window there is.
-    fn ask_to_close(&mut self, asked: &mut Asked, open: &[Window]) {
+    /// Asks what may be asked now, and brings forward a dialog that holds a window, or one that may be
+    /// asking inside itself: those are returned. `open`: every window there is.
+    fn ask_to_close(&mut self, asked: &mut Asked, open: &[Window]) -> Vec<Window> {
         asked.windows.retain(|(w, _)| open.contains(w));
         asked.shown.retain(|w| open.contains(w));
         let mut bring = Vec::new();
@@ -422,17 +453,66 @@ impl Comp {
                 None if !*is_asked => {
                     self.send_close(w);
                     *is_asked = true;
+                    asked.waiting.push((w.clone(), None));
                 }
                 None => {}
             }
         }
-        for d in bring {
+        let inside = self.asking_inside(asked, open);
+        for d in bring.iter().chain(&inside) {
             // (Its desktop comes with the question of one that was minimized: nothing else leads to it.)
-            if asked.minimized.contains(&root_of(&d)) {
-                self.switcher_bring(&d);
+            if asked.minimized.contains(&root_of(d)) {
+                self.switcher_bring(d);
             }
-            self.focus_window(&d);
+            self.focus_window(d);
         }
+        inside
+    }
+
+    /// Those that were asked a moment ago, still stand with no dialog, and are to come forward now, each
+    /// once: of an app the one used last, and the last used of all at the end.
+    fn asking_inside(&mut self, asked: &mut Asked, open: &[Window]) -> Vec<Window> {
+        // (Looked at in the turn of the press. What the compositor itself took went to no client.)
+        let press = self.activation.presses.number();
+        if press != asked.press {
+            asked.press = press;
+            match self.activation.presses.to() {
+                Some(c) if !asked.of.contains(c) && !asked.giver.contains(c) => asked.is_left = true,
+                _ => asked.is_touched = true,
+            }
+        }
+        // (An app with a dialog up has been brought forward for it.)
+        let with_dialog: HashSet<ClientId> = open.iter().filter(|d| parent_of(d).is_some()).filter_map(|d| client_id(&root_of(d))).collect();
+        asked.waiting.retain(|(w, _)| asked.windows.iter().any(|(a, _)| a == w) && client_id(w).is_some_and(|c| !with_dialog.contains(&c)));
+        let now = crate::apps::now();
+        for (w, since) in &mut asked.waiting {
+            if client_id(w).is_some_and(|c| self.client_paused(&c)) {
+                *since = None;
+            } else if since.is_none() {
+                *since = Some(now);
+                // (The loop turns then, and this is looked at.)
+                if let Err(e) = self.handle.insert_source(Timer::from_duration(MOMENT), |_, _, _| TimeoutAction::Drop) {
+                    tracing::warn!("a window that was asked to close cannot be timed: {e}");
+                }
+            }
+        }
+        let is_due = |since: &Option<Duration>| since.is_some_and(|since| now.saturating_sub(since) >= MOMENT);
+        let early: HashSet<ClientId> = asked.waiting.iter().filter(|(_, since)| !is_due(since)).filter_map(|(w, _)| client_id(w)).collect();
+        let (mut due, waiting): (Vec<_>, Vec<_>) = std::mem::take(&mut asked.waiting).into_iter().partition(|(w, _)| client_id(w).is_some_and(|c| !early.contains(&c)));
+        asked.waiting = waiting;
+        // (A press on the order's own, or one that the compositor took, may have taken the keyboard to another
+        // window: the dock's, to another app.)
+        let is_there = || {
+            let front = self.switch_front();
+            front == asked.had || front.and_then(|w| client_id(&w)).is_some_and(|c| asked.of.contains(&c))
+        };
+        if due.is_empty() || asked.is_left || asked.is_touched && !is_there() {
+            return Vec::new();
+        }
+        due.sort_by_key(|(w, _)| std::cmp::Reverse(used(w)));
+        let mut apps = HashSet::new();
+        due.retain(|(w, _)| apps.insert(client_id(w)));
+        due.into_iter().rev().map(|(w, _)| w).collect()
     }
 
     /// The piece will order an end once something has finished: the press it has
@@ -473,7 +553,7 @@ impl Comp {
         self.quit_back(|_| true);
         let of: Vec<Window> = self.windows().filter(|w| w.alive() && !names_its_windows(w)).cloned().collect();
         let apps = of.iter().filter_map(client_id).collect();
-        let asked = self.ask_from_now(of);
+        let asked = self.ask_from_now(of, self.shell[i].client.iter().cloned().collect());
         self.closing = Some(Closing { piece: i, generation, n, began, apps, asked, left: serde_json::Value::Null });
         self.closing_follow();
     }

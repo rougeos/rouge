@@ -1,11 +1,11 @@
 ---
 id: T2616
 title: The twenty-eighth joint branch: what goes into it, and landing it
-status: queued
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T16:53Z
+updated: 2026-12-29T18:12Z
 ---
 
 ## Goal
@@ -23,8 +23,8 @@ Waiting for something before they go in: screens in the list of sound outputs (T
 
 ## Done when
 
-- [ ] A full run is green, on both architectures
-- [ ] It is on `main`, and the coordinators whose work it touches are told
+- [x] A full run is green, on both architectures
+- [x] It is on `main`, and the coordinators whose work it touches are told
 
 ## Log
 
@@ -38,3 +38,10 @@ Waiting for something before they go in: screens in the list of sound outputs (T
   - The place in the console's record was counted in bytes and used in letters, so the beginning of some records was lost. This was in ten places of the tests.
   - One test overwrote a name that the whole suite uses; that now stops the suite at the start.
   - A window that was to be pressed lay behind two others, a script was looked for in the wrong folder, and two rules were too strict.
+- 2026-12-29T17:25Z started
+- 2026-12-29T17:25Z Second full run: 12 jobs done, 54 going, none red at 17:25Z.
+- 2026-12-29T18:12Z checked: A full run is green, on both architectures
+- 2026-12-29T18:12Z checked: It is on `main`, and the coordinators whose work it touches are told
+- 2026-12-29T18:12Z Images 27 and 28 are on main (5388602ded). Image 28's second full run is green; one row had to be repeated, because its test read the log too early. That test and two others are repaired in the same landing. The coordinators are told.
+- 2026-12-29T18:12Z On main with images 27 and 28 (5388602ded), after a green full run on both architectures.
+- 2026-12-29T18:12Z done

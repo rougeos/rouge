@@ -30,7 +30,7 @@ from launcher import ENTER, ESC, LOGO, PLATE, SCREEN, SHIFT, SPACE  # noqa: E402
 from painter import ask, near, pixel, png_rows, wait_for  # noqa: E402
 
 SLASH = 53
-OWN = ["Launcher", "Shortcuts"]
+OWN = ["Launcher", "Shortcuts", "Go to the Dock", "Screen Reader"]
 
 
 class Shortcuts(Commands):
@@ -251,9 +251,9 @@ def the_list(d):
         d.list_key()
         d.comes("shortcuts")
         d.type("er")
-        both = d.has("Erase_All", "Launcher") and "selected" in d.sheet()[0][2]
+        both = d.has("Erase_All", "Launcher", "Screen Reader") and "selected" in d.sheet()[0][2]
         w.set({"key": "a"})
-        left = d.has("Launcher")
+        left = d.has("Launcher", "Screen Reader")
         rows = d.sheet()
         d.key(ENTER)
         time.sleep(1)
