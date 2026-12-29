@@ -2387,7 +2387,9 @@ def t_external_disks():
             "that counts an error for another reason right after a writing, and after a sleep the file says that this may be why; "
             "a question that a disk does not know, asked while nothing is written, changes nothing where the disk has no memory of its own; "
             "one that is pulled out meanwhile is `gone`. A call for a disk that has gone never reaches the next one, also after a sleep. "
-            "After a sign-out the disk is closed and the next person can open it. Ended in the middle of an eject, the service starts "
+            "After a sign-out the disk is closed and the next person can open it. Two people can have one volume open, each in a folder "
+            "that the other does not get into, with every file their own; what one of them holds keeps the disk from being ejected, and the answer names who; the eject of one is told to both; "
+            "one can sign out and come back while the other goes on; and when the disk is pulled out, both folders go. Ended in the middle of an eject, the service starts "
             "again and finds how things are. An app that has looked at a file no longer keeps the disk, because of the desktop's portal. "
             "While an app runs that was given such a file (a scope with Flatpak's name stands in for it), the portal's "
             "holds.json names the volume and the app, the person's alone to read, and names nothing once it has ended. "
@@ -2480,6 +2482,7 @@ def t_external_disks():
         g("with-files")
         g("card")
         g("unit")
+        g("unit-views")
         plug("two")
         for case in ("two", "busy", "let-go"):
             g(case)
@@ -2562,6 +2565,11 @@ def t_external_disks():
         g("handed-back")
         g("behind")
         v.unplug("two")
+        # Pulled out while two people have it open.
+        plug("two")
+        g("shared")
+        v.unplug("two")
+        g("shared-pulled")
         # Pulled out during the eject; the service ended during it.
         plug("two", write_rate=slow)
         g("cut")
@@ -2575,6 +2583,10 @@ def t_external_disks():
         g("signout")
         v.unplug("two", write_rate=slow)
         g("setup-again")
+        # One of two signs out, the other one goes on, and the first one is back.
+        plug("two")
+        g("shared-left")
+        v.unplug("two")
         # Each text file, and what the service's user may do at all.
         plug("a")
         g("rights")
@@ -2697,8 +2709,25 @@ def t_external_disks():
         "holds-file": "ann:600 the volume, for the app", "holds-ended": "nothing held",
         "handed-with": off, "handed-back-old": r"ended: .*", "handed-back-new": r"reads: .*", "handed-back-old-still": r"ended: .*",
         # Who is at the screen.
-        "locked-open": r"Refused locked .*", "behind-file-front": r"stick, \S.* \d+, not_safe; used by ann", "behind-file": used + r"p1 DATA \d+ vfat closed; p2 MORE \d+ exfat open",
-        "behind-front-open": r"Refused in_use .*", "behind-front-eject": r"Refused in_use .*", "behind-open": r"Refused behind .*", "behind-eject": off,
+        "locked-open": r"Refused locked .*", "behind-file-front": used + r"also open for ann; p1 DATA \d+ vfat closed; p2 MORE \d+ exfat closed", "behind-file": used + r"p1 DATA \d+ vfat closed; p2 MORE \d+ exfat open",
+        "behind-open": r"Refused behind .*",
+        # Two people at one disk: each has a folder of their own, and one eject is for both.
+        "views-socket": "root 711 / rouge-disks 600", "views-person": "no answer: Permission denied", "views-root": "no answer.*", "views-other-unit": "no answer.*",
+        "views-refused": "2", "views-rights": "cap_setgid cap_setuid cap_sys_admin; user", "views-exposure": r".* \d\.\d \S+.*",
+        "shared-open": r"ok /run/media/bob/[0-9a-f]{8}-\d+-p2-v\d+ \(.*", "shared-again": "True",
+        "shared-file-front": used + r"also open for ann; p1 DATA \d+ vfat closed; p2 MORE \d+ exfat open",
+        "shared-file": used + r"also open for bob; p1 DATA \d+ vfat closed; p2 MORE \d+ exfat open", "shared-folder": "as udisks makes ann's",
+        "shared-bob": "0: TWO01-2 / bob:bob / bob:bob", "shared-ann": "0: of bob / ann:ann / ann:ann", "shared-both": "0: of bob / of ann",
+        "shared-apart-ann": r"[12]: .*Permission denied.*", "shared-apart-bob": r"[12]: .*Permission denied.*", "shared-run": r"126: .*Permission denied",
+        "shared-busy": r"NotEjected busy p2 held by ann .*", "shared-busy-file": r"busy p2, asked by person, power -; " + used + r"also open for ann; p1 DATA \d+ vfat closed; p2 MORE \d+ exfat closed",
+        "shared-busy-ann": r"busy p2, asked by person \(bob\), power -; " + used + r"p1 DATA \d+ vfat closed; p2 MORE \d+ exfat open", "shared-other": "True",
+        "shared-eject": off, "shared-eject-file": done, "shared-eject-gone": "gone", "shared-eject-ann": r"done, asked by person \(bob\), power off; not listed",
+        "both-open-ann": r"ok /run/media/ann/\S+ \(.*", "both-open-bob": r"ok /run/media/bob/\S+-v\d+ \(.*", "both-open": "1",
+        **{f"both-pulled-{x}": "not listed; was open True, was writing not_known, during a sleep False" for x in ("ann", "bob")},
+        "both-pulled-views": "gone", "both-pulled-holder": "still there",
+        "left-open-ann": r"ok /run/media/ann/\S+-p2-\d+ \(.*", "left-open-bob": r"ok /run/media/bob/\S+-v\d+ \(.*", "left-write": "0: saved", "left-signout": "0",
+        "left-closed": "gone; " + used + r"p1 DATA \d+ vfat closed; p2 MORE \d+ exfat open", "left-goes-on": "0: of bob / saved",
+        "left-back": r"ok /run/media/ann/\S+-v\d+ \(.*", "left-reads": "0: of bob / more / ann", "left-eject": off, "left-eject-file": done, "left-eject-gone": "gone",
         "signout": "0", "signout-closed": r"done, asked by sign_out, power on; " + safe + r"p1 DATA \d+ vfat closed; p2 MORE \d+ exfat closed",
         "signout-file": "gone", "signout-data": r"60 of 60 MB whole.*", "signout-bob-eject": off,
         # Each text file, with it and without it.
@@ -2731,9 +2760,9 @@ def t_external_disks():
         "card-together": "no end and not_safe, then done and safe",
         # And the file of whoever asked says it each time.
         **{f"{x}-eject{y}-file": done for x, y in (("back", ""), ("same", "-a"), ("same", "-b"), ("stale", "-b"), ("readonly", ""), ("odd", ""),
-                                                   ("plain", ""), ("behind", ""), ("signout-bob", ""), ("sleep", ""), ("swap", ""))},
+                                                   ("plain", ""), ("signout-bob", ""), ("sleep", ""), ("swap", ""))},
         "killed-again-file": r"failed, asked by person, power -; " + unsure + r"p1 DATA \d+ vfat closed; p2 MORE \d+ exfat closed", "killed-anew-eject-file": done, "handed-with-file": done, "disc-eject-file": r"done, asked by person, power on; .*",
-        "end-unit": "active, started again 4 times", "end-memory": r"\d+ [1-3]?\d", "end-names": "0",
+        "end-unit": "active, started again 4 times", "end-views": "0 running, 0 failed", "end-memory": r"\d+ [1-3]?\d", "end-names": "0",
     }
     wrong = [f"{k}: {said.get(k)!r}, not {w}" for k, w in want.items() if not re.fullmatch(w, said.get(k) or "", re.S)]
     wrong += [f"{k}: {x}" for k, x in said.items() if k.startswith("broken ")]
