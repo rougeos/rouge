@@ -25,6 +25,7 @@ const STATES: readonly Omit<VideoController, "source" | "play" | "pause" | "seek
   { state: "ended", isPlaying: false, duration: 95, position: 95 },
   { state: "unsupported", isPlaying: false, position: 0 },
   { state: "unreadable", isPlaying: false, position: 0 },
+  { state: "busy", isPlaying: false, position: 0 },
 ];
 
 //

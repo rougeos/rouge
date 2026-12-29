@@ -18,10 +18,11 @@ interface VideoHost {
   videoClose(id: number): void;
 }
 
-/** `unsupported`: no kind of video that may play here, no player or decoder on this computer, or the
- *  app's share of the system's decoder is in use. `unreadable`: the file cannot be read or is broken, or
- *  the decoder ended in the middle. */
-export type VideoState = "opening" | "ready" | "ended" | "unsupported" | "unreadable";
+/** `unsupported`: no kind of video that may play here, or no player or decoder on this computer.
+ *  `unreadable`: the file cannot be read or is broken, or the decoder ended in the middle. `busy`: the
+ *  app's share of the system's decoder is in use; once another video is closed, this one plays when it is
+ *  opened anew (another file, or a new `key` on what calls `useVideo`). Nothing tries again by itself. */
+export type VideoState = "opening" | "ready" | "ended" | "unsupported" | "unreadable" | "busy";
 
 interface VideoNow {
   readonly state: VideoState;

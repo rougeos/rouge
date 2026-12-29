@@ -628,8 +628,8 @@ mod linux {
     /// A decoder that misbehaves: one state, and the player goes on living.
     fn faults(stand: &Stand, clip: &Path) {
         for (mode, what, expected) in [
-            (Mode::Busy, "busy", State::Unsupported),
-            (Mode::BusyUnread, "busy before the call is read", State::Unsupported),
+            (Mode::Busy, "busy", State::Busy),
+            (Mode::BusyUnread, "busy before the call is read", State::Busy),
             (Mode::ClosesOwing, "it ends with packets not taken", State::Unreadable),
             (Mode::Unsupported, "a profile that it does not decode", State::Unsupported),
             (Mode::Closes, "it ends in the middle", State::Unreadable),
@@ -656,6 +656,22 @@ mod linux {
             let is_closed = within(5, || stand.live.load(Ordering::SeqCst) == 0);
             check(is_told && states.last() == Some(&expected) && start.elapsed() < Duration::from_secs(5) && is_closed, format!("{what}: {expected:?}, and closed ({states:?}, streams left {})", stand.live.load(Ordering::SeqCst)));
         }
+
+        // Busy is not tried again by itself; opened anew, once there is room, the file plays.
+        *stand.mode.lock().unwrap() = Mode::Busy;
+        let asked = stand.pictures.load(Ordering::SeqCst);
+        let screen = Screen::default();
+        let player = screen.open(clip);
+        screen.wait(State::Busy);
+        *stand.mode.lock().unwrap() = Mode::Good;
+        sleep(Duration::from_millis(1500));
+        let asked = stand.pictures.load(Ordering::SeqCst) - asked;
+        check(asked == 1 && screen.state() == State::Busy, format!("a busy decoder is asked once ({asked} times, {:?})", screen.state()));
+        drop(player);
+        let screen = Screen::default();
+        let player = screen.open(clip);
+        check(screen.wait(State::Ready), format!("opened anew once there is room, it is ready ({:?})", screen.state()));
+        drop(player);
 
         *stand.mode.lock().unwrap() = Mode::LateFlushed;
         let screen = Screen::default();

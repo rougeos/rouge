@@ -18,7 +18,7 @@ sources=(kit/crates desktop/system kit/Cargo.toml kit/Cargo.lock kit/.cargo .car
   kit/packages/system/test/accounts-next-examples.jsonl
   kit/packages/system/test/key-answers.jsonl
   kit/tests/tools/vinput kit/tests/tools/web-probe kit/tests/tools/refusing-driver.c
-  desktop/compositor/protocols os/accounts os/services/network os/who os/bus
+  desktop/compositor/protocols os/accounts os/services/network os/services/media/protocol os/who os/bus
   kit/rust-toolchain.toml kit/tests/ci/box-base kit/tests/ci/setup-fedora.sh kit/tests/ci/box.sh
   kit/tests/ci/renderer.sh .github/workflows/kit.yml kit/docs/proposals/declared-menus.md)
 key() { { git ls-tree -r "$1" -- "${@:2}" || echo "unreadable $1"; } | grep -v '\.md$' | sha256sum; }

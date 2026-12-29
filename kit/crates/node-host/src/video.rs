@@ -28,7 +28,7 @@ use crate::backend;
 #[napi(object)]
 #[derive(Clone, PartialEq)]
 pub struct VideoNow {
-    /// `opening`, `ready`, `ended`, `unsupported` or `unreadable`.
+    /// `opening`, `ready`, `ended`, `unsupported`, `unreadable` or `busy`.
     pub state: String,
     pub is_playing: bool,
     /// In seconds, once ready and if the file says.
@@ -291,11 +291,16 @@ mod linux {
                     now.is_playing = false;
                     now.position = now.duration.unwrap_or(now.position);
                 }),
-                Some(Ask::Told(failed @ (State::Unsupported | State::Unreadable))) => {
+                Some(Ask::Told(failed @ (State::Unsupported | State::Unreadable | State::Busy))) => {
                     // Nothing more is played: the file is let go at once.
                     player = None;
                     news.say(|now| {
-                        now.state = if failed == State::Unsupported { "unsupported" } else { "unreadable" }.to_string();
+                        now.state = match failed {
+                            State::Unsupported => "unsupported",
+                            State::Busy => "busy",
+                            _ => "unreadable",
+                        }
+                        .to_string();
                         now.is_playing = false;
                     });
                 }

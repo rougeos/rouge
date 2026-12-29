@@ -40,6 +40,9 @@ pub enum State {
     Ended,
     /// No kind of file, picture or sound that [`decoders::ALLOWED`] plays.
     Unsupported,
+    /// The app's share of the system's decoder is in use. Opened anew once another video is closed, the
+    /// file plays.
+    Busy,
     /// The file could not be read, or is broken.
     Unreadable,
 }
@@ -448,7 +451,7 @@ impl Shared {
     }
 
     fn tell(&self, state: &mut State, now: State) {
-        if *state != now && !matches!(state, State::Unsupported | State::Unreadable) {
+        if *state != now && !matches!(state, State::Unsupported | State::Unreadable | State::Busy) {
             *state = now;
             (self.told)(now);
         }
@@ -478,6 +481,10 @@ impl Shared {
                         b"unsupported" => {
                             self.end();
                             self.tell(&mut state, State::Unsupported);
+                        }
+                        b"busy" => {
+                            self.end();
+                            self.tell(&mut state, State::Busy);
                         }
                         b"system" => {
                             eprintln!("kit: video: the video chip does not decode this, the system's decoder is asked");

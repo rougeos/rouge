@@ -20,6 +20,24 @@ use crate::form;
 /// The most that is remembered of the packets' lengths.
 const LENGTHS: usize = 256;
 
+/// What a map shows. An empty one may have no pointer at all, which a slice must not be made of.
+///
+/// # Safety
+/// The map is of a buffer that stays mapped while the slice is used.
+unsafe fn bytes(map: &gst::MapInfo) -> &[u8] {
+    if map.size == 0 {
+        &[]
+    } else {
+        // SAFETY: as above.
+        unsafe { std::slice::from_raw_parts(map.data, map.size) }
+    }
+}
+
+/// The decoder's time as GStreamer's. One below zero, [`NO_PTS`] among them, is none.
+fn time(pts: i64) -> u64 {
+    u64::try_from(pts).unwrap_or(gst::NO_TIME)
+}
+
 pub struct Element {
     gst: &'static Gst,
     /// The bus, to say why the stream ends. Its owner outlives the element.
@@ -100,11 +118,16 @@ impl Element {
             return gst::FLOW_ERROR;
         }
         eprintln!("kit: video: the system's decoder: {fail:?}");
+        let gst = self.gst;
+        // The player has a state of its own for this one. Said before the flow's error, so it is heard first.
+        if fail == Fail::Busy {
+            crate::post(gst, self.bus, c"busy");
+            return gst::FLOW_ERROR;
+        }
         let code = match fail {
             Fail::Broken(_) => gst::STREAM_ERROR_DECODE,
             _ => gst::STREAM_ERROR_NO_DECODER,
         };
-        let gst = self.gst;
         // SAFETY: an error that the message copies; the message goes to the bus.
         unsafe {
             let error = (gst.g_error_new_literal)((gst.gst_stream_error_quark)(), code, c"the system's decoder".as_ptr());
@@ -144,7 +167,7 @@ impl Element {
                 let buffer = (gst.g_value_get_boxed)(value);
                 let mut map = gst::MapInfo::empty();
                 if !buffer.is_null() && (gst.gst_buffer_map)(buffer, &mut map, gst::MAP_READ) != 0 {
-                    config.extend_from_slice(std::slice::from_raw_parts(map.data, map.size));
+                    config.extend_from_slice(bytes(&map));
                     (gst.gst_buffer_unmap)(buffer, &mut map);
                 }
             }
@@ -222,7 +245,7 @@ impl Element {
                     let (width, height) = (p.width as usize, p.height as usize);
                     let is_ten_bits = p.format == Format::I420x10;
                     let data = stream.read(&p, |planes| picture::nv12(planes.data, planes.strides, width, height, is_ten_bits))?;
-                    let pts = if p.pts == NO_PTS { gst::NO_TIME } else { p.pts as u64 };
+                    let pts = time(p.pts);
                     let i = &inside.input;
                     let (rate, per) = i.framerate.unwrap_or((0, 1));
                     let usual = if rate > 0 { 1_000_000_000 * per as u64 / rate as u64 } else { gst::NO_TIME };
@@ -248,7 +271,7 @@ impl Element {
                     let duration = frames * 1_000_000_000 / u64::from(rate);
                     let data = picture::reorder(samples, &order);
                     self.announce(inside, Some(caps));
-                    self.push(data, if pts == NO_PTS { gst::NO_TIME } else { pts as u64 }, duration)
+                    self.push(data, time(pts), duration)
                 }
             };
             if flow != gst::FLOW_OK {
@@ -328,8 +351,11 @@ unsafe extern "C" fn chain(pad: Ptr, _parent: Ptr, buffer: Ptr) -> i32 {
         let mut map = gst::MapInfo::empty();
         let mut flow = if inside.has_failed { gst::FLOW_ERROR } else { gst::FLOW_OK };
         if flow == gst::FLOW_OK && (gst.gst_buffer_map)(buffer, &mut map, gst::MAP_READ) != 0 {
-            let data = std::slice::from_raw_parts(map.data, map.size);
-            flow = element.packet(&mut inside, pts, duration, data).unwrap_or_else(|fail| element.fail(&mut inside, fail));
+            let data = bytes(&map);
+            // An empty one is no packet: the decoder would refuse the stream for it.
+            if !data.is_empty() {
+                flow = element.packet(&mut inside, pts, duration, data).unwrap_or_else(|fail| element.fail(&mut inside, fail));
+            }
             (gst.gst_buffer_unmap)(buffer, &mut map);
         }
         (gst.gst_mini_object_unref)(buffer);
@@ -393,5 +419,60 @@ unsafe extern "C" fn event(pad: Ptr, parent: Ptr, event: *mut gst::Event) -> i32
             }
             _ => (gst.gst_pad_event_default)(pad, parent, event),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{Read as _, Write as _};
+    use std::os::unix::net::UnixStream;
+
+    use super::*;
+    use crate::service::protocol::{self, Request};
+
+    #[test]
+    fn a_time_below_zero_is_none() {
+        assert_eq!([time(-1), time(-23_000_000), time(NO_PTS), time(0), time(40)], [gst::NO_TIME, gst::NO_TIME, gst::NO_TIME, 0, 40]);
+    }
+
+    #[test]
+    fn an_empty_buffer_is_passed_over() {
+        let gst = gst::get().expect("GStreamer");
+        let (ours, mut theirs) = UnixStream::pair().unwrap();
+        theirs.write_all(b"{\"parameters\":{\"version\":1}}\0").unwrap();
+        // SAFETY: a new pipeline's bus, and an element with a pad of the test's own, which is what `chain`
+        // is given. The buffers are made as GStreamer makes them, and `chain` takes each.
+        let flows = unsafe {
+            let bus = (gst.gst_element_get_bus)((gst.gst_pipeline_new)(std::ptr::null()));
+            let (_bin, element) = make(gst, bus, PathBuf::new()).unwrap();
+            element.state.lock().unwrap().stream = Some(Stream::over(ours, element.wake.clone(), "h264", &[1], 64, 64).unwrap());
+            let pad = (gst.gst_pad_new)(c"test".as_ptr(), gst::PAD_SINK);
+            (gst.gst_pad_set_element_private)(pad, (&raw const *element).cast_mut().cast());
+
+            // A buffer with no memory at all, whose map has no pointer.
+            let library = libc::dlopen(c"libgstreamer-1.0.so.0".as_ptr(), libc::RTLD_NOW);
+            let new = libc::dlsym(library, c"gst_buffer_new".as_ptr());
+            assert!(!new.is_null());
+            let new: unsafe extern "C" fn() -> Ptr = std::mem::transmute(new);
+            let empty = chain(pad, std::ptr::null_mut(), new());
+
+            unsafe extern "C" fn free(_: Ptr) {}
+            static ONE: [u8; 1] = [7];
+            let one = (gst.gst_buffer_new_wrapped_full)(0, ONE.as_ptr().cast_mut().cast(), 1, 0, 1, std::ptr::null_mut(), free);
+            [empty, chain(pad, std::ptr::null_mut(), one)]
+        };
+        assert_eq!(flows, [gst::FLOW_OK; 2]);
+        // The element is gone, and its stream with it: what it said is all there.
+        let mut said = Vec::new();
+        theirs.read_to_end(&mut said).unwrap();
+        said.drain(..=said.iter().position(|b| *b == 0).unwrap());
+        let mut packets = Vec::new();
+        while let Ok(Some((kind, body, size))) = protocol::frame(&said, protocol::REQUEST_MAX) {
+            if let Ok(Request::Packet { data, .. }) = Request::decode(kind, body) {
+                packets.push(data.to_vec());
+            }
+            said.drain(..size);
+        }
+        assert_eq!(packets, [vec![7]]);
     }
 }

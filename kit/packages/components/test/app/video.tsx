@@ -12,6 +12,8 @@ import { Button, Row, useVideo, Video } from "../../src/index.ts";
 
 interface Opened {
   readonly name: string;
+  /** The same file opened anew, as an app's button to try again does it. */
+  readonly tries?: number;
   /** A place to begin at, asked for as soon as the file is. */
   readonly at?: number;
 }
@@ -128,8 +130,9 @@ const App: FC = () => {
           <Button testID="open-noise" onPress={() => setOpened({ name: "noise.webm" })}>Noise</Button>
           <Button testID="open-missing" onPress={() => setOpened({ name: "missing.webm" })}>Missing</Button>
           <Button testID="open-next" onPress={openNext}>Next</Button>
+          <Button testID="try-again" onPress={() => setOpened(now => now && { ...now, tries: (now.tries ?? 0) + 1 })}>Again</Button>
         </Line>
-        {opened ? <Player key={opened.at} name={opened.name} at={opened.at} /> : undefined}
+        {opened ? <Player key={`${opened.at} ${opened.tries}`} name={opened.name} at={opened.at} /> : undefined}
       </Page>
     </Window>
   ) : undefined;

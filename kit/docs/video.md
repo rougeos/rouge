@@ -15,7 +15,7 @@ A packaged app that plays sound says so: `"playsSound": true` in its `kit` secti
 
 | Field | What it is |
 | --- | --- |
-| `state` | `opening`, then `ready` (the first picture is shown) and `ended` (at the end, paused there). `unsupported`: no kind of video that may play here, no player or decoder on this computer, or the app's share of the system's decoder is in use. `unreadable`: the file cannot be read or is broken, or the decoder ended in the middle |
+| `state` | `opening`, then `ready` (the first picture is shown) and `ended` (at the end, paused there). `unsupported`: no kind of video that may play here, or no player or decoder on this computer. `unreadable`: the file cannot be read or is broken, or the decoder ended in the middle. `busy`: the app's share of the system's decoder is in use (below) |
 | `isPlaying` | whether it is playing. False at the start and at the end |
 | `duration` | in seconds, once ready; `undefined` when the file does not say |
 | `position` | in seconds; new about four times a second while playing |
@@ -39,6 +39,15 @@ of a file it cannot play: the app reads `state` and says it. `label` is its acce
 Where no sound can be played (no sound server, or an app without `playsSound`) the picture plays in
 silence, and nothing says so. When the sound server goes away in the middle, the player begins the
 file again where it was, silent: the picture stands for a moment.
+
+## When the decoder is busy
+
+An app has a share of the system's decoder: four videos at once. A video past it is `busy`, and `play`
+does nothing to it. Once another video is closed it plays, when it is opened anew: another file, or what
+calls `useVideo` mounted again (a new `key`). Nothing in the library tries again by itself.
+
+An app says that too many videos are open and offers to try again, with a button that mounts the player
+anew. It makes no loop of its own.
 
 ## What plays
 

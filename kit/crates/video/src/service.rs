@@ -228,7 +228,7 @@ impl Stream {
         Stream::over(socket, wake, codec, config, width, height)
     }
 
-    fn over(socket: UnixStream, wake: Arc<Wake>, codec: &str, config: &[u8], width: u32, height: u32) -> Result<Stream, Fail> {
+    pub(crate) fn over(socket: UnixStream, wake: Arc<Wake>, codec: &str, config: &[u8], width: u32, height: u32) -> Result<Stream, Fail> {
         socket.set_nonblocking(true).map_err(|_| Fail::Broken("a socket"))?;
         let mut stream = Stream {
             socket,

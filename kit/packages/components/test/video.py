@@ -136,6 +136,9 @@ class Decoder:
     """The system's decoder's socket (os/services/media/protocol): the base's program, one a connection,
     or a stand-in whose pictures are the patches."""
 
+    # The stand-in says to each opening that the app's share is in use.
+    is_busy = False
+
     def __init__(self, program):
         self.program = program
         self.folder = os.path.join(os.environ["XDG_RUNTIME_DIR"], "rouge-media")
@@ -195,6 +198,9 @@ def stand_in(connection):
             more()
         call, said = said.split(b"\0", 1)
         codec = json.loads(call)["parameters"]["codec"]
+        if Decoder.is_busy:
+            connection.sendall(b'{"error":"com.rougeos.Media.Busy","parameters":{}}\0')
+            return
         connection.sendall(b'{"parameters":{"version":1}}\0')
         bits = 8 if codec == "h264" else 10
         _, _, matrix, color_range, _, _ = SYSTEM[0 if bits == 8 else 1]
@@ -279,6 +285,16 @@ def judge_system(a):
         places = [(int(200 + (i - 1.5) * 100), 150) for i in range(4)]
         is_shown, last = stand(a, places, [rgb(p, matrix, is_full) for p in PATCHES], off=6, seconds=10)
         check(f"video.system.{name.split('.')[0]}", is_shown, last)
+    if os.environ.get("KIT_MEDIA_SERVICE"):
+        return
+    # The last clip again, with the app's share of the decoder in use, and then free.
+    Decoder.is_busy = True
+    a.inspect.act("try-again")
+    check("video.system.busy", says(a, "state", "busy") and says(a, "playing", "no"), out(a, "state"))
+    Decoder.is_busy = False
+    check("video.system.busy.stays", not within(2, lambda: out(a, "state") != "busy"), out(a, "state"))
+    a.inspect.act("try-again")
+    check("video.system.busy.again", says(a, "state", "ready"), out(a, "state"))
 
 
 class Sound:
