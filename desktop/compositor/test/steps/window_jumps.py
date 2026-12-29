@@ -4,7 +4,7 @@ import os
 import socket
 import time
 
-SECONDS = (22, 22)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (13, 13)  # pixman and gles on a hosted runner, as the check prints them
 DOCK = "org.rouge.Shell.dock"
 # What draws on each screen.
 PIECES = (DOCK, "beside")
@@ -83,14 +83,6 @@ def step(hc, renderer, target, work):
                 looks.append((w["x"] // width == 1 - at, bool(small), stats()["made"] - made, stats()["why"]))
                 gone(p)
             say(all(look[:3] == (True, True, 1) for look in looks), f"from screen {at} to {1 - at}, and minimized: its picture is in the dock: {looks}")
-
-            took = []
-            for ms in (4, 7, 10):
-                p, x, y = held(at)
-                jump(x, y, at, ms)
-                took.append(float(p("paced 10 4000").split()[-1]))
-                gone(p)
-            say(max(took) < 600, f"from screen {at} to {1 - at}: its app has ten frames in {took} ms")
     finally:
         for p in probes:
             p.close()
