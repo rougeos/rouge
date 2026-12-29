@@ -9,7 +9,7 @@
   "counts": {
     "events": 59,
     "examples": 114,
-    "fields": 340,
+    "fields": 341,
     "kinds": 13,
     "listen": 22,
     "operations": 27,
@@ -457,6 +457,7 @@
       "max": "number, needed",
       "min": "number, needed",
       "step": "number or null",
+      "text": "text or null",
       "v": "number, needed"
     },
     "props::ScrollPlace.top": {

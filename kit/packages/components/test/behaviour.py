@@ -273,7 +273,7 @@ def slider_checks(a):
     # "slider": 0 to 100 in steps of 1, 218 pt wide with an 18 pt knob, so 200 pt of travel and
     # 2 pt a step; it starts at 50. "ticks": 0 to 4, five ticks, the knob stops only at them.
     kn = node(a, "slider-knob")
-    check("slider.a11y", kn.get("role") == "slider" and kn.get("label") == "Volume" and kn.get("value") == "50",
+    check("slider.a11y", kn.get("role") == "slider" and kn.get("label") == "Volume" and kn.get("value") == "50%",
           [kn.get("role"), kn.get("label"), kn.get("value")])
     o = window_rect(a.p.pid)
     kb = kn["bounds"]
@@ -317,7 +317,7 @@ def slider_checks(a):
         key(k)
         seen.append((k, out(a, "slider"), want))
     check("slider.keys", all(s == w for _, s, w in seen), seen)
-    check("slider.a11y-value-follows", node(a, "slider-knob").get("value") == "0", node(a, "slider-knob").get("value"))
+    check("slider.a11y-value-follows", node(a, "slider-knob").get("value") == "0%", node(a, "slider-knob").get("value"))
     # Ticks only: a key moves one tick; the pointer snaps to the nearest tick.
     a.action("ticks-knob", "focus")
     time.sleep(0.2)

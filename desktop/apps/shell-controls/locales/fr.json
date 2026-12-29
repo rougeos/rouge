@@ -93,7 +93,8 @@
       "source": "{$percent}%",
       "where": [
         "src/batteryTile.tsx:35",
-        "src/bluetoothMenu.ts:47"
+        "src/bluetoothMenu.ts:47",
+        "src/levelBar.tsx:120"
       ],
       "state": "draft",
       "translation": "{$percent} %"
