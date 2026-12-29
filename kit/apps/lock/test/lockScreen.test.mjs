@@ -125,10 +125,12 @@ function view(t, page, state) {
   };
 }
 
+const LAYOUT_NAMES = () => m.fake(m.useLayoutNames, layouts => ({ names: layouts?.names.map(name => `${name}, translated`) ?? [] }));
+
 /** The main display's picture, and what a test does with it. On a cable the network's sign opens nothing. */
 function screen(t, { state = {}, connection = { kind: "cable" }, networks = { rows: [], look: "done" } } = {}) {
   const fakes = [m.fake(m.usePerson, () => ({ person: { name: "Ada", color: "#3b82c4" } })), m.fake(m.useBattery, () => ({ battery: { level: 82, state: "discharging" } })), m.fake(m.useNetwork, () => ({ connection: network })),
-    m.fake(m.useKnownNetworks, isOpen => (isOpen ? networks : { rows: [], look: "looking" })), m.fake(m.useLayoutNames, layouts => ({ names: layouts?.names.map(name => `${name}, translated`) ?? [] }))];
+    m.fake(m.useKnownNetworks, isOpen => (isOpen ? networks : { rows: [], look: "looking" })), LAYOUT_NAMES()];
   let network = connection;
   const page = next => h(m.Fakes, { fakes }, h(Drawn, {}, h(m.LockScreen, { w: 1440, h: 900, state: { ...LOCKED, ...next }, isMain: true, onSubmit() {}, onChoose: user => m.said.push(`choose ${user ?? "somebody else"}`) })));
   const s = view(t, page, state);
@@ -144,12 +146,12 @@ function screen(t, { state = {}, connection = { kind: "cable" }, networks = { ro
 const [ADA, TOM] = [{ user: "ada", name: "Ada", isNameShared: false }, { user: "tom", name: "Tom", isNameShared: false }];
 const RESTART = {
   number: "7", screen: "eDP-1", what: "restart", thing: undefined, people: [TOM], morePeople: 0, administrators: [ADA], moreAdministrators: 0, chosen: 0,
-  typed: 0, isCapsLockOn: false, check: "ready", until: undefined, why: undefined,
+  typed: 0, isCapsLockOn: false, check: "ready", until: undefined, why: undefined, layouts: undefined,
 };
 
 /** A question for an administrator (T2380). */
 function asked(t, state = {}) {
-  const fakes = [m.fake(m.useWait, until => ({ left: until, isUnknown: false })), m.fake(m.useSlowCheck, () => ({ isSlow: false }))];
+  const fakes = [m.fake(m.useWait, until => ({ left: until, isUnknown: false })), m.fake(m.useSlowCheck, () => ({ isSlow: false })), LAYOUT_NAMES()];
   return view(t, next => h(m.Fakes, { fakes }, h(Drawn, {}, h(m.AdministratorQuestion, { question: { ...RESTART, ...next }, onSubmit: () => m.said.push("submit") }))), state);
 }
 
@@ -542,6 +544,16 @@ test("another administrator is chosen from its menu, and none while a password i
   s.key("tab");
   assert.deepEqual(s.ringed(), ["question-cancel"]);
   assert.ok(s.words().includes("Password for Tom") && s.words().includes("Checking…"), s.words());
+});
+
+test("with several keyboard layouts it says which one the password is typed with", t => {
+  const s = asked(t);
+  assert.equal(s.host("question-layout"), undefined);
+  const names = ["English (US)", "French"];
+  for (const [on, want] of ["English (US), translated", "French, translated"].entries()) {
+    s.now({ layouts: { names, on } });
+    assert.ok(s.spoken().includes(`Keyboard Layout | ${want}`), s.spoken());
+  }
 });
 
 test("it says why a password was not taken", t => {

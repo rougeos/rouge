@@ -2179,7 +2179,7 @@ impl Comp {
                 && data.system_keys_kept()
             {
                 KeyFate::System(key)
-            } else if is_locked && crate::typing::switch_of(first, held) == Some(true) && data.typing_may_switch() {
+            } else if data.input_is_taken() && crate::typing::switch_of(first, held) == Some(true) && data.typing_may_switch() {
                 // (Control-Space alone: the key 한/영 is for Korean, which is not there.)
                 data.lock_program.any_key(None);
                 turns = Some(true);

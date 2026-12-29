@@ -973,7 +973,7 @@ impl Comp {
         if stage == Stage::Open {
             // (Its picture is there as the next lock begins, which has the account's own.)
             let layout = self.layouts.own().name.clone();
-            // The layouts are for the locked screen's bar: a question has the account's own.
+            // (A question has its own: the picture of the locked screen begins with the account's.)
             let question = self.asking_told();
             let layouts = question.is_none().then(|| self.typing_at_lock()).flatten();
             return Told { stage, rests: true, moves, screens, typed: 0, is_caps: false, layout, layouts, check: "ready", until: None, way: None, leave: None, join: None, keys, who: None, question };
