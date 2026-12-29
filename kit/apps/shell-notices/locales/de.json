@@ -135,7 +135,7 @@
         "src/noticeView.ts:58"
       ],
       "state": "draft",
-      "translation": "„{$disk}“ konnte nach dem Ruhezustand nicht ausgeworfen werden"
+      "translation": "„{$disk}“ nach Ruhezustand nicht ausgeworfen"
     },
     "3PKyRA_e": {
       "source": "Changes may be missing. If it is still connected, open it and eject it again.",
