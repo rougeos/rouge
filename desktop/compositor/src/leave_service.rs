@@ -30,8 +30,7 @@ const LONGEST: usize = 8192;
 pub const LEAVE: Holder =
     Holder { line: |state| &mut state.leave_line, longest: LONGEST, end: 0, opened: Comp::leave_prepares, said: Comp::leave_answers, lost: Comp::leave_lost };
 
-/// How long `Prepare` may take. (The service has an end of its own long before that, but it may ask an
-/// administrator one day.)
+/// How long `Prepare` may take. (The service has an end of its own long before that.)
 const PREPARES: Duration = Duration::from_secs(120);
 /// From the call, and again from `begun`: the 5 s for which programs may delay a restart, and the 30 s that a
 /// person's have to end.
@@ -47,7 +46,7 @@ pub enum Step {
 }
 
 impl Step {
-    /// By when the next answer is there.
+    /// By when the next step is there.
     pub fn limit(self) -> Duration {
         if self == Step::Prepares { PREPARES } else { NOBODY_KNOWS }
     }
@@ -130,7 +129,8 @@ impl Comp {
                 self.lock_field();
             }
             Means::Begins => self.leave_goes_on(Step::Begun),
-            Means::Waits => self.leave_goes_on(at),
+            // (With no more time for it: nobody is to be kept waiting by what is said.)
+            Means::Waits => {}
             Means::Nothing(why) => {
                 let Parameters { people, more, .. } = answer.parameters;
                 let (here, others): (Vec<_>, Vec<_>) = people.into_iter().partition(|user| self.check.greet.knows(user));

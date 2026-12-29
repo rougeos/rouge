@@ -169,18 +169,21 @@ def step(hc, renderer, target, work):
         s.says("ofTomorrow")
         time.sleep(0.2)
         waits = is_("restart", **goes) and len(called(n)) == 1
+        since = time.monotonic()
         s.says("ready")
         ok = hc.wait_for(lambda: len(called(n)) == 2, 2, 0.01)
         say(waits and ok and called(n)[1][1:] == ("Restart", {}), f"a state that is not known means to wait for the next: {waits}, {called(n)}")
 
-        # The service goes.
+        # The service says something else, and goes.
+        time.sleep(1.2)
+        s.says("ofTomorrow")
         s.ends()
-        since = time.monotonic()
-        time.sleep(1)
         waits, took = is_("restart", **goes), takes_input()
-        ok = is_("restart", timeout=LIMIT_S + 2, **{"is": "failed"})
-        say(waits and took == (False, False) and ok and len(called(n)) == 2 and time.monotonic() - since > LIMIT_S - 1,
+        ok = is_("restart", timeout=LIMIT_S + 3, **{"is": "failed"})
+        lasted = time.monotonic() - since
+        say(waits and took == (False, False) and ok and len(called(n)) == 2 and lasted > LIMIT_S - 0.5,
             f"with the call out and the connection gone nobody knows: it waits, takes nothing, and does not call again: {waits}, {took}, {ok}, {called(n)}")
+        say(ok and lasted < LIMIT_S + 1, f"and nothing that is said makes that longer: {lasted:.1f} s")
         asks_for("restart")
         s.ends()
         say(is_("restart", timeout=1, **{"is": "failed"}), f"before the call it has not happened: {d.told()['leave']}")
