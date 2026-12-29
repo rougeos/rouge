@@ -2808,7 +2808,7 @@ What a client can and cannot do today:
   an app's 512 connections, 16 MiB of store. Commits to surfaces that are not shown draw
   nothing, and a frame with nothing to draw is paced at the output's rate. What an app may have at
   once is bounded too (below, "What an app may have"). A window's subsurfaces cost linear work a frame
-  (T377, T563: 6,000 opaque ones stacked over a rounded corner draw within twice the time of the
+  (T377, T563: 2,000 opaque ones stacked over a rounded corner draw within twice the time of the
   same in the middle of the window; one wholly behind an opaque one of its window is left out of
   the scene). Each commit walks the windows' list and the popups' list, which that bounds.
   - The lists a surface sends are bounded, and the lists an app's surfaces send are bounded

@@ -1432,8 +1432,9 @@ try:
         elif way == "one":
             s.sendall(msg(5, 0, struct.pack("<IIIIII", nid, 0, 16, 16, 64, 0)))
             nid += 1
-        elif way == "shown":
-            # A surface shows it, and the client has neither it nor its pool.
+        elif way == "shown" and made < 1900:
+            # A surface shows it, and the client has neither it nor its pool. (Pools after so many: an app may
+            # have 2,048 surfaces, T109, and alone they do not come to the ceiling.)
             pool, buffer, surface, nid = nid, nid + 1, nid + 2, nid + 3
             s.sendmsg([msg(4, 0, struct.pack("<II", pool, 4096))], anc)
             s.sendall(msg(pool, 0, struct.pack("<IIIIII", buffer, 0, 16, 16, 64, 0)) + msg(5, 0, struct.pack("<I", surface))
@@ -1838,7 +1839,7 @@ def buffers_held(renderer, target, work):
                 print(f"    NOTE {renderer}: buffers from the graphics card are not offered here: not checked", flush=True)
                 continue
             back = wait_for(lambda: 0 <= held() < base + 1600, 5)
-            check(comp.poll() is None and made > 0 and told.startswith("2 ") and bool(back),
+            check(comp.poll() is None and made > 0 and told.startswith("2 it holds up to ") and bool(back),
                   f"{renderer}: one that goes on past the ceiling ({way}) is disconnected and told so: made {made}, told {told!r}; {held()} descriptors after (T609)")
             if comp.poll() is not None:
                 return
@@ -17437,7 +17438,8 @@ def corners_review(renderer, target, work):
     # in some 45 rounds; in 3 of 25 others every figure was 8 ms and not 4). So a
     # round over the bound is taken again, twice at most: what the corner itself
     # costs is there in each of them.
-    N = 6000
+    # (The figures above are of 6,000. An app may have 2,048 surfaces (T109), and what is allowed over is a third too.)
+    N, OVER = 2000, 0.35
 
     def stacked(x, y, side):
         """What was made, the median frame in ms, and the machine's free cores and time waited."""
@@ -17460,7 +17462,7 @@ def corners_review(renderer, target, work):
         got = [stacked(*at) for at in ((146, 96, 8), (0, 0, 8), (0, 0, 40))]
         (mm, mid, _), (mc, cor, _), (mp, past, _) = got
         load = [l for _, _, l in got]
-        is_bounded = max(cor, past) <= 2 * mid + 1
+        is_bounded = max(cor, past) <= 2 * mid + OVER
         if is_bounded:
             break
         print(f"MEASURE {renderer}: over the bound in this round: {mid:.2f} ms in the middle, {cor:.2f} over a corner, {past:.2f} past it (T377 overlap bound)", flush=True)
@@ -17472,7 +17474,7 @@ def corners_review(renderer, target, work):
     if any(free < 1.0 or waited > 0.1 for free, waited in load):
         print(f"UNJUDGED {renderer}: not judged, the machine is loaded: {seen} (T377 overlap bound)", flush=True)
     else:
-        check(is_bounded, f"{renderer}: opaque subsurfaces over a corner draw within twice the time of the same in the middle, plus 1 ms: {seen} (T377 overlap bound)")
+        check(is_bounded, f"{renderer}: opaque subsurfaces over a corner draw within twice the time of the same in the middle, plus {OVER} ms: {seen} (T377 overlap bound)")
 
     # Damage: a radius flip, and a resize step.
     comp, ctl, cenv, log = comp_at(1)
