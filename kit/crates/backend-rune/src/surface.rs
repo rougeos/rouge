@@ -356,6 +356,9 @@ impl RuneSurface {
     }
 }
 
+/// Whom a hold tells that a dmabuf could not be shown ([`SurfaceHold::when_refused`]).
+type Refused = OnceLock<Box<dyn Fn() + Send + Sync>>;
+
 /// A producer's hold on a surface, for as long as the surface says that it is this one's.
 struct Hold {
     surface: Arc<RuneSurface>,
@@ -364,7 +367,7 @@ struct Hold {
     /// each would be written while the window draws.
     complaint: Arc<Once>,
     /// Whom to tell that a dmabuf could not be shown ([`SurfaceHold::when_refused`]).
-    refused: Arc<OnceLock<Box<dyn Fn() + Send + Sync>>>,
+    refused: Arc<Refused>,
     /// The producer's buffers already known, one list a layer. They go with the hold: whoever ends it does not
     /// wait for one that the graphics card is taking in, and that one goes too.
     #[cfg(target_os = "linux")]
@@ -583,7 +586,7 @@ fn ready_nv12(planes: [(&[u8], u32); 2], [w, h]: [u32; 2], form: Form) -> Result
 
 /// A dmabuf that could not be shown: its producer may go another way.
 #[cfg(target_os = "linux")]
-fn tell(refused: &OnceLock<Box<dyn Fn() + Send + Sync>>) {
+fn tell(refused: &Refused) {
     if let Some(tell) = refused.get() {
         tell()
     }
@@ -857,7 +860,7 @@ mod linux {
         size: [u32; 2],
         form: Form,
         lent: Option<Lent>,
-        (complaint, refused): (Arc<Once>, Arc<OnceLock<Box<dyn Fn() + Send + Sync>>>),
+        (complaint, refused): (Arc<Once>, Arc<Refused>),
     ) -> Result<Ready, String> {
         let buffer = imports.buffer(fourcc, modifier, planes, size)?;
         // No fence: the engine hands a frame over once its own drawing into it has finished.
