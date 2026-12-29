@@ -185,6 +185,34 @@ try:
     v = devices(out.next())
     report(v and [d["id"] for d in v["inputs"]] == [60], "watched-again", json.dumps(listed(v)))
 
+    # A screen's output (90), which is in the list while something is connected: only its card
+    # changes as the plug does, and the list follows with nothing asked again.
+    def screen(change, timeout=5.0):
+        control(change)
+        end = time.monotonic() + timeout
+        while (line := out.next(max(0.0, end - time.monotonic()))) is not None and not devices(line):
+            pass
+        value = devices(line)
+        return value and [(d["id"], d["isDefault"]) for d in value["outputs"]]
+
+    empty, plugged = [(29, False), (30, True)], [(29, False), (30, True), (90, False)]
+    said = screen("screen-new no", 1.0)
+    report(said is None, "empty-screen-not-listed", str(said))
+    said = screen("screen yes")
+    report(said == plugged, "plug-comes", str(said))
+    said = screen("screen no")
+    report(said == empty, "plug-goes", str(said))
+    screen("screen yes")
+    screen("default 90")
+    said = screen("screen no", 1.0)
+    report(said is None, "empty-default-stays", str(said))
+    said = screen("default 30")
+    report(said == empty, "empty-screen-goes-with-the-default", str(said))
+    control("gone 90")
+    control("gone 50")
+    while out.next(0.5) is not None:
+        pass
+
     # The base system's words for a socket (T2492): the kind and the number of each, for the output in
     # use too, and none for what has a name of its own.
     control("kinds")
