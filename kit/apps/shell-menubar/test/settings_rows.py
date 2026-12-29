@@ -10,6 +10,9 @@ T2533), in test/app/settingsRows.tsx, with a stand-in of Settings on the bus.
 - `settings-rows.wifi`, `.tile`, `.bluetooth`, `.typing`, `.battery`: where Settings has every page, the
   menu ends in its row, and a press asks Settings for that page and for no other.
 
+It needs the native module built with `test-hooks`, the system helper `kit-system`, and dbus-monitor and
+dbus-test-tool.
+
 Linux, in the headless session: python3 settings_rows.py. Exit status: the number of failures."""
 import os, re, sys, tempfile
 
@@ -21,7 +24,7 @@ from kitapp import App, find  # noqa: E402
 from checks import check, failures  # noqa: E402
 from driving import click, key, wait_for  # noqa: E402
 from reading import node  # noqa: E402
-from menubar import settings_env, settings_stand_in  # noqa: E402
+from menubar import HELPER, STANDIN, settings_env, settings_stand_in  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "settingsRows.mjs")
 LIST = os.path.join(KIT, "packages", "apps", "src", "settingsLink.ts")
@@ -43,7 +46,7 @@ def real_pages():
 def run(pages):
     """The menus one after another, with Settings' pages as PAGES=`pages` makes them (None: the real list)."""
     image = tempfile.mkdtemp(prefix="settings-rows-image-")
-    env = {"KIT_LANG": "en", "KIT_SYSTEM_IMAGE": image, "FLATPAK_SYSTEM_DIR": os.path.join(image, "flatpak"), **settings_env(image)}
+    env = {"KIT_LANG": "en", "KIT_SYSTEM_HELPER": HELPER, "KIT_SYSTEM_TOOLS": STANDIN, "KIT_SYSTEM_IMAGE": image, "FLATPAK_SYSTEM_DIR": os.path.join(image, "flatpak"), **settings_env(image)}
     if pages:
         env["PAGES"] = pages
     built = real_pages()
@@ -94,6 +97,10 @@ def run(pages):
 
 
 def main():
+    # The helper says which apps the computer has: without it no menu has a row, whatever the code does.
+    if HELPER is None:
+        check("settings-rows.helper", False, "no system helper: build kit/system (kit-system) or set KIT_SYSTEM_HELPER")
+        sys.exit(len(failures))
     for pages in ("one", None, "all"):
         try:
             run(pages)
