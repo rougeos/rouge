@@ -159,7 +159,8 @@
 //! else happens to the lock: a sleep, another session in front, ours again;
 //! T1360), `test_lookup`
 //! (what is under the pointer found the quick way and the long one, over the
-//! whole output, T1039) and `bench`
+//! whole output, T1039), `test_top_held` (the card never has a window's first
+//! rows: top_edge.rs) and `bench`
 //! (frames of the whole scene drawn in full, timed).
 //!
 //! What a client of it cannot do to the desktop:
@@ -369,6 +370,8 @@ enum Request {
     /// The compositor's loop held for `ms` (at most 5000), as a slow frame
     /// holds it (T357): what arrives meanwhile is read after.
     TestStall { ms: u64 },
+    /// The card never has a window's first rows (top_edge.rs), or has them again.
+    TestTopHeld { on: bool },
     /// A key pressed and released, or only pressed or released (`state`).
     TestKey { code: u32, state: Option<String> },
     /// A scroll where the pointer stands, as a device reports it
@@ -1258,6 +1261,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             | Request::TestLock { .. }
             | Request::TestLockMove { .. }
             | Request::TestStall { .. }
+            | Request::TestTopHeld { .. }
             | Request::TestRadius { .. }
             | Request::TestFocus { .. }
             | Request::TestPing { .. }
@@ -1392,6 +1396,10 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         }
         Request::TestStall { ms } => {
             std::thread::sleep(std::time::Duration::from_millis(ms.min(5000)));
+            json!({"ok": true})
+        }
+        Request::TestTopHeld { on } => {
+            state.tops.held = on;
             json!({"ok": true})
         }
         Request::TestDrag { x, y, to_x, to_y } => {
@@ -1896,6 +1904,8 @@ fn windows(state: &Comp) -> Vec<Value> {
                 "framed": state.frame_draws.contains_key(&win_id(w)),
                 "decorated": crate::decorations::decorated(tl),
                 "shape": state.shape_report(w),
+                // Light or dark by its picture (top_edge.rs).
+                "top": state.top_report(w),
                 "frame": state.frame_rect(w).map(|f| json!({"x": f.loc.x, "y": f.loc.y, "width": f.size.w, "height": f.size.h})),
                 "maximized": crate::mode::mode_of(w) == crate::mode::Mode::Maximized,
                 "mode": crate::mode::report(w),
