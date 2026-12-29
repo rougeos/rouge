@@ -1,4 +1,4 @@
 {
   "extends": "../../kit/tsconfig.json",
-  "include": ["src", "test/reopen.ts"]
+  "include": ["src", "test/reopen.ts", "test/disks.tsx"]
 }
