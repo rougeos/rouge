@@ -31,7 +31,8 @@ method Watch() -> (systems: []System, default: string, seconds: int, default_is_
 
 # An id of systems. "ours" is always taken, also with no Windows there, and
 # clears a saved choice of a Windows that is gone. An administrator may, outside a sandbox, asked anew at each
-# call. From the next start on; an update on trial still starts before a Windows.
+# call. From the next start on; an update on trial still starts before a Windows
+# at a restart; after switching off, the person's choice starts.
 method SetDefault(id: string) -> ()
 
 # 1 to 60. The same caller.

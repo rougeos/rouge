@@ -1367,28 +1367,35 @@ def running_files():
 @holding_variables
 def boot_restart(folder=None, again=restarting, running=running_files):
     """`boot restart`, the last step of a system that ends, after bootc has put
-    a new version's entry in its place (at a switch-off too). Where Windows
-    starts by itself, a version on trial or waiting for its first start goes
-    before it. Where there is none, and the computer starts again, the version
-    that `back` goes to starts once. Where what waits cannot be told, what
-    goes first stays as it is."""
+    a new version's entry in its place. Where Windows starts by itself:
+
+    A restart of ours that continues an update, a trial or a going back comes
+    to that version first; after a switch-off, or where a start was asked for
+    once, what the person said starts.
+
+    A version that waits loses nothing by that: its tries are counted when it
+    starts, and boot_start puts it first again when ours runs. Where what
+    waits cannot be told, what goes first stays as it is."""
     try:
         entries = boot_entries(folder or ENTRIES, strict=True)
         trial = trial_entry(entries, running)
-    except OSError as e:
-        say(4, f"which version starts next cannot be told ({str(e)[:TEXT_MAX]})")
-        return
-    if trial:
-        prefer(trial["base"] + ".conf", folder)
-        return
-    first = min(entries, key=lambda e: (e["left"] == 0, e["key"]))
-    try:
-        if not first["left"] and first["files"] == going_back() and again() and efivar(ONESHOT) is None \
-                and windows_first(folder):
-            mark(ONESHOT, first["base"] + ".conf")
+        ours = again() and efivar(ONESHOT) is None
     except (OSError, subprocess.TimeoutExpired) as e:
         say(4, f"which version starts next cannot be told ({str(e)[:TEXT_MAX]})")
-    prefer(None, folder)
+        return
+    entry = None
+    if ours:
+        if trial:
+            entry = trial["base"] + ".conf"
+        else:
+            first = min(entries, key=lambda e: (e["left"] == 0, e["key"]))
+            try:
+                if not first["left"] and first["files"] == going_back() and windows_first(folder):
+                    mark(ONESHOT, first["base"] + ".conf")
+            except OSError as e:
+                say(4, f"which version starts next cannot be told ({str(e)[:TEXT_MAX]})")
+    prefer(entry, folder)
+
 
 def going_back():
     """What `back` left in this run of the system, else None."""

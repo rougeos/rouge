@@ -1705,17 +1705,19 @@ else:
         waits = [f"{new}+3.conf", before]
         check("restart: for an update, where Windows starts by itself: the new version first",
               lambda: ended(waits, D=WINDOWS) == ({"P": ours, "D": WINDOWS}, [f"set-preferred={ours}"]))
-        check("  switched off: the new version first all the same", lambda: ended(waits, again=False, D=WINDOWS)[0]
-              == {"P": ours, "D": WINDOWS}
-              and ended([f"{new}+2-1.conf", before], again=False, D=WINDOWS, P=ours)[0] == {"P": ours, "D": WINDOWS})
+        check("  switched off: Windows, also after an earlier try", lambda: ended(waits, again=False, D=WINDOWS) == ({"D": WINDOWS}, [])
+              and ended([f"{new}+2-1.conf", before], again=False, D=WINDOWS, P=ours)[0] == {"D": WINDOWS})
         check("  one that runs and was not good yet: again", lambda: ended(
             [f"{new}+2-1.conf", before], runs="2", C="x", D=WINDOWS)[0] == {"P": ours, "D": WINDOWS})
         check("  the same, and the loader did not count this start: Windows", lambda: ended(
             [f"{new}+3.conf", before], runs="2", D=WINDOWS, P=ours)[0] == {"D": WINDOWS})
         check("  nothing waits: Windows", lambda: ended([ours, before], D=WINDOWS) == ({"D": WINDOWS}, []))
         check("  given up after three tries: Windows", lambda: ended([f"{new}+0-3.conf", before], D=WINDOWS) == ({"D": WINDOWS}, []))
-        check("  something asked for once stands, and the new version after it",
-              lambda: ended(waits, D=WINDOWS, O=WINDOWS)[0] == {"P": ours, "D": WINDOWS, "O": WINDOWS})
+        check("  something asked for once stands", lambda: ended(waits, D=WINDOWS, O=WINDOWS)[0] == {"D": WINDOWS, "O": WINDOWS}
+              and ended([f"{new}+2-1.conf", before], D=WINDOWS, P=ours, O=WINDOWS)[0] == {"D": WINDOWS, "O": WINDOWS})
+        check("  switched off, and an entry cannot be read: what is there stays", lambda: with_shut(
+            lambda: boot_restart(entries, lambda: False, lambda: "1" * 8), f"{new}+2-1.conf", D=WINDOWS, P=ours)
+            == ({"P": ours, "D": WINDOWS}, []))
         check("  an entry cannot be read, at the end: what is there stays", lambda: with_shut(
             lambda: boot_restart(entries, lambda: True, lambda: "1" * 8), f"{new}+2-1.conf", D=WINDOWS, P=ours)
             == ({"P": ours, "D": WINDOWS}, []))
@@ -1861,7 +1863,7 @@ else:
                 return marks["D"]
             return max(left, key=lambda n: (left[n] != 0, n)) + ".conf"
 
-        def cuts(word, there, **marks):
+        def cuts(step_, there, **marks):
             """Whether after every write, and with every reading failing once,
             a version that waits for its trial starts, or did not before."""
             trial = next((n.split("+")[0] + ".conf" for n in there if "+" in n), None)
@@ -1890,7 +1892,7 @@ else:
                     globals().update(mark=marking, efivar=reading)
                     try:
                         with contextlib.suppress(OSError):
-                            start_choice(word, out)
+                            step_()
                     finally:
                         globals().update(mark=real_mark, efivar=real_read)
                     states.append(now())
@@ -1899,6 +1901,7 @@ else:
             total = reads[0]
             for n in range(1, total + 1):
                 run(n)
+            # From a state where the trial goes first, or through a choice.
             return total > 0 and (trial is None or all(starts(m, there) == trial for m in states))
         stories = [(w, t, m) for w in ("default-auto-windows", f"default-{other}", "default-ours")
                    for t in (trying, [ours, before], [f"{new}+1-2.conf", before])
@@ -1906,7 +1909,13 @@ else:
                    # Not from a state where Windows already goes before the trial.
                    if not (t != [ours, before] and m == {"D": WINDOWS})]
         check(f"cuts: {len(stories)} stories, after every write and every failed reading the trial still goes first",
-              lambda: all(cuts(w, t, **m) for w, t, m in stories))
+              lambda: all(cuts(lambda: start_choice(w, out), t, **m) for w, t, m in stories))
+        # The same for what runs at a start, at a restart and after staging,
+        # from a state where the trial goes first. A switch-off and a start
+        # asked for once are not among them: there the person's choice starts.
+        steps = [lambda: boot_start(entries), lambda: boot_restart(entries, lambda: True), remove_default]
+        check("cuts: a start, a restart of ours and a staging keep the trial first too", lambda: all(
+            cuts(f, trying, D=WINDOWS, P=ours) for f in steps))
 
 
 def self_test_signals(check):
