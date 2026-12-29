@@ -72,6 +72,7 @@ pub enum Word {
 }
 
 /// How one ended. It is for the log, which has no other word of the service's.
+/// `Answered`: the person's answer was right and the question is over, not that what was asked for has happened.
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum How {

@@ -829,6 +829,8 @@ shares no build with the renderer.
     nobody's until none was pressed for 0.7 s, or until a press of the pointer.
   - One that comes while the answer to a password for the one before it is still to come is declined, and so is each
     where there is no memory for a password.
+  - What takes a picture of the screen may have the desktop as it is without one, and not dimmed. (As for the lock:
+    nothing but the test tool can take one today.)
   - A name that is empty, longer than 64 characters or has control characters makes it one that is not shown.
 - **Nobody at the screen** (T2205; `src/unused.rs`). The person's time is `lockAfter` in
   `~/config/desktop/screen.json` (30 to 86400 seconds, or `"never"`; not there, and anything else, is
