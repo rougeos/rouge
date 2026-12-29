@@ -1,11 +1,11 @@
 ---
 id: T2494
 title: Accounts: a folder full of tiny files refuses saves while it still shows free space
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T23:52Z
+updated: 2026-12-29T11:00Z
 parent: T2479
 ---
 
@@ -23,3 +23,8 @@ Giving the folder more room at 90 % of the bookkeeping put the refusals off by a
 
 - [ ] What a person is told about the room left counts the file system's own bookkeeping too; seen red without the change
 - [ ] It is known how often this happens with ordinary use (a mail folder, a developer's folder), with figures
+
+## Log
+
+- 2026-12-29T11:00Z started
+- 2026-12-29T11:00Z Reproduced on a loop image: with the folder's bookkeeping full, hundreds of MB read as free while no new file can be made. Any program can read the numbers that show it.

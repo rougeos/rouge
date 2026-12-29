@@ -1,11 +1,11 @@
 ---
 id: T2554
 title: Database: an app keeps its last one before a change of its shape (D282)
-status: queued
+status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T06:55Z
+updated: 2026-12-29T11:07Z
 ---
 
 ## Goal
@@ -24,3 +24,23 @@ The copy shares on disk what is the same, so it takes little room. That is to be
 - [ ] A full disk or a power cut during the copy leaves the app with a database that opens, shown by a check
 - [ ] An older version that meets a newer database is told that a copy it can read is there
 - [ ] Files uses it, with the apps' coordinator
+
+## Log
+
+- 2026-12-29T10:36Z assigned: t2554-keep-database
+- 2026-12-29T10:39Z started
+- 2026-12-29T10:39Z No migration runner in Kit, apps migrate after LiveDb.open. So the copy is made inside LiveDb.open before the app gets the database, when its version is below shapeVersion (default: newestVersion). No room: the database is not opened for migration; the app is answered noRoom.
+- 2026-12-29T10:43Z Built and pushed (52e08f8bc3): keep-before-change, noRoom answer, kept copy named to an older version, kept.test.mjs. Waiting for hosted job gh-52503599992 (checks, faults) and a measurement on the build machine.
+- 2026-12-29T10:52Z 52e08f8bc3 checked: gh-52503599992 kept 15/15, 7 of 8 faults seen (the 8th was a syntax error in the fault), suites and typecheck green; gh-52504373245 the 8th fault seen. Shared-block room on btrfs not measured (hosted ext4 and the build machine's fuse cannot share blocks). Files: handle noRoom apart from newer.
+- 2026-12-29T10:54Z assigned: kit-coordinator
+- 2026-12-29T10:54Z Written on kit/t2554-keep-database (52e08f8bc3) and read by the coordinator. Before a change of shape the database is copied beside itself, whole and flushed, and only then is it opened for the change.
+  - Where there is no room for the copy, the database is not opened and nothing in it changes. The desktop's own program then keeps its rows in memory and starts as always.
+  - Fifteen tests are green, and eight faults put back were each seen red (gh-52503599992, gh-52504373245).
+  - Not measured: how much room a copy takes on our own file system, where it should share its blocks. That needs an image.
+  - It joins the 72nd build together with Files' words for a full disk.
+- 2026-12-29T10:54Z Apps is checking Files on top of 52e08f8bc3 for desktop 72. Opening a newer database and failing to keep a copy need separate answers. Leave the copy alone on rollback.
+- 2026-12-29T10:59Z Files checks every migration through version 7 in one transaction. Version 7 adds a column and a table, so the default copy rule applies. The Linux entry now explains low space or the need for a newer version in a window that will not be restored. Warmup alone draws no window.
+  - The local type check and bundle passed. Of 167 launch and window tests, 148 passed locally and 19 need the Linux or native setup. Added a Linux trial with a failed copy, a later successful upgrade and a rollback with a readable previous copy.
+- 2026-12-29T10:59Z Signed 9092d9c2af on kit/t2554-files is directly above 52e08f8bc3. Both Files catalogs have all 133 messages, and the six structure checks passed. Running the Files start and restore checks on both Linux architectures.
+- 2026-12-29T11:04Z The combined Files tree at f2243c7556 builds with the disk service and all 151 messages in both catalogs. Kit accepted that tree for desktop 72. The hosted trials of startup on 9092d9c2af are 52506123169 and 52506133301.
+- 2026-12-29T11:07Z Both hosted runs passed 167 launch and window tests each. The new trial then showed Home on both. A local worker probe confirmed the simulated disk error reached the launcher alone. A CommonJS preload produced ENOSPC in the database worker. Signed 65d2a9cf16 changes the test only, on top of the combined Files tree. Rerunning with disk checks included.

@@ -1,11 +1,11 @@
 ---
 id: T2299
 title: Apps: the microphone stays shut until the person says yes to that app
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T08:23Z
+updated: 2026-12-29T10:50Z
 parent: T1733
 ---
 
@@ -25,7 +25,7 @@ First a trial, since two things are only read and not tried: what well-known app
 
 - [x] Without a yes, an app sees no microphone, gets no sound from one, and cannot record what other apps play; playing goes on as before. Shown by an image test that is red without the rule.
 - [x] A yes counts at once, without a restart of the app, and so does taking it back. An answer that cannot be read is a no.
-- [ ] Tried with four apps that record (a browser, a recorder, a voice chat, a video call): what each does while it waits, after a no and after a yes.
+- [x] Tried with four apps that record (a browser, a recorder, a voice chat, a video call): what each does while it waits, after a no and after a yes.
 - [x] A package with our section installs, starts and records with an unchanged Flatpak on another Linux.
 - [x] The menu bar's sign can read from the same place which app records now (T110, Kit). Its form is agreed with Kit.
 - [x] Read by both outside readers before it merges.
@@ -203,3 +203,10 @@ First a trial, since two things are only read and not tried: what well-known app
 - 2026-12-29T05:03Z assigned: os-coordinator
 - 2026-12-29T06:43Z On the twenty-fourth image the sound checks pass (G24, run 52449855772). The longer check G39 has one row to run again: the test listened before the sound had begun. That is repaired in the test.
 - 2026-12-29T08:23Z The full run of the twenty-fourth image shows it: apps heard only silence until the yes. One comparison sound went to another output of the test machine; the test names its output now and runs again (run 52477525780).
+- 2026-12-29T10:03Z In the twenty-fourth image, on main; main's run of it is building. Left: a real video call, tried by hand on the test PC once that run is green.
+- 2026-12-29T10:50Z A real call on the test PC with image 24, between two ends on one page, with a made-up microphone that gives a tone.
+  - Chromium: while the system's question stands, the call is up and carries silence. After Allow the tone is heard at the far end by itself, and the orange sign is in the menu bar.
+  - Firefox, with the yes already given: the tone at once. After Don't Allow: silence, the page is told that the microphone has ended, the call stays up, and there is no sign.
+  - A microphone that is connected after the yes is taken into the running call by itself. While the question stands the sound programs use under 2 % of one processor core.
+- 2026-12-29T10:50Z checked: Tried with four apps that record (a browser, a recorder, a voice chat, a video call): what each does while it waits, after a no and after a yes.
+- 2026-12-29T10:50Z done
