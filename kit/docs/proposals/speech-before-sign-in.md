@@ -10,6 +10,8 @@ The screen reader, Orca, reads the desktop aloud. Three screens must speak witho
 - The three screens speak for themselves, only while the reader is on, and never a letter of a password.
 - Command-F5 and Command-Option-S turn the reader on and off there too.
 - The program that draws is told how many characters a password has, at most 13, and nothing more.
+- While a password is typed at the lock, one mark is heard when the field fills and one when it empties, none for each
+  character (section 4).
 
 **A gap in the third point.** The code starts the two keys in a person's session only (`desktop/compositor/src/main.rs`, line 779), not at sign-in or in setup. So that is the first piece below.
 
@@ -122,7 +124,6 @@ Without that patch, the second sentence never sounded (job `gh-52594745778`). No
 
 ## Open
 
-- Per-character marks at the lock (section 4).
 - Should sign-in remember that the reader was on, after a restart, and carry it into the session signed into? It needs the base: nobody signed in has nowhere to keep it today.
 - Setup and installer: keep "they speak for themselves", or run Orca there?
 - A person's own speed and voice at the lock (T2604).
