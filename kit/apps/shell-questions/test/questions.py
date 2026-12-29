@@ -474,7 +474,7 @@ def four_words():
             answers = [p["answers"] for p, _ in q.service.of("Answer", number)]
             expected = [[{"word": w, "yes": is_kept or w != "reauthentication"} for w in words]]
             check("questions.confirming-it-is-you-" + kind,
-                  up and came and shown and label == "Ask you to confirm it's you" and on and unknown is None and gone and answers == expected,
+                  up and came and shown and label == "Ask you to confirm it’s you" and on and unknown is None and gone and answers == expected,
                   {"came": came, "shown": shown, "label": label, "on": on, "unknown": unknown, "gone": gone, "answers": answers})
     finally:
         q.stop("questions-four-words")

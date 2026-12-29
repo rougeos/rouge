@@ -43,7 +43,7 @@ export const AskedList: FC<AskedListProps> = props => {
     files: t`See and change files in your folders`,
     camera: t`Record video with the camera`,
     microphone: t`Record sound with the microphone`,
-    reauthentication: t`Ask you to confirm it's you`,
+    reauthentication: t`Ask you to confirm it’s you`,
     location: t`Know where you are`,
     notifications: t`Send you notifications`,
     background: t`Keep running when closed`,
