@@ -159,7 +159,9 @@ export const LockStatus: FC<LockStatusProps> = props => {
     <>
       {!isResting && menu !== undefined ? <Outside takesPointer role="none" testID="lock-outside" /> : undefined}
       <LockBar label={t`System`} testID="lock-controls" inset={inset} items={items} keys={keys} isResting={isResting}>
-        {recording === "quiet" ? undefined : (
+        {/* With nobody signed in, the sign-in screen's own user has nothing that could tell, and nothing could
+            record. With anybody signed in behind it, "not known" is said: it never claims silence for them. */}
+        {recording === "quiet" || signIn?.isNobodyIn ? undefined : (
           <Recording role="status" aria-label={recordingLabel} testID="lock-recording">
             <RecordingSign isKnown={recording === "recording"} testID={`lock-recording-${recording}`} />
           </Recording>

@@ -100,6 +100,9 @@ export interface SignInPerson extends NamedPerson {
 export interface SignIn {
   /** In the service's order. */
   readonly people: readonly SignInPerson[];
+  /** The list has people, and says of each that they are signed out: no session is in front or behind. Not so
+   *  where there is no list yet, or of anybody it says any other word. */
+  readonly isNobodyIn: boolean;
   /** By the sign-in name; undefined: nobody. */
   readonly chosen: string | undefined;
   /** Somebody can sign in, so there is a field. */
@@ -309,6 +312,7 @@ function signInOf({ people: all, chosen, step, why, check, field, change }: Reco
   const shared = sharedOf(people);
   return {
     people: people.map((p, i) => ({ ...p, isNameShared: shared[i]! })),
+    isNobodyIn: people.length > 0 && (all as { state: string }[]).every(p => p.state === "inactive"),
     chosen: chosen ?? undefined,
     // As the compositor counts it for its own field (greet.rs, `has_field`), which a `field` of false takes away.
     hasField: field !== false && (check === "checking" || (chosen !== null && people.some(p => !p.isSigningOut))),
