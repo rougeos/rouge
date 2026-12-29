@@ -17,3 +17,4 @@ printf '[Service]\nEnvironment=XDG_RUNTIME_DIR=/run/user/%s\n' "$u" >"/etc/syste
 systemctl daemon-reload; systemctl start "user@$u.service" || journalctl --no-pager -n 40 -u "user@$u.service"
 for _ in $(seq 100); do [ -S "/run/user/$u/bus" ] && break; sleep 0.1; done
 ls -la "/run/user/$u" | head -8
+install -d -o ci /usr/share/icons/rouge-look
