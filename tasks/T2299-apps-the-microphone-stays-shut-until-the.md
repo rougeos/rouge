@@ -2,10 +2,10 @@
 id: T2299
 title: Apps: the microphone stays shut until the person says yes to that app
 status: in-progress
-owner: t2299-microphone
+owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T01:34Z
+updated: 2026-12-29T05:03Z
 parent: T1733
 ---
 
@@ -194,3 +194,10 @@ First a trial, since two things are only read and not tried: what well-known app
 - 2026-12-29T01:29Z A net is built and read: when an app without a yes begins to record, the answers are read once more, at most once a second. So a yes that was missed counts at the next recording.
   - The cause itself is still looked for, on hosted machines now, four variants of the test at once. The net stays out of those runs, since it would hide the fault.
 - 2026-12-29T01:34Z Four trial branches for hosted runs are ready (local): the same test twice each, with more to see, to find why the yes did not arrive.
+- 2026-12-29T01:52Z The fault is found, and it is the test's. An app's first start drops what was said about it before, on purpose: the old answer may have been about another app of that name. The test gave its yes before the app had ever started, which nobody can do: Settings has no switch for an app that has not asked.
+  - Seen in the first of four trials on an image: the rule hears the yes within 4 ms. Three seconds later the app's first start sets it back to unanswered, and the app then records silence, as it should.
+  - Left: the test in the right order, one whole green run of it, and a real video call.
+  - The entry that said that a person's very first yes does not reach the rule is wrong with this.
+- 2026-12-29T01:55Z Correction: the earlier entries saying that a person's first yes did not reach the rule on an image were wrong. It did. The sound check gave its yes before the app had ever been started, and a first start drops what was said before, as the answers' service says it does. The check now gives its yes after that start and also judges that an earlier one does not count. Not yet run on an image.
+- 2026-12-29T02:15Z The corrected check is green on an image (part G3, run 52429073352), in the right order now: the app starts for the first time, records silence, and hears the microphone after the person's yes. A yes given before the first start does not count, and the check says so. All eight rows of that part pass. The microphone goes into the twenty-fourth joint branch.
+- 2026-12-29T05:03Z assigned: os-coordinator

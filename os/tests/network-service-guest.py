@@ -914,7 +914,10 @@ def costs(check):
 
     def a_round(costs_it):
         must("nmcli", "connection", "modify", "id", home, "connection.metered", "yes" if costs_it else "no")
-        must("nmcli", "-w", "30", "connection", "up", "id", home)
+        # Joining is judged in other parts. On a busy machine the test's radio
+        # is not heard now and then, and the network is looked for once more.
+        if not until(lambda: sh("nmcli", "-w", "30", "connection", "up", "id", home)[0] == 0, 90, 2):
+            must("nmcli", "-w", "30", "connection", "up", "id", home)
         # The cable counts first: it is the way out.
         for c in must("nmcli", "-g", "UUID,TYPE", "connection", "show", "--active").splitlines():
             if c.endswith("ethernet"):

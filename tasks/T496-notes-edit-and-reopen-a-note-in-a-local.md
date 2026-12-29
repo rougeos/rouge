@@ -5,10 +5,11 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-27T23:09Z
-blocked: Waiting for Kit’s shared editor (T791) and sidebar rows (T1593) before the next Notes comparison.
+updated: 2026-12-29T03:45Z
+blocked: Waiting for the owner to review the single editor and sidebar in iteration 3. Stored libraries still use the original format.
+waiting: the owner
 parent: T118
-preview: canvas kit/t496-app: Apps/Notes/Local library; Apps/Notes/Long note; Apps/Notes/Unsaved changes at minimum size
+preview: canvas kit/t496-editor-preview: Apps/Notes/Local library; Apps/Notes/Long note; Apps/Notes/Unsaved changes at minimum size
 ---
 
 ## Goal
@@ -28,6 +29,10 @@ Start with durable notes in one local library. Preserve library identity so a se
   - For the content of a note itself, I don't want multiple field, just one big editor panel: where we can write directly in it. The title will be the first paragraph.
 - 2026-12-26T08:25Z agent, state: seen
 - 2026-12-26T12:01Z agent, state: I’ll use one editor and take the title from its first paragraph. Kit is building the shared sidebar row in T1593 and the editor in T791. I’ll include Search and the New Note icon.
+- 2026-12-29T03:45Z agent, iteration 3: Write anywhere on the page. The first paragraph is the note title. The sidebar uses the shared row spacing, with Search and the New Note icon above the list.
+  - Try renaming Saturday by the sea, then search for sandwiches. Clear the search and use the pencil to start a new note.
+  - The examples reset when you close the preview. The narrow example shows a failed save so you can try Retry.
+  - your turn: Please tell me how the sidebar spacing and single editor feel, and what you’d change.
 
 ## Done when
 
@@ -100,3 +105,16 @@ Start with durable notes in one local library. Preserve library identity so a se
 - 2026-12-27T03:13Z T791 has plainDocument on its branch at 98d674a59. Use it once for legacy plain text and keep subsequent editor values as written. A newline inside a title would become a space. The prototype uses a single-line field, but check legacy values before converting them.
 - 2026-12-27T23:09Z T2241 tried 18 generated notes with the library and T791 conversion helpers. A literal marker and a checked task could have identical stored bytes. Converting only known plain text preserved the literal lines. The trial left three multiline titles untouched.
   - A checkbox change left the words identical. The original stored value check protected the competing change on Retry. Preserve the full editor value when checking for conflicts and derive the preview separately. The format signal and treatment of old multiline titles remain open.
+- 2026-12-29T03:39Z unblocked
+- 2026-12-29T03:39Z T1593 landed in desktop 62. The owner’s T791 editor round is open. Compare the single editor with Kit’s T1593 trial row on a separate preview branch using the already built editor module.
+  - Keep the current preview available while preparing the comparison. Use temporary example notes only. Leave stored libraries and the open format choice in T2241 untouched.
+- 2026-12-29T03:41Z The T791 module matches the new preview checkout. Reused its compiled module and prepared JavaScript dependencies offline. Kit’s T1593 comparison row is compatible with the T791 branch after keeping its existing default selection look. No change to Kit on main.
+- 2026-12-29T03:41Z Kit’s editor owns its page margins, and the standard List owns the row insets. I’ll give each the full pane and group Search with New Note above the list.
+  - Only the canvas will supply editor values. Its temporary notes can keep the complete string on save and retry while the list uses the visible words.
+- 2026-12-29T03:44Z The eight canvas examples now use one editor and Kit’s sidebar rows. Search reads the title and all visible text. New Note clears the filter and requests focus in the new editor.
+  - The sample notes keep the entire editor string through the existing save and Retry path. The plain library schema and launch code match iteration 2.
+  - I reviewed the source and whitespace. The Apps coordinator is checking the drawings and type results. Live input and stored-library conversion are outside this pass.
+- 2026-12-29T03:45Z preview: canvas kit/t496-editor-preview: Apps/Notes/Local library; Apps/Notes/Long note; Apps/Notes/Unsaved changes at minimum size
+- 2026-12-29T03:45Z Iteration 3 on kit/t496-editor-preview at ba31c2e70d pairs T791 with the T1593 comparison row and the T1616 preview window fix. Notes and the focused canvas passed their type checks. All eight examples drew in light and dark. I inspected the short note, long note, empty library and narrow save warning.
+  - This is a design preview with temporary notes. Live typing, search, focus and Retry still need hands-on review. No change to existing libraries or to the installed app. T2241 tracks conversion.
+- 2026-12-29T03:45Z blocked: Waiting for the owner to review the single editor and sidebar in iteration 3. Stored libraries still use the original format.

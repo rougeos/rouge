@@ -1,11 +1,11 @@
 ---
 id: T2376
 title: A Latin second layout in the keymap that apps get
-status: in-progress
+status: done
 owner: t2395-grid-frame
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T00:19Z
+updated: 2026-12-29T03:19Z
 parent: T1796
 ---
 
@@ -17,7 +17,7 @@ The compositor gives apps a keymap with one layout. With a Russian one, Control-
 
 ## Done when
 
-- [ ] With a non-Latin layout alone chosen, copy, paste and select all answer in a GTK field, a Qt field, Firefox and a terminal, with Control and with Command
+- [x] With a non-Latin layout alone chosen, copy, paste and select all answer in a GTK field, a Qt field, Firefox and a terminal, with Control and with Command
 
 ## Log
 
@@ -67,3 +67,12 @@ The compositor gives apps a keymap with one layout. With a Russian one, Control-
 - 2026-12-29T00:12Z Handed in at 28c11ae6a7 on kit/joint-68 (942c0086d9). Green on that head on both processors: 650 unit tests and 232 lines of eight steps each, none unjudged; four faults seen red (gh-52412713783, gh-52412761261).
   - Not tried: X11 programs with Command, Electron with a Russian layout, a real keyboard.
 - 2026-12-29T00:19Z In the 68th joint tree.
+- 2026-12-29T01:59Z blocked: Its last item is in the desktop's 68th build and is ticked when that is on main.
+- 2026-12-29T03:13Z checked: With a non-Latin layout alone chosen, copy, paste and select all answer in a GTK field, a Qt field, Firefox and a terminal, with Control and with Command
+- 2026-12-29T03:13Z On main with the desktop's 68th build (fbf812412d). Nothing is left here.
+- 2026-12-29T03:19Z done
+
+## Result
+
+Copy, cut, paste and select all work by the key's place in other makers' programs on Russian, Greek, Hebrew and other layouts without Latin letters.
+On main with the desktop's 68th build (fbf812412d), whose whole run was read on arm64, x86_64 and macOS.

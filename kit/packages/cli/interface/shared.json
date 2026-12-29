@@ -3,6 +3,7 @@
   "declaration": [
     "actions",
     "areaSurface",
+    "bannerSurface",
     "description",
     "dockSurface",
     "drawsLock",
@@ -17,6 +18,7 @@
     "launcherSurface",
     "links",
     "locksScreen",
+    "memorySurface",
     "menuSurface",
     "minSize",
     "name",
@@ -31,6 +33,7 @@
     "reservingSurfaces",
     "restoresApps",
     "runsWithoutWindow",
+    "showsAppMenus",
     "showsAwakeApps",
     "size",
     "summary",

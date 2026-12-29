@@ -3,7 +3,7 @@
 //! that are the material, and the compositor draws a blur of what is behind
 //! them (blur.rs), and over the blur the fill the client asked for, tinted
 //! (fill.rs). All of the protocol's handling is here; the scene asks through
-//! `rects_of` and `fill_of`.
+//! `rects_of`, `fill_of` and `tint_of`.
 //!
 //! - **Any surface** may have one; the scene draws a toplevel's own
 //!   surface's, a popup's and a layer surface's (render.rs), a subsurface's
@@ -16,12 +16,14 @@
 //!   at most `RADIUS_MAX` points (`bad_radius`), every coordinate brought
 //!   into ±`SANE`, rectangles with no area dropped. A second object for a
 //!   surface is `already_has`; a request after the surface is gone, `gone`.
-//!   A fill is one number, any of which is a color.
+//!   A fill is one number, any of which is a color. A tint's opacity is at
+//!   most 255 (`bad_tint`), and only the shell's to tell (`not_shell`).
 //! - **The state event**: whether the compositor draws the blur (`drawn`),
 //!   sent at bind and at every change (`set_drawn`).
 
 use std::{
     collections::HashMap,
+    num::NonZeroU8,
     sync::atomic::{AtomicBool, Ordering},
 };
 
@@ -103,12 +105,14 @@ impl Part {
 }
 
 /// A surface's material, double-buffered (Smithay's cached state): the
-/// parts as set (none: no material), and the color the compositor fills them
-/// with (none: the client paints its own).
+/// parts as set (none: no material), the color the compositor fills them
+/// with (none: the client paints its own), and the opacity of the tint the client
+/// paints itself, which the blur follows (none: it is whole in the parts).
 #[derive(Clone, Default, Debug)]
 pub struct MaterialCached {
     pub parts: Option<Vec<Part>>,
     pub fill: Option<Tone>,
+    pub tint: Option<NonZeroU8>,
 }
 
 impl Cacheable for MaterialCached {
@@ -132,9 +136,19 @@ pub fn rects_of(surface: &WlSurface) -> Option<Vec<Part>> {
 }
 
 /// The color a surface asked its material to be filled with (its committed
-/// state; fill.rs), or None.
+/// state; fill.rs), or None; none while its blur follows its own tint.
 pub fn fill_of(surface: &WlSurface) -> Option<Tone> {
-    with_states(surface, |s| s.cached_state.get::<MaterialCached>().current().fill)
+    with_states(surface, |s| {
+        let mut cached = s.cached_state.get::<MaterialCached>();
+        let now = cached.current();
+        now.fill.filter(|_| now.tint.is_none())
+    })
+}
+
+/// The opacity of the tint a surface paints itself, which its blur follows (its committed state;
+/// blur.rs, `Follow`), or None.
+pub fn tint_of(surface: &WlSurface) -> Option<NonZeroU8> {
+    with_states(surface, |s| s.cached_state.get::<MaterialCached>().current().tint)
 }
 
 pub struct MaterialGlobal {
@@ -151,7 +165,7 @@ pub struct MaterialGlobal {
 
 impl MaterialGlobal {
     pub fn new(dh: &DisplayHandle, drawn: bool) -> MaterialGlobal {
-        MaterialGlobal { _global: dh.create_global::<Comp, RougeMaterialManagerV1, _>(2, MaterialManagerGlobal), managers: HashMap::new(), drawn, off_for_failure: false }
+        MaterialGlobal { _global: dh.create_global::<Comp, RougeMaterialManagerV1, _>(3, MaterialManagerGlobal), managers: HashMap::new(), drawn, off_for_failure: false }
     }
 
     /// The blur is drawn, or no longer: every manager is told (once a
@@ -239,8 +253,21 @@ fn parse(rects: &[u8]) -> Result<Vec<Part>, (u32, &'static str, &'static str)> {
     Ok(out)
 }
 
+/// A `set_tint`'s surface and opacity (0: none), or why not: who asks first, then the surface, as for
+/// every request, then the number.
+fn tint<S>(opacity: u32, is_shell: bool, surface: Option<S>) -> Result<(S, Option<NonZeroU8>), (u32, &'static str, &'static str)> {
+    if !is_shell {
+        return Err((mat::Error::NotShell as u32, "not_shell", "only the desktop's shell has a blur that follows its tint"));
+    }
+    let surface = surface.ok_or((mat::Error::Gone as u32, "gone", "the surface is gone"))?;
+    match u8::try_from(opacity) {
+        Ok(v) => Ok((surface, NonZeroU8::new(v))),
+        Err(_) => Err((mat::Error::BadTint as u32, "bad_tint", "a tint's opacity past 255")),
+    }
+}
+
 impl Dispatch2<RougeMaterialV1, Comp> for MaterialObject {
-    fn request(&self, _: &mut Comp, _: &Client, res: &RougeMaterialV1, req: mat::Request, _: &DisplayHandle, _: &mut DataInit<'_, Comp>) {
+    fn request(&self, _: &mut Comp, client: &Client, res: &RougeMaterialV1, req: mat::Request, _: &DisplayHandle, _: &mut DataInit<'_, Comp>) {
         let surface = self.0.as_ref().and_then(|w| w.upgrade().ok());
         match req {
             // A destructor: `destroyed` follows at once and forgets it, once.
@@ -263,6 +290,12 @@ impl Dispatch2<RougeMaterialV1, Comp> for MaterialObject {
                     s.cached_state.get::<MaterialCached>().pending().fill = Tone::of(rgba);
                 }),
                 None => violation(res, mat::Error::Gone as u32, "gone", "the surface is gone"),
+            },
+            mat::Request::SetTint { opacity } => match tint(opacity, crate::shell::is_shell(client), surface) {
+                Ok((surface, tint)) => with_states(&surface, |s| {
+                    s.cached_state.get::<MaterialCached>().pending().tint = tint;
+                }),
+                Err((code, name, msg)) => violation(res, code, name, msg),
             },
         }
     }
@@ -309,5 +342,21 @@ mod tests {
         let p = parse(&bytes(&[-5, -5, 20, 20, 32])).unwrap()[0];
         assert_eq!(p.within(10, 8), Some(Part { x0: 0, y0: 0, x1: 10, y1: 8, radius: 4 }));
         assert_eq!(p.within(-1, 8), None);
+    }
+
+    #[test]
+    fn a_tint_is_bounded_where_it_enters() {
+        let there = Some(());
+        assert_eq!(tint(0, true, there).unwrap().1, None);
+        assert_eq!(tint(1, true, there).unwrap().1.map(NonZeroU8::get), Some(1));
+        assert_eq!(tint(255, true, there).unwrap().1.map(NonZeroU8::get), Some(255));
+        assert_eq!(tint(256, true, there).unwrap_err().1, "bad_tint");
+        assert_eq!(tint(u32::MAX, true, there).unwrap_err().1, "bad_tint");
+        for opacity in [0, 214, u32::MAX] {
+            assert_eq!(tint::<()>(opacity, true, None).unwrap_err().1, "gone");
+            // Of an app, whatever it asks.
+            assert_eq!(tint(opacity, false, there).unwrap_err().1, "not_shell");
+            assert_eq!(tint::<()>(opacity, false, None).unwrap_err().1, "not_shell");
+        }
     }
 }

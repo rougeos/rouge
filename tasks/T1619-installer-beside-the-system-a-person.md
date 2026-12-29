@@ -5,7 +5,7 @@ status: in-progress
 owner: t1619-beside
 area: os
 created: 2026-12-26
-updated: 2026-12-29T01:26Z
+updated: 2026-12-29T04:51Z
 parent: T1558
 ---
 
@@ -200,3 +200,17 @@ Lean: 1
   - The answer is less code that decides by itself: one strict rule for a damaged start-up partition, a question where the installer used to assume, and a refusal that names the file where it is not clear whose it is.
   - It is offered to nobody before it was tried beside a real Windows.
 - 2026-12-29T01:26Z Review points repaired in the working tree, each seen red once with its repair taken out; the trials with the real tools run next.
+- 2026-12-29T02:02Z Review points repaired: three commits on the merge of main, ending at e192769c7f, not pushed; for the coordinator to read.
+  - Each repair was taken out once and its test seen red. The source checks pass on the Mac (37) and on Linux (41), 0 failed.
+  - The start check, the seed and the loader's update were tried on a real systemd in a small VM, with one and with two start-up partitions.
+  - Not run yet: I15 and I19 with their new texts, which need an image.
+- 2026-12-29T02:50Z Review points repaired, final: the three commits end at 0b19ac1d86 (they were joined again after a clearer refusal text; e192769c7f is no more). Not pushed; for the coordinator to read.
+  - The installer on a loop disk, cut at every write and with torn writes: 871 of 871 right, the other system's files whole in each.
+  - The loader's update, cut in the same way in eleven stories: right in each.
+  - Source checks on the final commit: 37 passed on the Mac, 41 on Linux, 0 failed.
+- 2026-12-29T03:06Z Read by the coordinator: the merge of main and the repairs of the fourth outside reading, up to 0b19ac1d86, with no fault found. Pushed; its image run is 52437851829, after which parts IW, IG and I are started on it.
+  - One outside reader has the changed functions alone, as the last reading. It is still for tests only: nobody is offered it before it was seen beside a real Windows.
+- 2026-12-29T03:14Z The range is read and pushed. Seven small points of a last outside reading of the changed functions are being repaired, locally.
+- 2026-12-29T04:22Z Image run 52437851829 of base/start-up-loader is green (image, products, lint). The installer's test groups run on that image now: 52448088538 (IW, IG, I).
+- 2026-12-29T04:40Z Review points repaired: the seven small ones and the check of a label on real volumes are one local commit on the work branch, not pushed. Source checks: 41 passed on Linux, 37 on the Mac, 0 failed. Not run on it yet: the runs with power cuts and the virtual machine's cases. The work goes on with a new agent.
+- 2026-12-29T04:51Z The installer's tests IW, IG and I passed on this branch's image (run 52448088538). The repairs made since then are being tried on their own.

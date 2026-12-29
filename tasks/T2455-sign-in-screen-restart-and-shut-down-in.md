@@ -5,7 +5,7 @@ status: in-progress
 owner: t2219-lock-works
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T01:30Z
+updated: 2026-12-29T03:11Z
 blocked: The base's part: its service answers only the person at the screen, and the sign-in screen asks before there is one. It is placed with T878's second stage, after T1940. A menu that always fails is not shown.
 parent: T1276
 ---
@@ -65,3 +65,16 @@ The design page wants it (`desktop/compositor/docs/proposals/lock-and-sign-in.md
   - The compositor asks the leave service itself: Prepare after the person's yes, then the call on the same connection. Nothing is started while a password is out.
   - The sign-in screen's bar has Restart and Shut Down, reached with Tab. The plain tests are green on the Mac, and eight faults in the program were each seen there.
   - The first Linux runs go: the compositor's steps and the sign-in screen's part.
+- 2026-12-29T01:56Z kit/joint-68 is merged, with the question for an administrator (T2380). The new step sign_in_power is green on arm64.
+  - Ten faults in the compositor were each seen at their line so far, and eight in the program. The runs on both processors go.
+- 2026-12-29T02:14Z Green on an image (part O, run 52425304495): the service's stop waits for a sign-in that is opening its folder and closes it, and a sign-in that waits its turn opens nothing. The same rows without the repair come next, to see them red.
+- 2026-12-29T02:18Z Ready for both outside readings at 4eeb53eae6, which holds kit/joint-68.
+  - The compositor's steps are green on both processors, the new one sign_in_power with 19 lines. The program's parts are green on both.
+  - 17 faults in the compositor and 8 in the program were each seen at their line.
+  - Not proven: nothing has spoken with the real leave service on an image yet.
+- 2026-12-29T02:20Z Both outside readings have begun, on branch head 4eeb53eae6.
+- 2026-12-29T02:27Z Both outside readings are received and judged. Six small repairs go in before it lands; no third reading.
+- 2026-12-29T02:35Z Both outside readings received and judged by the coordinator; one round, on the branch now. Its checks run on both processors.
+- 2026-12-29T02:37Z Leave service: review points repaired, one commit on base/greeter-leave (local). Its tests: 46 passed; each new rule seen red without it. LV2's calls at the sign-in screen are changed with it and have not run on an image yet.
+  - O37's red side: its image is being built (run 52434382649); part O follows on it.
+- 2026-12-29T03:11Z The image without the repair is built (52434382649). Part O runs on it now (52438909049): O35 and O37 are expected red, O34 not.

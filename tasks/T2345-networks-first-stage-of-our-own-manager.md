@@ -2,10 +2,10 @@
 id: T2345
 title: Networks, first stage of our own manager: the cable
 status: in-progress
-owner: t2345-cable
+owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T00:18Z
+updated: 2026-12-29T05:19Z
 parent: T1901
 ---
 
@@ -102,3 +102,7 @@ Whoever builds it has not read NetworkManager's code (D411).
 - 2026-12-28T23:37Z checked: The design stands in specs/ as its own page, with the stages, the tests and what networkd cannot do
 - 2026-12-28T23:37Z The first item is ticked: the design page is specs/42-networks.md on main, with the stages (5), the tests (6) and what networkd cannot do (7).
 - 2026-12-29T00:18Z checked: Both outside readers have read what runs with a right over the network, and their points are repaired
+- 2026-12-29T01:58Z The first stage is in the twenty-third joint branch. Its first full run had one red row of this task, NC12, whose repair was already green by hand (52407055428) and is in the second full run (52427324947). The next stage waits for that branch to land.
+- 2026-12-29T05:03Z assigned: os-coordinator
+- 2026-12-29T05:03Z The work is done and in the twenty-third joint branch, whose full run is 52448023589. The coordinator reads it and lands it.
+- 2026-12-29T05:19Z On main with the twenty-third joint branch (145881156f), after its full run 52448023589. The points still open above stay open.

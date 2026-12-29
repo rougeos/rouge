@@ -5,7 +5,7 @@ status: in-progress
 owner: t1922-typing-build
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T01:47Z
+updated: 2026-12-29T02:51Z
 parent: T878
 ---
 
@@ -77,3 +77,24 @@ It is built after the change between two people (T2315), on the same connection.
   - The check of the fourteen steps and the five faults on the merged head are green on arm64; x86_64 runs with the whole joint tree.
   - Left: a picture of the screen without the question (piece 5), and the layouts at the question's field.
 - 2026-12-29T01:47Z Both halves have run together for the first time, the account service's and the compositor's at 140006cbf1: all 15 steps pass, and no fault was found in this half. Not on an image yet. The desktop says that it can do it only once the service's half is on main.
+- 2026-12-29T01:58Z Pieces 2, 3 and 4 are in the 68th's joint tree (`kit/joint-68` 5bcc2b3a99).
+  - The part lock is green three times on arm64 on the merged head, 0688420495 (gh-52426579505).
+  - The layouts at the question's field are on `kit/t2380-layouts` 25a387a2e4, for the 69th:
+  - A person with several keyboard layouts reads in the question which one is on, and Control-Space goes to the next. They are those of the person in front, whoever's password is wanted.
+  - Types, the program's tests and the pictures are green (gh-52427417273), and so are 666 unit tests, clippy twice and 11 steps (gh-52427399515).
+  - The step `question_stands` stopped there on the test's own lock key, which is another key on the French layout. It is mended and runs again: gh-52429307068, x86_64 gh-52429318861, faults gh-52429331268.
+  - Last comes the word to the account service that questions are drawn.
+- 2026-12-29T02:16Z The layouts at the question's field are handed in for the 69th: `kit/t2380-layouts` 3a2f7e971d, over 5bcc2b3a99.
+  - 666 unit tests, clippy twice and 12 steps are green on arm64 (gh-52429307068) and x86_64 (gh-52429318861), at 25a387a2e4. The head after it changes two comments and the step's measured time only.
+  - The six faults put back were all seen (gh-52429331268).
+  - The real program's four parts are green on arm64 (gh-52427451010).
+  - The last piece is on `kit/t2380-last`, with its runs going: gh-52431092025, the fault gh-52431099987, the real program gh-52431106895.
+- 2026-12-29T02:17Z The layouts at the question's field are read whole by the coordinator, right (branch head 3a2f7e971d). They are for the desktop's 69th build.
+- 2026-12-29T02:36Z The last piece is two now.
+  - `kit/t2380-captures` ab3382e34b, for the 69th: what takes a picture of the screen has the desktop without the question and not dimmed. Its runs are going: gh-52434387915, and its fault gh-52434401883.
+  - `kit/t2380-last` ce9ae052a6: the word to the account service that questions are drawn. It waits until the service's half is on `main`.
+  - The layouts are `kit/t2380-layouts` bdba31f9aa now, with the joint tree f4a56d9a3b merged in: both had added a part to the question's step.
+- 2026-12-29T02:51Z Handed in for the 69th: `kit/t2380-captures` ab3382e34b, over the layouts.
+  - Green on arm64: 666 unit tests, clippy twice and 12 steps (gh-52434387915), and its fault was seen (gh-52434401883).
+  - On x86_64 the same change was green together with the last word to the account service (gh-52433361948, the real program gh-52433380032).
+  - That word waits on `kit/t2380-last` ce9ae052a6 until the service's half is on `main`.

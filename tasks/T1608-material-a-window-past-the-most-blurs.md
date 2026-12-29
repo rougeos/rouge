@@ -5,7 +5,8 @@ status: in-progress
 owner: t614-notch-title
 area: kit
 created: 2026-12-26
-updated: 2026-12-29T01:37Z
+updated: 2026-12-29T02:13Z
+blocked: Done and read by the coordinator; waits for the desktop's 69th build.
 parent: T828
 ---
 
@@ -20,7 +21,7 @@ Either the app tells a second, opaque color, or the compositor makes one. The co
 ## Done when
 
 - [x] It is decided where the opaque color comes from, after T1604
-- [ ] A window past the cap is drawn opaque, in the tone of a window without a blur, on both renderers
+- [x] A window past the cap is drawn opaque, in the tone of a window without a blur, on both renderers
 - [x] A check with more windows than the cap, seen to fail without the repair
 
 ## Log
@@ -63,3 +64,12 @@ Either the app tells a second, opaque color, or the compositor makes one. The co
 - 2026-12-29T01:37Z Red without it (gh-52425034073, arm64): on the compositor as it was before, 44 of the new step's 52 lines are red, on both renderers and both scales. The eight that pass are those that must not change: the app is told nothing, and no frame at rest.
   - The added unit test is red with its fault put back.
 - 2026-12-29T01:37Z checked: A check with more windows than the cap, seen to fail without the repair
+- 2026-12-29T02:00Z Final runs green on cb6eeeda65, on both renderers: nineteen steps, 665 unit tests and clippy, arm64 (gh-52425841105) and x86_64 (gh-52425862898). Handed in to the coordinator.
+- 2026-12-29T02:00Z checked: A window past the cap is drawn opaque, in the tone of a window without a blur, on both renderers
+- 2026-12-29T02:01Z Joined with kit/joint-68 at fbe57815e5 once more: 1d5f373728.
+  - Two texts met T1534's (the README and docs/check.md); docs/window-frames.md still told the old rule for a bar without a blur and is corrected. No code met.
+  - One arm64 job on that head for the steps where the two meet, the unit tests and clippy: gh-52429788213.
+- 2026-12-29T02:02Z The coordinator took it for the 69th, behind the renderer's pin. A banner past the most blurs, which still shows the desktop sharp, is now an open point in docs/window-frames.md; that is the only change since 1d5f373728.
+- 2026-12-29T02:13Z The job on the joined head is green: nine steps on both renderers, 671 unit tests and clippy, arm64 (gh-52429788213, on 1d5f373728). The head to land is 5d58cb6b78, which adds four lines to docs/window-frames.md and nothing else.
+- 2026-12-29T02:13Z Read whole by the coordinator, right. It is the first piece on top of the renderer's new version when the desktop's 69th build opens (branch head 5d58cb6b78).
+- 2026-12-29T02:13Z blocked: Done and read by the coordinator; waits for the desktop's 69th build.

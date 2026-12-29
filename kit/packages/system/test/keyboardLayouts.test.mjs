@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { setLanguage } from "@rouge-kit/intl";
-import { current, keyboardLayouts, layoutName, watch } from "../src/index.ts";
+import { current, keyboardLayouts, layoutName, translatedLayout, watch } from "../src/index.ts";
 import { keyboardLayoutsAt } from "../src/keyboardLayouts.ts";
 import { compiledTranslations } from "./compiledTranslations.mjs";
 
@@ -77,6 +77,13 @@ test("in the app's language, and in English what has no translation", async () =
   assert.equal(layoutName(value, { layout: "ch", variant: "fr" }), "Französisch (Schweiz)");
   assert.equal(layoutName(value, { layout: "pk", variant: "snd" }), "Sindhi (M.B. Sindhi)");
   assert.equal(value.find(one => one.name === "Deutsch (Schweiz)").englishName, "German (Switzerland)");
+});
+
+test("by the English name that the compositor tells there is always one, translated where that can be (T2485)", async () => {
+  setLanguage("de", catalogs);
+  const read = await said(shared({ de: GERMAN }));
+  assert.deepEqual(["French (Switzerland)", "Sindhi (M.B. Sindhi)", "Nobody’s"].map(name => translatedLayout(read, name)), ["Französisch (Schweiz)", "Sindhi (M.B. Sindhi)", "Nobody’s"]);
+  assert.equal(translatedLayout({ kind: "noService" }, "French (Switzerland)"), "French (Switzerland)");
 });
 
 test("in English where the system has no translations for the app's language", async () => {

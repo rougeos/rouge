@@ -105,6 +105,8 @@ interface GoldBackgroundProps {
   /** Front layer: how much the time blurs at the end of the move, in points, as the interface does
    *  (T310). */
   readonly timeBlur?: number;
+  /** Front layer: how long the time takes to come in once it is there, in seconds; 0 or absent: at once. */
+  readonly timeIn?: number;
   /** The screen's corner radius in points (T310): the scene rounds itself, the renderer clipping it
    *  to its rectangle only. */
   readonly cornerRadius?: number;
@@ -132,7 +134,7 @@ const Layout = tiwi.view`
 //
 
 export const GoldBackground: FC<GoldBackgroundProps> = props => {
-  const { w, h, color, speed, density, isFrozen, isHeld, time, focus = 1, brightness = 1, rays = 1, light = "shafts", shine = 1, shapeOf, layer, isEntering, enterLength = 0.7, travel = 1, enterAt, isReversed, curve, streak, lensFade, timeBlur, cornerRadius, veil, only, colorLength, timeLook } = props;
+  const { w, h, color, speed, density, isFrozen, isHeld, time, focus = 1, brightness = 1, rays = 1, light = "shafts", shine = 1, shapeOf, layer, isEntering, enterLength = 0.7, travel = 1, enterAt, isReversed, curve, streak, lensFade, timeBlur, timeIn, cornerRadius, veil, only, colorLength, timeLook } = props;
   const channel = (i: number) => parseInt(color.slice(1 + 2 * i, 3 + 2 * i), 16) / 255;
   const params: Record<string, number> = { red: channel(0), green: channel(1), blue: channel(2), density: DENSITY[density], speed, focus, brightness, rays, light: LIGHTS[light], shine, enterLength, travel };
   if (isFrozen || speed === 0) params.time = time ?? STILL;
@@ -145,6 +147,7 @@ export const GoldBackground: FC<GoldBackgroundProps> = props => {
   if (lensFade !== undefined) params.lensFade = lensFade;
   if (curve) Object.assign(params, { enterX1: curve[0], enterY1: curve[1], enterX2: curve[2], enterY2: curve[3] });
   if (timeBlur) params.timeBlur = timeBlur * TIME_BLUR;
+  if (timeIn) params.timeIn = timeIn;
   if (cornerRadius) params.cornerRadius = cornerRadius;
   if (veil) params.veil = veil;
   if (colorLength !== undefined) params.colorLength = colorLength;

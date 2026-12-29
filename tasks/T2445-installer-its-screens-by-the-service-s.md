@@ -1,11 +1,11 @@
 ---
 id: T2445
 title: Installer: its screens, by the service's fields
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t2424-accounts-reset
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T18:11Z
+updated: 2026-12-29T02:29Z
 parent: T1558
 ---
 
@@ -53,3 +53,13 @@ They are the system's own screens, drawn before there is a desktop, from the sam
 - 2026-12-28T18:11Z From the base (T1619), for when these screens are begun; the words are in the untracked build/t1619/words/installer-words.md:
   - The recovery key of Windows has a shorter address, and the tick shows the first 8 digits of its Key ID.
   - One refusal more is coming in the plan: Windows on two disks. The way beside Windows is then not offered in this first stage. The field and its example come with the interface.
+- 2026-12-29T02:03Z assigned: t2424-accounts-reset
+- 2026-12-29T02:03Z The first piece may begin, by the coordinator: the pages' logic for erasing a whole disk, against the stand-in service.
+  - In it: why a computer is refused, choosing the disk with what is on it, the last question, how far it is, and how it ended.
+  - Not in it: beside Windows, protecting the start, and the look. The look follows the setup of a new computer, whose comparison is with the owner (T497).
+  - Asked of the base: what starts the pages in the stick's own mode, who may talk to the service there, and how the language and the keyboard chosen here reach the installed system.
+- 2026-12-29T02:05Z The base's answers: the stick's own mode gets a unit that starts the desktop's compositor with the installer's program (T2512); the program runs as the setup's user, who alone may talk to the service; the language, the keyboard and the accessibility choices go with Start, and the setup shows them chosen.
+  - Two programs, one for the stick and one for a new computer. Neither starts the other.
+  - A program that starts again in the middle joins what runs, and never starts it twice.
+- 2026-12-29T02:27Z started
+- 2026-12-29T02:29Z First piece written on kit/t2445-installer: the service's calls (@rouge-kit/system/installer) and kit/apps/installer (first page, disks, last question, progress, ending, refusal, blocked, lost). Types pass. Not yet run: canvas entries and the check against the stand-in come next.

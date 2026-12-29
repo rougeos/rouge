@@ -652,3 +652,19 @@ def step(hc, renderer, target, work):
         say(is_locked and took < 0.6 and wrote(r).lower() == "a" * 20 and r[-1] == "gone" and c.shows((3, None)),
             f"with twenty letters before the key that locks and three behind it, the app has the twenty and the password three: after {took * 1000:.0f} ms, {r}, {c.seen()}")
         w.close()
+
+    # A layout that comes after the American one in its keymap (T2376): the method is given its letters.
+    with hc.lock_with(renderer, target, rt, "wayland-typing-ru", "right", {"XKB_DEFAULT_LAYOUT": "ru"}) as c:
+        hc.told_to(c.ctl, {"cmd": "test_typing", "added": True})
+        w = app_with("libgdk-3.so.0", cenv=c.cenv)
+        w("toplevel 300 200 3355aa")
+        assert hc.wait_for(lambda: w("kfocus") == "kfocus main", 5), "the window has no keyboard"
+        w("t new 1")
+        hc.told_to(c.ctl, {"cmd": "test_typing", "on": True})
+        w("t 0 enable commit")
+        heard(w)
+        hc.press(c.ctl, A)
+        hc.wait_for(lambda: not hc.ask(c.ctl, {"cmd": "test_typing"})["is_busy"], 5, 0.005)
+        r = heard(w)
+        say(r == ["\u0444"], f"with a Russian layout the method is given the Russian letter: {r}")
+        w.close()

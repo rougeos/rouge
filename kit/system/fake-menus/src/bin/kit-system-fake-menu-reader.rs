@@ -44,8 +44,8 @@ async fn run() -> zbus::Result<()> {
             open.ask(Ask::Close(id));
         } else if let Some(id) = id("press") {
             open.app.event(id, "clicked").await;
-        } else if line["all"] == true {
-            open.ask(Ask::All);
+        } else if let Some(n) = line["all"].as_u64() {
+            open.ask(Ask::All(n));
         } else if line["ends"] == true {
             menu = None;
         }

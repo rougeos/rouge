@@ -22,7 +22,7 @@ the backend, whatever the app.
 | Variable | Read by | What it does |
 | --- | --- | --- |
 | `KIT_ADDON` | `packages/react/node/addon.mjs` | The native module's path. Default: `target/addon/kit_node_host.node` of the workspace (`crates/node-host/build-addon.sh` writes it). The launcher sets it for the app's worker. |
-| `KIT_SYSTEM_HELPER` | `packages/system/src/family.ts` | The system values' helper, `kit-system` (`system/README.md`). Default: `kit-system` beside the native module (`KIT_ADDON`), else, in a checkout, `system/target/release/kit-system`. |
+| `KIT_SYSTEM_HELPER` | `packages/system/src/family.ts` | The system values' helper, `kit-system` (`system/README.md`). Default: `kit-system` beside the native module (`KIT_ADDON`), else, in a checkout, `system/target/release/kit-system`. The reader of the apps' menus, `rouge-menus`, is looked for beside each of them (`packages/system/src/menusReader.ts`). |
 | `KIT_SYSTEM_TOOLS` | `system/helper/src/sound.rs` | The folder the helper's sound family takes the sound server's tools from (`pw-dump`, `wpctl`). Default `/usr/bin`. Its checks point it at stand-ins. |
 | `KIT_SYSTEM_MENUS` | `crates/backend-rune/src/system_menus.rs` | `0`: on macOS an app draws its menus, context menus and selects itself, as on Linux, instead of showing the system's own (docs/proposals/system-menus.md). The canvas sets it. Elsewhere it does nothing. |
 | `KIT_OVERLAY_SURFACES` | `crates/backend-rune/src/popups.rs` | `1`: menus, selects and context menus open in a surface of their own and may leave their window (docs/overlays.md). Default: drawn in the window. |

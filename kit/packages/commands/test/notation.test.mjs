@@ -2,7 +2,7 @@
 // table read and show, run with Node's type stripping.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { formatShortcut, parseStroke, shortcutKeys, strokeText } from "../src/notation.ts";
+import { formatShortcut, parseStroke, shortcutKeys, shortcutOfKeys, strokeText } from "../src/notation.ts";
 
 test("macOS notation: modifiers in the platform's order, as symbols", () => {
   assert.equal(formatShortcut("Shift+Mod+K", "mac"), "⇧⌘K");
@@ -38,4 +38,43 @@ test("a stroke written back in the notation, in the platform's order of modifier
   assert.equal(strokeText(parseStroke("Mod+Up")), "Mod+Up");
   assert.equal(strokeText(parseStroke("Alt+Ctrl+Delete")), "Ctrl+Alt+Delete");
   assert.equal(formatShortcut(strokeText(parseStroke("Mod+Shift+n")), "mac"), "⇧⌘N");
+});
+
+test("the keys of another program's menu, in the notation; one that has no name here is no shortcut", () => {
+  const read = [
+    [["Control", "Shift", "S"], "Ctrl+Shift+S"], [["Super", "w"], "Meta+W"], [["Shift", "Super", "plus"], "Shift+Meta++"], [["Alt", "minus"], "Alt+-"],
+    [["Control", "Del"], "Ctrl+Delete"], [["Control", "PgDown"], "Ctrl+PageDown"], [["Escape"], "Escape"], [["F5"], "F5"],
+  ];
+  for (const [keys, text] of read) {
+    assert.equal(shortcutOfKeys(keys), text, JSON.stringify(keys));
+    formatShortcut(text, "mac");
+  }
+  for (const keys of [[], [""], ["Control"], ["Hyper", "S"], ["Control", "Banana"], ["Control", "K S"], ["S", "Control"], ["Control", ""], ["constructor", "S"], ["Control", "constructor"]]) {
+    assert.equal(shortcutOfKeys(keys), undefined, JSON.stringify(keys));
+  }
+});
+
+test("a shortcut of another program's menu can be shown, whatever its key is: one character before and after its case is changed, or none", () => {
+  for (const key of ["ß", "İ", "ﬁ", "ΐ", "ŉ"]) {
+    assert.equal(shortcutOfKeys(["Control", key]), undefined, key);
+    assert.equal(shortcutOfKeys([key]), undefined, key);
+  }
+  assert.equal(shortcutOfKeys(["Control", "é"]), "Ctrl+É");
+  let shown = 0;
+  for (let code = 0; code <= 0x10ffff; code += 1) {
+    const key = String.fromCodePoint(code);
+    // (Of the many that have no case, the first ones alone.)
+    if (code < 0x3100 || key.toUpperCase() !== key || key.toLowerCase() !== key) {
+      const text = shortcutOfKeys(["Super", key]);
+      if (text !== undefined) {
+        shown += 1;
+        assert.doesNotThrow(() => [formatShortcut(text, "mac"), formatShortcut(text, "other")], `U+${code.toString(16)}`);
+      }
+    }
+  }
+  assert.ok(shown > 10_000, String(shown));
+});
+
+test("our own shortcut with such a letter is written so that it can be read again", () => {
+  assert.equal(strokeText(parseStroke("Mod+ß")), "Mod+ß");
 });

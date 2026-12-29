@@ -5,7 +5,7 @@ status: in-progress
 owner: t2395-grid-frame
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T01:40Z
+updated: 2026-12-29T03:13Z
 parent: T780
 ---
 
@@ -21,7 +21,7 @@ To be proposed first: which line of the menu begins it, and how the window then 
 
 ## Done when
 
-- [ ] A window can be moved from the dock, also when its app has stopped answering
+- [x] A window can be moved from the dock, also when its app has stopped answering
 - [ ] How it looks and what the line is called is seen by the owner
 
 ## Log
@@ -53,3 +53,20 @@ To be proposed first: which line of the menu begins it, and how the window then 
   - It took 'no scale told yet' for another scale than 1.
   - It counted a press as one button event; it is two, with its release.
   - Put right in 80fe15bb06 and started again, with both faults: gh-52426895545.
+- 2026-12-29T01:54Z The checks on top are green, and their faults were seen (gh-52426895545, 80fe15bb06, arm64: 235 lines with each renderer, 0 failed, 0 unjudged).
+  - Escape brings a window back from another screen: of the same scale, of 1.5, and maximized.
+  - A surface that takes the keyboard ends the move, and has what is typed. The system menu's key does nothing meanwhile.
+  - A question that comes by itself stands beside the move, and the press that puts the window down is no answer to it.
+  - The 68th joint branch has the question for an administrator by now (T2380). It ends the move by the lock's own way. That had no check: it has one line in question_stands, with the joint branch merged (b9e88e1527).
+  - Going on that head: gh-52428759154 (x86_64, with the unit tests) and gh-52428778115 (arm64, with the faults).
+- 2026-12-29T02:08Z On the merged head b9e88e1527, x86_64 (gh-52428759154): 666 unit tests and 630 lines green with both renderers, 1 red. The red one is my new line in question_stands: the dock's word began no move there, so it says nothing yet of the question. Why is being looked at in gh-52430649613.
+- 2026-12-29T02:14Z Told to the coordinator: both repairs are seen, on kit/t2456-checks at 69a5a89c8b, which merges clean with the 68th joint branch.
+  - On b9e88e1527 (the same but for one line of a check): 666 unit tests on x86_64, and 7 steps with both renderers on both processors, green but for that line (gh-52428759154, gh-52428778115).
+  - That line, a window that is moved as a question for an administrator comes, judged nothing: the check's own dock had no zone, so it was hidden and no move began. Put right; it runs with its fault in gh-52431503898.
+- 2026-12-29T02:15Z The two repairs of the move from the dock are read whole by the coordinator, right (branch head 69a5a89c8b). They go into the desktop's 68th build when the last line, the administrator's question during a move, is green.
+- 2026-12-29T02:24Z The last line is judged (gh-52431503898, 69a5a89c8b, arm64): a window that is moved from the dock is put down as a question for an administrator comes, and neither a key nor the pointer moves it. 70 lines of question_stands, 0 failed, 0 unjudged; with its fault the line is red.
+  - Said to the coordinator for the 68th. Clippy is still going, in gh-52431685649.
+- 2026-12-29T02:25Z Both repairs of the move from the dock are in the desktop's 68th build (kit/joint-68 033a04f8a9). The administrator's question puts the window down: 70 lines green, and red with its fault.
+- 2026-12-29T02:28Z In the 68th joint branch as 033a04f8a9. Clippy is clean for it, both ways that the workflow asks for (gh-52431685649, 69a5a89c8b). The first item is ticked once that build is on main; the second is the owner's.
+- 2026-12-29T03:13Z checked: A window can be moved from the dock, also when its app has stopped answering
+- 2026-12-29T03:13Z The first item is on main with the desktop's 68th build (fbf812412d). The second is the owner's look.

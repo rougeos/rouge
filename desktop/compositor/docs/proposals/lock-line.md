@@ -25,13 +25,14 @@ this file goes.
 First `{"lock":1}`, the version. Then the whole state each time it changes, with a number:
 
 ```json
-{"n":7,"stage":"locked","rests":false,"screens":["eDP-1","HDMI-A-1"],"typed":4,"caps":false,"layout":"English (US)","check":"ready","until":null,"keys":0}
+{"n":7,"stage":"locked","rests":false,"moves":true,"screens":["eDP-1","HDMI-A-1"],"typed":4,"caps":false,"layout":"English (US)","check":"ready","until":null,"keys":0}
 ```
 
 | Word | Meaning |
 | --- | --- |
 | `stage` | `open`, `locking`, `locked`, `opening` |
 | `rests` | Draw the finished picture without the time, then nothing |
+| `moves` | The screen comes and goes with a move: what is in the picture grows and blurs as the screen opens, and comes back as it locks (T2220). False with reduced motion and without a graphics card: then it stays in its place. Either way the compositor fades the whole picture over the desktop, so it is always drawn whole |
 | `screens` | The outputs, each to have a surface: first the one that has the time and the person |
 | `typed` | How many characters, 13 at most: as many as the field shows |
 | `caps` | Caps Lock. Both this and the layout stay as they were while the screen opens: the keys are the apps' then |
@@ -117,6 +118,32 @@ name and no number of anything is told.
 `join` is there after a saved network was chosen here: `goes` while the desktop's program joins it, for 100 s at most,
 and `failed` until the next key, or for 10 s. Nothing says which network, and nothing is said of one that was joined.
 
+`layouts` is there for a person with several keyboard layouts (T2485), in every state but one with a question for
+an administrator, at rest too:
+`{"names":["English (US)","French"],"on":1}`. The account's own is the first, and `on` is the place of the one that is
+typed with, whose name `layout` has too. No typing method is among them. (Where the keyboard could be given none of
+these, the one that it has is the last, and choosing it does nothing.)
+
+**A question for an administrator** (T2380, `administrator.rs`) is in the state while it stands, as `question`. The
+stage is `open` then, and the state's own words are at rest:
+
+```json
+{"number":"8123456789","screen":"eDP-1","what":"restart","thing":null,
+ "people":[{"name":"Marie","user":"marie","own":false}],"more":0,
+ "by":[{"name":"Paul","user":"paul","own":false}],"moreBy":0,"chosen":0,
+ "typed":3,"caps":false,"check":"ready","until":null,"why":null}
+```
+
+- `what` is `restart`, `shutDown`, `forgetNetwork`, `forgetDevice` or `appData`; `thing` is the network's or the
+  device's name. `chosen` is a place in `by`.
+- `check`, `until` and `why` are as the lock's own, but for the service's reasons in `why`
+  (`../../test/administrator-lines.jsonl`).
+- It is drawn on a surface of its own, on the output that `screen` names. The last part of its namespace is
+  `question`, and the compositor dims what is behind it.
+- Its answer is that of the state. The person's input is the question's from then on, and counts 0.5 s after the
+  picture is on the screen.
+- A menu, the bar and `return` are as on the locked screen; the bar's stops are its buttons.
+
 ## What it says
 
 | Line | Counts |
@@ -127,7 +154,9 @@ and `failed` until the next key, or for 10 s. Nothing says which network, and no
 | `{"menu":"open"}`, `{"menu":"closed"}` | `open` after a press on it, once for each press; else, and while it rests or a password is checked, it is answered with `closed`. After one that comes while it rests it is told a state anew, and is at rest once it has drawn that: the menu may be on the picture before |
 | `{"start":"restart"}` | One of the list above. After a press on it, once for each press, not while a password is checked, and never at the sign-in screen, which has no desktop to do it. Sleep goes on at once, and the others have the question first |
 | `{"join":"7f3a90c2"}` | A saved network, by the network service's id for it: 1 to 64 letters and digits, and anything else ends the program. As `start`, and 5 s after the last one at the earliest. (One with no password is joined only while the computer is on no network: lock-and-sign-in.md, section 8) |
+| `{"layout":0}` | The keyboard layout to type with, by its place in the state's `layouts`; one that is not there does nothing, and none does before a state with these `layouts` is drawn. As `start`. It holds until the way in, a sleep or another session, or until the cover is seen on the main screen |
 | `{"answer":"yes"}`, `{"answer":"no"}` | To that question. `yes` after a press on it that began when the question was drawn |
+| `{"by":1}` | At a question for an administrator: whose password it wants, by the place in `by`. After a press on it, and not while a password is checked. It empties the field. There `submit` and `{"answer":"no"}` count after a press too, and `yes` is no word of it |
 | `{"bar":"closed"}` | Tab went past the bar's last stop, or `backtab` before its first: the keys are the field's again. It is not answered |
 
 A press is one of the first button. It counts once. Only one that opened a menu
@@ -149,6 +178,11 @@ The program draws its locked picture, without the time, while the screen is stil
 So the lock's first frame has the approved picture and the cover does not flash before it. A
 picture drawn before the screen was open last is never shown: until the new one is said to be drawn,
 the cover is.
+
+With `moves`, the picture at rest while the screen is open is the first one of the move that locks it: grown
+and blurred. (Without, it is the locked screen's own.) Where the screen then locks with no move (a sleep, another session in front, dark screens), that one
+is not shown either: the cover is, until the program has said that it has drawn itself in its place. A sleep
+and the dark wait for it as for any picture at rest, 0.3 s at most.
 
 ## A sleep
 

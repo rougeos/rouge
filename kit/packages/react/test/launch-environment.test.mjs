@@ -27,6 +27,7 @@ process.env.KIT_TRACE = "1"; // every event in the log, but for this one
 let send;
 let isRefusing = false;
 const asked = [];
+const said = [];
 globalThis.__kitHost = {
   connect(cb) { send = cb; },
   apply() {},
@@ -35,6 +36,7 @@ globalThis.__kitHost = {
     if (r.op !== "activationToken") return "null";
     if (isRefusing) throw new Error("refused");
     asked.push(r.req);
+    said.push(r.canOpenNothing);
     return "true";
   },
   dropBytes() {},
@@ -75,6 +77,14 @@ test("a second answer, or one nobody asked for, is ignored", async () => {
   answer(req, "tok-d4");
   answer(9999, "tok-e5");
   assert.deepEqual(await once, { ONE: "tok-c3", OTHER: "tok-c3" });
+});
+
+test("a press that may open nothing says so, and no other", async () => {
+  said.length = 0;
+  const [maybe, sure] = [launchEnvironment({ canOpenNothing: true }), launchEnvironment()];
+  asked.splice(0).forEach((req) => answer(req, "tok-f6"));
+  await Promise.all([maybe, sure]);
+  assert.deepEqual(said, [true, undefined]);
 });
 
 test("no line of the log holds a token", () => {

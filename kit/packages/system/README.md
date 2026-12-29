@@ -158,7 +158,7 @@ The default sound output (`SoundOutput`), which `useSystemWrite` also sets:
 | Field | |
 | --- | --- |
 | `isPresent` | false when the sound server has no default output. Not `noService` |
-| `name` | as the server gives it ("Speakers") |
+| `name`, `kind`, `number` | what names it, as for a device of the list below; show `soundDeviceName(output)` |
 | `volume` | on the scale volume controls show: 1 is full, above 1 amplified |
 | `isMuted` | |
 
@@ -168,9 +168,18 @@ more outputs than the helper keeps (256) and the default is one it did not keep.
 ### `sound.devices`
 
 The outputs and inputs there are (`SoundDevices`: `outputs` and `inputs`), each with its `id`,
-`name` and `isDefault`. `useSystemWrite` chooses one, `{ output: id }` or `{ input: id }`; the
+`name`, `kind`, `number` and `isDefault`. `useSystemWrite` chooses one, `{ output: id }` or `{ input: id }`; the
 session manager keeps the choice, over a restart too, and returns to a device that comes back. A
 device that comes or goes shows at once. Served only while watched.
+
+**The name to show is `soundDeviceName(device)`**, the same in every app and in the person's
+language; undefined where a device has no name. The base system gives a socket of the computer its
+`kind` (`headphones`, `line-out`, `speakers`, `digital-output`, `digital-input`, `microphone`,
+`headset-microphone`, `line-in`, `screen`, `built-in`), and `number` to the second and later ones that
+would read the same: "Headphones", "Headphones 2". A display (but one that tells no name), and what is
+connected by USB or Bluetooth, has a name of its own and no kind: its `name` is shown as it came, any
+number in it. So is that of a kind that this version does not know. The shown name changes with the
+language: it is for a person to read, and nothing is sorted, kept or found by it.
 
 ### `sound.levels`
 
@@ -720,7 +729,7 @@ const ended = await disks.eject(disk.attachment);
   began: it does not say whose request succeeded.
 - A test plays the service with `startFakeDisks()` (`@rouge-kit/system/testing`): `plugIn`,
   `unplug`, `setOthers`, `otherEjects`, `setBusy`, `failNextEject`, `holdEject`, `holdCall`,
-  `loseReply`, `setRest`, `setTakingOut`, `restart`. `startFakeDisks({ isOlderService: true })` is
+  `holdState`, `loseReply`, `setRest`, `setTakingOut`, `restart`. `startFakeDisks({ isOlderService: true })` is
   the service without rests, which gives a disk to one person at a time.
 - On a built system: `test/disksTrial.mjs`.
 
@@ -755,6 +764,50 @@ In a test, `setOthers(attachment, [{ name: "bob", holds: [volume] }])` says who 
 Each disk has `takingOut: { now, since, why }`. `now` is `safe`, `notSafe` or `notKnown`, and only
 `safe` is a yes. An older service, a newer word and a file older than one already read are
 `notKnown`. What was said for an earlier `since` is over.
+
+**Before a sentence such as "Safe to unplug" is drawn, ask `disks.isSafeNow(attachment, since)`**, with
+the `since` of the state that it is made from. `disks.state` is a watch, which can be late, and
+somebody else at the computer may have opened the disk a moment before.
+
+```ts
+import { useEffect, useMemo, useState } from "react";
+import { controller } from "@rouge-kit/react";
+import { disks, type Disk } from "@rouge-kit/system/disks";
+
+/** Whether the disk's file still says `safe`, asked once for the showing that calls it. */
+export const useIsSafeToUnplug = controller(function useIsSafeToUnplug({ attachment, takingOut: { since } }: Disk) {
+  /** A new question for each disk and number: the answer to an earlier one is never taken for it. */
+  const question = useMemo(() => ({ attachment, since }), [attachment, since]);
+  const [confirmed, setConfirmed] = useState<typeof question>();
+  useEffect(() => {
+    let isOver = false;
+    void disks.isSafeNow(question.attachment, question.since).then((isSafe) => {
+      if (isSafe && !isOver) setConfirmed(question);
+    });
+    return () => {
+      isOver = true;
+    };
+  }, [question]);
+  return confirmed === question;
+});
+```
+
+The sentence is a component of its own, which draws nothing until the hook says yes. It is mounted
+anew for each showing:
+
+```tsx
+{disk.takingOut.now === "safe" && <SafeToUnplug key={`${disk.attachment}:${disk.takingOut.since}`} disk={disk} />}
+```
+
+- An answer is for one showing. Take the component away when the state is no longer `safe`, when the
+  place that shows it is hidden, and when the disk is opened again; the next showing asks for itself.
+  One that stays while it is hidden is not asked again when it is shown. A hook of your own must not
+  keep the answer by its number alone: a disk that comes back under a late watch has the same one.
+- It reads the file once more. The answer is yes only for `safe` with the same `since`. No disk
+  service, an older one and a file older than one already read are each no yes.
+- It says nothing of the next moment: go on following `disks.state`, which takes the sentence away.
+- In a test, `holdState()` keeps what follows `disks.state` from being told anything until `release()`,
+  while the file and the calls go on. `setOthers` meanwhile is somebody else who opens the disk.
 
 The service closes a volume that nobody has used for a few seconds, so that the drive can be pulled
 out without an eject. It does so only where **every** `open` of the opening said `canRest: true`. A
@@ -1350,6 +1403,20 @@ screen; then `answer(number, [{ word, isYes }])` (a word left out is a no) or `c
 `gone` (it does not stand any more), `notDone` (nothing was kept; `reason`) or `notKnown` (the connection ended
 without a reply; nothing is sent again). A test takes `startFakePermissions()` of `@rouge-kit/system/testing`.
 
+## Who records
+
+`deviceUses` is for the desktop's own sign (D87): who records from the microphone now, who waits to, and who was
+refused (`com.rougeos.Permissions`, method `Uses`). A source as any other, read with `useSystemValue`:
+
+- A `value` that is an empty list says that nobody records.
+- `unknown` says that it is not known who does: before the first answer, and once the connection ends. `noService`
+  says that this system cannot tell. **Neither is ever to be shown as nobody.**
+
+Each entry has `word` (`microphone`; others to come), `state` (`open`, `waiting`, `refused`), `since` (seconds of
+`CLOCK_BOOTTIME`), and `app`, the app's id, or for a program without one `name`, what it calls itself, which nobody
+checked: say "a program that calls itself …". The service takes three followers at a time.
+`startFakePermissions` answers it too: `record(list)`, and `record(undefined)` for not known.
+
 ## Setting a value
 
 ```ts
@@ -1407,6 +1474,10 @@ A press on the player names the player it was made on, and is `superseded` if an
 then: a pause pressed as the shown player changes pauses nobody. A play replaces a waiting pause
 (or play); skips count, up to eight waiting. A press the player says it cannot do is refused at
 once, in the helper's words.
+
+`{ action: "pauseAll" }` is no press, and names no player: every player that plays is paused, whichever
+is shown, as when somebody else's desktop comes to the front (T2489). Each is asked once and side by
+side, so one that does not answer holds up no other. It is `done` once all have answered, 2 s at most.
 
 ```ts
 // src/useNowPlaying.ts

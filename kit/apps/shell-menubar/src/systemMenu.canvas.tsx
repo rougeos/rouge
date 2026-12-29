@@ -97,7 +97,7 @@ const stageOf = (kind: Case, row: SystemMenuRow): Stage => {
     return { ...QUIET, waiting: { end: row, appName: "LibreOffice Writer" } };
   }
   if (kind === "someoneElse" && isWholeComputer) {
-    return { ...QUIET, question: { kind: "signedIn", end: row, people: ["Marie Laurent"], more: 0, administrators: ["Alex Morgan"] } };
+    return { ...QUIET, question: { kind: "signedIn", end: row, people: ["Marie Laurent"], more: 0 } };
   }
   if (kind === "update" && isWholeComputer) {
     return { ...QUIET, question: { kind: "held", end: row, lines: [{ who: "Firmware updates", why: "The computer’s firmware is being updated" }] } };
@@ -265,8 +265,10 @@ const Desk: FC<{ readonly kind: Case; readonly show: Show; readonly row: Session
         const { question } = stage;
         if (question?.kind === "unfinished") {
           setStage({ ...QUIET, waiting: { end: question.end, appName: question.apps[0]?.name ?? "" } });
-        } else if (question?.kind === "failed" || question?.kind === "signedIn") {
+        } else if (question?.kind === "failed") {
           setStage({ ...QUIET, begun: question.end });
+        } else if (question?.kind === "signedIn") {
+          setStage(QUIET);
         }
       },
       cancel,

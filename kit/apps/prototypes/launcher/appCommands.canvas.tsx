@@ -55,7 +55,7 @@ const APPS = [
 ];
 
 const DESKTOP_COMMANDS: readonly AppCommand[] = [["Launcher", "Mod+Space"], ["Shortcuts", "Mod+?"], ["Emoji & Symbols", "Mod+Ctrl+Space"]]
-  .map(([name, shortcut]) => ({ id: `desktop.${name}`, name: name!, place: [], shortcut, isChecked: undefined, isDisabled: false }));
+  .map(([name, shortcut]) => ({ id: `desktop.${name}`, name: name!, place: [], shortcut, isChecked: undefined, isDisabled: false, menu: undefined }));
 
 const SHORTCUTS_KEY = parseStroke("Mod+?");
 // Command-Space is the Mac's own and never reaches the canvas: Control-Space stands for it here.
@@ -74,7 +74,7 @@ function rowsOf(items: readonly ResolvedMenuItem[], place: readonly string[]): A
     if (item.kind === "separator") {
       return [];
     }
-    return [{ id: item.value, name: String(item.title), place, shortcut: item.shortcut, isChecked: item.isChecked, isDisabled: !item.isEnabled }];
+    return [{ id: item.value, name: String(item.title), place, shortcut: item.shortcut, isChecked: item.isChecked, isDisabled: !item.isEnabled, menu: undefined }];
   });
 }
 
@@ -185,8 +185,7 @@ const AppCommands: FC = () => {
 
   const fakes = useMemo(() => {
     const commands: AppCommandsController = {
-      app: FILES_APP,
-      commands: answer,
+      front: { app: FILES_APP, commands: answer },
       desktopCommands: DESKTOP_COMMANDS,
       run: command => {
         if (command.id === "desktop.Launcher") {
