@@ -346,6 +346,8 @@ def step(hc, renderer, target, work):
         # T2540: the card can be moved. As the shell's: a surface over the whole screen that takes
         # the pointer on its card alone, which is in the middle here.
         desk("layer-destroy question")
+        # A bar that keeps its room, as the menu bar does.
+        desk("layer menu top 800 28 112233 anchor=tlr exclusive=28")
         desk("layer question overlay 0 0 993366 anchor=tblr exclusive=-1")
         desk("layer-input question 300 250 200 100")
 
@@ -357,10 +359,13 @@ def step(hc, renderer, target, work):
 
         def origin(x, y):
             """Where the question's surface begins, read by the pointer at that point of the screen, which
-            is to be on its card."""
-            motion(x, y)
-            at = desk("pointer").split()
-            return [x - int(at[5]), y - int(at[6])]
+            is to be on its card. None where it is not: what the pointer had before is then read."""
+            seen = []
+            for by in (0, 3):
+                motion(x - by, y - by)
+                at = desk("pointer").split()
+                seen.append([x - by - int(at[5]), y - by - int(at[6])])
+            return seen[0] if seen[0] == seen[1] else None
 
         def drag(number, start, to):
             """A press on the card, the piece's word that it was on an empty part, and the pointer to `to`."""
@@ -414,6 +419,7 @@ def step(hc, renderer, target, work):
         hc.check(stayed == [0, 0], f"{renderer}: no move without the button held on this question's card: {stayed} (T2540)")
         say(question="down", number="21")
         becomes({"mayShow": True}, question)
+        desk("layer-destroy menu")
 
         say(question="up", number="12", app=APP)
         stands = becomes({"mayShow": True, "up": "12", "asked": False}, question)
