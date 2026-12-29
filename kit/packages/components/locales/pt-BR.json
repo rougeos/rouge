@@ -20,7 +20,7 @@
     "zga9sToA": {
       "source": "OK",
       "where": [
-        "src/dialog.tsx:232"
+        "src/dialog.tsx:276"
       ],
       "state": "draft",
       "translation": "OK"
@@ -28,7 +28,7 @@
     "dEgA5A3C": {
       "source": "Cancel",
       "where": [
-        "src/dialog.tsx:232"
+        "src/dialog.tsx:276"
       ],
       "state": "draft",
       "translation": "Cancelar"
@@ -36,9 +36,9 @@
     "CSzi3mag": {
       "source": "No Items",
       "where": [
-        "src/iconGrid.tsx:382",
-        "src/list.tsx:687",
-        "src/table.tsx:971"
+        "src/iconGrid.tsx:400",
+        "src/list.tsx:745",
+        "src/table.tsx:962"
       ],
       "state": "draft",
       "translation": "Nenhum item"
@@ -46,9 +46,9 @@
     "1TNIigcr": {
       "source": "Open",
       "where": [
-        "src/iconGrid.tsx:595",
+        "src/iconGrid.tsx:592",
         "src/quickLookContent.tsx:150",
-        "src/table.tsx:1397"
+        "src/table.tsx:1367"
       ],
       "state": "draft",
       "translation": "Abrir"
@@ -56,7 +56,7 @@
     "G-MtI5Zn": {
       "source": "{$at} of {$of}",
       "where": [
-        "src/menu-row.ts:106"
+        "src/menu-row.ts:104"
       ],
       "state": "draft",
       "translation": "{$at} de {$of}"
@@ -161,10 +161,49 @@
       "state": "draft",
       "translation": "{$detail}, {$value}"
     },
+    "fNu1FxZT": {
+      "source": {
+        "0": "Nothing chosen",
+        "match": [
+          "chosen"
+        ],
+        "one": "{$chosen} chosen",
+        "other": "{$chosen} chosen"
+      },
+      "where": [
+        "src/selectable.ts:126"
+      ],
+      "state": "draft",
+      "translation": {
+        "0": "Nada selecionado",
+        "match": [
+          "chosen"
+        ],
+        "one": "{$chosen} selecionado",
+        "many": "{$chosen} selecionados",
+        "other": "{$chosen} selecionados"
+      }
+    },
+    "xhlGME_L": {
+      "source": "{$name} added, {$count}",
+      "where": [
+        "src/selectable.ts:129"
+      ],
+      "state": "draft",
+      "translation": "Adicionado: {$name}, {$count}"
+    },
+    "16-luW6m": {
+      "source": "{$name} removed, {$count}",
+      "where": [
+        "src/selectable.ts:129"
+      ],
+      "state": "draft",
+      "translation": "Removido: {$name}, {$count}"
+    },
     "q4VEJjOs": {
       "source": "{$name}, {$at} of {$of}",
       "where": [
-        "src/sidebar.tsx:646"
+        "src/sidebar.tsx:663"
       ],
       "state": "draft",
       "translation": "{$name}, {$at} de {$of}"
@@ -172,8 +211,8 @@
     "9KhsGCcg": {
       "source": "Collapse {$name}",
       "where": [
-        "src/sidebar.tsx:699",
-        "src/table.tsx:1255"
+        "src/sidebar.tsx:716",
+        "src/table.tsx:1232"
       ],
       "state": "draft",
       "translation": "Recolher {$name}"
@@ -181,8 +220,8 @@
     "D8kJDDim": {
       "source": "Expand {$name}",
       "where": [
-        "src/sidebar.tsx:699",
-        "src/table.tsx:1255"
+        "src/sidebar.tsx:716",
+        "src/table.tsx:1232"
       ],
       "state": "draft",
       "translation": "Expandir {$name}"
@@ -198,8 +237,8 @@
     "1T0hk7Db": {
       "source": "{$title} Width",
       "where": [
-        "src/splitView.tsx:352",
-        "src/table.tsx:1526"
+        "src/splitView.tsx:361",
+        "src/table.tsx:1504"
       ],
       "state": "draft",
       "translation": "Largura de {$title}"
