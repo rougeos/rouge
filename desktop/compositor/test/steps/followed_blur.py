@@ -82,6 +82,65 @@ def step(hc, renderer, target, work):
         do(f"layer-draw glass {W} {H} d6ffffff")
         got = apart(screen(), rest)
         say(got[0] <= 1 and blurs() == before, f"and at rest again it is as before, with no blur made for any of it: {got}, {blurs() - before} blurs")
+        # (None of these is judged slow, on whatever computer.)
+        hc.told_to(ctl, {"cmd": "set_material", "on": True, "freeze": "off"})
+        # Its cut is held beside the blur, on the CPU with a share for each pixel, and goes with it.
+        stats = lambda: hc.ask(ctl, {"cmd": "material"})["stats"]
+        held = lambda: (lambda s: s["bytes"] - s["working_bytes"])(stats())
+        followed = held()
+        do("material layer:glass tint 0", "material layer:glass commit")
+        screen()
+        more, own = followed - held(), W * H * (5 if renderer == "pixman" else 4)
+        say(more == own, f"told no tint, it lets go of its cut: {more} bytes of {own}")
+        # Painted weakly, so that a blur of something else would show.
+        paint = f"layer-draw glass {W} {H} 40ffffff"
+        app("repaint xrgb ff101010")
+        do("material layer:glass tint 96", paint)
+        dark = screen()
+        do("material layer:glass tint 0", "material layer:glass commit")
+        app("repaint xrgb fff0f0f0")
+        do("material layer:glass tint 96", "material layer:glass commit")
+        got = screen()
+        do(paint)
+        light = screen()
+        say(apart(got, light)[0] <= 1 and apart(light, dark)[0] > 60, f"told again, over another window, it is of what is there now: {apart(got, light)}, {apart(light, dark)}")
+        app("damages 1 700x460 1")
+        do(paint)
+        one = screen()
+        parts = f"0 0 {W} 50 0 0 {H - 50} {W} 50 0"
+        do(f"material layer:glass rects {parts}", "material layer:glass commit")
+        got = screen()
+        do(paint)
+        two = screen()
+        say(apart(got, two)[0] <= 1 and apart(two, one)[0] > 20, f"other parts in the same box: it is of those at once: {apart(got, two)}, {apart(two, one)}")
+        do(f"material layer:glass rects 0 0 {W} {H} 0", paint)
+
+        def failing(color):
+            """Every blur fails from a change behind it on. Its pictures once one has failed, how many of
+            them while the blur is not off yet (three frames), and the one without a blur."""
+            hc.told_to(ctl, {"cmd": "set_material", "on": True, "fail": True, "retry_ms": 200})
+            before, seen, on = stats()["failed"], [], 0
+            app(f"repaint xrgb {color}")
+            end = time.monotonic() + 2
+            while time.monotonic() < end and hc.ask(ctl, {"cmd": "material"})["drawn"]:
+                has_failed = stats()["failed"] > before
+                png = hc.told_to(ctl, {"cmd": "picture", "rect": [X, Y, W, H]})["png"]
+                if has_failed:
+                    seen.append(png)
+                    on += hc.ask(ctl, {"cmd": "material"})["drawn"]
+            without = screen()
+            hc.told_to(ctl, {"cmd": "set_material", "on": True, "fail": False})
+            assert hc.wait_for(lambda: hc.ask(ctl, {"cmd": "material"})["drawn"], 10)
+            pictures = [hc.png_rgba(png)[2] for png in seen]
+            return [apart([[hc.pixel(rows, x, y) for x in range(W)] for y in range(H)], without) for rows in pictures], on
+
+        for color in ("ff101010", "fff0f0f0") * 4:
+            got, on = failing(color)
+            if on:
+                break
+        say(on > 0 and max(got)[0] <= 1, f"where its blur fails, no older one is seen: {on} pictures while it does, {got}")
+        app("damages 1 700x460 1")
+        do(f"material layer:glass tint {TINT}", f"layer-draw glass {W} {H} d6ffffff")
         if renderer == "pixman":
             # Where a blur takes long, which the check says (`freeze`): a hosted computer may be fast. The
             # window behind draws the same picture again each time.
