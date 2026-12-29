@@ -23,7 +23,8 @@ And in test/app/sectionParts.tsx (T1630):
 - `section.action.*`: a row that acts ends where an opening row has its chevron, is read as a button
   and is pressed.
 - `section.status.*`: what runs beside a status is not announced; the status that changes is
-  announced once, in a detail and in a label alone.
+  announced once, in a detail and in a label alone; a line that comes in a switch's row is
+  announced once, and its going is not.
 
 Linux, in the headless session: python3 section.py. Exit status: the number of failures."""
 import os, subprocess, sys, time
@@ -132,6 +133,10 @@ def parts(a):
     check("section.status.detail", got == 1, {"announced": got})
     got = announced("done")
     check("section.status.label", got == 1, {"announced": got})
+    # A switch's row: its line comes (told once), stays through another reading (quiet) and goes
+    # (quiet: the switch's own label is not a status).
+    came, stayed, gone = announced("save"), announced("save", "step"), announced("saved")
+    check("section.status.comes", (came, stayed, gone) == (1, 0, 0), {"came": came, "stayed": stayed, "gone": gone})
 
 
 def main():

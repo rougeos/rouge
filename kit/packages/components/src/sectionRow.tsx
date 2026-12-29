@@ -59,9 +59,10 @@ export interface SectionRowProps {
   /** For a row with `onPress`: it does something at once and opens nothing (joins a network,
    *  checks again), so it has no chevron. */
   readonly isAction?: boolean;
-  /** The line under the label (the label, where there is none) says how something stands, and a
-   *  screen reader is told when it changes, once. What runs beside it (a percentage, the time
-   *  left) goes in `value`, which is not told. Not for a row with `onPress`. */
+  /** The line under the label says how something stands, and a screen reader is told when it
+   *  changes or comes, once; a row with no such line and no control says it with its label. What
+   *  runs beside it (a percentage, the time left) goes in `value`, which is not told. Not for a row
+   *  with `onPress`. */
   readonly isStatus?: boolean;
   /** Previews only, for a row with `onPress`: paint as pressed or keyboard focused. */
   readonly forceState?: readonly ForcedState[];
@@ -205,7 +206,7 @@ export const SectionRow: FC<SectionRowProps> = props => {
       <Content role="group" testID={testID && `${testID}-content`}>
         {picture !== undefined && <Start role="none" $disabled={isDisabled}>{picture}</Start>}
         <Labels role="group">
-          <Label role={isStatus && detail === undefined ? "status" : isLabelOfControl ? "none" : undefined} $disabled={isDisabled} testID={testID && `${testID}-label`}>{label}</Label>
+          <Label role={isLabelOfControl ? "none" : isStatus && detail === undefined ? "status" : undefined} $disabled={isDisabled} testID={testID && `${testID}-label`}>{label}</Label>
           {detail !== undefined && <Detail role={isStatus ? "status" : undefined} $warning={isWarning} $disabled={isDisabled} $clamped={isDetailClamped} testID={testID && `${testID}-detail`}>{detail}</Detail>}
           {isWide && <Under role="none">{children}</Under>}
         </Labels>

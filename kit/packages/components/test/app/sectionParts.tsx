@@ -3,7 +3,7 @@
 import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { Button, Column, Row, Section, SectionPart, SectionRow } from "../../src/index.ts";
+import { Button, Column, Row, Section, SectionPart, SectionRow, Switch } from "../../src/index.ts";
 
 //
 // Style.
@@ -37,6 +37,7 @@ const App: FC = () => {
   const [state, setState] = useState("Downloading");
   const [done, setDone] = useState("Checking");
   const [acted, setActed] = useState(0);
+  const [saving, setSaving] = useState<string>();
   return (
     <Page>
       <Section title="Parts" testID="parts">
@@ -52,11 +53,16 @@ const App: FC = () => {
         <SectionRow label="Other Networks" value="Saved" testID="opens" onPress={() => {}} />
         <SectionRow label="System Update" detail={state} value={`${percent}%`} isStatus testID="update" />
         <SectionRow label={done} isStatus testID="check" />
+        <SectionRow label="Update by Itself" detail={saving} isLabelOfControl isStatus testID="auto">
+          <Switch label="Update by Itself" size="small" testID="auto-switch" />
+        </SectionRow>
       </Section>
       <Said testID="out-acted" aria-label={`out-acted=${acted}`}>{acted}</Said>
       <Row>
         <Button testID="step" onPress={() => setPercent(n => n + 7)}>Step</Button>
         <Button testID="state" onPress={() => setState("Installing")}>Go On</Button>
+        <Button testID="save" onPress={() => setSaving("Saving…")}>Save</Button>
+        <Button testID="saved" onPress={() => setSaving(undefined)}>Saved</Button>
         <Button testID="done" onPress={() => setDone("Up to date")}>Finish</Button>
       </Row>
     </Page>
