@@ -8,7 +8,6 @@ HOME, RT, OUT, W = Path.home(), Path(os.environ["XDG_RUNTIME_DIR"]), Path(os.env
 CONFIG = Path(os.environ["XDG_CONFIG_HOME"])
 PORTALS = Path("/usr/share/xdg-desktop-portal")
 seen = 0
-PAPER = {"light": (176, 190, 206), "dark": (96, 104, 122)}
 
 
 def said(word, **what):
@@ -35,12 +34,10 @@ class Compositor:
         state = CONFIG / "desktop/appearance.json"
         state.parent.mkdir(parents=True, exist_ok=True)
         state.write_text(json.dumps({"colorScheme": scheme}))
-        paper = W / f"{scheme}.png"
-        Image.new("RGB", (2560, 1600), PAPER[scheme]).save(paper)
         env = {k: v for k, v in os.environ.items() if k not in ("WAYLAND_DISPLAY", "NOTIFY_SOCKET", "DISPLAY")}
         self.name, self.path = name, str(RT / f"{name}.control")
         self.process = subprocess.Popen(["/src/desktop/compositor/target/checked/rouge-compositor", "--headless", "--size", "2560x1600", "--scale", "2", "--renderer", "gles",
-                                         "--socket", name, "--control", "--no-shell-folders", "--wallpaper", str(paper)], env=dict(env, ROUGE_COMPOSITOR_TEST_INPUT="1"),
+                                         "--socket", name, "--control", "--no-shell-folders", "--wallpaper", "gradient"], env=dict(env, ROUGE_COMPOSITOR_TEST_INPUT="1"),
                                         stdout=open(W / f"{name}.log", "w"), stderr=subprocess.STDOUT)
         if not until(lambda: os.path.exists(self.path), 20):
             raise RuntimeError("the compositor did not start: " + (W / f"{name}.log").read_text()[-1500:])
