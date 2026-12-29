@@ -112,6 +112,7 @@ A call that wants no reply is dropped instead of answered. One line in the journ
 - A rule or a name that the bus refuses to a call that wants no reply stays counted.
 - A name asked for without `DO_NOT_QUEUE`, or by a call that wants no reply, stays counted until it is released, also when another program takes it.
 - An app that is given the whole of a bus (`--socket=session-bus`, `--socket=system-bus`), which the image's ceiling does not give, has no proxy for it and no such limit, and a program outside a sandbox has none.
+- A call to a program that hangs counts until that program answers or ends. A time limit of the app's own gives nothing back: it sends nothing to the bus, and neither bus ends a waiting call by itself. So an app that asks a hung service again and again without end reaches the 1024, and then every call of it that wants a reply is refused; an app that gives up after a few tries stays far below.
 - Each start of an app has its own limits.
 
 Test F34 checks it on an image.
