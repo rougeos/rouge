@@ -78,6 +78,18 @@ text = [
 ]
 
 [[notice]]
+name = "What a program says to the video and AAC decoder"
+license = "MIT OR Apache-2.0"
+used = "the decoder's interface, which the framework's player speaks"
+keeper = "os"
+text = [
+    "os/services/media/protocol/LICENSE",
+    "os/services/media/protocol/LICENSE-MIT",
+    "os/services/media/protocol/LICENSE-APACHE",
+]
+decision = "D477"
+
+[[notice]]
 name = "Rouge's rule on programs from outside the system, its one file in the kernel"
 license = "MIT OR GPL-2.0-only"
 used = "every image"
