@@ -8,7 +8,7 @@ use crate::cgroups::Unit;
 use crate::guard::{self, Guard};
 use crate::journal::{self, Journal};
 use crate::reclaim;
-use crate::rule::{Event, Judge, Over, Reading};
+use crate::rule::{Event, Judge, Over, Reading, Watch};
 use crate::server::{self, Call};
 use crate::session::Who;
 use serde_json::{json, Value};
@@ -48,6 +48,9 @@ pub struct Core<K = Host> {
     /// When nothing was last paused: what a walk found before that says
     /// nothing of this pause.
     calm: Duration,
+    /// Set once, on a computer too small to pause on: nothing is paused,
+    /// and the journal is told when it would be.
+    pub only_watches: Option<Watch>,
     /// Set by the caller before a turn.
     pub walk: Walk,
     /// So is this: whose desktop watches.
@@ -72,7 +75,7 @@ pub struct Turn {
 impl<K: Kernel> Core<K> {
     pub fn new(guard: Guard<K>) -> Self {
         let zero = Duration::ZERO;
-        Core { guard, judge: Judge::default(), journal: Journal::default(), swept: zero, figures: (u64::MAX, None), available: u64::MAX, no_swap: false, pushed: zero, pushing: Vec::new(), calm: zero, walk: Walk::default(), watching: Vec::new() }
+        Core { guard, judge: Judge::default(), journal: Journal::default(), swept: zero, figures: (u64::MAX, None), available: u64::MAX, no_swap: false, pushed: zero, pushing: Vec::new(), calm: zero, only_watches: None, walk: Walk::default(), watching: Vec::new() }
     }
 
     /// Whether the pressure trigger is listened to.
@@ -163,7 +166,15 @@ impl<K: Kernel> Core<K> {
         }
         let (room, share) = self.figures;
         let mut began = false;
-        if self.guard.paused() {
+        if let Some(watch) = &mut self.only_watches {
+            if let Some(event) = watch.step(at, Some(self.figures)).filter(|_| looked) {
+                let kernel = &self.guard.kernel;
+                let largest = || journal::largest(&kernel.people().into_iter().flat_map(|u| kernel.units(u)).collect::<Vec<_>>());
+                if let Some(line) = self.journal.line(at, event, room, share, false, largest) {
+                    note!("{line}");
+                }
+            }
+        } else if self.guard.paused() {
             if at.saturating_sub(self.swept) >= SWEEP {
                 self.swept = at;
                 self.guard.sweep(at);
