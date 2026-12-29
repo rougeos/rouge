@@ -148,7 +148,7 @@ impl Comp {
     /// it goes.
     pub fn question_press_look(&mut self) {
         if self.questions.up.is_some() {
-            self.handle.insert_idle(|state| state.feed_area());
+            self.soon(|state| state.feed_area());
         }
     }
 
