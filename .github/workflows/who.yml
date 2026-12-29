@@ -32,6 +32,7 @@ jobs:
       - name: Tests and linter
         run: |
           rustc --version
+          python3 --version
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked
       - name: The tests that mount a disk, one that does not answer among them
