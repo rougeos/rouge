@@ -115,7 +115,10 @@ def desktop(cache):
         step("column-close", lambda: click("menu-bar-clock"))
         step("system-menu-open", lambda: click("menu-bar-system"))
         step("system-menu-close", lambda: d.key(launcher.ESC))
-        opened += [window(d.ours), window(d.ours)]
+        try:
+            opened += [window(d.ours), window(d.ours)]
+        except Exception as e:
+            said["windows"] = {"error": f"{type(e).__name__}: {e}"[:300]}
         time.sleep(3)
 
         def switch():
