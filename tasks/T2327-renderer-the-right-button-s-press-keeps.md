@@ -1,11 +1,11 @@
 ---
 id: T2327
 title: Renderer: the right button's press keeps its order with the window's activation
-status: queued
+status: in-progress
 owner: t614-notch-title
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T00:19Z
+updated: 2026-12-29T01:11Z
 parent: T2239
 ---
 
@@ -19,8 +19,19 @@ The same change for the right button, as a patch of ours. It goes with the next 
 
 ## Done when
 
-- [ ] A right press and its release sent at once to a window behind are taken as the press that brings it forward, in 20 of 20 rounds with a busy app; seen red without the patch
+- [x] A right press and its release sent at once to a window behind are taken as the press that brings it forward, in 20 of 20 rounds with a busy app; seen red without the patch
 
 ## Log
 
 - 2026-12-29T00:19Z assigned: t614-notch-title
+- 2026-12-29T00:51Z started
+- 2026-12-29T00:53Z Written as a patch of ours on today's pin (pin-2026-12-28i), on kit/t2327-right-press: activating-press-every-button.patch.
+  - The renderer kept the order of a press against the keyboard's coming in one place, for the left button. It now keeps it for each button apart, so the middle one is covered too.
+  - first-click has a line of its own for it, late.secondary: 20 right presses sent with their release to a window behind, 15 of them to an app held still, and none may reach the page.
+  - On a hosted runner now, first on today's pin (to be red), then with the patch: gh-52420588862.
+- 2026-12-29T01:11Z Red without it and green with it (gh-52420588862, arm64, our compositor).
+  - On today's pin: 15 of 20 right presses reached the page, each of the 15 made to an app held still. Nothing else in first-click is red.
+  - With the patch: 0 of 20, three runs of three; 27 lines pass, none fails.
+  - The renderer's commit is on the fork as t2327-right-press, 135e97c8, on pin-2026-12-28i. The pin has not moved.
+  - x86_64 is running: gh-52422956823.
+- 2026-12-29T01:11Z checked: A right press and its release sent at once to a window behind are taken as the press that brings it forward, in 20 of 20 rounds with a busy app; seen red without the patch

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1922-typing-build
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T23:54Z
+updated: 2026-12-29T01:25Z
 parent: T878
 ---
 
@@ -49,3 +49,21 @@ It is built after the change between two people (T2315), on the same connection.
 - 2026-12-28T23:54Z Pieces 2 and 3 (`kit/t2380-keys`) are joined with the desktop's 68th, and not handed in yet.
   - 650 unit tests, both clippy runs and 25 steps of the headless check are green on arm64 (gh-52409686878, gh-52409707656).
   - The checks with the real program and 21 faults put back are running; both outside readings are under way.
+- 2026-12-29T00:47Z Pieces 2, 3 and 4 are read by the coordinator, and changed after the reading. The head is `kit/t2380-keys` dd51077817, with the 68th's joint tree merged. It is not handed in yet.
+  - After a question that ended by itself, keys are nobody's until none was pressed for 0.7 s, or until a press of the pointer.
+  - One that comes while an answer is still owed, or with no place for a password, is declined.
+  - The first run of that found a unit test that did not compile. It is mended, and the step runs again on both processors (gh-52419319462, gh-52419337369).
+  - With the real program, all ten faults put back are seen (gh-52416762302).
+  - One line of the lock's part was red once on x86_64: a display that comes at the program's start (gh-52415229263). It runs three times more there (gh-52417942415).
+- 2026-12-29T01:25Z Pieces 2, 3 and 4 are handed in on `kit/t2380-keys` 140006cbf1, green on both processors. What ran:
+  - | What | arm64 | x86_64 |
+  - | --- | --- | --- |
+  - | 652 unit tests, clippy twice, 11 steps (dd51077817) | gh-52419319462 | gh-52419337369 |
+  - | 14 more steps | gh-52416605064 (e41a683463) | gh-52421235064 |
+  - | With the real program: parts question, between, sign-in | gh-52421201436 | gh-52417955993 (46ed745d5b) |
+  - | With the real program: part lock | gh-52421201436 | gh-52421180343, three times |
+  - | Types, the program's tests, pictures in English and German | gh-52421249741 | not run |
+  - All 33 faults of the compositor and all 10 of the program are seen.
+  - The 68th's joint tree, which has the layouts at the lock (T2485) now, had 18 conflicts with it. They are resolved in 850e1eb534.
+  - A question has the account's own layout, and no other is chosen while it stands.
+  - The merged head runs again on arm64: gh-52424936504, gh-52424957699, gh-52424979062, gh-52425000877.

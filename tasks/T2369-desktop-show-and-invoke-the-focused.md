@@ -5,7 +5,7 @@ status: in-progress
 owner: t741-commands
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T00:07Z
+updated: 2026-12-29T00:40Z
 parent: T1709
 preview: canvas kit/t2369-bar-menus: Menu bar: the app's menus
 ---
@@ -37,3 +37,8 @@ Use two Files windows in different folders. New Window should open another visit
   - Three checks were red on both, each for what the check did itself: it asked for a window in a way that an open menu holds back, it read a mark that menus do not have, and Files' folder was outside Home
   - Corrected in 9871215d5e, which runs now with the faults: gh-52413231779, gh-52413255120, gh-52413276553
 - 2026-12-29T00:07Z preview: canvas kit/t2369-bar-menus: Menu bar: the app's menus
+- 2026-12-29T00:40Z Files with two windows, on the hosted desktop of both processors (gh-52415912949 on arm64, gh-52415937426 on x86_64)
+  - New Window in the bar's File menu opens the folder of the window in front, whichever it is, as the shortcut does. While Files asks a question it is gray, and with the window closed the menu is the other one's
+  - A row chosen as another window comes to the front, or as its window goes, runs nowhere
+  - Both outside readings of the change in the menus' reader were received and judged. What they asked for is in 75a2c607f8, and nine faults of it were each seen caught
+  - The entry for the owner, 'Menu bar: the app's menus', is named on this task and not asked. It shows Files' menu, an app with eleven menus, and one that does not answer. Two things are left open in it: a place for titles that have no room, and menus that another maker's app fills only as they open

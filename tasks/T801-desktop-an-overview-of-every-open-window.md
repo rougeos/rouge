@@ -5,7 +5,7 @@ status: in-progress
 owner: t2315-between-people
 area: kit
 created: 2026-12-23
-updated: 2026-12-29T00:07Z
+updated: 2026-12-29T01:26Z
 ---
 
 ## Goal
@@ -36,3 +36,8 @@ What it builds on: virtual desktops and the touchpad's gestures (T629), the moti
 - 2026-12-29T00:02Z checked: A short study of how other systems lay out such a view and what people say of it, from public sources
 - 2026-12-29T00:02Z checked: Two or three layouts in the canvas over invented windows (few, many, several of one app, several desktops), where windows open and close, so that the owner can judge the grouping and that things stay in place
 - 2026-12-29T00:07Z The study and the layouts are in the 68th's joint tree. The owner looks at "Overview: choose" in the canvas whenever they like; the study recommends the first layout.
+- 2026-12-29T01:19Z kit/joint-68 is red on arm64 (run 52421226673, first-frame.entries): the 19 held entries of the study play their entrance as they are shown, against D70. The sheet, a window that a preview begins with, and also each title under a picture.
+  - Repaired on kit/t801-first-frame: only what the person brings in after the entry was there enters, and useOverview says what that is. The same check runs on the state before and after it in gh-52424218414.
+- 2026-12-29T01:26Z first_frame.py "Overview" is green with the repair, 19 of 19 (gh-52424218414). The state before it was not run there: the job's checkout has no history, so my script compared the repair with itself.
+  - The second kind of red in the same run (the snapshot checks, labels off the center line) had one cause: the menu title, the windows' titles and the desktops' names had no group of their own. They have one now. No label was off its own button.
+  - gh-52425141136 runs both before and after, with the snapshot runner's checks over all prototypes.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2418-web-door
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T00:05Z
+updated: 2026-12-29T00:36Z
 parent: T2448
 ---
 
@@ -28,3 +28,4 @@ A guess from reading alone: a ping is answered a turn later since T2448, once wh
 ## Log
 
 - 2026-12-29T00:05Z started
+- 2026-12-29T00:36Z Bisected at each commit of the range that touches the framework (gh-52413915461, 30 opens a point, with a field / without): a936014a4d to cf21e30cb2 8.0 to 8.2 ms / 3.2; from 45d60a044c (T2448) on 9.6 to 11.2 ms / 3.2. Now taking T2448 apart (the held ping, the idle that reads twice) and checking whether the press's place in a frame is what moves.

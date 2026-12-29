@@ -5,7 +5,7 @@ status: in-progress
 owner: t1118-zoom
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T00:01Z
+updated: 2026-12-29T01:25Z
 parent: T203
 ---
 
@@ -29,3 +29,10 @@ The owner asked for that exit's blur on 2026-12-26 (T203). Found on 2026-12-28 i
   - The surface now keeps its height until the way out is over (0.3 s), in bannerList.tsx. Branch kit/t2495-last-banner, on kit/joint-68.
   - Two new lines in the notices check: the card's foot is seen as long as its head is, and a double press where a banner leaves reaches the title bar under it. Runs, three times with and three times without the repair: gh-52413260869 (arm64), gh-52413282369 (x86_64).
 - 2026-12-29T00:01Z started
+- 2026-12-29T00:29Z First runs (gh-52413260869 arm64, gh-52413282369 x86_64): without the repair the card's foot is never seen on the way out, 6 of 6. With it the foot is seen on arm64, weaker than the head, and next to not at all on x86_64. So the repair is not whole yet.
+  - Pictures of the exit on both processors are being taken: gh-52417203477, gh-52417216955.
+- 2026-12-29T00:34Z The pictures of the exit (gh-52417203477, arm64): with the repair the whole card fades and blurs out, without it only the top strip.
+  - The check had read the wrong moment: the battery's banner had only just left, and the disk's was still moving up through the places it reads. It waits for rest now, and reads that the surface gets shorter once one has left. Runs: gh-52417888415, gh-52417903884.
+- 2026-12-29T01:08Z The check was still at fault, not the repair: it read the card's place while the card was still moving up, 6 points too low, so its last line was past the card's edge. Seen in the pictures the check itself takes (gh-52421523854): the whole card fades and blurs out. It now reads the place at rest; both processors run again.
+- 2026-12-29T01:25Z The check holds on both processors, three times each: with the repair 52 of 52 (first and last line of the card fade together, 95 and 89, 61 and 54, and so on), without it the last line is gone from the first picture, 6 of 6 red (gh-52422651745 arm64, gh-52422680790 x86_64).
+  - Two of its lines, the shorter surface and the press beside a leaving card, were not seen to fail yet: a fault for each runs.

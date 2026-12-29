@@ -1,11 +1,11 @@
 ---
 id: T1680
 title: Windows: an app that asks to draw its own title bar and draws none
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t2395-grid-frame
 area: kit
 created: 2026-12-26
-updated: 2026-12-26T14:03Z
+updated: 2026-12-29T01:21Z
 ---
 
 ## Goal
@@ -23,3 +23,10 @@ Ways to look at: a command in the menu bar's window menu that puts our frame aro
 - [ ] What a person can do today with such a window is written down from a trial: move it, close it, minimize it, by the keys and from the menu bar
 - [ ] The owner has chosen between the ways that remain, with a preview
 - [ ] A window that draws nothing of its own can always be moved and closed with the pointer alone, shown by a check with a small client
+
+## Log
+
+- 2026-12-29T01:14Z assigned: t2395-grid-frame
+- 2026-12-29T01:19Z started
+- 2026-12-29T01:21Z The trial runs on a hosted machine (gh id in the next entry): the desktop as it ships, a small client that says it draws its own title bar and draws none, and beside it the same client with our frame.
+  - Each way is tried on both: the pointer alone, the dock's menu, the menu bar, the keys, full screen, and an app that has stopped.
