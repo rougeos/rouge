@@ -3,7 +3,7 @@
 // top right", with three and eight people. A press on a person chooses them, as the compositor does. Every
 // value is made up.
 import { useState, type FC } from "react";
-import { entry, isSnapshot } from "@rouge-kit/canvas";
+import { entry, isSnapshot, runNow } from "@rouge-kit/canvas";
 import { fake, Fakes } from "@rouge-kit/react";
 import type { LockState, PasswordSet, SignIn, SignInPerson } from "./lockLine.ts";
 import { LockScreen } from "./lockScreen.tsx";
@@ -36,7 +36,7 @@ const MANY = [...PEOPLE, person("ines", "Inês Duarte"), person("jonas", "Jonas 
 
 const SAME = [ADA, { ...person("tom", "Tom Okafor"), isNameShared: true }, { ...person("tom2", "Tom Okafor"), isNameShared: true }];
 
-const NOW = new Date(2026, 2, 3, 10, 24);
+const NOW = runNow(new Date(2026, 2, 3, 10, 24));
 const YESTERDAY: PasswordSet = { how: "administrator", time: new Date(2026, 2, 2, 14, 5).getTime() / 1000, by: "Eve" };
 const LONG_AGO: PasswordSet = { how: "administrator", time: new Date(2026, 0, 28, 14, 5).getTime() / 1000, by: "Bartholomew Montgomery Featherstonehaugh" };
 

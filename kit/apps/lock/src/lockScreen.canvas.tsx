@@ -2,7 +2,7 @@
 // compositor can tell it of. The approved design beside it is the prototypes' "Lock screen: one person, a
 // bar at the top right". Every value is made up.
 import { useEffect, useRef, useState, type FC } from "react";
-import { entry, isSnapshot } from "@rouge-kit/canvas";
+import { entry, isSnapshot, runNow } from "@rouge-kit/canvas";
 import { Preview } from "@rouge-kit/components";
 import { SIGN_IN } from "@rouge-kit/lock-look";
 import { fake, Fakes } from "@rouge-kit/react";
@@ -42,7 +42,7 @@ const LOCKED: LockState = {
 };
 const BETWEEN: Between = { hasField: true, hasOthers: true, isChanging: false, why: undefined };
 
-const NOW = new Date(2026, 2, 3, 10, 24);
+const NOW = runNow(new Date(2026, 2, 3, 10, 24));
 const YESTERDAY: PasswordSet = { how: "administrator", time: new Date(2026, 2, 2, 14, 5).getTime() / 1000, by: "Eve" };
 const LAYOUTS = { layout: "French", layouts: { names: ["English (US)", "French", "German (Switzerland)"], on: 1 } };
 
