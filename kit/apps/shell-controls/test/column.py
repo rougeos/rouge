@@ -151,6 +151,11 @@ class Column:
         # The column's surface is at the screen's end, under the bar; its bounds are its own.
         ask_ok(self.d.ctl, {"cmd": "test_click", "x": round(SCREEN_WIDTH - WIDTH + x + w / 2), "y": round(BAR_HEIGHT + y + h / 2)})
 
+    def two_fingers(self, dx, edge_mm):
+        """A two-finger scroll sideways and its lift, the rightmost finger `edge_mm` from the edge."""
+        for amount in (dx,) * 5 + (0,):
+            ask_ok(self.d.ctl, {"cmd": "test_scroll", "source": "finger", "dx": amount, "edge_mm": edge_mm, "device": 0})
+
     def stop(self, name):
         for w in self.opened:
             w.stop()
@@ -235,6 +240,19 @@ def with_services():
         check("column.a-press-on-the-clock-closes-it-and-it-stays-closed",
               reopened and closed and c.is_back() and "expanded" not in c.states("menu-bar-clock"),
               {"closed": closed, "column": c.d.node("control-center") is not None, "clock": c.states("menu-bar-clock")})
+
+        # Two fingers from the touchpad's right edge bring it, and back to the right take it away (T2550).
+        ask_ok(c.d.ctl, {"cmd": "test_motion", "x": 300, "y": 400})
+        c.two_fingers(-30, edge_mm=2)
+        opened = c.is_in()
+        check("column.two-fingers-from-the-edge-bring-it", opened and "expanded" in c.states("menu-bar-clock"),
+              {"column": c.d.node("control-center") is not None, "beside": c.beside(), "clock": c.states("menu-bar-clock")})
+        ask_ok(c.d.ctl, {"cmd": "test_motion", "x": SCREEN_WIDTH - 100, "y": 600})
+        c.two_fingers(30, edge_mm=40)
+        closed = c.is_back()
+        said_closed = wait_for(lambda: "expanded" not in c.states("menu-bar-clock"), 3)
+        check("column.two-fingers-to-the-right-take-it-away", bool(opened and closed and said_closed),
+              {"opened": opened, "closed": closed, "clock": c.states("menu-bar-clock")})
 
         # With motion, the edge is seen on its way: the check below that it is not can see it.
         widths = c.area_widths(c.press_clock)

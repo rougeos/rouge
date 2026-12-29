@@ -465,6 +465,16 @@ impl Comp {
         }
     }
 
+    /// Whether the column is asked for or in.
+    pub fn edge_is_wanted(&self) -> bool {
+        self.edge.end > 0 || self.edge.wanted.is_some()
+    }
+
+    /// Whether there is a column that could be seen now. (Shut, it may ask for no keyboard yet.)
+    pub fn edge_can_show(&self) -> bool {
+        self.edge.surface.as_ref().is_some_and(IsAlive::alive) && !self.mode_front_fullscreen(self.main_screen())
+    }
+
     /// Its width and how far from the screen's top it starts, on the screen as it is now.
     fn edge_place(&self) -> (i32, i32) {
         let main = self.main_screen();

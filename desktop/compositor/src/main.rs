@@ -41,6 +41,7 @@ mod display_props;
 mod drag;
 mod early;
 mod edge;
+mod edge_swipe;
 mod ending;
 mod engine;
 mod engine_limits;

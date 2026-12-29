@@ -91,6 +91,11 @@ pub struct Game {
 }
 
 impl Game {
+    /// Whether a game is in front, which has the mode or is to have it.
+    pub fn is_in_front(&self) -> bool {
+        self.wanted.is_some()
+    }
+
     /// The app that has the mode now.
     pub fn on(&self) -> Option<&str> {
         self.on.as_ref().map(|game| game.id.as_str())
