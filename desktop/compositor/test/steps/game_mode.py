@@ -117,6 +117,36 @@ def bus_with(hc):
     return ManagerBus
 
 
+class Bar:
+    """The piece that shows the mode, which reads its feed all the time, as the desktop's program does: the compositor
+    lets nothing be on that a piece has not read of."""
+
+    def __init__(self, hc, listener):
+        self.probe, self.lock, self.is_there = hc.ShellProbe(listener), threading.Lock(), True
+        threading.Thread(target=self.reads, daemon=True).start()
+
+    def __call__(self, line):
+        with self.lock:
+            return self.probe(line)
+
+    def reads(self):
+        while self.is_there:
+            self("feed")
+            time.sleep(0.03)
+
+    def lines(self):
+        return [json.loads(line) for line in json.loads(self("feed"))["lines"]]
+
+    def goes(self, line):
+        self.is_there = False
+        self(line)
+
+    def close(self):
+        self.is_there = False
+        with self.lock:
+            self.probe.close()
+
+
 def step(hc, renderer, target, work):
     if renderer == "gles":  # nothing of it is drawn
         return
@@ -174,7 +204,7 @@ def step(hc, renderer, target, work):
 
     def told():
         """What the bar was told last: the game, and the apps that keep the screen on."""
-        states = [line for line in map(json.loads, json.loads(bar("feed"))["lines"]) if "awake" in line]
+        states = [line for line in bar.lines() if "awake" in line]
         last = states[-1] if states else {}
         return last.get("game"), [a["id"] for a in last.get("awake", [])]
 
@@ -199,20 +229,8 @@ def step(hc, renderer, target, work):
 
     bar = None
     try:
-        bar = hc.ShellProbe(listener)
-        assert hc.wait_for(lambda: any("awake" in line for line in json.loads(bar("feed"))["lines"]), 5), "the bar has no state line"
-
-        # Which app.
-        for app, group, claim, what in (
-                (FILM, unit(FILM, 1), GAME, "a film player's window that calls itself a game"),
-                (FAKE, unit(FAKE, 1), None, "an app that is a tool for games"),
-                (None, unit(GAME, 1), GAME, "a program in no sandbox, in the game's unit"),
-                (GAME, unit(FILM, 9), None, "a game whose program came from another app's unit")):
-            p = window(app, group, claim)
-            p("fullscreen on")
-            time.sleep(0.4)
-            say(not bus.calls and told() == (None, []), f"{what}, full screen, starts nothing: {bus.calls}, {told()}")
-            p.close()
+        bar = Bar(hc, listener)
+        assert hc.wait_for(lambda: any("awake" in line for line in bar.lines()), 5), "the bar has no state line"
 
         # On, by the service manager's word.
         ours = service(unit(GAME, 7))
@@ -243,6 +261,19 @@ def step(hc, renderer, target, work):
         took = stopped(ours, t0)
         ok, got = is_told(off(GAME))
         say(took and GLANCE - 0.1 <= took <= GLANCE + 1.5 and ok, f"no longer full screen, it is stopped after {GLANCE} s: {took}, {got}")
+        # Which app: with nothing in its way, as was seen above.
+        for app, group, claim, what in (
+                (FILM, unit(FILM, 1), GAME, "a film player's window that calls itself a game"),
+                (FAKE, unit(FAKE, 1), None, "an app that is a tool for games"),
+                (None, unit(GAME, 1), GAME, "a program in no sandbox, in the game's unit"),
+                (GAME, unit(FILM, 9), None, "a game whose program came from another app's unit")):
+            t0 = time.monotonic()
+            p = window(app, group, claim)
+            p("fullscreen on")
+            time.sleep(0.6)
+            say(not bus.of("StartUnit", t0) and told() == off(GAME), f"{what}, full screen, starts nothing: {bus.of('StartUnit', t0)}, {told()}")
+            p.close()
+
         game("fullscreen on")
         ok, got = is_told(on(GAME))
         say(ok, f"full screen again, it is on again: {got}")
@@ -286,8 +317,8 @@ def step(hc, renderer, target, work):
 
         # The piece that shows it.
         t0 = time.monotonic()
-        bar("quit")
-        bar = hc.ShellProbe(listener)
+        bar.goes("quit")
+        bar = Bar(hc, listener)
         time.sleep(GLANCE + 0.5)
         say(not bus.of("StopUnit", t0) and told() == on(GAME), f"the bar starts again, and nothing changes: {bus.of('StopUnit', t0)}, {told()}")
 
@@ -319,7 +350,7 @@ def step(hc, renderer, target, work):
         second("fullscreen on")
         ok, got = is_told(on(SECOND))
         t0 = time.monotonic()
-        bar("exit 69 gone")
+        bar.goes("exit 69 gone")
         took = stopped(service(unit(SECOND, 5)), t0)
         say(ok and took, f"with no piece to show it, it is stopped: {got}, {took}")
         say(not [n for n, s in bus.states.items() if s != "inactive" and s != "failed"], f"no unit is left: {bus.states}")
