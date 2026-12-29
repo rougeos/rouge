@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T19:01Z
+updated: 2026-12-29T19:57Z
 ---
 
 ## Goal
@@ -31,3 +31,7 @@ It starts after image 26, which brings web links from apps (T2055).
 - 2026-12-29T11:24Z The kept choice of an app's own links goes to the service that keeps people's answers, together with the install it was made for. Agreed with the desktop's side; its half (T2596) starts after its seventy-second build.
 - 2026-12-29T19:01Z started
 - 2026-12-29T19:01Z The base's half is being written: the portal's front end and the apps service, with their tests.
+- 2026-12-29T19:30Z The base's half is on base/app-links (c1cf34cdba): the portal lets an app's own link through to the desktop, and rouge-apps says which apps declare it. Not yet tried on an image; a trial on a hosted runner is under way. Kit: the contract is in os/docs/apps-service.md, 'Links(scheme)'.
+- 2026-12-29T19:56Z Coordinator: the base's half is on base/app-links (c1cf34cdba), and Kit has its contract. An app's own link, such as example://, is put before the desktop each time, with the installed apps that declare it. Mail, telephone and the other common kinds stay closed until they are decided. Next: its run on an image (gh-52598566333), then both outside readings.
+- 2026-12-29T19:56Z Trial on an image: 21 of 23 rows held. Open: the test app that should get its link noted nothing, though the portal said yes. Not ready to merge.
+- 2026-12-29T19:57Z Coordinator: tried on a virtual machine, 21 of 23 checks hold. The two others are one fault: the portal says yes to the browser's link, but the app it leads to does not note it. The cause is looked for next. Nothing merges before that and both outside readings.

@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-29T19:04Z
+updated: 2026-12-29T19:48Z
 ---
 
 ## Goal
@@ -81,3 +81,8 @@ To settle in the design: which program does it (a small service of the account, 
   - At a removal all branches are read again. One that arrived since the person confirmed means: nothing is removed, and the person is asked again.
 - 2026-12-29T19:03Z Piece 1 (record of an installed app): page written, work on branch base/app-record. The record is ~/apps/<id>/app.toml, written by the apps service's second half.
 - 2026-12-29T19:04Z Put right, from Apps: the folder meant is the app's home (~/apps/<id>/home). Only its empty mount points apps, config and user do not count; the config folder beside home is real data, and app.toml alone is none.
+- 2026-12-29T19:28Z Built: the apps service writes the record, keeps the identifier through updates, marks a removal before the program goes, finishes a cut one, and List has a kept list. Unit tests 183 pass on the build machine; the 2 others need our patched Flatpak and run in the image build.
+- 2026-12-29T19:47Z base/app-record 4d040d170b pushed. The trial on the image is running on a hosted runner and is not read yet; what is left is in the handoff.
+- 2026-12-29T19:48Z Coordinator: the first piece is on base/app-record (4d040d170b). Each installed app has its record in its own folder, which stays through an update. A removed app whose data is kept is listed apart, with name and picture.
+  - Its trial on a virtual machine (gh-52600037068) still runs.
+  - Next: whether an app has data, and one call that reads one app, as Apps asked.

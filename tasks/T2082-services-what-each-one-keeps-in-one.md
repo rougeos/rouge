@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-27T14:04Z
+updated: 2026-12-29T19:22Z
 parent: T1868
 ---
 
@@ -26,3 +26,4 @@ The table goes to the desktop's coordinator, who puts it to the owner with the r
 
 - 2026-12-27T14:01Z started
 - 2026-12-27T14:04Z The page stands at build/t2082/services.md (main checkout's build folder): two tables (computer's, person's), when a database would be better, what protects a file today, recommendation, and a table for engineers. Read from source; nothing built or run. Waiting for the coordinator's read.
+- 2026-12-29T19:22Z The missing services are added to the owner's table, with the day and commit it was read on; it waits for the coordinator's reading.

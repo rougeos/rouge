@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T19:13Z
+updated: 2026-12-29T19:19Z
 ---
 
 ## Goal
@@ -35,3 +35,7 @@ First a page: where such a limit belongs, what the usual apps need, and the smal
 - 2026-12-29T18:50Z The limits are built and read by the coordinator; below them nothing changes for an app. The two outside readings and the first image with them come next. Meant for image 31.
 - 2026-12-29T18:54Z Pushed with main's next joint branch merged in; an image run with the accounts tests is on base run 52590505482.
 - 2026-12-29T19:13Z Both outside readings are in; review points are repaired and pushed without a run. Waiting on base run 52590505482 for F34.
+- 2026-12-29T19:19Z Handed over: branch head 465819a8a9; F34's run 52590505482 was still building.
+- 2026-12-29T19:19Z Coordinator: the repaired limits (465819a8a9) are read and accepted for image 31.
+  - Four review points are repaired, each with a test that failed before; the project's own 12 tests pass.
+  - Not seen yet: the row F34 on an image. Run 52590505482 builds the version before the repair; the repaired one is judged by image 31's run.

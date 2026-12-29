@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T19:15Z
+updated: 2026-12-29T19:40Z
 priority: high
 ---
 
@@ -106,3 +106,7 @@ Lean: 1
   - Tests on the elements pass, and it was tried with the real programs in a container. Not run on an image yet: it goes into image 26.
   - The dialog and Settings need the new word first (Kit), then the image switches it on. Left after that: the prompt itself.
 - 2026-12-29T19:15Z Base half of the question itself is being written on base/is-it-you: polkit's agent, the list, the question with the person's own password. Switched on in the test image alone.
+- 2026-12-29T19:39Z Base half of the question is on base/is-it-you: unit tests of the new parts pass. It has not run on an image yet, and is switched on in the test image alone.
+- 2026-12-29T19:40Z Coordinator: the base's half stands on base/is-it-you (73da2a2c0a): the program that asks the desktop, and the yes given to the system's rights service.
+  - It has only run in tests of its own, never on an image. That row comes next, then both outside readings.
+  - Decided: an administrator's question ends an app's standing question. A no given later in Settings counts for the very next question.
