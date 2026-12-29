@@ -30223,7 +30223,16 @@ def materials(renderer, target, work):
                 pr(f"material win rects 0 0 {w} {h} 0")
                 pr("material win commit")
             wait_for(lambda: stats()["materials"] == 2, 5)
+            # (Laid over the other: a window that opens steps aside instead, T2589.)
+            for c in ("shape drag 0 0 420 40", "shape commit"):
+                pm(c)
             back, mid = byid(wb), byid(wm)
+            to = (back["x"] - 110, back["y"] - 75)
+            ask(ctl, {"cmd": "test_drag", "x": mid["x"] + 60, "y": mid["y"] + 15, "to_x": to[0] + 60, "to_y": to[1] + 15})
+            wait_for(lambda: (byid(wm)["x"], byid(wm)["y"]) == to, 5)
+            time.sleep(0.5)
+            wait_for(lambda: stats()["wide"] == 0, 3)
+            mid = byid(wm)
             x0, y0, x1, y1 = back["x"], back["y"], back["x"] + 200, back["y"] + 150
             over_it = mid["x"] < x0 and mid["y"] < y0 and mid["x"] + 420 > x1 and mid["y"] + 300 > y1
 
