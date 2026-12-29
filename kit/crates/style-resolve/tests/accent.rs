@@ -20,7 +20,7 @@ fn fill(r: &Resolver, class: &str) -> (Value, [Color; 2]) {
 /// Every token of the theme that names a chosen color.
 fn tokens() -> Vec<String> {
     let theme = kit_style_resolve::DESIGN_THEME;
-    theme.lines().filter_map(|l| Some(l.trim().strip_prefix("--color-")?.split_once(": var(--chosen-")?)).map(|(name, rest)| {
+    theme.lines().filter_map(|l| l.trim().strip_prefix("--color-")?.split_once(": var(--chosen-")).map(|(name, rest)| {
         assert!(rest.starts_with(&format!("{name}, ")), "--color-{name} takes the place of the same name");
         name.to_string()
     }).collect()
