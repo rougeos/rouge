@@ -33,7 +33,7 @@ services/disks/disks.bst  # external disks (T2034): TEST/dev image only until bo
 rouge/disks-rights.bst  # what the base gives rouge-disks and takes from everybody else (T2034): only with the service
 services/power/power.bst  # per-user power and brightness service (T601): TEST/dev image only for now
 kit/launcher.bst      # the framework's launcher and the desktop's program (T257, T809): TEST/dev image only for now
-kit/system.bst        # the framework's helper for system values, kit-system (T571): TEST/dev image only, with the framework
+kit/system.bst        # the framework's helper for system values, kit-system (T571), and the reader of the apps' menus (T2454): TEST/dev image only, with the framework
 services/now-playing/now-playing.bst  # the socket and unit of the song's picture (T882): TEST/dev image only, with the framework
 services/x11/x11.bst  # the units of an app's own X server (T919): TEST/dev image only until both outside readings
 rouge/picture-helper.bst  # the picture helper (T675): TEST/dev image only for now, with the framework and Files, which use it

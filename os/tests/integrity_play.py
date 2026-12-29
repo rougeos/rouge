@@ -547,7 +547,8 @@ G10_SANDBOXED = ("com.rougeos.Launch.Sandboxed",
 # two tools it runs. `system.py run FAMILY HELPER`, as the user: the helper
 # started on pipes, its input held open, its first two lines with the
 # seconds each came after the start (read for at most 5 s), then its input
-# closed and its end waited for 3 s. One line of JSON each.
+# closed and its end waited for 3 s. With no FAMILY it is a program that says
+# one line by itself (rouge-menus, T2454). One line of JSON each.
 G9_SYSTEM = r"""import errno, json, os, re, select, stat, subprocess, sys, time
 
 
@@ -585,19 +586,27 @@ def static():
         except (OSError, subprocess.SubprocessError) as e:
             r[key] = [-1, "", str(e)]
     r["tools"] = {t: os.path.isfile(t) and os.access(t, os.X_OK) for t in ("/usr/bin/pw-dump", "/usr/bin/wpctl")}
+    # The reader of the apps' menus beside it (T2454).
+    try:
+        m = os.path.join(r["kit"][0], "rouge-menus")
+        st = os.lstat(m)
+        r["menus"] = [stat.S_ISREG(st.st_mode), oct(st.st_mode & 0o7777), st.st_uid, st.st_gid, "security.capability" in os.listxattr(m)]
+    except OSError as e:
+        r["menus"] = str(e)
     print(json.dumps(r))
 
 
 def run(family, helper):
     t0 = time.monotonic()
     try:
-        p = subprocess.Popen([helper, family], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        p = subprocess.Popen([helper, family] if family else [helper], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     except OSError as e:
         print(json.dumps({"error": str(e)}))
         return
     buf, lines, times = b"", [], []
     fd = p.stdout.fileno()
-    while len(lines) < 2:
+    most = 2 if family else 1
+    while len(lines) < most:
         left = t0 + 5 - time.monotonic()
         if left <= 0 or not select.select([fd], [], [], left)[0]:
             break
@@ -605,7 +614,7 @@ def run(family, helper):
         if not chunk:
             break
         buf += chunk
-        while b"\n" in buf and len(lines) < 2:
+        while b"\n" in buf and len(lines) < most:
             line, buf = buf.split(b"\n", 1)
             lines.append(line.decode("utf-8", "replace")[:2000])
             times.append(round(time.monotonic() - t0, 3))
@@ -1448,7 +1457,8 @@ def t_play():
              "setgid), with no security.capability attribute (reading it gives ENODATA) and nothing from `getcap` for it, "
              "where the same getcap call prints /usr/bin/newuidmap's cap_setuid (so that its answer is a reading); `ldd` "
              "exits 0 and names only linux-vdso.so.1, libc.so.6, libm.so.6, libgcc_s.so.1 and the loader, libc.so.6 among "
-             "them, none not found; /usr/bin/pw-dump and /usr/bin/wpctl are executable files. After `rouge-session start`, "
+             "them, none not found; <folder>/rouge-menus is a regular file, root's, mode exactly 0755, with no security.capability "
+             "attribute; /usr/bin/pw-dump and /usr/bin/wpctl are executable files. After `rouge-session start`, "
              "as the signed-in user, with its input held open: `kit-system power` prints {\"protocol\":1,\"family\":\"power\"} "
              "and then, within 1 s of its start, the no-battery line (source power.battery, state value, isPresent false, "
              "percentage, state, warning, timeToEmpty, timeToFull, health and chargeCycles null, and no other key: the VM has no "
@@ -1456,7 +1466,8 @@ def t_play():
              "within 1 s, either {\"source\":\"sound.output\",\"state\":\"noService\"} or a value with exactly isPresent, "
              "name, volume and isMuted (false and three nulls, or true with a string or null, a number of at least 0 or "
              "null, and a boolean or null); a line of another shape, unknown, or no line fails. Each helper ends with exit "
-             "status 0 within 3 s of its input being closed. Recorded: the lines, their times, the helpers' standard error, "
+             "status 0 within 3 s of its input being closed; so does <folder>/rouge-menus, started the same way, whose first "
+             "line is {\"protocol\":1}. Recorded: the lines, their times, the helpers' standard error, "
              "the binary's size, and the state of upower.service and the user's pipewire and wireplumber units")
     checks9, ev9 = {}, []
     # G10, recorded from the same machine, in G8's second session (task T591,
@@ -1845,6 +1856,7 @@ def t_play():
             and gc_lines[0].startswith("/usr/bin/newuidmap") and "cap_setuid" in gc_lines[0])
         checks9["links glibc (and libgcc_s) only"] = (
             (s9.get("ldd") or [-1])[0] == 0 and links is not None and "libc.so.6" in links and set(links) <= G9_LINKS)
+        checks9["the reader of the apps' menus beside it: root's, mode 0755, no file capabilities"] = s9.get("menus") == [True, "0o755", 0, 0, False]
         checks9["pw-dump and wpctl are there"] = s9.get("tools") == {"/usr/bin/pw-dump": True, "/usr/bin/wpctl": True}
         ev9.append(f"--- the helper as installed, as root\n{json.dumps(s9, indent=1)[:4000]}")
 
@@ -1978,6 +1990,16 @@ def t_play():
                 g9_first(lines, fam) and kind in want and len(times) == 2 and times[1] <= 1.0)
             checks9[f"{fam}: ends when its input is closed"] = r.get("ended") is True and r.get("rc") == 0
             ev9.append(f"--- kit-system {fam}, as the user: {kind or 'not a line it may print'}\n{json.dumps(r, indent=1)[:3000]}")
+        # The reader of the apps' menus, by hand: nothing starts it by itself yet (T2454).
+        _, o = v.run(f"{mgr} python3 -I /run/g7/system.py run '' {os.path.join(os.path.dirname(helper), 'rouge-menus')} 2>&1 | tail -1", timeout=60)
+        try:
+            r = json.loads(o.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            r = {}
+        r = r if isinstance(r, dict) else {}
+        checks9["rouge-menus: started in the session it says its first line, and ends when its input is closed"] = (
+            r.get("lines") == ['{"protocol":1}'] and r.get("ended") is True and r.get("rc") == 0)
+        ev9.append(f"--- rouge-menus, as the user\n{json.dumps(r, indent=1)[:2000]}")
         _, o = v.run(f"echo upower=$(systemctl is-active upower.service); "
                      f"echo pipewire=$({mgr} systemctl --user is-active pipewire.service pipewire.socket wireplumber.service "
                      f"| tr '\\n' ' ')", timeout=60)
