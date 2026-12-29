@@ -250,7 +250,10 @@ def unit_processes(env):
     _, out = ctl("show", "-p", "ControlGroup", "--value", f"rouge-environments-engine@{env}.service")
     found = []
     for procs in glob.glob(f"/sys/fs/cgroup{out}/**/cgroup.procs", recursive=True) if out else []:
-        found += open(procs).read().split()
+        try:
+            found += open(procs).read().split()
+        except OSError:
+            pass  # the group has just gone, and its processes with it
     return found
 
 
