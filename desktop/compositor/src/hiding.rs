@@ -86,6 +86,9 @@ pub struct Hiding {
     /// Its size and its scale, and until when its program draws at the screen's pace for them.
     laid: Option<(Size<i32, Logical>, f64)>,
     settles_until: Option<Instant>,
+    /// Another surface that is off the screen: the question's about the paused apps, with nothing in it
+    /// (paused.rs).
+    pub resting: Option<WlSurface>,
 }
 
 impl Hiding {
@@ -102,7 +105,8 @@ impl Hiding {
     /// `frame` apart.
     pub fn callbacks_apart(&self, surface: &WlSurface, frame: Duration) -> Duration {
         let settles = self.is_it(surface) && self.settles_until.is_some_and(|until| Instant::now() < until);
-        if settles { frame } else { FRAME_THROTTLE }
+        // (The question's is drawn before it is seen.)
+        if settles || self.resting.as_ref() == Some(surface) { frame } else { FRAME_THROTTLE }
     }
 
     /// How far below its place it is now, in points.
@@ -114,10 +118,18 @@ impl Hiding {
     /// How far below its place in the layer map a layer surface is drawn and reached, in points: 0 for every
     /// other one. None: it is off the screen.
     pub fn of(&self, surface: &WlSurface) -> Option<f64> {
+        if self.resting.as_ref() == Some(surface) {
+            return None;
+        }
         if !self.is_it(surface) {
             return Some(0.0);
         }
         Some(self.down()).filter(|d| *d < self.far)
+    }
+
+    /// `of`, for one that is off the screen too.
+    pub fn below(&self, surface: &WlSurface) -> f64 {
+        if self.is_it(surface) { self.down() } else { 0.0 }
     }
 
     fn sets_off(&mut self, is_out: bool, at_once: bool) {
@@ -261,7 +273,7 @@ impl Comp {
     /// Whether it is out now, by all that brings it, keeps it and sends it away.
     pub fn hiding_rule(&mut self) {
         let Some(l) = self.hiding.dock.clone() else { return };
-        if self.lock.is_shut() || self.mode_front_fullscreen(self.surface_screen(l.wl_surface())) {
+        if self.input_is_taken() || self.mode_front_fullscreen(self.surface_screen(l.wl_surface())) {
             self.hiding.looks_until = None;
             return self.hiding_goes(true);
         }
@@ -302,7 +314,7 @@ impl Comp {
     pub fn hiding_shows(&mut self) {
         let now = Instant::now();
         let Some(l) = &self.hiding.dock else { return };
-        let is_covered = self.lock.is_shut() || self.mode_front_fullscreen(self.surface_screen(l.wl_surface()));
+        let is_covered = self.input_is_taken() || self.mode_front_fullscreen(self.surface_screen(l.wl_surface()));
         if is_covered || self.hiding.looked.is_some_and(|at| now.duration_since(at) < LOOK_EVERY) {
             tracing::debug!("the dock is not shown for its piece's word: {}", if is_covered { "it would not be seen" } else { "it was, a moment ago" });
             return;

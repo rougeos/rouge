@@ -72,6 +72,13 @@ const LauncherTile = tiwi(Row)`
   bg-fill-3
 `;
 
+// Read by assistive technology alone, as it is added: it draws nothing.
+const Said = tiwi.view`
+  absolute
+  w-px
+  h-px
+`;
+
 const Separator = tiwi.view`
   absolute
   w-px
@@ -84,7 +91,7 @@ const Separator = tiwi.view`
 
 export const DockBar: FC<DockBarProps> = props => {
   const { size, isHiding, areFoldersOpen, testID, onHide } = props;
-  const { apps, minimized, onLauncher, onPress, onAsk, onBring, onKeep, onDismiss, onForceQuit } = useDockApps(isHiding);
+  const { apps, minimized, movingApp, onLauncher, onPress, onAsk, onBring, onMove, onKeep, onDismiss, onForceQuit } = useDockApps(isHiding);
   const { folders, onOpenItem, onOpenFolder, onView, onRemove } = useDockFolders();
   const room = useRef<HostNode>(null);
   const width = useViewSize(room)?.width;
@@ -133,6 +140,7 @@ export const DockBar: FC<DockBarProps> = props => {
               onPress={() => onPress(app)}
               onAsk={() => onAsk(app)}
               onBring={onBring}
+              onMove={() => onMove(app)}
               onKeep={isKept => onKeep(app, isKept)}
               onDismiss={() => onDismiss(app)}
               onForceQuit={() => onForceQuit(app)}
@@ -157,6 +165,7 @@ export const DockBar: FC<DockBarProps> = props => {
           ))}
         </Bar>
       ) : null}
+      {movingApp !== undefined ? <Said role="status" aria-label={t`Moving a window of ${movingApp}. The arrow keys move it, Return puts it down, and Escape puts it back.`} /> : null}
     </Room>
   );
 };

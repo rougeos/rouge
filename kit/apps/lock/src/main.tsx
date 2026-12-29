@@ -6,7 +6,7 @@
 // So an error is not caught here, unlike in the desktop's program: the framework ends this one on it, and
 // the compositor starts it again.
 import { render } from "@rouge-kit/react";
-import { accounts, network, watch, type Source } from "@rouge-kit/system";
+import { accounts, keyboardLayouts, network, watch, type Source } from "@rouge-kit/system";
 import { watchLock, type LockState } from "./lockLine.ts";
 import { LockProgram } from "./lockProgram.tsx";
 
@@ -35,7 +35,11 @@ const firstState = new Promise<LockState>(resolve => {
 // Started again in the middle of a lock, its first picture is a whole one. At the sign-in screen nobody's
 // account is read: the compositor says who there is.
 await Promise.race([
-  Promise.all([firstState.then(({ signIn }) => signIn ? undefined : read(accounts.list)), read(network.connection)]),
+  Promise.all([
+    firstState.then(({ signIn }) => signIn ? undefined : read(accounts.list)),
+    firstState.then(({ layouts }) => layouts && read(keyboardLayouts)),
+    read(network.connection),
+  ]),
   new Promise(resolve => setTimeout(resolve, FIRST_READING_MS)),
 ]);
 render(<LockProgram />);

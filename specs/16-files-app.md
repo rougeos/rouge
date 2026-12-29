@@ -81,7 +81,11 @@ The current service gives the disk to the first person who opens it. Shared use 
 
 **Connected drives (T2031, T2305).** Before showing “Safe to unplug”, read the [disk state](../os/docs/external-disks.md) again through Kit. Check that the same attachment still has `takingOut.now === "safe"` and the same `since` number. A queued notice expires when that number changes. Closing every volume alone gives no assurance. Another account opening a volume, even for reading, ends the previous confirmation. Treat a missing, unfamiliar or stale value and a lost service as `notKnown`.
 
-Until Kit supplies a fresh check (T2497), withhold the label for a connected drive without a confirmed eject. A second subscription cannot confirm the state at display time. Clear the label when Files asks to open a volume. Discard stale replies and refresh the state on resuming a session. For an open from another app, measure the delay from the service changing its report to Files redrawing the sidebar. A disk that leaves the list still needs its own matching eject result.
+**Before displaying the label (T2497).** Until the new Kit call is available, withhold the label for a connected drive without a confirmed eject. When the watch reports `safe`, call `disks.isSafeNow(attachment, since)` and leave the label hidden until it returns true for the current display. Keep watching `disks.state` to withdraw the label. A disk that leaves the list still needs its own matching eject result.
+
+Give the status component a key containing the attachment and `since`. Unmount it when hidden, when the reading becomes uncertain or when Files asks to open a volume. Discard late replies. Recheck on returning to the sidebar or resuming a session, even if the watch still shows the old number.
+
+Test by confirming drive A, switching to B and opening A elsewhere while the watch is delayed. On returning to A, the label must stay hidden both while the new reading is pending and after it returns false. Also measure how long the sidebar takes to withdraw a visible label after another app opens the drive.
 
 **Idle close trial (T2031, T2035, T2036, T2305, T2325).** If every opener opted in, the service can try closing a volume after a few quiet seconds. It waits longer when the drive sees repeated use. Files follows the service’s report and shows no countdown.
 
@@ -115,13 +119,17 @@ Check a drive still mounted in a development environment after the desktop close
 
 **Finishing a copy (T2323).** Wait for `fsync` to succeed before reporting a completed copy. On slow drives up to 16 MiB per disk can still be waiting in memory after the progress bar reaches the last byte. The limit excludes Btrfs and USB disks at 10 Gb/s or faster. Measure the final wait separately and report a failed write even if every byte was copied.
 
-**When eject is blocked (T111, T2305).** Release idle previews, watchers and search work first. They must never reopen the disk behind a removal notice. Files passes the connection identity and the eject request to the desktop. Files learns only whether the disk was ejected, the person cancelled or the operation failed.
+**When eject is blocked (T111, T2305, under review).** Release idle previews, watchers and search work first. They must never reopen the disk behind a removal notice. Files calls `disks.eject(attachment)` once. The desktop watches the disk service for a new `busy` result from this person’s eject request, even if the request came from another app.
+
+For `kind: "busy"`, Files refreshes its volumes silently. The desktop alone names the apps using the disk (D173), shows the dialog and handles retries on the same attachment. Files keeps its own messages for `failed` and other outcomes. The existing call gives Files neither a list of apps nor a separate reply from the dialog.
+
+The desktop can offer to show an app, ask one or all to quit normally and eject, or cancel. It never forces an app to quit. If an app has no windows and cannot be asked to quit normally, leave it running and offer Try Again. An unknown holder, another account or a system task never gets an app quit action.
+
+**Check on an installed system.** With two Files windows and a chooser open, expect one desktop dialog. If Files itself holds the disk, it handles a request to close as it would an ordinary Quit. Check that a background copy can finish even when its last window has closed.
+
+If an app has unsaved changes, its save question comes to the front. Cancel there or in the desktop notice must stop the eject, even if the person later closes the window. After a successful quit and retry, check the new eject number before showing removal advice.
 
 **Proposed for review in T111.** Before requesting eject, the desktop warns if a running app received a file from the drive and might still need to save. A grant alone does not prove the file is open or prevent the person from continuing. Cancelling here must preserve access without sending an eject request.
-
-Under D173 the desktop alone names the apps still using the drive. It offers to show an app, ask one or all to quit normally and eject, or cancel. An unknown holder, another account or a system task never gets an app quit action. Forced quit remains an open suggestion outside this flow.
-
-If an app has unsaved changes, its save question comes to the front. Cancel there ends the entire eject request without retry, even when Files itself is saving. Otherwise, once all holders release the drive, the desktop retries eject on the same connection and checks the result.
 
 **Integration plan (OS T2034, Kit T2035).** The system reports which disks this account can use. Each connection has a new identity. Each mount of a volume gets a fresh identity and folder, even when the disk has stayed connected. Files gets that folder from the current system state. Kit checks the mount before and after opening the root folder. Files starts at that open folder for browsing, the chooser and each end of a transfer. Kit T2045 opens a folder beneath it without crossing onto another volume. A retry starts from that same root. A fresh document at the chosen name in the same folder can qualify under D532. A different mount cannot. [D504](../decisions/D504-files-refused-folder-requests.md) still applies when another app asks Files to show an arbitrary path outside Home.
 
@@ -141,8 +149,8 @@ If the result is `busy`, some volumes may already be closed. Read the remaining 
 
 | What Files receives | What Files can tell the person |
 | --- | --- |
-| `Unavailable` with reason `busy` | This request did nothing. The service already has eight requests for this person. Offer to try later. |
-| `NotEjected` with reason `busy` and an eject number | The system tried to eject the disk. Some volumes were still held. Check the current list before identifying them because other volumes may have closed. |
+| `Unavailable` with reason `busy` | The service already has eight requests for this person. No eject started. Files offers to try later. |
+| `NotEjected` with reason `busy` and an eject number | The system tried to eject the disk. Some volumes may have closed. Refresh the list and leave the explanation and retry to the desktop (T111). |
 | `NotKnown` or no reply | The outcome is uncertain. A connection may close before a request starts or while an eject continues. Read the current list before offering another action. |
 
 For a lost Open reply, check the volume and its opening. For a lost Eject reply, look for a pending eject or a newer result for the same attachment. Even when a reply arrives, Kit can return a later result for that attachment. Its number describes the disk and cannot identify which window asked. An earlier success cannot confirm this eject. The service clears `ejected` and `vanished` when it restarts. If the evidence is missing, keep the outcome unknown.

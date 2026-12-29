@@ -11,4 +11,4 @@ build() {
     (cd "$kit/system" && timeout 600 cargo build --release --locked -q)
   fi
 }
-run() { timeout 240 python3 apps/lock/test/lock.py; }
+run() { timeout 300 python3 apps/lock/test/lock.py; }

@@ -26,12 +26,13 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from assistive import assistive  # noqa: E402
+from atspi import Client  # noqa: E402
 from checks import check, failures  # noqa: E402
 from driving import click, key, wait_for  # noqa: E402
 from kitapp import App, find, pointer, window_rect  # noqa: E402
 from reading import bounds, focused, in_view, out  # noqa: E402
 from row_menu import (  # noqa: E402
-    MENU, about, apart, choose, closed, dismiss, ground, none_opens, opened, ringed, secondary, secondary_on,
+    MENU, about, apart, choose, closed, dismiss, ground, menu_by_client, none_opens, opened, ringed, secondary, secondary_on,
 )
 
 BUNDLE = os.path.join(HERE, "app", "dist", "rowMenuSidebar.mjs")
@@ -87,6 +88,17 @@ def pressed(a):
     secondary(a, x - 6, y + h / 2)
     check("row-menu-sidebar.beside-the-fill.is-the-rows", opened(a) == "projects", about(a))
     dismiss(a)
+
+
+def client(a):
+    c = Client(a.p.pid)
+    time.sleep(1.0)
+    objects = c.walk()
+    row = lambda name: next((n for n in objects if n["name"] == name and "Action" in n["ifaces"]), None)
+    held = state(a)
+    got = menu_by_client(a, c, row("Projects"), "sb-projects")
+    check("row-menu-sidebar.client.show-menu.about-that-row", got.get("about") == "projects" and state(a) == held, got)
+    check("row-menu-sidebar.client.show-menu.under-that-row", got.get("under") is True, got)
 
 
 def nothing_there(a):
@@ -322,7 +334,7 @@ def main():
         a.wait_first_frame(30)
         a.wait_sockets()
         a.inspect.idle(5)
-        for part in (pressed, nothing_there, primary, away_pointer, away_keys, ring_returns, scrolled, edited, variant, plain):
+        for part in (client, pressed, nothing_there, primary, away_pointer, away_keys, ring_returns, scrolled, edited, variant, plain):
             try:
                 part(a)
             except Exception as e:  # noqa: BLE001

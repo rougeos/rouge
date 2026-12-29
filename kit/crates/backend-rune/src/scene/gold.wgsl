@@ -65,7 +65,8 @@ struct U {
     ground: vec4f,
     // The flare's color, linear; w: how dark the veil is at the top and the bottom (0 none).
     flare: vec4f,
-    // The accent (one flake in seventeen, and the warm discs), linear.
+    // The accent (one flake in seventeen, and the warm discs), linear; w: how much of the shape is
+    // there, 0 to 1 (it can come in).
     accent: vec4f,
     // x: one band of depth alone (0 all, 1 near, 2 mid, 3 far); the shape's look: y its tint
     // toward the metal, z its light where no shaft reaches, w what a shaft adds.
@@ -738,7 +739,7 @@ fn fs_front(@builtin(position) fc: vec4f) -> @location(0) vec4f {
     // The shape blurs with the interface as the move goes (T310).
     let e = u.enter.x;
     let soft = u.enter.w * u.look.z * select(e * e * (3.0 - 2.0 * e), e, u.field.y > 0.5);
-    let m = mask_soft(local, soft);
+    let m = mask_soft(local, soft) * u.accent.w;
     let encoded = u.cam.w > 0.5;
     var out = lit;
     if (encoded) {

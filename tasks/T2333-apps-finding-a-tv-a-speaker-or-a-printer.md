@@ -5,7 +5,8 @@ status: in-progress
 owner: t2143-app-network
 area: os
 created: 2026-12-28
-updated: 2026-12-28T22:54Z
+updated: 2026-12-29T00:18Z
+blocked: Finished. It is in the twenty-third joint branch and closes when that lands.
 parent: T2143
 ---
 
@@ -69,3 +70,4 @@ It lets through what the apps ask and what devices answer. It passes on nothing 
 - 2026-12-28T22:17Z Head for the image's lint of the relay's unit made, not pushed: check-sources 37 passed, 0 failed; units against the image's rule 0 problems.
 - 2026-12-28T22:18Z The relay's branch is pushed again, with the image's lint on its unit for the first time: run 52397467942.
 - 2026-12-28T22:54Z Run 52397467942 on 5c1b2b6c30, green: image lint (x86_64) passed with the relay's unit (service-check: pass), G35 142 of 142 checks, G41 46 of 46. Selective run: no aarch64 lint.
+- 2026-12-29T00:18Z blocked: Finished. It is in the twenty-third joint branch and closes when that lands.

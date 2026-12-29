@@ -3,7 +3,7 @@
 import { controller } from "@rouge-kit/react";
 import { useEffect, useState } from "react";
 import { askForTyping, watchTyping, type TypingMethod, type TypingState } from "@rouge-kit/shell-feed";
-import { keyboardLayouts, useSystemValue, type KeyboardLayout, type SystemValue } from "@rouge-kit/system";
+import { keyboardLayouts, translatedLayout, useSystemValue } from "@rouge-kit/system";
 
 //
 // Types.
@@ -16,19 +16,6 @@ export interface TypingController {
    *  bar's language. */
   readonly typing: TypingState | undefined;
   readonly choose: (method: TypingMethod) => void;
-}
-
-//
-// Functions.
-//
-
-/** With a layout's name in the bar's language. The compositor tells the English one, and it stays where the
- *  list is not read or has no translation, so there always is a name. */
-function named(method: TypingMethod, layouts: SystemValue<readonly KeyboardLayout[]>): TypingMethod {
-  if (!("layout" in method) || layouts.kind !== "value") {
-    return method;
-  }
-  return { ...method, name: layouts.value.find(one => one.englishName === method.name)?.name ?? method.name };
 }
 
 //
@@ -46,5 +33,5 @@ export const useTyping = controller(function useTyping(): TypingController {
     return watch.stop;
   }, []);
 
-  return { typing: typing && { ...typing, methods: typing.methods.map(method => named(method, layouts)) }, choose: askForTyping };
+  return { typing: typing && { ...typing, methods: typing.methods.map(method => "layout" in method ? { ...method, name: translatedLayout(layouts, method.name) } : method) }, choose: askForTyping };
 });

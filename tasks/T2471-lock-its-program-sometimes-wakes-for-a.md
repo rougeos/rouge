@@ -5,7 +5,7 @@ status: in-progress
 owner: t2386-drawn-icons
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T00:00Z
+updated: 2026-12-29T00:07Z
 blocked: waits for the next burst in a joined run
 ---
 
@@ -61,3 +61,4 @@ It costs nothing that a person sees. The check is red about once in some hundred
   - A new job runs the check as it is and with a burst made by hand.
 - 2026-12-29T00:00Z The recorder works (gh-52410602894): the part lock as it is has 34 PASS and no KNOWN line; with a burst made by hand 34 PASS and one KNOWN line, with each thread's wakes, their rhythm, the faults and the CPU time. Handed in for the 68th: base 62847bd06d, head 2836db31db.
 - 2026-12-29T00:00Z blocked: waits for the next burst in a joined run
+- 2026-12-29T00:07Z The recorder is in the 68th's joint tree: the next burst in any run says at what rhythm the program woke, and whether it read from the disk.

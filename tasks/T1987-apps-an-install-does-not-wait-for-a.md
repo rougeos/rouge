@@ -5,7 +5,7 @@ status: in-progress
 owner: t1138-app-names
 area: os
 created: 2026-12-27
-updated: 2026-12-28T22:36Z
+updated: 2026-12-29T02:30Z
 parent: T516
 ---
 
@@ -45,3 +45,7 @@ First it is tried with the apps service itself, which people's installs go throu
 - 2026-12-28T21:06Z Run 52376500371: all 85 F14 checks held; F14 is red only for its count (83). The new check also proved nothing: the later source was known to have the runtime and was asked first. Both repaired in the test, local commit; to be read, then F14 by hand.
 - 2026-12-28T21:07Z Test repair read and pushed (8dcbc15ab3). F14 started by hand: accounts run 52385757777, part FP, on run 52376500371's image. Its result is still to be read.
 - 2026-12-28T22:36Z Finished, and green on an image. It lands with the twenty-third joint branch, and is closed then. Nobody works on it until then.
+- 2026-12-29T00:16Z Finished, and in the twenty-third joint branch, whose first full run is under way (52406749707). Nobody works on it until that is read.
+- 2026-12-29T01:58Z Its rows were green in the twenty-third's first full run (52406749707). The second one is under way (52427324947); the task is closed when that branch is on main.
+- 2026-12-29T02:01Z F14's 'no network is Offline' was red once on main (52413087791): the question was cut after 28 s with SourceDown, so a default route was there again at its end; a green run answers Offline in 3 s. Test repair on the local branch base/f14-offline: the network's device is disconnected for that question, and the routes are recorded at its end. Not run.
+- 2026-12-29T02:30Z The repaired check of an app store without a network is green on main's image (part FP, run 52430313846): the service answers 'offline' after 3 s, with the network really gone until the answer is there. All 31 rows of that part are as they should be. It goes into the twenty-fourth joint branch.

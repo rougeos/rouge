@@ -5,7 +5,7 @@ status: in-progress
 owner: t2411-drag-stop
 area: kit
 created: 2026-12-18
-updated: 2026-12-28T23:50Z
+updated: 2026-12-29T02:27Z
 ---
 
 ## Goal
@@ -61,3 +61,19 @@ Each guarantee ends as a check that tries to break it.
 - 2026-12-28T23:50Z started
 - 2026-12-28T23:50Z Started: the list first, each way an app could crash, stall or take over the desktop, read in the source with the check that shows it.
   - On kit/t109-priority, from the tree of the desktop's sixty-eighth build.
+- 2026-12-29T01:02Z The portal, on the build machine (run 20261229-005901-88ed): its clippy, unit tests and both of its checks pass.
+  - Started again in the middle of a film, it goes on with the requests that were open, and with none of another front end's.
+  - Each of the three was seen to fail: the open requests not kept, another front end's kept, long answers cut short.
+  - The compositor's check of damage without end (run 20261229-005359-7e07): it grew by 0 MB, and by 95 MB with the fault (limit 20).
+  - kit/joint-68 as it is now is merged into the branch (cbcb2698ca).
+- 2026-12-29T01:26Z The workflow desktop on both processors (run 52422180342): build, clippy, unit tests, scanout and touchpad pass, and both of the new steps, turns and shares, on both renderers.
+  - Red for three reasons, all of this branch, now repaired (5c8a302900) and being proven:
+  - an older check with 6,000 surfaces in one app, more than the 2,048 an app may now have;
+  - the same in the check of who holds many descriptors;
+  - and the vendored crate was not on the list of notices.
+- 2026-12-29T02:27Z The whole workflow desktop is green on both processors, 24 of 24 jobs (run 52430611784, b8d108c4ba).
+  - Beside 1 and 4 programs that write without a pause a key takes 16 ms at the most, and another app is answered in 23 ms at the most.
+  - At the limits, 2,046 parts of a window or 512 windows, another app draws as it does alone.
+  - Three older checks made more in one app than an app may have. They stay within it now, each with the fault it is for or its own red run seen.
+  - A trial that counts an app's objects ten times a second found no other (run 52430594767, arm64).
+  - kit/joint-68 of 02:26Z is merged in again (4f7aca5061); that head is being checked on the build machine.

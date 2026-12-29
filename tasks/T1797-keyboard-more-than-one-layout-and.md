@@ -5,7 +5,7 @@ status: in-progress
 owner: t2395-grid-frame
 area: kit
 created: 2026-12-26
-updated: 2026-12-29T00:03Z
+updated: 2026-12-29T01:43Z
 ---
 
 ## Goal
@@ -63,3 +63,5 @@ With such a layout alone, a shortcut that names a Latin letter finds none. Contr
 - 2026-12-29T00:03Z checked: With a layout without Latin letters, the desktop's own shortcuts and those of our apps work by the key's place, Control-Command-Q included
 - 2026-12-29T00:03Z checked: Seen with a Russian and a Greek layout under our compositor
 - 2026-12-29T00:03Z Shortcuts by the key's place are on main with the sixty-seventh build (d3b0f05777). The first item, several layouts and the key between them, comes with the sixty-eighth (T2485).
+- 2026-12-29T01:43Z Items 2 and 3 are built, accepted and in a joint branch. Nothing is being worked on here: they are ticked once that branch is on main.
+- 2026-12-29T01:43Z Correction to the entry before: items 2 and 3 are ticked and on main since 00:03Z, with the 67th build. What is open is the first item, which comes with the 68th (T2485), and is not mine to build.

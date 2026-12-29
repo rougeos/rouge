@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T23:50Z
+updated: 2026-12-29T02:02Z
 parent: T1619
 ---
 
@@ -61,3 +61,8 @@ The list is there at every start, whichever system is chosen. It shows the other
   - Our loader on the shared partition was replaced with a power cut before and after every step: it was there whole after all 175 cuts and 468 partial writes, and the other system's files were as before.
   - Next: read, then the parts IW, IG and I on a new image.
 - 2026-12-28T23:50Z reworded item 2 of 'Done when'; it was: The list shows a Windows on the same disk and one on another disk, and each starts from it
+- 2026-12-29T00:33Z One commit on top, with T1619's last piece: the look before our loader on a shared partition is replaced, and the check at a start. This branch now holds both tasks.
+  - Next: read, then an image and the update tests' parts IW, IG and I. I19 has one row more, which has not run on an image yet.
+- 2026-12-29T00:51Z Main, with the twenty-second joint branch, is merged in; two lists were in conflict. Source checks: 37 passed on the Mac, 41 on Linux, 0 failed; the installer's and the updater's own tests pass on both. Not pushed: the coordinator reads it and pushes once main's image is saved.
+  - The page now says how a person has Windows check its start-up partition, which has no drive letter. A real Windows has to show whether it does so by itself.
+- 2026-12-29T02:02Z Main is merged (c10fb5201a) and the review points are repaired on top, ending at e192769c7f; not pushed. After the image: parts IW, IG and I by hand.

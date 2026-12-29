@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T00:05Z
+updated: 2026-12-29T02:00Z
 parent: T178
 ---
 
@@ -25,7 +25,7 @@ Nothing that is in use today is known to have lost a file.
 ## Done when
 
 - [ ] A person is told in time that their disk is nearly full, in our own words, with the way to Settings' page on disk space
-- [ ] In a person's folder on our image a save keeps the old file where a copy fills the disk and stops when it is refused, also with the ways of saving that lost it before; seen red without the change. (Where a copy goes on after it is refused, no room kept back helps: that waits for GLib's repair, the last item.)
+- [ ] In a person's folder on our image a save keeps the old file where a copy fills the disk and stops when it is refused, also with the ways of saving that lost it before; seen red without the change. (A spare handed over at the last moment was built and measured on 2026-12-29 and does not keep this: see the log. It waits for GLib's repair, the last item, or for a better idea.)
 - [ ] The same question is answered for external disks: what Files does before it replaces a file on a volume with no room left
 - [ ] GLib's release with the repair is in our base and in the runtime that apps use, or a note says when it is expected
 
@@ -72,3 +72,30 @@ Nothing that is in use today is known to have lost a file.
   - So it is built for the first case, and the second item now says what it does not cover.
 - 2026-12-28T23:52Z The last room of 96 MiB is being built: set aside for each signed-in person, handed over once when their folder is full. First the design of when it is set aside again, and how soon the service notices.
 - 2026-12-29T00:05Z The rule for the last room is read by both outside readers in its second form. It no longer goes to and fro. Review points are being repaired; the room kept back is built on top of it.
+- 2026-12-29T01:05Z The repairs of the rule that shares out the last room are read and accepted: one look for both rules, and a growth that fails is tried again after ten seconds, then less and less often.
+  - The spare room for a full folder is changed: it is handed over when the folder is really full, because a slow copy took it otherwise. It protects what is saved after that moment.
+- 2026-12-29T01:16Z The spare for a full folder goes on as it is built. In the four rounds so far with a fast copy beside it, none of 100 saves a second was lost once the spare was there, 0.1 to 0.6 seconds after the first refusal.
+  - Still to come: the rounds with a slow and a retrying copy, and what it costs at rest.
+- 2026-12-29T01:32Z The spare room for a full folder is tried on our image with the account service itself, a hundred saves a second beside one large copy.
+  - Handed over when 128 MiB were left, a slow copy took it too, and 89 files were lost. Handed over when nothing was free, it once came a quarter of a second before the copy was refused, and 11 files were lost.
+  - Now the service first asks for a little room itself and waits until that is refused: whoever asked before it has then been refused too. In eight short rounds, four of them on a disk slowed to 100 MB/s, it came 0.13 to 0.48 seconds after the refusal, and nothing saved after it was lost.
+  - In that gap a save can still lose its file: 20 did, in two of the eight rounds.
+  - Longer rounds are running: a slow copy, a fast one, one that tries again, and saves at a person's pace. Nothing is pushed.
+- 2026-12-29T01:37Z The repairs of the last-room rule (40effe82d2, not pushed yet): the whole unit suite is green, 414 passed, 0 failed, 98 root tests left out, in 194 s with its files in memory. The sources check on the same commit: 37 passed, 0 failed, 4 not run on a Mac.
+- 2026-12-29T01:38Z The rule for a full folder is finished and pushed: a folder that runs out gets the room that is left on the disk, in equal parts with the others that run out. The whole unit suite is green, 414 tests; the 98 tests that need a real disk run on hosted machines now.
+  - The room kept back for the last moment is still being measured. What the first figures say: between the first refusal and the moment that room arrives, 0.1 to 0.5 seconds, a file that is saved can still be lost on a slow disk.
+- 2026-12-29T01:40Z The spare: stopped, as agreed for this case. In one of nine rounds with a slow copy (30 MiB a second, which pauses 0.13 s between its writes) the spare was handed over 3.5 s before the copy was refused, the copy took it, and 50 of 1640 files saved after that were lost, as they are without a spare.
+  - The cause: a copy that pauses while the last 2 MiB are not quite used looks the same as one that was refused. 144 KiB were free then; after real refusals 20 to 258 KiB are.
+  - The other rounds go on, so that the table is whole. Nothing of the spare is committed.
+- 2026-12-29T01:40Z Correction of the entry before: it was one of five rounds with a slow copy, not one of nine. The eight short rounds of before were all with a fast copy.
+- 2026-12-29T01:42Z reworded item 2 of 'Done when'; it was: In a person's folder on our image a save keeps the old file where a copy fills the disk and stops when it is refused, also with the ways of saving that lost it before; seen red without the change. (Where a copy goes on after it is refused, no room kept back helps: that waits for GLib's repair, the last item.)
+- 2026-12-29T01:42Z The spare for the last moment is given up, not only for the next image. From outside, a copy that pauses looks the same as one that was refused, so the spare can come too early, and then the copy takes it.
+  - Waiting longer only moves the fault to a copy that pauses longer.
+  - What stays: the warning under 10 GB and under 2 GB, and the finished rule that a full folder gets whatever room is left on the disk.
+  - New, and asked of the Files app: a copy that cannot fit is not begun. That is the most likely way in which a disk fills up.
+- 2026-12-29T01:59Z The tests of the finished rule on real file systems are green on hosted machines (run 52426617711, commit 40effe82d2, all three parts). The rule waits for the twenty-fourth joint branch.
+- 2026-12-29T01:59Z The room kept back for the last moment is given up. In 17 of 18 rounds it kept every file that was saved after it was handed over; in one a slow copy took it.
+  - Spec 26 says what was tried and why it cannot keep its promise: from outside, a copy that pauses looks like one that was refused. That is one commit of words, not pushed yet.
+  - The answer today is the desktop's warning under 10 GiB and under 2 GiB. The rule that gives a full folder the disk's last room stays, and its root tests are green (run 52426617711).
+- 2026-12-29T02:00Z Spec 26 says what was tried and why it was left out: in 17 of 18 rounds no save after the spare arrived lost its file, in one the copy took it. The rounds with a copy that tries again gave no figure, and one save a second was never tried.
+  - Pushed with the rule on base/full-folder, for the twenty-fourth.

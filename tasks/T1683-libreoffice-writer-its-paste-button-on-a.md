@@ -5,7 +5,8 @@ status: in-progress
 owner: t614-notch-title
 area: kit
 created: 2026-12-26
-updated: 2026-12-28T23:59Z
+updated: 2026-12-29T01:59Z
+blocked: Its last item is in the desktop's 68th build and is ticked when that is on main.
 ---
 
 ## Goal
@@ -25,7 +26,7 @@ The trial's script is kept by t448-resize-corners.
 ## Done when
 
 - [x] Known why its Paste button on a window behind pastes nothing, from its own log and the compositor's
-- [ ] If the order in which the desktop hands over the clipboard is the reason, a trial shows Writer pasting with the other order, and the rule of T781 (D247) still holds in that order
+- [x] If the order in which the desktop hands over the clipboard is the reason, a trial shows Writer pasting with the other order, and the rule of T781 (D247) still holds in that order
 - [ ] Repaired on main with a check, or written down with its reason
 
 ## Log
@@ -79,3 +80,12 @@ The trial's script is kept by t448-resize-corners.
 - 2026-12-28T23:59Z On the head with `kit/joint-68` (`74eadb8117`, gh-52411285255): the build, 649 unit tests, clippy and the steps `first_click_paste` (71), `first_click` (61), `pasted` (57) and `toolkits` (157) are green.
   - On the head before it (gh-52408999796): the framework's seven parts that run under the compositor are green. One line of them, `column.keep-awake`, was not judged: my job had no client of the check beside the compositor.
   - A gap of mine, being closed: D247's step ran with stand-ins of no known toolkit, so not in the held order. It runs again with all of them known as GTK 3, and the new step has a line for it (head `68c4320e14`, gh-52412925263).
+- 2026-12-29T00:07Z D247's rule holds in the held order (head `68c4320e14`, gh-52412925263, arm64): its whole step is green with every stand-in known as an app on GTK 3, on both renderers. The new step has a line for it too: an app that asks before the release is given the copy, since the click is a press in it.
+  - The same head: 649 unit tests, clippy, and the steps `first_click_paste`, `first_click` and `pasted` are green. x86_64 is running (gh-52413863801).
+  - A correction of my counts above: each was one too high, as it had the step's closing line in it. The steps have 72 lines (36 on each renderer), 60 and 56.
+- 2026-12-29T00:07Z checked: If the order in which the desktop hands over the clipboard is the reason, a trial shows Writer pasting with the other order, and the rule of T781 (D247) still holds in that order
+- 2026-12-29T00:15Z Handed in for the 68th: `kit/t1683-paste`, head `68c4320e14`, on `kit/joint-68`.
+  - x86_64 is green on it too (gh-52413863801): 649 unit tests, clippy and the steps `first_click_paste`, `first_click`, `pasted` and `toolkits`.
+  - Not tried: LibreOffice as a Flatpak, a real mouse or touchpad on the test PC, the real apps on x86_64. Not in a check: a session that is paused on a real card sends the release first.
+- 2026-12-29T00:19Z In the 68th joint tree. The exception in the order is written into D213's record.
+- 2026-12-29T01:59Z blocked: Its last item is in the desktop's 68th build and is ticked when that is on main.

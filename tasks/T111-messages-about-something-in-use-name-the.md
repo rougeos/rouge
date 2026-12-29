@@ -1,11 +1,11 @@
 ---
 id: T111
 title: An app's "in use" error: the shell draws the message and names the holder (D88)
-status: queued
-owner: kit coordinator
+status: in-progress
+owner: t111-disk-in-use
 area: kit
 created: 2026-12-18
-updated: 2026-12-28T08:30Z
+updated: 2026-12-29T02:14Z
 ---
 
 ## Goal
@@ -69,3 +69,26 @@ It waits for the base's proposal on what is known of a disk in use (T2305). The 
   - A drive that another person of this computer uses too: the dialog names that person, leaves their work alone, and offers nothing against their apps (D456).
   - Apps that were given a file on the drive and still run are named as a warning, not as a refusal: such an app may still have it open, and a later save could fail. Cancel, and an explicit choice to go on.
   - Cancel sends no eject, and a save after it still works.
+- 2026-12-29T00:38Z assigned: t111-disk-in-use
+- 2026-12-29T00:38Z Begun: the first case, a disk that cannot be ejected yet. The other person's name comes from the disk service (held_by); the app's name comes from a library of the base that runs in the desktop's own helper, agreed on 2026-12-29. A working version goes to main with what the goal says; its look stays open for the owner.
+- 2026-12-29T00:39Z started
+- 2026-12-29T00:40Z Read the disk service, the desktop's dialogs and the compositor's closing. The flow is written on a page for the coordinator. Found: the desktop has no ordinary Quit for one app yet; only Force Quit, and the closing of all windows before a session ends. Next: the dialog with its canvas entries.
+- 2026-12-29T01:02Z Flow, dialog and the quit word are on kit/t111-disk-in-use (330ae20f17..58ec542bb5).
+  - Pictures of the twelve cases looked at, light and dark (job gh-52419297202).
+  - Unit tests of the flow pass here (45 in apps/shell-questions, 2 for the look's line).
+  - First compositor run (gh-52419682013) was red: clippy, and the step's apps did not say their ids. Repaired; running again (gh-52421774895), with the behaviour check and its faults (gh-52421789743).
+  - The helper's part (kit-system holders) waits for the crate rouge-who on a pushed branch.
+- 2026-12-29T01:58Z Read by t2200-system-menu (8aa0a6f36d, the compositor's part): two things to repair before it joins. A line that names many apps passes the feed's 512 bytes, which ends the desktop's side for writing; and an end that begins drops the order without taking back what it had asked. Three smaller points and four missing lines of the check are in #17854 or the message after #17853.
+- 2026-12-29T01:58Z The reading named in the line before is message #17857.
+- 2026-12-29T01:58Z Read by a second agent before the join: two faults and three smaller points, all to be repaired. An order to quit names its sender, the disk's notice or the dock, so that one never takes back the other's.
+- 2026-12-29T01:59Z Two more cases from the apps' coordinator, both to be repaired before the join.
+  - An app that holds a disk and has no window is never ended by force: it may still be writing. It is asked where it can be, else it runs on and the notice offers Try Again.
+  - Cancel in an app's own question about saving ends the order: no eject follows when the window is closed later.
+- 2026-12-29T02:13Z kit/t111-disk-in-use at 4d69c16c85.
+  - kit-system takes rouge-who in (merged base/who-library; clippy and 167 tests green, a held folder read end to end, gh-52428707728).
+  - Behavior part disk-question: 8 checks, each seen red with its fault; clean 8/0 twice (gh-52429117498).
+  - The part questions is red in 2 of 50 on the base a7523272a3 as well: the desktop calls Uses of com.rougeos.Permissions, which that check's stand-in does not expect (not T111's).
+  - t2200-system-menu read the compositor's part; their findings repaired in 4d69c16c85, checks running.
+- 2026-12-29T02:14Z Second reading by t2200-system-menu (8aa0a6f36d..4d69c16c85, code only, nothing run): what is in it is right.
+  - Not in it yet, of what was decided: an order not taken is answered, an order names its sender, a limit on the number of apps that can be reached, no app ended by force, Cancel in an app's own question ends the order, and four lines of the check.
+  - Found for the Cancel case: the compositor's order forgets a window as its question comes up, so it cannot see how it was answered; Save looks like Cancel until the app has written; and the notice ejects by itself once the holders let go, also after a Cancel.

@@ -530,7 +530,7 @@ impl Comp {
             Why::Screen
         } else if self.mode_front_fullscreen(main) {
             Why::FullScreen
-        } else if self.exclusive_over_edge().is_some() {
+        } else if self.exclusive_over_edge().is_some() || self.asking.has_input() {
             Why::Keyboard
         } else if self.edge.end > 0 && !is_ready {
             Why::Surface

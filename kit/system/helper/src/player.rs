@@ -36,7 +36,9 @@
 //! only if N is still its number: a write pressed on another player is answered superseded and
 //! touches nobody. `{"action":"seek","player":N,"track":M,"seconds":S}` goes to a place in its track,
 //! and only in the song M; the player is given its own id of the track with it, so that one that has
-//! just gone on to another passes it over.
+//! just gone on to another passes it over. `{"action":"pauseAll"}` (T2489) names none: every player that
+//! plays is paused, whichever is shown, each once and side by side, and the writes that wait are
+//! superseded, so that no play pressed before it starts one after it.
 //!
 //! The helper sleeps until the bus, the app or a call's end says something, or until the next line
 //! may be written or the next read begin. It uses the clock to ask again in two cases only: while
@@ -123,6 +125,8 @@ enum Event {
     Read(Who, Result<Answer, Known>),
     /// A write's call ended.
     Called(u64, Json),
+    /// The calls of a pause of all ended.
+    PausedAll(u64, Json),
     /// The run for a picture ended.
     Artwork(artwork::Answer),
     BusEnded,
@@ -307,7 +311,10 @@ async fn follow(
         match event {
             None | Some(Event::Signal(_)) => {}
             // It may end before its list fails for that.
-            Some(Event::BusEnded) => return starting.is_none().then(bus::ended),
+            Some(Event::BusEnded) => {
+                writes.give_up_all();
+                return starting.is_none().then(bus::ended);
+            }
             Some(Event::Listed(listed)) => {
                 reads.ended(BUS);
                 let changed = changed_since.take().unwrap_or_default();
@@ -331,7 +338,10 @@ async fn follow(
                         }
                         starting.get_or_insert(new);
                     }
-                    Err(failure) if starting.is_none() => return Some(failure),
+                    Err(failure) if starting.is_none() => {
+                        writes.give_up_all();
+                        return Some(failure);
+                    }
                     // Those kept stay, and it is read again, by the rules of any read.
                     Err(_) => reads.want(BUS, Instant::now()),
                 }
@@ -363,6 +373,7 @@ async fn follow(
                     reads.want(&who.owner, Instant::now());
                 }
             }
+            Some(Event::PausedAll(id, result)) => lines::send(&answer(Some(id), result)),
             Some(Event::Artwork(answer)) => asker.ended(answer, Instant::now()),
             Some(Event::Input(line)) => match artwork::is_watched(&line) {
                 Some(is_watched) => {
@@ -723,6 +734,15 @@ impl Action {
     }
 }
 
+/// What a write asks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Asked {
+    /// A press on the player of this number.
+    Press(Action, u64),
+    /// Every player that plays is to pause.
+    PauseAll,
+}
+
 /// The call under way, and for a place in a track, whose.
 struct Running {
     id: u64,
@@ -736,6 +756,8 @@ struct Writes {
     shown: Option<u64>,
     running: Option<Running>,
     waiting: VecDeque<(u64, Action, u64)>,
+    /// The pauses of all that wait until the players are known.
+    all: Vec<u64>,
 }
 
 impl Writes {
@@ -743,7 +765,11 @@ impl Writes {
     /// kind; skips count, up to MAX_SKIPS waiting.
     fn take(&mut self, line: &[u8], model: &Model) {
         let (id, action, player) = match parse_write(line) {
-            Ok(w) => w,
+            Ok((id, Asked::Press(action, player))) => (id, action, player),
+            Ok((id, Asked::PauseAll)) => {
+                self.supersede_waiting();
+                return self.all.push(id);
+            }
             Err((id, result)) => return lines::send(&answer(id, result)),
         };
         let Some((_, shown)) = model.shown() else {
@@ -772,9 +798,19 @@ impl Writes {
         }
     }
 
+    /// The bus went before the players were known: the pauses of all that wait reach nobody.
+    fn give_up_all(&mut self) {
+        for id in self.all.drain(..) {
+            lines::send(&answer(Some(id), json!({ "result": "unavailable" })));
+        }
+    }
+
     /// Starts the next waiting write, if none is running. One the player says it cannot do is
     /// refused at once: the interface says such a call does nothing, so "done" would be untrue.
     fn start_next(&mut self, conn: &Connection, tx: &Sender<Event>, model: &Model) {
+        for id in self.all.drain(..) {
+            spawn_pause_all(conn, tx, id, model.to_pause());
+        }
         while self.running.is_none() {
             let Some((id, action, player)) = self.waiting.pop_front() else { return };
             let Some((owner, p)) = model.shown().filter(|(_, p)| action.is_for(player, p)) else {
@@ -802,33 +838,7 @@ impl Writes {
             let conn = conn.clone();
             let tx = tx.clone();
             tokio::spawn(async move {
-                let (to, interface) = (Some(who.owner.as_str()), Some(PLAYER_INTERFACE));
-                let call = async {
-                    match &place {
-                        Some((track, us)) => conn.call_method(to, PATH, interface, action.method(), &(track, us)).await,
-                        None => conn.call_method(to, PATH, interface, action.method(), &()).await,
-                    }
-                };
-                let result = match tokio::time::timeout(CALL_LIMIT, call).await {
-                    Ok(Ok(_)) => json!({ "result": "done" }),
-                    Ok(Err(zbus::Error::MethodError(name, words, _))) if !is_gone(name.as_str()) => {
-                        let words = words.as_deref().and_then(|w| clean(w, MAX_DETAIL)).unwrap_or_else(|| name.to_string());
-                        json!({ "result": "refused", "detail": words })
-                    }
-                    Ok(Err(e)) => {
-                        eprintln!("kit-system: player: a call to the player failed: {}", words_of(&e));
-                        // The bus says when nobody had the name, so the call went nowhere; any
-                        // other failure may come after the player took it.
-                        let is_unsent = matches!(&e, zbus::Error::MethodError(name, _, _)
-                            if matches!(name.as_str(), "org.freedesktop.DBus.Error.ServiceUnknown" | "org.freedesktop.DBus.Error.NameHasNoOwner"));
-                        json!({ "result": if is_unsent { "unavailable" } else { "unknown" } })
-                    }
-                    Err(_) => {
-                        let detail = format!("the player did not answer in {} s", CALL_LIMIT.as_secs());
-                        eprintln!("kit-system: player: {detail}");
-                        json!({ "result": "unknown", "detail": detail })
-                    }
-                };
+                let result = call(&conn, &who.owner, action, place).await;
                 let _ = tx.send(Event::Called(id, result)).await;
             });
         }
@@ -841,6 +851,61 @@ impl Writes {
         lines::send(&answer(Some(id), result));
         running.seek.filter(|_| is_done)
     }
+}
+
+/// Asks a player for this; `place`: its track's id, and where in it, for that. How it ended, for the app.
+async fn call(conn: &Connection, owner: &str, action: Action, place: Option<(OwnedObjectPath, i64)>) -> Json {
+    let (to, interface) = (Some(owner), Some(PLAYER_INTERFACE));
+    let call = async {
+        match &place {
+            Some((track, us)) => conn.call_method(to, PATH, interface, action.method(), &(track, us)).await,
+            None => conn.call_method(to, PATH, interface, action.method(), &()).await,
+        }
+    };
+    match tokio::time::timeout(CALL_LIMIT, call).await {
+        Ok(Ok(_)) => json!({ "result": "done" }),
+        Ok(Err(zbus::Error::MethodError(name, words, _))) if !is_gone(name.as_str()) => {
+            let words = words.as_deref().and_then(|w| clean(w, MAX_DETAIL)).unwrap_or_else(|| name.to_string());
+            json!({ "result": "refused", "detail": words })
+        }
+        Ok(Err(e)) => {
+            eprintln!("kit-system: player: a call to the player failed: {}", words_of(&e));
+            // The bus says when nobody had the name, so the call went nowhere; any
+            // other failure may come after the player took it.
+            let is_unsent = matches!(&e, zbus::Error::MethodError(name, _, _)
+                if matches!(name.as_str(), "org.freedesktop.DBus.Error.ServiceUnknown" | "org.freedesktop.DBus.Error.NameHasNoOwner"));
+            json!({ "result": if is_unsent { "unavailable" } else { "unknown" } })
+        }
+        Err(_) => {
+            let detail = format!("the player did not answer in {} s", CALL_LIMIT.as_secs());
+            eprintln!("kit-system: player: {detail}");
+            json!({ "result": "unknown", "detail": detail })
+        }
+    }
+}
+
+/// Pauses these players side by side, each with its own time to answer, so that one that does not
+/// holds up no other. The app has its answer once the last has ended; one that has gone plays nothing.
+fn spawn_pause_all(conn: &Connection, tx: &Sender<Event>, id: u64, owners: Vec<String>) {
+    let (conn, tx) = (conn.clone(), tx.clone());
+    tokio::spawn(async move {
+        let of = owners.len();
+        let mut calls = JoinSet::new();
+        for owner in owners {
+            let conn = conn.clone();
+            calls.spawn(async move { call(&conn, &owner, Action::Pause, None).await });
+        }
+        let mut paused = 0;
+        while let Some(ended) = calls.join_next().await {
+            paused += usize::from(ended.is_ok_and(|result| matches!(result["result"].as_str(), Some("done" | "unavailable"))));
+        }
+        let result = if paused == of {
+            json!({ "result": "done" })
+        } else {
+            json!({ "result": "unknown", "detail": format!("{} of {of} players did not say that they paused", of - paused) })
+        };
+        let _ = tx.send(Event::PausedAll(id, result)).await;
+    });
 }
 
 /// The bus's errors for a player that has gone: not a refusal of the player's own.
@@ -860,8 +925,8 @@ fn answer(id: Option<u64>, mut result: Json) -> Json {
     result
 }
 
-/// A write line: its id, its action and the player it was pressed on; or the answer to send.
-fn parse_write(line: &[u8]) -> Result<(u64, Action, u64), (Option<u64>, Json)> {
+/// A write line: its id and what it asks for; or the answer to send.
+fn parse_write(line: &[u8]) -> Result<(u64, Asked), (Option<u64>, Json)> {
     let o: Json = serde_json::from_slice(line).map_err(|_| (None, json!({ "result": "invalid", "detail": "not a line of JSON" })))?;
     let id = o["id"].as_u64();
     let invalid = |detail: &str| (id, json!({ "result": "invalid", "detail": detail }));
@@ -872,6 +937,7 @@ fn parse_write(line: &[u8]) -> Result<(u64, Action, u64), (Option<u64>, Json)> {
     let action = match o["value"]["action"].as_str() {
         Some("play") => Action::Play,
         Some("pause") => Action::Pause,
+        Some("pauseAll") => return Ok((id, Asked::PauseAll)),
         Some("next") => Action::Next,
         Some("previous") => Action::Previous,
         Some("seek") => {
@@ -879,10 +945,10 @@ fn parse_write(line: &[u8]) -> Result<(u64, Action, u64), (Option<u64>, Json)> {
             let seconds = o["value"]["seconds"].as_f64().filter(|s| *s >= 0.0).ok_or_else(|| invalid("a place is 0 seconds or more"))?;
             Action::Seek { track, us: ((seconds * 1e6).round() as i64).min(MAX_SPAN_US) }
         }
-        _ => return Err(invalid("the action is play, pause, next, previous or seek")),
+        _ => return Err(invalid("the action is play, pause, next, previous, seek or pauseAll")),
     };
     let player = o["value"]["player"].as_u64().ok_or_else(|| invalid("a write names the player it was pressed on"))?;
-    Ok((id, action, player))
+    Ok((id, Asked::Press(action, player)))
 }
 
 /// Text from a player, to be drawn by another app: control characters (C0, C1, the line and
@@ -1137,6 +1203,18 @@ impl Model {
             .or_else(|| first(Some(Status::Paused)))
             .or_else(|| first(None))
             .map(|(owner, p)| (owner.as_str(), p))
+    }
+
+    /// The players that a pause of all is for: each that plays, by its answer or by its word since, and
+    /// says that it can pause. And one that has not answered: it may play, and a pause leaves one that is
+    /// paused already as it was.
+    fn to_pause(&self) -> Vec<String> {
+        let is_for = |p: &Player| match p.known {
+            Known::Yes => p.can[1] && (p.status == Status::Playing || p.said == Status::Playing),
+            Known::NotYet | Known::No => true,
+            Known::TooLarge => false,
+        };
+        self.players.iter().filter(|(_, p)| is_for(p)).map(|(owner, _)| owner.clone()).collect()
     }
 
     /// The player kept under this unique name.
@@ -1736,13 +1814,14 @@ mod tests {
 
     #[test]
     fn writes_are_read_whole() {
-        assert_eq!(parse_write(br#"{"write":"player.current","id":3,"value":{"action":"next","player":2}}"#).unwrap(), (3, Action::Next, 2));
+        assert_eq!(parse_write(br#"{"write":"player.current","id":3,"value":{"action":"next","player":2}}"#).unwrap(), (3, Asked::Press(Action::Next, 2)));
+        assert_eq!(parse_write(br#"{"write":"player.current","id":3,"value":{"action":"pauseAll"}}"#).unwrap(), (3, Asked::PauseAll));
         assert!(matches!(parse_write(br#"{"write":"player.current","id":3,"value":{"action":"next"}}"#), Err((Some(3), _))));
         assert!(matches!(parse_write(br#"{"write":"player.current","id":3,"value":{"action":"stop","player":1}}"#), Err((Some(3), _))));
         assert!(matches!(parse_write(b"nope"), Err((None, _))));
         let seek = |rest: &str| parse_write(format!(r#"{{"write":"player.current","id":3,"value":{{"action":"seek","player":2{rest}}}}}"#).as_bytes());
-        assert_eq!(seek(r#","track":7,"seconds":90.5"#).unwrap(), (3, Action::Seek { track: 7, us: 90_500_000 }, 2));
-        assert_eq!(seek(r#","track":7,"seconds":1e300"#).unwrap().1, Action::Seek { track: 7, us: MAX_SPAN_US });
+        assert_eq!(seek(r#","track":7,"seconds":90.5"#).unwrap(), (3, Asked::Press(Action::Seek { track: 7, us: 90_500_000 }, 2)));
+        assert_eq!(seek(r#","track":7,"seconds":1e300"#).unwrap().1, Asked::Press(Action::Seek { track: 7, us: MAX_SPAN_US }, 2));
         for bad in ["", r#","track":7"#, r#","seconds":1"#, r#","track":7,"seconds":-1"#, r#","track":7,"seconds":"1""#, r#","track":7,"seconds":null"#] {
             assert!(matches!(seek(bad), Err((Some(3), _))), "{bad}");
         }
@@ -1789,6 +1868,23 @@ mod tests {
         let (_, p) = m.shown().unwrap();
         assert!(Action::Next.is_for(p.id, p) && Action::Seek { track: p.song, us: 0 }.is_for(p.id, p));
         assert!(!Action::Next.is_for(p.id + 1, p) && !Action::Seek { track: p.song + 1, us: 0 }.is_for(p.id, p));
+    }
+
+    #[test]
+    fn a_pause_of_all_is_for_those_that_play_and_those_not_known() {
+        let mut m = Model::default();
+        for (n, status) in [("a", "Playing"), ("b", "Paused"), ("c", "Playing"), ("d", "Stopped"), ("e", "Paused"), ("f", "Playing")] {
+            add(&mut m, n, status, false);
+        }
+        come(&mut m, "g", false);
+        // Its last word, which no answer has shown yet.
+        says(&mut m, "e", "Playing");
+        m.players.get_mut(":1.f").unwrap().can[1] = false;
+        come(&mut m, "h", false);
+        m.players.get_mut(":1.h").unwrap().known = Known::TooLarge;
+        let mut owners = m.to_pause();
+        owners.sort();
+        assert_eq!(owners, [":1.a", ":1.c", ":1.e", ":1.g"]);
     }
 
     #[test]

@@ -23,6 +23,8 @@ ordinary window, and under our compositor.
   those in the bar are told theirs (1); the display gone, the app is told once (`onClose`) and the
   surface is hidden, and given no display's name it is on the main one. What is live in it is
   announced as it comes, a second after, and not again as it goes to the other display;
+- `off-the-screen`: one that a window over the whole screen hides before that second is over never
+  announces what it came with, and announces what is new once it is back;
 - `menus`: a menu that closes in the dock as another opens in the panel, in one update, still fades
   in the dock (T760); one that closes as another opens in the dock itself goes at once;
 - `gap`: the longest time between two frames of the bar's turning mark, at rest and while the
@@ -314,14 +316,55 @@ def replaced(a, told):
           {"before": text, "never": held, "on_press": after, "shown": len(said(a, " dock-two: shown"))})
 
 
-def display(a, told):
+def display(a, w, told):
     session = lambda is_on: subprocess.run([os.path.join(KIT, "tests", "lib", "session.sh"), "assistive", "on" if is_on else "off"], check=is_on, capture_output=True, timeout=10)
     session(True)
     try:
         with Client(a.p.pid).events() as e:
             to_another_display(a, told, lambda: announced(e.lines))
+            off_the_screen(a, w, told, lambda: announced(e.lines))
     finally:
         session(False)
+
+
+def off_the_screen(a, w, told, words):
+    """`words`: what an assistive client has been told so far."""
+    whole = lambda is_on: sway("[pid=%d]" % w.p.pid, "fullscreen", "enable" if is_on else "disable")
+    ow, oh = output_size()
+    is_seen = lambda: near(colour_at(ow // 2 - 146, oh - 12), OCHRE)
+    before = len(words())
+    for _ in range(5):
+        at = time.monotonic()
+        told.say("background", "bar", "dock", barKey=1)
+        shown(a, "background", "bar", "dock")
+        whole(True)
+        took = time.monotonic() - at
+        if took < 0.8 and len(words()) == before:
+            break
+        # The second may have been over: another surface is tried.
+        whole(False)
+        told.say("background", "bar", barKey=1)
+        shown(a, "background", "bar")
+        time.sleep(1.5)
+        before = len(words())
+    else:
+        not_judged("several.off-the-screen", "the surface was never hidden soon enough after its coming", {"the last time after s": round(took, 2)})
+        return
+    try:
+        hidden = bool(wait_for(lambda: not is_seen(), 5))
+        time.sleep(1.5)
+        while_away = words()[before:]
+    finally:
+        whole(False)
+    back = bool(wait_for(is_seen, 5))
+    time.sleep(1.5)
+    once_back = words()[before:]
+    told.say("background", "bar", "dock", barKey=1, dockWords="The dock has news")
+    wait_for(lambda: len(words()) > before + len(once_back), 5)
+    check("several.off-the-screen.only-what-is-new", hidden and back and [while_away, once_back, words()[before:]] == [[], [], ["The dock has news"]],
+          {"hidden": hidden, "after s": round(took, 2), "while away": while_away, "back": back, "once back": once_back, "then": words()[before:]})
+    told.say("background", "bar", barKey=1)
+    shown(a, "background", "bar")
 
 
 def to_another_display(a, told, words):
@@ -466,7 +509,7 @@ def main():
         check("several.two.shown", ok, {"surfaces": got})
         for name, f in (("memory", lambda: memory(a, told)), ("five", lambda: five(a, w, told)), ("keys", lambda: keys(a, told)), ("others-stay", lambda: others_stay(a, told)),
                         ("same-name", lambda: same_name(a, w, told)), ("two-of-one-name", lambda: two_of_one_name(a, told)), ("replaced", lambda: replaced(a, told)),
-                        ("display", lambda: display(a, told)), ("menus", lambda: menus(a, told)), ("gap", lambda: gap(a, told))):
+                        ("display", lambda: display(a, w, told)), ("menus", lambda: menus(a, told)), ("gap", lambda: gap(a, told))):
             try:
                 f()
             except Exception as e:

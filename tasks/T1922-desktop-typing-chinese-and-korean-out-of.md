@@ -5,7 +5,7 @@ status: in-progress
 owner: t1922-typing-build
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T23:45Z
+updated: 2026-12-29T01:25Z
 parent: T193
 preview: canvas kit/t1922-settings-page: Keyboard: Korean and Pinyin; Keyboard: the account's own alone; Keyboard: forgetting, the question; Keyboard: forgetting, not confirmed
 ---
@@ -336,3 +336,4 @@ Lean: 1
   - 644 unit tests, both clippy runs and the steps `switching` and `typing` are green on arm64 (gh-52409969895).
   - With the race made wide the step is green with the repair and red in three lines without it (gh-52408230376).
   - Not run on x86_64, where it was found.
+- 2026-12-29T01:25Z Nothing of this task is being built now. Its parts are on main or in the 68th's joint tree; the page in Settings (`kit/t1922-settings-page`) waits for the owner's look, by the task's Open Preview. The agent works on T2380 meanwhile.
