@@ -227,7 +227,7 @@ What the installer does beside that:
 - The installer adds the loader itself, as the last thing before the system gets its name.
 - Every file there is compared with a list made right before `bootc` starts. The installation fails if one differs, if anything but our loader has come, or if that is not the image's. The promise is each file's bytes and name; the date on which a file was last read, which FAT keeps too, is not looked at.
 - Our loader has no settings there (`loader/loader.conf`): without that file it does what `bootctl`'s own, which holds only comments, tells it.
-- **The firmware's list is not changed.** Our system starts once its loader has an entry there, which the installer does not write yet.
+- On the firmware's list only our own entry is written, at the very end ("The computer's start list", below).
 
 **Its file system is looked at three times**, by the rule above: before the question, right before our loader is written, and once it is. Damage refuses, in our folder too, and is never repaired by us: the system that uses the partition has to check it, in Windows with the three commands below. No refusal ever says to make this partition anew.
 
@@ -282,7 +282,7 @@ A root that an installation of ours was erasing when the power went is asked abo
 
 **What says that it did not finish.** The root has its real type from the start, so the table cannot say it, as it does on a whole disk. The file system says it: its label is `rouge-incomplete` and the system is in the subvolume `@os-unfinished`. The signed start asks for `@os`, so nothing starts. The last two writes are, in this order, the subvolume's name `@os`, then the label `root`. An installation is unfinished when the label says so and there is no `@os` in the file system's own top, whichever subvolume it mounts by itself: the same command then installs again. With an `@os` it is a whole system, whatever the label, and is refused, since people may have used it. So is one that cannot be read. The command offers no way to clear a whole one: make the partition anew with the tool that made it.
 
-**What a cut means for the other system.** It starts as before: the installation changes neither its files nor the firmware's list of what to start. Only a person who picks our half-installed system in the firmware's menu meets it: that start fails, and after a few tries a [screen](cannot-start.md) says that the installation did not finish. The words for that go just before the system gets its name, so a finished one never says it; a cut in the seconds between the two leaves an unfinished one whose screen says only that the computer could not start.
+**What a cut means for the other system.** It starts as before: the installation changes neither its files nor, until it is whole, the firmware's list of what to start. Only a person who picks our half-installed system in the firmware's menu meets it: that start fails, and after a few tries a [screen](cannot-start.md) says that the installation did not finish. The words for that go just before the system gets its name, so a finished one never says it; a cut in the seconds between the two leaves an unfinished one whose screen says only that the computer could not start.
 
 When a root is erased its mark goes first, so a cut leaves either an unfinished installation or a root in which nothing is recognised. The same command takes the first by itself, and asks about the second. If the very last write cannot be confirmed, the command looks at what the disk says, and tells you that the system is installed, that it is not, or that it is not known; then start the computer from the disk, and only if this system does not start, run the command again.
 
@@ -321,6 +321,24 @@ The digest at the question is the one the name holds at that moment. `latest` mo
 Then `poweroff`, remove the stick, and start the machine.
 
 The machine starts to the sign-in screen, or, with no developer's key on it, to the first start's setup. To see the desktop: sign in, or as root over SSH `rouge-session start dev`. It starts our compositor on the machine's screen for the account `dev`, with what the desktop has so far; `rouge-session stop dev` ends it ([dev-image.md](dev-image.md), "The test account").
+
+## The computer's start list (task T2624)
+
+The firmware starts what its list says (`Boot####` and `BootOrder`). As the **last step of every installation**, once it is whole, the installer writes our entry there and puts it first, so that our system starts by itself and its loader shows both (D463). `bootc` calls `bootctl` with `--no-variables`, and `bootctl` cannot write the list without writing files too, so the installer writes the two variables itself.
+
+| Installed on | The entry starts |
+| --- | --- |
+| a whole disk, or into partitions with a start-up partition of ours | `\EFI\systemd\systemd-bootx64.efi` (`aa64`) there |
+| beside Windows (`--into-boot`) | `\EFI\ROUGE\BOOTX64.EFI` (`BOOTAA64.EFI`) on the other system's start-up partition |
+
+- The entry is called `Rouge` and names the partition by its id, so it holds where a disk changes its place.
+- **No other entry is changed, removed or renumbered.** The others keep their order behind ours. The firmware's one-time choice (`BootNext`) is not touched.
+- An installation again on the same partition keeps one entry: one for the same partition and file is taken and written anew. A whole disk installed again gets new partition ids, so the old entry stays in the list and starts nothing.
+- **A cut** before this step leaves the list as it was. The entry's variable is written first and the order then, each read back: a cut between the two leaves the old order, and an entry that no order names, which the next run takes again.
+- **Where the list cannot be written** (no room, read-only, no variables, or a value that does not read back), the installation is a success all the same. The command and the installer's screen say that the person has to pick Rouge in the computer's own start menu. The journal says why.
+- A Mac with Apple's own processor is left alone: it starts in its own way.
+
+A computer with an old firmware may rewrite its list by itself, or an update of Windows may put Windows first again. Nothing of ours looks at the list after the installation. Not seen on a real computer's firmware.
 
 ## The stick's mode and the installer's service (task T1561, TEST only so far)
 
@@ -669,7 +687,7 @@ Updates test I15 (`os/tests/updates.py --install-beside`, workflow `updates`, pa
 
 - The disk's name typed instead of the root partition's changes nothing on the disk.
 - The power is cut 8 s into `bootc install`, and then in three runs, one after the other: before the root names its start-up partition (nothing of ours is there then), after it (the screen of a computer that cannot start is there, and nothing that the firmware starts), and right after the root's mark is wiped; the run after that asks about what the root holds, and installs. Then the root is made anew by hand, and the power is cut while the first system's files are cleared from the start-up partition; the run after that installs too. Each time every byte outside the two given partitions is as before, and so are the other files on the start-up partition.
-- After each installation the screen's program is there as the image has it, its words for an unfinished installation are not, and the firmware's list of what it starts is as before.
+- After each installation the screen's program is there as the image has it, its words for an unfinished installation are not, and the firmware's list has our entry once and first, with the other entries and their order as before.
 - The state between the two last writes, made by hand (the old label beside an `@os`), with another subvolume mounted by itself, is refused as an installed system, with nothing written.
 - That same disk then starts alone, with Secure Boot on: none of the other partitions is mounted or swapped to. It updates and goes back, and the rest of the disk is still as before.
 - A whole blank disk with 4096-byte sectors gets its table and both file systems. It is not started.
@@ -690,7 +708,7 @@ Updates test I19 (`--install-windows`, part IW; task T1619) installs beside a st
 - The start-up partition has its label as Windows leaves it, in the root folder alone.
 - The power is cut once our loader is on the start-up partition and the system has no name yet. Every file there is as before, and the other system starts by its own entry before anything is recovered.
 - A file of somebody else's in `loader` then refuses the partition, and nothing changes. Without it the next run installs, here beside a system that has no fallback file by then. There is none afterwards, nor after the first start of ours.
-- The firmware that knows nothing of ours starts the other system by its fallback file. With an entry for our loader, which the test writes, ours starts with Secure Boot on. Its first setup reads our boot partition, not the loader's.
+- After the installation the firmware's list has our entry first and the others as they were. The firmware that knows nothing of ours starts the other system by its fallback file. With an entry for our loader, which this test writes for those starts, ours starts with Secure Boot on. Its first setup reads our boot partition, not the loader's.
 - From right after the installation on, a start, a power cut in it and a shut-down change no bit of the start-up partition. Nor do a later loader of the same version, an update, a version that fails three times in the initramfs and is left by itself, that version taken again, and going back.
 - With the mark of a partition that was not unmounted on both start-up partitions, a start takes it off ours, and changes no bit of the other.
 - An older loader of ours there is replaced, and nothing else. So is one whose signing key the update withdraws. The partition is read-only again after each. Nothing outside the three partitions changes at all.
@@ -701,7 +719,7 @@ To be seen with a real Windows, since I19 has none:
 
 Updates test I21 (the same part, `os/tests/both_systems.py`) is about Secure Boot on. The firmware holds another maker's certificate, a throwaway one that stands for Microsoft's, and our throwaway keys. The stand-in is signed with the maker's key and says the registers PCR 4, 7 and 11. The other system is on the same disk on one computer, on a second disk on the other.
 
-- **The installer does not bring this about by itself today.** Beside another system it writes no keys, and it keeps no maker's certificate anywhere (`--protect`). It writes no entry into the firmware's list either, on a disk of its own too. The test writes both: the keys with `rouge-enroll write --keep-db --keep-kek` on firmware in setup mode, and the entries.
+- **The installer does not bring this about by itself today.** Beside another system it writes no keys, and it keeps no maker's certificate anywhere (`--protect`). So the test writes the keys, with `rouge-enroll write --keep-db --keep-kek` on firmware in setup mode. Our entry in the firmware's list is the installer's own; the other system's is the test's.
 - On both computers ours starts, and the stand-in starts from our list and from the firmware's own list with the same three registers, before an update of ours, after it and after going back. Started by our loader itself, as we do not do, PCR 4 and 7 differ.
 - **A computer as it is bought, with the maker's keys alone,** starts neither our stick nor the installed system while Secure Boot is on: the firmware says "Access Denied" and goes on to the next entry of its list. Nothing of ours tells the person why. With Secure Boot off, both start.
 

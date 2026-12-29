@@ -14,9 +14,10 @@ registers, before an update of ours, after it and after going back. A third
 computer is one as it is bought, with the maker's keys alone.
 
 The installer writes no keys beside another system and keeps no maker's
-certificate, and it writes no entry into the firmware's list. So the test
-writes both: the keys once, with rouge-enroll --keep-db and --keep-kek on
-firmware in setup mode, and the entries as I19 does.
+certificate. So the test writes the keys once, with rouge-enroll --keep-db and
+--keep-kek on firmware in setup mode. Our entry in the firmware's list is the
+installer's own (T2624); the other system's, which Windows would have written,
+is the test's.
 
 ROUGE_BOTH_FAULT puts faults in, comma-separated, to see the rows fail:
   unsigned    the stand-in has no signature
@@ -196,12 +197,8 @@ def t_both_systems(U):
         return ["-drive", f"file={path},format=raw,if=none,id={serial},discard=unmap",
                 "-device", f"nvme,serial={serial},drive={serial}"]
 
-    ENTRIES = ("cd /sys/firmware/efi/efivars; for f in Boot[0-9A-F][0-9A-F][0-9A-F][0-9A-F]-* BootOrder-*; do "
-               "echo ENTRY ${f%%-*} $(tail -c +5 $f | sha256sum | cut -c1-16) $(tail -c +11 $f | tr -cd ' -~' | cut -c1-60); "
-               "done; cd /")
-
-    def entries(v):
-        return sorted(re.findall(r"^ENTRY .*$", v.run(ENTRIES)[1].replace("\r", ""), re.M))
+    # The installer's own entry of each installation, as it wrote it.
+    made = {}
 
     def installation():
         m = U.Machine("I21-install", U.overlay("I21-install"), extra_args=[
@@ -212,15 +209,21 @@ def t_both_systems(U):
             v.login(300)
             names = dict(re.findall(r"^(nvme\w+) (bs\w+)", v.run("lsblk -dno NAME,SERIAL")[1].replace("\r", ""), re.M))
             dev = {serial: name for name, serial in names.items()}
-            before = entries(v)
+            before = U.start_list(v)
             into = f"--follow {follow} --from-self --into-esp {ids['1']} --into-boot {ids['4']} --into-root {ids['5']}"
             rc, out = U.typed(v, f"rouge-install {into} /dev/{dev['bssame']}", f"{dev['bssame']}p5")
             note("installed", rc == 0 and "Installed on" in out, f"c1, beside the other system: status {rc}\n{out[-900:]}")
+            between = U.start_list(v)
             rc, out = U.typed(v, f"rouge-install --follow {follow} --from-self /dev/{dev['bsown']}", dev["bsown"])
             note("installed", rc == 0 and "Installed on" in out, f"c2, a disk of its own: status {rc}\n{out[-900:]}")
-            after = entries(v)
-            note("the firmware's list after an installation", after == before,
-                 f"two installations; the installer's machine's list before:\n{before}\nafter:\n{after}")
+            after = U.start_list(v)
+            part = v.run(f"lsblk -dno PARTUUID /dev/{dev['bsown']}p1")[1].strip().split()[-1]
+            results = []
+            for key, was, now, ident, path in (("c1", before, between, ids["1"], "/EFI/ROUGE/BOOTX64.EFI"),
+                                               ("c2", between, after, part, "/EFI/systemd/systemd-bootx64.efi")):
+                good, said, made[key] = U.ours_added(was, now, ident, path)
+                results.append((good, f"{key}: {said}"))
+            note("the firmware's list after an installation", all(g for g, _ in results), "; ".join(x for _, x in results))
             v.poweroff()
         finally:
             m.stop()
@@ -418,8 +421,10 @@ def t_both_systems(U):
         installation()
         m2, both = write_keys()
         variables = maker_alone if "no-ours" in FAULTS else both
-        order2 = [("Rouge", own, 1, "/EFI/BOOT/BOOTX64.EFI"), ("Windows Boot Manager", WINDOWS, other)]
-        order1 = [("Rouge", same, 1, "/EFI/ROUGE/BOOTX64.EFI"), ("Windows Boot Manager", WINDOWS)]
+        # Ours first, as the installer wrote it, and the other system's as
+        # Windows would have it.
+        order2 = [(made["c2"], own, 1, ""), ("Windows Boot Manager", WINDOWS, other)]
+        order1 = [(made["c1"], same, 1, ""), ("Windows Boot Manager", WINDOWS)]
         m1 = U.Machine("I21-c1", same, extra_args=["-vga", "none"])
         step("c1: ours", lambda: computer("c1", m1, variables, order1,
                                           "ls /efi >/dev/null; cp /efi/EFI/Microsoft/Boot/bootmgfw.efi /var/tmp/w.efi"))

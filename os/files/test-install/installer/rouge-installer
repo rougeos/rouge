@@ -665,7 +665,8 @@ class Service:
             self.set(state="failed", step=None, note=note("stopped", STOPPED),
                      disk_untouched=result["nothing_written"])
         elif not result["failed"]:
-            self.set(state="installed", step=None, note=None, disk_untouched=False,
+            pick = note("start_menu", ri.PICK_IT) if result.get("start_entry") == "not_added" else None
+            self.set(state="installed", step=None, note=pick, disk_untouched=False,
                      protection=ending(job["protect"], result.get("protection")))
         elif result.get("code") in ri.TOLD:
             if result["code"] == "source":
@@ -964,7 +965,7 @@ def run(job):
         ri.journal(getattr(e, "detail", None) or f"{e!r}")
         result = {"failed": True, "nothing_written": not ri.SIGNALS["writing"]}
     events.send(result={**{k: result.get(k, False) for k in ("failed", "nothing_written", "stopped", "code")},
-                        "protection": result.get("protection")})
+                        "protection": result.get("protection"), "start_entry": result.get("start_entry")})
     return 1 if result["failed"] else 0
 
 

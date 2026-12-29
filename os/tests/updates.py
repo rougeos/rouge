@@ -119,6 +119,7 @@ import sys
 import tempfile
 import threading
 import time
+import uuid
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
@@ -3650,22 +3651,19 @@ def t_install_beside():
             """What of ours stands on the start-up partition."""
             return look(v, 1, "find loader EFI/BOOT EFI/systemd EFI/Linux EFI/rouge -type f 2>/dev/null").split()
 
-        def firmware(v):
-            """The firmware's own list of what it starts, as one sum."""
-            return v.run("(cd /sys/firmware/efi/efivars && ls Boot[0O]* | wc -l && cat Boot[0O]* | sha256sum)")[1].split()
-
         def installs(v, key, *words):
             """The next run, whose root holds what nothing says is ours: it asks."""
-            listed = firmware(v)
+            listed = start_list(v)
             rc, out = typed(v, f"rouge-install {INTO} /dev/{dev['b']}", dev["root"], lose=LOSE)
             tops = look(v, 5, "ls -A; btrfs filesystem label .").split()
             good, told = left(v)
             # The screen of a computer that cannot start is there, and no word
             # that this installation did not finish.
             stop = look(v, 1, f"sha256sum <{SCREEN}; sha256sum </usr/lib/rouge/stop/cannot-start.efi.signed").split()[::2]
-            there, same = ours(v), firmware(v) == listed and int(listed[0]) > 0
-            good &= len(stop) == 2 and stop[0] == stop[1] and not {WORDS, f"{SCREEN}.new"} & set(there) and same
-            told += f"; ours there: {there}; the firmware's {listed[0]} entries and their order as before: {same}"
+            there = ours(v)
+            entered, list_said, _ = ours_added(listed, start_list(v), ids["1"], "/EFI/systemd/systemd-bootx64.efi")
+            good &= len(stop) == 2 and stop[0] == stop[1] and not {WORDS, f"{SCREEN}.new"} & set(there) and entered
+            told += f"; ours there: {there}; the firmware's list: {list_said}"
             note(key, rc == 0 and all(w in out for w in words) and f"Type the words '{LOSE}'" in out and "did not finish" not in out
                  and f"Installed on /dev/{dev['root']}" in out and good
                  and {"@homes", "@machine", "@os"} <= set(tops) and not {"@os-unfinished", ".start-up-partition"} & set(tops)
@@ -3788,7 +3786,8 @@ def t_install_beside():
            "and nothing that the firmware starts); right after the root's mark is wiped; and installed by the next run, which asks "
            "about what the root holds; then, with the root made anew by hand, cut while the first "
            "system's files are cleared from the start-up partition, and installed again: every time every byte outside the two given partitions is as before, and so are the files on the "
-           "start-up one and the firmware's list of what it starts; and a finished system holds no word that its installation "
+           "start-up one; after a whole installation our entry is in the firmware's list once and first, and the other entries "
+           "and their order are as they were; and a finished system holds no word that its installation "
            "did not finish. With the old label beside the system's final name (the state between the two last writes, made "
            "by hand) and another default subvolume it is refused as an installed system, and starts, Secure Boot on; no "
            "other partition is mounted or swapped to; it updates "
@@ -3799,12 +3798,46 @@ def t_install_beside():
         os.unlink(path)
 
 
+# The firmware's list of a running machine, variable by variable.
+LIST_VARS = ("cd /sys/firmware/efi/efivars && for f in BootOrder-* Boot[0-9A-F][0-9A-F][0-9A-F][0-9A-F]-*; do "
+             "echo VAR ${f%%-*} $(od -An -v -tx1 -j4 $f | tr -d ' \\n'); done; cd /")
+
+
+def start_list(v):
+    """{Boot#### or BootOrder: its contents}."""
+    out = v.run(LIST_VARS)[1].replace("\r", "")
+    return {name: bytes.fromhex(data) for name, data in re.findall(r"^VAR (Boot[0-9A-F]{4}|BootOrder) ([0-9a-f]*)$", out, re.M)}
+
+
+def ours_added(before, after, partition, path):
+    """What the installer did to the firmware's list: (as it is to be, in
+    words, our entry's variable). Ours, for `path` on the partition with the id
+    `partition`, is first; no other entry is changed, removed or new; the
+    order of the others is as it was."""
+    def numbers(data):
+        return [data[i:i + 2] for i in range(0, len(data), 2)]
+    order, was = numbers(after.get("BootOrder", b"")), numbers(before.get("BootOrder", b""))
+    name = f"Boot{int.from_bytes(order[0], 'little'):04X}" if order else None
+    entry = after.get(name, b"")
+    ours = (entry[6:].startswith("Rouge\0".encode("utf-16-le")) and uuid.UUID(partition).bytes_le in entry
+            and (path.replace("/", "\\") + "\0").encode("utf-16-le") in entry)
+    kept = all(after.get(n) == d for n, d in before.items() if n not in ("BootOrder", name))
+    alone = set(after) - set(before) <= {name}
+    ordered = bool(order) and order == order[:1] + [n for n in was if n != order[0]]
+    return (ours and kept and alone and ordered,
+            f"first is {name}, ours: {ours}; the others as they were: {kept and alone}; their order: {ordered} "
+            f"({len(was)} before, {len(order)} now)", entry)
+
+
 def start_entry(m, name, disk, number, path, then=()):
     """The firmware's list of what it starts, of a machine that is off: the
     program at path on partition NUMBER of the raw disk image, as an installer
     writes it (by the partition's id), and after it those of `then`, each a
-    (name, path) or (name, path, another disk) on that partition."""
+    (name, path) or (name, path, another disk) on that partition. A name that is
+    bytes is a whole entry, as the installer wrote it."""
     def option(name, path, disk=disk):
+        if isinstance(name, bytes):
+            return name
         with open(disk, "rb") as f:
             f.seek(1024 + 128 * (number - 1))
             row = f.read(128)
@@ -4004,20 +4037,20 @@ def t_install_windows():
         look(v, 1, "rm loader/other.conf EFI/ROUGE/notes.txt && rmdir loader && rm -r EFI/Boot", "rw")
         state["away"] = {p: state["files"].pop(p) for p in ("efi/boot", "efi/boot/bootx64.efi")}
 
-        listed = v.run("(cd /sys/firmware/efi/efivars && ls Boot[0O]* | wc -l && cat Boot[0O]* | sha256sum)")[1].split()
+        listed = start_list(v)
         rc, out = typed(v, f"rouge-install {INTO} /dev/{dev['b']}", dev["root"])
         now = files_of(look(v, 1, LIST))
         good, extra, told = left(now)
         whose = now.get(THERE) == v.run(f"sha256sum <{NEW}")[1].split()[0]
-        same = listed == v.run("(cd /sys/firmware/efi/efivars && ls Boot[0O]* | wc -l && cat Boot[0O]* | sha256sum)")[1].split()
+        same, list_said, _ = ours_added(listed, start_list(v), ids["1"], "/EFI/ROUGE/BOOTX64.EFI")
         boot = look(v, 4, "find . -type f")
         tops = look(v, 5, "ls -A", "ro,subvolid=5").split()
         note("installs after the cut", rc == 0 and f"Installed on /dev/{dev['root']}" in out and "in these partitions did not finish" in out
              and good and extra == [FOLDER, THERE] and whose and same
              and "./EFI/Linux/bootc/" in boot and "./loader/entries/bootc_" in boot and "cannot-start.words" not in boot
              and not {".start-up-partition", "@os-unfinished"} & set(tops) and "@os" in tops,
-             f"beside a system without a fallback file: status {rc}; {told}; the loader is the image's: {whose}; the firmware's list as before: "
-             f"{same}; on the root: {tops}; on the boot partition:\n{boot}\n{out.strip()[-2500:]}")
+             f"beside a system without a fallback file: status {rc}; {told}; the loader is the image's: {whose}; the firmware's list: "
+             f"{list_said}; on the root: {tops}; on the boot partition:\n{boot}\n{out.strip()[-2500:]}")
         # What the installer's stick leaves for the first start's setup.
         look(v, 4, f"mkdir -p loader/rouge && echo '{STICK}' >loader/rouge/setup.json", "rw")
         v.poweroff()
