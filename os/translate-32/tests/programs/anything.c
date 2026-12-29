@@ -88,9 +88,19 @@ int main(int count, char **arguments)
         memset(answers, 0, 4096);
         pid_t child = fork();
         if (!child) {
+            /* Which process numbers there are differs from run to run, and several requests answer by it: so
+               they are made where this is the only process. Nothing that it has open is anyone else's, nor are
+               its queues and their keys. */
+            unshare(CLONE_NEWIPC | CLONE_NEWPID) < 0 ? unshare(CLONE_NEWUSER | CLONE_NEWIPC | CLONE_NEWPID) : 0;
+            pid_t alone = fork();
+            if (alone) {
+                int status = 0;
+                waitpid(alone, &status, 0);
+                answers[ROUNDS] = status;
+                _exit(0);
+            }
+            prctl(PR_SET_PDEATHSIG, SIGKILL);
             struct rlimit limit = { 60, 60 };
-            /* Nothing that it has open is anyone else's, nor are its queues and their keys. */
-            unshare(CLONE_NEWIPC) < 0 ? unshare(CLONE_NEWUSER | CLONE_NEWIPC) : 0;
             if (!only)
                 for (int i = 0; i < 3; i++)
                     dup2(open("/dev/null", O_RDWR), i);
@@ -122,6 +132,7 @@ int main(int count, char **arguments)
         printf("%d%s:", number, ended ? "" : " waits");
         for (int i = 0; i < ROUNDS && answers[i]; i++)
             answers[i] < 0 ? printf(" .") : IS_IN(number, other_order) ? printf(" x") : printf(" %d", answers[i]);
+        status = answers[ROUNDS];
         status && ended ? printf(" ended with %x\n", status) : printf("\n");
         unlink("anything");
         fflush(stdout);
