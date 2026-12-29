@@ -892,6 +892,8 @@ export const Sidebar: FC<SidebarProps> = props => {
                   aria-expanded={r.isExpanded}
                   focusable={false}
                   onPress={() => live.current.select(String(r.key))}
+                  // On the row a screen reader is on, too: its command for a menu (T2195).
+                  onContextMenu={menu ? (at: { x: number; y: number }) => live.current.menu(String(r.key), at) : undefined}
                 >
                   <Indent role="none" $depth={r.depth.is(...DEPTHS)} />
                   {chevronAt === "icon" ? (
