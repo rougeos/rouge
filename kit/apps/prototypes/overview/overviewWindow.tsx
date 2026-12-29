@@ -16,7 +16,7 @@ interface OverviewWindowProps {
   /** Its picture's place in the overview; undefined for a window on its desktop. */
   readonly picture: Rect | undefined;
   readonly isActive: boolean;
-  /** It opened just now, and not with the prototype. */
+  /** The person opened it just now: it did not come with the prototype. */
   readonly isNew: boolean;
   readonly onPress: () => void;
 }

@@ -56,8 +56,10 @@ const MenuTitle = tiwi.text`
 const Sheet = tiwi.view`
   absolute
   inset-0
-  enter-standard
   exit-standard
+  ${{
+    entering: "enter-standard",
+  }}
 `;
 
 const Backdrop = tiwi.view`
@@ -97,7 +99,7 @@ export const OverviewScreen: FC<OverviewScreenProps> = props => {
         <WallpaperField wallpaper={WALLPAPER} w={SCREEN_W} h={AREA_H} />
       </Area>
       {isOpen ? (
-        <Sheet role="none">
+        <Sheet role="none" $entering={overview.isOpenedByHand}>
           <Area role="none" style={{ abs: [0, BAR_H], w: SCREEN_W, h: AREA_H, radius: 16, ...MATERIAL }}>
             <Backdrop role="none" testID="overview-backdrop" onPress={() => overview.onOpenChange(false)} />
           </Area>
@@ -114,11 +116,11 @@ export const OverviewScreen: FC<OverviewScreenProps> = props => {
           window={w}
           picture={isOpen ? at.pictures[w.id] : undefined}
           isActive={w.id === active}
-          isNew={w.id.startsWith("opened-")}
+          isNew={overview.openedByHand.includes(w.id)}
           onPress={() => (isOpen && pressDoes === "closes" ? overview.onClose(w.id) : overview.onGoTo(w.id))}
         />
       ))}
-      {isOpen ? drawn.map(w => <OverviewTitle key={w.id} window={w} rect={at.titles[w.id]!} hasIcon={layout === "anew"} />) : null}
+      {isOpen ? drawn.map(w => <OverviewTitle key={w.id} window={w} rect={at.titles[w.id]!} hasIcon={layout === "anew"} isNew={overview.hasChanged} />) : null}
       <OverviewDock material={MATERIAL} onOpenWindow={overview.onOpenWindow} />
     </Screen>
   );

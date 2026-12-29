@@ -1,6 +1,6 @@
 // A window's title under its picture (T801). Where no plate says which app it is of, the app's icon
 // stands before it. It is over the windows, whose shadows would dim it.
-import type { FC } from "react";
+import { useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { Row } from "@rouge-kit/components";
 import { APPS } from "../dock/dock-apps.ts";
@@ -21,6 +21,8 @@ interface OverviewTitleProps {
   readonly window: OpenWindow;
   readonly rect: Rect;
   readonly hasIcon: boolean;
+  /** It came just now, and not with the prototype. */
+  readonly isNew: boolean;
 }
 
 //
@@ -36,7 +38,9 @@ const Layout = tiwi(Row)`
   items-center
   justify-center
   gap-icon
-  enter-standard
+  ${{
+    entering: "enter-standard",
+  }}
 `;
 
 const Icon = tiwi.view`
@@ -55,11 +59,12 @@ const Title = tiwi.text`
 //
 
 export const OverviewTitle: FC<OverviewTitleProps> = props => {
-  const { window, rect, hasIcon } = props;
+  const { window, rect, hasIcon, isNew } = props;
+  const [isEntering] = useState(isNew);
   const [x, y, w, h] = rect;
   return (
     <Place role="none" style={{ abs: [x, y], w, h }}>
-      <Layout role="none" style={{ h }}>
+      <Layout role="none" $entering={isEntering} style={{ h }}>
         {hasIcon ? <Icon role="none" style={{ w: ICON, h: ICON }}><DockPicture of={APPS[window.app].icon} tile={ICON} /></Icon> : null}
         <Title>{window.title}</Title>
       </Layout>
