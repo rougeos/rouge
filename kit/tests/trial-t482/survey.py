@@ -1,0 +1,264 @@
+"""T482, a trial that never lands: what real apps of other toolkits, Flatpaks from Flathub, take of our settings under
+our compositor. One JSON line for each thing seen; the pictures go to the job's files.
+
+    survey.py names | today | start | qt"""
+import collections, colorsys, io, json, os, re, signal, socket, subprocess, sys, time, traceback
+from pathlib import Path
+
+from PIL import Image
+
+HERE = Path(__file__).resolve().parent
+APPS = [("org.gnome.Calculator", "libadwaita"), ("org.gnome.TextEditor", "libadwaita"), ("org.pulseaudio.pavucontrol", "GTK 4"), ("com.transmissionbt.Transmission", "GTK"),
+        ("org.gnome.gedit", "GTK 3"), ("org.tenacityaudio.Tenacity", "GTK 3, wxWidgets"), ("org.kde.kcalc", "Qt 6, KDE"), ("org.qbittorrent.qBittorrent", "Qt 6"),
+        ("org.kde.dolphin", "Qt 6, KDE"), ("org.kde.kclock", "Qt Quick, KDE")]
+if sys.argv[1] == "names":
+    print(*(app for app, _ in APPS))
+    sys.exit()
+HOME, RT, CONFIG, OUT, W = Path.home(), Path(os.environ["XDG_RUNTIME_DIR"]), Path(os.environ["XDG_CONFIG_HOME"]), Path(os.environ["KIT_JOB_FILES"]), Path("/tmp/t482")
+PORTALS, STATE = Path("/usr/share/xdg-desktop-portal"), CONFIG / "desktop/appearance.json"
+LIGHT, DARK = {"colorScheme": "light"}, {"colorScheme": "dark", "accentColor": "#9141ac"}
+seen = 0
+
+
+def said(kind, **what):
+    global seen
+    seen += 1
+    print(kind, json.dumps(what, ensure_ascii=False), flush=True)
+
+
+def choose(state):
+    """What the person's file says from now on: a new file, renamed over the old one."""
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    new = STATE.with_suffix(".new")
+    new.write_text(json.dumps(state))
+    new.rename(STATE)
+
+
+def serve(backend):
+    """Which program answers the settings portal from now on: ours, the stand-in, or none (as before T341)."""
+    for name in ("portals/rouge.portal", "rouge-portals.conf"):
+        (PORTALS / name).unlink(missing_ok=True)
+        if backend != "none":
+            (PORTALS / name).write_text((Path("/src/desktop/portal/units") / Path(name).name).read_text())
+    program = "/src/desktop/portal/target/checked/rouge-portal" if backend == "ours" else f"/usr/bin/python3 -B {HERE}/standin.py"
+    (W / "backend").write_text(f"#!/bin/sh\nexec {program} 2>>{W}/backend.log\n")
+    (W / "backend").chmod(0o755)
+    for name in ("rouge-portal", "xdg-desktop-por"):
+        subprocess.run(["pkill", "-x", name])
+    subprocess.run(["pkill", "-f", "standin.py"])
+    time.sleep(1)
+    said("PORTAL", backend=backend, **{key: ask_portal(*key.split(" ")) for key in ("org.gnome.desktop.interface font-name", "org.freedesktop.appearance color-scheme", "org.kde.kdeglobals.General font")})
+
+
+def ask_portal(namespace, key):
+    r = subprocess.run(["gdbus", "call", "--session", "--timeout", "30", "--dest", "org.freedesktop.portal.Desktop", "--object-path", "/org/freedesktop/portal/desktop",
+                        "--method", "org.freedesktop.portal.Settings.ReadOne", namespace, key], capture_output=True, text=True)
+    return (r.stdout or r.stderr).strip()[:120]
+
+
+class Compositor:
+    def __init__(self, name):
+        env = {k: v for k, v in os.environ.items() if k not in ("WAYLAND_DISPLAY", "NOTIFY_SOCKET", "DISPLAY")}
+        self.name, self.path = name, str(RT / f"{name}.control")
+        self.log = open(W / f"{name}.log", "w")
+        self.process = subprocess.Popen(["/src/desktop/compositor/target/checked/rouge-compositor", "--headless", "--size", "2560x1600", "--scale", "2", "--renderer", "pixman",
+                                         "--socket", name, "--control", "--no-shell-folders", "--wallpaper", "none"], env=dict(env, ROUGE_COMPOSITOR_TEST_INPUT="1"), stdout=self.log, stderr=subprocess.STDOUT)
+        if not until(lambda: os.path.exists(self.path), 20):
+            raise RuntimeError("the compositor did not start: " + Path(self.log.name).read_text()[-1500:])
+        subprocess.run(["dbus-update-activation-environment", f"WAYLAND_DISPLAY={name}"], check=True)
+
+    def ask(self, request):
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(20)
+            s.connect(self.path)
+            s.sendall((json.dumps(request) + "\n").encode())
+            with s.makefile("rb") as f:
+                answer = json.loads(f.readline())
+                if answer.get("ok") and "bytes" in answer:
+                    answer["png"] = f.read(answer["bytes"])
+        return answer
+
+    def windows(self):
+        return [w for w in self.ask({"cmd": "windows"})["windows"] if w["mapped"]]
+
+    def picture(self):
+        return Image.open(io.BytesIO(self.ask({"cmd": "picture"})["png"])).convert("RGB")
+
+    def stop(self):
+        self.process.terminate()
+        self.process.wait()
+
+
+def until(test, seconds, pause=0.1):
+    end = time.monotonic() + seconds
+    while not (value := test()) and time.monotonic() < end:
+        time.sleep(pause)
+    return value
+
+
+def run(comp, app, *words, options=(), env=None, wait=None, log=None):
+    """`wait`: until it ends, and what it wrote."""
+    # Flatpak without our patch 0008 leaves a file's mount out when its folder is not there yet.
+    for version in ("gtk-3.0", "gtk-4.0"):
+        (HOME / ".var/app" / app / "config" / version).mkdir(parents=True, exist_ok=True)
+    argv = ["flatpak", "run", "--user", *options, app, *words]
+    with open(W / (log or f"{app}.log"), "w") as out:
+        p = subprocess.Popen(argv, env={**os.environ, "WAYLAND_DISPLAY": comp.name, **(env or {})}, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
+    if wait is None:
+        return p
+    try:
+        p.wait(wait)
+    except subprocess.TimeoutExpired:
+        subprocess.run(["flatpak", "kill", app], capture_output=True)
+    return Path(out.name).read_text(errors="replace")
+
+
+def close(comp, app):
+    subprocess.run(["flatpak", "kill", app], capture_output=True)
+    until(lambda: not comp.windows(), 10, 0.2)
+
+
+def files_open():
+    """The files that sandboxed programs have mapped."""
+    names = set()
+    for p in Path("/proc").glob("[0-9]*"):
+        try:
+            if (p / "root/.flatpak-info").exists():
+                names |= {line.split(None, 5)[5].strip() for line in (p / "maps").read_text().splitlines() if "/" in line}
+        except (OSError, IndexError):
+            pass
+    return names
+
+
+def look(comp, name):
+    """A picture of the windows, and what can be read from it."""
+    windows, shot = comp.windows(), comp.picture()
+    if not windows:
+        return {"window": None}
+    w = max(windows, key=lambda w: w["width"] * w["height"])
+    box = [round(2 * v) for v in (w["x"], w["y"], w["x"] + w["width"], w["y"] + w["height"])]
+    whole = [round(2 * v) for v in (min(w["x"] for w in windows) - 20, min(w["y"] for w in windows) - 50, max(w["x"] + w["width"] for w in windows) + 20, max(w["y"] + w["height"] for w in windows) + 20)]
+    shot.crop((max(whole[0], 0), max(whole[1], 0), min(whole[2], shot.width), min(whole[3], shot.height))).save(OUT / f"{name}.png")
+    inside = shot.crop((max(box[0], 0), max(box[1], 0), min(box[2], shot.width), min(box[3], shot.height)))
+    counts = collections.Counter(inside.getdata())
+    strong = [(n, "#%02x%02x%02x" % c) for c, n in counts.most_common(4000) if max(c) - min(c) > 60][:4]
+    return {"window": [w["width"], w["height"]], "windows": len(windows), "framed by us": w.get("decorated"), "toolkit": w.get("toolkit"), "most": ["#%02x%02x%02x" % c for c, _ in counts.most_common(3)],
+            "strong colors": [f"{c} {n}" for n, c in strong]}
+
+
+def libraries(names):
+    found = {Path(n).name for n in names}
+    has = lambda start: any(n.startswith(start) for n in found)
+    return {"toolkits": [label for label, start in (("GTK 4", "libgtk-4"), ("libadwaita", "libadwaita-1"), ("GTK 3", "libgtk-3"), ("Qt 6", "libQt6Gui"), ("Qt 5", "libQt5Gui")) if has(start)],
+            "Qt's theme and style": sorted(Path(n).name for n in names if "/platformthemes/" in n or "/styles/" in n),
+            "fonts": sorted(Path(n).name for n in names if n.lower().endswith((".ttf", ".otf", ".ttc", ".pfb", ".t1")))}
+
+
+def one(comp, app, tag, env=None, turns=True):
+    """An app started in light, turned to dark while it runs, and started again in dark."""
+    choose(LIGHT)
+    time.sleep(0.5)
+    start = time.monotonic()
+    run(comp, app, env=env)
+    if not until(comp.windows, 60, 0.05):
+        said("APP", app=app, tag=tag, result="no window", last=(W / f"{app}.log").read_text(errors="replace")[-500:])
+        close(comp, app)
+        return
+    took = round(time.monotonic() - start, 1)
+    time.sleep(6)
+    said("APP", app=app, tag=tag, state="light", **look(comp, f"{app}-{tag}-1light"), first_window_s=took, **libraries(files_open()))
+    if turns:
+        choose(DARK)
+        time.sleep(4)
+        said("APP", app=app, tag=tag, state="turned dark, purple, while it runs", **look(comp, f"{app}-{tag}-2turned"))
+    close(comp, app)
+    choose(DARK)
+    time.sleep(0.5)
+    run(comp, app, env=env)
+    until(comp.windows, 60, 0.05)
+    time.sleep(6)
+    said("APP", app=app, tag=tag, state="dark, purple", **look(comp, f"{app}-{tag}-3dark"), fonts=libraries(files_open())["fonts"])
+    close(comp, app)
+
+
+def probe(comp, kind, tag, env=None):
+    """What a toolkit itself says it was told, in a sandbox."""
+    base = Path(W / "pyqt").read_text().strip()
+    app, script = (base.split("/")[1], "probe_qt.py") if kind == "qt" else ("org.gnome.gedit", "probe_gtk.py")
+    for state, name in ((LIGHT, "light"), (DARK, "dark, purple")):
+        choose(state)
+        time.sleep(0.5)
+        got = run(comp, app, str(HERE / script), *([] if kind == "qt" else [kind]), options=["--command=python3", f"--filesystem={HERE}:ro", "--socket=wayland"], env=env, wait=60, log="probe.log")
+        told = re.findall(r"^TOLD (.*)", got, re.M)
+        said("PROBE", kind=kind, tag=tag, state=name, **(json.loads(told[-1]) if told else {"broken": got[-700:]}))
+
+
+def today():
+    """Everything as on the image: our portal, the raised text of GTK's apps, no variable for any toolkit."""
+    serve("ours")
+    subprocess.run(["/src/desktop/portal/target/checked/rouge-gtk-style", "on"], check=True)
+    said("STYLE", switch=(RT / "rouge-gtk-style").read_text().split(), gtk3=(CONFIG / "gtk-3.0/gtk.css").read_text(), gtk4=(CONFIG / "gtk-4.0/gtk.css").read_text())
+    comp = Compositor("wl-today")
+    try:
+        for kind in ("4.0", "3.0", "adw", "qt"):
+            probe(comp, kind, "today")
+        for app, _ in APPS:
+            one(comp, app, "today")
+    finally:
+        comp.stop()
+
+
+def start():
+    """How long a GTK app takes to its first window: with nobody behind the settings portal, and with ours."""
+    for backend in ("ours", "none", "ours", "none"):
+        serve(backend)
+        comp = Compositor(f"wl-start-{seen}")
+        try:
+            for app in ("org.gnome.Calculator", "org.gnome.gedit"):
+                took = []
+                for _ in range(3):
+                    began = time.monotonic()
+                    run(comp, app)
+                    took.append(round(time.monotonic() - began, 2) if until(comp.windows, 60, 0.02) else None)
+                    close(comp, app)
+                said("START", backend=backend, app=app, seconds=took)
+        finally:
+            comp.stop()
+
+
+KDE = {"QT_QPA_PLATFORMTHEME": "kde", "PLASMA_INTEGRATION_USE_PORTAL": "1"}
+
+
+def qt():
+    """Qt's font and colors with no file: two variables, and KDE's names answered by the portal. Each alone too."""
+    watch = subprocess.Popen(["dbus-monitor", "--session", "type='method_call',interface='org.freedesktop.portal.Settings'", "type='method_call',interface='org.freedesktop.portal.FileChooser'"],
+                             stdout=open(W / "monitor.log", "w"), stderr=subprocess.STDOUT)
+    try:
+        for tag, backend, env in (("variables", "ours", KDE), ("names", "standin", None), ("both", "standin", KDE), ("both, dialogs its own", "standin", {"QT_QPA_PLATFORMTHEME": "kde"})):
+            serve(backend)
+            comp = Compositor(f"wl-qt-{seen}")
+            try:
+                before = (W / "monitor.log").stat().st_size
+                probe(comp, "qt", tag, env)
+                asked = (W / "monitor.log").read_bytes()[before:].decode(errors="replace")
+                said("ASKED", tag=tag, names=sorted(set(re.findall(r'string "(org\.kde[^"]*)"', asked))), file_dialogs=len(re.findall(r"member=(?:OpenFile|SaveFile)\b", asked)))
+                if tag in ("variables", "both"):
+                    for app in ("org.kde.kcalc", "org.qbittorrent.qBittorrent", "org.kde.dolphin", "org.kde.kclock"):
+                        one(comp, app, tag, env)
+                elif tag == "names":
+                    one(comp, "org.kde.kcalc", tag, env)
+            finally:
+                comp.stop()
+    finally:
+        watch.terminate()
+
+
+part = {"today": today, "start": start, "qt": qt}[sys.argv[1]]
+try:
+    part()
+except Exception:
+    traceback.print_exc()
+    sys.exit(1)
+finally:
+    print("the backend's log:", (W / "backend.log").read_text(errors="replace")[-1500:] if (W / "backend.log").exists() else "none", flush=True)
+print(f"WHOLE {sys.argv[1]}: {seen}", flush=True)
