@@ -372,6 +372,32 @@ fn what_was_ended_is_listed_until_it_is_gone_and_forgotten_then() {
 }
 
 #[test]
+fn what_starts_again_after_its_end_is_not_told_of_for_good() {
+    let mut c = core("starts-again", &[A]);
+    c.turn(ms(1000), false, &[], || low(400));
+    let id = c.guard.units()[0].id;
+    c.turn(ms(1100), false, &me(Call::End(id)), || None);
+    // In the same group, before it was seen empty.
+    c.turn(ms(11_050), false, &[], || low(4000));
+    assert_eq!(c.guard.units().len(), 1);
+    c.turn(ms(11_600), false, &[], || low(4000));
+    assert!(c.guard.units().is_empty() && c.guard.idle());
+    assert_eq!(server::state(c.guard.paused(), &c.guard.units(), 1000, true)["paused"], json!(false));
+}
+
+#[test]
+fn a_unit_with_more_groups_than_are_looked_at_is_not_left_frozen() {
+    let mut c = core("many-groups", &[A, B]);
+    for i in 0..513 {
+        let below = fake::dir(&c.guard.kernel.tree, 1000, A).join(format!("g{i}"));
+        std::fs::create_dir(&below).unwrap();
+        std::fs::write(below.join("cgroup.procs"), "").unwrap();
+    }
+    c.turn(ms(1000), false, &[], || low(400));
+    assert_eq!((frozen(&c, A), frozen(&c, B)), ("0".into(), "1".into()));
+}
+
+#[test]
 fn an_end_that_fails_is_said_and_the_unit_is_not_lost_sight_of() {
     let mut c = core("end-fails", &[A]);
     c.turn(ms(1000), false, &[], || low(400));

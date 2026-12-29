@@ -26,6 +26,9 @@ const LEAVING: Duration = Duration::from_secs(60);
 pub const GONE: Duration = Duration::from_secs(10);
 /// How often a unit that was killed is looked at until it is gone.
 const DYING: Duration = Duration::from_millis(500);
+/// And for how long. What still has processes then was started again in the
+/// same group, or cannot die: it is not told of any longer.
+const LINGERS: Duration = Duration::from_secs(10);
 /// A unit that was let go by a rule is frozen again at the next look but one.
 const LOOKS_HELD: u64 = 2;
 /// Until a write that failed is tried again.
@@ -51,8 +54,8 @@ struct Entry {
     /// Wanted paused, it is left thawed until the guard has had this many
     /// looks.
     held_until: u64,
-    /// Ended, and the kernel took the kill: waiting for it to be gone.
-    killed: bool,
+    /// Ended, and when the kernel took the kill: waiting for it to be gone.
+    killed: Option<Duration>,
     /// Its file is not written before this: a write failed.
     retry: Duration,
     /// When there is next something to do, if time alone brings it.
@@ -61,7 +64,7 @@ struct Entry {
 
 impl Entry {
     fn new(unit: Unit, wish: Wish, at: Duration) -> Self {
-        Entry { unit, wish, frozen: None, processes: None, held_until: 0, killed: false, retry: at, next: Some(at) }
+        Entry { unit, wish, frozen: None, processes: None, held_until: 0, killed: None, retry: at, next: Some(at) }
     }
 }
 
@@ -244,6 +247,8 @@ impl<K: Kernel> Guard<K> {
         }
         let Some(e) = self.table.get_mut(&key) else { return Err(Refusal::Unknown) };
         if e.wish == Wish::Ended {
+            // Perhaps ordered in an earlier pause: this one leaves it alone too.
+            self.ended.insert(key, e.unit.clone());
             return Ok(());
         }
         (e.wish, e.retry, e.next) = (Wish::Ended, at, Some(at));
@@ -313,13 +318,20 @@ impl<K: Kernel> Guard<K> {
             Err(err) if is_gone(&err) => return false,
             frozen => frozen.ok(),
         };
-        let populated = self.kernel.populated(&e.unit).ok();
+        let populated = match self.kernel.populated(&e.unit) {
+            Err(err) if is_gone(&err) => return false,
+            populated => populated.ok(),
+        };
         if populated == Some(false) {
             e.wish = Wish::Running;
         }
         let mut freeze = e.wish == Wish::Paused && self.looks >= e.held_until;
         // Nothing of a person is frozen while their manager cannot be read.
         if freeze && e.frozen != Some(true) && self.kernel.manager(e.unit.uid).is_none() {
+            // Never frozen: simply not paused.
+            if e.frozen == Some(false) {
+                return false;
+            }
             freeze = false;
         }
         // Its file.
@@ -337,20 +349,28 @@ impl<K: Kernel> Guard<K> {
             freeze = self.let_go_for_now(e, at);
         }
         // Ended: thawed first, then killed.
-        if e.wish == Wish::Ended && !e.killed {
+        if e.wish == Wish::Ended && e.killed.is_none() {
             // Where it is not known whether there is anything to kill, as
             // where the kill fails: it goes on, and may be ended anew.
-            e.killed = populated.is_some()
-                && self.kernel.kill(&e.unit).inspect_err(|err| note!("uid {}: a unit could not be ended: {err}", e.unit.uid)).is_ok();
-            if !e.killed {
-                e.wish = Wish::Running;
-                self.ended.remove(&(e.unit.uid, e.unit.id));
+            let killed = if populated.is_some() { self.kernel.kill(&e.unit) } else { Err(io::Error::other("it cannot be read")) };
+            match killed {
+                Ok(()) => e.killed = Some(at),
+                // It ended as it was thawed.
+                Err(err) if is_gone(&err) => return false,
+                Err(err) => {
+                    note!("uid {}: a unit could not be ended: {err}", e.unit.uid);
+                    e.wish = Wish::Running;
+                    self.ended.remove(&(e.unit.uid, e.unit.id));
+                }
             }
+        }
+        if e.wish == Wish::Ended && e.killed.is_some_and(|t| at >= t + LINGERS) {
+            e.wish = Wish::Running;
         }
         if e.wish == Wish::Running && e.frozen == Some(false) {
             return false;
         }
-        e.next = (e.frozen != Some(freeze)).then(|| e.retry.max(at + AGAIN));
+        e.next = (e.frozen != Some(freeze)).then(|| e.retry.max(at + DYING));
         if e.wish == Wish::Ended {
             e.next = Some(at + DYING);
         }
@@ -479,7 +499,7 @@ impl<K> Guard<K> {
     /// Everything that decides what comes next, with times from `at`.
     pub fn fingerprint(&self, at: Duration) -> String {
         let rel = |t: Duration| t.saturating_sub(at).as_millis();
-        let table: Vec<String> = self.table.iter().map(|(k, e)| format!("{k:?} {:?} {} {:?} {:?} {} {} {:?}", e.wish, e.killed, e.frozen, e.processes, e.held_until.saturating_sub(self.looks), rel(e.retry), e.next.map(rel))).collect();
+        let table: Vec<String> = self.table.iter().map(|(k, e)| format!("{k:?} {:?} {:?} {:?} {:?} {} {} {:?}", e.wish, e.killed.map(|t| rel(t + LINGERS)), e.frozen, e.processes, e.held_until.saturating_sub(self.looks), rel(e.retry), e.next.map(rel))).collect();
         let asked: Vec<_> = self.asked.iter().map(|(u, t)| (*u, t.map(rel))).collect();
         format!("{table:?}{:?}{asked:?}{:?}{}{}", self.leaving.iter().map(|(u, t)| (*u, rel(*t))).collect::<Vec<_>>(), self.ended.keys(), self.unsaved, self.unwritable)
     }
