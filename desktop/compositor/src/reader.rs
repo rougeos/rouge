@@ -274,9 +274,9 @@ async fn serve(tell: Sender<Told>, mut keys: mpsc::Receiver<Key>) -> zbus::Resul
         let message = message?;
         if is_of_the_unit {
             let (_, changed, _): (String, HashMap<String, OwnedValue>, Vec<String>) = message.body().deserialize()?;
-            let Some(now) = changed.get("MainPID").and_then(|pid| u32::try_from(pid).ok()) else { continue };
+            let Some(now) = changed.get("MainPID").and_then(|pid| u32::try_from(&**pid).ok()) else { continue };
             let mut main = turn.lock().await;
-            if main.as_ref().is_some_and(|(unit, was)| *was != now && message.header().path() == Some(unit)) {
+            if main.as_ref().is_some_and(|(unit, was)| *was != now && message.header().path().is_some_and(|path| path.as_str() == unit.as_str())) {
                 *main = None;
                 _ = tell.send(Told(String::new(), Change::Restarted));
             }
