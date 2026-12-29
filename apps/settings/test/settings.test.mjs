@@ -380,7 +380,7 @@ test("the window restores only a selected page and size, and works without a sta
   });
   let saved = await openWindowState();
   assert.equal(saved.area, "battery");
-  for (const area of [...linkedAreas, "password"]) {
+  for (const area of [...linkedAreas, "password", "permissions"]) {
     await mount(t, () => useSettingsWindow(saved, () => {}));
     assert.equal(page.area, saved.area);
     await act(async () => {
@@ -441,7 +441,7 @@ test("the running window follows menu links without a state folder and ignores u
   for (const launch of [
     { kind: "activate", isByPress: true }, { kind: "restore", windows: [] },
     { kind: "action", name: "wifi" }, { kind: "open", paths: ["rouge-settings:bluetooth"] },
-    ...["rouge-settings:apps.defaults", "rouge-settings:password", "rouge-settings:accounts",
+    ...["rouge-settings:apps.defaults", "rouge-settings:password", "rouge-settings:permissions", "rouge-settings:accounts",
       "rouge-settings://wifi", "rouge-settings:keyboard/extra", "https:sound"].map(uri => ({ kind: "link", uri })),
   ]) {
     const answers = [];
