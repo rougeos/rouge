@@ -5,6 +5,7 @@
 import type { FC } from "react";
 import { ShellSurface } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
+import { PLAIN_BAR } from "./barShape.ts";
 import { useRecording } from "./useRecording.ts";
 
 //
@@ -32,7 +33,8 @@ export const RecordingDot: FC = () => {
     return undefined;
   }
   return (
-    <ShellSurface name="recording-dot" level="aboveAll" edge="top" align="end" keyboard="never" pointer="none">
+    // (Up by the bar's height: the bar keeps that room also while a full-screen window covers it.)
+    <ShellSurface name="recording-dot" level="aboveAll" edge="top" align="end" offset={-PLAIN_BAR.height} keyboard="never" pointer="none">
       <Corner role="none" testID="recording-dot">
         <Dot role="none" />
       </Corner>

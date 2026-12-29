@@ -636,6 +636,26 @@ to the person what an app may do, at the app's first start (T1734): `apps/shell-
 - The compositor takes no touch input yet. When it does, a touch on the question's surface has to be told
   where a press is (`question_pressed`, desktop/compositor/src/questions.rs), or a yes by touch is refused.
 
+## The question when memory runs out
+
+The piece that declares `memorySurface` (its piece file: `memory = <the app's id>.<name>`) asks the person
+what to end when memory runs out and everything of theirs is paused (T2487): `apps/shell-questions`,
+`memoryQuestion.tsx`. The compositor tells it what is paused and takes its two orders
+(`watchPausedMemory`, `orderOfMemory`; desktop/compositor/docs/memory-line.md), and alone judges which press
+counts.
+
+- The surface is made with nothing in it as soon as the compositor has the program's first pictures, and its
+  size never changes: what is needed when memory runs out is not made then. Made with those pictures, it would
+  keep `notifyOnNextCommit` from ever answering for them, which waits until every shell surface that the commit
+  changed is on the screen. It is as large as the question and not the screen, whose clear buffer would be 33 MB
+  on a 4K screen. The compositor leaves it out of the picture until there is a question, and dims the screen
+  under it then.
+- The dialog dims nothing itself and leaves room for its shadow (`hasOwnSurface`). Its focus starts at Resume
+  (`shouldFocusButtons`), which loses nothing: somebody who types on as it comes up would otherwise press the
+  first Force Quit with Space.
+- An app that is being ended is told by the feed, never guessed from the press.
+- What assistive technology itself asks of a button is no press of the person's, as in the system's question.
+
 ## The key to what waits
 
 A question and a notification's banner come by themselves and take no keyboard. Control-Command-N goes to

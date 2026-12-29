@@ -22,7 +22,7 @@ PRESSED = "after a menu: its press is not the last one, or gave something alread
 NO_SERIAL = "after a menu: the serial is not of an input event sent to this client"
 HELD = "after a menu: a surface holds the keyboard"
 OPENS = "after a menu: an app opens"
-LOCKED = "after a menu: the screen is locked"
+LOCKED = "after a menu: the screen is locked, or a question stands"
 
 
 def step(hc, renderer, target, work):

@@ -1043,6 +1043,8 @@ def read(work, surfaces):
 ENTER = 28
 # A frame at 60 Hz: more than this over a popover without a field is a wait for a frame.
 ONE_FRAME_MS = 16.7
+# Long enough for a window to be at rest: what is pressed then is not paced by a frame just drawn.
+REST_S = 0.3
 
 
 def popover_fields(work, surfaces):
@@ -1231,10 +1233,14 @@ def popover_fields(work, surfaces):
         wait_for(lambda: bounds("arrived") is None, 3)
         settle(a)
         # From the press to the popover's first frame, with a field (it waits for a poll) and without.
+        # On a window at rest, as a person finds it: within some frames of the last one drawn, how long
+        # a press takes hangs on where between two frames it falls, and so on how long `settle` took
+        # (T2496).
         times = {}
         for name, trigger, node in (("with-field", "edge", "field-first"), ("without", "bare", None)):
             times[name] = []
             for _ in range(TRIES):
+                time.sleep(REST_S)
                 b = bounds(trigger)
                 n = len(lines(a, "overlay-first-frame"))
                 t0 = time.time() * 1000

@@ -6,7 +6,8 @@
   "license": "MIT",
   "description": "The system's question about what an app may do (T1734), put to the person at the app's first start: a part of the desktop's one program (kit/apps/shell)",
   "exports": {
-    ".": "./src/questions.tsx"
+    ".": "./src/questions.tsx",
+    "./memory": "./src/memoryQuestion.tsx"
   },
   "scripts": {
     "test": "node --test test/*.test.mjs"
@@ -20,5 +21,8 @@
     "@rouge-kit/style": "*",
     "@rouge-kit/system": "*",
     "react": "*"
+  },
+  "devDependencies": {
+    "@rouge-kit/canvas": "*"
   }
 }
