@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! What one person's file says: which disks they find in it, and the number
 //! beside each name, which tells two of the same name apart.
 

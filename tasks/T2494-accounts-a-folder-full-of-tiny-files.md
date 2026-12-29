@@ -1,11 +1,11 @@
 ---
 id: T2494
 title: Accounts: a folder full of tiny files refuses saves while it still shows free space
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T19:05Z
+updated: 2026-12-29T23:17Z
 parent: T2479
 ---
 
@@ -21,7 +21,7 @@ Giving the folder more room at 90 % of the bookkeeping put the refusals off by a
 
 ## Done when
 
-- [ ] What a person is told about the room left counts the file system's own bookkeeping too; seen red without the change
+- [x] What a person is told about the room left counts the file system's own bookkeeping too; seen red without the change
 - [x] It is known how often this happens with ordinary use (a mail folder, a developer's folder), with figures
 
 ## Log
@@ -46,3 +46,10 @@ Giving the folder more room at 90 % of the bookkeeping put the refusals off by a
   - All 530 unit tests pass. The test on a real file system is red without the change and green with it. In image 29.
 - 2026-12-29T17:25Z In image 29. Its first build is ending; the full run comes right after.
 - 2026-12-29T19:05Z In image 29, whose full run began at 18:34Z; it goes on with that run's result.
+- 2026-12-29T21:36Z blocked: Built and read; in image 29, whose full run is going. Closed or tried further once it is on main.
+- 2026-12-29T23:17Z checked: What a person is told about the room left counts the file system's own bookkeeping too; seen red without the change
+- 2026-12-29T23:17Z done
+
+## Result
+
+On main with image 29. A folder full of tiny files gets room from the others where the disk is all given out; where none can be had, the person is told that nothing is left.

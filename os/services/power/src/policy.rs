@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! Finalized Stage 1 brightness and dimming policy (`D300`, `T601`).
 //!
 //! Owner decision (`D300`, 2026-12-24):

@@ -1,0 +1,54 @@
+# speech-dispatcher as the person who speaks (task T2423).
+# Started by its socket. It reads the image's settings and nothing of the
+# person's: their folder is not there for it, and the variables that would name
+# another program or settings are set or taken away. Upstream looks for voice
+# modules in the person's data folder first, whatever its settings say.
+[Unit]
+Description=Common interface to speech synthesizers
+Requires=speech-dispatcher.socket
+Wants=pipewire-pulse.socket
+After=speech-dispatcher.socket pipewire-pulse.socket
+
+[Service]
+Type=simple
+# -s: in the foreground; -t 0: no end when idle; -C: our settings alone.
+ExecStart=/usr/bin/speech-dispatcher -s -t 0 -C /usr/share/rouge/reader/speech-dispatcher
+Slice=session.slice
+# A stop asks the server alone, which closes its modules; one that does not end
+# is ended soon, as it holds nothing to lose (the sign-out waits for it).
+KillMode=mixed
+TimeoutStopSec=5
+WorkingDirectory=/
+Environment=XDG_CONFIG_HOME=/dev/null/none XDG_DATA_HOME=/dev/null/none
+Environment=ESPEAK_DATA_PATH=/usr/share
+Environment=PULSE_CLIENTCONFIG=/usr/share/rouge/reader/pulse-client.conf PULSE_SERVER=unix:%t/pulse/native
+Environment=XDG_DATA_DIRS=/usr/share XDG_CONFIG_DIRS=/etc/xdg
+UnsetEnvironment=GIO_MODULE_DIR GIO_EXTRA_MODULES LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT GCONV_PATH LOCPATH SPEECHD_PLUGIN_DIR SPEECHD_SOCK_FD LTDL_LIBRARY_PATH
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+# The run folder is read-only but for its own (the socket's, with its pid file
+# and log).
+ReadOnlyPaths=/run
+ReadWritePaths=%t/speech-dispatcher
+TemporaryFileSystem=/home:ro /root:ro
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @aio
+SystemCallErrorNumber=EPERM
+# It holds what is read aloud: no core file.
+LimitCORE=0
+MemoryMax=256M
+MemorySwapMax=0
+TasksMax=64

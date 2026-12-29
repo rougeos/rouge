@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-29T19:48Z
+updated: 2026-12-29T22:36Z
 ---
 
 ## Goal
@@ -86,3 +86,10 @@ To settle in the design: which program does it (a small service of the account, 
 - 2026-12-29T19:48Z Coordinator: the first piece is on base/app-record (4d040d170b). Each installed app has its record in its own folder, which stays through an update. A removed app whose data is kept is listed apart, with name and picture.
   - Its trial on a virtual machine (gh-52600037068) still runs.
   - Next: whether an app has data, and one call that reads one app, as Apps asked.
+- 2026-12-29T20:28Z base/app-record 0c63c1eb3a: each app says whether it has data (yes, no, not known), one app can be read by itself, review points repaired. Unit tests pass on the build machine but two that need our Flatpak. Image test of this part is running, not read.
+- 2026-12-29T20:29Z Read by the coordinator: the design is accepted. Left: the rows on the image, and how long the list of apps takes now.
+- 2026-12-29T21:18Z Coordinator: the list of apps takes about 60 ms instead of 20 with the new facts in it, also with 100 removed apps whose data is kept. That is accepted. An odd case (thousands of empty folders) took a second, so the search stops earlier now.
+  - One test step about updating an app failed once. Its cause is being looked for before this goes in.
+- 2026-12-29T22:25Z Branch head 1132273c59: the image check F14 passes (97 of 97). The walk for has_data now ends at 2,000 entries an app. The one intermittent failure is the Store trial not waiting for its Update action; details handed to the coordinator.
+- 2026-12-29T22:36Z Coordinator: read and accepted for image 31. An app's record is kept when it is removed, and the list says whether an app has data of its own (97 of 97 checks on image 29).
+  - The list takes about 45 ms instead of 15. While an app was being installed it could take a second; it waits 0.2 s at most now, and says "not known" for the data until the installation is through.

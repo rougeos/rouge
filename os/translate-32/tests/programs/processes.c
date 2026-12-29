@@ -110,8 +110,10 @@ static void becoming(void)
     child = vfork();
     if (!child) { execv(me, few); _exit(1); }
     how("exec after vfork", child);
-    SHOW(posix_spawn(&child, me, 0, 0, few, environ));
+    /* What it answered is shown once the child has ended: both would write at once. */
+    int spawned = posix_spawn(&child, me, 0, 0, few, environ);
     how("spawn", child);
+    NUMBER("posix_spawn", spawned);
     child = vfork();
     if (!child) { execv("/proc/self/exe", few); _exit(1); }
     how("our own file", child);
@@ -126,6 +128,21 @@ static void becoming(void)
     child = fork();
     if (!child) { execve(me, many, with); _exit(1); }
     how("many arguments after fork", child);
+    fflush(stdout);
+    child = fork();
+    if (!child) {
+        /* A larger stack leaves room for more of them. */
+        struct rlimit stack = { 64 << 20, 64 << 20 };
+        static char *more[560002];
+        SHOW(setrlimit(RLIMIT_STACK, &stack));
+        fflush(stdout);
+        more[0] = "many", more[1] = "again";
+        for (int i = 2; i < 560000; i++) more[i] = "";
+        SHOW(execve(me, more, with));
+        fflush(stdout);
+        _exit(1);
+    }
+    how("very many arguments", child);
     text = malloc(100001);
     memset(text, 'a', 100000), text[100000] = 0;
     char *large[] = { "large", "again", text, 0 };
@@ -320,8 +337,9 @@ static void segments(void)
 
     pthread_t thread;
     void *answer = 0;
-    SHOW(pthread_create(&thread, 0, in_thread, 0));
+    int made = pthread_create(&thread, 0, in_thread, 0);
     SHOW(pthread_join(thread, &answer));
+    NUMBER("pthread_create", made);
     NUMBER("the thread's own data", (long)answer);
     NUMBER("the parent's is as it was", in_fs());
     fflush(stdout);

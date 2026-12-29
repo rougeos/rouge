@@ -42,6 +42,7 @@ then the one step that touches the computer.
 import contextlib
 import datetime
 import errno
+import fcntl
 import hashlib
 import json
 import os
@@ -410,6 +411,26 @@ def read(path, limit):
         st = os.fstat(fd)
         need(stat.S_ISREG(st.st_mode) and st.st_size <= limit, f"{path} is not a file of a sensible size")
         return f.read(limit)
+
+
+def writable(path):
+    """Takes the immutable flag off a variable's file, which efivarfs sets on
+    most of them."""
+    try:
+        fd = os.open(path, os.O_RDONLY)
+    except FileNotFoundError:
+        return
+    try:
+        # FS_IOC_GETFLAGS, FS_IOC_SETFLAGS, FS_IMMUTABLE_FL
+        flags = struct.unpack("i", fcntl.ioctl(fd, 0x80086601, struct.pack("i", 0)))[0]
+        if flags & 0x10:
+            fcntl.ioctl(fd, 0x40086602, struct.pack("i", flags & ~0x10))
+    except OSError as e:
+        # A file system without such flags has none to take off.
+        if e.errno not in (errno.ENOTTY, errno.EOPNOTSUPP):
+            raise
+    finally:
+        os.close(fd)
 
 
 def signers_or_none(data):

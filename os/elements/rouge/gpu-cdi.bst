@@ -3,7 +3,7 @@
 # and the udev rule that starts it (files/gpu-cdi). In every image; in rouge-nvidia it
 # also reads the list of Nvidia's files (nvidia/userspace.bst). Listed by
 # rouge/system.bst.
-# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
+# License texts: none. Only our own files (GPL-3.0-only): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

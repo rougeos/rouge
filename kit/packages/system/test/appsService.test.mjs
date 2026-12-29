@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { appsService, appsServiceError, installationsOf } from "../src/appsService.ts";
+import { appsService, appsServiceError, installationsOf, readApp } from "../src/appsService.ts";
 import { callService, followService } from "../src/serviceCall.ts";
 import { startFakeService, unreadableImage } from "../src/testing.ts";
 import { readInterface } from "./interfaceFile.mjs";
@@ -38,8 +38,12 @@ test("List: the page's example", async (t) => {
       id: "org.gnome.Maps", name: { kind: "value", value: "Maps" }, version: { kind: "value", value: "49.2" }, source: "flathub", commit: "5c1f",
       disk: 12582912, place: "account", isInImage: false, isRunning: true, hasUpdate: { kind: "value", value: true },
       builtAt: UNKNOWN, installedAt: UNKNOWN, installation: UNKNOWN, otherBranches: UNKNOWN, openBuilds: UNKNOWN, needsRestart: UNKNOWN,
+      hasData: undefined,
     }],
     imageApps: "known",
+    kept: UNKNOWN,
+    keptApps: "not-known",
+    keptLeftOut: UNKNOWN,
     sharedDisk: { kind: "value", value: 2469606195 },
     sources: [{
       name: "flathub", title: "Flathub", isOurs: false, isOn: true, branch: { kind: "value", value: "stable" },
@@ -63,7 +67,7 @@ test("a catalogue that no source is noted for has no source mark", () => {
 test("List: no apps is an empty list, and what is left out says why", () => {
   const { read } = appsService.list;
   assert.deepEqual(read({ apps: [], image_apps: "known", shared_disk_missing: "not-measured", sources: [], open_mark_missing: "not-known" }),
-    { apps: [], imageApps: "known", sharedDisk: { kind: "missing", reason: "not-measured" }, sources: [], openMark: UNKNOWN, sourcesMark: UNKNOWN });
+    { apps: [], imageApps: "known", kept: UNKNOWN, keptApps: "not-known", keptLeftOut: UNKNOWN, sharedDisk: { kind: "missing", reason: "not-measured" }, sources: [], openMark: UNKNOWN, sourcesMark: UNKNOWN });
   // A service older than the mark says neither.
   assert.deepEqual(read({ apps: [], sources: [] }).openMark, UNKNOWN);
   const { name, version, update, ...rest } = APP;
@@ -258,6 +262,140 @@ test("List: two branches, and an installation that is not recorded", () => {
   assert.deepEqual([open.openBuilds.value, open.needsRestart], [[{ commit: UNKNOWN, version: UNKNOWN, builtAt: UNKNOWN, count: 2 }], UNKNOWN]);
   assert.throws(() => read({ others: {} }), /not a list/);
   assert.throws(() => read({ open: [{}] }), /not a whole number/);
+});
+
+const KEPT = {
+  id: "org.example.Gone", name: "Gone", icon: "/home/ana/apps/org.example.Gone/icon.png", removed: 1798000000, has_data: "yes",
+  branches: [{ branch: "stable", source: "flathub", installation: "i-1" }, { branch: "beta", source: "flathub-beta", installation: "i-2" }],
+};
+
+test("List: kept apps stand apart from installed ones, and unknown is not empty", () => {
+  const read = (fields) => appsService.list.read({ apps: [APP], sources: [], ...fields });
+  const known = (value) => ({ kind: "value", value });
+  const whole = { kept_apps: "known", open_mark: "5e1f" };
+  const { kept, keptLeftOut, apps } = read({ kept: [{ ...KEPT, running: false }], kept_left_out: 3, ...whole });
+  assert.deepEqual(kept, known([{
+    id: KEPT.id, name: known("Gone"), icon: known(KEPT.icon), removedAt: 1798000000, branches: KEPT.branches, hasData: true, isRunning: false,
+  }]));
+  assert.deepEqual([keptLeftOut, apps.map((app) => app.id)], [known(3), [APP.id]]);
+  const none = read({ kept: [], kept_left_out: 0, ...whole });
+  assert.deepEqual([none.kept, none.keptApps, none.keptLeftOut], [known([]), "known", known(0)]);
+  // An index that was not read, or no word of it: empty is not "none", and the count is not known.
+  for (const kept_apps of ["not-known", "a word of tomorrow", undefined]) {
+    const empty = read({ kept: [], kept_left_out: 0, kept_apps });
+    assert.deepEqual([empty.kept, empty.keptApps, empty.keptLeftOut], [UNKNOWN, "not-known", UNKNOWN], `${kept_apps}`);
+    assert.equal(read({ kept: [KEPT], kept_apps }).kept.value.length, 1, "what was read is still shown");
+  }
+  // Seen open is open. Not seen is "no" only with a mark of what is open, and no field says neither.
+  const running = (kept, mark) => read({ kept: [kept], ...mark }).kept.value[0].isRunning;
+  for (const [field, marked, unmarked] of [[{ running: true }, true, true], [{ running: false }, false, undefined], [{}, undefined, undefined]]) {
+    assert.deepEqual([running({ ...KEPT, ...field }, whole), running({ ...KEPT, ...field }, { open_mark_missing: "not-known" })], [marked, unmarked], JSON.stringify(field));
+  }
+  // A service without the fields.
+  assert.deepEqual([read({}).kept, read({}).keptApps, read({}).keptLeftOut], [UNKNOWN, "not-known", UNKNOWN]);
+  const { name, icon, ...bare } = KEPT;
+  const [unnamed] = read({ kept: [{ ...bare, name_missing: "not-given", icon_missing: "not-given" }] }).kept.value;
+  assert.deepEqual([unnamed.name, unnamed.icon], [{ kind: "missing", reason: "not-given" }, { kind: "missing", reason: "not-given" }]);
+  for (const bad of [{ kept: {} }, { kept: [{ ...KEPT, removed: undefined }] }, { kept: [{ ...KEPT, branches: undefined }] }, { kept: [{ ...KEPT, branches: [{ branch: "stable", source: "s" }] }] }, { kept_left_out: -1, kept_apps: "known" }, { kept: [{ ...KEPT, running: "no" }] }]) {
+    assert.throws(() => read(bad), JSON.stringify(bad));
+  }
+});
+
+test("List: data is there, is not, or is not known, which is never that it is not", () => {
+  for (const [has_data, expected] of [["yes", true], ["no", false], ["not-known", undefined], ["a word of tomorrow", undefined], [undefined, undefined]]) {
+    const { apps, kept } = appsService.list.read({ apps: [{ ...APP, has_data }], kept: [{ ...KEPT, has_data }], sources: [] });
+    assert.deepEqual([apps[0].hasData, kept.value[0].hasData], [expected, expected], `${has_data}`);
+  }
+});
+
+test("List: what is not seen open is not \"not running\" while what is open cannot be told", () => {
+  const read = (app, mark) => appsService.list.read({ apps: [{ ...APP, open: [], ...app }], sources: [], ...mark }).apps[0];
+  const told = read({ running: false }, { open_mark: "5e1f" });
+  assert.deepEqual([told.isRunning, told.openBuilds], [false, { kind: "value", value: [] }]);
+  for (const mark of [{ open_mark_missing: "not-known" }, {}]) {
+    const unseen = read({ running: false }, mark);
+    assert.deepEqual([unseen.isRunning, unseen.openBuilds], [undefined, UNKNOWN]);
+    // One that was seen open is open.
+    const seen = read({ running: true, open: [{ count: 1 }] }, mark);
+    assert.deepEqual([seen.isRunning, seen.openBuilds.value.length], [true, 1]);
+  }
+});
+
+test("an app's own name and version come on one line, unturned and cut; a kept one's name too", () => {
+  const long = `Two\nlines \u202Eturned ${"😀".repeat(300)}`;
+  const { apps, kept } = appsService.list.read({ apps: [{ ...APP, name: long, version: long }], kept: [{ ...KEPT, name: long }], sources: [] });
+  for (const { value } of [apps[0].name, apps[0].version, kept.value[0].name]) {
+    assert.ok(value.startsWith("Two lines turned 😀"), value);
+    assert.equal(Array.from(value).length, 200);
+    assert.ok(value.isWellFormed());
+  }
+  // Nothing left of it is none.
+  assert.deepEqual(appsService.list.read({ apps: [{ ...APP, name: "\u202E" }], sources: [] }).apps[0].name, UNKNOWN);
+});
+
+// One app read afresh (`readApp`), at the place an app looks for the service.
+const INSTALLED_APP = { ...APP, running: false, installation: "i-1", others: [], open: [], has_data: "yes" };
+const GONE = { ...KEPT, id: APP.id, has_data: "not-known" };
+const SEEN = { image_apps: "known", kept_apps: "known", open_mark: "5e1f" };
+
+/** The apps service at the place an app looks for it, until the test ends. */
+async function service(t, onCall) {
+  const fake = await startFakeService(appsService.list.service, onCall);
+  const before = process.env.XDG_RUNTIME_DIR;
+  process.env.XDG_RUNTIME_DIR = fake.folder;
+  t.after(async () => {
+    process.env.XDG_RUNTIME_DIR = before;
+    await fake.stop();
+  });
+  return fake;
+}
+
+test("one app read afresh: installed, kept, in neither list, and failed, each in its own place", async (t) => {
+  let reply;
+  await service(t, (call) => {
+    assert.deepEqual([call.method, call.parameters], ["Read", { id: APP.id }]);
+    reply(call);
+  });
+  const read = (answer) => {
+    reply = (call) => call.answer(answer);
+    return readApp(APP.id);
+  };
+  const installed = await read({ app: INSTALLED_APP, ...SEEN });
+  assert.deepEqual([installed.kind, installed.incomplete, installed.app.isRunning, installed.app.isInImage, installed.app.hasData, installed.app.installation.value],
+    ["installed", [], false, false, true, "i-1"]);
+  const kept = await read({ kept: GONE, ...SEEN });
+  assert.deepEqual([kept.kind, kept.incomplete, kept.app.hasData, kept.app.branches], ["kept", [], undefined, GONE.branches]);
+  // An older build of a removed app may still be open: "no" only with a mark of what is open.
+  const isRunning = async (running, words) => (await read({ kept: { ...GONE, running }, ...words })).app.isRunning;
+  assert.deepEqual([await isRunning(true, SEEN), await isRunning(false, SEEN), await isRunning(undefined, SEEN)], [true, false, undefined]);
+  const unmarked = { ...SEEN, open_mark: undefined, open_mark_missing: "not-known" };
+  assert.deepEqual([await isRunning(true, unmarked), await isRunning(false, unmarked)], [true, undefined]);
+  assert.deepEqual((await read({ app: null, kept: GONE, ...SEEN })).kind, "kept");
+
+  // What it could not see, and a service that does not say, is never "no".
+  for (const words of [{}, { image_apps: "not-known", kept_apps: "not-known", open_mark_missing: "not-known" }]) {
+    const { incomplete, app } = await read({ app: INSTALLED_APP, ...words });
+    assert.deepEqual([incomplete, app.isInImage, app.isRunning, app.openBuilds.kind], [["image-apps", "kept-apps", "open-apps"], undefined, undefined, "missing"]);
+  }
+  for (const [word, gap] of [["image_apps", "image-apps"], ["kept_apps", "kept-apps"], ["open_mark", "open-apps"]]) {
+    assert.deepEqual((await read({ app: INSTALLED_APP, ...SEEN, [word]: undefined })).incomplete, [gap]);
+    assert.deepEqual((await read({ kept: GONE, ...SEEN, [word]: undefined })).incomplete, [gap]);
+  }
+
+  reply = (call) => call.fail("UnknownApp");
+  assert.deepEqual(await readApp(APP.id), { kind: "neither" });
+  const failed = async () => {
+    const { kind, result } = await readApp(APP.id);
+    return [kind, result.kind, result.error ?? result.reason];
+  };
+  reply = (call) => call.fail("Failed");
+  assert.deepEqual(await failed(), ["failed", "failed", "com.rougeos.Apps.Failed"]);
+  for (const answer of [{}, { app: INSTALLED_APP, kept: GONE }]) {
+    reply = (call) => call.answer(answer);
+    assert.deepEqual(await failed(), ["failed", "unknown", "unreadable"], JSON.stringify(answer));
+  }
+  delete process.env.XDG_RUNTIME_DIR;
+  assert.deepEqual(await failed(), ["failed", "notSent", "noService"]);
 });
 
 // What an app gets, as the service answers for the three apps of os/tests/flatpak-would-get.
@@ -597,6 +735,8 @@ test("the readers and the interface file name the same fields, words and errors"
       return new Proxy(o, { get: (_, key) => { if (typeof key === "string") read.add(`${path}.${key}`); return o[key]; } });
     }
     if (path === "List.image_apps") return pick.words[path] ?? "known";
+    if (path.endsWith(".has_data")) return "yes";
+    if (path.endsWith(".kept_apps")) return "known";
     return { string: "text", int: 7, bool: true, object: {} }[type.name] ?? make(types[type.name], path, pick);
   };
   const enumerations = (type, path) => type.optional || type.list ? enumerations(type.optional ?? type.list, path)
@@ -608,11 +748,32 @@ test("the readers and the interface file name the same fields, words and errors"
     : types[type.name] ? reasons(types[type.name], path) : [];
   const says = (value, word) => JSON.stringify(value).includes(`"${word}"`);
 
+  // An interface file from before the records of removed apps (T770) does not have these yet, and
+  // one of their first drafts not the later ones. Once it has one, it is held to it.
+  const isOlder = !methods.List.answer.fields.kept;
+  const later = [
+    ...(isOlder ? ["List.apps.has_data", "List.kept", "List.kept_left_out"] : []),
+    ...(methods.List.answer.fields.kept_apps ? [] : ["List.kept_apps"]),
+    ...(types.Kept?.fields.running ? [] : ["List.kept.running", "Read.kept.running"]),
+    ...(methods.Read?.answer.fields.image_apps ? [] : ["Read.image_apps", "Read.kept_apps", "Read.open_mark", "Read.open_mark_missing"]),
+  ];
   // Their words are not in a `_missing` field's comment as the others are: without a hyphen.
   const plain = { "Watch.jobs.id_missing": ["many", "shared"] };
   for (const method of Object.values(appsService)) {
+    if (method === appsService.read && !methods.Read) continue;
     const { answer } = methods[method.method];
-    const ask = (pick) => method.read(make(answer, method.method, { isMissing: false, words: {}, ...pick }));
+    const ask = (pick) => {
+      const of = (type) => method.read(make(type, method.method, { isMissing: false, words: {}, ...pick }));
+      // `Read` answers with one of its two: each in turn.
+      if (method === appsService.read) {
+        const { app, kept, ...rest } = answer.fields;
+        return [of({ fields: { app: app.optional, ...rest } }), of({ fields: { kept: kept.optional, ...rest } })];
+      }
+      const value = of(answer);
+      if (!isOlder || method !== appsService.list) return value;
+      const { kept, keptApps, keptLeftOut, ...rest } = value;
+      return rest;
+    };
     ask({});
     for (const [path, words] of enumerations(answer, method.method)) {
       for (const word of words) {
@@ -626,7 +787,7 @@ test("the readers and the interface file name the same fields, words and errors"
       }
     }
     // The others' optional fields go by a step, not by a reason, or they have none.
-    if (![appsService.list, appsService.look, appsService.access, appsService.about, appsService.watch, appsService.setUpdates].includes(method)) continue;
+    if (![appsService.list, appsService.read, appsService.look, appsService.access, appsService.about, appsService.watch, appsService.setUpdates].includes(method)) continue;
     if (method === appsService.list) {
       for (const word of ["known", "not-known"]) assert.equal(ask({ words: { "List.image_apps": word } }).imageApps, word);
     }
@@ -640,9 +801,10 @@ test("the readers and the interface file name the same fields, words and errors"
   // What only a NoFramework failure has.
   appsService.watch.read(make(methods.Watch.answer, "Watch", { words: { "Watch.jobs.step": "failed", "Watch.jobs.error": "NoFramework" } }));
   assert.deepEqual([...declared].filter((f) => !read.has(f)), [], "fields of the file that are not read");
-  assert.deepEqual([...read].filter((f) => !declared.has(f)), [], "fields read that the file does not have");
+  assert.deepEqual([...read].filter((f) => !declared.has(f) && !later.includes(f)), [], "fields read that the file does not have");
   for (const [name, parameters] of [
     ["List", []], ["Look", ["id", "source"]], ["Access", ["id"]], ["About", ["id"]], ["Refresh", ["source"]], ["Watch", []],
+    ...(methods.Read ? [["Read", ["id"]]] : []),
     ["Install", ["id", "source", "commit"]],
     ["Update", ["id", "installations"]], ["UpdateAll", []], ["Remove", ["id", "installations"]], ["Cancel", ["job"]], ["SetUpdates", ["on"]],
   ]) {
@@ -667,9 +829,16 @@ test("the answers recorded from the service are read whole", () => {
       }
       // Only what the service itself does not know is read as not known.
       const isUnknown = JSON.stringify(parameters).includes('"not-known"');
-      assert.equal(JSON.stringify(method.read(parameters)).includes('"not-known"'), isUnknown, file);
+      let value = method.read(parameters);
+      // A recording from before the records of removed apps (T770) says nothing of the kept ones.
+      if (method === appsService.list && parameters.kept_apps === undefined) {
+        const { kept, keptApps, keptLeftOut, ...rest } = value;
+        value = rest;
+      }
+      assert.equal(JSON.stringify(value).includes('"not-known"'), isUnknown, file);
     }
   }
   // Update and UpdateAll answer as Install does, and none of theirs is recorded.
-  assert.deepEqual(Object.keys(appsService).filter((name) => !asked.has(appsService[name])), ["update", "updateAll"], "a method without a recorded answer");
+  // Nor is one of Read yet.
+  assert.deepEqual(Object.keys(appsService).filter((name) => !asked.has(appsService[name]) && name !== "read"), ["update", "updateAll"], "a method without a recorded answer");
 });

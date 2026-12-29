@@ -3,7 +3,7 @@
 # task T897). See files/network/. A cable needs no saved network:
 # NetworkManager makes a profile in memory for each wired card, with an
 # address from DHCP.
-# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
+# License texts: none. Only our own files (GPL-3.0-only): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

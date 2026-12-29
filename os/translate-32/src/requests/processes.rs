@@ -13,7 +13,7 @@ use crate::layouts::processes::{Computer32, Computer64, Limit32, Limit64, LockLi
 use crate::layouts::signals::SignalInfo64;
 use crate::layouts::time::{Usage32, Usage64};
 use crate::numbers as n;
-use crate::process;
+use crate::process::{self, read_start};
 use crate::requests::files::{Path, NO_LINK_BELOW};
 use crate::requests::Args;
 use crate::segments::{Register, Segments, ANY};
@@ -170,8 +170,8 @@ fn read_addresses(list: u32, into: &mut [u64]) -> Result<usize, Errno> {
 
 /// On a thread's stack: enough for nearly all.
 const FEW: usize = 4096;
-/// The kernel's own limit is by bytes, and lower for any text that is not empty.
-const MOST: usize = 1 << 19;
+/// The kernel's own limit is by bytes: at most 6 MiB, of which each text takes 8 and one of its own.
+const MOST: usize = 1 << 20;
 
 /// Reads both lists into one piece of memory, and answers where each begins.
 fn read_lists(arguments: u32, environment: u32, into: &mut [u64]) -> Result<[Arg; 2], Errno> {
@@ -324,20 +324,29 @@ fn set_of(thread: u32, room: usize) -> Result<([u64; MOST_PROCESSORS], usize), E
     Ok((set, count as usize))
 }
 
+/// How many processors the computer could have: one more than the highest number of one.
+fn possible_processors() -> usize {
+    const LIST: &[u8] = b"/sys/devices/system/cpu/possible\0";
+    let mut text = [0u8; 64];
+    let length = read_start(LIST, &mut text);
+    // As "0-63": the last number.
+    let digits = text[..length].trim_ascii_end().rsplit(|byte| !byte.is_ascii_digit()).next();
+    let last =
+        digits.unwrap_or_default().iter().fold(0, |number, &digit| number * 10 + (digit - b'0') as usize);
+    last + 1
+}
+
 pub fn processors(_: &'static Thread, [thread, size, to, ..]: Args) -> Answer {
     // The kernel counts the bits in 32 bits.
     if size % 4 != 0 || size.wrapping_mul(8) == 0 {
         return Err(EINVAL);
     }
-    // It writes whole 64-bit numbers, and the program may have room for an odd count of 32 bits.
-    let (set, count) = set_of(thread, (size as usize).next_multiple_of(8))?;
-    let is_cut = set[..count / 8].iter().enumerate().any(|(i, &number)| {
-        let bits = (size as usize * 8).saturating_sub(64 * i);
-        bits < 64 && number >> bits != 0
-    });
-    if is_cut {
+    // It writes whole 64-bit numbers, and the program may have room for an odd count of 32 bits. The room
+    // must hold every processor that there could be, which for the rounded size the kernel does not judge.
+    if size % 8 != 0 && (size as usize) * 8 < possible_processors() {
         return Err(EINVAL);
     }
+    let (set, count) = set_of(thread, (size as usize).next_multiple_of(8))?;
     let words = (size as usize).min(count) / 4;
     for word in 0..words {
         guest::write_at(to, word, &((set[word / 2] >> (word % 2 * 32)) as u32))?;

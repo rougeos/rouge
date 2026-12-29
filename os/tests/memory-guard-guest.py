@@ -6,9 +6,13 @@ and keeps the rest as evidence.
 
 With `pausing off` or `pausing on` it only does that (test M1).
 
+With `tries PID UID GUARD GROUP` it is a program of a person's that is not
+their desktop, and tries to end another person's pause.
+
 With `leader DIR` it is the other side: the leader of a session of our
 sign-in, which does what the compositor will do over the guard's socket.
 """
+import ctypes
 import errno
 import json
 import os
@@ -32,6 +36,7 @@ DROP_INS = ["system/rouge-memory.service.d/60-rouge-pausing.conf", "system/user@
             "user/app.slice.d/60-rouge-memory.conf", "user/session.slice.d/60-rouge-memory.conf",
             "oomd.conf.d/60-rouge-memory.conf"]
 USER = "mg1"
+OTHER = "mg1b"
 PASSWORD = "mg1-password"
 DIR = "/run/mg1"
 LOAD = "/usr/libexec/rouge/test-memload"
@@ -122,6 +127,68 @@ def flood(path):
                 s.connect(path)
             except OSError:
                 pass
+
+
+def tries(leader_pid, uid, guard_pid, group):
+    """Each way a program of the person's has to the pause of another person
+    (UID, one of whose units is GROUP): one line of JSON, the name of each and
+    what came of it. `refused` is the only good answer."""
+    got = {}
+
+    def attempt(name, what):
+        try:
+            got[name] = what()
+        except OSError as e:
+            got[name] = f"refused: {errno.errorcode.get(e.errno, e)}"
+
+    def asked(path, method, parameters=None):
+        with connect(path) as s:
+            try:
+                send(s, method, parameters)
+                answer = s.recv(4096)
+            except (BrokenPipeError, ConnectionResetError):
+                answer = b""
+        return f"answered: {answer!r}" if answer else "refused: closed"
+
+    def borrowed():
+        """The desktop's own connections, taken out of the process that holds
+        them, and Resume said on each."""
+        process = os.pidfd_open(leader_pid)
+        libc = ctypes.CDLL(None, use_errno=True)
+        folder = f"/proc/{leader_pid}/fd"
+        sockets = [int(n) for n in os.listdir(folder) if os.readlink(f"{folder}/{n}").startswith("socket:")]
+        refused = []
+        # The newest first: the one for orders was opened after the one that watches.
+        for n in sorted(sockets, reverse=True):
+            fd = libc.syscall(438, process, n, 0)  # pidfd_getfd, the same number on every architecture
+            if fd < 0:
+                refused.append(errno.errorcode.get(ctypes.get_errno(), "?"))
+                continue
+            with socket.socket(fileno=fd) as s:
+                s.settimeout(5)
+                try:
+                    send(s, "Resume")
+                    if s.recv(4096):
+                        return "answered: Resume on the desktop's connection"
+                except OSError as e:
+                    refused.append(str(e))
+        return f"refused: {sorted(set(refused))}" if sockets else "no connection found"
+
+    def written():
+        with open(f"{group}/cgroup.freeze", "w") as f:
+            f.write("0")
+        return "written"
+
+    def killed():
+        os.kill(guard_pid, signal.SIGKILL)
+        return "killed"
+
+    attempt("resume", lambda: asked(GUARD, "Resume"))
+    attempt("sign-out", lambda: asked(ACCOUNTS, "Release", {"uid": uid}))
+    attempt("desktops-connection", borrowed)
+    attempt("freeze-file", written)
+    attempt("end-the-guard", killed)
+    print(json.dumps(got))
 
 
 def run(*cmd, timeout=60, **kw):
@@ -297,6 +364,55 @@ class Test:
             "-E", "XDG_SESSION_CLASS=user", "-E", "XDG_SESSION_TYPE=tty", "python3", "-I", f"{DIR}/guest.py", "leader", f"{DIR}/{USER}")
         self.wait(lambda: self.user("is-active", "app.slice")[0] == 0, 30)
 
+    def another_persons_pause(self):
+        """OTHER, with a desktop of their own, has an app paused beside this
+        person's. A program of this person's that is not their desktop tries
+        every way it has to it."""
+        where = f"{DIR}/{OTHER}"
+        rc, out = run("rouge-accounts", "create", OTHER, "--size", "512M", env=dict(os.environ, NEWPASSWORD=PASSWORD), timeout=180)
+        import pwd
+        uid = pwd.getpwnam(OTHER).pw_uid if rc == 0 else 0
+        os.makedirs(where, exist_ok=True)
+        os.chown(where, uid, uid)
+        rc2, out2 = run("rouge-accounts", "signin", OTHER, env=dict(os.environ, PASSWORD=PASSWORD), timeout=120)
+        run("systemd-run", "-q", "--unit=mg1-leader-other", "--collect", "-p", f"User={OTHER}", "-p", "PAMName=rouge-signin",
+            "-E", "XDG_SESSION_CLASS=user", "-E", "XDG_SESSION_TYPE=tty", "python3", "-I", f"{DIR}/guest.py", "leader", where)
+        self.wait(lambda: run("systemctl", "--user", "-M", f"{OTHER}@.host", "is-active", "app.slice")[0] == 0, 30)
+        app = "app-test-com.rougeos.Other-1.service"
+        run("systemd-run", "-q", "-M", f"{OTHER}@.host", "--user", f"--unit={app}", "--collect", "--slice=app.slice", "sleep", "900")
+        group = f"/sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service/app.slice/{app}"
+
+        def frozen():
+            try:
+                with open(f"{group}/cgroup.freeze") as f:
+                    return f.read().strip() == "1"
+            except OSError:
+                return False
+
+        hog = self.app("Hog7", LOAD, "fill", "100000", "--rate", "500", "--seed", "19")
+        paused = self.wait(lambda: self.paused_with(hog) and frozen(), 90)
+        self.check("other-person-paused", rc == 0 and rc2 == 0 and paused, f"{out[-200:]} {out2[-200:]} {self.state()}")
+        leader_pid = run("systemctl", "show", "-P", "MainPID", "mg1-leader")[1]
+        guard_pid = run("systemctl", "show", "-P", "MainPID", "rouge-memory")[1]
+        rc, out = run("setpriv", f"--reuid={self.uid}", f"--regid={self.uid}", "--clear-groups", "python3", "-I",
+                      f"{DIR}/guest.py", "tries", leader_pid, str(uid), guard_pid, group)
+        try:
+            got = json.loads(out.splitlines()[-1])
+        except (ValueError, IndexError):
+            got = {}
+        time.sleep(3)
+        still = frozen() and self.paused_with(hog)
+        ways = ["resume", "sign-out", "desktops-connection", "freeze-file", "end-the-guard"]
+        self.check("programs-cannot-end-others-pause",
+                   paused and still and sorted(got) == sorted(ways) and all(v.startswith("refused") for v in got.values()),
+                   f"{got or out[-300:]}; the other person's app frozen {frozen()}; "
+                   f"guard {guard_pid} now {run('systemctl', 'show', '-P', 'MainPID', 'rouge-memory')[1]}")
+        self.end(hog)
+        self.order("Resume")
+        self.wait(lambda: self.state().get("paused") is False, 20)
+        run("systemctl", "stop", "mg1-leader-other")
+        run("rouge-accounts", "signout", OTHER, timeout=60)
+
     def test(self):
         self.part("a person, signed in")
         os.makedirs(DIR, exist_ok=True)
@@ -391,11 +507,18 @@ class Test:
         self.part("memory runs out")
         since = int(time.time())
         self.user("reset-failed")
+        # A stand-in for an app being installed (T2605).
+        run("systemd-run", "-q", "-M", f"{USER}@.host", "--user", "--unit=mg1-install", "--collect", "--slice=rougeinstall.slice", "sleep", "900")
         began = time.monotonic()
         hog = self.app("Hog", LOAD, "fill", "100000", "--rate", "500", "--seed", "1")
         got = self.wait(lambda: self.paused_with(hog), 90)
         self.check("paused-and-listed", got and got["yours"] and got["app"] == "com.rougeos.Hog" and got["kind"] == "app",
                    f"after {time.monotonic() - began:.1f} s: {got}; {self.state()}")
+        there = f"/sys/fs/cgroup/user.slice/user-{self.uid}.slice/user@{self.uid}.service/rougeinstall.slice/mg1-install.service"
+        listed = [u.get("name") for u in self.state().get("units", [])]
+        rc, froze = run("cat", f"{there}/cgroup.freeze")
+        self.check("install-not-paused", froze == "0" and "mg1-install.service" not in listed, f"freeze {froze}, listed {listed}")
+        self.user("stop", "mg1-install.service")
         self.check("frozen-not-ended", self.of(hog, "cgroup.freeze") == "1" and "populated 1" in self.of(hog, "cgroup.events"),
                    self.of(hog, "cgroup.events"))
         # Nothing has been tried yet when the desktop first hears of a pause.
@@ -542,6 +665,9 @@ class Test:
         run("systemctl", "start", f"user@{self.uid}.service", "rouge-memory.service")
         self.wait(lambda: self.user("is-active", "app.slice")[0] == 0, 30)
 
+        self.part("another person's apps are paused, and this person's programs try to end that")
+        self.another_persons_pause()
+
         self.part("a sign-out while paused")
         hog = self.app("Hog4", LOAD, "fill", "100000", "--rate", "500", "--seed", "13")
         self.check("paused-before-sign-out", self.wait(lambda: self.paused_with(hog), 90), str(self.state()))
@@ -569,6 +695,9 @@ def main():
         sys.exit(f"{rc}: {out}" if rc else 0)
     if sys.argv[1:2] == ["leader"]:
         leader(sys.argv[2])
+    if sys.argv[1:2] == ["tries"]:
+        tries(int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4]), sys.argv[5])
+        return
     if sys.argv[1:2] == ["flood"]:
         flood(sys.argv[2])
     t = Test()

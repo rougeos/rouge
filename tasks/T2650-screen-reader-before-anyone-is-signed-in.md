@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T20:07Z
+updated: 2026-12-29T23:23Z
 ---
 
 ## Goal
@@ -42,3 +42,13 @@ The coordinator's view on setup and the installer: try the reader Orca itself th
 - 2026-12-29T20:07Z First piece of the build taken up: sound and voice at sign-in and first setup on the compositor's word, with the check on sandboxed apps
 - 2026-12-29T20:07Z The desktop's coordinator agrees with the page. The first piece is being built: sound and voice on the compositor's word at the sign-in screen and in first setup.
   - What comes before the system has started has no voice in version 1; that is written into D478 as a known gap.
+- 2026-12-29T21:37Z Sound and voice at sign-in and first setup are built on a work branch and pass on a virtual machine with the desktop's own calls; the installer's stick is left as a piece of its own
+- 2026-12-29T21:38Z Coordinator: the first piece is read and accepted for image 31. At the sign-in screen and in first setup the voice speaks once the desktop asks for it, and nothing of sound runs before that or after it (test G50, hosted, x86_64). It plays only: no microphone, no camera, no Bluetooth.
+  - Next: the same on the installer's stick, then both outside readings. Not tried yet: arm64, and how loud 60 percent is on a real computer.
+- 2026-12-29T21:43Z Piece 1b and the installer's stick are on base/voice-unit: a manager that does not answer holds a screen back 2 s at most; the stick's sound and voice start from the voice's socket alone, with no new right. Trial on hosted machines next.
+- 2026-12-29T22:45Z Trials: the stick's rows are green on a 1 GiB machine (installs with and without the voice talking); without the 2 s limit a screen whose manager does not answer is started again after 5.5 s, with it after 2.6 s. The setup's compositor itself then waits 5 s for that manager: for the desktop.
+- 2026-12-29T23:00Z G50 passes whole (41 rows) and the stick's voice rows pass on 1 GiB, installing included. The whole I9 trial fails three rows about a killed installation, which run before any voice; a control run is under way to tell whose they are.
+- 2026-12-29T23:07Z Coordinator: the voice on the installer's stick is built and its own checks pass on an image. Both outside harnesses read it now.
+  - The whole installer test was red on three checks that run before any voice; a control run without this change shows whether they are its own.
+- 2026-12-29T23:23Z Both outside readings of the second piece are read and judged; an agent repairs the review points now.
+  - The three red rows of the whole I9 are not this branch's: a control run with the image's own stick files is red on the same three. They get a look of their own (T2622's test).

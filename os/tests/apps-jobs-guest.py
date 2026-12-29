@@ -41,6 +41,9 @@ RUNTIME = "org.rouge.Test.Platform"
 TRIAL, TRIED = "/usr/libexec/rouge-test/store.mjs", "org.rouge.Test.Jobs.Store"
 MATCHED = {"result": "matched", "install": 1, "update": 1, "remove": 1, "jobs": 3}
 UNITS = ["rouge-apps-pull", "rouge-apps-place", "rouge-apps-bus"]
+# Where downloading and installing run (T2605): a slice that the memory guard
+# does not walk (os/memory-guard), so nothing there is paused or offered.
+INSTALLS = "rougeinstall.slice"
 STORE = "org.freedesktop.impl.portal.PermissionStore /org/freedesktop/impl/portal/PermissionStore org.freedesktop.impl.portal.PermissionStore"
 # Follows a job until it is at one of the steps: its row, the steps it was
 # seen at, and the whole list then.
@@ -154,6 +157,9 @@ for d in "$HOME" "$HOME"/* "$HOME"/*/* /home /run/user /run/user/*; do echo "$d:
 [ -e "$HOME/user/as-mine" ] && echo "a file of the person's" >> seen
 (exec 3<> /dev/tcp/127.0.0.1/PORT) 2> /dev/null && echo "a network" >> seen
 [ -s maker ] && echo "its file" >> seen
+# Long enough to be looked at from outside, for where it runs. The runtime has
+# no sleep.
+SECONDS=0; while ((SECONDS < 4)); do :; done
 E
     sed -i "s/PORT/$port/" "$d/files/bin/apply_extra"; chmod 755 "$d/files/bin/apply_extra" ;;
   *.Speaks)
@@ -312,12 +318,17 @@ def changes(s, note, evidence, source, repo, work, port):
 
     # The maker's script runs in the second half.
     fg.as_user(user, f"echo mine > {home}/user/as-mine; systemctl --user log-level debug")
-    maker, seen = do("Install", install(MAKER)), starts(MAKER, "echo \"$(</app/extra/seen)\"")
+    job = begin("Install", install(MAKER))
+    follow(job, "installing", "done", "failed")
+    second = guest_lib.wait_for(lambda: fg.sh(f"for p in $(pgrep -u {user} -f '^/usr/libexec/rouge-apps/rouge-apps --place'); do cat /proc/$p/cgroup; done")[1], bool, 15)
+    maker, seen = follow(job), starts(MAKER, "echo \"$(</app/extra/seen)\"")
     fg.as_user(user, f"rm {home}/user/as-mine; systemctl --user log-level info")
     costs = fg.sh(f"journalctl -q -o cat --since=-60 _UID={s.uid} | grep -a 'rouge-apps-.*Consumed'")[1]
     words = seen[1].splitlines()
     note("a maker's script runs shut in, and gets its file", is_done(maker) and "its file" in words and "a network" not in words
          and "a file of the person's" not in words, (maker, seen))
+    mine = f"/user@{s.uid}.service/{INSTALLS}/"
+    note("an app is put in place in the slice for installing", f"{mine}rouge-apps-place@" in second.state, second.state)
 
     # The source falls silent. In the middle of that first half: a terminal
     # installs and removes, which must not take away the lock that is held. It
@@ -352,6 +363,11 @@ def changes(s, note, evidence, source, repo, work, port):
     follow(job, "preparing", "downloading")
     time.sleep(2)
     running, start = halves(), time.time()
+    stands = fg.sh("; ".join(f"cat /proc/{pid}/cgroup /proc/{pid}/oom_score_adj" for pid in running))[1].split()
+    top = f"/sys/fs/cgroup/user.slice/user-{s.uid}.slice/user@{s.uid}.service/{INSTALLS}"
+    limits = fg.sh(f"cat {top}/cpu.weight {top}/memory.high {top}/memory.max")[1].split()
+    note("an app is downloaded in the slice for installing, with its limits", len(running) == 1 and len(stands) == 2
+         and f"{mine}rouge-apps-pull@" in stands[0] and stands[1] == "500" and limits[:1] == ["100"] and len(limits) == 3 and "max" not in limits, (running, stands, limits))
     said = s.one("Cancel", {"job": job}, keep="cancel")
     end = follow(job)
     took = time.time() - start

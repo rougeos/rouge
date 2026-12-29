@@ -144,6 +144,51 @@ static void left_locked(void)
     }
 }
 
+static void *register_nothing(void *unused)
+{
+    syscall(SYS_set_robust_list, 0, 12);
+    return 0;
+}
+
+static void *hold_and_stay(void *shared)
+{
+    pthread_mutex_lock(shared);
+    __sync_fetch_and_add(&came, 1);
+    for (;;)
+        pause();
+}
+
+/* Many threads, one after another, take their list of locks away again. One that comes after them holds a
+   lock while the program ends. */
+static void many_lists(void)
+{
+    pthread_mutex_t *shared = mmap(0, 4096, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+    pthread_mutexattr_t kind;
+    pthread_mutexattr_init(&kind);
+    pthread_mutexattr_setrobust(&kind, PTHREAD_MUTEX_ROBUST);
+    pthread_mutexattr_setpshared(&kind, PTHREAD_PROCESS_SHARED);
+    pthread_mutex_init(shared, &kind);
+    fflush(stdout);
+    pid_t child = fork();
+    if (!child) {
+        pthread_t thread;
+        for (int i = 0; i < 1100; i++) {
+            if (pthread_create(&thread, 0, register_nothing, 0))
+                _exit(2);
+            pthread_join(thread, 0);
+        }
+        came = 0;
+        pthread_create(&thread, 0, hold_and_stay, shared);
+        while (!came)
+            usleep(1000);
+        _exit(0);
+    }
+    int status = 0;
+    waitpid(child, &status, 0);
+    NUMBER("ended with", status);
+    HOLDS(pthread_mutex_trylock(shared) == EOWNERDEAD);
+}
+
 static void *wait_for_ever(void *pipe_)
 {
     char byte;
@@ -208,6 +253,12 @@ static void ids(void)
     HOLDS(syscall(SYS_sched_getaffinity, 0, sizeof set, &set) > 0);
     HOLDS(CPU_COUNT(&set) == sysconf(_SC_NPROCESSORS_ONLN));
     SHOW(syscall(SYS_sched_getaffinity, 0, 3, &set));
+    /* The room must hold every processor that the computer could have, not only the ones of this thread. */
+    cpu_set_t first;
+    CPU_ZERO(&first);
+    CPU_SET(0, &first);
+    SHOW(sched_setaffinity(0, sizeof first, &first));
+    SHOW(syscall(SYS_sched_getaffinity, 0, 4, &set));
     CPU_ZERO(&set);
     CPU_SET(0, &set);
     SHOW(sched_setaffinity(0, sizeof set, &set));
@@ -230,6 +281,7 @@ int main(void)
     turns();
     memory();
     left_locked();
+    many_lists();
     calling_off();
     storm();
     ids();

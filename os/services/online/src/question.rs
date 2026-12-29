@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! One question to one address: plain, or over HTTPS. The request says nothing
 //! of this computer. Of the reply one line is read, and no redirect followed.
 

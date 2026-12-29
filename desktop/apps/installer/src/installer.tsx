@@ -45,7 +45,7 @@ export const Installer: FC<InstallerProps> = props => {
   const { page, choosing, choose, back, start, restart } = useInstaller();
   const [answers, setAnswers] = useState<InstallAnswers>({});
   const [isWelcomed, setIsWelcomed] = useState(false);
-  const startWindows = <Line><Tr>Start Windows once, and look that the protection is on for every drive (manage-bde -status).</Tr></Line>;
+  const startWindows = t`Start Windows once, and look that the protection is on for every drive (manage-bde -status).`;
 
   const shown = () => {
     switch (page.is) {
@@ -54,29 +54,37 @@ export const Installer: FC<InstallerProps> = props => {
           <Spinner label={t`Looking at this computer`} />
         </InstallerPage>
       );
-      case "lost": return (
-        <InstallerPage testID="installer-lost" title={t`The installer does not answer`}>
-          <Line><Tr>Whether an installation is running, or how one ended, is not known. Do not switch the computer off yet. This page changes when the installer answers again.</Tr></Line>
-        </InstallerPage>
-      );
+      case "lost": {
+        const unknown = t`Whether an installation is running, or how one ended, is not known. Do not switch the computer off yet. This page changes when the installer answers again.`;
+        return (
+          <InstallerPage testID="installer-lost" title={t`The installer does not answer`} said={[unknown]}>
+            <Line>{unknown}</Line>
+          </InstallerPage>
+        );
+      }
       case "running": return <ProgressPage state={page.state} />;
       case "ended": return <EndPage state={page.state} onRestart={restart} />;
-      case "refused": return (
-        <InstallerPage
-          testID="installer-refused"
-          title={t`Rouge cannot be installed on this computer`}
-          buttons={<Button testID="installer-restart" onPress={() => restart("system")}><Tr>Restart</Tr></Button>}
-        >
-          <Line>{noteWords(page.note)}</Line>
-          <Line><Tr>Nothing was changed.</Tr></Line>
-          {page.shouldStartWindows ? startWindows : undefined}
-        </InstallerPage>
-      );
-      case "blocked": return (
-        <InstallerPage testID="installer-blocked" title={t`This disk cannot be used yet`} buttons={<Button testID="installer-back" onPress={back}><Tr>Go Back</Tr></Button>}>
-          <Line><Tr>A drive of Windows needs steps that this stick cannot take you through yet. Nothing was changed.</Tr></Line>
-        </InstallerPage>
-      );
+      case "refused": {
+        const lines = [noteWords(page.note), t`Nothing was changed.`, ...(page.shouldStartWindows ? [startWindows] : [])];
+        return (
+          <InstallerPage
+            testID="installer-refused"
+            title={t`Rouge cannot be installed on this computer`}
+            said={lines}
+            buttons={<Button testID="installer-restart" onPress={() => restart("system")}><Tr>Restart</Tr></Button>}
+          >
+            {lines.map((words, place) => <Line key={place}>{words}</Line>)}
+          </InstallerPage>
+        );
+      }
+      case "blocked": {
+        const why = t`A drive of Windows needs steps that this stick cannot take you through yet. Nothing was changed.`;
+        return (
+          <InstallerPage testID="installer-blocked" title={t`This disk cannot be used yet`} said={[why]} buttons={<Button testID="installer-back" onPress={back}><Tr>Go Back</Tr></Button>}>
+            <Line>{why}</Line>
+          </InstallerPage>
+        );
+      }
       case "confirm": return <ConfirmPage key={page.plan.plan} plan={page.plan} isStarting={page.isStarting} onBack={back} onStart={() => start(answers)} />;
       case "disks": return !isWelcomed ? (
         <WelcomePage answers={answers} onAnswer={setAnswers} onContinue={() => setIsWelcomed(true)} />
@@ -90,7 +98,7 @@ export const Installer: FC<InstallerProps> = props => {
           <Disks>
             {page.disks.map(disk => <DiskRow key={disk.id} disk={disk} isBusy={choosing !== undefined} onChoose={choose} />)}
           </Disks>
-          {page.shouldStartWindows ? startWindows : undefined}
+          {page.shouldStartWindows ? <Line>{startWindows}</Line> : undefined}
         </InstallerPage>
       );
     }

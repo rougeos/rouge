@@ -2,7 +2,7 @@
 name = "rouge-apps"
 version = "0.1.0"
 edition = "2021"
-license = "MIT"
+license = "GPL-3.0-only"
 description = "What is installed, what an app of a source is, and a source's catalogue, for the App Store (os/docs/apps-service.md)"
 publish = false
 

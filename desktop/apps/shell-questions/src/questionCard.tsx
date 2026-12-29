@@ -180,24 +180,32 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
   const appId = plain(id);
   const isIdShown = nameFrom === "app" && givenName !== id;
   const failure = t`Not saved. Try again.`;
-  // For who hears the card: with a description a screen reader says that and none of the card's texts, and
-  // without one it leaves out the short ones, the app's name too. So all of them are in it, a sentence each.
-  // The name is the app's own text: it is last, after words that say so, and nothing of ours comes after it.
-  // A screen reader says it all again when it changes: so the note, which comes and goes, has no role.
+  // For who hears the card: its name, the title and then a sentence each. A screen reader says it once, and
+  // then those of the card's texts of three words or more that the name does not hold: the drawn ones are in it
+  // word for word, so that only the note is said from the card itself. (A dialog's description it says twice
+  // where the dialog is what it comes to: Orca 50.3 and 51.2.) Without the sentences it would leave out the
+  // short texts, the app's name too. The name is the app's own text: it is last, after words that say so, and
+  // nothing of ours comes after it. What fails is announced by itself, and the note has no role: neither changes
+  // the card's name.
   const heard = [
-    ...(isFailed ? [String(failure)] : []),
     ...riskLines(risks, false).map(({ text }) => String(text)),
     ...(givenSource !== "" ? [isPackaged ? t.string`Packaged by ${source}.` : t.string`From ${source}.`] : []),
     ...(publisher !== undefined ? [t.string`Published by ${publisher}, confirmed.`] : []),
     ...(permissions.length ? [] : [t.string`Asks for no permissions.`]),
     ...(isIdShown ? [t.string`Its ID is ${appId}.`] : []),
-    ...(hasNote ? [t.string`This app can use your files the next time you open it.`] : []),
     t.string`The app calls itself ${name}.`,
-  ].join(" ").replace(/[\u2068\u2069]/g, "");
+  ];
   const title = isUpdate ? t`This App Asks for More` : t`Open New App`;
+  // The note that a switch brings is announced as the switch is turned on.
+  const change = (word: string, isAllowed: boolean) => {
+    if (isRunning && word === "files" && isAllowed && inside.current) {
+      native.say(inside.current, t.string`This app can use your files the next time you open it.`);
+    }
+    onChange(word, isAllowed);
+  };
 
   return (
-    <Panel isWindowMaterial role="dialog" aria-label={title} aria-description={heard} testID="question-card" takesPointer keys={["Escape"]} onKeyDown={onClose}
+    <Panel isWindowMaterial role="dialog" aria-label={[String(title), ...heard].join("\n")} testID="question-card" takesPointer keys={["Escape"]} onKeyDown={onClose}
       // The library gives a press to the innermost that listens: a control keeps its own.
       onTrack={e => e.phase === "down" ? onMove() : undefined}>
       {isTakingFocus ? <Stop role="none" focusable onFocus={() => void (last.current && native.focusFirst(last.current))} /> : undefined}
@@ -215,7 +223,7 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
         <RiskWarning risks={risks} isAlone={false} isInset />
         {permissions.length ? (
           <Middle testID="question-middle">
-            <AskedList permissions={permissions} allowed={allowed} onChange={onChange} />
+            <AskedList permissions={permissions} allowed={allowed} onChange={change} />
             {hasNote ? <Note><Tr>{name} can use your files the next time you open it.</Tr></Note> : undefined}
           </Middle>
         ) : <Nothing><Tr>Asks for no permissions</Tr></Nothing>}

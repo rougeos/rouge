@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //
 // rouge-system-programs: loads the rule of rule.bpf.c and keeps it in the
 // kernel, writes what it says to the journal, and changes its state.

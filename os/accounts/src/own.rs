@@ -2309,7 +2309,8 @@ fn listed<R>(names: Vec<String>, read: impl FnMut(&String) -> Option<R>) -> (Vec
 fn folder_now(name: &str, until: Instant) -> answer::Now {
     if !space::leaving(name) {
         match space::inside(name, until.saturating_duration_since(Instant::now())) {
-            Some(space::Inside::Read { holds, free }) => return answer::Now::Open { holds, free },
+            Some(space::Inside::Read { holds, stuck: true, .. }) => return answer::Now::Stuck { holds },
+            Some(space::Inside::Read { holds, free, .. }) => return answer::Now::Open { holds, free },
             Some(space::Inside::Busy) => return answer::Now::Busy,
             Some(space::Inside::Unread) => return answer::Now::Unread,
             None => {}

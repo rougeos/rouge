@@ -8,7 +8,7 @@
 # /run/systemd/network that names the card and holds what is that card's alone:
 # its place in the order, and a route table of its own. So the program writes
 # no whole file of networkd's.
-# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
+# License texts: none. Only our own files (GPL-3.0-only): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

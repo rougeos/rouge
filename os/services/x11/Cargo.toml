@@ -2,7 +2,7 @@
 name = "rouge-x11"
 version = "0.1.0"
 edition = "2021"
-license = "MIT"
+license = "GPL-3.0-only"
 description = "Refuses a Wayland connection that is not an app's own security context (os/docs/x11-apps.md)"
 publish = false
 

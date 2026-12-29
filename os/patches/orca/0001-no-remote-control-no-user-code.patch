@@ -1,0 +1,50 @@
+Rouge: no remote control over the bus, and no code of the person's (T2423)
+
+The reader runs with a right that no other program has (the keyboard
+interface of the compositor), so nothing else may tell it what to do or
+run code inside it:
+
+- the D-Bus remote control (org.gnome.Orca1.Service) is never started;
+- orca-customizations.py is not run;
+- no extension from the person's folder is found or loaded.
+
+Orca's own built-in extensions are not touched.
+
+diff --git a/src/orca/extension_loader.py b/src/orca/extension_loader.py
+index e32327898..7fcbbba27 100644
+--- a/src/orca/extension_loader.py
++++ b/src/orca/extension_loader.py
+@@ -777,6 +777,9 @@ class ExtensionLoader:  # pylint: disable=too-many-public-methods
+     def _iter_extension_sources(extensions_dir: str) -> list[tuple[str, str, bool]]:
+         """Returns extension source ids, paths, and package flags."""
+ 
++        # Rouge: the person's extensions are not loaded.
++        return []
++
+         sources: list[tuple[str, str, bool]] = []
+         for filename in sorted(os.listdir(extensions_dir)):
+             if filename.startswith("_"):
+diff --git a/src/orca/orca.py b/src/orca/orca.py
+index 2d25413fd..910bba176 100644
+--- a/src/orca/orca.py
++++ b/src/orca/orca.py
+@@ -262,7 +262,6 @@ def main():
+     tokens = ["ORCA: Running under systemd:", is_systemd_managed]
+     debug.print_tokens(debug.LEVEL_INFO, tokens, True)
+ 
+-    dbus_service.get_remote_controller().start()
+     presentation_manager.get_manager().present_message(messages.START_ORCA)
+     _activate_services()
+ 
+diff --git a/src/orca/orca_bin.py.in b/src/orca/orca_bin.py.in
+index afe87b5df..cc87ce75d 100755
+--- a/src/orca/orca_bin.py.in
++++ b/src/orca/orca_bin.py.in
+@@ -394,7 +394,6 @@ def main() -> int:
+     if args.revoke_extension:
+         return _revoke_extension(args.revoke_extension)
+ 
+-    _load_customizations(prefs_dir)
+     extension_loader.get_loader().discover_and_load(extensions_dir)
+ 
+     if os.environ.get("ORCA_PROFILING"):

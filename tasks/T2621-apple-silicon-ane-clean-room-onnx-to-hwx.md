@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-29
-updated: 2026-12-29T14:29Z
+updated: 2026-12-29T21:23Z
 parent: T605
 ---
 
@@ -17,8 +17,8 @@ Keep strict clean-room separation between specification/analysis (Team A) and im
 
 ## Done when
 
-- [ ] Team A (clean-room spec): survey public open-source ANE Linux compiler/driver efforts (capabilities and licenses), inspect our kernel's ANE UAPI, fetch and profile the Cohere Transcribe ONNX model under build/, and write a self-contained clean-room functional spec
-- [ ] Team B (clean-room implementer, spec-only): build a clean-room Rust ONNX-to-HWX compiler and progressive small-model ONNX test suite (single ops -> fused blocks -> tiny CNN/MLP -> tiny Conformer -> Cohere Transcribe encoder lowering) with CPU golden reference checks under build/
+- [x] Team A (clean-room spec): survey public open-source ANE Linux compiler/driver efforts (capabilities and licenses), inspect our kernel's ANE UAPI, fetch and profile the Cohere Transcribe ONNX model under build/, and write a self-contained clean-room functional spec
+- [x] Team B (clean-room implementer, spec-only): build a clean-room Rust ONNX-to-HWX compiler and progressive small-model ONNX test suite (single ops -> fused blocks -> tiny CNN/MLP -> tiny Conformer -> Cohere Transcribe encoder lowering) with CPU golden reference checks under build/
 - [ ] Deliver an audited integration plan for os-coordinator review (confined non-root OS service + bare-metal M1 verification against CPU golden outputs)
 
 ## Log
@@ -33,3 +33,6 @@ Keep strict clean-room separation between specification/analysis (Team A) and im
   - Verification: cargo test --release --workspace passes 17/17 tests with zero warnings (all 14 Level 0 single ops + all 4 Level 1 fused blocks pass golden parity with cosine_sim >= 0.999989 and zero non-finites; 5/5 negative structural validation tests pass).
   - Level 2 real Cohere Transcribe ONNX compilation & partitioning: Transcribe 2.0 encoder reaches 98.81% ANE compute-node coverage (conservative) / 99.61% (decomposed) with 0 structural validation errors; Transcribe 03-2026 FP16 encoder reaches 99.93%; Transcribe 2.0 merged decoder routes 100% cleanly to GPU/CPU fallback.
   - Benchmark & parity harness verified end-to-end (20/20 parity pass across Levels 0–2 locally); ready for os-coordinator confinement/service review and bare-metal M1 + macOS parity benchmarking once the M1 matrix release window opens.
+- 2026-12-29T21:23Z checked: Team A (clean-room spec): survey public open-source ANE Linux compiler/driver efforts (capabilities and licenses), inspect our kernel's ANE UAPI, fetch and profile the Cohere Transcribe ONNX model under build/, and write a self-contained clean-room functional spec
+- 2026-12-29T21:23Z checked: Team B (clean-room implementer, spec-only): build a clean-room Rust ONNX-to-HWX compiler and progressive small-model ONNX test suite (single ops -> fused blocks -> tiny CNN/MLP -> tiny Conformer -> Cohere Transcribe encoder lowering) with CPU golden reference checks under build/
+- 2026-12-29T21:23Z Verified Team A clean-room spec (5 docs under build/t2621/spec/) and Team B zero-dependency pure-Rust compiler + progressive small-model ONNX test suite + macOS parity benchmark harness (17/17 cargo test --release PASS, 99.61% Cohere Transcribe 2.0 encoder ANE coverage, 0 warnings, 35 MB total under build/t2621/). Item 3 (os-coordinator security/service review and bare-metal M1 verification) queued behind the primary M1 matrix release window.

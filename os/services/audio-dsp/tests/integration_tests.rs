@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! Integration tests for strict JSON / exact `cdB` parsing, machine identity,
 //! profile discovery security, card discovery, CLI, and unit hardening.
 

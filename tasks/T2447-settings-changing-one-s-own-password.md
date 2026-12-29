@@ -1,11 +1,11 @@
 ---
 id: T2447
 title: Settings: changing one's own password, tried on an installed image
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T18:15Z
+updated: 2026-12-29T23:17Z
 parent: T2446
 ---
 
@@ -62,3 +62,9 @@ The account is made for the test and goes with the machine. The page comes with 
 - 2026-12-29T18:14Z checked: On the TEST image, a person made for the test changes their password in the installed Settings; after a sign-out the new one opens the account and its folder, and the old one does not.
 - 2026-12-29T18:14Z checked: The row was seen red with a build that has no password page, and green with the one that has it.
 - 2026-12-29T18:15Z Read and in image 29: the row changes the password with pointer and keyboard, signs out, and shows that the old password opens nothing while the new one and the recovery key open the account and its files. 36 seconds. It closes when image 29's run is green.
+- 2026-12-29T21:36Z blocked: Built and read; in image 29, whose full run is going. Closed or tried further once it is on main.
+- 2026-12-29T23:17Z done
+
+## Result
+
+On main with image 29: a person changes their own password in the installed Settings, by pointer and by keyboard, and signs in with the new one.

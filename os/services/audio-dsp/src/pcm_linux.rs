@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! Linux LP64 ALSA PCM & v2 `"Speaker Protection"` lease backend (`T600`).
 //!
 //! Zero external crates: talks directly to `/dev/snd/controlC*` and `/dev/snd/pcmC*`

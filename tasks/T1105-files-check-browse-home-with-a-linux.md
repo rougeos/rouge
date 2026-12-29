@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-29T18:57Z
+updated: 2026-12-29T22:10Z
 blocked: OS will tell Apps when image 30 is built. It is the first planned image with both the reader’s row count repair (T2423) and desktop 74 or later (T2623). Recheck speech for selection, folder counts, Back, Rename and focus.
 parent: T118
 ---
@@ -103,3 +103,5 @@ Use an isolated Linux desktop, a private session bus and generated Home. Leave t
   - The hosted reader said three rows on every visit to the one-item and five-item folders. This reader lacks the T2423 fix. These are captured speech requests. Listening to the installed voice still needs an image with the reader and desktop 74.
 - 2026-12-29T18:56Z blocked: Waiting for an installed image with T2423 and desktop 74. Listen to folder counts on all six visits, Shift selection, Back, Rename and focus. Check Alt+Left with the system reader enabled.
 - 2026-12-29T18:57Z blocked: OS will tell Apps when image 30 is built. It is the first planned image with both the reader’s row count repair (T2423) and desktop 74 or later (T2623). Recheck speech for selection, folder counts, Back, Rename and focus.
+- 2026-12-29T22:10Z Read the desktop 76 screen reader change (T2644). With several items selected, focus the list, table or icon grid and listen for the count once. With no selection, the first arrow should announce one chosen.
+  - Keep the image 30 folder count check. Check these additions on image 31 with desktop 76. The Files dialogs reviewed in source have no named group repeating a dialog description.
