@@ -24,6 +24,8 @@ It runs as the person, in their own service manager. It is there from the sign-i
 | `src/languages.rs` | the person's languages in their account, that of their formats too, and the moment they change |
 | `src/halves.rs` | an install and an update in two halves, a removal and the cleaning: both ends |
 | `src/framework.rs` | whether an app and its framework fit |
+| `src/data.rs` | whether an app's folder has data |
+| `src/records.rs` | each installed app's record, `~/apps/<id>/app.toml`, and the copy of them that the service reads |
 | `src/reserved.rs` | the ids that are kept for the system's own apps |
 | `src/settings.rs` | what a first install puts in an app's settings |
 | `src/bus.rs` | five errands on the buses and to `rouge-answers`: both ends |
@@ -33,6 +35,16 @@ It runs as the person, in their own service manager. It is there from the sign-i
 | `src/names.rs`, `src/bin/names.rs` | an app's name and version out of a source's catalogue, read in a process of its own |
 
 **A first install writes a few settings into the app's own folder** (D446), from the list `/usr/share/rouge/flatpak/settings` ([os/files/flatpak/settings](../../files/flatpak/settings)): only a file that is not there, never an existing one, and no link is followed. An update writes nothing. An app installed with the `flatpak` command gets nothing.
+
+**Each app that the account installed has a record**, `~/apps/<id>/app.toml` (spec 03, 4.2; T770): its id, name, whether it is installed or removed with its data kept, and for each branch the source, a random identifier of the install, when it began, and Flatpak's mark of that install. The identifier stays through updates and is another after a reinstall; it is what `List` calls `installation`. An app of the image has none.
+
+- Only `rouge-apps-place` writes it, each time whole (a temporary file, synced, renamed): after an install or an update, around a removal, and at each start of the service (`Records`).
+- A removal says `removed` in it before the program goes, and takes that back if it fails. One that a power cut stopped is finished at the next start. The app's name and picture are kept with it.
+- The service cannot see `~/apps`. `rouge-apps-place` keeps a copy of the records in `~/config/flatpak/rouge-records/index.json`, which the service's unit only reads; `List` takes `installation` and `kept` from it. The records are the truth.
+- An app that was installed before there were records gets one at the service's start. Its data is not touched. A folder that the person deleted whole is not made again, also not by a removal.
+- An app that was uninstalled without the service is said to be removed at the next start, but only where the copy knew it installed: a restored account has its records before its installation.
+- Whether a folder has data (`src/data.rs`) is asked of `rouge-apps-place` for each `List` and `Read`. It reads names and kinds, follows no link and has an end.
+- A sandboxed app is given only the folders inside `~/apps/<id>`, never that folder: it cannot read or change its record.
 
 **Each call is answered in a process of its own**: the same program, started for one call and ended after it. Flatpak's library looks at a request to stop only when bytes come, so a call to a silent source cannot be stopped from inside: it tries six times, a minute each (`common/flatpak-utils-http.c`). A process can be ended on time. The service itself only checks callers, reads calls and sends answers.
 
