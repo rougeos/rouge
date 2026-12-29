@@ -136,9 +136,12 @@ def default(user):
     """Flathub's default Wine (its newer way) with a 32-bit Windows program."""
     since = int(time.time())
     for n in ("first", "second"):
-        print(t32.run(user, f"start=$(date +%s); timeout -k 10 300 flatpak run --env=WINEPREFIX=/var/data/wine-default --env=WINEDEBUG=err+all,fixme-all "
-                            f"--command=wine {APP}//stable 'C:\\windows\\syswow64\\cmd.exe' /c ver 2>&1 | grep -v '^$' | tail -12; "
-                            f"echo after $(($(date +%s)-start)) s; timeout 60 flatpak kill {APP}; true", timeout=600))
+        # Into a file: what stays running would hold a pipe open.
+        print(t32.run(user, f"start=$(date +%s); timeout -k 5 120 flatpak run --env=WINEPREFIX=/var/data/wine-default --env=WINEDEBUG=err+all,fixme-all "
+                            f"--command=wine {APP}//stable 'C:\\windows\\syswow64\\cmd.exe' /c ver >/tmp/default-{n} 2>&1; e=$?; "
+                            f"echo ended $e after $(($(date +%s)-start)) s; grep -v '^$' /tmp/default-{n} | head -15", timeout=200))
+        print(t32.run(user, f"ps -o pid=,etimes=,args= -u $(id -u) | grep -iE '\\.exe|wine' | grep -v grep | head; timeout 30 flatpak kill {APP}; true"))
+        time.sleep(3)
     said(since)
 
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The host's side of the Wine trial: the accounts test's machine and signed-in person, with this trial in
-place of its part T32. drive.py wine|tools DISK_WITH_FILES PICTURES [accounts.py's arguments]"""
+place of its part T32. drive.py wine|tools DISK_WITH_FILES PICTURES [accounts.py's arguments]; WINDOWS in the environment names the windows"""
 import atexit
 import importlib.util
 import os
@@ -57,11 +57,11 @@ def part():
     step("off")
     step("console", timeout=3200)
     step("setup7")
-    for what in ("notepad", "winecfg", "npp", "7zfm"):
+    for n, what in enumerate(os.environ.get("WINDOWS", "notepad winecfg npp 7zfm").split()):
         step("window", what)
-        shot(what)
+        shot(f"{what}-{n}")
         time.sleep(30)
-        shot(f"{what}-later")
+        shot(f"{what}-{n}-later")
         step("window-end", what)
     step("install", "DEFAULT_REFS", timeout=1500)
     step("default")
