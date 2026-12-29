@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./app-icons": "./src/app-icons.ts",
+    "./person-initials": "./src/personInitials.ts",
     "./canvas-icons": "./canvas/approvedIcons.ts"
   },
   "dependencies": {
