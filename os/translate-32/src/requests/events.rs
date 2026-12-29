@@ -14,33 +14,26 @@ use crate::signals::wait_with;
 
 // --- A wait's own set of signals -----------------------------------------------------------------------
 
-/// The set that holds during a wait, when the program names one.
-fn read_set(set: u32, size: u32) -> Result<Option<u64>, Errno> {
-    if set != 0 && size != 8 {
-        return Err(EINVAL);
-    }
-    Ok(guest::read_if::<U64>(set)?.map(U64::get))
-}
-
-/// Runs `wait`, with the set for the kernel when there is one.
+/// Runs `wait` with the program's set of signals for the time of the wait: its address and size for the
+/// kernel. A set that cannot be read or has another size goes to the kernel as it is, which says what is
+/// wrong with it in its own order.
 fn holding(
     thread: &Thread,
-    set: Option<u64>,
+    set: u32,
+    size: u32,
     may_repeat: bool,
-    mut wait: impl FnMut(Option<&u64>) -> Answer,
+    mut wait: impl FnMut(u64, u32) -> Answer,
 ) -> Answer {
-    match set {
-        None => wait(None),
-        Some(set) => wait_with(thread, set, may_repeat, |set| wait(Some(set))),
+    match guest::read_if::<U64>(set) {
+        Ok(Some(held)) if size == 8 => {
+            wait_with(thread, held.get(), may_repeat, |held| wait(Arg::from(Some(held)).address(), 8))
+        }
+        _ => wait(set as u64, size),
     }
 }
 
 pub fn suspend(thread: &'static Thread, [set, size, ..]: Args) -> Answer {
-    if size != 8 {
-        return Err(EINVAL);
-    }
-    let set = guest::read::<U64>(set)?.get();
-    wait_with(thread, set, true, |set| ask!(thread, n::RT_SIGSUSPEND, set, 8u32))
+    holding(thread, set, size, true, |set, size| ask!(thread, n::RT_SIGSUSPEND, set, size))
 }
 
 /// The set is the third value; the first two mean nothing.
@@ -148,11 +141,10 @@ fn select_with_mask(thread: &Thread, args: Args, form: Form) -> Answer {
     let mut left = form.read_if(limit)?;
     // The set of signals and its size come as a pair of their own.
     let [set, size] = guest::read_if::<[u32; 2]>(mask)?.unwrap_or([0, 0]);
-    let set = read_set(set, size)?;
     let answer = with_sets(count, [read, write, special], |[a, b, c]| {
         // The kernel writes the time that is left, so that it may be asked again.
-        holding(thread, set, true, |set| {
-            let pair = [set.map_or(0, |set| Arg::from(Some(set)).address()), 8];
+        holding(thread, set, size, true, |set, size| {
+            let pair = [set, size as u64];
             ask!(thread, n::PSELECT6, count, a, b, c, left.as_mut(), &pair)
         })
     });
@@ -176,9 +168,9 @@ pub fn long_select_with_mask(thread: &'static Thread, args: Args) -> Answer {
 
 fn poll_with_mask(thread: &Thread, [files, count, limit, mask, size, _]: Args, form: Form) -> Answer {
     let mut left = form.read_if(limit)?;
-    let set = read_set(mask, size)?;
-    let answer =
-        holding(thread, set, true, |set| ask!(thread, n::PPOLL, files, count, left.as_mut(), set, 8u32));
+    let answer = holding(thread, mask, size, true, |set, size| {
+        ask!(thread, n::PPOLL, files, count, left.as_mut(), set, size)
+    });
     write_left_in(limit, left, form, answer)
 }
 
@@ -192,9 +184,8 @@ pub fn long_poll_with_mask(thread: &'static Thread, args: Args) -> Answer {
 
 pub fn wait_for_events(thread: &'static Thread, [file, events, most, limit, mask, size]: Args) -> Answer {
     let limit = Form::Long.read_if(limit)?;
-    let set = read_set(mask, size)?;
-    holding(thread, set, limit.is_none(), |set| {
-        ask!(thread, n::EPOLL_PWAIT2, file, events, most, limit.as_ref(), set, 8u32)
+    holding(thread, mask, size, limit.is_none(), |set, size| {
+        ask!(thread, n::EPOLL_PWAIT2, file, events, most, limit.as_ref(), set, size)
     })
 }
 
@@ -203,9 +194,8 @@ pub fn wait_for_events_shortly(
     thread: &'static Thread,
     [file, events, most, limit, mask, size]: Args,
 ) -> Answer {
-    let set = read_set(mask, size)?;
-    holding(thread, set, limit as i32 == -1, |set| {
-        ask!(thread, n::EPOLL_PWAIT, file, events, most, limit, set, 8u32)
+    holding(thread, mask, size, limit as i32 == -1, |set, size| {
+        ask!(thread, n::EPOLL_PWAIT, file, events, most, limit, set, size)
     })
 }
 
