@@ -48,18 +48,6 @@ The owner answered: "let's make a built-in screenreader part of the launch goal.
 
 The points on rights, on the lock and on sound were decided by the lead coordinator on 2026-12-28, for the case that the owner wanted a reader.
 
-## What the first release does not speak
-
-**Added on 29 December 2026** by the lead coordinator, on the proposal of the base system's and the desktop's coordinators.
-
-The first release speaks in setup, at sign-in, on the locked screen and on the desktop. Before the system has started there is no sound and no voice, so these screens stay silent in it:
-
-- a recovery key that is asked for as the computer starts;
-- the text login for emergencies;
-- the screens of the installer's stick that say that it cannot start.
-
-A person who cannot see needs somebody's help there. This is a known gap, to be closed after the first release.
-
 ## What it costs, and what is accepted
 
 - About 80 MB on the installed system. That is a guess from another system's packages, to be measured.
