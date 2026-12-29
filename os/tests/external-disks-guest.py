@@ -993,6 +993,39 @@ def alone_after(kind, serial):
     eject(f"alone-{kind}-eject", ANN, d, a)
 
 
+def counted(d):
+    """What the disk has been asked to do: writings, sectors written, flushes."""
+    all = read(f"/sys/block/{d}/stat").split()
+    return all[4], all[6], all[15]
+
+
+def held(kind, serial):
+    """A program holds the folder open, so the volume does not rest. Left so with nothing
+    written, the disk is asked nothing. Then a file is written and closed, and ten seconds
+    later the host pulls the disk out."""
+    d, a = plugged(serial)
+    p = call(f"held-{kind}-open", ANN, "Open", volume=f"{a}-p1", rests=True)[1].get("folder", "")
+    person(ANN, "holder", p, "stays", unit="held-holder")
+    wait(lambda: "holds" in log_of(ANN, "held-holder"), 10)
+    time.sleep(12)  # what the opening wrote is on the disk
+    before = counted(d)
+    time.sleep(20)
+    after = counted(d)
+    say(f"held-{kind}-idle", "20 s with nothing written: what the disk was asked", "nothing" if after == before else f"{before} -> {after}")
+    say(f"held-{kind}-kept", "the writing out runs", sh("systemctl list-units --no-legend 'rouge-disk-views@*' | grep -c running")[1].strip())
+    say(f"held-{kind}-file", "ann: writes a file and closes it", person(ANN, "big", f"{p}/held.bin", 1)[1])
+    time.sleep(10)
+
+
+def held_after(kind, serial):
+    """The stick that was pulled out, put in again. (It was mounted: it is not clean.)"""
+    stop(ANN, "held-holder")
+    d, a = plugged(serial)
+    p = open_it(f"held-{kind}-again", ANN, a)
+    say(f"held-{kind}-whole", "the file", person(ANN, "check", f"{p}/held.bin", 1)[1])
+    eject(f"held-{kind}-eject", ANN, d, a)
+
+
 def named():
     """What a pull does, its two steps held apart: the partitions go first, and the disk
     a moment later. The notice has the volume's name all the same."""

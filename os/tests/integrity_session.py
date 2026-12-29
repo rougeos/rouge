@@ -2652,7 +2652,8 @@ def t_external_disks():
             "for it in a word, which is taken back before anything on it is opened, and is not `safe` after an eject or an opening that failed, nor while an environment has a mount of its own; a volume that nobody uses is closed when the desktop agrees, "
             "never while something holds it, and the disk is whole when it is pulled out then; "
             "a file is written to a FAT, exFAT, ext4 and NTFS stick and the person does nothing more: once the desktop has agreed, the disk is said to be safe within seconds, "
-            "and pulled out at that moment each file system is clean and the file whole; a disk that fails to write is never `done`, nor is one "
+            "and pulled out at that moment each file system is clean and the file whole; a FAT or exFAT stick that a program holds open is asked nothing "
+            "while nothing is written, and a file saved and closed ten seconds before it is pulled out is whole on it; a disk that fails to write is never `done`, nor is one "
             "that counts an error for another reason right after a writing, and after a sleep the file says that this may be why; "
             "a question that a disk does not know, asked while nothing is written, changes nothing where the disk has no memory of its own; "
             "one that is pulled out meanwhile is `gone`. A call for a disk that has gone never reaches the next one, also after a sleep. "
@@ -2903,6 +2904,15 @@ def t_external_disks():
             plug(name)
             g(f"alone-after {kind} {serial[name]}")
             v.unplug(name)
+        # Held open by a program, so it does not rest: what was saved ten seconds ago is on it.
+        for kind in ("vfat", "exfat"):
+            name = f"alone-{kind}"
+            plug(name)
+            g(f"held {kind} {serial[name]}")
+            v.unplug(name)
+            plug(name)
+            g(f"held-after {kind} {serial[name]}")
+            v.unplug(name)
         g("after-all")
         v.poweroff()
     except (vmtest.Timeout, RuntimeError) as e:
@@ -3048,6 +3058,8 @@ def t_external_disks():
         **{f"alone-{kind}-{k}": w for kind in ("vfat", "exfat", "ext4", "ntfs") for k, w in {
             "word": r'\["ok", \{"is_soon": true\}\]', "safe": "safe, not mounted", "after": r"([4-9]|[12]\d)\.\d", "check": "0 ?",
             "whole": r"(\d+) of \1 MB whole.*", "eject": off}.items()},
+        **{f"held-{kind}-{k}": w for kind in ("vfat", "exfat") for k, w in {
+            "idle": "nothing", "kept": "1", "whole": r"1 of 1 MB whole.*", "eject": off}.items()},
         "end-unit": "active, started again 4 times", "end-views": "0 running, 0 failed", "end-memory": r"\d+ [1-3]?\d", "end-names": "0",
     }
     wrong = [f"{k}: {said.get(k)!r}, not {w}" for k, w in want.items() if not re.fullmatch(w, said.get(k) or "", re.S)]

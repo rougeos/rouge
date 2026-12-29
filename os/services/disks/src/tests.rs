@@ -55,8 +55,10 @@ struct World {
     cleared: u32,
     /// Each writing out that was begun.
     done_written: Vec<(u64, u32)>,
-    /// The volumes that are being written out, by disk and place.
-    written_out: BTreeSet<(u64, u32)>,
+    /// The volumes that are being written out, by the process that asked, disk and place.
+    written_out: BTreeSet<(u32, u64, u32)>,
+    /// Which process of the service runs: what an earlier one began ended with it.
+    number_of_process: u32,
     /// The writing out ends this long after it is told to, or after this long by itself, so.
     write_out_takes: Duration,
     write_out_ends: Option<(Duration, Fault)>,
@@ -273,7 +275,8 @@ impl Base for Rc<Fake> {
     }
 
     async fn keep_written(&self, seq: u64, place: u32, stop: oneshot::Receiver<()>) -> Result<(), Fault> {
-        assert!(self.world.borrow_mut().written_out.insert((seq, place)), "it is written out once at a time");
+        let of = self.world.borrow().number_of_process;
+        assert!(self.world.borrow_mut().written_out.insert((of, seq, place)), "it is written out once at a time");
         self.world.borrow_mut().done_written.push((seq, place));
         let ends = self.world.borrow().write_out_ends.clone();
         let end = match ends {
@@ -288,7 +291,7 @@ impl Base for Rc<Fake> {
                 Ok(())
             }
         };
-        self.world.borrow_mut().written_out.remove(&(seq, place));
+        self.world.borrow_mut().written_out.remove(&(of, seq, place));
         end
     }
 
@@ -297,7 +300,7 @@ impl Base for Rc<Fake> {
         {
             let world = self.world.borrow();
             let of = world.disks.iter().filter_map(|d| Some((d.seq, d.volumes.iter().find(|v| v.path == volume.path)?.place))).next();
-            assert!(of.is_none_or(|of| !world.written_out.contains(&of)), "closed while it is written out: {}", volume.path);
+            assert!(of.is_none_or(|(seq, place)| !world.written_out.contains(&(world.number_of_process, seq, place))), "closed while it is written out: {}", volume.path);
         }
         if let Some(folder) = view {
             return self.close_view(volume, folder).await;
@@ -557,6 +560,7 @@ impl Trial {
     fn start(fake: Rc<Fake>) -> Trial {
         let disks = Disks::new(fake.clone(), "boot".into());
         fake.world.borrow_mut().files.clear();
+        fake.world.borrow_mut().number_of_process += 1;
         let before = fake.process.replace(Some(spawn_local(watch(disks.clone()))));
         before.into_iter().for_each(|p| p.abort());
         Trial { fake, disks }
@@ -4388,7 +4392,7 @@ fn the_system_stops_the_writing_for_everybody() {
 /// A stick that is pulled out while something holds it loses what the kernel has not written yet.
 #[test]
 fn what_is_open_for_writing_is_kept_written() {
-    let written = |t: &Trial| t.fake.world.borrow().written_out.iter().copied().collect::<Vec<_>>();
+    let written = |t: &Trial| t.fake.world.borrow().written_out.iter().map(|(_, seq, place)| (*seq, *place)).collect::<Vec<_>>();
     let begun = |t: &Trial| std::mem::take(&mut t.fake.world.borrow_mut().done_written);
     // FAT and exFAT that are open for writing, and nothing else.
     trial(|| async {
@@ -4427,7 +4431,7 @@ fn what_is_open_for_writing_is_kept_written() {
     // Busy: it goes on as before.
     trial(|| async {
         let t = Trial::new(vec![stick(41, "sda", &["HOLIDAY"])]);
-        t.change(|w| drop(w.held_until.insert("sda1".into(), Instant::now() + Duration::from_secs(30)))).await;
+        t.change(|w| { w.held_until.insert("sda1".into(), Instant::now() + Duration::from_secs(30)); }).await;
         opened(t.open(ANN, "boot-41-p1").await);
         sleep(Duration::from_secs(3)).await;
         assert!(!is_done(&t.eject(ANN, "boot-41").await));
@@ -4445,7 +4449,7 @@ fn what_is_open_for_writing_is_kept_written() {
             sleep(Duration::from_secs(40)).await;
             assert!(!begun(&t).is_empty(), "and again after a while");
             let end = t.eject(ANN, "boot-41").await;
-            assert_eq!(if is_lost { has_failed(&end) } else { is_done(&end) }, true, "{end:?}");
+            assert!(if is_lost { has_failed(&end) } else { is_done(&end) }, "{end:?}");
         });
     }
 }
