@@ -6,7 +6,8 @@
   "license": "MIT",
   "description": "The row of apps shown while one is chosen with Command-Tab (T2208), a part of the desktop's one program (kit/apps/shell)",
   "exports": {
-    ".": "./src/switcher.tsx"
+    ".": "./src/switcher.tsx",
+    "./said": "./src/switcherSaid.tsx"
   },
   "scripts": {
     "test": "node --test test/*.test.mjs"

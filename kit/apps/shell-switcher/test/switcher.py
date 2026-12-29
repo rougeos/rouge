@@ -9,7 +9,8 @@ client as the piece); here is the program:
 - a tap shows none;
 - how long after the Tab the row is on the screen, over several times (MEASURE);
 - the desktop shows blurred behind it, and with the compositor's blur off it is opaque;
-- a screen reader is told that its apps are showing while it is seen (T2524).
+- a screen reader is told that its apps are showing while it is seen (T2524), that the row opened and the
+  app at each Tab, and of Tabs pressed quickly only where they end (T2611).
 
 The desktop is the launcher's check's (apps/shell-launcher/test/launcher.py), so the compositor's binary as
 there: without one all of it is UNJUDGED, except where the workflow requires one. Linux:
@@ -23,7 +24,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 for folder in (("tests", "lib"), ("packages", "components", "test"), ("apps", "shell-launcher", "test")):
     sys.path.insert(0, os.path.join(KIT, *folder))
-from atspi import Client  # noqa: E402
+from atspi import Client, said  # noqa: E402
 from checks import check, failures  # noqa: E402
 from painter import COMPOSITOR, ask, wait_for  # noqa: E402
 from launcher import BUNDLE, SHOWING, Desktop, assistive, blur_behind, find  # noqa: E402
@@ -159,6 +160,24 @@ def run(desktop):
                     told[apps[path][0]] += value
             is_heard = before == set() and while_seen == names and told == dict.fromkeys(names, "10") and gone
             check("switcher.heard", is_heard, f"told to be showing before it, while it is seen, of each as it comes and goes, and none after: {before}, {while_seen}, {told}, {gone}")
+
+            selected = lambda: next((n for n in names if "selected" in ((desktop.node(f"switcher-{n}") or {}).get("states") or [])), None)
+            chosen = []
+            with reader.events() as events:
+                desktop.key(META, "press")
+                for _ in range(2):
+                    desktop.key(TAB)
+                    wait_for(lambda: len(said(events.lines)) > len(chosen), 3)
+                    chosen.append(selected())
+                for _ in range(3):
+                    desktop.key(TAB)
+                time.sleep(1)
+                chosen.append(selected())
+                desktop.key(META, "release")
+                time.sleep(0.5)
+            spoken = said(events.lines)
+            check("switcher.said", None not in chosen and spoken == [f"Switch Apps: {chosen[0]}", *chosen[1:]],
+                  {"said": spoken, "selected": chosen})
         finally:
             assistive(False)
     finally:
