@@ -153,11 +153,12 @@ function findNode(n, id) {
   return null;
 }
 
-async function info(sock) {
-  const tree = await call(sock, { op: "tree" });
+function infoIn(tree) {
   const n = findNode(tree, "snap-info");
   return n?.label ? JSON.parse(n.label) : null;
 }
+
+const info = async (sock) => infoIn(await call(sock, { op: "tree" }));
 
 async function waitFor(sock, pred, ms, what) {
   const end = Date.now() + ms;
@@ -178,12 +179,19 @@ async function settle(sock, s) {
   try { await call(sock, { op: "idle", timeout: s }, (s + 5) * 1000); return true; } catch { return false; }
 }
 
-/** The same, with the pictures that the entry draws itself (`renderPicture`) in the window. */
-async function settleWithPictures(sock, s) {
-  const isIdle = await settle(sock, s);
-  if (!(await info(sock))?.picturesDue) return isIdle;
-  await waitFor(sock, (x) => !x.picturesDue || x.error, READY_MS, "the entry's own pictures").catch(() => {});
-  return settle(sock, s);
+/** Pictures the entry in the window, and gives the tree and the page's word (`now`) from after it. Where
+ *  pictures of the entry's own (`renderPicture`) were due at `before` or have been asked for since, they are
+ *  waited for, to the time `end`, and it is pictured again. */
+async function picture(sock, path, before, end) {
+  for (;;) {
+    const isIdle = await settle(sock, 3);
+    await call(sock, { op: "snapshot", path, id: "canvas-frame" });
+    const tree = await call(sock, { op: "tree" });
+    const now = infoIn(tree) ?? before;
+    const isWhole = !before.picturesDue && !now.picturesDue && now.picturesAsked === before.picturesAsked;
+    if (isWhole || now.error || Date.now() >= end) return { isIdle, isWhole, tree, now };
+    before = await waitFor(sock, (x) => !x.picturesDue || x.error, end - Date.now(), "the entry's own pictures").catch(() => now);
+  }
 }
 
 // ------------------------------------------------------------------ the languages
@@ -280,29 +288,28 @@ export async function snapshot({ folders, out, only, scale = 1, timeout = 20, ke
     tStart ||= performance.now();
     while (!cur.done) {
       const te = performance.now();
-      let isLate = false;
-      cur = await waitFor(sock, (x) => (x.ready && !x.picturesDue) || x.error || x.done, READY_MS, `${cur.id} to be ready`).catch(() => { isLate = true; return cur; });
+      const end = Date.now() + READY_MS;
+      cur = await waitFor(sock, (x) => x.ready || x.error || x.done, READY_MS, `the fixture of ${cur.id}`).catch(() => cur);
       let name = `${slug(cur.group)}--${slug(cur.title)}${locale ? `.${locale}` : ""}`;
       while (used.has(name)) name += "-";
       used.add(name);
       const shots = {};
-      let idle = true;
+      let idle = true, isWhole = true, last = cur;
       for (const mode of ["light", "dark"]) {
         await call(sock, { op: "appearance", dark: mode === "dark" });
-        // (One that was late once is not waited for again: it is a red line already.)
-        idle = (await (isLate ? settle : settleWithPictures)(sock, 3)) && idle;
         const file = `${name}.${mode}.png`;
-        await call(sock, { op: "snapshot", path: join(out, file), id: "canvas-frame" });
+        const taken = await picture(sock, join(out, file), last, end);
+        idle &&= taken.isIdle;
+        isWhole &&= taken.isWhole;
+        last = taken.now;
         shots[mode] = file;
         // The frame's accessibility tree with bounds, so checks can measure elements in the picture.
         if (mode === "light") {
-          const frame = findNode(await call(sock, { op: "tree" }), "canvas-frame");
+          const frame = findNode(taken.tree, "canvas-frame");
           if (frame) writeFileSync(join(out, `${name}.tree.json`), JSON.stringify(frame));
         }
       }
-      const after = await info(sock);
-      const missing = after?.picturesDue ? `${after.picturesDue} of the pictures it draws itself ${after.picturesDue === 1 ? "was" : "were"} not there after ${READY_MS / 1000} s` : null;
-      const error = after?.error || cur.error || missing || (isLate ? `it was not ready after ${READY_MS / 1000} s` : null);
+      const error = last.error || cur.error || (!last.ready ? "its fixture never became ready" : isWhole ? null : `the pictures it draws itself were not all there after ${READY_MS / 1000} s`);
       results.push({ id: cur.id, title: cur.title, group: cur.group, ...(locale ? { locale } : {}), file: cur.file, size: cur.size, light: shots.light, dark: shots.dark, error, settled: idle, ms: Math.round(performance.now() - te) });
       log(`${error ? "FAIL" : "ok  "} ${cur.group} / ${cur.title}${locale ? ` [${locale}]` : ""} (${Math.round(performance.now() - te)} ms${idle ? "" : ", still moving"})${error ? `: ${error.split("\n")[0]}` : ""}`);
       const index = cur.index;

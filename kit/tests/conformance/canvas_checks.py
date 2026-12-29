@@ -55,9 +55,9 @@ def t_canvas():
         errors = {r["title"]: r.get("error") for r in idx.get("results", [])}
         tree = os.path.join(dout, "drawing--draws-itself.tree.json")
         drawn = os.path.exists(tree) and '"all-drawn"' in open(tree).read()
-        told = {"exit": p.returncode, "drawn": drawn, "errors": errors}
+        told = {"exit": p.returncode, "drawn": drawn, "errors": errors, "stderr": "" if errors else p.stderr[-600:]}
         check("canvas.draws-itself", drawn and errors.get("Draws itself", "none") is None, told)
-        check("canvas.pictures-that-never-come", p.returncode != 0 and idx.get("failed") == 2 and "not there after" in (errors.get("Never done") or "")
+        check("canvas.pictures-that-never-come", p.returncode != 0 and idx.get("failed") == 2 and "not all there after" in (errors.get("Never done") or "")
               and "not drawn: tooLarge" in (errors.get("Too large") or "") and "[snapshot] FAIL Drawing / Never done" in p.stderr, told)
     finally:
         shutil.rmtree(drawing, ignore_errors=True)

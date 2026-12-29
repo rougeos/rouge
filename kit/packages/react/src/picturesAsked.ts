@@ -2,14 +2,16 @@
 // the canvas's snapshots (T2523). Apart from the package's main entry, since no app needs it.
 
 export interface PicturesAsked {
-  /** How many were asked for and are not with who asked. */
+  /** How many were asked for since the program started. */
+  readonly total: number;
+  /** How many of them are not with who asked. */
   readonly due: number;
   /** How many could not be drawn since the program started, and what the last of them said. */
   readonly failures: number;
   readonly failure: string;
 }
 
-let asked: PicturesAsked = { due: 0, failures: 0, failure: "" };
+let asked: PicturesAsked = { total: 0, due: 0, failures: 0, failure: "" };
 const followers = new Set<() => void>();
 
 function change(to: Partial<PicturesAsked>): void {
@@ -29,7 +31,7 @@ export function followPictures(then: () => void): () => void {
 
 /** For `renderPicture`: counts `picture` until who asked for it has it. */
 export async function countPicture<T>(picture: Promise<T>): Promise<T> {
-  change({ due: asked.due + 1 });
+  change({ total: asked.total + 1, due: asked.due + 1 });
   let why: string | undefined;
   try {
     return await picture;

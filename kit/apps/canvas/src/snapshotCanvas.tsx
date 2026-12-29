@@ -1,7 +1,7 @@
 // Snapshot mode (kit-canvas snapshot): the stage alone, one entry at a time, at the entry's
 // preferred size and background. The snapshot command drives it through the inspect interface
 // only: it reads `snap-info`, takes a picture of `canvas-frame` in light and dark, and presses
-// `snap-next`. An entry may draw pictures of its own (`renderPicture`): `snap-info` says how many are due.
+// `snap-next`. An entry may draw pictures of its own (`renderPicture`): `snap-info` says how many it asked for and how many are due.
 import { followPictures, picturesAsked } from "@rouge-kit/react/pictures-asked";
 import { useCallback, useEffect, useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
@@ -83,7 +83,7 @@ export const SnapshotCanvas: FC<SnapshotCanvasProps> = props => {
     index: at,
     total: items.length,
     fileErrors: loaded.errors.map((e) => ({ file: e.rel, message: e.message })),
-    ...(item ? { id: item.id, title: item.title, group: item.group, file: item.rel, size, ready: !!ready[item.id], picturesDue: pictures.due, error: errors[item.id] || (pictures.failures > failuresBefore ? `a picture of its own was not drawn: ${pictures.failure}` : null) } : {}),
+    ...(item ? { id: item.id, title: item.title, group: item.group, file: item.rel, size, ready: !!ready[item.id], picturesAsked: pictures.total, picturesDue: pictures.due, error: errors[item.id] || (pictures.failures > failuresBefore ? `a picture of its own was not drawn: ${pictures.failure}` : null) } : {}),
   };
   // A `content` entry is pictured at its own size: the frame is not given one.
   const content = item?.entry.size === "content";
