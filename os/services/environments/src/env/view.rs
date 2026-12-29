@@ -443,6 +443,18 @@ pub fn wait(child: libc::pid_t, mut tell: Option<&mut File>) -> i32 {
     }
 }
 
+/// Takes away what ends, until nothing is left or `limit` is over.
+fn linger(limit: Duration) {
+    let began = std::time::Instant::now();
+    while began.elapsed() < limit {
+        match unsafe { libc::waitpid(-1, std::ptr::null_mut(), libc::WNOHANG) } {
+            0 => std::thread::sleep(Duration::from_millis(20)),
+            n if n > 0 => {}
+            _ => return,
+        }
+    }
+}
+
 /// Podman's service, until it ends. What it says goes on to the journal; the
 /// last line of a service that failed is why the engine did not start.
 fn serve(person: &Person, record: &Record, tell: &mut File) -> Res<i32> {
@@ -464,6 +476,10 @@ fn serve(person: &Person, record: &Record, tell: &mut File) -> Res<i32> {
     });
     let code = wait(service.id() as libc::pid_t, Some(tell));
     if code == 0 {
+        // It was told to end, at a sign-out as everything of the person is.
+        // What it started ends with this process: it stays for as long as the
+        // containers may take, and the outer process ends it sooner.
+        linger(life::GRACE);
         return Ok(0);
     }
     // What it started may hold the pipe open: not waited for for long.
@@ -499,6 +515,10 @@ pub fn start(person: &Person, id: &str) -> Res<(libc::pid_t, File)> {
         return Ok((child, reading));
     }
     drop(reading);
+    // The outer process's own: in here SIGTERM is as it was, so that the
+    // process 1 of the engine is not ended by one.
+    // SAFETY: no conditions.
+    unsafe { libc::signal(libc::SIGTERM, libc::SIG_DFL) };
     let served = (|| {
         ok("prctl", unsafe {
             libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL)
