@@ -1,0 +1,279 @@
+//! The holder of one session, run as it is run, with a shell at a real terminal.
+
+#[path = "../src/frame.rs"]
+#[allow(dead_code)]
+mod frame;
+
+use std::io::{Read, Write};
+use std::os::unix::net::UnixStream;
+use std::os::unix::process::CommandExt;
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+struct Held {
+    holder: Child,
+    socket: PathBuf,
+}
+
+impl Held {
+    fn new(name: &str, script: &str) -> Held {
+        Held::start(name, script, false)
+    }
+
+    /// `leader`: as a session of its own, which `podman exec --detach` makes it.
+    fn start(name: &str, script: &str, leader: bool) -> Held {
+        let socket = std::env::temp_dir().join(format!("rs-{}-{name}.sock", std::process::id()));
+        let _ = std::fs::remove_file(&socket);
+        let mut command = Command::new(env!("CARGO_BIN_EXE_rouge-session"));
+        if leader {
+            // SAFETY: a call that may be made between fork and exec.
+            unsafe {
+                command.pre_exec(|| {
+                    unsafe extern "C" {
+                        fn setsid() -> i32;
+                    }
+                    if setsid() < 0 {
+                        return Err(std::io::Error::last_os_error());
+                    }
+                    Ok(())
+                })
+            };
+        }
+        let holder = command
+            .arg("--socket")
+            .arg(&socket)
+            .args(["--rows", "24", "--columns", "80", "--name", "work", "--", "/bin/sh", "-c", script])
+            .stdin(Stdio::null())
+            .spawn()
+            .expect("the holder");
+        Held { holder, socket }
+    }
+
+    fn connect(&self) -> Window {
+        let began = Instant::now();
+        loop {
+            if let Ok(stream) = UnixStream::connect(&self.socket) {
+                stream.set_read_timeout(Some(Duration::from_millis(50))).unwrap();
+                return Window { stream, reader: Default::default(), heard: Vec::new() };
+            }
+            assert!(began.elapsed() < Duration::from_secs(5), "no socket");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    fn attach(&self, rows: u16, columns: u16) -> Window {
+        let mut window = self.connect();
+        window.send(frame::ATTACH, &frame::size(rows, columns));
+        window
+    }
+
+    fn ends(&mut self) -> bool {
+        let began = Instant::now();
+        while began.elapsed() < Duration::from_secs(15) {
+            if self.holder.try_wait().unwrap().is_some() {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        false
+    }
+
+    fn resident(&self) -> usize {
+        let status = std::fs::read_to_string(format!("/proc/{}/status", self.holder.id())).unwrap();
+        let line = status.lines().find(|l| l.starts_with("VmRSS:")).unwrap();
+        line.split_whitespace().nth(1).unwrap().parse::<usize>().unwrap() * 1024
+    }
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        let _ = self.holder.kill();
+        let _ = self.holder.wait();
+        let _ = std::fs::remove_file(&self.socket);
+    }
+}
+
+struct Window {
+    stream: UnixStream,
+    reader: frame::Reader,
+    heard: Vec<(u8, Vec<u8>)>,
+}
+
+impl Window {
+    fn send(&mut self, kind: u8, payload: &[u8]) {
+        let mut bytes = Vec::new();
+        frame::put(&mut bytes, kind, payload);
+        self.stream.write_all(&bytes).unwrap();
+    }
+
+    fn output(&self) -> String {
+        let bytes: Vec<u8> = self.heard.iter().filter(|f| f.0 == frame::OUTPUT).flat_map(|f| f.1.clone()).collect();
+        String::from_utf8_lossy(&bytes).into_owned()
+    }
+
+    /// Reads until `done`, or the stream ends, or 10 s are over.
+    fn until(&mut self, done: impl Fn(&Window) -> bool) -> bool {
+        let began = Instant::now();
+        let mut bytes = [0; 65536];
+        while !done(self) {
+            if began.elapsed() > Duration::from_secs(10) {
+                return false;
+            }
+            match self.stream.read(&mut bytes) {
+                Ok(0) => return done(self),
+                Ok(n) => {
+                    self.reader.push(&bytes[..n]);
+                    while let Some(frame) = self.reader.next().unwrap() {
+                        self.heard.push(frame);
+                    }
+                }
+                Err(_) => {}
+            }
+        }
+        true
+    }
+
+    fn sees(&mut self, text: &str) -> bool {
+        self.until(|w| w.output().contains(text))
+    }
+}
+
+#[test]
+fn a_second_window_gets_the_same_bytes_that_the_first_was_shown() {
+    let held = Held::new("again", "printf '\\033[1;31mred\\033[0m 漢字\\n'; seq 1 3000; echo typed?; read a; echo got $a; sleep 60");
+    let mut first = held.attach(24, 80);
+    assert!(first.sees("typed?"));
+    first.send(frame::INPUT, b"hello\r");
+    assert!(first.sees("got hello\r\n"));
+    let shown = first.output();
+    first.send(frame::DETACH, &[]);
+    assert!(first.until(|_| false) || true);
+    let mut second = held.attach(24, 80);
+    assert!(second.until(|w| w.heard.iter().any(|f| f.0 == frame::REPLAYED)));
+    assert_eq!(second.output(), shown);
+    assert_eq!(second.heard[0], (frame::IN_FORCE, frame::size(24, 80).to_vec()));
+}
+
+#[test]
+fn the_program_has_the_size_of_the_window_that_is_typed_in() {
+    let held = Held::new("size", "trap 'stty size' WINCH; echo ready; while :; do sleep 0.1; done");
+    let mut one = held.attach(24, 80);
+    let mut two = held.attach(40, 120);
+    assert!(one.sees("ready") && two.sees("ready"));
+    two.send(frame::INPUT, b" ");
+    assert!(two.sees("40 120"), "{}", two.output());
+    assert!(one.until(|w| w.heard.contains(&(frame::IN_FORCE, frame::size(40, 120).to_vec()))));
+}
+
+#[test]
+fn output_without_end_and_without_a_window_takes_bounded_memory_and_goes_on() {
+    let held = Held::new("flood", "while :; do seq 1 100000; echo round; echo x >>\"$0.count\"; done");
+    std::thread::sleep(Duration::from_secs(3));
+    let early = held.resident();
+    std::thread::sleep(Duration::from_secs(3));
+    let late = held.resident();
+    assert!(late < 40 << 20 && late < early + (8 << 20), "{early} {late}");
+    // A window that comes now gets the latest, and what keeps coming.
+    let mut window = held.attach(24, 80);
+    assert!(window.until(|w| w.heard.iter().any(|f| f.0 == frame::REPLAYED)));
+    let replayed = window.heard.len();
+    assert!(window.until(|w| w.heard.len() > replayed + 50), "the program was stopped");
+}
+
+#[test]
+fn a_window_that_stops_reading_stops_nothing() {
+    let held = Held::new("deaf", "while :; do seq 1 100000; done");
+    let _deaf = held.attach(24, 80);
+    let mut hears = held.attach(24, 80);
+    let began = Instant::now();
+    let mut total = 0;
+    let mut bytes = [0; 65536];
+    while total < 40 << 20 && began.elapsed() < Duration::from_secs(20) {
+        total += hears.stream.read(&mut bytes).unwrap_or(0);
+    }
+    // It waited a moment for the deaf one, and no longer.
+    assert!(total >= 40 << 20, "{total}");
+    assert!(held.resident() < 60 << 20, "{}", held.resident());
+    let mut info = held.connect();
+    info.send(frame::INFO, &[]);
+    assert!(info.until(|w| w.heard.iter().any(|f| f.0 == frame::INFO)));
+    let said = String::from_utf8_lossy(&info.heard[0].1).into_owned();
+    assert!(said.contains("\"windows\":1") && said.contains("\"name\":\"work\""), "{said}");
+}
+
+#[test]
+fn a_program_that_ends_says_so_and_the_holder_goes() {
+    let mut held = Held::new("exit", "read a; exit 3");
+    let mut window = held.attach(24, 80);
+    window.send(frame::INPUT, b"\r");
+    assert!(window.until(|w| w.heard.iter().any(|f| f.0 == frame::ENDED)));
+    assert_eq!(window.heard.last().unwrap(), &(frame::ENDED, (3u32 << 8).to_le_bytes().to_vec()));
+    assert!(held.ends());
+    assert!(!held.socket.exists());
+}
+
+#[test]
+fn a_session_that_is_ended_ends_with_what_it_started_even_what_takes_no_hangup() {
+    let mut held = Held::new("end", "trap '' HUP TERM; sleep 300 & echo child $!; wait");
+    let mut window = held.attach(24, 80);
+    assert!(window.sees("\r\n"));
+    let child: u32 = window.output().split_whitespace().nth(1).unwrap().parse().unwrap();
+    held.connect().send(frame::END, &[]);
+    assert!(window.until(|w| w.heard.iter().any(|f| f.0 == frame::ENDED)));
+    assert!(held.ends());
+    assert!(!PathBuf::from(format!("/proc/{child}/cwd")).exists(), "the child runs on");
+}
+
+#[test]
+fn a_hangup_and_a_term_leave_the_holder_to_its_program() {
+    // The shell's own `kill`: a build sandbox has no program of that name.
+    let kill = |signal: &str, pid: &str| {
+        let done = Command::new("/bin/sh").args(["-c", &format!("kill {signal} {pid}")]).status().unwrap();
+        assert!(done.success());
+    };
+    // What a sign-out and a stop of the environment send to every process.
+    let mut held = Held::new("term", "trap 'echo saved; exit 0' TERM; echo ready; while :; do sleep 0.1; done");
+    let mut window = held.attach(24, 80);
+    assert!(window.sees("ready"));
+    let holder = held.holder.id().to_string();
+    for signal in ["-HUP", "-TERM"] {
+        kill(signal, &holder);
+    }
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(held.holder.try_wait().unwrap().is_none());
+    let shell = std::fs::read_to_string(format!("/proc/{holder}/task/{holder}/children")).unwrap();
+    kill("-TERM", shell.trim());
+    assert!(window.sees("saved"));
+    assert!(held.ends());
+}
+
+#[test]
+fn a_window_that_reads_slower_than_the_program_writes_misses_nothing() {
+    let held = Held::new("slow", "seq 1 3000000; sleep 30");
+    let mut window = held.attach(24, 80);
+    let mut bytes = [0; 65536];
+    let began = Instant::now();
+    let mut tail = String::new();
+    while !tail.contains("\n3000000\r") && began.elapsed() < Duration::from_secs(60) {
+        std::thread::sleep(Duration::from_millis(30));
+        match window.stream.read(&mut bytes) {
+            Ok(0) => panic!("dropped"),
+            Ok(n) => window.reader.push(&bytes[..n]),
+            Err(_) => continue,
+        }
+        while let Some((kind, payload)) = window.reader.next().unwrap() {
+            if kind == frame::OUTPUT {
+                tail.push_str(&String::from_utf8_lossy(&payload));
+                tail.drain(..tail.len().saturating_sub(100));
+            }
+        }
+    }
+    assert!(tail.contains("\n3000000\r"), "{tail}");
+}
+
+#[test]
+fn a_holder_that_leads_a_session_of_its_own_starts_its_program_all_the_same() {
+    let held = Held::start("leader", "echo ran; sleep 30", true);
+    assert!(held.attach(24, 80).sees("ran"));
+}

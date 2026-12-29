@@ -104,12 +104,36 @@ A `stop` (and `remove`), a sign-out, a restart and a shutdown send SIGTERM to th
 
 A main container that was made before this does not ignore it, and what was run in it is killed at once.
 
-**Not yet:** the graphics card (its description is not in the view); the Varlink interface.
+**Not yet:** the graphics card (its description is not in the view); the Varlink interface, but for [sessions](#sessions).
+
+## Sessions
+
+Terminal sessions that go on when their window is closed (T2354; [spec 43](../../../specs/43-dev-environments.md), section 4). The interface is [com.rougeos.Environments.varlink](com.rougeos.Environments.varlink): `List`, `Sessions`, `NewSession`, `EndSession` and `Attach`, at `$XDG_RUNTIME_DIR/rouge-environments/sessions.sock`. Only the person's own programs outside a sandbox are answered. **No app is given the socket yet**, Terminal included.
+
+| Part | What it does |
+| --- | --- |
+| `rouge-environments-sessions.socket` and `.service` (`rouge-env serve`) | Lists, starts and ends sessions and passes a window's frames on. It keeps nothing, so it may be restarted at any time. It reads no terminal output |
+| `rouge-session`, one for each session | Runs inside the main container, mounted read only at `/run/rouge-session`; static, so any image can run it. Holds the terminal and the shell (`bash` where there is one, else `sh`, as a login shell) and reads what the program writes whether a window is there or not |
+| `run-<id>/sessions/` | The holders' sockets, `/run/rouge-sessions` in the container. Emptied at each start of the engine |
+
+**Spec 43 chose zmx as the holder; this is one of ours in its place for now**, as zmx needs a Zig toolchain in the build (D468). The frames between a window and the holder are what the Terminal sees, so another holder can take its place.
+
+**What comes back** is the program's own output, not a picture of the screen, so the window's terminal reads again what it would have read: every colour, letter and mode it knows. Kept: 4 MiB of the normal screen and 1 MiB of the full (alternate) one, which therefore takes nothing from the history. Left out: what would make a terminal answer, and so type into the program (its queries), and what would act again (the clipboard, notifications, the bell). Where the oldest output is cut off, the modes, scrolling region and colour it had set are set again. A window of another width than the one the output was written for wraps it differently.
+
+**Limits.** 32 sessions an environment, 8 windows a session. A program writes no faster than the slowest window reads; a window that takes nothing for 5 s while 1 MiB waits for it is dropped, and attaches again. With no window, nothing holds it back. The holder and the programs are in the engine's unit (`app.slice`), so they are paused and ended as an app is.
+
+**What a terminal has to do.** Treat all output as untrusted. Answer a program's queries (they are not in the replay, but come live to every window: with two windows the program hears two answers).
+
+**What ends a session:** its program; `EndSession` (a hangup, and 2 s later everything of its terminal session is killed); the environment stopping; dev mode going off; the person's network being replaced; a sign-out. The holder takes no SIGTERM or SIGHUP, so that a program that is asked to end can still write to its terminal. At a stop or a sign-out a program in a session is hung up on as well as asked (`src/env/life.rs`): one that saves only at SIGTERM is ended by the SIGHUP. Where a stream stops with no end of the program and the engine left why, the last line says it.
+
+A main container made before this has no holder in it: it is made anew at its next start, as for other folders, and until then `NewSession` answers `restart_needed`.
+
+**Not yet:** the socket in Terminal's runtime folder; `more`; the list of ended sessions and their cause (spec 43, section 2); saying anything to Settings.
 
 ## Tests
 
-- `os/tests/environment-engine.py`, on a Linux machine with real rootless Podman and `sudo` (not part of the image suite yet): `sudo python3 -I os/tests/environment-engine.py FOLDER`, where `FOLDER` holds `rouge-env` and `rouge-person-net` built for it.
+- `os/tests/environment-engine.py`, on a Linux machine with real rootless Podman and `sudo` (not part of the image suite yet): `sudo python3 -I os/tests/environment-engine.py FOLDER`, where `FOLDER` holds `rouge-env`, `rouge-person-net` and `rouge-session` built for it (`rouge-session` static: `cargo rustc --release --bin rouge-session -- -C target-feature=+crt-static`). EE29 to EE34 are the sessions.
 
-- `cargo test` here: the copies and the watch, what counts as an answer on the socket.
+- `cargo test` here: the copies and the watch, what counts as an answer on the socket; what is replayed, who sets the size, the holder run with a real shell (`tests/session.rs`), and what the service passes on.
 - `os/tools/service-check`: it alone may install the bus file of `org.freedesktop.Flatpak`, and every image is checked for who is named there.
 - F32, in the image (`os/tests/flatpak-guest.py`, `environments`).

@@ -32,7 +32,8 @@ build-depends:
 depends:
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
 # What an environment's engine is, and what puts it into the person's network
-# (rouge-env).
+# (rouge-env). rouge-session has glibc in it (LGPL; freedesktop-sdk ships its
+# sources).
 - freedesktop-sdk.bst:components/podman.bst
 - rouge/person-net.bst
 
@@ -52,11 +53,20 @@ config:
   build-commands:
   - cargo build --release --frozen --offline --manifest-path services/environments/Cargo.toml --jobs "${MAXJOBS}"
   - cargo test --release --frozen --offline --manifest-path services/environments/Cargo.toml --jobs "${MAXJOBS}"
+  # The holder of a session runs inside whatever image an environment is of, so
+  # it needs nothing of it: built static, apart from the rest, and checked to
+  # ask for no loader.
+  - cargo rustc --release --frozen --offline --manifest-path services/environments/Cargo.toml --jobs "${MAXJOBS}" --bin rouge-session --target-dir static -- -C target-feature=+crt-static
+  - |
+    set -eu
+    # To a file first: in a pipe, a failed readelf would pass.
+    readelf --program-headers static/release/rouge-session > headers
+    if grep -q INTERP headers; then echo "rouge-session is not static"; exit 1; fi
   install-commands:
-  - install -Dm755 -t "%{install-root}%{libexecdir}/%{name}" services/environments/target/release/rouge-environments services/environments/target/release/rouge-env
+  - install -Dm755 -t "%{install-root}%{libexecdir}/%{name}" services/environments/target/release/rouge-environments services/environments/target/release/rouge-env static/release/rouge-session
   # Nothing is linked into a target: the bus starts the service, and the
   # service wants the certificate socket and its server.
-  - install -Dm644 -t "%{install-root}%{userunitdir}" services/environments/units/rouge-environments.service services/environments/units/rouge-environments-certs.socket services/environments/units/rouge-environments-certs.service "services/environments/units/rouge-environments-engine@.service" "services/environments/units/rouge-environments-engine@.socket"
+  - install -Dm644 -t "%{install-root}%{userunitdir}" services/environments/units/rouge-environments.service services/environments/units/rouge-environments-certs.socket services/environments/units/rouge-environments-certs.service services/environments/units/rouge-environments-sessions.socket services/environments/units/rouge-environments-sessions.service "services/environments/units/rouge-environments-engine@.service" "services/environments/units/rouge-environments-engine@.socket"
   - install -Dm644 -t "%{install-root}%{datadir}/dbus-1/services" services/environments/units/org.freedesktop.Flatpak.service
   # The licence of every crate in Cargo.lock: ours and each vendored one,
   # as services/portal/portal.bst does (writes INDEX and copies every licence

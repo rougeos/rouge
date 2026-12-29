@@ -1,0 +1,563 @@
+//! `rouge-env serve`: the sessions of the person's environments, for the
+//! Terminal (com.rougeos.Environments.varlink; task T2354).
+//!
+//! A session is held inside its environment (`rouge-session`), not here, so
+//! this process keeps nothing and may be restarted at any time. It passes
+//! frames on and reads no terminal output. The folder of the holders' sockets
+//! is one that programs of the environment can write: a socket there is
+//! reached through no symbolic link, and whatever answers is not believed.
+
+use crate::frame;
+use crate::record::{Person, Res, by_fd, check_id, dev_mode_of, new_id, open_directory};
+use crate::{client, main_container, start, state};
+use serde_json::{Value, json};
+use std::ffi::OsStr;
+use std::io::{Error, ErrorKind, Read, Write};
+use std::os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd};
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::net::UnixStream;
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
+
+const INTERFACE: &str = "com.rougeos.Environments";
+const DESCRIPTION: &str = include_str!("../../com.rougeos.Environments.varlink");
+/// Connections at once: a window that is attached is one.
+const CONNECTIONS: usize = 64;
+/// Sessions of one environment.
+const SESSIONS: usize = 32;
+/// The longest call.
+const CALL: usize = 64 << 10;
+/// How long a caller has to send a call and to take its answer.
+const CALLER: Duration = Duration::from_secs(60);
+/// How long a holder has to answer.
+const HOLDER: Duration = Duration::from_secs(2);
+/// What waits for one side of a window before the other is no longer read.
+const ROOM: usize = 256 << 10;
+/// How long what is left has to be taken once a side has gone.
+const LEFT: Duration = Duration::from_secs(10);
+/// Where the holder's program and the holders' folder are in the container.
+pub const PROGRAM: &str = "/run/rouge-session";
+pub const FOLDER: &str = "/run/rouge-sessions";
+
+/// The holder that listens at `name` in `folder`: a socket reached through no
+/// symbolic link. It does not wait for one that takes no connections.
+fn connect(folder: &Path, name: &str) -> std::io::Result<UnixStream> {
+    if name.contains('/') || name == ".." {
+        return Err(ErrorKind::InvalidInput.into());
+    }
+    let folder = open_directory(folder)?;
+    let path = by_fd(&folder).join(name);
+    let path = std::ffi::CString::new(path.as_os_str().as_bytes())?;
+    // SAFETY: a text that lives through the call.
+    let fd = unsafe { libc::open(path.as_ptr(), libc::O_PATH | libc::O_NOFOLLOW | libc::O_CLOEXEC) };
+    if fd < 0 {
+        return Err(Error::last_os_error());
+    }
+    // SAFETY: a descriptor that the call has just made.
+    let found = std::fs::File::from(unsafe { OwnedFd::from_raw_fd(fd) });
+    if !std::os::unix::fs::FileTypeExt::is_socket(&found.metadata()?.file_type()) {
+        return Err(ErrorKind::InvalidInput.into());
+    }
+    // What is connected to is what was looked at, whatever the name is now.
+    let held = format!("/proc/self/fd/{}", found.as_raw_fd());
+    // SAFETY: the new descriptor is ours alone.
+    let fd = unsafe { libc::socket(libc::AF_UNIX, libc::SOCK_STREAM | libc::SOCK_CLOEXEC | libc::SOCK_NONBLOCK, 0) };
+    if fd < 0 {
+        return Err(Error::last_os_error());
+    }
+    // SAFETY: as above.
+    let stream = UnixStream::from(unsafe { OwnedFd::from_raw_fd(fd) });
+    // SAFETY: zeroed is a valid address, and the path fits and ends in a NUL.
+    let mut address: libc::sockaddr_un = unsafe { std::mem::zeroed() };
+    address.sun_family = libc::AF_UNIX as libc::sa_family_t;
+    for (to, from) in address.sun_path.iter_mut().zip(held.bytes()) {
+        *to = from as libc::c_char;
+    }
+    // SAFETY: an address of the length given.
+    let connected = unsafe {
+        libc::connect(fd, (&raw const address).cast(), std::mem::size_of::<libc::sockaddr_un>() as libc::socklen_t)
+    };
+    if connected < 0 {
+        return Err(Error::last_os_error());
+    }
+    stream.set_nonblocking(false)?;
+    stream.set_read_timeout(Some(HOLDER))?;
+    stream.set_write_timeout(Some(HOLDER))?;
+    Ok(stream)
+}
+
+/// A name, fit to be shown.
+fn shown(name: &str) -> String {
+    name.chars().filter(|c| !c.is_control()).take(64).collect()
+}
+
+/// A holder's answer to `INFO`, made fit to be shown: its name and windows.
+fn info(answer: &[u8]) -> Option<(String, u64)> {
+    let said: Value = serde_json::from_slice(answer).ok()?;
+    Some((shown(said.get("name")?.as_str()?), said.get("windows")?.as_u64()?))
+}
+
+fn ask(folder: &Path, session: &str) -> std::io::Result<(String, u64)> {
+    let mut holder = connect(folder, session)?;
+    let mut call = Vec::new();
+    frame::put(&mut call, frame::INFO, &[]);
+    holder.write_all(&call)?;
+    let mut reader = frame::Reader::default();
+    let mut bytes = [0; 4096];
+    let began = Instant::now();
+    while began.elapsed() < HOLDER {
+        let n = holder.read(&mut bytes)?;
+        if n == 0 {
+            break;
+        }
+        reader.push(&bytes[..n]);
+        match reader.next() {
+            Ok(Some((frame::INFO, answer))) => {
+                return info(&answer).ok_or(ErrorKind::InvalidData.into());
+            }
+            Ok(None) => {}
+            _ => break,
+        }
+    }
+    Err(ErrorKind::InvalidData.into())
+}
+
+fn holders(person: &Person, id: &str) -> std::path::PathBuf {
+    person.run_of(id).join("sessions")
+}
+
+/// The sessions of one environment, as their holders say. Starts nothing.
+fn sessions_of(person: &Person, id: &str) -> Vec<Value> {
+    let folder = holders(person, id);
+    let Ok(open) = open_directory(&folder) else { return Vec::new() };
+    let Ok(entries) = std::fs::read_dir(by_fd(&open)) else { return Vec::new() };
+    // Programs of the environment can write here: not looked at without end.
+    let mut names: Vec<String> = entries
+        .take(4 * SESSIONS)
+        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .filter(|name| check_id(name).is_ok())
+        .collect();
+    names.sort();
+    let first = person.load(id).ok().and_then(|r| r.folders.first().cloned());
+    let began = Instant::now();
+    let mut found = Vec::new();
+    for name in names.into_iter().take(SESSIONS) {
+        if began.elapsed() > 2 * HOLDER {
+            break;
+        }
+        match ask(&folder, &name) {
+            Ok((title, windows)) => found.push(json!({"id": name, "environment": id, "name": title,
+                                                      "folder": first, "windows": windows})),
+            // Left by one that was killed.
+            Err(e) if e.kind() == ErrorKind::ConnectionRefused => {
+                let _ = std::fs::remove_file(by_fd(&open).join(&name));
+            }
+            Err(_) => {}
+        }
+    }
+    found
+}
+
+/// Ids of the records, in the order `list` shows them.
+fn environments(person: &Person) -> Vec<crate::record::Record> {
+    let entries = std::fs::read_dir(person.environments()).into_iter().flatten();
+    let mut found: Vec<_> = entries
+        .filter_map(|e| person.load(e.ok()?.file_name().to_str()?).ok())
+        .collect();
+    found.sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
+    found
+}
+
+fn refused(reason: &str) -> Value {
+    json!({"error": format!("{INTERFACE}.Refused"), "parameters": {"reason": reason}})
+}
+
+fn not_known() -> Value {
+    json!({"error": format!("{INTERFACE}.NotKnown"), "parameters": {}})
+}
+
+fn bad() -> Value {
+    json!({"error": format!("{INTERFACE}.BadRequest"), "parameters": {}})
+}
+
+fn ok(parameters: Value) -> Value {
+    json!({ "parameters": parameters })
+}
+
+fn text<'a>(parameters: &'a Value, name: &str) -> Option<&'a str> {
+    parameters.get(name)?.as_str()
+}
+
+fn size(parameters: &Value) -> Option<(u16, u16)> {
+    let one = |name| u16::try_from(parameters.get(name)?.as_u64()?).ok().filter(|&n| n > 0);
+    Some((one("rows")?, one("columns")?))
+}
+
+/// The environment and the session that a call names, if the holder is there.
+fn named(person: &Person, parameters: &Value) -> Result<(String, UnixStream), Value> {
+    let (Some(id), Some(session)) = (text(parameters, "environment"), text(parameters, "session")) else {
+        return Err(bad());
+    };
+    if person.load(id).is_err() {
+        return Err(refused("no_environment"));
+    }
+    if check_id(session).is_err() {
+        return Err(refused("no_session"));
+    }
+    let holder = connect(&holders(person, id), session).map_err(|_| refused("no_session"))?;
+    Ok((id.to_owned(), holder))
+}
+
+fn new_session(person: &Person, parameters: &Value) -> Value {
+    let (Some(id), Some((rows, columns))) = (text(parameters, "environment"), size(parameters)) else {
+        return bad();
+    };
+    let name = match text(parameters, "name") {
+        Some(name) if name.chars().count() > 64 || name.chars().any(char::is_control) => return refused("name"),
+        name => name.unwrap_or_default(),
+    };
+    if person.load(id).is_err() {
+        return refused("no_environment");
+    }
+    if dev_mode_of(person.uid) != Some(true) {
+        return refused("not_in_dev_mode");
+    }
+    let made = || -> Result<String, Value> {
+        // The words go to the log: the caller gets a code.
+        let failed = |e: String| {
+            rouge_peer::log!("rouge-env: a session of {id} is not started: {e}");
+            refused("not_started")
+        };
+        // With the commands that start, change and remove it.
+        let _lock = person.lock(id).map_err(failed)?;
+        let record = person.load(id).map_err(failed)?;
+        start(person, &record).map_err(failed)?;
+        let folders = main_container(person, &record).map_err(failed)?;
+        if !crate::holds_sessions(person, id).map_err(failed)? {
+            return Err(refused("restart_needed"));
+        }
+        if sessions_of(person, id).len() >= SESSIONS {
+            return Err(refused("busy"));
+        }
+        let session = new_id().map_err(failed)?;
+        let folder = folders.first().ok_or_else(|| failed("no folder".into()))?;
+        let mut run = client(person, id);
+        run.args(["exec", "--detach", "--env", "TERM=xterm-256color", "--env", "COLORTERM=truecolor"])
+            .arg("--workdir")
+            .arg(folder)
+            .args([crate::MAIN, PROGRAM, "--socket"])
+            .arg(format!("{FOLDER}/{session}"))
+            .args(["--rows", &rows.to_string(), "--columns", &columns.to_string()])
+            .args([OsStr::new("--name"), OsStr::new(name)]);
+        let done = run.output().map_err(|e| failed(format!("podman: {e}")))?;
+        if !done.status.success() {
+            return Err(failed(format!("podman exec: {}", String::from_utf8_lossy(&done.stderr).trim())));
+        }
+        let folder = holders(person, id);
+        let began = Instant::now();
+        while ask(&folder, &session).is_err() {
+            if began.elapsed() > Duration::from_secs(10) {
+                return Err(not_known());
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        Ok(session)
+    };
+    made().map_or_else(|refusal| refusal, |session| ok(json!({ "session": session })))
+}
+
+fn end_session(person: &Person, parameters: &Value) -> Value {
+    let (_, mut holder) = match named(person, parameters) {
+        Ok(found) => found,
+        Err(refusal) => return refusal,
+    };
+    let mut call = Vec::new();
+    frame::put(&mut call, frame::END, &[]);
+    // The holder closes once its program has ended: up to its grace, and more.
+    let _ = holder.set_read_timeout(Some(Duration::from_secs(5)));
+    let done = holder.write_all(&call).and_then(|()| holder.read(&mut [0; 64]));
+    match done {
+        Ok(0) => ok(json!({})),
+        _ => not_known(),
+    }
+}
+
+/// Every call but `Attach`, which takes the connection over.
+fn call(person: &Person, method: &str, parameters: &Value) -> Value {
+    if method == "org.varlink.service.GetInfo" {
+        return ok(json!({"vendor": "Rouge", "product": "rouge-environments", "version": "1",
+                         "url": "", "interfaces": ["org.varlink.service", INTERFACE]}));
+    }
+    if method == "org.varlink.service.GetInterfaceDescription" {
+        return ok(json!({ "description": DESCRIPTION }));
+    }
+    match method.strip_prefix(INTERFACE).and_then(|m| m.strip_prefix('.')) {
+        Some("List") => {
+            let rows: Vec<Value> = environments(person)
+                .into_iter()
+                .map(|r| {
+                    let running = state(person, &r.id).is_ok_and(|s| s == "running");
+                    json!({"id": r.id, "name": r.name, "folders": r.folders,
+                           "state": if running { "running" } else { "stopped" }, "apps": [],
+                           "sessions": sessions_of(person, &r.id), "ended": []})
+                })
+                .collect();
+            ok(json!({ "environments": rows }))
+        }
+        Some("Sessions") => {
+            let ids = match text(parameters, "environment") {
+                Some(id) if person.load(id).is_err() => return refused("no_environment"),
+                Some(id) => vec![id.to_owned()],
+                None => environments(person).into_iter().map(|r| r.id).collect(),
+            };
+            let found: Vec<Value> = ids.iter().flat_map(|id| sessions_of(person, id)).collect();
+            ok(json!({ "sessions": found }))
+        }
+        Some("NewSession") => new_session(person, parameters),
+        Some("EndSession") => end_session(person, parameters),
+        _ => json!({"error": "org.varlink.service.MethodNotFound", "parameters": {"method": method}}),
+    }
+}
+
+/// Passes frames between a window and its holder until one of them is done.
+/// Only what each side may send goes on. Neither is read while more than
+/// `ROOM` waits for the other, so that a window that stops reading costs no
+/// more than that here: its holder drops it. `why` says why a stream stopped
+/// with no end of the program.
+fn relay(window: UnixStream, holder: UnixStream, early: Vec<u8>, why: impl Fn() -> Option<String>) {
+    if window.set_nonblocking(true).is_err() || holder.set_nonblocking(true).is_err() {
+        return;
+    }
+    let mut sides = [window, holder];
+    let mut readers = [frame::Reader::default(), frame::Reader::default()];
+    readers[0].push(&early);
+    // What waits to be written to each side.
+    let mut waiting = [Vec::new(), Vec::new()];
+    let mut ended = false;
+    // Set when one side is done: what waits has until then.
+    let mut until: Option<Instant> = None;
+    // The side that gets nothing more and is not read.
+    let mut over: [bool; 2] = [false, false];
+    // The holder has closed, and what it sent last may not all be read yet.
+    let mut hung = false;
+    loop {
+        for from in 0..2 {
+            loop {
+                let (kind, payload) = match readers[from].next() {
+                    Ok(Some(next)) => next,
+                    Ok(None) => break,
+                    Err(()) => return,
+                };
+                let may = match (from, kind) {
+                    (0, frame::INPUT | frame::SIZE) => true,
+                    (0, frame::DETACH) => {
+                        over[0] = true;
+                        until = Some(Instant::now() + LEFT);
+                        true
+                    }
+                    (1, frame::ENDED) => {
+                        ended = true;
+                        true
+                    }
+                    (1, frame::OUTPUT | frame::IN_FORCE | frame::REPLAYED) => true,
+                    _ => false,
+                };
+                if !may {
+                    return;
+                }
+                frame::put(&mut waiting[1 - from], kind, &payload);
+            }
+        }
+        // Done, when what was for the side that is left has been taken.
+        if until.is_some_and(|u| u <= Instant::now())
+            || (over[0] && waiting[1].is_empty())
+            || (over[1] && waiting[0].is_empty())
+        {
+            return;
+        }
+        let mut polled = [0, 1].map(|i: usize| {
+            let mut events = 0;
+            if !over[i] && waiting[1 - i].len() < ROOM {
+                events |= libc::POLLIN;
+            }
+            if !waiting[i].is_empty() {
+                events |= libc::POLLOUT;
+            }
+            // A hang-up is told whether asked for or not: once the holder's
+            // is known, it is left out while there is nothing to do with it,
+            // or it would wake this without end.
+            let fd = if events == 0 && i == 1 && hung { -1 } else { sides[i].as_raw_fd() };
+            libc::pollfd { fd, events, revents: 0 }
+        });
+        let timeout = until.map_or(-1, |u| u.saturating_duration_since(Instant::now()).as_millis() as i32 + 1);
+        // SAFETY: as many as are named.
+        if unsafe { libc::poll(polled.as_mut_ptr(), 2, timeout) } < 0 {
+            if Error::last_os_error().kind() == ErrorKind::Interrupted {
+                continue;
+            }
+            return;
+        }
+        for i in 0..2 {
+            let got = polled[i].revents;
+            if got & libc::POLLOUT != 0 {
+                match sides[i].write(&waiting[i]) {
+                    Ok(n) => drop(waiting[i].drain(..n)),
+                    Err(e) if e.kind() == ErrorKind::WouldBlock => {}
+                    // The window has gone, or the holder takes no more.
+                    Err(_) if i == 0 => return,
+                    Err(_) => waiting[1].clear(),
+                }
+            }
+            if polled[i].events & libc::POLLIN != 0 && got & (libc::POLLIN | libc::POLLHUP | libc::POLLERR) != 0 {
+                let mut bytes = [0; 65536];
+                match sides[i].read(&mut bytes) {
+                    Ok(n) if n > 0 => readers[i].push(&bytes[..n]),
+                    Err(e) if e.kind() == ErrorKind::WouldBlock => {}
+                    _ if i == 0 => return,
+                    _ => {
+                        over[1] = true;
+                        until.get_or_insert(Instant::now() + LEFT);
+                        if !ended && let Some(why) = why() {
+                            let line = format!("\r\n\x1b[0m[{}]\r\n", shown(&why));
+                            frame::put(&mut waiting[0], frame::OUTPUT, line.as_bytes());
+                        }
+                    }
+                }
+            } else if got & (libc::POLLHUP | libc::POLLERR) != 0 {
+                if i == 0 {
+                    return;
+                }
+                // It dropped a window that let too much wait, or it has
+                // ended. What waits has a while to be taken.
+                hung = true;
+                until.get_or_insert(Instant::now() + LEFT);
+            }
+        }
+    }
+}
+
+/// The next call of a connection, without its NUL. `rest` keeps what came
+/// after it.
+fn next_call(conn: &mut UnixStream, rest: &mut Vec<u8>) -> Option<Vec<u8>> {
+    let began = Instant::now();
+    let mut bytes = [0; 4096];
+    loop {
+        if let Some(end) = rest.iter().position(|&b| b == 0) {
+            let call = rest.drain(..=end).take(end).collect();
+            return Some(call);
+        }
+        if rest.len() > CALL || began.elapsed() > CALLER {
+            return None;
+        }
+        match conn.read(&mut bytes) {
+            Ok(n) if n > 0 => rest.extend_from_slice(&bytes[..n]),
+            _ => return None,
+        }
+    }
+}
+
+fn answer(conn: &mut UnixStream, reply: &Value) -> bool {
+    rouge_peer::write_message(conn, reply.to_string().as_bytes(), CALLER).is_ok()
+}
+
+fn connection(person: &Person, mut conn: UnixStream) {
+    if conn.set_read_timeout(Some(CALLER)).is_err() {
+        return;
+    }
+    let mut rest = Vec::new();
+    while let Some(said) = next_call(&mut conn, &mut rest) {
+        let Ok(said) = serde_json::from_slice::<Value>(&said) else {
+            answer(&mut conn, &bad());
+            return;
+        };
+        let parameters = said.get("parameters").cloned().unwrap_or_else(|| json!({}));
+        let Some(method) = said.get("method").and_then(Value::as_str) else {
+            answer(&mut conn, &bad());
+            return;
+        };
+        if method != format!("{INTERFACE}.Attach") {
+            if !answer(&mut conn, &call(person, method, &parameters)) {
+                return;
+            }
+            continue;
+        }
+        let (Some(true), Some((rows, columns))) =
+            (said.get("upgrade").and_then(Value::as_bool), size(&parameters))
+        else {
+            answer(&mut conn, &bad());
+            return;
+        };
+        let (id, mut holder) = match named(person, &parameters) {
+            Ok(found) => found,
+            Err(refusal) => {
+                answer(&mut conn, &refusal);
+                return;
+            }
+        };
+        let mut attach = Vec::new();
+        frame::put(&mut attach, frame::ATTACH, &frame::size(rows, columns));
+        if holder.write_all(&attach).is_err() {
+            answer(&mut conn, &refused("no_session"));
+        } else if answer(&mut conn, &ok(json!({}))) {
+            let why = || std::fs::read_to_string(person.why_of(&id)).ok().filter(|w| !w.is_empty());
+            relay(conn, holder, rest, why);
+        }
+        return;
+    }
+}
+
+/// One place among the connections, given back when dropped.
+struct Place(Arc<AtomicUsize>);
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+/// Serves the socket that the person's service manager listens on. A thread is
+/// made for each connection and no more are kept waiting: `rouge_peer::serve`
+/// makes all of its own at the start, which here were 60 MB.
+pub fn serve(person: Person) -> Res<()> {
+    let listener = rouge_peer::listen_activated().map_err(|e| e.to_string())?;
+    let person = Arc::new(person);
+    let held = Arc::new(AtomicUsize::new(0));
+    loop {
+        let mut conn = match listener.accept() {
+            Ok((conn, _)) => conn,
+            Err(e) => {
+                // Out of descriptors, say: waited out.
+                rouge_peer::log!("rouge-env: accepting: {e}");
+                std::thread::sleep(Duration::from_millis(100));
+                continue;
+            }
+        };
+        // The person, outside a sandbox: no app is given this socket. Asked
+        // before anything is read.
+        match rouge_peer::caller(conn.as_fd()) {
+            Ok(caller) if caller.uid() == person.uid && caller.is_user_unsandboxed() => {}
+            _ => {
+                let _ = rouge_peer::write_message(&mut conn, refused("not_allowed").to_string().as_bytes(), HOLDER);
+                continue;
+            }
+        }
+        if held.fetch_add(1, Ordering::Relaxed) >= CONNECTIONS {
+            held.fetch_sub(1, Ordering::Relaxed);
+            continue;
+        }
+        let place = Place(Arc::clone(&held));
+        let person = Arc::clone(&person);
+        let made = std::thread::Builder::new().stack_size(512 << 10).spawn(move || {
+            let _place = place;
+            connection(&person, conn);
+        });
+        if let Err(e) = made {
+            rouge_peer::log!("rouge-env: a thread: {e}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;
