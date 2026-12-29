@@ -45,6 +45,22 @@ def t_canvas():
               {"exit": p.returncode, "trees": len(trees), "drawn": bool(trees) and '"late-text"' in trees[0]})
     finally:
         shutil.rmtree(late, ignore_errors=True)
+    # The pictures that an entry draws itself are waited for, and named as missing where they do not come (T2523).
+    drawing = tempfile.mkdtemp(prefix="canvas-drawing-")
+    try:
+        shutil.copy(os.path.join(kit, "tests", "conformance", "fixtures", "drawing.canvas.txt"), os.path.join(drawing, "drawing.canvas.tsx"))
+        dout = os.path.join(drawing, "out")
+        p = subprocess.run([NODE, cli, "snapshot", drawing, "--out", dout], cwd=kit, capture_output=True, text=True, timeout=120)
+        idx = json.load(open(os.path.join(dout, "index.json"))) if os.path.exists(os.path.join(dout, "index.json")) else {}
+        errors = {r["title"]: r.get("error") for r in idx.get("results", [])}
+        tree = os.path.join(dout, "drawing--draws-itself.tree.json")
+        drawn = os.path.exists(tree) and '"all-drawn"' in open(tree).read()
+        told = {"exit": p.returncode, "drawn": drawn, "errors": errors}
+        check("canvas.draws-itself", drawn and errors.get("Draws itself", "none") is None, told)
+        check("canvas.pictures-that-never-come", p.returncode != 0 and idx.get("failed") == 2 and "not there after" in (errors.get("Never done") or "")
+              and "not drawn: tooLarge" in (errors.get("Too large") or "") and "[snapshot] FAIL Drawing / Never done" in p.stderr, told)
+    finally:
+        shutil.rmtree(drawing, ignore_errors=True)
 
 
 def t_clean_install():

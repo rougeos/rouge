@@ -15,6 +15,7 @@
     "./password-call": "./src/passwordCall.ts",
     "./recovery-key": "./src/recoveryKey.ts",
     "./window-picture": "./src/windowPicture.ts",
+    "./pictures-asked": "./src/picturesAsked.ts",
     "./addon": "./node/addon.mjs",
     "./runs-record": "./node/runs.mjs"
   },

@@ -170,9 +170,20 @@ async function waitFor(sock, pred, ms, what) {
   throw new Error(`timed out waiting for ${what}${last ? ` (last: ${JSON.stringify(last).slice(0, 200)})` : ""}`);
 }
 
+/** How long an entry has to be ready, its own pictures with it. */
+const READY_MS = 10000;
+
 /** Waits for the window to settle; an entry that loops never does, so a timeout is not fatal. */
 async function settle(sock, s) {
   try { await call(sock, { op: "idle", timeout: s }, (s + 5) * 1000); return true; } catch { return false; }
+}
+
+/** The same, with the pictures that the entry draws itself (`renderPicture`) in the window. */
+async function settleWithPictures(sock, s) {
+  const isIdle = await settle(sock, s);
+  if (!(await info(sock))?.picturesDue) return isIdle;
+  await waitFor(sock, (x) => !x.picturesDue || x.error, READY_MS, "the entry's own pictures").catch(() => {});
+  return settle(sock, s);
 }
 
 // ------------------------------------------------------------------ the languages
@@ -269,7 +280,8 @@ export async function snapshot({ folders, out, only, scale = 1, timeout = 20, ke
     tStart ||= performance.now();
     while (!cur.done) {
       const te = performance.now();
-      cur = await waitFor(sock, (x) => x.ready || x.error || x.done, 10000, `the fixture of ${cur.id}`).catch(() => cur);
+      let isLate = false;
+      cur = await waitFor(sock, (x) => (x.ready && !x.picturesDue) || x.error || x.done, READY_MS, `${cur.id} to be ready`).catch(() => { isLate = true; return cur; });
       let name = `${slug(cur.group)}--${slug(cur.title)}${locale ? `.${locale}` : ""}`;
       while (used.has(name)) name += "-";
       used.add(name);
@@ -277,7 +289,8 @@ export async function snapshot({ folders, out, only, scale = 1, timeout = 20, ke
       let idle = true;
       for (const mode of ["light", "dark"]) {
         await call(sock, { op: "appearance", dark: mode === "dark" });
-        idle = (await settle(sock, 3)) && idle;
+        // (One that was late once is not waited for again: it is a red line already.)
+        idle = (await (isLate ? settle : settleWithPictures)(sock, 3)) && idle;
         const file = `${name}.${mode}.png`;
         await call(sock, { op: "snapshot", path: join(out, file), id: "canvas-frame" });
         shots[mode] = file;
@@ -288,7 +301,8 @@ export async function snapshot({ folders, out, only, scale = 1, timeout = 20, ke
         }
       }
       const after = await info(sock);
-      const error = after?.error || (!cur.ready && !cur.error ? "its fixture never became ready" : cur.error) || null;
+      const missing = after?.picturesDue ? `${after.picturesDue} of the pictures it draws itself ${after.picturesDue === 1 ? "was" : "were"} not there after ${READY_MS / 1000} s` : null;
+      const error = after?.error || cur.error || missing || (isLate ? `it was not ready after ${READY_MS / 1000} s` : null);
       results.push({ id: cur.id, title: cur.title, group: cur.group, ...(locale ? { locale } : {}), file: cur.file, size: cur.size, light: shots.light, dark: shots.dark, error, settled: idle, ms: Math.round(performance.now() - te) });
       log(`${error ? "FAIL" : "ok  "} ${cur.group} / ${cur.title}${locale ? ` [${locale}]` : ""} (${Math.round(performance.now() - te)} ms${idle ? "" : ", still moving"})${error ? `: ${error.split("\n")[0]}` : ""}`);
       const index = cur.index;
