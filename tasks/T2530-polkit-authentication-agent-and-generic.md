@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T19:40Z
+updated: 2026-12-29T20:05Z
 priority: high
 ---
 
@@ -110,3 +110,4 @@ Lean: 1
 - 2026-12-29T19:40Z Coordinator: the base's half stands on base/is-it-you (73da2a2c0a): the program that asks the desktop, and the yes given to the system's rights service.
   - It has only run in tests of its own, never on an image. That row comes next, then both outside readings.
   - Decided: an administrator's question ends an app's standing question. A no given later in Settings counts for the very next question.
+- 2026-12-29T20:05Z The base half is being built as the image builds it and checked by the linter, on a hosted runner; the image test row is written and not yet run.

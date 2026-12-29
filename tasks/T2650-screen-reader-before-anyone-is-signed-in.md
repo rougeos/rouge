@@ -1,11 +1,11 @@
 ---
 id: T2650
 title: Screen reader before anyone is signed in: what the base gives the sign-in screen, setup and the installer
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T19:34Z
+updated: 2026-12-29T20:07Z
 ---
 
 ## Goal
@@ -36,3 +36,9 @@ The coordinator's view on setup and the installer: try the reader Orca itself th
   - Seven places where a secret is typed or shown, four kinds of system question, and a test for each.
   - Two touch us: the password fields of first setup, and the new recovery key, which is read out only when the person goes to it.
   - Kit asks the owner about the reader itself in setup and the installer, as that changes D478.
+- 2026-12-29T20:05Z started
+- 2026-12-29T20:05Z A page with the proposal for all six points and their cost is written; nothing is built. It waits for the coordinator's read and the desktop's agreement.
+- 2026-12-29T20:06Z The page is read and with the desktop's coordinator. Next is its yes, then the first piece: sound and voice on the compositor's word, with a check on sandboxed apps.
+- 2026-12-29T20:07Z First piece of the build taken up: sound and voice at sign-in and first setup on the compositor's word, with the check on sandboxed apps
+- 2026-12-29T20:07Z The desktop's coordinator agrees with the page. The first piece is being built: sound and voice on the compositor's word at the sign-in screen and in first setup.
+  - What comes before the system has started has no voice in version 1; that is written into D478 as a known gap.

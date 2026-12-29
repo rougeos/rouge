@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T19:57Z
+updated: 2026-12-29T20:02Z
 ---
 
 ## Goal
@@ -35,3 +35,4 @@ It starts after image 26, which brings web links from apps (T2055).
 - 2026-12-29T19:56Z Coordinator: the base's half is on base/app-links (c1cf34cdba), and Kit has its contract. An app's own link, such as example://, is put before the desktop each time, with the installed apps that declare it. Mail, telephone and the other common kinds stay closed until they are decided. Next: its run on an image (gh-52598566333), then both outside readings.
 - 2026-12-29T19:56Z Trial on an image: 21 of 23 rows held. Open: the test app that should get its link noted nothing, though the portal said yes. Not ready to merge.
 - 2026-12-29T19:57Z Coordinator: tried on a virtual machine, 21 of 23 checks hold. The two others are one fault: the portal says yes to the browser's link, but the app it leads to does not note it. The cause is looked for next. Nothing merges before that and both outside readings.
+- 2026-12-29T20:02Z The two open rows: the test read the note with a program its test runtime does not have, so nothing was ever seen. The test is repaired; a new trial on an image follows.

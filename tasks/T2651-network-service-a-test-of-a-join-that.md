@@ -1,11 +1,11 @@
 ---
 id: T2651
 title: Network service: a test of a join that never ends fails now and then on a busy machine
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T19:46Z
+updated: 2026-12-29T20:05Z
 ---
 
 ## Goal
@@ -22,3 +22,10 @@ What is to be found out first: whether only the test misses a short moment, or t
 - [ ] It is known which of the two it is, from a run that shows it
 - [ ] Repaired in the service or in the test, and seen red before
 - [ ] 200 runs of the service's tests under load, all green
+
+## Log
+
+- 2026-12-29T20:01Z started
+- 2026-12-29T20:04Z The test is at fault, not the service: it could ask to join Home once the computer was already back on it, and is then answered at once. Test changed (branch base/join-test); a run that shows both and 200 loaded runs is under way.
+- 2026-12-29T20:05Z started
+- 2026-12-29T20:05Z An agent looks for the cause, before anything else of the wave.

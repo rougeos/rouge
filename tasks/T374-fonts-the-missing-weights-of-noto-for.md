@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-29T19:21Z
+updated: 2026-12-29T20:03Z
 ---
 
 ## Goal
@@ -29,3 +29,4 @@ Not a brick: it makes text better, nothing waits on it. To place when the design
 - 2026-12-29T19:12Z started
 - 2026-12-29T19:21Z Measured, nothing changed: one variable CJK Sans file plus the sans SemiBold files gives weights 500 and 600 for about 0.5 MB more on disk and 7 MB less compressed.
 - 2026-12-29T19:21Z Not yet seen drawn; which to carry is a question for the desktop's coordinator.
+- 2026-12-29T20:03Z Looking at the variable CJK Sans drawn on a TEST image, before any change.

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T18:34Z
+updated: 2026-12-29T20:05Z
 ---
 
 ## Goal
@@ -26,3 +26,5 @@ Expected in it: the desktop's 73rd version with the licences (D477), the choice 
 - 2026-12-29T17:25Z started
 - 2026-12-29T17:25Z The first build is still making its three images; the full run starts when they are saved.
 - 2026-12-29T18:34Z The first build is green on both processors. Image 29 is complete and its full run has started, tests included.
+- 2026-12-29T20:05Z The full run 52586903756 is green in every group but one, where one check of G24 (sound) was red. The product did what is asked.
+  - The test's own sum did not know two rows that came with T2478. Repaired; that group runs again alone (run 52603022981).
