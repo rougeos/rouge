@@ -12,6 +12,7 @@ import { tiwi } from "@rouge-kit/style";
 import { calledName } from "./calledName.ts";
 import { answer, askForAdministrator, type AdministratorQuestion as Question } from "./lockLine.ts";
 import { useBarKeys } from "./useBarKeys.ts";
+import { asButton, asMenu, asSelected, useHeard } from "./useHeard.ts";
 import { useLayoutNames } from "./useLayoutNames.ts";
 import { useSlowCheck } from "./useSlowCheck.ts";
 import { useWait } from "./useWait.ts";
@@ -202,7 +203,7 @@ export const AdministratorQuestion: FC<AdministratorQuestionProps> = props => {
   const canChoose = administrators.length > 1 && !isChecking;
   const canSubmit = typed > 0 && !isChecking;
   const cancel = () => answer(false);
-  const { keys } = useBarKeys([
+  const { keys, menu, highlight } = useBarKeys([
     ...(canChoose ? [{ id: ADMINISTRATOR }] : []),
     { id: CANCEL, onPress: cancel },
     ...(canSubmit ? [{ id: CONFIRM, onPress: onSubmit }] : []),
@@ -216,13 +217,29 @@ export const AdministratorQuestion: FC<AdministratorQuestionProps> = props => {
     : check === "wrong" ? t`Incorrect password. Try again.`
     : check === "wait" && until === undefined ? t`Another check is going on. Try again in a moment.`
     : undefined;
+  const description = descriptionOf(question);
+  const more = moreAdministrators > 0 ? t`${plural(moreAdministrators, { one: "# more administrator", other: "# more administrators" })} can do this from their own account.` : undefined;
+  const confirm = t`${select(what, { restart: "Restart", shutDown: "Shut Down", appData: "Show", other: "Forget" })}`;
+  const layout = layouts ? names[layouts.on] : undefined;
+  const marked = highlight === undefined ? undefined : calledName(administrators[Number(highlight)]!);
+  useHeard(title, description, more);
+  // Where the keys are, in words.
+  useHeard(
+    menu !== undefined ? marked && (Number(highlight) === chosen ? asSelected(marked) : marked)
+    : keys.stop === ADMINISTRATOR ? asMenu(t`Administrator: ${name}`)
+    : keys.stop === CANCEL ? asButton(t`Cancel`)
+    : keys.stop === CONFIRM ? asButton(confirm)
+    : t`Password for ${name}`,
+  );
+  useHeard(message);
+  useHeard(layout === undefined ? undefined : t`Keyboard Layout: ${layout}`);
 
   return (
     <Layout role="none" testID={ROOM}>
       <Panel role="dialog" aria-label={title} testID="question-panel">
         <Words role="none">
           <Title>{title}</Title>
-          <Description>{descriptionOf(question)}</Description>
+          <Description>{description}</Description>
         </Words>
         <Who role="none">
           <Name>{t`Administrator`}</Name>
@@ -233,6 +250,7 @@ export const AdministratorQuestion: FC<AdministratorQuestionProps> = props => {
               entries={administrators.map((person, i) => ({ value: String(i), label: calledName(person), isChecked: i === chosen }))}
               openRequest={keys.request?.stop === ADMINISTRATOR ? keys.request.number : undefined}
               keysTo={keys.menuKeys}
+              onHighlight={keys.onHighlight}
               hasKeys={keys.stop === ADMINISTRATOR}
               within={ROOM}
               testID={ADMINISTRATOR}
@@ -250,7 +268,7 @@ export const AdministratorQuestion: FC<AdministratorQuestionProps> = props => {
         {layouts ? (
           <Who role="none">
             <Name>{t`Keyboard Layout`}</Name>
-            <Name role="status" testID="question-layout">{names[layouts.on]}</Name>
+            <Name testID="question-layout">{layout}</Name>
           </Who>
         ) : undefined}
         <Column role="none">
@@ -264,13 +282,11 @@ export const AdministratorQuestion: FC<AdministratorQuestionProps> = props => {
             isClosed={left !== undefined && typed === 0 && !isChecking}
             testID="question-field"
           />
-          <Message role="status" aria-label={message ?? ""} testID="question-message">
+          <Message role="group" aria-label={message ?? ""} testID="question-message">
             {message ? <MessageText role="none">{message}</MessageText> : undefined}
           </Message>
           {moreAdministrators > 0 ? (
-            <Note testID="question-more">
-              {t`${plural(moreAdministrators, { one: "# more administrator", other: "# more administrators" })} can do this from their own account.`}
-            </Note>
+            <Note testID="question-more">{more}</Note>
           ) : undefined}
         </Column>
         <Actions role="none">
@@ -279,7 +295,7 @@ export const AdministratorQuestion: FC<AdministratorQuestionProps> = props => {
           </PressableContext.Provider>
           <PressableContext.Provider value={{ hasKeys: keys.stop === CONFIRM }}>
             <Button size="large" variant="primary" isDisabled={!canSubmit} testID={CONFIRM} onPress={onSubmit}>
-              {t`${select(what, { restart: "Restart", shutDown: "Shut Down", appData: "Show", other: "Forget" })}`}
+              {confirm}
             </Button>
           </PressableContext.Provider>
         </Actions>

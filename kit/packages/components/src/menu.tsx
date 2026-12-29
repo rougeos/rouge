@@ -53,6 +53,9 @@ export interface MenuProps {
   /** Told true as the menu opens, and false as it closes, also when it goes from the screen while
    *  open: for what an app does only while its entries are seen. */
   readonly onOpenChange?: (isOpen: boolean) => void;
+  /** Told the value of the entry that is marked: for a surface whose screen reader hears no focus, and says
+   *  it in its own words. */
+  readonly onHighlight?: (value: string | undefined) => void;
 }
 
 //
@@ -71,7 +74,7 @@ const TriggerBox = tiwi.view`
 
 /** A button that opens a menu of actions below it. */
 export const Menu: FC<MenuProps> = props => {
-  const { label, entries, align = "start", over, isReady = true, isInitiallyOpen, defaultSubmenu, isInitiallyOptionHeld, openRequest, keysTo, hasKeys, within, testID, trigger, onAction, onOpenChange } = props;
+  const { label, entries, align = "start", over, isReady = true, isInitiallyOpen, defaultSubmenu, isInitiallyOptionHeld, openRequest, keysTo, hasKeys, within, testID, trigger, onAction, onOpenChange, onHighlight } = props;
   const [isOpen, setIsOpen] = useState(!!isInitiallyOpen || !!defaultSubmenu);
   // The item chosen as the menu opens: the first that can be, when it was no pointer that opened it.
   const [initial, setInitial] = useState<string>();
@@ -134,6 +137,7 @@ export const Menu: FC<MenuProps> = props => {
           testID={`${key}-menu`}
           onPick={(v) => { setIsOpen(false); onAction(v); }}
           onSwitch={onAction}
+          onHighlight={onHighlight}
           onClose={() => setIsOpen(false)}
           onSide={row?.step}
         />

@@ -172,6 +172,8 @@ export interface MenuListProps {
   readonly onPick: (value: string) => void;
   /** A switch's row was turned; the menu stays. Where a switch can be listed. */
   readonly onSwitch?: (value: string) => void;
+  /** Told the value of the row that is marked. */
+  readonly onHighlight?: (value: string | undefined) => void;
   readonly onClose: () => void;
   /** A submenu: Left gives the keys back to the menu it came from. */
   readonly onBack?: () => void;
@@ -355,7 +357,7 @@ const SubAnchor = tiwi.view`
 export const MenuList: FC<MenuListProps> = props => {
   const {
     label, description, entries, role, overlay, control, initial, selected, minWidth, size, openSubmenu, extra, surfaceRef, keysTo, hasKeys = false, drive, testID,
-    onPick, onSwitch, onClose, onBack, onLeaving, onPointerInside, onSide, isOptionHeld = false,
+    onPick, onSwitch, onHighlight, onClose, onBack, onLeaving, onPointerInside, onSide, isOptionHeld = false,
   } = props;
   // Heard by the list that has the keys, and passed on to its submenus.
   const [isAltDown, setIsAltDown] = useState(false);
@@ -394,6 +396,7 @@ export const MenuList: FC<MenuListProps> = props => {
   // The same, for the keys: two can come before React has drawn the first (an arrow, and Return).
   const hiNow = useRef(hi);
   const light = (v: string | null) => { hiNow.current = v; setHi(v); };
+  useEffect(() => onHighlight?.(hi ?? undefined), [hi]);
   const [sub, setSub] = useState<{ value: string; hasKeys: boolean } | null>(openSubmenu ? { value: openSubmenu, hasKeys: false } : null);
   // The same, for the pointer and the keys: a timer opens and closes a submenu, and the pointer can
   // reach another row before React has drawn that.

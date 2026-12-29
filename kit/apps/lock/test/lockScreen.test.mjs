@@ -40,6 +40,7 @@ await build({
     contents: `
       export { LockScreen } from "./src/lockScreen.tsx";
       export { AdministratorQuestion } from "./src/administratorQuestion.tsx";
+      export { Heard } from "./src/heard.tsx";
       export { useSlowCheck } from "./src/useSlowCheck.ts";
       export { useWait } from "./src/useWait.ts";
       export { useBattery } from "./src/useBattery.ts";
@@ -116,12 +117,15 @@ function view(t, page, state) {
     /** Everything that is read aloud, as one text: what stands in something with no role is not. */
     spoken: () => {
       const said = n => typeof n === "string" ? [n]
+        : n.props.testID === "heard" ? []
         : typeof n.type !== "string" ? n.children.flatMap(said)
         : [...[n.props["aria-label"], n.props.value, n.props.placeholder].map(v => String(v ?? "")), ...n.children.flatMap(c => typeof c === "string" && n.props.role === "none" ? [] : said(c))];
       return said(r.root).filter(c => c !== "").join(" | ");
     },
     /** Everything that is drawn or read aloud, as one text. */
-    words: () => all(() => true).flatMap(n => [String(n.props["aria-label"] ?? ""), ...n.children]).filter(c => typeof c === "string" && c !== "").join(" | "),
+    /** The last sentences told to the bus (heard.tsx), one a line. */
+    heard: () => String(all(p => p.role === "status")[0]?.["aria-label"] ?? ""),
+    words: () => all(p => p.role !== "status").flatMap(n => [String(n.props["aria-label"] ?? ""), ...n.children]).filter(c => typeof c === "string" && c !== "").join(" | "),
   };
 }
 
@@ -152,7 +156,7 @@ const RESTART = {
 /** A question for an administrator (T2380). */
 function asked(t, state = {}) {
   const fakes = [m.fake(m.useWait, until => ({ left: until, isUnknown: false })), m.fake(m.useSlowCheck, () => ({ isSlow: false })), LAYOUT_NAMES()];
-  return view(t, next => h(m.Fakes, { fakes }, h(Drawn, {}, h(m.AdministratorQuestion, { question: { ...RESTART, ...next }, onSubmit: () => m.said.push("submit") }))), state);
+  return view(t, next => h(m.Fakes, { fakes }, h(Drawn, {}, h(m.Heard, {}, h(m.AdministratorQuestion, { question: { ...RESTART, ...next }, onSubmit: () => m.said.push("submit") })))), state);
 }
 
 test("after a wrong password the line says who changed it, once, and nothing of it before or with the next key (T2499)", t => {
@@ -168,7 +172,7 @@ test("after a wrong password the line says who changed it, once, and nothing of 
   s.now({ check: "wrong", passwordSet });
   assert.equal(line(), "Your password was changed by Eve.");
   // One line that is read aloud, and the same text drawn in it.
-  assert.deepEqual([says(), s.host("lock-message").role], [Array(2).fill("Your password was changed by Eve."), "status"]);
+  assert.deepEqual([says(), s.host("lock-message").role], [Array(2).fill("Your password was changed by Eve."), "group"]);
   // A wait has the line while it runs, and what is typed next has it for itself.
   s.now({ check: "wrong", passwordSet, until: 2 ** 40 });
   assert.match(line(), /^Too many attempts/);
@@ -643,4 +647,59 @@ test("it says why a password was not taken", t => {
     s.now(state);
     assert.equal(String(s.host("question-message")["aria-label"]), want);
   }
+});
+
+// (A reader hears no focus on these screens: what is at each key is told in words, T2610.)
+test("the locked screen says whose field it is, each stop of the bar, each entry of its menu, the question and why a try failed", t => {
+  const s = screen(t);
+  assert.equal(s.heard(), "Password for Ada");
+  s.now({ typed: 1 });
+  s.now({ typed: 4 });
+  assert.equal(s.heard(), "Password for Ada");
+  s.now({ check: "checking" });
+  assert.equal(s.heard(), "Checking…");
+  s.now({ check: "wrong" });
+  assert.equal(s.heard(), "Incorrect password. Try again.");
+  s.key("tab");
+  assert.equal(s.heard(), "Power, menu");
+  s.key("return");
+  assert.equal(s.heard(), "Sleep");
+  s.key("down");
+  assert.equal(s.heard(), "Restart");
+  s.key("menuClosed");
+  s.drawn();
+  s.key("barClosed");
+  assert.equal(s.heard(), "Password");
+  const asks = { is: "asks", what: "restart", signedIn: undefined, hasClosed: false };
+  s.now({ leave: asks });
+  assert.equal(s.heard(), "Restart?\nOpen apps will be closed.\nRestart, button");
+  s.key("tab");
+  assert.equal(s.heard(), "Cancel, button");
+  s.key("tab");
+  assert.equal(s.heard(), "Restart, button");
+  s.now({ leave: { ...asks, is: "failed" } });
+  assert.equal(s.heard(), "The computer could not be restarted.");
+});
+
+test("the question for an administrator says what it asks, whose password, each stop and why a try failed", t => {
+  const s = asked(t, { administrators: [ADA, TOM] });
+  const first = s.heard().split("\n");
+  assert.deepEqual([first[0], first.at(-1)], ["Restart the Computer?", "Password for Ada"]);
+  const before = s.heard();
+  s.now({ administrators: [ADA, TOM], typed: 3 });
+  s.now({ administrators: [ADA, TOM], typed: 6 });
+  assert.equal(s.heard(), before);
+  const typed = { administrators: [ADA, TOM], typed: 6 };
+  const heard = [];
+  for (const key of ["tab", "tab", "tab", "tab"]) {
+    s.key(key);
+    heard.push(s.heard());
+  }
+  assert.deepEqual(heard, ["Administrator: Ada, menu", "Cancel, button", "Restart, button", "Password for Ada"]);
+  s.now({ ...typed, typed: 0, check: "wrong" });
+  assert.equal(s.heard(), "Incorrect password. Try again.");
+  s.key("tab", "return");
+  assert.equal(s.heard(), "Ada, selected");
+  s.key("down");
+  assert.equal(s.heard(), "Tom");
 });
