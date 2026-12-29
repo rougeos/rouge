@@ -52,3 +52,17 @@ export function noteWords({ code, names }: InstallerNote): Text {
     default: return t`Something went wrong that this stick has no words for.`;
   }
 }
+
+// What to know before the last question.
+export function warningWords({ code, names }: InstallerNote): Text {
+  switch (code) {
+    case "little_room": {
+      const left = formatSize(Number(names.left_bytes));
+      const suggested = formatSize(Number(names.suggested_bytes));
+      return t`This disk is small for Rouge: about ${left} will be left for your files. A disk of ${suggested} or more is better.`;
+    }
+    case "keys_delete_platform_only": return t`To protect how this computer starts, delete only the platform key in the computer's own settings. Keep the other keys: Windows needs them to start.`;
+    case "keys_gone": return t`This computer's list of trusted keys is empty, so Windows may not start while Secure Boot is on. Restore the factory keys in the computer's own settings. To protect how Rouge starts too, delete only the platform key after that.`;
+    default: return t`There is more to know about this disk or this computer, and this stick has no words for it.`;
+  }
+}

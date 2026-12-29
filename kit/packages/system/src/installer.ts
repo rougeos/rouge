@@ -46,6 +46,8 @@ export interface InstallPlan {
   /** Drives of Windows on disks that stay, to be confirmed one by one. */
   readonly windows: readonly InstallerNote[];
   readonly shouldStartWindows: boolean;
+  /** What to show before the last question. They stop nothing. */
+  readonly warnings: readonly InstallerNote[];
 }
 
 export type InstallStep = "checking" | "erasing" | "formatting" | "copying" | "installing" | "verifying" | "finishing" | "not-known";
@@ -110,7 +112,7 @@ function readDisk(value: unknown): InstallerDisk {
 
 function readPlan(value: unknown): InstallPlan {
   const o = fieldsOf(value);
-  return { plan: textOf(o.plan), disk: readDisk(o.disk), windows: listOf(o.windows ?? [], readNote), shouldStartWindows: truthOf(o.start_windows) };
+  return { plan: textOf(o.plan), disk: readDisk(o.disk), windows: listOf(o.windows ?? [], readNote), shouldStartWindows: truthOf(o.start_windows), warnings: listOf(o.warnings ?? [], readNote) };
 }
 
 function readProbe(answer: unknown): InstallerProbe {
