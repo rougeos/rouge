@@ -3,7 +3,7 @@
 // icon, no default button, and not taking the keyboard by itself.
 import { useEffect, useRef, type FC } from "react";
 import { AppIcon, Button, Column, Row } from "@rouge-kit/components";
-import { Tr, t, type Text } from "@rouge-kit/intl";
+import { Tr, t } from "@rouge-kit/intl";
 import { native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { AskedList } from "./askedList.tsx";
@@ -14,26 +14,11 @@ import { RiskWarning } from "./riskWarning.tsx";
 import { useQuestionIcon } from "./useQuestionIcon.ts";
 
 //
-// Types.
-//
-
-/** Other words than the card's own, for the canvas to show while the owner chooses (T2540). */
-export interface QuestionWords {
-  readonly title: Text;
-  /** Right over the switches. */
-  readonly heading: Text | undefined;
-  /** Between who asks and the switches. */
-  readonly line: Text | undefined;
-}
-
-//
 // Props.
 //
 
 interface QuestionCardProps {
   readonly view: QuestionView;
-  /** The product passes none: the card says its own. */
-  readonly words: QuestionWords | undefined;
   readonly onChange: (word: string, isAllowed: boolean) => void;
   readonly onAnswer: () => void;
   readonly onRefuse: () => void;
@@ -117,13 +102,6 @@ const Nothing = tiwi.text`
   whitespace-normal
 `;
 
-const Line = tiwi.text`
-  shrink-0
-  mx-5
-  text-xs
-  whitespace-normal
-`;
-
 // The switches scroll when the screen is too low; what is above and below them stays in sight.
 const Middle = tiwi.scroll`
   flex
@@ -181,7 +159,7 @@ const Stop = tiwi.view`
 //
 
 export const QuestionCard: FC<QuestionCardProps> = props => {
-  const { view, words, onChange, onAnswer, onRefuse, onClose, onMove } = props;
+  const { view, onChange, onAnswer, onRefuse, onClose, onMove } = props;
   const { question, isAsked, reached, isDefault, allowed, isFailed } = view;
   const { id, name: givenName, nameFrom, source: givenSource, maker, publisher: givenPublisher, risks, kind, isRunning, permissions } = question;
   const { icon } = useQuestionIcon(id);
@@ -215,7 +193,7 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
     ...(hasNote ? [t.string`This app can use your files the next time you open it.`] : []),
     t.string`The app calls itself ${name}.`,
   ].join(" ").replace(/[\u2068\u2069]/g, "");
-  const title = words?.title ?? (isUpdate ? t`This App Asks for More` : t`Open This App?`);
+  const title = isUpdate ? t`This App Asks for More` : t`Open New App`;
 
   return (
     <Panel isWindowMaterial role="dialog" aria-label={title} aria-description={heard} testID="question-card" takesPointer keys={["Escape"]} onKeyDown={onClose}
@@ -234,11 +212,10 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
             {isIdShown ? <Fact>{appId}</Fact> : undefined}
           </Names>
         </Identity>
-        {words?.line !== undefined ? <Line>{words.line}</Line> : undefined}
         <RiskWarning risks={risks} isAlone={false} isInset />
         {permissions.length ? (
           <Middle testID="question-middle">
-            <AskedList title={words?.heading} permissions={permissions} allowed={allowed} onChange={onChange} />
+            <AskedList permissions={permissions} allowed={allowed} onChange={onChange} />
             {hasNote ? <Note><Tr>{name} can use your files the next time you open it.</Tr></Note> : undefined}
           </Middle>
         ) : <Nothing><Tr>Asks for no permissions</Tr></Nothing>}

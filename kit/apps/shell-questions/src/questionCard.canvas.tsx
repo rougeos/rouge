@@ -1,13 +1,12 @@
-// The dialog of an app's first start (T1734) over a plain desktop, for its words to be chosen
-// (T2540). The dialog is the one that ships; the app and what it asks for are made up, and nothing
-// is saved.
+// The dialog of an app's first start (T1734) over a plain desktop. The dialog is the one that ships;
+// the app and what it asks for are made up, and nothing is saved.
 import { useState, type FC } from "react";
 import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
 import { Button, Column, Preview, Row, SegmentedControl } from "@rouge-kit/components";
 import { approvedIconFakes, approvedIconFile } from "@rouge-kit/components/canvas-icons";
 import { Fakes, fake } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { QuestionCard, type QuestionWords } from "./questionCard.tsx";
+import { QuestionCard } from "./questionCard.tsx";
 import type { QuestionView } from "./questionFlow.ts";
 import { useQuestionIcon } from "./useQuestionIcon.ts";
 
@@ -15,25 +14,12 @@ import { useQuestionIcon } from "./useQuestionIcon.ts";
 // Types.
 //
 
-type Words = "today" | "one" | "two" | "three";
 type Behind = "bright" | "dark";
 
 //
 // Constants.
 //
 
-const WORDS: Readonly<Record<Words, QuestionWords | undefined>> = {
-  today: undefined,
-  one: { title: "Open This App?", heading: "This app asks for permission to:", line: undefined },
-  two: { title: "Choose This App’s Permissions", heading: "Allow this app to:", line: undefined },
-  three: { title: "App Permissions", heading: undefined, line: "Choose what this app is allowed to do." },
-};
-const WORD_CHOICES: { value: Words; label: string }[] = [
-  { value: "today", label: "As Today" },
-  { value: "one", label: "1" },
-  { value: "two", label: "2" },
-  { value: "three", label: "3" },
-];
 const BEHIND_CHOICES: { value: Behind; label: string }[] = [
   { value: "bright", label: "Bright Wallpaper" },
   { value: "dark", label: "Dark Wallpaper" },
@@ -72,7 +58,6 @@ const VIEW: QuestionView = {
 //
 
 interface DeskProps {
-  readonly words: Words;
   readonly behind: Behind;
 }
 
@@ -119,7 +104,7 @@ const Controls = tiwi(Row)`
 //
 
 const Desk: FC<DeskProps> = props => {
-  const { words, behind } = props;
+  const { behind } = props;
   const [isAsking, setIsAsking] = useState(true);
   const [allowed, setAllowed] = useState<ReadonlySet<string>>(VIEW.allowed);
   const change = (word: string, isAllowed: boolean) => setAllowed(now => new Set(isAllowed ? [...now, word] : [...now].filter(w => w !== word)));
@@ -129,7 +114,7 @@ const Desk: FC<DeskProps> = props => {
     <Screen role="none" $bright={behind === "bright"} $dark={behind === "dark"}>
       <Fakes fakes={[...approvedIconFakes(), fake(useQuestionIcon, () => ({ icon: approvedIconFile("Photos") }))]}>
         {isAsking
-          ? <QuestionCard view={{ ...VIEW, allowed }} words={WORDS[words]} onChange={change} onAnswer={end} onRefuse={end} onClose={end} onMove={() => {}} />
+          ? <QuestionCard view={{ ...VIEW, allowed }} onChange={change} onAnswer={end} onRefuse={end} onClose={end} onMove={() => {}} />
           : <Button onPress={() => setIsAsking(true)}>Ask Again</Button>}
       </Fakes>
     </Screen>
@@ -141,13 +126,12 @@ const Desk: FC<DeskProps> = props => {
 //
 
 export const FirstDialog = entry("App’s first dialog", () => {
-  const k = useKnobs({ words: knob<Words>("today", ["today", "one", "two", "three"]), behind: knob<Behind>("bright", ["bright", "dark"]) });
+  const k = useKnobs({ behind: knob<Behind>("bright", ["bright", "dark"]) });
   return (
     <Preview>
       <Page>
-        <Desk words={k.words} behind={k.behind} />
+        <Desk behind={k.behind} />
         <Controls role="none">
-          <SegmentedControl label="Words" size="small" options={WORD_CHOICES} value={k.words} onChange={v => setKnobs({ words: v })} />
           <SegmentedControl label="Behind" size="small" options={BEHIND_CHOICES} value={k.behind} onChange={v => setKnobs({ behind: v })} />
         </Controls>
       </Page>
