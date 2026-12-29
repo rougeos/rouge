@@ -25,11 +25,13 @@ removed and the renames are undone. So also on a signal and after LIMIT seconds.
 put back by the next one before anything else.
 
 It needs root for one thing, a keyboard of its own (/dev/uinput), and is the session's user from then on.
+A row that could not be read says why in place of its figures.
+
 The figures of a real machine go by message, never into a file of the repository.
 
 Under a compositor with no screen that was started for tests it presses by the control socket and needs
 no root, which is how it is tried."""
-import fcntl, glob, json, os, pwd, shutil, signal, socket, stat, struct, subprocess, sys, time
+import fcntl, glob, json, os, pwd, shutil, signal, socket, stat, struct, subprocess, sys, tempfile, time
 
 LIMIT = 115
 ASIDE = ".first-opening-kept"
@@ -293,33 +295,55 @@ class Session:
         return new, {"last": ready, "processor": processor_ms(new), "programs": programs(self.cache)}
 
     def settings(self, pid, env):
-        """A window of Settings, and its end. The window's own programs are the app's, kept elsewhere: what
-        is read is the desktop's answer to a first window."""
-        entry = next((p for folder in env.get("XDG_DATA_DIRS", "/usr/share").split(":") if os.path.exists(p := f"{folder}/applications/{SETTINGS}.desktop")), None)
+        """A window of Settings, and its end; or why it was not read, in words. The window's own programs are
+        the app's, kept elsewhere: what is read is the desktop's answer to a first window."""
+        folders = env.get("XDG_DATA_DIRS", "/usr/share").split(":")
+        entry = next((p for folder in folders if os.path.exists(p := f"{folder}/applications/{SETTINGS}.desktop")), None)
         if not entry:
-            return None
+            return f"no {SETTINGS}.desktop in XDG_DATA_DIRS"
         ends = b"apps/settings/dist/app.mjs"
-        before = processes(ends)
-        try:
-            row = self.watch(pid, lambda: subprocess.Popen(["gio", "launch", entry], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL), quiet=1.5, most=10)
-            if not wait_for(lambda: any(w.get("mapped") for w in self.control.ask("windows")["windows"]), 8, 0.1):
-                return None
-            return row
-        except OSError:
-            return None  # no `gio` here
-        finally:
-            for p in processes(ends) - before:
-                os.kill(p, signal.SIGTERM)
-            wait_for(lambda: not any(w.get("mapped") for w in self.control.ask("windows")["windows"]), 5, 0.1)
+        before, seen = processes(ends), set()
+        is_mapped = lambda: any(w.get("mapped") for w in self.control.ask("windows")["windows"])
+        # What the app says goes to a file, for its last line where no window comes.
+        with tempfile.TemporaryFile() as said:
+            def launch():
+                subprocess.Popen(["gio", "launch", entry], env=env, stdin=subprocess.DEVNULL, stdout=said, stderr=said)
+
+            def has_window():
+                seen.update(processes(ends) - before)
+                return is_mapped()
+
+            try:
+                began = time.monotonic()
+                row = self.watch(pid, launch, quiet=1.5, most=10)
+                if wait_for(has_window, 8, 0.1):
+                    return row
+                waited = round(time.monotonic() - began)
+                state = "still runs" if processes(ends) - before else "had ended" if seen else "was never seen"
+                said.seek(0)
+                lines = said.read().decode(errors="replace").split("\n")
+                last = next((l.strip() for l in reversed(lines) if l.strip()), "it said nothing")
+                return f"no window within {waited} s; its program {state}; last said: {cell(last)}"
+            except OSError as why:
+                return f"`gio` could not be run: {why.strerror}"
+            finally:
+                for p in processes(ends) - before:
+                    os.kill(p, signal.SIGTERM)
+                wait_for(lambda: not is_mapped(), 5, 0.1)
 
     def volume(self, pid, env):
+        """The volume's pill, or why it was not read, in words."""
         def wpctl(*words):
             return subprocess.run(["wpctl", *words], env=env, capture_output=True, text=True, timeout=5, check=True).stdout
 
         try:
             was = wpctl("get-volume", "@DEFAULT_AUDIO_SINK@").split()
-        except (OSError, subprocess.SubprocessError):
-            return None
+        except OSError:
+            return "no sound output: there is no `wpctl` here"
+        except subprocess.CalledProcessError as why:
+            return f"no sound output: {cell(why.stderr) or 'wpctl failed'}"
+        except subprocess.TimeoutExpired:
+            return "no sound output: wpctl did not answer within 5 s"
         try:
             def keys():
                 self.tap(VOLUME_DOWN)
@@ -340,7 +364,7 @@ class Session:
         rows["system menu"] = self.watch(pid, lambda: self.tap(ESC, held=CTRL))
         width = self.width()
         row = self.watch(pid, lambda: self.tap(LEFT))
-        rows["Control Center"] = row if self.width() < width else None
+        rows["Control Center"] = row if self.width() < width else "the desktop's area did not narrow: it did not open"
         self.tap(ESC)
         self.at_rest(pid)
         rows["volume pill"] = self.volume(pid, env)
@@ -350,14 +374,21 @@ class Session:
         return rows
 
 
+def cell(text):
+    """Words that fit a cell of the table: one line, not long."""
+    return " ".join(text.split()).replace("|", "/")[:160]
+
+
 def table(cold, kept):
     print("ms, nothing kept / kept. first and last: the refresh after the key; gap: the longest wait between two;")
     print("processor: of the desktop's program; programs: what the driver and the renderer kept meanwhile.\n")
     print("| | first | last | gap | processor | programs |\n|" + " --- |" * 6)
     for name in cold:
-        a, b = cold[name], kept.get(name)
-        if a is None or b is None:
-            print(f"| {name} | not read | | | | |")
+        a, b = cold[name], kept[name]
+        # A row that was not read is its reason, in words.
+        if whys := [f"{when}: {row}" for when, row in (("nothing kept", a), ("kept", b)) if isinstance(row, str)]:
+            why = a if a == b else "; ".join(whys)
+            print(f"| {name} | not read: {why} | | | | |")
             continue
         cells = [f"{a.get(k, '')} / {b.get(k, '')}" if k in a else "" for k in ("first", "last", "gap", "processor", "programs")]
         print(f"| {name} | " + " | ".join(cells) + " |")
