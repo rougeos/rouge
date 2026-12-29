@@ -105,7 +105,7 @@ the accent, contrast, motion). The file, its keys and what each says are in the
 and tells every app; this family is how it is written (the desktop's program and Settings).
 
 - **The value** has the keys that are set to something understood: `colorScheme`, `accentColor`,
-  `contrast`, `isMotionReduced`. An absent one is the default. With no file it is `{}`. A file that
+  `contrast`, `isMotionReduced`, `isColoringOtherApps`. An absent one is the default. With no file it is `{}`. A file that
   cannot be taken changes nothing: what was last understood stays, and at the start that is `{}`.
 - **A write** changes one key: `{"colorScheme":"dark"}`, or `{"colorScheme":null}` for the default.
   Anything else is `invalid`. One that changes nothing writes nothing, so no app is told.
