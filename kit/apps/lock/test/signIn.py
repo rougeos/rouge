@@ -46,6 +46,7 @@ from checks import check, failures  # noqa: E402
 from compositor import COMPOSITOR, ask, start, stop, wait_for  # noqa: E402
 from kitapp import Inspect, InspectError, find, inspect_path  # noqa: E402
 from pixels import near, pixel, png_rows  # noqa: E402
+from uses import FakeUses  # noqa: E402
 
 BUNDLE = os.path.join(APP, "dist", "app.mjs")
 CLI = os.path.join(KIT, "packages", "cli", "node", "cli.mjs")
@@ -195,6 +196,10 @@ def run(work):
     env = {"XDG_SESSION_CLASS": "greeter", "HOME": home, "USER": "greeter-of-the-check", "KIT_LANG": "en", "ROUGE_COMPOSITOR_TEST_CHECK": os.path.join(work, "accounts"),
            "ROUGE_COMPOSITOR_TEST_LEAVE": os.path.join(work, "leave")}
     comp, log, log_path, ctl = start(1, work, "sign-in", "/bin/true", env, (W, H), more=("--shell-folders", folder, "--start", "locked"))
+    # As on a computer: the permissions service's socket is there for this user, and nothing answers it. (The
+    # program is still held, and has not looked for it.)
+    uses = FakeUses(os.path.join(work, "sign-in"))
+    uses.tell(None)
 
     def told(**order):
         answer = ask(ctl, order)
@@ -438,6 +443,17 @@ def run(work):
         accounts.people = signed_out
         gone = says(row=[row[0], "Meifang Ordinary", TOM])[0] and bool(wait_for(lambda: is_seen() and not mic(), 8))
         picture("nobody-signed-in")
+        # Nor where the service does answer, that a program records: with somebody signed in that shows.
+        records = lambda: find(inspect.tree(), "lock-recording-recording") is not None
+        uses.tell([{"word": "microphone", "state": "open", "app": "org.example.Recorder", "name": "", "since": 5}])
+        accounts.people = EVERYONE
+        arrived = bool(wait_for(lambda: is_seen() and records(), SOON))
+        accounts.people = signed_out
+        gone = gone and arrived and bool(wait_for(lambda: is_seen() and not mic(), 8))
+        uses.tell(None)
+        # (It is not known again once that has lasted 5 s.)
+        accounts.people = EVERYONE
+        wait_for(lambda: is_seen() and mic() and not records(), SOON)
         other = {}
         for state in ("active", "closing", "opening", "unknown"):
             accounts.people = signed_out
