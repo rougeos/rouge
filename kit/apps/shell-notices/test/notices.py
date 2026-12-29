@@ -543,8 +543,6 @@ def checks(n):
     tile = d.node("control-center-do-not-disturb") or {}
     # The pressed state says that it is on: the name does not say it again.
     check("notices.do-not-disturb-holds", tile.get("label") == "Do Not Disturb" and "checked" in tile.get("states", []), {"tile": state})
-    told = [str(x.get("label")) for x in walk(d.tree()) if str(x.get("label")).startswith("Battery, ")]
-    check("notices.the-battery-is-told-by-name", len(told) == 1, {"told": told})
 
     # Open Again starts the app, and its notice goes.
     n.close_column()
@@ -800,6 +798,12 @@ def heard():
         # And at the focus: what one presses to open it says the text after its name.
         opens = [(x.get("label"), x.get("description")) for x in n.nodes(r"banner-app-\d+-open")]
         check("notices.heard.the-text-at-the-focus", bool(opens) and all(d for _, d in opens) and any(d == "Are you there?" for _, d in opens), {"told": opens})
+        # The battery's tile is no control: what is read of it is its texts.
+        n.open_column()
+        texts = lambda: [x["name"] for x in reader.walk() if x["name"].startswith(("Battery,", "60%"))]
+        wait_for(texts, 5)
+        read = texts()
+        check("notices.heard.the-battery-by-name", len(read) == 1 and read[0].startswith("Battery, "), {"read": read})
     except (LookupError, RuntimeError) as e:
         check("notices.heard.run", False, {"error": repr(e)})
     finally:

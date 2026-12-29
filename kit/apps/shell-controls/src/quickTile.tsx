@@ -200,6 +200,14 @@ const Chevron = tiwi(Pressable)`
   }}
 `;
 
+// Read by assistive technology alone: a tile that is no control is one sentence there. A reader takes
+// a text's own words, whatever its label says, and passes over one of a word or two, as the name is.
+const Heard = tiwi.text`
+  absolute
+  size-px
+  opacity-0
+`;
+
 // What a tile that is no control shows, laid out as a toggle's.
 const Fact = tiwi(Row)`
   grow
@@ -229,10 +237,10 @@ export const QuickTile: FC<QuickTileProps> = props => {
             {filledIcon ? <Icon icon={filledIcon} isFilled size={16} /> : <Icon icon={icon} size={16} stroke={1.75} />}
           </Disc>
           <Texts role="none">
-            {/* A reader reads the two as one line, or the state line is all that is heard. */}
             <Name aria-hidden>{label}</Name>
-            <Status aria-label={t`${label}, ${status}`}>{status}</Status>
+            <Status aria-hidden>{status}</Status>
           </Texts>
+          <Heard>{t`${label}, ${status}`}</Heard>
         </Fact>
       </Tile>
     );
