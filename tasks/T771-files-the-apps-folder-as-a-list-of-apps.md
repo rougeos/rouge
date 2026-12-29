@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-29T20:32Z
+updated: 2026-12-29T20:37Z
 blocked: Waiting for the owner to review the document warning, retained App Home, group headings and row menu in iteration 9.
 waiting: the owner
 preview: canvas kit/t771-groups: Apps/Files/Apps
@@ -250,3 +250,6 @@ What the base brings, and points for the design (from the OS coordinator):
   - OS accepted two corrections. A fresh answer must say if the built-in or open apps could be read. A failed read of saved records must stay distinct from an empty list. Kit has started T1331.
   - With 201 removed apps, the first list supplies 200 IDs and a count. Files cannot ask about the last app without its ID. OS opened T2655. Check a record disappearing between pages. No change to iteration 9.
 - 2026-12-29T20:32Z Kit’s first reader at 3915ce3f97 preserves an unknown data state as undefined. The preview already checks for an explicit false. Kit reports 29 tests passing against each service version. Still waiting for the complete fresh read, change notices and the installed trial.
+- 2026-12-29T20:37Z Reviewed OS T770 on its branch at 9a28e1f2b6. Read distinguishes a missing app from a failed lookup. Files needs both image_apps and kept_apps known before it can conclude that an app is gone.
+  - An older version can stay open after Remove App Only (T1444). OS agreed to add running on retained records in List and Read. Only an explicit false with open_mark from the same reading establishes that the app stopped. The field and the installed check are pending.
+  - For a new recovery copy, recheck status and installation after opening the source (T1865). An already authorized copy keeps its original file (D535).

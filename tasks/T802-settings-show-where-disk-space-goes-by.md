@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings storage agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-29T20:32Z
+updated: 2026-12-29T20:37Z
 blocked: Waiting for the owner’s review of the single storage gauge in iteration 4.
 waiting: the owner
 parent: T498
@@ -202,3 +202,4 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
   - When stable and beta share one App Home, count it once. If the list is unavailable, keep the breakdown incomplete. The gauge preview is unchanged.
 - 2026-12-29T20:32Z In the T770 draft, a positive data reading can mean the app has saved settings. It gives no file size. Ask the storage service for the bytes.
   - OS agreed to distinguish an unreadable index from an empty one. The list also says when it omits apps beyond the first 200 (T2655). Leave unmatched bytes unattributed on incomplete readings. Keep a complete account total.
+- 2026-12-29T20:37Z At 9a28e1f2b6 on the OS branch, kept_apps says whether the saved index was readable. A new account with no index is known and empty. An unreadable index is unknown even if kept_left_out is zero. Keep that separate from a known index with additional entries beyond the first 200.

@@ -505,7 +505,11 @@ The owner also suggested keeping removed apps visible when the person chose to k
 
 **Planned checks with Kit (T770, T1331, T2655).** Show one row per removed app even when stable and beta shared its Home. The first list can omit entries beyond 200. If the service reports more entries or cannot read the saved records, a missing row leaves the app’s status unknown. Check that Files can still find the last app if someone removes the first record between pages.
 
-Before acting on a saved choice, read the app again through Kit. An incomplete reading cannot establish that an app is gone, has stopped running or has no built-in copy. If the service cannot tell whether data remains, keep the warning and the option to keep data. Even a positive answer can mean only that the app saved settings. Only the separate storage reading can supply a size.
+Before acting on a saved choice, read the app again through Kit. If the service cannot read the built-in apps or the records of removed apps, a failed lookup leaves the app’s status unknown. If the service cannot tell whether data remains, keep the warning and the option to keep data. Even a positive answer can mean only that the app saved settings. Use the separate storage reading for the size.
+
+**A running app after removal (T1444, T770).** An older version can stay open after Remove App Only. Before allowing changes to its saved data, check that the service read the list of open apps and reported this app as stopped in the same reading. If either answer is missing, keep the view read-only.
+
+For a new recovery copy, open the source first, then recheck the app’s status and installation through Kit (T1865). A copy already authorized follows D535.
 
 In the T771 design round, open actions with a context click on the app itself. If Notes is selected and someone opens the menu on Music, the actions belong to Music. Dismissing the menu leaves the original selection alone. A menu opened on a previous installation cannot act on its replacement.
 
