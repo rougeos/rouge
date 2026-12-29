@@ -3,9 +3,11 @@
 //! and from those calls.
 //!
 //! - **Who may call** is settled in one place, [`is_the_reader`]: the process behind the caller's
-//!   connection, by the pidfd the bus gives for it, stands in the unit `rouge-screen-reader.service`,
-//!   and that unit's files are the image's. No bus name says so. Everyone else gets one error,
-//!   whatever the reason, and learns nothing of whether a reader is on.
+//!   connection, by the pidfd the bus gives for it, is the main process of the unit
+//!   `rouge-screen-reader.service` and stands in it, and that unit's files are the image's. No bus
+//!   name says so. Everyone else gets one error, whatever the reason, and learns nothing of whether
+//!   a reader is on. What was asked is forgotten as the caller goes, and as the unit's main process
+//!   changes.
 //! - **Nobody gets a key** while the screen is locked or a question for an administrator stands
 //!   (`Comp::input_is_taken`); the grabs are in force again after it. At the sign-in screen and in
 //!   setup nothing is served at all (main.rs). A release is told only where its press was, so
@@ -29,6 +31,7 @@ use std::{
     os::fd::{AsFd, AsRawFd, BorrowedFd},
     pin::Pin,
     sync::Arc,
+    task::Poll,
     thread,
     time::Duration,
 };
@@ -57,6 +60,7 @@ const IFACE: &str = "org.freedesktop.a11y.KeyboardMonitor";
 const UNIT: &str = "rouge-screen-reader.service";
 const BUS: &str = "org.freedesktop.DBus";
 const SYSTEMD: &str = "org.freedesktop.systemd1";
+const SERVICE: &str = "org.freedesktop.systemd1.Service";
 
 /// How long the bus and the service manager have for an answer.
 const LIMIT: Duration = Duration::from_secs(10);
@@ -82,6 +86,8 @@ pub enum Change {
     Watch(bool),
     Grabs(Vec<u32>, Vec<(u32, u32)>),
     Gone,
+    /// The unit's main process is another: everyone is forgotten.
+    Restarted,
 }
 
 /// A connection, by its name on the bus, and what it asks.
@@ -197,7 +203,9 @@ impl Reader {
     }
 
     fn told_of(&mut self, Told(name, change): Told) {
-        if matches!(change, Change::Gone) {
+        if matches!(change, Change::Restarted) {
+            self.clients.clear();
+        } else if matches!(change, Change::Gone) {
             self.clients.remove(&name);
         } else {
             let client = self.clients.entry(name).or_default();
@@ -207,7 +215,7 @@ impl Reader {
                 // (libatspi also sends strokes with a modifier of the reader's own as a high bit. They
                 // never match, and need not: those keys are grabbed by the modifier.)
                 Change::Grabs(modifiers, strokes) => (client.modifiers, client.strokes) = (modifiers, strokes),
-                Change::Gone => {}
+                Change::Gone | Change::Restarted => {}
             }
         }
     }
@@ -235,10 +243,14 @@ pub fn start(handle: &LoopHandle<'static, Comp>, reader: &mut Reader) -> Result<
 
 async fn serve(tell: Sender<Told>, mut keys: mpsc::Receiver<Key>) -> zbus::Result<()> {
     let bus = Connection::session().await?;
-    let turn = Arc::new(Mutex::new(()));
+    let turn = Turn::default();
     // Before anyone can be let in: who leaves.
     let rule = MatchRule::builder().msg_type(Type::Signal).sender(BUS)?.interface(BUS)?.member("NameOwnerChanged")?;
     let mut owners = MessageStream::for_match_rule(rule.arg(2, "")?.build(), &bus, Some(4096)).await?;
+    // The unit's main process: the manager says when it changes, once it is asked to.
+    _ = within(bus.call_method(Some(SYSTEMD), "/org/freedesktop/systemd1", Some("org.freedesktop.systemd1.Manager"), "Subscribe", &())).await;
+    let rule = MatchRule::builder().msg_type(Type::Signal).sender(SYSTEMD)?.interface("org.freedesktop.DBus.Properties")?.member("PropertiesChanged")?;
+    let mut changes = MessageStream::for_match_rule(rule.arg(0, SERVICE)?.build(), &bus, Some(4096)).await?;
     bus.object_server().at(PATH, Monitor { tell: tell.clone(), turn: turn.clone() }).await?;
     bus.request_name_with_flags(NAME, RequestNameFlags::DoNotQueue.into()).await?;
     let sends = bus.clone();
@@ -251,36 +263,59 @@ async fn serve(tell: Sender<Told>, mut keys: mpsc::Receiver<Key>) -> zbus::Resul
             }
         }
     });
-    while let Some(message) = poll_fn(|cx| Pin::new(&mut owners).poll_next(cx)).await {
-        let (name, _, _): (String, String, String) = message?.body().deserialize()?;
-        if name.starts_with(':') {
-            let _turn = turn.lock().await;
-            _ = tell.send(Told(name, Change::Gone));
+    loop {
+        let next = poll_fn(|cx| {
+            if let Poll::Ready(change) = Pin::new(&mut changes).poll_next(cx) {
+                return Poll::Ready(change.map(|c| (true, c)));
+            }
+            Pin::new(&mut owners).poll_next(cx).map(|owner| owner.map(|o| (false, o)))
+        });
+        let Some((is_of_the_unit, message)) = next.await else { break };
+        let message = message?;
+        if is_of_the_unit {
+            let (_, changed, _): (String, HashMap<String, OwnedValue>, Vec<String>) = message.body().deserialize()?;
+            let Some(now) = changed.get("MainPID").and_then(|pid| u32::try_from(pid).ok()) else { continue };
+            let mut main = turn.lock().await;
+            if main.as_ref().is_some_and(|(unit, was)| *was != now && message.header().path() == Some(unit)) {
+                *main = None;
+                _ = tell.send(Told(String::new(), Change::Restarted));
+            }
+        } else {
+            let (name, _, _): (String, String, String) = message.body().deserialize()?;
+            if name.starts_with(':') {
+                let _turn = turn.lock().await;
+                _ = tell.send(Told(name, Change::Gone));
+            }
         }
     }
     // The bus is gone, and with it every caller.
     Err(zbus::Error::Failure("the session bus went".into()))
 }
 
+/// The unit and its main process as the callers noted now were let in.
+type Turn = Arc<Mutex<Option<(OwnedObjectPath, u32)>>>;
+
 struct Monitor {
     tell: Sender<Told>,
     /// Held while a caller is noted or forgotten, so that one who left is not noted after.
-    turn: Arc<Mutex<()>>,
+    turn: Turn,
 }
 
 impl Monitor {
     async fn asked(&self, header: Header<'_>, bus: &Connection, change: Change) -> fdo::Result<()> {
         let refused = || fdo::Error::AccessDenied("not allowed".into());
         let name = header.sender().ok_or_else(refused)?.to_string();
-        if !is_the_reader(bus, &name).await {
-            return Err(refused());
-        }
-        let _turn = self.turn.lock().await;
+        let unit = is_the_reader(bus, &name).await.ok_or_else(refused)?;
+        let mut main = self.turn.lock().await;
         // Still there: one that left before this has had its word already.
         let is_there = within(bus.call_method(Some(BUS), "/org/freedesktop/DBus", Some(BUS), "NameHasOwner", &name.as_str())).await;
         if is_there.and_then(|m| m.body().deserialize::<bool>().ok()) != Some(true) {
             return Err(refused());
         }
+        if main.as_ref().is_some_and(|was| *was != unit) {
+            _ = self.tell.send(Told(String::new(), Change::Restarted));
+        }
+        *main = Some(unit);
         self.tell.send(Told(name, change)).map_err(|_| refused())
     }
 }
@@ -319,13 +354,19 @@ async fn within<T, E>(what: impl Future<Output = Result<T, E>>) -> Option<T> {
     tokio::time::timeout(LIMIT, what).await.ok()?.ok()
 }
 
-/// Whether the connection `name` is the screen reader's. This is the one place that says so.
-async fn is_the_reader(bus: &Connection, name: &str) -> bool {
-    let answer = within(bus.call_method(Some(BUS), "/org/freedesktop/DBus", Some(BUS), "GetConnectionCredentials", &name)).await;
-    let Some(credentials) = answer.and_then(|m| m.body().deserialize::<HashMap<String, OwnedValue>>().ok()) else { return false };
+/// Whether the connection `name` is the screen reader's: then its unit and the unit's main
+/// process. This is the one place that says so.
+async fn is_the_reader(bus: &Connection, name: &str) -> Option<(OwnedObjectPath, u32)> {
+    let answer = within(bus.call_method(Some(BUS), "/org/freedesktop/DBus", Some(BUS), "GetConnectionCredentials", &name)).await?;
+    let credentials = answer.body().deserialize::<HashMap<String, OwnedValue>>().ok()?;
     // No pidfd, no answer: a process's number may name another by the time it is read.
-    let Some(Value::Fd(process)) = credentials.get("ProcessFD").map(|v| &**v) else { return false };
-    is_in_the_unit(process.as_fd()) && is_the_images_unit(bus).await == Some(true)
+    let Value::Fd(process) = &**credentials.get("ProcessFD")? else { return None };
+    if !is_in_the_unit(process.as_fd()) {
+        return None;
+    }
+    let (unit, main) = the_images_unit(bus).await?;
+    // Read after `main` was: a process that the pidfd still gives a number has had it all along.
+    (main != 0 && pid_of(process.as_fd()) == Some(main)).then_some((unit, main))
 }
 
 fn is_in_the_unit(process: BorrowedFd<'_>) -> bool {
@@ -334,31 +375,37 @@ fn is_in_the_unit(process: BorrowedFd<'_>) -> bool {
     is_stand_in(process) || rouge_peer::is_in_user_unit(process, uid, UNIT)
 }
 
-/// The check's stand-in (a test build alone): the process whose number is in the named file counts
-/// as one in the unit, as no check can make a unit where there is no service manager.
-fn is_stand_in(process: BorrowedFd<'_>) -> bool {
-    let pid_of = |fd: i32| {
-        let info = std::fs::read_to_string(format!("/proc/self/fdinfo/{fd}")).ok()?;
-        info.lines().find_map(|l| l.strip_prefix("Pid:")).map(|p| p.trim().to_string())
-    };
-    test_hooks::var_os(test_hooks::Hook::ReaderPid)
-        .and_then(|file| std::fs::read_to_string(file).ok())
-        .is_some_and(|wanted| pid_of(process.as_raw_fd()).is_some_and(|pid| pid == wanted.trim()))
+/// The number of the process of a pidfd; None once it has ended.
+fn pid_of(process: BorrowedFd<'_>) -> Option<u32> {
+    let info = std::fs::read_to_string(format!("/proc/self/fdinfo/{}", process.as_raw_fd())).ok()?;
+    info.lines().find_map(|l| l.strip_prefix("Pid:"))?.trim().parse().ok()
 }
 
-/// Whether every file the person's manager made the unit from is under /usr: a unit or a drop-in
-/// in the person's own folders, or made at run time, is not the system's reader.
-async fn is_the_images_unit(bus: &Connection) -> Option<bool> {
+/// The check's stand-in (a test build alone): a process whose number is in the named file counts
+/// as one in the unit, as no check can make a unit where there is no service manager.
+fn is_stand_in(process: BorrowedFd<'_>) -> bool {
+    test_hooks::var_os(test_hooks::Hook::ReaderPid)
+        .and_then(|file| std::fs::read_to_string(file).ok())
+        .is_some_and(|wanted| pid_of(process).is_some_and(|pid| wanted.split_whitespace().any(|w| w.parse() == Ok(pid))))
+}
+
+/// The unit and its main process, where every file the person's manager made the unit from is
+/// under /usr: a unit or a drop-in in the person's own folders, or made at run time, is not the
+/// system's reader.
+async fn the_images_unit(bus: &Connection) -> Option<(OwnedObjectPath, u32)> {
     let manager = "org.freedesktop.systemd1.Manager";
     let unit = within(bus.call_method(Some(SYSTEMD), "/org/freedesktop/systemd1", Some(manager), "GetUnit", &UNIT)).await?;
     let unit: OwnedObjectPath = unit.body().deserialize().ok()?;
-    let property = async |property: &str| {
-        let of = ("org.freedesktop.systemd1.Unit", property);
-        let answer = within(bus.call_method(Some(SYSTEMD), &unit, Some("org.freedesktop.DBus.Properties"), "Get", &of)).await?;
+    let property = async |of: &str, property: &str| {
+        let answer = within(bus.call_method(Some(SYSTEMD), &unit, Some("org.freedesktop.DBus.Properties"), "Get", &(of, property))).await?;
         answer.body().deserialize::<OwnedValue>().ok()
     };
-    let fragment = String::try_from(property("FragmentPath").await?).ok()?;
-    let drop_ins = Vec::<String>::try_from(property("DropInPaths").await?).ok()?;
+    let fragment = String::try_from(property("org.freedesktop.systemd1.Unit", "FragmentPath").await?).ok()?;
+    let drop_ins = Vec::<String>::try_from(property("org.freedesktop.systemd1.Unit", "DropInPaths").await?).ok()?;
     let is_the_images = |file: &String| file.starts_with("/usr/") && !file.split('/').any(|part| part == "..");
-    Some(is_the_images(&fragment) && drop_ins.iter().all(is_the_images))
+    if !(is_the_images(&fragment) && drop_ins.iter().all(is_the_images)) {
+        return None;
+    }
+    let main = u32::try_from(property(SERVICE, "MainPID").await?).ok()?;
+    Some((unit, main))
 }

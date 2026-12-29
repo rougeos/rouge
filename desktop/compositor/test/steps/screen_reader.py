@@ -6,7 +6,8 @@ process that the file of ROUGE_COMPOSITOR_TEST_READER_PID names counts as one in
 alone); every other process is asked of the kernel, as in the image, and is in no such unit.
 
 Each of these is a fault that was put back and seen here: any process taken for one in the unit; unit files not
-looked at; a caller that goes not forgotten; keys told under the lock; a release told whose press was not; the
+looked at; any process of the unit taken for its main one; a main process that changes not heeded; a
+caller that goes not forgotten; keys told under the lock; a release told whose press was not; the
 reader's modifier shown to the seat; no second press; the interface served at the sign-in screen."""
 
 import os
@@ -19,7 +20,7 @@ import time
 
 SECONDS = (12, 0)
 MANAGER, PATH, IFACE = "org.freedesktop.a11y.Manager", "/org/freedesktop/a11y/Manager", "org.freedesktop.a11y.KeyboardMonitor"
-READER, OTHER, NOFD = ":1.50", ":1.60", ":1.70"
+READER, OTHER, NOFD, INSIDE, MANAGER_NAME = ":1.50", ":1.60", ":1.70", ":1.80", ":1.2"
 UNIT_FILE = "/usr/lib/systemd/user/rouge-screen-reader.service"
 A, Q, G, H, J, CTRL, SHIFT, CAPS, META = 30, 16, 34, 35, 36, 29, 42, 58, 125
 CAPS_SYM = 0xffe5
@@ -51,7 +52,7 @@ def bus_with(hc):
     class ReaderBus(hc.LoginBus):
         def __init__(self, path):
             self.pids, self.replies, self.signals_seen, self.requested = {}, {}, [], []
-            self.fragment, self.drop_ins, self.ours = UNIT_FILE, [], None
+            self.fragment, self.drop_ins, self.main, self.ours = UNIT_FILE, [], 0, None
             super().__init__(path)
 
         def serve(self, conn):
@@ -92,6 +93,10 @@ def bus_with(hc):
                     reply("a{sv}", value, fds=[fd] if fd is not None else ())
                     if fd is not None:
                         os.close(fd)
+                elif member == "GetNameOwner":
+                    reply("s", string(b"", MANAGER_NAME))
+                elif member == "Get" and b"MainPID" in body:
+                    reply("v", b"\x01u\0\0" + struct.pack("<I", self.main))
                 elif member == "NameHasOwner":
                     reply("b", struct.pack("<I", first in self.pids))
                 elif member == "GetUnit":
@@ -120,6 +125,18 @@ def bus_with(hc):
             body = pad(body, 8) + b"".join(struct.pack("<II", *s) for s in strokes)
             return self.call(sender, "SetKeyGrabs", "aua(uu)", body)
 
+        def main_is(self, pid):
+            """The unit's main process is another from now on, and whoever listens is told."""
+            self.main = pid
+            entry = string(bytes(8), "MainPID") + b"\x01u\0"
+            entry = pad(entry, 4) + struct.pack("<I", pid)
+            body = string(b"", "org.freedesktop.systemd1.Service")
+            body = pad(body, 4) + struct.pack("<I", len(entry) - 8)
+            body = pad(body, 8) + entry[8:]
+            body = pad(body, 4) + struct.pack("<I", 0)
+            self.message(4, [(1, "o", "/org/freedesktop/systemd1/unit/reader"), (2, "s", "org.freedesktop.DBus.Properties"),
+                             (3, "s", "PropertiesChanged"), (7, "s", MANAGER_NAME)], "sa{sv}as", body, conn=self.ours)
+
         def gone(self, name):
             del self.pids[name]
             body = string(string(string(b"", name), name), "")
@@ -136,10 +153,11 @@ def step(hc, renderer, target, work):
     os.mkdir(rt, 0o700)
     say = lambda ok, what: hc.check(bool(ok), f"{renderer}: {what} (T2603)")
     bus = bus_with(hc)(os.path.join(rt, "bus"))
-    sleepers = [subprocess.Popen(["sleep", "600"]) for _ in range(2)]
-    bus.pids = {READER: sleepers[0].pid, OTHER: sleepers[1].pid, NOFD: sleepers[0].pid}
+    sleepers = [subprocess.Popen(["sleep", "600"]) for _ in range(3)]
+    bus.pids = {READER: sleepers[0].pid, OTHER: sleepers[1].pid, NOFD: sleepers[0].pid, INSIDE: sleepers[2].pid}
+    bus.main = sleepers[0].pid
     with open(os.path.join(rt, "reader.pid"), "w") as f:
-        f.write(str(sleepers[0].pid))
+        f.write(f"{sleepers[0].pid} {sleepers[2].pid}")  # both in the unit; the first is its main one
     env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "DBUS_SESSION_BUS_ADDRESS": f"unix:path={rt}/bus",
            "ROUGE_COMPOSITOR_TEST_READER_PID": os.path.join(rt, "reader.pid"),
            # A service that checks passwords, without which the screen is not locked by its key.
@@ -186,6 +204,8 @@ def step(hc, renderer, target, work):
         say(refused == [denied] * 3 and typed(H) == press(H) and not bus.signals_seen,
             f"a program in another unit is refused and gets no key: {refused}, {bus.signals_seen}")
         say(asks("WatchKeyboard", NOFD) == denied, "a caller whose process the bus gives no pidfd for is refused")
+        error = asks("WatchKeyboard", INSIDE)
+        say(error == denied, f"a process in the unit that is not its main one is refused: {error}")
         for where, fragment, drop_ins in (("a unit file of the person's own", "/home/x/.config/systemd/user/rouge-screen-reader.service", []),
                                           ("a unit made at run time", "/run/user/1/systemd/transient/rouge-screen-reader.service", []),
                                           ("a drop-in of the person's own", UNIT_FILE, ["/usr/lib/systemd/user/service.d/a.conf",
@@ -252,6 +272,10 @@ def step(hc, renderer, target, work):
         asks("UngrabKeyboard")
         app_got = typed(H, J)
         say(app_got == press(J), f"after UngrabKeyboard the grabs that were set stand: {app_got}")
+        bus.main_is(sleepers[2].pid)
+        say(hc.wait_for(lambda: typed(H) == press(H), timeout=3), "what was asked is forgotten as the unit's main process changes")
+        bus.main_is(sleepers[0].pid)
+        asks("WatchKeyboard"), grabs([CAPS_SYM], [(0x68, 0)])
         bus.gone(READER)
         freed = hc.wait_for(lambda: typed(H) == press(H), timeout=3)
         since = len(bus.signals_seen)
