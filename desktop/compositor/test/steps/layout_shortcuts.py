@@ -31,6 +31,10 @@ def step(hc, renderer, target, work):
     os.makedirs(active)
     with open(os.path.join(active, "metadata"), "w") as f:
         f.write("[Application]\nname=org.test.Plain\n")
+    entries = os.path.join(active, "export", "share", "applications")
+    os.makedirs(entries)
+    with open(os.path.join(entries, "org.test.Plain.desktop"), "w") as f:
+        f.write("[Desktop Entry]\nType=Application\nCategories=Utility;\n")
     with open(os.path.join(config, "keyboard.json"), "w") as f:
         json.dump({"shortcutKey": "command", "methods": [{"layout": "fr"}, {"layout": "ru"}]}, f)
     probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
@@ -134,6 +138,8 @@ def step(hc, renderer, target, work):
     try:
         hc.wait_for(lambda: hc.ask(ctl, {"cmd": "info"}).get("shortcut_key") == "command")
         dock = hc.ShellProbe(listener)
+        # (Windows are minimized only while the dock is on the screen.)
+        dock("layer org.rouge.Shell.dock top 400 50 222222 anchor=b exclusive=50 keyboard=none")
 
         for on in (FRENCH, RUSSIAN, US):
             p = window()
