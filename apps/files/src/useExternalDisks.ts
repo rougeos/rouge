@@ -25,6 +25,7 @@ export interface ExternalDisk {
 
 export interface ExternalDisksController {
   readonly disks: readonly ExternalDisk[];
+  readonly opening?: string;
   readonly active: {
     readonly volume: string;
     readonly folders: NonNullable<ContextType<typeof FolderCacheContext>>;
@@ -235,7 +236,7 @@ export const useExternalDisks = controller(function useExternalDisks(
         problem = undefined;
       }
       const next: ExternalDisksController = {
-        disks, active: active && { volume: active.volume, folders: active.folders }, problem,
+        disks, opening: pending?.volume, active: active && { volume: active.volume, folders: active.folders }, problem,
         open: volume => {
           if (shown !== next) {
             return;

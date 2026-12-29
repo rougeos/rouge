@@ -1,4 +1,4 @@
-import { useContext, useLayoutEffect, useMemo, useRef, type FC } from "react";
+import { useContext, useLayoutEffect, useMemo, useRef, useState, type FC } from "react";
 import type { SidebarAction, SidebarSection } from "@rouge-kit/components";
 import { download, eject, fileText, hardDrive, house, lock, monitor } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
@@ -52,6 +52,8 @@ export interface FilesProps {
 export const Files: FC<FilesProps> = props => {
   const { isAppWindow, initialColumn, size, disks, testID, onNewWindow, onVisit, onSearch } = props;
   const sidebar = useSidebar();
+  const [hasResized, setResized] = useState(false);
+  const sidebarFocus = useRef(false);
   const home = useContext(FolderCacheContext);
   const { snapshot } = useFolder("", FAVORITE_NAMES);
   const external = useExternalDisks(!sidebar.isCollapsed, disks);
@@ -143,15 +145,20 @@ export const Files: FC<FilesProps> = props => {
         size={size}
         sections={sections}
         actions={actions}
-        sidebarWidth={targets.size && sidebar.width === 200 ? 296 : sidebar.width}
+        sidebarWidth={targets.size && !hasResized && sidebar.width === 200 ? 296 : sidebar.width}
+        sidebarFocus={sidebarFocus}
         isSidebarCollapsed={sidebar.isCollapsed}
+        openingVolume={external?.opening}
         volume={volume}
         ejectLabel={drive && drive.status !== "ejecting" && drive.status !== "unused" ? ejectLabel(drive) : undefined}
         testID={testID}
         onNewWindow={onNewWindow}
         onVisit={active ? undefined : onVisit}
         onSearch={onSearch}
-        onResizeSidebar={sidebar.resize}
+        onResizeSidebar={width => {
+          setResized(true);
+          sidebar.resize(width);
+        }}
         onCollapseSidebar={sidebar.setCollapsed}
         onOpenVolume={external?.open}
         onLeaveVolume={external?.leave}

@@ -1,4 +1,4 @@
-import { useContext, useLayoutEffect, useRef, useState, type FC } from "react";
+import { useContext, useLayoutEffect, useRef, useState, type FC, type RefObject } from "react";
 import { CommandScope, CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
 import { Column, Dialog, Sidebar, SplitView, WindowFrame, type ItemEdit, type SidebarAction, type SidebarSection, type SplitViewPane } from "@rouge-kit/components";
 import { plural, t, type Text } from "@rouge-kit/intl";
@@ -31,6 +31,8 @@ import { visibleSelection } from "./windowState.ts";
 
 const MIN_SIDEBAR_WIDTH = 160;
 const MAX_SIDEBAR_WIDTH = 320;
+const HOME = t`Home`;
+
 function editProblem(problem: FileEditProblem): Text {
   switch (problem) {
     case "exists": return t`An item with this name already exists.`;
@@ -58,7 +60,9 @@ interface FilesBrowserProps {
   readonly sections: SidebarSection[];
   readonly actions: SidebarAction[];
   readonly sidebarWidth: number;
+  readonly sidebarFocus: RefObject<boolean>;
   readonly isSidebarCollapsed: boolean;
+  readonly openingVolume: string | undefined;
   readonly volume: ExternalVolume | undefined;
   readonly ejectLabel: Text | undefined;
   readonly testID: string;
@@ -93,7 +97,7 @@ const RenameProblem = tiwi.text`
 
 export const FilesBrowser: FC<FilesBrowserProps> = props => {
   const {
-    isAppWindow, initialColumn, size = [980, 600], sections, actions, sidebarWidth, isSidebarCollapsed,
+    isAppWindow, initialColumn, size = [980, 600], sections, actions, sidebarWidth, sidebarFocus, isSidebarCollapsed, openingVolume,
     volume, ejectLabel, testID, onNewWindow, onVisit, onSearch, onResizeSidebar, onCollapseSidebar,
     onOpenVolume, onLeaveVolume, onEject,
   } = props;
@@ -108,7 +112,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
   const { snapshot, preload, retry, byteTitle } = useFolder(path);
   const parts = path ? path.split("/") : [];
   const name = parts.at(-1) ?? "";
-  const folder = byteTitle || name || volume?.name || t`Home`;
+  const folder = byteTitle || name || volume?.name || HOME;
 
   const { sort, changeSort, rows, byName, details, status } = useListSort(browser, snapshot, search, initialColumn);
   const shown = visibleSelection(state, byName);
@@ -116,6 +120,16 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
 
   const edits = useFileEdits(state, snapshot, navigation, byName);
   const { editing, isSaving, problem } = edits;
+  // While a drive is opening Home is still usable. A new edit, search or
+  // visit there takes precedence over a late answer from the drive.
+  const lastHome = useRef({ path, search, editing });
+  useLayoutEffect(() => {
+    const last = lastHome.current;
+    if (openingVolume && (last.path !== path || last.search !== search || last.editing !== editing && editing)) {
+      onLeaveVolume?.();
+    }
+    lastHome.current = { path, search, editing };
+  }, [openingVolume, path, search, editing, onLeaveVolume]);
   const [initialName, setInitialName] = useState("");
   const [draft, setDraft] = useState("");
   const [isConfirming, setConfirming] = useState(false);
@@ -132,6 +146,12 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
   // Kit returns focus after an inline edit. After a dialog, focus only
   // the active folder in this visit, never an ancestor.
   const pane = useRef<HostNode>(null);
+  const places = useRef<HostNode>(null);
+  // A root change replaces the browser. Keep consecutive arrow keys in
+  // Places when the previous browser had focus there.
+  useLayoutEffect(() => {
+    if (sidebarFocus.current && places.current) void native.focusFirst(places.current);
+  }, [sidebarFocus]);
   const column = useRef<HostNode>(null);
   const pendingFocus = useRef<{ visit?: string; name: string } | undefined>(undefined);
   useLayoutEffect(() => {
@@ -257,6 +277,9 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
 
   const subtitle = volume?.isReadOnly ? t`Read Only · ${counts}` : counts;
   const selectedVolume = volume && `disk-${volume.id}`;
+  const homePlace = sections[0].items.find(item => item.id === (path || "/"))?.id;
+  const selectedPlace = openingVolume ? `disk-${openingVolume}`
+    : selectedVolume ? (path ? null : selectedVolume) : homePlace ?? null;
 
   const panes: SplitViewPane[] = [
     {
@@ -269,31 +292,33 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
       isCollapsible: true,
       isCollapsed: isSidebarCollapsed,
       content: (
-        <CommandScope name="sidebar" isFocusScope className="grow">
-          <Sidebar
-            label={t`Places`}
-            sections={sections}
-            selected={selectedVolume ?? (path || "/")}
-            actions={actions}
-            actionsShown="always"
-            testID={`${testID}-sidebar`}
-            onSelect={id => {
-              if (holdEdit) return;
-              if (id.startsWith("disk-")) {
-                if (id === selectedVolume) go("");
-                else onOpenVolume?.(id.slice(5));
-                return;
-              }
-              const target = id === "/" ? "" : id;
-              onLeaveVolume?.();
-              if (volume) home.update({ path: target, selected: [] });
-              else go(target);
-            }}
-            onAction={id => {
-              if (!holdEdit) onEject(id);
-            }}
-          />
-        </CommandScope>
+        <FolderPane role="none" ref={places} onFocusWithin={hasFocus => { sidebarFocus.current = hasFocus; }}>
+          <CommandScope name="sidebar" isFocusScope className="grow">
+            <Sidebar
+              label={t`Places`}
+              sections={sections}
+              selected={selectedPlace}
+              actions={actions}
+              actionsShown="always"
+              testID={`${testID}-sidebar`}
+              onSelect={id => {
+                if (holdEdit) return;
+                if (id.startsWith("disk-")) {
+                  if (id === selectedVolume) go("");
+                  else onOpenVolume?.(id.slice(5));
+                  return;
+                }
+                const target = id === "/" ? "" : id;
+                onLeaveVolume?.();
+                if (volume) home.update({ path: target, selected: [] });
+                else go(target);
+              }}
+              onAction={id => {
+                if (!holdEdit) onEject(id);
+              }}
+            />
+          </CommandScope>
+        </FolderPane>
       ),
     },
     {

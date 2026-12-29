@@ -564,6 +564,12 @@ def disk_scenes(root):
         key("Down")
         check("files-disks.keyboard", wait_for(lambda: selected(archive) and title() == ["Archive", "Read Only · 5 items"]),
               [title(), focused(app)])
+        key("Up")
+        check("files-disks.return", wait_for(lambda: selected(studio) and focused(app) == ["files-sidebar"]),
+              [title(), focused(app)])
+        key("Down")
+        check("files-disks.repeat", wait_for(lambda: selected(archive) and focused(app) == ["files-sidebar"]),
+              [title(), focused(app)])
         click(app, toolbar)
         check("files-disks.ejecting", wait_for(lambda: all("Ejecting…" in (label(row) or "") and not node(app, row + "-eject")
               for row in (studio, archive))), [label(studio), label(archive)])
@@ -648,6 +654,9 @@ def disk_scenes(root):
         click(app, archive + "-eject")
         check("files-disks.retired", wait_for(lambda: selected(side + "/") and rows(app) == ["Photos"]
               and not node(app, toolbar) and not node(app, archive + "-eject"), 60), [title(), rows(app)])
+        check("files-disks.safe", wait_for(lambda: all("Safe to unplug" in (label(item) or "")
+              and not node(app, item + "-eject") for item in (studio, archive)), 60), [label(studio), label(archive)])
+        capture(app, "disks-safe")
         click(app, "files-table-Photos")
         pointer("click")
         check("files-disks.separate", wait_for(lambda: rows(app) == ["Home.jpg"]), rows(app))
