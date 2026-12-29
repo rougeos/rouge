@@ -59,7 +59,9 @@ def step(hc, renderer, target, work):
             locks(hc, c, q, say, unlock, mine, other, right, secret)
             not_whole(q, say, unlock)
             logged = c.logged()
-            found = [n for n in ("Paul", APP, secret[:6], secret[6:]) if n in logged]
+            found = [n for n in ("Paul", secret[:6], secret[6:]) if n in logged]
+            # (What an app is called is in other lines of the log: that of the sandbox that it came through.)
+            found += [line for line in logged.splitlines() if "question" in line and APP in line]
             say(not found, f"neither a name, an app's id nor what was typed is in the log: {found}")
         finally:
             for p in probes:

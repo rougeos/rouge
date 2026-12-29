@@ -209,7 +209,7 @@ def drawing(hc, c, q, say, ask):
     people = [{**p, "own": p.get("own", False)} for p in ask["people"]]
     by = [{**p, "own": p.get("own", False)} for p in ask["by"]]
     main = hc.ask(c.ctl, {"cmd": "scale"})["outputs"][0]["name"]
-    want = {"number": str(number), "screen": main, "what": "restart", "thing": None, "people": people, "more": 0, "by": by, "moreBy": 0,
+    want = {"number": str(number), "screen": main, "what": "restart", "app": None, "keys": True, "thing": None, "people": people, "more": 0, "by": by, "moreBy": 0,
             "chosen": 0, "typed": 0, "caps": False, "check": "ready", "until": None, "why": None, "layouts": {"names": LAYOUTS, "on": 0}}
     say(q.told() == want, f"the program is told what it asks: {q.told()}")
     q.d.answers()
