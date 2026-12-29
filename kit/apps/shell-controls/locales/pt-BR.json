@@ -442,6 +442,38 @@
       "state": "draft",
       "translation": "{$label}, {$status}"
     },
+    "O96c7_yE": {
+      "source": "Network Sign-In",
+      "where": [
+        "src/signInFrame.tsx:29"
+      ],
+      "state": "draft",
+      "translation": "Login na rede"
+    },
+    "IZlffdf5": {
+      "source": "Wired Network",
+      "where": [
+        "src/signInFrame.tsx:73"
+      ],
+      "state": "draft",
+      "translation": "Rede com fio"
+    },
+    "RjIBPI_t": {
+      "source": "Unnamed Network",
+      "where": [
+        "src/signInFrame.tsx:73"
+      ],
+      "state": "draft",
+      "translation": "Rede sem nome"
+    },
+    "M7Cry3uv": {
+      "source": "Unknown Address",
+      "where": [
+        "src/signInFrame.tsx:74"
+      ],
+      "state": "draft",
+      "translation": "Endereço desconhecido"
+    },
     "_RvKRCPr": {
       "source": "Unnamed Device",
       "where": [

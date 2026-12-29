@@ -440,6 +440,38 @@
       "state": "draft",
       "translation": "{$label}，{$status}"
     },
+    "O96c7_yE": {
+      "source": "Network Sign-In",
+      "where": [
+        "src/signInFrame.tsx:29"
+      ],
+      "state": "draft",
+      "translation": "网络登录"
+    },
+    "IZlffdf5": {
+      "source": "Wired Network",
+      "where": [
+        "src/signInFrame.tsx:73"
+      ],
+      "state": "draft",
+      "translation": "有线网络"
+    },
+    "RjIBPI_t": {
+      "source": "Unnamed Network",
+      "where": [
+        "src/signInFrame.tsx:73"
+      ],
+      "state": "draft",
+      "translation": "未命名网络"
+    },
+    "M7Cry3uv": {
+      "source": "Unknown Address",
+      "where": [
+        "src/signInFrame.tsx:74"
+      ],
+      "state": "draft",
+      "translation": "未知地址"
+    },
     "_RvKRCPr": {
       "source": "Unnamed Device",
       "where": [

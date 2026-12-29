@@ -440,6 +440,38 @@
       "state": "draft",
       "translation": "{$label}, {$status}"
     },
+    "O96c7_yE": {
+      "source": "Network Sign-In",
+      "where": [
+        "src/signInFrame.tsx:29"
+      ],
+      "state": "draft",
+      "translation": "네트워크 로그인"
+    },
+    "IZlffdf5": {
+      "source": "Wired Network",
+      "where": [
+        "src/signInFrame.tsx:73"
+      ],
+      "state": "draft",
+      "translation": "유선 네트워크"
+    },
+    "RjIBPI_t": {
+      "source": "Unnamed Network",
+      "where": [
+        "src/signInFrame.tsx:73"
+      ],
+      "state": "draft",
+      "translation": "이름 없는 네트워크"
+    },
+    "M7Cry3uv": {
+      "source": "Unknown Address",
+      "where": [
+        "src/signInFrame.tsx:74"
+      ],
+      "state": "draft",
+      "translation": "알 수 없는 주소"
+    },
     "_RvKRCPr": {
       "source": "Unnamed Device",
       "where": [

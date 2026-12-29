@@ -75,7 +75,7 @@ test("every state of the examples is read", () => {
   assert.ok(states.length >= 19);
   for (const name of states) readNetworkState(JSON.stringify(stateOf(name)));
   assert.deepEqual(readNetworkState(JSON.stringify(stateOf("state-no-devices"))), {
-    internet: "offline", signInPage: undefined, isKept: true, isMetered: undefined, savedRevision: 41, cable: "none", wifi: undefined,
+    internet: "offline", signInPage: undefined, isChecked: false, isKept: true, isMetered: undefined, savedRevision: 41, cable: "none", wifi: undefined,
   });
   assert.deepEqual(readNetworkState(JSON.stringify(stateOf("state-wifi-joined-joining-another"))).wifi, {
     isOn: true, heldOffBy: undefined,
@@ -626,4 +626,10 @@ test("a view that stops showing the list stops the look, and showing it again as
   await act(async () => tree.update(view(false)));
   await until(() => fake.lookers() === 0, "the look to end");
   await act(async () => tree.unmount());
+});
+
+test("asking for the sign-in check is the service's CheckInternet, and ends when it has answered", async (t) => {
+  const fake = await start(t);
+  assert.deepEqual(await fake.network.checkInternet(), { kind: "done" });
+  assert.deepEqual(fake.calls(), ["CheckInternet"]);
 });

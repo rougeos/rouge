@@ -62,6 +62,9 @@ export interface NetworkState {
   readonly internet: Internet;
   /** With `signIn`: the page to open, in the sign-in window alone. */
   readonly signInPage: string | undefined;
+  /** False: the internet was not looked at since what the computer is joined to last changed, or since it
+   *  last slept. */
+  readonly isChecked: boolean;
   /** False: a network saved now is forgotten at the next start. */
   readonly isKept: boolean;
   /** Data costs money or is counted. Undefined: not known. */
@@ -128,6 +131,7 @@ export function readNetworkState(text: string): NetworkState {
   return {
     internet: Object.hasOwn(INTERNET, internet) ? INTERNET[internet] : "unknown",
     signInPage: optional(o.sign_in_open, textOf),
+    isChecked: o.internet_checked !== undefined,
     isKept: truthOf(o.kept),
     isMetered: optional(o.metered, truthOf),
     savedRevision: countOf(o.saved),

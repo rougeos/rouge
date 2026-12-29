@@ -433,6 +433,8 @@ export async function startFakeNetwork(options: FakeNetworkStart = {}): Promise<
       const networks = seen.filter((one) => one.network !== undefined);
       return call.answer({ networks: networks.map(({ network, security }) => ({ network, security, join_by_itself: true })), revision: 1 });
     }
+    // What a check finds is set by the test, in the state.
+    if (call.method === "CheckInternet") return call.answer({ internet: now.internet });
     const wifi = now.wifi as Readonly<Record<string, unknown>> | undefined;
     const change = (changed: object) => setState({ ...now, wifi: { ...wifi, ...changed } });
     if (call.method === "SetWifi") {

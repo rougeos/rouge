@@ -80,3 +80,15 @@ test("the way to Settings ends the menu in every state of it, and only where it 
   wifiPick(controller({ setOn: () => asked.push("switch"), join: () => asked.push("join") }), { isOffered: true, open: () => asked.push("open") })("settings");
   assert.deepEqual(asked, ["open"]);
 });
+
+// "Online" is a claim the base does not make where it says unknown (T2161): the menu says only that
+// the network is joined, by its check mark.
+test("joined with the internet not known, the menu claims nothing of the internet", () => {
+  const joined = { ...row, isJoined: true };
+  const entries = wifiEntries(controller({ shown: { kind: "joined", name: NAME, bars: 2, internet: "usual" }, rows: [joined] }), offered);
+  assert.equal(entries.find((e) => e.label === NAME).isChecked, true);
+  assert.doesNotMatch(entries.map((e) => String(e.label ?? "")).join("\n"), /online|internet/i);
+  for (const file of ["apps/shell-controls/src/wifiMenu.ts", "apps/shell-controls/src/wifiTile.tsx", "apps/shell-menubar/src/wifiStatus.tsx"]) {
+    assert.doesNotMatch(readFileSync(join(kit, file), "utf8"), /t(\.string)?`[^`]*\bonline\b/i, file);
+  }
+});

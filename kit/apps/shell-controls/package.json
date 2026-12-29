@@ -14,6 +14,7 @@
     "./bluetoothModel": "./src/bluetoothModel.ts",
     "./bluetoothTile": "./src/bluetoothTile.tsx",
     "./useBluetooth": "./src/useBluetooth.ts",
+    "./signInWindow": "./src/signInWindow.tsx",
     "./soundFixture": "./src/soundFixture.ts",
     "./soundMenu": "./src/soundMenu.ts",
     "./soundModel": "./src/soundModel.ts",

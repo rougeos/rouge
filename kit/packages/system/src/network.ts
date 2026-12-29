@@ -1,7 +1,7 @@
 // The computer's networks, as the desktop and Settings ask for them (T1897): the base's network
 // service (T898, com.rougeos.Network in os/services/network), which alone knows what manages the
 // networks underneath. `network.state` is how things are (useSystemValue), `useNearbyNetworks` the
-// networks near by while somebody shows them, and `join`, `joinWithPassword`, `leave` and `setWifi` what
+// networks near by while somebody shows them, and `join`, `joinWithPassword`, `leave`, `setWifi` and `checkInternet` what
 // can be asked.
 //
 // A screen shows the state, never what a call said: the service writes the file before it answers,
@@ -141,6 +141,9 @@ export interface Network {
   readonly leave: () => Promise<NetworkResult>;
   /** Wi-Fi on or off, for the whole computer. */
   readonly setWifi: (isOn: boolean) => Promise<NetworkResult>;
+  /** Has the network asked now whether it wants a sign-in page; the answer is in `state`. When to call
+   *  it is in the service's interface file. */
+  readonly checkInternet: () => Promise<NetworkResult>;
 }
 
 export interface NetworkPlaces {
@@ -269,6 +272,7 @@ export function networkAt({ file, socket }: NetworkPlaces, passwords?: PasswordC
   };
   const leave: ServiceMethod<Record<string, never>, unknown> = { service, method: "Leave", timeoutMs: CALL_MS, read: fieldsOf };
   const setWifi: ServiceMethod<{ readonly on: boolean }, unknown> = { service, method: "SetWifi", timeoutMs: CALL_MS, read: fieldsOf };
+  const check: ServiceMethod<Record<string, never>, unknown> = { service, method: "CheckInternet", timeoutMs: CALL_MS, read: fieldsOf };
   const look: ServiceMethod<Record<string, never>, NearbyNetworks> = {
     service, method: "Look", read: readLook, isSubscription: true, timeoutMs: FIRST_LOOK_MS, maxBytes: MAX_LIST_BYTES,
   };
@@ -352,6 +356,7 @@ export function networkAt({ file, socket }: NetworkPlaces, passwords?: PasswordC
       }
     },
     leave: () => plain(leave, {}),
+    checkInternet: () => plain(check, {}),
     setWifi: (isOn) => plain(setWifi, { on: isOn }),
   };
 }

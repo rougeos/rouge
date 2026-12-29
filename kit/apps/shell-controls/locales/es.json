@@ -442,6 +442,38 @@
       "state": "draft",
       "translation": "{$label}, {$status}"
     },
+    "O96c7_yE": {
+      "source": "Network Sign-In",
+      "where": [
+        "src/signInFrame.tsx:29"
+      ],
+      "state": "draft",
+      "translation": "Inicio de sesión de red"
+    },
+    "IZlffdf5": {
+      "source": "Wired Network",
+      "where": [
+        "src/signInFrame.tsx:73"
+      ],
+      "state": "draft",
+      "translation": "Red por cable"
+    },
+    "RjIBPI_t": {
+      "source": "Unnamed Network",
+      "where": [
+        "src/signInFrame.tsx:73"
+      ],
+      "state": "draft",
+      "translation": "Red sin nombre"
+    },
+    "M7Cry3uv": {
+      "source": "Unknown Address",
+      "where": [
+        "src/signInFrame.tsx:74"
+      ],
+      "state": "draft",
+      "translation": "Dirección desconocida"
+    },
     "_RvKRCPr": {
       "source": "Unnamed Device",
       "where": [
