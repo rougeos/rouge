@@ -227,6 +227,8 @@ def run():
             click("disk-question-confirm")
             waiting = comes("disk-waiting")
             if has_dialog:
+                # The probe opens a window as one the person asked for, which counts as a press of theirs.
+                photos.say("asked off")
                 photos.say("d open dlg 120 80 cc2222 over=main")
                 time.sleep(0.5)
                 press_on(*middle_of(PHOTOS, True))
@@ -250,6 +252,7 @@ def run():
         came = dialog()
         click("disk-question-confirm")
         waiting = comes("disk-waiting")
+        photos.say("asked off")
         photos.say("d open dlg 120 80 cc2222 over=main")
         time.sleep(0.5)
         press_on(*middle_of(PHOTOS, True))
