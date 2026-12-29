@@ -86,7 +86,9 @@ Try the first click on an installed system and decide what happens after power l
 
 Each time the sidebar would show “Safe to unplug” for an idle drive, require a fresh yes from [`disks.isSafeNow(attachment, since)`](../kit/docs/changes/2026-12-29-T2497.md). Keep watching `disks.state` to withdraw the notice. Measure how quickly it clears when another app or account opens the drive. Hide and return to the sidebar and switch sessions to check that an earlier yes never reappears while the new reading is pending (T2031, T2032).
 
-With a disk in use, check that only the desktop asks to quit apps and eject. Cancel in Save, close the window later and confirm the disk stays mounted. Try a background copy with no windows open. Separately, fill the request queue and check that Files offers to try later (T2031, T111).
+On image 27 with the newer Files bundle, the 296-point sidebar hid both the device and its status for Studio and Archive on one drive. Widening it to 320 points showed both. Once Kit lands `shortBadge` (T2631), try a shorter label where the full one cannot fit. Keep matching volumes distinguishable and preserve the full spoken name (T2031, T1974).
+
+On the same virtual disks a background writer finished with matching bytes. Twice, closing an editor just after Cancel in Save triggered another eject. Repeat that sequence with desktop 72 (T111) and check that the question comes forward (T2630). Pull a disk during eject and verify one system warning about that disk, with no action on a replacement bearing the same labels (T2580). Separately, fill the request queue and check that Files offers to try later (T2031).
 
 Keep automatic closing off until Kit holds each volume before delivering files and all 50 handoffs in the [joint trial](16-files-app.md#external-disks) pass again (T2031, T2305, T2325). Check Open With, a selection split between apps, dragging to an app and the file dialog. Retry only files known to have missed delivery because the volume closed.
 
