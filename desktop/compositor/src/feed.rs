@@ -1209,10 +1209,10 @@ impl Comp {
     /// away.)
     fn feed_unheard(&self, i: usize) {
         if self.shell[i].questions.is_some() {
-            self.handle.insert_idle(|state| state.question_over());
+            self.soon(|state| state.question_over());
         }
         if self.shell[i].area.is_some() {
-            self.handle.insert_idle(|state| state.edge_back(edge::Why::Surface));
+            self.soon(|state| state.edge_back(edge::Why::Surface));
         }
     }
 
@@ -1377,7 +1377,7 @@ impl Comp {
             // The lock takes the keyboard, and a key may be in hand here (`feed_is_open`):
             // it goes where it was going, and the lock comes after it. The press is
             // taken now, as that key may be the next one. (Refused, it says so in the log.)
-            self.handle.insert_idle(|state| _ = state.lock_order("the shell's menu"));
+            self.soon(|state| _ = state.lock_order("the shell's menu"));
         }
     }
 
@@ -1465,9 +1465,6 @@ impl Comp {
     pub fn feed_restore(&mut self) {
         if self.feed.conns.values().any(|c| c.restores) {
             self.feed_update();
-            // (It is said after a turn of the loop, whose idle would only come with the
-            // next event.)
-            self.loop_signal.wakeup();
         }
     }
 
@@ -1791,7 +1788,7 @@ impl Comp {
                 })
                 .is_ok();
         if !timed {
-            self.handle.insert_idle(|state| state.feed_send());
+            self.soon(|state| state.feed_send());
         }
     }
 

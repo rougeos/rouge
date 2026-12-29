@@ -5,7 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T19:05Z
+updated: 2026-12-29T21:36Z
+blocked: Built and read; in image 29, whose full run is going. Closed or tried further once it is on main.
 ---
 
 ## Goal
@@ -29,3 +30,4 @@ Windows keeps its own entry, unchanged. A power cut at any moment leaves a compu
 - 2026-12-29T16:27Z The desktop's part is on main (c921faf3da).
 - 2026-12-29T17:25Z In image 29. Its first build is ending; the full run comes right after.
 - 2026-12-29T19:05Z In image 29, whose full run began at 18:34Z; it goes on with that run's result.
+- 2026-12-29T21:36Z blocked: Built and read; in image 29, whose full run is going. Closed or tried further once it is on main.

@@ -136,6 +136,10 @@ Try a small edit, save, then reopen the result in both the new editor and the or
 
 **Hardware decoding ([D442](../decisions/D442-apps-decode-video-in-hardware.md)).** Apps allowed to use the graphics card may also use the video decoder. The goal is hardware playback by default wherever the computer supports the format. Verify the active decoder in the installed player while checking sound, pause and seeking. Record any software fallback separately. OS is checking support across devices and runtimes in T2071.
 
+**System decoder ([D479](../decisions/D479-video-formats-chip-first-then-the-systems-decoders.md)).** The system will decode H.264 and H.265 when the video chip cannot, and AAC sound on every computer. The first test image with this service will grant access only to `com.rougeos.Videos` (T2628).
+
+Once Kit supports `kit.decodesVideo` (T2642), the player will set it to `true` alongside `kit.playsSound`. This adds only `xdg-run/rouge-media/decode:ro` to the Flatpak filesystem permissions. The image must also grant the player access to that socket.
+
 **Proposed by the owner on 26 December 2026 (T1685).** Connect to a Plex or Jellyfin server, choose a library and browse its contents in the video player. For example, someone could open a movie’s details or pick a season and find an episode. Show when the server is unavailable so a connection problem never looks like an empty library.
 
 For the library trial, test a known server address separately from automatic discovery. Under [D454](../decisions/D454-each-persons-apps-share-a-network-of-their-own.md), `localhost` reaches the same person’s networked apps and containers. Image 22 does not forward discovery traffic. Check discovery again with the relay in T2333.

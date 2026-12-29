@@ -1,0 +1,33 @@
+---
+id: T2657
+title: Accounts: a person's folder turned read-only on a completely full disk, though its room was set aside
+status: in-progress
+owner: full-disk-write
+area: os
+created: 2026-12-29
+updated: 2026-12-29T22:34Z
+parent: T178
+---
+
+## Goal
+
+When the disk is full, a person's folder goes on working in the room that is set aside for it.
+
+In main's run of 29 December (52582834591, accounts short-5, test S-C) that did not hold once. The test had filled the disk to its end as the system itself, the disk's own records too. Then the person's folder was filled. The disk refused a write into room that counted as set aside, and the folder's file system turned read-only.
+
+Nothing was lost in silence: every file was there afterwards, and the sign-out said that data may be lost.
+
+It is rare: the same test passed in the full run of image 29 before it. A folder that turned read-only on 27 December had another cause, a shrink that was ended half way (T178); that repair holds.
+
+## Done when
+
+- [ ] What refused the write is known, shown with the kernel's own lines, and how often it happens
+- [ ] It is known whether a person can get there in daily use, or only the test, which fills the disk as the system itself
+- [ ] Repaired with a test that fails without the repair, or a proposal with its cost is with the coordinator
+
+## Log
+
+- 2026-12-29T21:27Z Started: reading the run, the kernel's source and the earlier repeats' tools.
+- 2026-12-29T21:30Z Read in the kernel's source of our pin: a write into a NOCOW file's set-aside space still asks the outer file system for bookkeeping room (A5 of spec 26). Trial of it on a hosted runner with the run's image.
+- 2026-12-29T21:46Z On a hosted runner, the image of the run: with the outer disk's bookkeeping full, a plain 4 KiB write into a set-aside NOCOW file is refused with no room (kernel needs 384 KiB free there, 368 KiB were left). Seven repeat jobs started, with and without T2494.
+- 2026-12-29T22:34Z The sharp case (leave less than one write's room of bookkeeping on the disk, then fill the folder): the folder turned read-only in 15 of 15 rounds, on images with and without T2494. The counting jobs ran over their time limit and are started again, printing as they go.

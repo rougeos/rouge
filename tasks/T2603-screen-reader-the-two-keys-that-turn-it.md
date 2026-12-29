@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T19:34Z
+updated: 2026-12-29T21:59Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2423
@@ -21,10 +21,16 @@ It starts when the base has said how the reader and the voice are started and sp
 
 ## Choice
 
-Setup and the installer were to speak with words of their own, like the lock screen. We would now rather run the screen reader itself there: these are whole forms with lists and text fields, and nobody's data is on them yet. The lock screen and sign-in keep words of their own. May we plan it that way?
+Two choices about the screen reader before anyone is signed in.
 
-1. Run the screen reader in setup and the installer
-2. Keep words of their own there too
+**Setup and the installer.** They were to speak with words of their own, like the lock screen. We would now rather run the screen reader itself there: these are whole forms with lists and text fields, and nobody's data is on them yet. The lock screen and sign-in keep words of their own.
+
+**Sign-in after a restart.** It could remember that the reader was on. Who needs it then hears the screen at once, without looking for the key. The computer also speaks then for anybody who sits down at it, until the key is pressed.
+
+1. The reader in setup and the installer, and sign-in remembers
+2. The reader in setup and the installer, and sign-in starts silent
+3. Words of their own in setup and the installer, and sign-in remembers
+4. Words of their own in setup and the installer, and sign-in starts silent
 
 Lean: 1
 
@@ -102,3 +108,15 @@ Lean: 1
   - Next: the keys at sign-in and in setup, then the compositor's speaker against a stand-in voice. Both outside harnesses read them before they land.
 - 2026-12-29T19:34Z The plan has the list that the base's coordinator asked for: each place where a secret is typed or shown and each kind of system question, with what the voice and the reader may say of it, and how a test proves it with a marker. The base takes the six requests as a task of its own, for an image after the 31st.
 - 2026-12-29T19:34Z asked: Setup and the installer were to speak with words of their own, like the lock screen. We would now rather run the screen reader itself there: these are whole forms with lists and text fields, and nobody's data is on them yet. The lock screen and sign-in keep words of their own. May we plan it that way? (1: Run the screen reader in setup and the installer; 2: Keep words of their own there too)
+- 2026-12-29T19:35Z speaks: pieces 1 (keys at sign-in and in setup) and 2 (the compositor's speaker, stand-in voice) are on kit/t2603-speaks as two commits; hosted checks follow.
+- 2026-12-29T20:06Z reworded: Two choices about the screen reader before anyone is signed in. **Setup and the installer.** They were to speak with words of their own, like the lock screen. We would now rather run the screen reader itself there: these are whole forms with lists and text fields, and nobody's data is on them yet. The lock screen and sign-in keep words of their own. **Sign-in after a restart.** It could remember that the reader was on. Who needs it then hears the screen at once, without looking for the key. The computer also speaks then for anybody who sits down at it, until the key is pressed. (1: The reader in setup and the installer, and sign-in remembers; 2: The reader in setup and the installer, and sign-in starts silent; 3: Words of their own in setup and the installer, and sign-in remembers; 4: Words of their own in setup and the installer, and sign-in starts silent)
+- 2026-12-29T20:06Z The base's page on the voice before sign-in is read and agreed (T2650): one unit that the compositor starts with the reader and stops, playing only; the same on the installer's stick; the volume keys at these screens are ours, as nothing acts on them there today. The owner has both open choices in one question. Nothing speaks before the system has started (a recovery key at start-up); that gap is with the lead coordinator.
+- 2026-12-29T20:07Z Decided by the lead coordinator: the screens before the system has started (a recovery key at start-up, the emergency text login, the stick's "cannot start") are a known gap of the first release, for after it. Written into D478, on kit/joint-76.
+- 2026-12-29T20:07Z The base writes the gap into D478 itself; the text on kit/joint-76 is taken out again.
+- 2026-12-29T20:32Z speaks: the voice's units as settled with the base are a commit on kit/t2603-speaks; hosted checks on both processors and the faults are running.
+- 2026-12-29T21:04Z speaks: pieces 1 and 2 and the voice's units are on kit/t2603-speaks at 8f0a41d2f7.
+  - Hosted: unit tests (751), clippy both ways, the reader, voice, lock, greeter and power steps (pixman), and the plain-build check pass on arm64 at 8f0a41d2f7 and on x86_64 at 2dcc770e5f (only checks changed since). Faults put back were each seen red. Waits for the coordinator and the two outside harnesses.
+- 2026-12-29T21:05Z Pieces 1 and 2 and the voice's units are built (kit/t2603-speaks, 8f0a41d2f7): the two keys count at sign-in and setup too, and the compositor says "Screen reader on" and "off" itself where no reader runs. Read by the coordinator; both outside readings are under way. For the 77th.
+- 2026-12-29T21:11Z The first outside reading is back and worth a round: the voice's worker is made simpler and stricter about what still counts as it speaks, about its limits, and about the unit it starts and stops. For the 77th.
+- 2026-12-29T21:38Z The base's half is there (T2650): sound and voice at the sign-in screen and in first setup, measured with the real voice server. Its first answer takes up to 2 s, so the first sentence gets more time, and the voice stays 10 s after the reader is turned off. The desktop's half follows that in the 77th.
+- 2026-12-29T21:59Z speaks: the outside readings' findings and the base's measured voice are in kit/t2603-speaks (cc1e423a1c): the voice's thread is a step function, cold start 5 s, target off 10 s after the keys. Hosted checks on both processors and the faults are running.
