@@ -24,6 +24,8 @@
 //!   the system's has the keyboard, or Command-Tab is held), nor for a number that no window has.
 //! - **It says** `{"move":12}`, by the same rules: that window comes forward too, and the pointer moves it from
 //!   then on, until a press puts it down (dock_move.rs).
+//! - **The keyboard**: `"dockKeys":2` while the dock has it by its key (dock_keys.rs), how often it was
+//!   brought it; `{"dock":"leave"}` gives it back.
 //! - **It says** `{"dock":"look"}` too, once for each app that could not open: a dock that hides is seen for a
 //!   while (hiding.rs). For one that does not hide it is nothing.
 
@@ -75,6 +77,7 @@ pub enum Say {
     Bring(Bring),
     Move(Move),
     Look(Look),
+    Leave(Leave),
 }
 
 /// `{"bring":12}`.
@@ -104,6 +107,20 @@ pub struct Look {
 #[serde(rename_all = "lowercase")]
 enum Word {
     Look,
+}
+
+/// `{"dock":"leave"}`: it opened something, and the keyboard it was brought (dock_keys.rs) is done with.
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Leave {
+    #[serde(rename = "dock")]
+    _leave: Left,
+}
+
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Left {
+    Leave,
 }
 
 impl Dock {
@@ -194,6 +211,7 @@ impl Comp {
             Say::Bring(Bring { bring }) => (bring, false),
             Say::Move(Move { window }) => (window, true),
             Say::Look(_) => return self.hiding_shows(),
+            Say::Leave(_) => return self.dock_keys_leave(),
         };
         if !self.feed_is_pressed(i, "a window") {
             return;

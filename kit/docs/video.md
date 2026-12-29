@@ -31,9 +31,14 @@ closes, as long as the app runs.
 ## The element
 
 `<Video>` fills its parent. The picture is whole, in its proportions and in the middle, with black
-around it, whatever its size. It draws no control, takes no pointer, keys or focus, and says nothing
+around it, whatever its size: turned as the file says (a phone's video stands upright), and with the
+file's shape of a pixel. It draws no control, takes no pointer, keys or focus, and says nothing
 of a file it cannot play: the app reads `state` and says it. `label` is its accessible name (default
 "Video"); `className`, `style` and `testID` are the box's.
+
+Where no sound can be played (no sound server, or an app without `playsSound`) the picture plays in
+silence, and nothing says so. When the sound server goes away in the middle, the player begins the
+file again where it was, silent: the picture stands for a moment.
 
 ## What plays
 
@@ -57,4 +62,39 @@ opened. Each picture goes to a surface and never through JavaScript. The surface
 its pictures are of their own size (`SurfaceClient::is_picture_only`), and the backend has the
 renderer scale them into the box; a web view's surface is drawn as before, a pixel for a pixel.
 
-The check is the behaviour part `video` (`packages/components/test/video.py`).
+A frame says how it is seen (`Frame::form`: the turn, the shape of a pixel, the colors of a YCbCr
+picture), and the renderer draws it so: no pixel is moved for a turn.
+
+- **A video chip's decoder** (`va`, V4L2) hands its pictures over as dmabufs, which go to the surface as
+  they are, with the sample lent until the graphics card has read it. The decoder is asked for four
+  buffers more than it needs. Where the decoder cannot give them, or the graphics card refuses one (an
+  unknown format or modifier, or a chip on another card), the player says so on stderr, begins the file
+  again where it was, and the pictures go through memory.
+- **Otherwise** they are NV12 in memory (10 bits are cut to 8), uploaded, and made colors by the
+  renderer. Of an odd width or height the last column or row is left out.
+
+The check is the behaviour part `video` (`packages/components/test/video.py`), and `crates/video`'s
+own (`cargo test -p kit-video --features test-hooks`).
+
+## On a machine with a video chip
+
+No hosted machine has one, so this is a person's to run, from `kit/`, with an H.264 file:
+
+```sh
+cargo run --release -p kit-video --example chip -- FILE
+```
+
+It plays twenty seconds without a window and prints the decoder (`vah264dec`, `v4l2slh264dec`), whether
+the pictures were dmabufs or memory, and the share of a processor. In a window, where the graphics card
+must take the dmabufs: build the native module and the check's app, and give it the file under the name
+its "Wide" button opens.
+
+```sh
+crates/node-host/build-addon.sh
+(cd packages/components/test/app && node ../../../cli/node/cli.mjs build --entry video.tsx --css app.css --out dist/video.mjs)
+d=$(mktemp -d) && ln -s "$(realpath FILE)" "$d/wide.webm" && VIDEO_DIR="$d" node packages/components/test/app/dist/video.mjs
+```
+
+Press Wide, then Play. The terminal says `kit: surface dmabuf ...` once when a dmabuf reached the
+renderer; `kit: video: a dmabuf was refused` or `kit: surface frame: not read` says that it did not
+take it. `top -p $(pgrep -f dist/video.mjs)` gives the processor's share.

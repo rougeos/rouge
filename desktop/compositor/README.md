@@ -622,6 +622,12 @@ shares no build with the renderer.
   app is in front, its app id and its title, from a descriptor only the pieces that ask for it get
   (`feed = yes`; `ROUGE_SHELL_FEED`, lines of JSON; who can read it and what it says are in
   "Security notes").
+- **The dock's key** (T2613; `src/dock_keys.rs`, whose top has the rules; step `dock_key`): Control-F3 (or the
+  key that F3 is without Fn) gives the dock the keyboard and then the key; no window is sent it. The dock keeps the
+  keyboard through its own menus and cards and gives it back at the key again, at Escape, at a press elsewhere and
+  at `{"dock":"leave"}` on its feed. Its feed's state line says `dockKeys`; the launcher asks for it with
+  `{"toDock":true}`, on a press of its own. Not while the screen is locked, while another grab is open or a surface
+  holds the keyboard for itself, while a button is held, or over a full screen window.
 - **The screen reader's keys** (T2603; `src/reader.rs`, whose top has the rules): in a person's
   session the compositor serves `org.freedesktop.a11y.KeyboardMonitor` under the name
   `org.freedesktop.a11y.Manager`, for the unit `rouge-screen-reader.service` alone. Not there:
@@ -836,8 +842,8 @@ shares no build with the renderer.
     connection ends with it, so nothing that comes late has a way in.
 - **The question for an administrator** (T2380; `src/administrator.rs`): a restart with somebody else signed in,
   another person's network or device forgotten, one's own app data shown. The account service puts it to the
-  compositor in front, on the connection of the check, and has the password for it from there. The service is still
-  told that the words are not known (`people`, version 1), so that it puts none.
+  compositor in front, on the connection of the check, and has the password for it from there. It puts one only to a
+  compositor that has said version 2 of `people`.
   - Each has a number. An answer that has one is never taken for the lock's.
   - `test/administrator-lines.jsonl` has every line and whole conversations. It is the base system's own, for both halves.
   - **It is over all of the desktop**, on the screen with the pointer, and everything behind it is dimmed, on each

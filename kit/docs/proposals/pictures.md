@@ -150,15 +150,23 @@ fresh sandbox for each open file, without access to the app's other files or the
 stock Freedesktop Platform 26.08, this call decoded JPEG, PNG and AVIF on x86_64 and arm64 (T1017).
 
 **PDF in Preview (T2646).** The helper currently returns `unsupported` for a PDF in a Flatpak.
-The extension omits the MIT-licensed `page` decoder. In the image, this decoder runs Poppler's
+The extension omits the `page` decoder. In the image, this decoder runs Poppler's
 `pdfinfo` for page details and `pdftoppm` for pixels. These GPL programs run as separate processes
 and use `libpoppler`. The stock Platform lacks those programs.
 
-In the December 27 arm64 test image, the two programs and library occupied 5,169,032 bytes,
-consistent with the [base system's measurement](../../../os/docs/picture-helper.md#our-own-apps-in-a-flatpak).
-That revision of `page` added 484,944 bytes. Before packaging, T2647 will measure the current
-files, dependencies and license notices on both architectures. The helper will need to find
-the programs in the extension and read both pages of a test PDF with the same file access.
+On December 29 the lead coordinator approved including Poppler 26.11.0 in a separate folder
+with its own notice and license texts (T2647, [D477](../../../decisions/D477-gpl3-with-permissive-kit-and-cla.md)).
+The estimated cost per shared extension includes the decoder, both programs, the library and the
+license texts. The x86_64 estimate uses the arm64 decoder size.
+
+| Architecture | Installed | Download |
+| --- | ---: | ---: |
+| arm64 | 5.69 MB | 2.15 MB |
+| x86_64 | 6.07 MB | 2.39 MB |
+
+OS checked the other library names against both Platforms. The
+[packaged helper](../../../os/docs/picture-helper.md#our-own-apps-in-a-flatpak) still needs to
+find the two programs in the extension and read both pages of a test PDF with the same file access.
 
 - **Where.** `/app/lib/kit/libexec/rouge/picture-helper`, with its decoders beside it as on the image.
 - **How.** The platform's own `flatpak-spawn --sandbox --no-network --directory=/` makes the

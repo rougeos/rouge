@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { startApp } from "@rouge-kit/apps";
 import { controller, log } from "@rouge-kit/react";
 import { useAppStates } from "@rouge-kit/shell-app-states";
-import { openLauncher, quitApps, showDock } from "@rouge-kit/shell-feed";
+import { leaveDock, openLauncher, quitApps, showDock } from "@rouge-kit/shell-feed";
 import { noteStart } from "@rouge-kit/shell-launcher/starts";
 import { apps as installedApps, useSystemValue } from "@rouge-kit/system";
 import { canMove, dockRow, hasEnded, minimizedWindows, type DockApp, type DockWindow } from "./dockRow.ts";
@@ -124,37 +124,50 @@ export const useDockApps = controller(function useDockApps(isHiding: boolean): D
     }
   };
 
+  const press = (app: DockApp) => {
+    switch (app.condition) {
+      case "closed":
+      case "ended":
+      case "unopened":
+      case "unasked":
+      case "changed":
+        return start(app);
+      case "running":
+        onAsk(app);
+        // (One with no window opens one, as it is started.)
+        return app.isInFront || bring(app) ? undefined : start(app);
+      case "starting":
+        return undefined;
+      case "late":
+      case "stuck":
+        onAsk(app);
+        bring(app);
+    }
+  };
+
   return {
     apps,
     minimized,
     movingApp: apps?.find(app => app.windows.some(({ isMoving }) => isMoving))?.name,
-    onLauncher: openLauncher,
+    onLauncher: () => {
+      openLauncher();
+      leaveDock();
+    },
+    // What opens or comes forward takes the keyboard with it, where the dock was brought it (T2613).
     onPress: app => {
-      switch (app.condition) {
-        case "closed":
-        case "ended":
-        case "unopened":
-        case "unasked":
-        case "changed":
-          return start(app);
-        case "running":
-          onAsk(app);
-          // (One with no window opens one, as it is started.)
-          return app.isInFront || bring(app) ? undefined : start(app);
-        case "starting":
-          return undefined;
-        case "late":
-        case "stuck":
-          onAsk(app);
-          bring(app);
-      }
+      press(app);
+      leaveDock();
     },
     onAsk,
-    onBring,
+    onBring: window => {
+      onBring(window);
+      leaveDock();
+    },
     onMove: ({ windows }) => {
       const last = windows.find(canMove);
       if (last !== undefined) {
         onMove(last.window);
+        leaveDock();
       }
     },
     onKeep: ({ id }, isKept) => onKeep(id, isKept),
@@ -171,7 +184,11 @@ export const useDockApps = controller(function useDockApps(isHiding: boolean): D
         // As Quit at its icon in the menu bar: there is no window that could ask.
         forceQuit(app);
       }
+      leaveDock();
     },
-    onForceQuit: forceQuit,
+    onForceQuit: app => {
+      forceQuit(app);
+      leaveDock();
+    },
   };
 });

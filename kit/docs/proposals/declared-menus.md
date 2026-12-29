@@ -99,7 +99,7 @@ What holds, and is checked by the compositor, not by whoever read the file:
 - **Never text.** A shortcut needs `Control` or `Alt`, unless its key is `F1` to `F12`. There is no `Return`, `Escape`,
   `space` or `Backspace`.
 - **Never the desktop's keys.** `Command` cannot be written. Refused too, with and without `Shift`: `Control-Escape`, `Alt-Tab`,
-  `Alt-F4`, and `Control-Alt` with an `F` key or `Delete`.
+  `Alt-F4`, and `Control-Alt` with an `F` key or `Delete`; and `Control-F3` without `Shift`, the dock's.
 - The key is looked up in the person's keyboard layouts (the active one first). `Shift` is added where a sign needs it
   there, as `plus` does on many, but never for a digit: where the digits are typed with `Shift` (French, Czech), the
   digit's key is pressed alone. A key that no layout of theirs gives leaves the row gray.

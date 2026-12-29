@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-29T19:14Z
-blocked: Waiting for OS T2647 to report current sizes and licenses, then deliver the shared decoder. Check a two-page PDF in packaged Preview with the read-only document grant from T844.
+updated: 2026-12-29T19:24Z
+blocked: Waiting for the built extension and the two-page check in T2647. Preview also needs the installed read-only grant from T844.
 ---
 
 ## Goal
@@ -28,3 +28,7 @@ The way a confined helper gets one file is settled and seen (T701). For PDF the 
   - The decoder changed after this build. This excludes notices and any other missing libraries. Sent OS the figures and the absolute link from Poppler’s COPYING to the common license directory. The package needs the actual text.
 - 2026-12-29T19:14Z Updated the Apps plan, T103 and the picture proposal to distinguish delivered images from packaged PDF support. OS accepted T2647 to measure the current package on both architectures. Lead has the preliminary size and license information.
 - 2026-12-29T19:14Z blocked: Waiting for OS T2647 to report current sizes and licenses, then deliver the shared decoder. Check a two-page PDF in packaged Preview with the read-only document grant from T844.
+- 2026-12-29T19:23Z OS measured the planned package in T2647. Poppler 26.11.0, its license texts and the page decoder together cost about 5.69 MB installed and 2.15 MB compressed on arm64. The x86_64 estimates are 6.07 and 2.39 MB, using the arm64 size for the decoder.
+  - OS found the remaining libraries by name on both Platforms. Running there and measuring the final builds remain open. OS will show the figures before packaging. Poppler stays separate with its own notices.
+- 2026-12-29T19:23Z blocked: Waiting for the built extension and the two-page check in T2647. Preview also needs the installed read-only grant from T844.
+- 2026-12-29T19:24Z The lead coordinator approved the shared package on December 29 with Poppler as separate programs and their own NOTICE under D477. OS received the approval too. Keep the installed and download estimates separate from the measurements of the eventual build.

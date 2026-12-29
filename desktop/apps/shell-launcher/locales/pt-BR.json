@@ -75,7 +75,7 @@
         "src/launcherField.tsx:96",
         "src/shortcutsList.tsx:104",
         "src/shortcutsPanel.tsx:129",
-        "src/useAppCommands.ts:105"
+        "src/useAppCommands.ts:106"
       ],
       "state": "draft",
       "translation": "Atalhos de teclado"
@@ -84,7 +84,7 @@
       "source": "Launcher",
       "where": [
         "src/launcherPanel.tsx:229",
-        "src/useAppCommands.ts:104"
+        "src/useAppCommands.ts:105"
       ],
       "state": "draft",
       "unsure": "The panel of apps and search: no settled name.",
@@ -171,10 +171,18 @@
       "state": "draft",
       "translation": "Pesquisar atalhos"
     },
+    "AxjoTV4Z": {
+      "source": "Go to the Dock",
+      "where": [
+        "src/useAppCommands.ts:107"
+      ],
+      "state": "draft",
+      "translation": "Ir para o Dock"
+    },
     "TVjQaWt2": {
       "source": "Lock Screen",
       "where": [
-        "src/useAppCommands.ts:106"
+        "src/useAppCommands.ts:108"
       ],
       "state": "draft",
       "translation": "Bloquear tela"
@@ -182,7 +190,7 @@
     "uNhOGYCf": {
       "source": "Screen Reader",
       "where": [
-        "src/useAppCommands.ts:107"
+        "src/useAppCommands.ts:109"
       ],
       "state": "draft",
       "translation": "Leitor de tela"
