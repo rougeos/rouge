@@ -108,14 +108,6 @@ fn main() -> ExitCode {
 /// that cannot be understood leaves what is there; one that is not there is our own look.
 fn look(is_on: bool, desktop: &Path, data: &Path) -> Result<(), String> {
     let failed = |error: Errno| error.to_string();
-    let appearance = match open(desktop, FOLDER, Mode::empty()) {
-        Ok(folder) => match read(&folder, APPEARANCE)?.0 {
-            text if text.is_empty() => Appearance::default(),
-            text => Appearance::parse(text.as_bytes())?.0,
-        },
-        Err(Errno::NOENT) => Appearance::default(),
-        Err(error) => return Err(failed(error)),
-    };
     // Flatpak gives a sandbox the icons only if their folder is there as the app starts, so it is made
     // here, before the session's apps.
     let mut folder = open(data, FOLDER, Mode::empty()).map_err(failed)?;
@@ -136,6 +128,14 @@ fn look(is_on: bool, desktop: &Path, data: &Path) -> Result<(), String> {
     if !is_on {
         return gone(unlinkat(&folder, KDE, AtFlags::empty())).map_err(failed);
     }
+    let appearance = match open(desktop, FOLDER, Mode::empty()) {
+        Ok(folder) => match read(&folder, APPEARANCE)?.0 {
+            text if text.is_empty() => Appearance::default(),
+            text => Appearance::parse(text.as_bytes())?.0,
+        },
+        Err(Errno::NOENT) => Appearance::default(),
+        Err(error) => return Err(failed(error)),
+    };
     let new = rouge_portal::appearance::kde_file(&appearance);
     // A link, or what cannot be read, is replaced: the folder is ours alone.
     if read(&folder, KDE).is_ok_and(|(old, _)| old == new) {
