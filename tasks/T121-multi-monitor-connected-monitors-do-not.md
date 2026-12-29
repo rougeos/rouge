@@ -1,11 +1,11 @@
 ---
 id: T121
 title: Multi-monitor: connected monitors do not flash when another is plugged in (D171)
-status: queued
-owner: kit coordinator
+status: in-progress
+owner: t121-hotplug
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T01:44Z
+updated: 2026-12-29T10:39Z
 ---
 
 ## Goal
@@ -29,3 +29,6 @@ Open points are Q166. Created by the OS coordinator from the owner's message; th
 
 - 2026-12-18T01:44Z assigned: kit coordinator
 - 2026-12-18T01:44Z Taken by the kit coordinator. Queued with the other compositor work (T106 to T111, T120): it starts when the shell's compositor is built (D66), and its requirements go into that design from the start.
+- 2026-12-29T10:36Z assigned: t121-hotplug
+- 2026-12-29T10:38Z started
+- 2026-12-29T10:39Z The second-screen path exists (T985, behind ROUGE_COMPOSITOR_SCREENS=all, off in the image). Added a kernel-side check to test/screens-check.py (first CRTC never switched, at most 1 refresh missed). Trial with two faults on both processors: desktop run 52502908440.
