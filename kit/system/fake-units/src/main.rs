@@ -45,6 +45,8 @@ const SERVICE: &str = "org.freedesktop.systemd1.Service";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 
 type Failure = Box<dyn std::error::Error>;
+/// Of a unit that is asked for.
+type Properties<'v> = Vec<(String, Value<'v>)>;
 type Row<'a> = (&'a str, &'a str, &'a str, &'a str, &'a str, &'a str, OwnedObjectPath, u32, &'a str, OwnedObjectPath);
 
 #[derive(Default)]
@@ -234,7 +236,7 @@ impl Units {
             "StartTransientUnit" => {
                 let unit = {
                     let body = call.body();
-                    let (unit, _, _, _): (String, String, Vec<(String, Value)>, Vec<(String, Vec<(String, Value)>)>) = body.deserialize()?;
+                    let (unit, _, _, _): (String, String, Properties<'_>, Vec<(String, Properties<'_>)>) = body.deserialize()?;
                     unit
                 };
                 say(&json!({ "called": member, "unit": unit }).to_string());
