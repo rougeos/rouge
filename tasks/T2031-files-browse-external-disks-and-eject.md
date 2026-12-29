@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-29T10:36Z
+updated: 2026-12-29T10:47Z
 blocked: Waiting for the image 26 VM evidence on df51840afd and Kit’s desktop 72 integration through e59dbbe24f. Recheck New Window after installation. The chooser and NTFS Save trials still need T659, T2035 and T2305.
 parent: T117
 ---
@@ -379,3 +379,4 @@ Start with a focused design round and the interface with the system. Check the i
   - Both windows showed the card’s Harbor.jpg, selected only in the first. Closing the second kept the original selection. Their saved rows stayed in Home. Eject from the other partition returned to Home and its different Photos folder.
   - Sent Kit e59dbbe24f for desktop 72. OS confirmed case 4b on the pinned df51840afd build will record the quick separate close after cancelling Save, the eject number and mount state.
 - 2026-12-29T10:36Z blocked: Waiting for the image 26 VM evidence on df51840afd and Kit’s desktop 72 integration through e59dbbe24f. Recheck New Window after installation. The chooser and NTFS Save trials still need T659, T2035 and T2305.
+- 2026-12-29T10:47Z Kit confirmed e59dbbe24f is in the desktop 72 queue after both sidebar commits. Kit is investigating the quick close after cancelling Save in T111.

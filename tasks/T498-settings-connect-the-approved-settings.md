@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T09:55Z
-blocked: Waiting for desktop 70’s installed menu and live service checks, desktop 71’s full and installed microphone checks after T2569, and T372 design review. Compare Sound with the menu on image 24.
+updated: 2026-12-29T10:47Z
+blocked: Waiting for desktop 70’s installed menu and service checks, desktop 71’s combined and installed microphone checks and T372 design review. The single active output matched on image 24. The additional sound cases remain in T2477.
 parent: T118
 ---
 
@@ -358,3 +358,7 @@ Kit is designing the layout in T372. Start with one real setting or status, such
 - 2026-12-29T09:10Z blocked: Waiting for desktop 70’s installed menu and live service checks, desktop 71’s full and installed microphone checks after T2569, and T372 design review. Compare Sound with the menu on image 24.
 - 2026-12-29T09:11Z Desktop 71 candidate 8cb912968a includes T2569 at 0cce73d6bf and the microphone controls. I compared all of apps/settings with d2ebb9c428 and all four T2569 files with e0b3a39618. They match the two Linux trials. Combined and installed checks remain open.
 - 2026-12-29T09:55Z Desktop 70 reached main at 321a7949e8 with e85901ad22 for Wi-Fi, Bluetooth and Keyboard and 6368c8c8af for identity checks. The Settings tree matches the reviewed candidate. The microphone change follows separately in desktop 71.
+- 2026-12-29T10:45Z I compared the image 24 test PC pictures. The active output checked in the sound menu is the same one Settings shows under Play Through. Settings shows 40% with Mute off. OS confirmed the same name from the sound server. The device name stays private.
+  - This verifies one connected output. T2477 tracks the remaining checks for inputs, repeated output types and stable identifiers on image 26.
+- 2026-12-29T10:45Z blocked: Waiting for desktop 70’s installed menu and service checks, desktop 71’s combined and installed microphone checks and T372 design review. The single active output matched on image 24. The additional sound cases remain in T2477.
+- 2026-12-29T10:47Z Checked the desktop 71 candidate at a2ac14fac6 against the T2445 note. All five Settings switches have their visible wording in a SectionRow. Their accessibility labels stay on the switches. No code change needed.
