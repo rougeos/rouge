@@ -4018,6 +4018,7 @@ pub fn ensure_initial_configure(state: &mut Comp, surface: &WlSurface, hides: bo
         // layer-shell protocol leaves it to us, and wlroots answers each).
         let answers = state.take_size_asked(l.layer_surface());
         let before = l.layer_surface().with_pending_state(|s| s.size);
+        crate::kept_room::settle(&mut map, &state.shell);
         map.arrange();
         if !hides && (!sent || (answers && l.layer_surface().with_pending_state(|s| s.size) == before)) {
             l.layer_surface().send_configure();

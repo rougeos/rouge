@@ -59,6 +59,7 @@ mod grips_show;
 mod held_screens;
 mod hiding;
 mod idle;
+mod kept_room;
 mod launched;
 mod launcher;
 mod letters;
