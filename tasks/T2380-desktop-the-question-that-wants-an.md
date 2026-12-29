@@ -5,7 +5,7 @@ status: in-progress
 owner: t1922-typing-build
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T18:47Z
+updated: 2026-12-29T22:09Z
 parent: T878
 ---
 
@@ -104,3 +104,7 @@ It is built after the change between two people (T2315), on the same connection.
 - 2026-12-29T18:47Z The last piece is green on both processors, joined in the 75th (gh-52585174064, gh-52585204843).
   - 747 unit tests; the parts question, between, sign-in and lock (103 lines); the six steps it touches.
   - Left: the owner's word on the look, and a trial on an image with the real account service (os takes it with T1607).
+- 2026-12-29T19:28Z On main (cbceefe867). Left: the owner's word on the look, and the trial on image 30 with the real account service.
+- 2026-12-29T20:37Z One check of the administrator's prompt was red twice on arm64 today (whether its button may ask): it judged before the stand-in service had the password in hand, unlike its neighbours. It waits for that now (kit/joint-76); proof on both processors under way.
+- 2026-12-29T20:59Z The cause of the red check is proven: with a stand-in service that notes the password 50 ms late the old check is red three times of three in that very place, and the repaired one is green (gh-52610878393); without the delay it is green five times of five on both processors and red when the button is never pressed (gh-52608614833, gh-52608639089). Two neighbouring checks do not take such a delay either; why is being looked at.
+- 2026-12-29T22:09Z On main with the 76th: whether the button asks is judged once the service has the password in hand.

@@ -5,8 +5,8 @@ status: in-progress
 owner: t2411-drag-stop
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T21:36Z
-blocked: The base's twenty-second image, which has this build: a real sleep, and its test of a compositor that hangs (T2442).
+updated: 2026-12-29T18:53Z
+blocked: The test computer: the longest pause of the compositor's loop after a real sleep, the one measure still missing. Everything else is on main.
 parent: T114
 ---
 
@@ -24,8 +24,8 @@ The time must be long enough that slow work never sets it off: a slow disk, a gr
 
 - [ ] The longest time the compositor's loop goes without turning is measured: in the whole check, at a start, at a change of screens, after a sleep and on a busy machine
 - [x] The unit is watched for as long as the compositor runs, with a time that is at least four times the longest one measured
-- [ ] A check stops the compositor while somebody is there, and sees it ended and started again, locked; a fault takes the sign of life away
-- [ ] specs/34-session.md says it, and the base's test of the session has it
+- [x] A check stops the compositor while somebody is there, and sees it ended and started again, locked; a fault takes the sign of life away
+- [x] specs/34-session.md says it, and the base's test of the session has it
 
 ## Log
 
@@ -76,3 +76,7 @@ The time must be long enough that slow work never sets it off: a slow disk, a gr
 - 2026-12-28T19:19Z In the 65th's joint tree (kit/joint-65), on main with that build, about 22:30Z. The compositor's run of that tree is green on both processors.
 - 2026-12-28T19:56Z On main with the 65th build (3d698d72c). Left: a real sleep, the base's test and its limit of starts (T2442).
 - 2026-12-28T21:36Z blocked: The base's twenty-second image, which has this build: a real sleep, and its test of a compositor that hangs (T2442).
+- 2026-12-29T18:53Z checked: A check stops the compositor while somebody is there, and sees it ended and started again, locked; a fault takes the sign of life away
+- 2026-12-29T18:53Z checked: specs/34-session.md says it, and the base's test of the session has it
+- 2026-12-29T18:53Z The base's test is done, on the image and once on the test computer: a desktop stopped in front of a person was ended within the limit, and a new one ran soon after. That it comes back locked is seen in the virtual machine's test. specs/34-session.md has the limits.
+- 2026-12-29T18:53Z blocked: The test computer: the longest pause of the compositor's loop after a real sleep, the one measure still missing. Everything else is on main.

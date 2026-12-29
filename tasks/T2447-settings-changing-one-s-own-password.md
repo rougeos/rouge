@@ -5,7 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T18:15Z
+updated: 2026-12-29T21:36Z
+blocked: Built and read; in image 29, whose full run is going. Closed or tried further once it is on main.
 parent: T2446
 ---
 
@@ -62,3 +63,4 @@ The account is made for the test and goes with the machine. The page comes with 
 - 2026-12-29T18:14Z checked: On the TEST image, a person made for the test changes their password in the installed Settings; after a sign-out the new one opens the account and its folder, and the old one does not.
 - 2026-12-29T18:14Z checked: The row was seen red with a build that has no password page, and green with the one that has it.
 - 2026-12-29T18:15Z Read and in image 29: the row changes the password with pointer and keyboard, signs out, and shows that the old password opens nothing while the new one and the recovery key open the account and its files. 36 seconds. It closes when image 29's run is green.
+- 2026-12-29T21:36Z blocked: Built and read; in image 29, whose full run is going. Closed or tried further once it is on main.

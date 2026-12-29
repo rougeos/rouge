@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-29T19:23Z
-blocked: Waiting for Kit T2648 and an installed retry with OS. Check a built-in app, one of two copies, a helper and a document with unsaved changes. Try Cancel, then Save. A visible X11 window needs T919.
+updated: 2026-12-29T23:02Z
+blocked: Waiting for the installed image trials on both architectures. Check Cancel, Save and reopen with desktop 76. Repeat the two-copy response and recovery on installed desktop 77. The visible X11 case needs T919.
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ Coordinate with kit-coordinator (which is wiring Quit / Force Quit for running a
 ## Done when
 
 - [x] Selecting a running app in Task Manager enables Quit / Force Quit actions
-- [ ] Quit closes the selected app gracefully and Force Quit terminates it (with helper processes), verified on Linux
+- [x] Quit closes the selected app gracefully and Force Quit terminates it (with helper processes), verified on Linux
 - [x] No button in Task Manager is permanently disabled for a valid selected app
 
 ## Log
@@ -80,3 +80,33 @@ Coordinate with kit-coordinator (which is wiring Quit / Force Quit for running a
 - 2026-12-29T19:23Z Reviewed T853 on image 28, hosted x86_64. Force Quit ended a hung app, removed a helper with its app and left a second copy and another account’s app running. When the launch set changed under the warning, the warning closed without acting.
   - Quit reached none of the visible apps. T2648 reports that the session manager omitted the marker the compositor looks for on 25 of 25 units. The unsaved document never received a Quit request. No X11 window opened.
 - 2026-12-29T19:23Z blocked: Waiting for Kit T2648 and an installed retry with OS. Check a built-in app, one of two copies, a helper and a document with unsaved changes. Try Cancel, then Save. A visible X11 window needs T919.
+- 2026-12-29T19:34Z OS confirmed the installed retry will check the selected row ID before acting. The trial will include Cancel, then Save, one of two copies and a helper after T2648.
+- 2026-12-29T19:44Z The Task Manager sorting repair landed at 12143bf955. Both hosted checks kept the selected target while its displayed reading changed. OS has the commit for the installed Quit retry. This leaves the desktop repair in T2648 open.
+- 2026-12-29T19:47Z Desktop 76 includes the sorting and Quit repairs together. Kit reports 82 checks passing with the session manager’s launch link on both architectures, with 12 failing when the compositor looked for the wrong name. The OS trial on an installed image remains open.
+- 2026-12-29T19:50Z OS saw VLC play a clip in a window on the T919 branch at f727c68883. Both outside reviews and the full run are pending. This trial covered opening the window only.
+  - Asked OS to check the selected copy, delivery of Quit and Task Manager’s message when an image has both T919 and T2648. The other Quit checks can proceed as soon as T2648 is on an image.
+- 2026-12-29T20:11Z OS will retry Quit together with T506 and T2649 on the first image with desktop 76. The earliest is image 31. The VLC case joins that trial if T919 is in the image.
+- 2026-12-29T20:47Z I reviewed the arm64 VM pictures, window trees, compositor log and launch IDs in T853. The image’s compositor refused Quit on Settings. Replacing only the compositor with 74b536e688 from run 52605515933 let Settings and Calculator close. Of two Calculators, only the selected launch ended.
+  - Text Editor showed Save Changes. Cancel kept the words. A second Quit and Discard closed it. Calculator’s helper stayed after ordinary Quit, and Task Manager reported remaining processes. The stopped app closed on resuming. A separate Force Quit ended the stopped copy after confirmation.
+  - I also checked the earlier x86_64 process list. Force Quit removed both Calculator scopes including the helper, leaving the other six units. These Linux checks used different builds. Save and a clean install of the combined desktop still need verification.
+- 2026-12-29T20:47Z checked: Quit closes the selected app gracefully and Force Quit terminates it (with helper processes), verified on Linux
+- 2026-12-29T20:47Z After 35 seconds an unresponsive Calculator had a spinner, but Task Manager said it might be saving. The current reply says only that the window stayed open. Kit T2656 will report responsiveness per copy. Keep Force Quit a separate choice and clear an outdated message on recovery.
+- 2026-12-29T20:47Z blocked: Waiting for the first installed image with desktop 76. Check Quit on both architectures from sign-in, one of two copies, helpers and unsaved work. Cancel, then Save and reopen the file. The visible X11 case needs T919.
+- 2026-12-29T21:46Z unblocked: Kit’s T2656 branch now reports whether each copy still answers. Updating Task Manager in the same desktop 77 build. The installed desktop 76 check remains open.
+- 2026-12-29T21:48Z Added Task Manager screen tests for a hang reported before Quit returns, recovery, mixed replies, a hung copy exiting, an older desktop and stale replies. The tests check that Force Quit stays a separate choice. The coordinator will run them with the app change.
+- 2026-12-29T21:48Z Ran the new Task Manager screen tests against the old controller on Kit’s e19f9b9f9e. Three cases failed. A hung copy, a group with a hung copy and a desktop that gave no answer all suggested the app might be saving.
+- 2026-12-29T21:51Z Pushed kit/t2544-kept at ca70e4c5b0 on e19f9b9f9e for Kit’s desktop 77. Each original copy keeps its latest reply. A hung copy points to Force Quit. Recovery, exit and an unknown reply each update the notice. Force Quit still requires a press and confirmation.
+  - All 24 app tests and 6 component structure checks passed locally. Types and the production bundle passed. German and Korean have 48 draft messages each, none broken, missing or stale. Two surviving scopes with one launch ID are covered.
+- 2026-12-29T21:52Z Kit has the branch for integration with T2656. The focused Linux runs are 52621501961 on arm64 and 52621521505 on x86_64. Asked OS to repeat the stopped Calculator trial with two copies on desktop 77.
+  - Kit can miss a hang that starts after Quit if nobody interacts with the app. Task Manager follows the reports it receives.
+- 2026-12-29T21:53Z Read the two focused Linux runs at ca70e4c5b0. Arm64 52621501961 and x86_64 52621521505 passed 24 of 24 tests each, including the new messages, recovery and stale replies. On each, types passed, the bundle had no warnings and both catalogs were complete. These tests use controlled desktop replies.
+- 2026-12-29T21:53Z blocked: Waiting for Kit to integrate kit/t2544-kept with T2656 in desktop 77 and run the joint checks. OS has the installed checks for both processors. Verify Save and reopen with desktop 76, then the unresponsive copy and recovery with desktop 77. The visible X11 case needs T919.
+- 2026-12-29T22:10Z The Quit fix in T2648 landed with desktop 76 at cbe2a7b0b6. Kit joined the new replies and Task Manager messages in kit/joint-77 at 5622992db4. Compared the Task Manager folder with ca70e4c5b0. It matches.
+- 2026-12-29T22:10Z blocked: Waiting for the joint desktop 77 checks and the installed trials with OS. Try Cancel, Save and reopen on image 31 with desktop 76. With desktop 77 check one unresponsive copy, the other responding and recovery on both processors. A visible X11 window needs T919.
+- 2026-12-29T22:49Z The first full joint runs for 958be9d6e6 are desktop 52630481003 and Kit 52630485417. Verified the Task Manager folder matches ca70e4c5b0. Preparing the T506 VM to check the installed response while the final desktop and image are still pending.
+- 2026-12-29T22:59Z unblocked: Checking Quit for two copies of the disposable test app with desktop 77 at 958be9d6e6 over the arm64 image 28 VM. The memory guard is off. Clean installed trials remain separate.
+- 2026-12-29T23:02Z In the early desktop 77 trial, Quit closed the responsive copy and the stopped copy showed a spinner. For the next 12 seconds Task Manager still suggested saving. Image 28 supplied the old native module, which cannot report changes in responsiveness.
+  - Loaded kit_node_host.node from the matching Kit run 52630485417 in the disposable VM. Reopened Task Manager from the launcher. Confirmed its process mapped the new file by comparing the inode.
+- 2026-12-29T23:02Z With the matching native module, I selected the two Papaya copies by name and chose Quit once. The responsive copy closed. After 3.005 s the notice changed to “Papaya” is not responding. You can choose Force Quit. No forced action ran.
+  - When I resumed the other copy, it closed and Task Manager cleared the warning. Checked the process list, tree and screen in the 2 GiB arm64 image 28 guest, guard off. The first automated click under CPU ordering had selected Tasks, so the target check stopped before Quit and I switched to name order.
+- 2026-12-29T23:02Z blocked: Waiting for the installed image trials on both architectures. Check Cancel, Save and reopen with desktop 76. Repeat the two-copy response and recovery on installed desktop 77. The visible X11 case needs T919.

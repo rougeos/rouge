@@ -1,11 +1,11 @@
 ---
 id: T210
 title: The desktop on our OS: a quick loop for trying a build, then the desktop as an image element
-status: queued
+status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-19T11:14Z
+updated: 2026-12-29T23:02Z
 ---
 
 ## Goal
@@ -22,7 +22,7 @@ The OS side of (b): the libraries the list finds missing, and building the rende
 
 ## Done when
 
-- [ ] A documented command puts a desktop build on a running TEST machine and starts it as the session's compositor (brick 1)
+- [x] A documented command puts a desktop build on a running TEST machine and starts it as the session's compositor (brick 1)
 - [ ] The gaps kit's T074 finds in the image are closed or are tasks
 - [ ] The desktop's first element builds in CI on both architectures and its compositor starts in the user's session in a VM test
 
@@ -64,3 +64,22 @@ The OS side of (b): the libraries the list finds missing, and building the rende
   - EGL 60.7 and Vulkan 61.0 fps; the background, the pointer and a client's window seen through the KVM;
   - kill -9 with a client connected: target down at 103 ms, a new process at 1054 ms, active at 1390 ms in the same session; stop leaves no socket, no drop-in, tty1.
   - Everything put on the machine removed. Main's run 50475130589 green in 42.8 min with G6, N1, PC, PA and PE (verdict lines read in the logs); image jobs with Node restored 19.4 and 25.3 min
+- 2026-12-29T20:03Z started
+- 2026-12-29T20:03Z Taking the open part of the first item: one command that puts a desktop compositor build on a running TEST machine (a Mac VM) and starts it as the session's compositor.
+- 2026-12-29T20:18Z os/tools/desktop-loop is on branch base/desktop-loop: a compositor build (local, or a branch's CI build) goes onto a running TEST Mac VM and the session restarts with it; page: desktop/compositor/README.md, 'On a TEST machine'.
+  - Tried on arm64 (2048 MB): a CI build up in about 50 s, undo 9 s; a program that cannot run is refused and the image's compositor put back.
+- 2026-12-29T20:18Z Read by the coordinator: one command puts a compositor build on a running TEST machine in about 50 seconds, with a way back. It goes to main with the thirty-first image.
+- 2026-12-29T20:20Z Second piece started: the same loop for the desktop's helper, then its other programs.
+- 2026-12-29T20:24Z Helper loop: the plan is a bind mount of the branch's build over the image's file, from /run; the framework's workflow already keeps an arm64 helper. Trying it on a Mac VM.
+- 2026-12-29T21:05Z The desktop loop now also takes the system helper, the menus reader and the two apps (bar/Dock and lock), alone or with the compositor of one commit (branch base/desktop-loop).
+  - Tried on an arm64 Mac VM: a branch's compositor, helper and menus reader up in about 30 s; a helper or an app that cannot work is refused and the image's own comes back; undo and a restart bring back the image.
+  - Fixed on the way: a use could leave the session stopped; now any failed step starts the image's own again, checked with a real shell.
+  - For the desktop's coordinator: no workflow keeps the two apps' built files (about 1.4 MB); keeping them would let a branch's apps be tried too.
+- 2026-12-29T21:05Z checked: A documented command puts a desktop build on a running TEST machine and starts it as the session's compositor (brick 1)
+- 2026-12-29T21:05Z Coordinator: read and accepted at 9019901082. One command puts the compositor, the helper, the menus' reader, the bar, the Dock or the lock on a running TEST machine in about 30 seconds, and the image's own comes back when a build does not start. For image 31.
+- 2026-12-29T21:14Z The desktop loop now builds the bar/Dock, the lock and other apps of the image itself, from a checkout (unpushed work too) or a branch's commit; an app builds in about 1 s.
+  - Tried on an arm64 Mac VM: a visible change in the bar and in the lock up in 15 s; a failed build touched nothing; Task Manager ran the new build once opened.
+  - No workflow needs to keep the apps' files for this.
+- 2026-12-29T21:14Z Coordinator: read and accepted for image 31. The desktop loop can now build the menu bar, the lock and other apps of the image from a checkout, also from work that is not pushed.
+  - A change was on screen 15 seconds after the command on an arm64 virtual machine; a build that fails leaves the machine as it was.
+- 2026-12-29T23:02Z Adding the framework's native module to the desktop loop: self-test first, then a trial on a Mac VM.

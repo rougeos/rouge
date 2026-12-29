@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-29T18:56Z
+updated: 2026-12-29T20:31Z
 parent: T1389
 ---
 
@@ -19,7 +19,7 @@ When: on a day with no other branch editing base.yml.
 
 - [ ] The step calls the tool and holds no check of its own; the shell moved unchanged.
 - [ ] A run with the lint word gives the same out/image-*.txt and out/lint-*.txt as the run before it, apart from hashes and sizes.
-- [ ] A planted fault in a scratch commit fails the step.
+- [x] A planted fault in a scratch commit fails the step.
 - [ ] os/README.md says where a new image check goes.
 
 ## Log
@@ -32,3 +32,6 @@ When: on a day with no other branch editing base.yml.
 - 2026-12-29T08:48Z The image checks run from a program of their own since the twenty-fourth image. Their reports on x86_64 say the same as before it, apart from what the image itself gained. Left: the same comparison on aarch64 from main's run, and a run in which a planted fault turns the lint red.
 - 2026-12-29T18:55Z Trial prepared: the scratch branch is brought up to main and now installs the TEST image's install command without its run bit.
 - 2026-12-29T18:56Z Trial pushed with the lint word alone (c4c5a50d17, base/lint-images-red); the run's lint step is expected to stop at the install command.
+- 2026-12-29T19:50Z The trial's run 52590972145 was still building the images at 19:50Z, so its lint step has not run; the line that fails it is still to be read.
+- 2026-12-29T20:31Z checked: A planted fault in a scratch commit fails the step.
+- 2026-12-29T20:31Z A planted fault (the install command without its run bit) made the step fail with that one line, and nothing else failed (run 52590972145).

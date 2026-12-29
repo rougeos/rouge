@@ -739,11 +739,13 @@ def game_mode_step(v, step, user, checks, ev):
 
 G24_NAMES = ("the sound card's output has a name people know", "inputs are called by their sockets",
              "two outputs of one kind are told apart", "the identifiers that apps keep are the same without our names",
-             "headphones and a digital output are called so", "a screen's output has the screen's own name")
+             "headphones and a digital output are called so", "a screen's output has the screen's own name",
+             "the machine's sound cards are given our set of settings",
+             "speakers and screens of one card are outputs at the same time")
 
 
 def g24_output_choice(v, mgr, checks, ev):
-    """G24's last seven rows: os/tests/sound-choice-guest.py, as the person, with the made-up sound card. The two
+    """G24's last nine rows: os/tests/sound-choice-guest.py, as the person, with the made-up sound card. The two
     sound cards that only those rows need are then taken from the machine, as root: the tests after have the
     one card."""
     push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "sound-choice-guest.py"),
@@ -2021,7 +2023,7 @@ except (ValueError, KeyError, TypeError):
     record("G47", title47, crit47, ok47, f"checks: {checks47}\n" + "\n".join(ev47))
     ok48 = verdict(checks48, lost and len(checks48) < 15) if lost else all(checks48.values()) and len(checks48) == 15
     record("G48", title48, crit48, ok48, f"checks: {checks48}\n" + "\n".join(ev48))
-    ok24 = verdict(checks24, lost and len(checks24) < 19) if lost else all(checks24.values()) and len(checks24) == 19
+    ok24 = verdict(checks24, lost and len(checks24) < 21) if lost else all(checks24.values()) and len(checks24) == 21
     record("G24", title24, crit24, ok24, f"checks: {checks24}\n" + "\n".join(ev24))
     ok31 = verdict(checks31, lost and len(checks31) < 13) if lost else all(checks31.values()) and len(checks31) == 13
     record("G31", title31, crit31, ok31, f"checks: {checks31}\n" + "\n".join(ev31))

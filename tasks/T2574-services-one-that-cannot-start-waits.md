@@ -5,7 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T19:18Z
+updated: 2026-12-29T21:36Z
+blocked: Built and read; in image 31, which is put together once image 30 is on main.
 ---
 
 ## Goal
@@ -42,3 +43,7 @@ The trials and the choice between the ways are with the coordinator.
 - 2026-12-29T18:35Z Trial on the test image on a hosted runner begins, for the proof still missing.
 - 2026-12-29T18:57Z Seen on the test image (hosted): the new row SV17 passes, 15 starts and 1.7 s of processor time in a minute of calls, one call answered after mending, socket untouched. With the waits taken out it fails (757 starts, 67 s). The row is on base/two-proofs for the coordinator.
 - 2026-12-29T19:18Z Coordinator: the new test row SV17 (a service that cannot start, called for a minute without pause: 15 starts, 1.7 s of processor time, and it answers again once its reason is gone) is read and accepted for image 31. The first point stays open until one more case is measured.
+- 2026-12-29T20:02Z Measuring the second kind of failed start (a required unit, an unmet condition) on an image, in a local virtual machine.
+- 2026-12-29T20:32Z The second case is measured on an image and a repair with its test row is committed locally for the coordinator to read; not yet in a built image.
+- 2026-12-29T20:59Z Two follow-up cases measured and handled; committed locally for the coordinator to read.
+- 2026-12-29T21:36Z blocked: Built and read; in image 31, which is put together once image 30 is on main.

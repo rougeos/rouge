@@ -1,11 +1,11 @@
 ---
 id: T853
 title: Task Manager in the image
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-29T19:05Z
+updated: 2026-12-29T20:47Z
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ It reads the processor and memory use of this account's running apps from the ke
 
 - [x] Task Manager is among the image's apps, with its entry and its icon, in the desktop's pin that first has it
 - [x] In the image, it shows a running installed app and an app of the image with figures that agree with the service manager's
-- [ ] It shows only the signed-in account's own apps, shown by a test with two people signed in
+- [x] It shows only the signed-in account's own apps, shown by a test with two people signed in
 
 ## Log
 
@@ -64,3 +64,23 @@ It reads the processor and memory use of this account's running apps from the ke
 - 2026-12-29T18:20Z The trial moved to hosted x86_64 runners (the coordinator's word): two runs on image 28 started, one for figures and two accounts, one for installed apps and Quit.
 - 2026-12-29T18:41Z Figures run (52584496997) done: rows agree with the cgroups and top for test units and image apps, two accounts stay apart. The installed-apps run stopped at the first-start question; started again with that answered.
 - 2026-12-29T19:05Z Apps run (52588356026): Quit answered 'Couldn't ask ... to quit' for Text Editor, Calculator and Demo, each with a window on the screen; Force Quit ended only the chosen app or copy, also a hung one, and left the other account's. Third run started for Quit, the helper and X11.
+- 2026-12-29T19:21Z Trial on image 28 finished (hosted runs 52584496997, 52588356026, 52592534972).
+  - FAULT, desktop (Kit): Quit answers 'Couldn't ask ... to quit' for every app tried. No app unit's control group carries user.invocation_id, which the compositor reads to find a copy's windows.
+  - Seen right: Force Quit (also a hung app, with its helper, one copy of two), two accounts apart, figures against the cgroups, churn, five minutes.
+  - Not tried: an X11 window (none opened), disk and network (no such columns).
+- 2026-12-29T19:21Z checked: It shows only the signed-in account's own apps, shown by a test with two people signed in
+- 2026-12-29T19:22Z Coordinator: tried on image 28, on virtual machines.
+  - Right: the figures beside the service manager's and top's, two accounts kept apart, Force Quit (a hung app, a helper, one of two copies), many short programs, five minutes open.
+  - Quit asks no app: a fault of the desktop, T2648.
+  - Not tried: a window of an app that knows only X11; that comes with T919.
+- 2026-12-29T19:22Z done
+- 2026-12-29T20:20Z Started the Mac VM check of the Quit repair (T2648): the desktop build of run 52605515933 on an arm64 TEST image.
+- 2026-12-29T20:20Z Quit is tried again tonight with the desktop's repair (T2648), on an arm64 virtual machine and without an image.
+- 2026-12-29T20:32Z Mac VM (arm64, main's image of run 52568480452): the old answer seen again on the image's compositor (Quit on Settings refused). The CI compositor of run 52605515933 is now running as the session's compositor; trying Quit.
+- 2026-12-29T20:36Z With the CI compositor on the Mac VM, Quit worked on Settings, on a Flatpak Calculator, and on one of two Calculator copies (the other stayed). Now the unsaved-work case.
+- 2026-12-29T20:44Z Quit works with the repaired compositor (T2648) on an arm64 Mac VM of the TEST image; the image's own compositor refused it on the same VM.
+  - Seen: an image app and a Flatpak app close; of two copies only the chosen one; unsaved work gets the app's question, Cancel keeps it, Discard closes.
+  - A stopped app stays with 'may be saving your work' and closes once resumed; an app's helpers stay and Task Manager says so.
+  - Not tried: an X11 app, real hardware, T2649's part.
+- 2026-12-29T20:45Z Quit works with the desktop's 76th build on an arm64 test session: an app of the image, a Flatpak app, one of two copies, an app with unsaved words (T2648).
+- 2026-12-29T20:47Z For the installed trial, from the apps' side: Cancel, then Save, and the saved text read back.

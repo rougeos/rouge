@@ -1,0 +1,52 @@
+---
+id: T2650
+title: Screen reader before anyone is signed in: what the base gives the sign-in screen, setup and the installer
+status: in-progress
+owner: os-coordinator
+area: os
+created: 2026-12-29
+updated: 2026-12-29T23:07Z
+---
+
+## Goal
+
+A blind person can sign in, set up the computer and install the system alone (D478). The desktop's plan is T2603; this task is the base's half. It is for an image after the thirty-first.
+
+What the desktop's coordinator asks for (2026-12-29):
+
+- At sign-in and in first setup, the sound server and the voice start when the compositor asks, and stop again. With the reader off nothing of sound runs, as today. Playing only: no microphone, camera or Bluetooth.
+- On the installer's stick, which has no manager of a person's services, the same as services of the system.
+- A volume that can be heard when nobody is signed in.
+- No app in a sandbox reaches the voice's socket, with a check.
+- One small place that keeps "the reader is on" over a restart, readable at sign-in.
+- Reader and voice in the product images, not in the test images alone.
+
+The coordinator's view on setup and the installer: try the reader Orca itself there first, since nobody's data is on those screens. The sign-in and the locked screen keep words of their own.
+
+## Done when
+
+- [ ] A page says how each of the six is met, with its size, and Kit agrees with it
+- [ ] On an image, the voice speaks at the sign-in screen after the key, and nothing of sound runs before it
+- [ ] The same on the installer's stick
+- [ ] A check shows that no sandboxed app reaches the voice
+
+## Log
+
+- 2026-12-29T19:34Z Kit's list of what the voice must never say is written: end of section 4 of kit/docs/proposals/speech-before-sign-in.md, on kit/joint-76.
+  - Seven places where a secret is typed or shown, four kinds of system question, and a test for each.
+  - Two touch us: the password fields of first setup, and the new recovery key, which is read out only when the person goes to it.
+  - Kit asks the owner about the reader itself in setup and the installer, as that changes D478.
+- 2026-12-29T20:05Z started
+- 2026-12-29T20:05Z A page with the proposal for all six points and their cost is written; nothing is built. It waits for the coordinator's read and the desktop's agreement.
+- 2026-12-29T20:06Z The page is read and with the desktop's coordinator. Next is its yes, then the first piece: sound and voice on the compositor's word, with a check on sandboxed apps.
+- 2026-12-29T20:07Z First piece of the build taken up: sound and voice at sign-in and first setup on the compositor's word, with the check on sandboxed apps
+- 2026-12-29T20:07Z The desktop's coordinator agrees with the page. The first piece is being built: sound and voice on the compositor's word at the sign-in screen and in first setup.
+  - What comes before the system has started has no voice in version 1; that is written into D478 as a known gap.
+- 2026-12-29T21:37Z Sound and voice at sign-in and first setup are built on a work branch and pass on a virtual machine with the desktop's own calls; the installer's stick is left as a piece of its own
+- 2026-12-29T21:38Z Coordinator: the first piece is read and accepted for image 31. At the sign-in screen and in first setup the voice speaks once the desktop asks for it, and nothing of sound runs before that or after it (test G50, hosted, x86_64). It plays only: no microphone, no camera, no Bluetooth.
+  - Next: the same on the installer's stick, then both outside readings. Not tried yet: arm64, and how loud 60 percent is on a real computer.
+- 2026-12-29T21:43Z Piece 1b and the installer's stick are on base/voice-unit: a manager that does not answer holds a screen back 2 s at most; the stick's sound and voice start from the voice's socket alone, with no new right. Trial on hosted machines next.
+- 2026-12-29T22:45Z Trials: the stick's rows are green on a 1 GiB machine (installs with and without the voice talking); without the 2 s limit a screen whose manager does not answer is started again after 5.5 s, with it after 2.6 s. The setup's compositor itself then waits 5 s for that manager: for the desktop.
+- 2026-12-29T23:00Z G50 passes whole (41 rows) and the stick's voice rows pass on 1 GiB, installing included. The whole I9 trial fails three rows about a killed installation, which run before any voice; a control run is under way to tell whose they are.
+- 2026-12-29T23:07Z Coordinator: the voice on the installer's stick is built and its own checks pass on an image. Both outside harnesses read it now.
+  - The whole installer test was red on three checks that run before any voice; a control run without this change shows whether they are its own.

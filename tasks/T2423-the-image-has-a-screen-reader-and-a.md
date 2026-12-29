@@ -5,7 +5,8 @@ status: in-progress
 owner: t2423-reader
 area: os
 created: 2026-12-28
-updated: 2026-12-29T19:05Z
+updated: 2026-12-29T22:42Z
+blocked: Waits for image 29 to land, and then for the desktop's part (T2603).
 parent: T1733
 ---
 
@@ -97,3 +98,6 @@ Lean: 1
   - 15 of 15 checks pass in a container on ARM. The first run on an image is image 29's.
 - 2026-12-29T17:25Z In image 29. Its first build is ending; the full run comes right after.
 - 2026-12-29T19:05Z In image 29, whose full run began at 18:34Z; it goes on with that run's result.
+- 2026-12-29T21:02Z First run on an image (x86_64): the voice's 12 checks (G47) and the reader's 15 (G48) all pass, in runs 52586903756 and 52603022981. It lands with image 29, whose repeated full run began at 21:00Z.
+- 2026-12-29T22:42Z Coordinator: green again in image 29's second full run (52612449339). The reader and the voice are ready and wait for that image to land. The key that turns the reader on, and hearing it at the sign-in screen, come with the desktop's part (T2603) and with T2650.
+- 2026-12-29T22:42Z blocked: Waits for image 29 to land, and then for the desktop's part (T2603).

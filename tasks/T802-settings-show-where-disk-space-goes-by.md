@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings storage agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-29T18:15Z
+updated: 2026-12-29T22:40Z
 blocked: Waiting for the owner’s review of the single storage gauge in iteration 4.
 waiting: the owner
 parent: T498
@@ -198,3 +198,9 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
   - Pass the search highlight through isMarked as for battery history in T372. Keep the navigation arrow on Show All Files. Iteration 4 is unchanged.
 - 2026-12-29T18:15Z Image 28 keeps a Flatpak app’s temporary files on disk after it quits (T2546). The app’s temporary folder and /tmp refer to the same files. The storage calculation already counts the reported temporary bytes once.
   - When the real source is connected, check the total after quit and after the first sign-in following a restart. Image 28 also reports zero free space if a folder cannot create another file (T2494). The case that borrows space from other accounts is scheduled for image 29.
+- 2026-12-29T19:50Z OS T770 proposes a separate list of removed apps. Sent the draft to Kit for T1331. This gives Settings an app identity for retained data. The disk measurement still supplies the bytes.
+  - When stable and beta share one App Home, count it once. If the list is unavailable, keep the breakdown incomplete. The gauge preview is unchanged.
+- 2026-12-29T20:32Z In the T770 draft, a positive data reading can mean the app has saved settings. It gives no file size. Ask the storage service for the bytes.
+  - OS agreed to distinguish an unreadable index from an empty one. The list also says when it omits apps beyond the first 200 (T2655). Leave unmatched bytes unattributed on incomplete readings. Keep a complete account total.
+- 2026-12-29T20:37Z At 9a28e1f2b6 on the OS branch, kept_apps says whether the saved index was readable. A new account with no index is known and empty. An unreadable index is unknown even if kept_left_out is zero. Keep that separate from a known index with additional entries beyond the first 200.
+- 2026-12-29T22:40Z Image 31 is the first planned trial of OS T770 and Kit T1331 together. An install can leave the data field unknown for every app. A scan can stop after 2,000 entries for one app. Neither means zero bytes. Use the storage reading for size and count the shared Home once.

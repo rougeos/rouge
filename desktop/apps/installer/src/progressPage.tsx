@@ -1,7 +1,7 @@
 // How far the installation is. There is no way back from here, so there is no button.
 import type { FC } from "react";
 import { ProgressBar, Text } from "@rouge-kit/components";
-import { t, Tr, type Text as Words } from "@rouge-kit/intl";
+import { t, type Text as Words } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import type { InstallState, InstallStep } from "@rouge-kit/system/installer";
 import { InstallerPage } from "./installerPage.tsx";
@@ -48,12 +48,13 @@ export const ProgressPage: FC<ProgressPageProps> = props => {
   const { state } = props;
   const { step, percent } = state;
   const words = stepWords(step);
+  const warning = t`Do not switch the computer off or take the stick out.`;
 
   return (
-    <InstallerPage testID="installer-progress" title={t`Installing Rouge`}>
+    <InstallerPage testID="installer-progress" title={t`Installing Rouge`} said={[warning]}>
       <Line role="status">{words}</Line>
       <ProgressBar label={words} value={percent === undefined ? undefined : percent / 100} testID="installer-bar" />
-      <Line><Tr>Do not switch the computer off or take the stick out.</Tr></Line>
+      <Line>{warning}</Line>
     </InstallerPage>
   );
 };

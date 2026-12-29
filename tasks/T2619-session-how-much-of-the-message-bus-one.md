@@ -5,7 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T19:13Z
+updated: 2026-12-29T22:38Z
+blocked: Finished and green; it lands with image 31.
 ---
 
 ## Goal
@@ -35,3 +36,12 @@ First a page: where such a limit belongs, what the usual apps need, and the smal
 - 2026-12-29T18:50Z The limits are built and read by the coordinator; below them nothing changes for an app. The two outside readings and the first image with them come next. Meant for image 31.
 - 2026-12-29T18:54Z Pushed with main's next joint branch merged in; an image run with the accounts tests is on base run 52590505482.
 - 2026-12-29T19:13Z Both outside readings are in; review points are repaired and pushed without a run. Waiting on base run 52590505482 for F34.
+- 2026-12-29T19:19Z Handed over: branch head 465819a8a9; F34's run 52590505482 was still building.
+- 2026-12-29T19:19Z Coordinator: the repaired limits (465819a8a9) are read and accepted for image 31.
+  - Four review points are repaired, each with a test that failed before; the project's own 12 tests pass.
+  - Not seen yet: the row F34 on an image. Run 52590505482 builds the version before the repair; the repaired one is judged by image 31's run.
+- 2026-12-29T21:36Z blocked: Built and read; in image 31, which is put together once image 30 is on main.
+- 2026-12-29T21:40Z Coordinator: seen on the image for the first time (run 52590505482): an app that opens connection after connection is stopped at 64, a second app and the desktop are answered meanwhile, and the journal names the app. The test counted all this as failed, as it could not read its own answer with a message behind it.
+  - That is repaired, and the rules are now counted over two connections, since the bus itself stops one of them a little earlier. A run on the final state is under way.
+- 2026-12-29T22:38Z Coordinator: the final state is green on the image (run 52619542269): an app is stopped at each of its limits on the message bus, gets back what it gives back, and other apps and the desktop are answered meanwhile. It waits for image 31.
+- 2026-12-29T22:38Z blocked: Finished and green; it lands with image 31.

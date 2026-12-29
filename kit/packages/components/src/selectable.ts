@@ -7,6 +7,10 @@
 // that stays chosen and says nothing, also when it gets the keys (heard with 50.3, T2635): nothing of Shift
 // with an arrow, Shift or Command with a press, or Select All. VoiceOver says it itself. A plain arrow or press
 // that goes to another row is left to the reader, which says that row.
+//
+// Two more that it says nothing of (heard with 50.3, T2644), and that are said here: the first arrow in a list or a
+// table with nothing chosen, where it chooses the row the reader already stands on; and how many are chosen as the
+// keyboard comes to a list, a table or a grid with several chosen.
 import { plural, t } from "@rouge-kit/intl";
 import { native, passKey, type FocusEvent, type HostNode, type KeyDownEvent, type ScrollPlace } from "@rouge-kit/react";
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
@@ -102,8 +106,11 @@ export function useSelectable(o: SelectableOptions) {
 
   // With nothing chosen and no cursor, the keyboard is on the first row that can be chosen.
   const first = o.hasFirstSpot && st.cursor === null && st.selected.size === 0 ? o.order.find((k) => !o.disabled.has(k)) ?? null : null;
+  const countWords = (chosen: number) => t.string`${plural(chosen, { _0: "Nothing chosen", one: "# chosen", other: "# chosen" })}`;
   const arrive = (e: FocusEvent) => {
-    if (first !== null && e.isFromKeyboard) keep(first);
+    if (!e.isFromKeyboard) return;
+    if (first !== null) keep(first);
+    if (process.platform !== "darwin" && st.selected.size > 1 && wrapRef.current) native.say(wrapRef.current, countWords(st.selected.size));
   };
 
   // Said once the choice is drawn: one an app refuses, or has not taken yet, is not told as made.
@@ -115,24 +122,26 @@ export function useSelectable(o: SelectableOptions) {
       native.say(wrapRef.current, u.words);
     }
   });
-  /** `isExtending`: Shift, Command or Select All, which add to a choice and take from it. */
-  const note = (keys: readonly string[], chosenNext: ReadonlySet<string>, isExtending: boolean) => {
+  /** `isExtending`: Shift, Command or Select All, which add to a choice and take from it. `isStanding`: the row
+   *  chosen is the one the reader stands on already, so it says nothing of it. */
+  const note = (keys: readonly string[], chosenNext: ReadonlySet<string>, isExtending: boolean, isStanding: boolean) => {
     const added = keys.filter((k) => !st.selected.has(k));
     const removed = [...st.selected].filter((k) => !chosenNext.has(k));
     const isAnother = !isExtending && keys.length === 1 && added.length === 1;
     unsaid.current = undefined;
-    if (process.platform === "darwin" || o.mode !== "multiple" || added.length + removed.length === 0 || isAnother) return;
-    const chosen = keys.length;
-    const count = t.string`${plural(chosen, { _0: "Nothing chosen", one: "# chosen", other: "# chosen" })}`;
-    const one = added.length + removed.length === 1 && keys.length > 0 ? added[0] ?? removed[0] : undefined;
+    if (process.platform === "darwin" || added.length + removed.length === 0) return;
+    if (!isStanding && (o.mode !== "multiple" || isAnother)) return;
+    const count = countWords(keys.length);
+    // Of the row it stands on, the reader has said the name.
+    const one = !isStanding && added.length + removed.length === 1 && keys.length > 0 ? added[0] ?? removed[0] : undefined;
     const name = one === undefined ? "" : o.text(one);
     const words = one === undefined ? count : added.length === 1 ? t.string`${name} added, ${count}` : t.string`${name} removed, ${count}`;
     unsaid.current = { keys, words };
   };
 
-  const commit = (next: SelectionState, isExtending = false) => {
+  const commit = (next: SelectionState, isExtending = false, isStanding = false) => {
     const keys = o.order.filter((k) => next.selected.has(k));
-    note(keys, next.selected, isExtending);
+    note(keys, next.selected, isExtending, isStanding);
     // An app that answers late still shows the selection before: it hears of a move back to it.
     const isKnown = isSame(keys, [...st.selected]) && isSame(keys, held.told.at(-1) ?? keys);
     const told = isKnown ? undefined : keys;
@@ -180,7 +189,8 @@ export function useSelectable(o: SelectableOptions) {
         typed.current = NOTHING_TYPED;
         const name = !o.grid?.isRtl ? e.key : e.key === "ArrowLeft" ? "ArrowRight" : e.key === "ArrowRight" ? "ArrowLeft" : e.key;
         const next = key(st, rows, name, mods, o.mode, columns());
-        if (next) { commit(next, mods.shift); keep(next.cursor); }
+        // With nothing chosen the reader is on a list's or a table's first row; in a grid it is on none.
+        if (next) { commit(next, mods.shift, !o.grid && st.cursor === null && st.selected.size === 0 && next.cursor === o.order[0]); keep(next.cursor); }
         return;
       }
     }
