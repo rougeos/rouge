@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: MIT
+-- SPDX-License-Identifier: GPL-3.0-only
 -- /usr/share/rouge/variants/apple/wireplumber/macaudio-acp.lua
 --
 -- Optional WirePlumber component that attaches a UCM-backed ACP device for

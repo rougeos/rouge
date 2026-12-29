@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! Optional Phase 2 acoustic DSP shaping chain (`T600`).
 //!
 //! Provides bounded acoustic shaping stages (zero heap allocations on every

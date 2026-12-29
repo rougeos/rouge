@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
 # What is installed in an account, what an app of a source is, a source's
 # catalogue, and installing, updating and removing apps. This file is the truth for names and types; os/docs/apps-service.md
 # explains them. The service's tests hold its code to this file.

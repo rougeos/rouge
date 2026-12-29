@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! What the one at the screen may do here (who may call: rouge_peer::may_call).
 //! Whatever is not known is a no.
 

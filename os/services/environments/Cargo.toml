@@ -2,7 +2,7 @@
 name = "rouge-environments"
 version = "0.1.0"
 edition = "2024"
-license = "MIT"
+license = "GPL-3.0-only"
 description = "Answers org.freedesktop.Flatpak for one person, and runs nothing on the computer (os/services/environments/README.md)"
 publish = false
 

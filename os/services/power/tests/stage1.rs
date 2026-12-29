@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! Stage 1 verification suite for `rouge-power` (`com.rougeos.Power`).
 
 #![forbid(unsafe_code)]

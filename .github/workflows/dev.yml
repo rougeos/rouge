@@ -1,10 +1,10 @@
 # The TEST/dev image for anyone (D189, task T214): ghcr.io/rougeos/rouge-dev
 # for x86_64 and aarch64, and its installer disks. Called by base.yml once an
 # architecture after a build (jobs dev-x86_64 and dev-aarch64); base.yml's last job, dev-tag, makes the index of the two images,
-# moves the tag `latest` (os/tools/lab-tag --profile dev) and replaces the
+# moves the tag `latest` (os/tools/dev-tag --profile dev) and replaces the
 # rolling Release rouge-dev (os/tools/dev-publish).
 #
-# Which key seals what. x86_64: the lab job's image, sealed with the lab's
+# Which key seals what. x86_64: dev-seal's image, sealed with the long-lived
 # TEST key (D133), copied registry to registry under the second name; this
 # workflow never sees a key for it. aarch64: no long-lived key exists for it;
 # the image is sealed here with THROWAWAY TEST keys made in the job
@@ -27,13 +27,13 @@ on:
     inputs:
       run-id: {type: string, required: true}
       # One architecture a call: base.yml calls it twice, so that the arm64
-      # half need not wait for the lab job, which only x86_64 needs.
+      # half need not wait for the job dev-seal, which only x86_64 needs.
       arch: {type: string, required: true}
-      # The manifest digest the lab job pushed as rouge-lab:SHA (main only).
-      lab-digest: {type: string, required: false, default: ''}
+      # The manifest digest the job dev-seal pushed as rouge-lab:SHA (main only).
+      seal-digest: {type: string, required: false, default: ''}
       # The version of the run's commit (D194, task T325; base.yml's plan
       # job): the label seal-image sets here (aarch64, and the rehearsal's
-      # x86_64 stand-in); the lab job's image carries it on x86_64.
+      # x86_64 stand-in); dev-seal's image carries it on x86_64.
       version: {type: string, required: true}
     outputs:
       # The manifest digest of rouge-dev:SHA-ARCH as this call pushed it:
@@ -116,14 +116,14 @@ jobs:
         rm -rf in
         t0=$(date +%s)
         if [ "$ARCH" = x86_64 ]; then
-          # The lab job's own seal and checks (lab.yml), which run on main
-          # only, with throwaway keys under the lab's certificates' subjects
+          # The job dev-seal's own seal and checks (dev-seal.yml), which run on main
+          # only, with throwaway keys under the development certificates' subjects
           # (task T2108).
-          os/tools/lab-keys "$RUNNER_TEMP/keys" --throwaway | tee out/test-key-fingerprints.txt
-          os/tools/lab-seal /var/tmp/seal-tools "$VERSION" "$RUNNER_TEMP/keys" > out/seal.log 2>&1 \
+          os/tools/dev-seal-keys "$RUNNER_TEMP/keys" --throwaway | tee out/test-key-fingerprints.txt
+          os/tools/dev-seal /var/tmp/seal-tools "$VERSION" "$RUNNER_TEMP/keys" > out/seal.log 2>&1 \
             || { tail -40 out/seal.log; exit 1; }
-          grep -q '^sealing with the lab key is deterministic' out/seal-determinism.txt || { cat out/seal-determinism.txt; exit 1; }
-          sudo podman tag localhost/rouge-test:lab localhost/rouge-dev:sealed
+          grep -q '^sealing with the dev key is deterministic' out/seal-determinism.txt || { cat out/seal-determinism.txt; exit 1; }
+          sudo podman tag localhost/rouge-test:dev localhost/rouge-dev:sealed
         else
           os/tools/test-keys "$RUNNER_TEMP/keys" | tee out/test-key-fingerprints.txt
           sudo SEAL_VERSION="$VERSION" SEAL_OUT=out/seal os/tools/seal-image /var/tmp/seal-tools localhost/rouge-test:unsigned localhost/rouge-dev:sealed "$RUNNER_TEMP/keys" > out/seal.log 2>&1 \
@@ -131,7 +131,7 @@ jobs:
         fi
         echo "seal_minutes=$(( ($(date +%s) - t0 + 30) / 60 ))" | tee -a out/timing.txt
         if [ "$ARCH" = x86_64 ]; then
-          echo "sealed: as the lab job seals, with throwaway keys (a rehearsal: the lab job runs on main only)" | tee out/sealed-by.txt
+          echo "sealed: as the job dev-seal seals, with throwaway keys (a rehearsal: dev-seal runs on main only)" | tee out/sealed-by.txt
         else
           echo "sealed: THROWAWAY TEST keys made in this job" | tee out/sealed-by.txt
         fi
@@ -183,24 +183,24 @@ jobs:
     # Push, then install from what was pushed, read back by digest: so the
     # disk starts on exactly the image of the registry (a push from local
     # storage compresses, and gives a digest the local copy does not have).
-    # x86_64 on main is the lab job's image, copied registry to registry; the
+    # x86_64 on main is dev-seal's image, copied registry to registry; the
     # rehearsal does the same copy on the runner's registry, from a stand-in
     # pushed first as rouge-lab:SHA.
     - name: Push rouge-dev:${{ github.sha }}-${{ inputs.arch }}
       id: push
       env:
         GH_TOKEN: ${{ github.token }}
-        LAB: ${{ inputs.lab-digest }}
+        SEALED: ${{ inputs.seal-digest }}
       run: |
         set -o pipefail
         dest=$REG/rouge-dev:$SHA-$ARCH
         if [ "$ARCH" = x86_64 ]; then
           if [ "$PUBLISH" != true ]; then
-            sudo -E os/tools/dev-publish push containers-storage:localhost/rouge-dev:sealed "$REG/rouge-lab:$SHA" | tee out/push-lab-stand-in.txt
-            LAB=$(sed -n 's/.* @ //p' out/push-lab-stand-in.txt | tail -1)
+            sudo -E os/tools/dev-publish push containers-storage:localhost/rouge-dev:sealed "$REG/rouge-lab:$SHA" | tee out/push-sealed-stand-in.txt
+            SEALED=$(sed -n 's/.* @ //p' out/push-sealed-stand-in.txt | tail -1)
           fi
-          case $LAB in sha256:????????????????????????????????????????????????????????????????) ;; *) echo "no lab digest: $LAB"; exit 1 ;; esac
-          src="docker://$REG/rouge-lab@$LAB"
+          case $SEALED in sha256:????????????????????????????????????????????????????????????????) ;; *) echo "no digest of the sealed image: $SEALED"; exit 1 ;; esac
+          src="docker://$REG/rouge-lab@$SEALED"
         else
           src=containers-storage:localhost/rouge-dev:sealed
         fi
@@ -266,8 +266,8 @@ jobs:
           out/*.log
           out/*.json
           out/seal/*.txt
-          out/seal-lab/*.txt
-          out/seal-lab-again/*.txt
+          out/seal-dev/*.txt
+          out/seal-dev-again/*.txt
         retention-days: 14
 
   # The Release's aarch64 file: the same disk compressed at level 19, beside

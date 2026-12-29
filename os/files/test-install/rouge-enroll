@@ -55,8 +55,6 @@ import argparse
 import ctypes
 import ctypes.util
 import datetime
-import errno
-import fcntl
 import glob
 import hashlib
 import json
@@ -290,7 +288,7 @@ class Firmware:
     def write(self, name, attributes, payload):
         """One SetVariable: efivarfs takes attributes and value in one write."""
         path = self.path(name)
-        writable(path)
+        rouge_signer.writable(path)
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | (os.O_APPEND if attributes & APPEND else 0), 0o600)
         try:
             whole = struct.pack("<I", attributes) + payload
@@ -298,26 +296,6 @@ class Firmware:
                 raise OSError("written in part")
         finally:
             os.close(fd)
-
-
-def writable(path):
-    """Takes the immutable flag off a variable's file, which efivarfs sets on
-    most of them."""
-    try:
-        fd = os.open(path, os.O_RDONLY)
-    except FileNotFoundError:
-        return
-    try:
-        # FS_IOC_GETFLAGS, FS_IOC_SETFLAGS, FS_IMMUTABLE_FL
-        flags = struct.unpack("i", fcntl.ioctl(fd, 0x80086601, struct.pack("i", 0)))[0]
-        if flags & 0x10:
-            fcntl.ioctl(fd, 0x40086602, struct.pack("i", flags & ~0x10))
-    except OSError as e:
-        # A file system without such flags has none to take off.
-        if e.errno not in (errno.ENOTTY, errno.EOPNOTSUPP):
-            raise
-    finally:
-        os.close(fd)
 
 
 def authenticated(crypto, key, cert, name, attributes, content, now):

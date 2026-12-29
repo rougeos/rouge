@@ -22,6 +22,9 @@ TasksMax=4096
 # A process of a container that the kernel ends for memory does not end the
 # others.
 OOMPolicy=continue
+# A stop is asked of our own process alone, which asks the containers and gives
+# them 10 s (src/env/life.rs); what is left then is killed.
+KillMode=mixed
 TimeoutStopSec=15
 # No namespace of the unit's own (no Protect*=, no Private*=): the engine goes
 # through the user namespace of the person's network, which a unit in one of its

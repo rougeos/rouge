@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
 # The installer of the stick. One installation at a time.
 interface com.rougeos.Installer
 
@@ -72,6 +73,9 @@ type Note (code: string, names: [string]string, sentence: string)
 #   finishing (): the installation could not be finished.
 #   discard_stuck (): a discard did not end; switch the computer off.
 #   room_short (): the disk has not the room its file system needs.
+# How a good installation ended (Watch, state installed):
+#   start_menu (): the computer's start list could not be changed: the person
+#     picks Rouge in the computer's own start menu.
 
 type Computer (
   uefi: bool,
@@ -199,6 +203,7 @@ method Watch() -> (
   # is waited for; else null.
   percent: ?int,
   # failed: what happened. disk_untouched says whether anything was written.
+  # installed: null, or start_menu.
   note: ?Note,
   disk_untouched: bool,
   # installed and failed: say "start Windows once" last (Computer).

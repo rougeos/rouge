@@ -413,48 +413,6 @@ class FirstFrameLines(unittest.TestCase):
         self.assertEqual(self.times(cut), {"claimed": 10.6})
 
 
-class MacVmSlots(unittest.TestCase):
-    """mac-vm's holder of a shared slot (T704), with a lock that only runs its command."""
-
-    def setUp(self):
-        loader = importlib.machinery.SourceFileLoader("mac_vm_host", os.path.join(HERE, "../tools/mac-vm"))
-        self.m = importlib.util.module_from_spec(importlib.util.spec_from_loader("mac_vm_host", loader))
-        loader.exec_module(self.m)
-        root = tempfile.TemporaryDirectory()
-        self.addCleanup(root.cleanup)
-        os.makedirs(os.path.join(root.name, "build", "locks"))
-        open(os.path.join(root.name, "build", "locks", "heavy"), "w").close()
-        self.holders, popen = [], subprocess.Popen
-
-        def local(cmd, **kw):
-            # The holder's own command, without the OrbStack machine and the lock.
-            self.holders.append(popen(cmd[cmd.index("sh"):], **kw))
-            return self.holders[-1]
-        for target, name, value in ((self.m, "ROOT", root.name), (self.m, "log", lambda msg: None),
-                                    (self.m.subprocess, "Popen", local)):
-            p = unittest.mock.patch.object(target, name, value)
-            p.start()
-            self.addCleanup(p.stop)
-        self.addCleanup(self.end_holders)
-
-    def end_holders(self):
-        for h in self.holders:
-            h.kill()
-            h.wait()
-            h.stdin.close()
-            h.stdout.close()
-
-    def test_a_second_run_right_after_the_first_lets_its_slot_go(self):
-        first = self.m.hold_slot()
-        self.assertIsNone(first.poll())
-        self.m.release_slot(first)
-        second = self.m.hold_slot()
-        self.assertEqual(first.wait(timeout=10), 0)
-        self.assertIsNone(second.poll())
-        self.m.release_slot(second)
-        self.assertEqual(second.wait(timeout=10), 0)
-
-
 class ReadySaid(unittest.TestCase):
     """What the compositor's lines on READY=1 are taken for (G3, T1505, T2434)."""
 

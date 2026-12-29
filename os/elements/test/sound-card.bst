@@ -1,7 +1,7 @@
 # TEST IMAGE ONLY (task T2477): a made-up sound card with sockets that can be
 # plugged in and out, which the virtual machine has no other way to have.
 # Integrity G24 (os/tests/sound-choice-guest.py).
-# License texts: none. Only our own file (MIT): that text is in the image with rouge/memory-guard.bst.
+# License texts: none. Only our own file (GPL-3.0-only): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

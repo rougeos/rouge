@@ -2,7 +2,7 @@
 name = "rouge-online"
 version = "0.1.0"
 edition = "2024"
-license = "MIT"
+license = "GPL-3.0-only"
 description = "Whether the network that the computer is on wants a sign-in page first, and whether the internet is there (os/services/online/README.md)"
 publish = false
 
