@@ -7,19 +7,52 @@ use crate::segments::{Register, Segments};
 
 // --- The program's segments --------------------------------------------------------------------------------
 
-/// Tells the processor where the two registers point.
+/// Puts into the two registers what the thread has for them. One that already holds its number, and is
+/// none of the three, is left as it is: the program's own table may have changed since it was loaded.
 pub fn load_registers(thread: &Thread) {
-    let segments = thread.segments.get();
-    processor::set_gs(segments.base(Register::Gs));
-    processor::set_fs(segments.base(Register::Fs));
+    let mut segments = thread.segments.get();
+    for register in [Register::Gs, Register::Fs] {
+        if segments.is_gone(register) {
+            segments.set(register, 0);
+        }
+        let (number, base) = (segments.number(register), segments.base(register));
+        let now = match register {
+            Register::Gs => processor::gs(),
+            Register::Fs => processor::fs(),
+        };
+        if base.is_none() && now == number as u32 {
+            continue;
+        }
+        let number = if processor::is_loadable(number) { number } else { 0 };
+        match register {
+            Register::Gs => processor::set_gs(number, base),
+            Register::Fs => processor::set_fs(number, base),
+        }
+    }
+    thread.segments.set(segments);
 }
 
-/// What the program has in the two registers. One that it cleared by itself is empty: no one tells us.
+/// The segments, and what the program has in the two registers: it loads them without telling.
 pub fn segments(thread: &Thread) -> Segments {
     let mut segments = thread.segments.get();
-    segments.clear_if(Register::Gs, processor::gs() == 0);
-    segments.clear_if(Register::Fs, processor::fs() == 0);
+    segments.set(Register::Gs, processor::gs() as u16);
+    segments.set(Register::Fs, processor::fs() as u16);
     segments
+}
+
+/// A register as a handler's frame has it, when the handler returns: what the kernel does with the number.
+pub(super) fn restore_register(segments: &mut Segments, register: Register, value: u32) {
+    let mut number = value as u16;
+    // The handler may have copied what it read in a register itself.
+    if segments.is_mark(number) {
+        return segments.set(register, number);
+    }
+    if number > 3 {
+        number |= 3;
+    }
+    if !segments.load(register, number as u32) {
+        segments.set(register, if processor::is_loadable(number) { number } else { 0 });
+    }
 }
 
 /// The program loads %gs or %fs with the number of a segment it was given. No segment stands there, so
@@ -142,8 +175,8 @@ pub(super) fn decode_segment_load(code: &[u8; 12], registers: &[u32; 8]) -> Opti
     }
 }
 
-/// The program read %gs and wrote it back. It reads the flat segment's number there, and loading that
-/// takes the base away. The base is put back, and the instruction that failed runs again.
+/// The program read %gs and wrote it back, which takes the base away. The number tells which of the three
+/// it was: the base is put back, and the instruction that failed runs again.
 pub(super) fn lost_segment(thread: &Thread) -> bool {
     let segments = segments(thread);
     let differs = |register, now: u64| segments.base(register).is_some_and(|base| base as u64 != now);

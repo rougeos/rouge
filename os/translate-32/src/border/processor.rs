@@ -9,26 +9,46 @@ use super::thread::{Thread, NO_VECTORS};
 pub const CODE_SEGMENT: u16 = 0x23;
 pub const DATA_SEGMENT: u16 = 0x2b;
 
-/// What a segment register is loaded with: the flat segment, or none.
-fn number_and_base(base: Option<u32>) -> (u32, u64) {
-    base.map_or((0, 0), |base| (DATA_SEGMENT as u32, base as u64))
-}
-
-/// A segment register loaded with a number loses its base, so the base is written after it.
-pub fn set_gs(base: Option<u32>) {
-    let (number, base) = number_and_base(base);
+/// A segment register loaded with a number gets that segment's base, so another base is written after it.
+/// The number must be one that can be loaded (`is_loadable`).
+pub fn set_gs(number: u16, base: Option<u32>) {
     // SAFETY: neither we nor the kernel use %gs in 64-bit code of a program.
-    unsafe {
-        asm!("mov {0:e}, %gs", "wrgsbase {1}", in(reg) number, in(reg) base, options(att_syntax, nostack))
-    };
+    unsafe { asm!("mov {0:e}, %gs", in(reg) number as u32, options(att_syntax, nostack)) };
+    if let Some(base) = base {
+        // SAFETY: as above.
+        unsafe { asm!("wrgsbase {}", in(reg) base as u64, options(att_syntax, nostack)) };
+    }
 }
 
-pub fn set_fs(base: Option<u32>) {
-    let (number, base) = number_and_base(base);
+pub fn set_fs(number: u16, base: Option<u32>) {
     // SAFETY: this program has no data of its own behind %fs.
+    unsafe { asm!("mov {0:e}, %fs", in(reg) number as u32, options(att_syntax, nostack)) };
+    if let Some(base) = base {
+        // SAFETY: as above.
+        unsafe { asm!("wrfsbase {}", in(reg) base as u64, options(att_syntax, nostack)) };
+    }
+}
+
+/// Whether a data register takes this number: none, or a segment that is there, of data or of code that
+/// may be read. The program may have segments of its own (`modify_ldt`).
+pub fn is_loadable(number: u16) -> bool {
+    if number <= 3 {
+        return true;
+    }
+    let (rights, is_known): (u32, u8);
+    // SAFETY: only looks the number up.
     unsafe {
-        asm!("mov {0:e}, %fs", "wrfsbase {1}", in(reg) number, in(reg) base, options(att_syntax, nostack))
+        asm!("lar {number:e}, {rights:e}", "setz {known}", number = in(reg) number as u32,
+            rights = inout(reg) 0u32 => rights, known = out(reg_byte) is_known,
+            options(att_syntax, nostack, nomem))
     };
+    const THERE: u32 = 1 << 15;
+    const OF_A_PROGRAM: u32 = 1 << 12;
+    const CODE: u32 = 1 << 11;
+    const READABLE_CODE: u32 = 1 << 9;
+    is_known != 0
+        && rights & (THERE | OF_A_PROGRAM) == THERE | OF_A_PROGRAM
+        && (rights & CODE == 0 || rights & READABLE_CODE != 0)
 }
 
 /// The number in the register, without its base.

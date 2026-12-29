@@ -407,7 +407,7 @@ pub fn set_segment(thread: &'static Thread, [place, ..]: Args) -> Answer {
 
 pub fn segment(thread: &'static Thread, [place, ..]: Args) -> Answer {
     let entry = guest::read::<Segment32>(place)?.entry;
-    guest::write(place, &thread.segments.get().told(entry)?).map(|_| 0)
+    guest::write(place, &signals::segments(thread).told(entry)?).map(|_| 0)
 }
 
 // --- Locks, and all else that `prctl` does ----------------------------------------------------------------------------------

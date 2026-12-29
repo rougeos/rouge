@@ -111,8 +111,13 @@ four are the ones worth knowing.
   terminals are translated. Nvidia's own requests are passed on where their form is the same in both
   sizes, and were not tried.
 - **%gs and %fs**: a program that reads one sees another number than it would natively. Given back to
-  the kernel or to the register it means the same segment. Loading it costs a trap, and a segment's
-  length is told but not held.
+  the register it means the same segment: the processor takes the base away as it loads it, and the next
+  use of it faults and gets the base back. An offset from such a register that also points at memory
+  without the base (more than 64 KB up, or more than 16 MB down) does not fault, and reaches the wrong
+  memory. A segment's length is told but not held.
+- **A sent SIGSEGV, SIGBUS or SIGSYS** that the program holds back is kept by the translator, for the
+  thread that the kernel gave it to: `sigpending` and waiting for it see it, `sigsuspend` and
+  `signalfd` do not, and it is lost when the program becomes another one.
 - **Files larger than 2 GB** open always, also for a program that did not say it can hold them.
 - **Another error** may be told first when several things are wrong at once.
 - **A program started from an open file** that is marked to close then finds that file open.

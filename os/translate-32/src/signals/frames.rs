@@ -3,7 +3,7 @@ use core::mem::{offset_of, size_of};
 use core::sync::atomic::{AtomicU32, Ordering};
 
 use super::pending;
-use super::segment_load::{load_registers, segments};
+use super::segment_load::{load_registers, restore_register, segments};
 use super::told::info_for_program;
 use super::{
     bit, die_of, set_default, set_mask, Action, DEFAULT, HAS_RESTORER, IGNORE, MAY_NEST, ONCE,
@@ -322,8 +322,8 @@ fn read_frame(thread: &Thread, has_info: bool) -> Result<(), Errno> {
     r.eflags.set(from.eflags & MAY_CHANGE | ALWAYS);
     thread.go_back_whole.set(1);
     let mut segments = segments(thread);
-    segments.load(Register::Gs, from.gs);
-    segments.load(Register::Fs, from.fs);
+    restore_register(&mut segments, Register::Gs, from.gs);
+    restore_register(&mut segments, Register::Fs, from.fs);
     thread.segments.set(segments);
     load_registers(thread);
     thread.believed_held.set(mask & OPEN);
