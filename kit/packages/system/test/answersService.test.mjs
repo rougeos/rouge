@@ -82,6 +82,14 @@ test("read: every state, every app or one, and an app nobody answered for", asyn
   assert.deepEqual(FILE.types.State.words, ["yes", "no", "unanswered"]);
 });
 
+test("the word for confirming that it is you is kept and read back", async (t) => {
+  const fake = await standIn(t);
+  const before = await fake.service.read(MAPS);
+  await fake.service.save(MAPS, [{ word: "reauthentication", yes: true }], { revision: before.revision });
+  const after = await fake.service.read(MAPS);
+  assert.deepEqual(after.apps[0].words.find((w) => w.word === "reauthentication"), { word: "reauthentication", state: "yes", mayAsk: false });
+});
+
 test("read: a word, a state or a field of a later service is left out, and is no error", async (t) => {
   const fake = await standIn(t, {}, (call) => call.answer({
     apps: [{ id: MAPS, later: 1, words: [

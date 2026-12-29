@@ -236,18 +236,22 @@ export interface FakeAnswers {
 }
 
 /** A stand-in for the answers service, which keeps `answers` (an app's id to what was said about its
- *  notifications) from revision 41, and refuses a save for an older one. A test that wants another
+ *  notifications) from revision 41, and refuses a save for an older one. It keeps `reauthentication`
+ *  too, once saved. A test that wants another
  *  end of a call takes it in `onCall`, and calls `serve` for the usual one. */
 export async function startFakeAnswers(
   answers: Readonly<Record<string, boolean>> = {},
   onCall: (call: FakeCall, serve: () => void) => void = (_, serve) => serve(),
 ): Promise<FakeAnswers> {
   const kept = new Map(Object.entries(answers));
+  const confirming = new Map<string, boolean>();
   let revision = 41;
   const appOf = (id: string) => {
     const yes = kept.get(id);
     const state: AnswerState = yes === undefined ? "unanswered" : yes ? "yes" : "no";
-    return { id, words: [{ word: "notifications", state, may_ask: yes === undefined }] };
+    const own = confirming.get(id);
+    const more = own === undefined ? [] : [{ word: "reauthentication", state: own ? "yes" : "no", may_ask: false }];
+    return { id, words: [{ word: "notifications", state, may_ask: yes === undefined }, ...more] };
   };
   let folder = "";
   const file = () => join(folder, `${process.getuid!()}.json`);
@@ -260,6 +264,7 @@ export async function startFakeAnswers(
   };
   const forget = (app: string) => {
     kept.delete(app);
+    confirming.delete(app);
     revision++;
     say();
   };
@@ -267,7 +272,7 @@ export async function startFakeAnswers(
     const { app, origin, answers: given, revision: known } = call.parameters as { app?: string; origin?: string; answers?: { word: string; yes: boolean }[]; revision?: number };
     if (call.method === "Read") {
       say();
-      return call.answer({ apps: (app === undefined ? [...kept.keys()].sort() : [app]).map(appOf), revision });
+      return call.answer({ apps: (app === undefined ? [...new Set([...kept.keys(), ...confirming.keys()])].sort() : [app]).map(appOf), revision });
     }
     if (call.method === "Forget" && app !== undefined) {
       forget(app);
@@ -275,8 +280,8 @@ export async function startFakeAnswers(
     }
     if (call.method !== "Save" || app === undefined || given === undefined || (origin === "settings" && known === undefined)) return call.fail("BadRequest");
     if (known !== undefined && known !== revision) return call.fail("Changed");
-    if (given.some(({ word }) => word !== "notifications")) return call.fail("UnknownWord");
-    for (const { yes } of given) kept.set(app, yes);
+    if (given.some(({ word }) => word !== "notifications" && word !== "reauthentication")) return call.fail("UnknownWord");
+    for (const { word, yes } of given) (word === "notifications" ? kept : confirming).set(app, yes);
     revision++;
     say();
     call.answer({ app: appOf(app), revision });

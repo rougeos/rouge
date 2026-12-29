@@ -87,7 +87,7 @@ export const JUDGE_WAIT = 1000;
 const ALONE_WORDS: readonly string[] = ["microphone"];
 
 /** The words that have a row here; any other is left out of the answer, which is a no. */
-export const DRAWN_WORDS: readonly string[] = ["files", "camera", "microphone", "location", "notifications", "background"];
+export const DRAWN_WORDS: readonly string[] = ["files", "camera", "microphone", "reauthentication", "location", "notifications", "background"];
 
 //
 // The image's switch.
