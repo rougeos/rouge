@@ -34,9 +34,11 @@ def step(hc, renderer, target, work):
     US, FRENCH, SWISS = {"layout": "us", "name": "English (US)"}, {"layout": "fr", "name": "French"}, {"layout": "ch", "variant": "fr", "name": "French (Switzerland)"}
 
     def file_says(*methods):
-        with open(os.path.join(config, "keyboard.json.new"), "w") as f:
+        # (Written beside the folder: one thing happens in it then, and it is read once. A second reading would wake
+        # the loop, and hide a word that waits for that.)
+        with open(os.path.join(rt, "keyboard.json.new"), "w") as f:
             json.dump({"methods": methods}, f)
-        os.rename(os.path.join(config, "keyboard.json.new"), os.path.join(config, "keyboard.json"))
+        os.rename(os.path.join(rt, "keyboard.json.new"), os.path.join(config, "keyboard.json"))
 
     with listener, hc.lock_draws(renderer, target, rt, "wayland-layouts", right, env, pieces=pieces) as (c, born):
         d, desk, other = born(), hc.ShellProbe(listener), hc.Probe(target, c.cenv)
