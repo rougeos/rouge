@@ -34,7 +34,7 @@ crit46 = ("os/tests/integrity_links.py and links-guest.py, in the signed-in user
           "about: and tel: addresses, the system's own names, a kind in capitals or with _, HTTPS:// in capitals, OpenFile and "
           "OpenDirectory: NotAllowed, nothing starts, and the same press still opens a web link. "
           "SchemeSupported says yes for https and no for mailto. With no browser: answered 1, nothing hangs. An app's own kind of "
-          "link (D473, T2597), declared by two more of the tests' Flatpak apps: the apps service names both with name, source, "
+          "link (D473, T2597), declared by two more of the tests' Flatpak apps: the apps service names both with source, "
           "installation and entry, none for mailto, and SchemeSupported says no for it; with the desktop as built the link is answered 1 and neither app gets it. With a stand-in in the "
           "desktop's place (links-guest.py, until T2596): nothing while two declare it; with one, the link of an asker that is the "
           "person's choice for web links reaches that app as it was written, and of one that is not, nothing")
