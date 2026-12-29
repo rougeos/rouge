@@ -17,8 +17,8 @@
 #       the same set with nothing asked: DIR/PRIVATE-rouge-dev-keys.txt holds
 #       the roots, not locked, for a password manager; DIR/public the public files.
 #   os/tools/dev-keys next ROOT_DIR PUBLIC_DIR
-#       one root issues the next generation, and the notice that withdraws the
-#       boot key of the last one.
+#       one root issues the next generation of the boot key and the image key,
+#       a new module key, and the notice that withdraws the last boot key.
 #   os/tools/dev-keys --rehearse DIR
 #       both, with throwaway keys and a stand-in for gh, into DIR.
 #
@@ -48,7 +48,7 @@ umask 077
 openssl=${DEV_KEYS_OPENSSL:-/usr/bin/openssl}
 repo=rougeos/rouge
 # Where the public files go, under PUBLIC_DIR.
-boot=lab/keys
+boot=os/files/image-policy/keys
 policy=os/files/image-policy
 dbx=os/files/update/dbx
 # Years: a root must outlive what it issues. The end date of a certificate is
@@ -87,7 +87,7 @@ leave() {
   [ -z "${unfinished}" ] || [ ! -f "${unfinished}" ] || to_delete "${unfinished}"
   if [ -n "${next_out}" ]; then
     rm -f "${next_out}/${boot}/db.crt.new" "${next_out}/${policy}/TEST-dev-sign.crt.new" "${next_out}/${boot}/generation.new" \
-      "${next_out}/${policy}/policy.json.new"
+      "${next_out}/${boot}/module.crt.new" "${next_out}/${boot}/module.der.new" "${next_out}/${policy}/policy.json.new"
     [ -z "${staged}" ] || rm -f "${staged}.new"
     # Only if empty: they were made for the notice.
     rmdir "${next_out}/${dbx}" "${next_out}/${dbx%/*}" 2>/dev/null || true
@@ -316,9 +316,13 @@ outside_git() {
 # which every firmware takes; one that no firmware reads (the image's roots
 # and leaf, the module keys) is RSA-4096.
 # Generation $1 of the two signing keys, issued by holder $2's (number) roots,
-# whose keys are $3 (start-up) and $5 (image); public files under $4. Leaves the private keys in db_key and sign_key.
+# whose keys are $3 (start-up) and $5 (image), and of the module key, which no
+# root issues: an image's kernel carries the certificate for its own modules.
+# Public files under $4. Leaves the private keys in db_key, sign_key and
+# module_key.
 db_key=
 sign_key=
+module_key=
 generation() {
   local gen=$1 n=$2 root_key=$3 out=$4 image_key=$5
   db_key=$(rsa 2048)
@@ -328,6 +332,10 @@ generation() {
   issue "${sign_key}" "Rouge TEST dev image generation ${gen} - DO NOT TRUST" "${image_key}" "${out}/${boot}/image-$n.crt" \
     "${out}/${policy}/TEST-dev-sign.crt.new" "$(names "${gen}")"
   matches "${sign_key}" "${out}/${policy}/TEST-dev-sign.crt.new" || die "the image key and its certificate do not match"
+  module_key=$(rsa 4096)
+  self_signed "${module_key}" "Rouge LAB TEST module signing generation ${gen} - DO NOT TRUST" "${out}/${boot}/module.crt.new" code
+  "${openssl}" x509 -in "${out}/${boot}/module.crt.new" -outform DER -out "${out}/${boot}/module.der.new"
+  matches "${module_key}" "${out}/${boot}/module.crt.new" || die "the module key and its certificate do not match"
 }
 
 # Every file is written beside its place first (NAME.new); the private keys go
@@ -338,6 +346,8 @@ publish_generation() {
   local f
   shift
   printf '%s\n' "${db_key}" | secret_set lab-signing DEV_DB_KEY || return 1
+  stop_at "after the first secret"
+  printf '%s\n' "${module_key}" | secret_set lab-signing DEV_MODULE_KEY || return 1
   printf '%s\n' "${sign_key}" | secret_set dev-image-signing DEV_SIGN_KEY || return 1
   trap '' INT TERM HUP
   # From here "no file changed" would not be true.
@@ -363,7 +373,7 @@ fingerprints() {
 
 cmd_new() {
   [ $# = 3 ] || usage
-  local r1=$1 r2=$2 out=$3 n dir key kek image module_key next_key both root1_key= image1_key=
+  local r1=$1 r2=$2 out=$3 n dir key kek image next_key both root1_key= image1_key=
   github_ready
   mkdir -p "$r1" "$r2"
   [ -n "${plain}" ] || [ "$(cd "$r1" && pwd -P)" != "$(cd "$r2" && pwd -P)" ] || die "the two roots need two different folders, best on two different disks"
@@ -380,10 +390,10 @@ cmd_new() {
     || [ -e "$r2/rouge-dev-root-2.locked" ] || { [ -n "${plain}" ] && [ -e "${plain}" ]; } || [ -n "${listing}" ]; then
     die "a finished set, or something of yours, is here. Nothing was changed. Do not delete the roots: put them away. For a new set choose empty folders."
   fi
-  local names_lab names_image
-  names_lab=$(secret_names lab-signing) || die "gh cannot list the secrets of lab-signing"
+  local names_boot names_image
+  names_boot=$(secret_names lab-signing) || die "gh cannot list the secrets of lab-signing"
   names_image=$(secret_names dev-image-signing) || die "gh cannot list the secrets of dev-image-signing"
-  for n in ${names_lab} ${names_image}; do
+  for n in ${names_boot} ${names_image}; do
     case $n in DEV_DB_KEY|DEV_MODULE_KEY|DEV_SIGN_KEY) present="${present} $n" ;; esac
   done
   [ -z "${present}" ] || die "GitHub already holds${present}: a set is in use, or was begun. Nothing was changed. A new key from the same roots is \`next\`; anything else, ask before you delete."
@@ -445,10 +455,6 @@ ${image}" "${file}"
   # What the image policy trusts: the image roots, which db never holds.
   cat "${out}/${boot}/image-1.crt" "${out}/${boot}/image-2.crt" > "${out}/${policy}/TEST-dev-roots.pem"
 
-  module_key=$(rsa 4096)
-  self_signed "${module_key}" "Rouge LAB TEST module signing - DO NOT TRUST" "${out}/${boot}/module.crt" code
-  "${openssl}" x509 -in "${out}/${boot}/module.crt" -outform DER -out "${out}/${boot}/module.der"
-  matches "${module_key}" "${out}/${boot}/module.crt" || die "the module key and its certificate do not match"
   # The second certificate the kernel's list holds; its key is never kept (D121).
   next_key=$(rsa 4096)
   self_signed "${next_key}" "Rouge LAB TEST module signing NEXT - DO NOT TRUST" "${work}/next.crt" code
@@ -458,16 +464,15 @@ ${image}" "${file}"
 
   generation 1 1 "${root1_key}" "${out}" "${image1_key}"
   root1_key= image1_key=
-  # Noted before it is sent: a send that fails half way is deleted too.
-  echo "secret DEV_MODULE_KEY lab-signing" >> "${marker}"
-  printf '%s\n' "${module_key}" | secret_set lab-signing DEV_MODULE_KEY
-  stop_at "after the first secret"
+  # Noted before they are sent: a send that fails half way is deleted too.
   echo "secret DEV_DB_KEY lab-signing" >> "${marker}"
+  echo "secret DEV_MODULE_KEY lab-signing" >> "${marker}"
   echo "secret DEV_SIGN_KEY dev-image-signing" >> "${marker}"
   echo 1 > "${out}/${boot}/generation.new"
-  publish_generation "${out}" "${out}/${boot}/db.crt" "${out}/${policy}/TEST-dev-sign.crt" "${out}/${boot}/generation" \
+  publish_generation "${out}" "${out}/${boot}/db.crt" "${out}/${boot}/module.crt" "${out}/${boot}/module.der" \
+    "${out}/${policy}/TEST-dev-sign.crt" "${out}/${boot}/generation" \
     || die "stopped before the set was whole"
-  chmod 644 "${out}/${boot}"/* "${out}/${policy}"/*
+  chmod 644 "${out}/${boot}"/* "${out}/${policy}/TEST-dev-roots.pem" "${out}/${policy}/TEST-dev-sign.crt"
   # Whole: from here on nothing is to be deleted.
   rm "${marker}"
   unfinished=
@@ -544,7 +549,8 @@ cmd_next() {
   else
     rules=
   fi
-  publish_generation "${out}" "${name}" ${rules:+"${rules}"} "${out}/${boot}/db.crt" "${out}/${policy}/TEST-dev-sign.crt" \
+  publish_generation "${out}" "${name}" ${rules:+"${rules}"} "${out}/${boot}/db.crt" "${out}/${boot}/module.crt" \
+    "${out}/${boot}/module.der" "${out}/${policy}/TEST-dev-sign.crt" \
     "${out}/${boot}/generation" || die "stopped: the new keys are not in use"
   [ -z "${rules}" ] || echo "${rules} now asks for gen-$((gen + 1))"
   echo
@@ -613,7 +619,7 @@ cmd_rehearse() {
   # A GitHub that does not take the first key of a `next`, then the second.
   local refused
   cp -R "$d/public" "$d/kept-public"; cp -R "$d/github" "$d/kept-github"
-  for refused in DEV_DB_KEY DEV_SIGN_KEY; do
+  for refused in DEV_DB_KEY DEV_MODULE_KEY DEV_SIGN_KEY; do
     set +e
     said=$( (set -e; trap 'leave; unhold' EXIT; DEV_KEYS_REFUSE=$refused; cmd_next "$d/root-2" "$d/public") 2>&1 ); rc=$?
     set -e
@@ -657,8 +663,19 @@ cmd_rehearse() {
       bits=$("${openssl}" x509 -in "${one%:*}" -noout -text | sed -n 's/.*Public-Key: (\([0-9]*\) bit).*/\1/p')
       [ "${bits}" = "${one##*:}" ] || die "${one%:*} holds a key of ${bits} bits, not ${one##*:}"
     done
+    # The module key "GitHub" holds is the certificate's, and the kernel's copy
+    # of the certificate is the same one.
+    matches "$(cat "$d/github$g/lab-signing/DEV_MODULE_KEY")" "$d/public$g/${boot}/module.crt" \
+      || die "the module key and its certificate do not match"
+    "${openssl}" x509 -in "$d/public$g/${boot}/module.crt" -outform DER | cmp -s - "$d/public$g/${boot}/module.der" \
+      || die "module.der is not module.crt"
     echo "signed and checked, each against its own roots only: $(fingerprint "${cert}")"
   done
+  ! cmp -s "$d/public-generation-1/${boot}/module.crt" "$d/public/${boot}/module.crt" \
+    || die "next did not renew the module key"
+  cmp -s "$d/public-generation-1/${boot}/module-trust-next.der" "$d/public/${boot}/module-trust-next.der" \
+    || die "next changed the second module certificate, whose key is never kept"
+  echo "next renewed the module key: its certificate, the kernel's copy and the secret agree"
   # `simple`: stopped half way and run again, then a raise from its one file.
   local kept_store=${store} s=$d/simple
   store=$s-github

@@ -14,7 +14,7 @@ It also puts three secrets into GitHub (`DEV_DB_KEY`, `DEV_MODULE_KEY`, `DEV_SIG
 
 **If it says NOT FINISHED**, delete what it lists and run it again.
 
-**Later, to replace the signing key**, save the file from the password manager into a folder, and name that folder instead of the stick in `next` below. Delete the file again afterwards.
+**Later, to replace the signing keys**, save the file from the password manager into a folder, and name that folder instead of the stick in `next` below. Delete the file again afterwards.
 
 ## The longer way: two sticks, two passphrases
 
@@ -44,10 +44,10 @@ Once, about 10 minutes, on your Mac, in Terminal with no agent in it.
 
 **If it says NOT FINISHED**, delete what it lists and run it again. Nothing from the stopped run is used. If it says a set is there already, delete nothing.
 
-**Later, to replace the signing key** (it leaked, or an old release must not start again), with one stick:
+**Later, to replace the signing keys** (one leaked, or an old release must not start again), with one stick:
 
     os/tools/dev-keys next /Volumes/STICK-1/rouge PATH/TO/CHECKOUT
 
-It asks for that root's passphrase, sets the secrets `DEV_DB_KEY` and `DEV_SIGN_KEY` again, and writes the new certificates, the withdrawal notice and the new `gen-N` of the image's policy into the checkout. Commit them together and at once: until they are on `main`, its builds fail. If it says NOT FINISHED, run it again.
+It asks for that root's passphrase, sets the secrets `DEV_DB_KEY`, `DEV_MODULE_KEY` and `DEV_SIGN_KEY` again, and writes the new certificates (the module key's included), the withdrawal notice and the new `gen-N` of the image's policy into the checkout. Commit them together and at once: until they are on `main`, its builds fail. If it says NOT FINISHED, run it again.
 
 Then keep this order: `main`'s image first, then the Mac's (a run of the Mac's image alone fails until `main` has published an image signed with the new key).

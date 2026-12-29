@@ -62,7 +62,7 @@ CHECKS = [
     # How long the keys of other people's app sources last (T1172).
     check("self-test of os/tools/key-days", PY + ["os/tools/key-days", "self-test"]),
     # The moving tag's decisions on each case (T214), with no registry.
-    check("self-test of os/tools/lab-tag", ["os/tools/lab-tag", "self-test"]),
+    check("self-test of os/tools/dev-tag", ["os/tools/dev-tag", "self-test"]),
     # The version helper and the label rewrite of sealing (T325).
     check("self-test of the version helper and os/tools/oci-labels",
           PY + ["os/files/update/rouge_version.py", "self-test"], PY + ["os/tools/oci-labels", "self-test"]),

@@ -322,7 +322,7 @@ For this first proof the driver went into the lab's TEST image only (x86_64, our
 
 **Release 620.85.02 and the RTX 5080.** Nvidia's README for this release lists the GeForce RTX 5080 (device `2C02`) among supported GPUs, and says that Blackwell and later are supported by the open kernel modules only.
 
-**Signing.** Nothing new: the sealing step (`os/tools/seal-image`) signs every `.ko` under the kernel's module directory, and the Nvidia modules are among them. The lab job seals with the lab module key (D133), like every other lab image.
+**Signing.** Nothing new: the sealing step (`os/tools/seal-image`) signs every `.ko` under the kernel's module directory, and the Nvidia modules are among them. The job `dev-seal` seals with the development module key (D133), like every other lab image.
 
 **Two-stage modprobe setting.**
 
@@ -392,7 +392,7 @@ It was not installed with `lab/update.sh`, for the reason in section 10.2. The s
 
 ### 10.6 The lab image built from `main`
 
-With D156, the branch was merged into `main` with the proof as it ended, stage 2. The lab job (`base.yml`, job `lab`, which runs on `main`) seals the x86_64 TEST image with the lab keys and publishes it as `ghcr.io/rougeos/rouge-lab:<commit>` and `:lab`. Beside everything the TEST image already had, it carries:
+With D156, the branch was merged into `main` with the proof as it ended, stage 2. The job `dev-seal` of `base.yml`, which runs on `main`, seals the x86_64 TEST image with the development keys and publishes it as `ghcr.io/rougeos/rouge-lab:<commit>` and `:lab`. Beside everything the TEST image already had, it carries:
 
 | What | Where | From |
 | --- | --- | --- |
