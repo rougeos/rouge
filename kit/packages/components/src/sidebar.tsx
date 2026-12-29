@@ -33,6 +33,9 @@
 // as in Table). A row that opens nothing (`isOpenable: false`) is never selected, but the keyboard
 // stops on it, so that its menu can be asked for without a pointer: the ring goes there alone and
 // the selection stays where it was.
+//
+// With no row selected (none matches, or its row is folded away) the keyboard stands on the first
+// row that can be chosen: that row draws the ring, and Down, Return or Space choose it (T2560).
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { chevronDown, chevronRight } from "@rouge-kit/icons";
 import { native, TemplateList, when, type HostNode, type KeyDownEvent, type ScrollPlace } from "@rouge-kit/react";
@@ -258,9 +261,12 @@ export interface SidebarProps {
 // Style.
 //
 
-// The sidebar takes the focus as a whole; its ring is drawn on the selected row, the one the
-// keyboard is on (focus.ts, ROW_FOCUS_RING), never around the sidebar. With a row selected in a
-// look that shows the focus by itself, it draws none at all (`quiet`; focus.ts, NO_FOCUS_RING).
+// The sidebar takes the focus as a whole; its ring is drawn on the row the keyboard is on (focus.ts,
+// ROW_FOCUS_RING), never around the sidebar: a ring around it shows at the divider's edge alone and
+// reads as the divider's. With a row selected in a look that shows the focus by itself, it draws
+// none at all (`quiet`; focus.ts, NO_FOCUS_RING), nor of its own while the keyboard stands on a row
+// that is not selected, which may be scrolled out of sight. With no row to stand on, the ring is
+// inside the sidebar's edge, on all four sides (`empty`).
 const List = tiwi.view`
   group
   flex
@@ -272,6 +278,11 @@ const List = tiwi.view`
 
   ${{
     quiet: "outline-none",
+    empty: `
+      focus-visible:ring-2
+      ring-focus-ring
+      ring-inset
+    `,
   }}
 `;
 
@@ -608,6 +619,10 @@ export const Sidebar: FC<SidebarProps> = props => {
   const [away, setAway] = useState<string | null>(null);
   const ringRow = away !== null && shut.has(away) && !disabled.has(away) ? away : null;
   const cursor = ringRow ?? sel;
+  const first = useMemo(() => order.find((id) => !disabled.has(id) && !shut.has(id)) ?? null, [order, disabled, shut]);
+  const isUnplaced = ringRow === null && (sel === null || !order.includes(sel) || disabled.has(sel));
+  // The row the keyboard is on: the cursor's, or the first one while the cursor has no row.
+  const spot = isUnplaced ? first : cursor;
 
   const listRef = useRef<HostNode>(null);
   const wrapRef = useRef<HostNode>(null);
@@ -617,7 +632,8 @@ export const Sidebar: FC<SidebarProps> = props => {
   const moving = useRef<string | null>(null);
   const menu = useRowMenu({
     order, disabled, cursor,
-    // What the menu key is about: the row the ring is on.
+    // What the menu key is about: the row the ring is on. A ring on the first row for want of a
+    // selection is not one: the menu is then about no row (T2060).
     selected: new Set(cursor === null || disabled.has(cursor) ? [] : [cursor]),
     elementOf: (row) => `${testID}-${row}`,
     isFocused: isFocusedOwn,
@@ -684,7 +700,7 @@ export const Sidebar: FC<SidebarProps> = props => {
       // The ring the row would have: the menu's on the row it is about, else the keyboard's on the
       // row it stands on. While a menu is open there is no other.
       const isMenuRow = f.key === outlined;
-      const isRinged = !menu?.isOpen && !!it && it.id === cursor;
+      const isRinged = !menu?.isOpen && !!it && it.id === spot;
       const tone: Tone = it?.isDisabled ? "disabled"
         : !isSel ? (isMenuRow ? "restMenu" : isRinged ? "restKeys" : "rest")
         : hasAccent ? "focused"
@@ -713,7 +729,7 @@ export const Sidebar: FC<SidebarProps> = props => {
     });
     cache.current = next;
     return out;
-  }, [flat, sel, cursor, open, actions, actionsShown, look, hasAccent, menu?.isOpen, outlined]);
+  }, [flat, sel, spot, open, actions, actionsShown, look, hasAccent, menu?.isOpen, outlined]);
 
   // The template's handlers are captured once; they reach the current state through this.
   const live = useRef({
@@ -781,8 +797,11 @@ export const Sidebar: FC<SidebarProps> = props => {
     if (!rows.length) return;
     const at = rows.findIndex((f) => f.key === cursor);
     const cur = at >= 0 ? rows[at]! : undefined;
+    // Return, and a space that does not go on a typed name, choose the row the keyboard came to.
+    const isSpace = e.key === " " && Date.now() - typed.current.at >= TYPEAHEAD_MS;
+    if (isUnplaced && first !== null && (e.key === "Enter" || isSpace)) return go(first);
     switch (e.key) {
-      case "ArrowDown": return go(rows[at < 0 ? 0 : Math.min(rows.length - 1, at + 1)]!.key);
+      case "ArrowDown": return go(isUnplaced && first !== null ? first : rows[at < 0 ? 0 : Math.min(rows.length - 1, at + 1)]!.key);
       case "ArrowUp": return go(rows[at < 0 ? rows.length - 1 : Math.max(0, at - 1)]!.key);
       case "Home": return go(rows[0]!.key);
       case "End": return go(rows[rows.length - 1]!.key);
@@ -818,16 +837,18 @@ export const Sidebar: FC<SidebarProps> = props => {
   return (
     <List
       ref={wrapRef}
-      $quiet={menu?.isOpen || (selectionShowsFocus(look) && flat.some((f) => f.item && f.item.id === sel))}
+      $quiet={menu?.isOpen || (isUnplaced && first !== null) || (selectionShowsFocus(look) && flat.some((f) => f.item && f.item.id === sel))}
+      $empty={first === null && ringRow === null}
       measure
       className={className}
       role="tree"
       aria-label={label}
-      aria-activedescendant={ringRow === null ? undefined : `${testID}-${ringRow}`}
+      aria-activedescendant={spot !== null && (ringRow !== null || isUnplaced) ? `${testID}-${spot}` : undefined}
       testID={testID}
       focusable
       forceState={forced.forceState}
-      keys={["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft", "Home", "End", "*", ...(menu ? [MENU_KEY] : [])]}
+      // Return is the window's, but while there is a row here for it to choose.
+      keys={["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft", "Home", "End", "*", ...(isUnplaced && first !== null ? ["Enter", " "] : []), ...(menu ? [MENU_KEY] : [])]}
       onKeyDown={onKey}
       onFocus={() => {
         setIsFocused(true);
