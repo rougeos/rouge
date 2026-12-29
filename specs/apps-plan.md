@@ -10,13 +10,15 @@ Image 28 pins Files, Settings and Task Manager to `5d1470103d`. Check ejecting a
 
 The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner’s authority for priorities and approvals (T2284). Apps owns design follow-up, review, verification and landing. T2286 groups related changes and checks into one task and one branch per Kit cycle. Use the [shared listener](../agents/coordinators.md#checking-that-a-listener-wakes-its-session) for actual board and mailbox events.
 
+For T2643, check that the bridge forwards the board’s initial list of waiting tasks and each later dependency closure (T2640). Read the waiting task before resuming it.
+
 ## Order of work
 
 1. **Check Files on the installed desktop with OS.** Both close orders passed on desktop 64 (T1490, T1706). Check which window receives commands from the menu bar (T2369) and whether a new window hides another completely (T2589). Compare saved records after manual launch, session restore, explicit Close and crash recovery (T1678). Check thumbnail reuse across sign-out, the cache limit and eviction order (T1735). Verify access and storage before enabling Trash and Put Back (T1451).
 
    **Next Files change after desktop 72 (T2370).** Someone with a full disk may need Files to make room. If the requested folder is readable but the window can’t be saved, offer [a temporary window or Retry](16-files-app.md#window-state). Review both choices, then check that reopening can save again without repeating any file operation. A newer database still requires a compatible version of Files.
 
-   **Screen reader (T1105, D478).** Desktop 72 announced the selected item in Large Icons, but Shift+Left added a second item silently. In List, the reader gave the previous folder’s count on five of six visits. After Kit T2623, repeat the selection and Back routes on folders with one and five items. Listen on the installed reader with the OS row count fix (T2423). Check Alt+Left, Rename, Cancel and focus there too.
+   **Screen reader (T1105, D478).** On desktop 74, Shift+Left in Large Icons produced “Study added, 2 chosen” once (T2623). The hosted reader still gave the previous folder’s count on all six visits. Repeat with the installed reader and the OS row count fix (T2423). Check Alt+Left, Rename, Cancel and focus there too.
 
 2. **Open and save a document across apps.** Connect the approved Open and Save layouts (T659) to Files. Review the choice of reading or saving (T1718) and the failure notices before enabling the system route (T935). Check links and keyboard focus in the live dialog (T943, T948). Open a picture and a PDF from Files, first in Quick Look (T650), then in Preview (T643, T103). Verify the installed read grant (T844), PDF delivery (T701), independent windows and closing either document. Save to an explicitly chosen location and check replacement, refusal and cancellation. Preserve the existing file on failure.
 3. **Install, launch and update an app.** Follow Software from search through the permission page to install (T508, T851). Open the app from Files (T771). Under [D448](../decisions/D448-every-app-has-a-home-of-its-own.md), warn before deleting documents in an app’s Home. With private Homes on disk (T2297), compare Save and reopen through an app’s own dialog and through Files (T1082). Check that Show App Data still reveals documents after removing only the app and Settings counts them once (T802). Check the installed inventory and restart advice after a shared browser update (T1662, T2277). Open Settings from the related system control (T372, T498). Check real power changes, default viewers after restart (T645) and automatic update preferences (T852).
@@ -25,6 +27,8 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 6. **Design access to shared folders on the network.** Start with finding a server in Files and opening a film directly in a sandboxed editor (T2364). Work through a failed save, reconnect and a busy disconnect with OS and Kit alongside the external disk design (T2032). OS will bring the open choices together in T104 under [D169](../decisions/D169-great-built-in-smb.md) and Q164.
 
 ## Integration and review
+
+**Video (T504).** Desktop 74 supplies [local playback](../kit/docs/video.md). Start with a focused player preview for one local file. Review play, pause, seeking and an unsupported file. After approval, check a read-only document launch, the sound permission, playback and seeking on Linux, then the installed player. Server libraries remain separate (T1685).
 
 **When a service restarts (T2609, T2574).** Image 27 can close a waiting call. Resume the Settings automatic updates watch and interrupted Software catalog reads after a pause. Discard incomplete results and stop when the reader leaves. Never repeat a setting change or an install. Coordinate the shared desktop checks with Kit T2608.
 
@@ -84,7 +88,7 @@ Try the first click on an installed system and decide what happens after power l
 
 Each time the sidebar would show “Safe to unplug” for an idle drive, require a fresh yes from [`disks.isSafeNow(attachment, since)`](../kit/docs/changes/2026-12-29-T2497.md). Keep watching `disks.state` to withdraw the notice. Measure how quickly it clears when another app or account opens the drive. Hide and return to the sidebar and switch sessions to check that an earlier yes never reappears while the new reading is pending (T2031, T2032).
 
-On image 27 with the newer Files bundle, the 296-point sidebar hid both the device and its status for Studio and Archive on one drive. Widening it to 320 points showed both. Once Kit lands `shortBadge` (T2631), try a shorter label where the full one cannot fit. Keep matching volumes distinguishable and preserve the full spoken name (T2031, T1974).
+Desktop 74 supplies `shortBadge` (T2631). Compare Studio and Archive on one drive at 296 and 320 points in the Files preview. Try a shorter label where the full one cannot fit. Keep matching volumes distinguishable and preserve the full spoken name (T2031, T1974).
 
 On image 28 with desktop 72, closing the trial editor just after Cancel in Save left the disk mounted in both attempts (T111). Files still said “In use” while the desktop said nothing was using the disk. With T2631, review “Eject before unplugging” for a drive that needs ejecting. Check that the Save question comes forward on desktop 74 (T2630).
 
@@ -124,7 +128,7 @@ Keep the live transfer window, sidebar, stopping a copy, skipped conflicts and c
 - After the installed document and app launch checks, verify [Show in Folder](16-files-app.md#show-in-folder-from-another-app) from Chromium and GIMP (T2302). Coordinate sandbox path handling with OS.
 - Finish setup (T497), signed-in app resource use (T506), and Notes editing and recovery (T496, T978). Follow the [five parallel starts](../decisions/D515-first-apps-in-parallel.md).
 - Keep account access with the system. For Mail, Calendar and Contacts, check [reuse of one adapter process per app and source](adapter-access.md) with a fresh channel per attempt (D564). Work through background updates with OS and Kit (Q547). Coordinate the Google provider with Branding (T1951).
-- Start Video with local playback (T504), then browse a Plex or Jellyfin library (T1685). Compare DOCX, XLSX and PPTX round trips before choosing defaults for the [productivity suite](17-first-party-apps.md#productivity-suite) (T1636).
+- After local playback, try browsing a Plex or Jellyfin library in Video (T1685). Compare DOCX, XLSX and PPTX round trips before choosing defaults for the [productivity suite](17-first-party-apps.md#productivity-suite) (T1636).
 - Coordinate Terminal with developer environments (T507, T742, T826). Check interrupted sessions, Control-C with and without selected text and Control-V under both shortcut settings (T1796, T2349).
 - In Settings, check pairing and removing Bluetooth devices and forgetting saved Wi-Fi networks across accounts (T498, T2224, T2344). Coordinate the startup system and delay with OS (T2351). Follow developer mode through creating an environment and linking an app from Settings or Software (T2352, T2353, T2357).
 - Follow the [VPN and location choices](17-first-party-apps.md#vpn-and-location-in-settings) in Settings (T498). Check the selected VPN and what happens when it fails after T2143 and T1114. Coordinate the first-start location offer in T497 with OS and Kit once T2056 has the service details.
