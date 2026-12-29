@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-29T10:47Z
+updated: 2026-12-29T11:04Z
 blocked: Waiting for the image 26 VM evidence on df51840afd and Kit’s desktop 72 integration through e59dbbe24f. Recheck New Window after installation. The chooser and NTFS Save trials still need T659, T2035 and T2305.
 parent: T117
 ---
@@ -380,3 +380,5 @@ Start with a focused design round and the interface with the system. Check the i
   - Sent Kit e59dbbe24f for desktop 72. OS confirmed case 4b on the pinned df51840afd build will record the quick separate close after cancelling Save, the eject number and mount state.
 - 2026-12-29T10:36Z blocked: Waiting for the image 26 VM evidence on df51840afd and Kit’s desktop 72 integration through e59dbbe24f. Recheck New Window after installation. The chooser and NTFS Save trials still need T659, T2035 and T2305.
 - 2026-12-29T10:47Z Kit confirmed e59dbbe24f is in the desktop 72 queue after both sidebar commits. Kit is investigating the quick close after cancelling Save in T111.
+- 2026-12-29T10:48Z Kit found that closing the editor promptly after cancelling Save can still eject the drive. Its proposed fix 61691a4eab adds desktop checks for separate dialogs and an inline question. That commit is absent from image 26’s desktop 70. OS has the baseline steps for case 4b. Retest on the desktop containing the fix.
+- 2026-12-29T11:04Z For desktop 72 Kit is taking the combined Files tree at f2243c7556 instead of the three separate disk commits. Compared with e59dbbe24f only startup, its two catalogs and its test differ. The signed image 26 baseline remains df51840afd.

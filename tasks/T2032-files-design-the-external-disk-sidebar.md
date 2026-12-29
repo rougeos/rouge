@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-29T10:16Z
+updated: 2026-12-29T11:04Z
 blocked: Waiting for the joint desktop build and landing on main. The approved design and its checks are with Kit, and T2031 carries the installed trials.
 parent: T2031
 preview: canvas kit/t2032-external-disks: Apps/Files/External disks/Browse and eject; Apps/Files/External disks/Matching disks; Apps/Files/External disks/Disk in use
@@ -160,3 +160,4 @@ Use generated data in a focused canvas. Include a disk with two volumes and anot
 - 2026-12-29T10:16Z checked: After design approval, verify the chosen design and hand it back for integration with the system in T2031.
 - 2026-12-29T10:16Z blocked: Waiting for the joint desktop build and landing on main. The approved design and its checks are with Kit, and T2031 carries the installed trials.
 - 2026-12-29T10:16Z Kit accepted c18b94bdd1 and df51840afd for desktop 72 after the T2570 move. Kit will send the combined revision and run for review. The desktop keeps the busy dialog in T111 and the system notices in T2580.
+- 2026-12-29T11:04Z Kit confirmed f2243c7556 on kit/t2554-files-72 will supply the combined Files changes for desktop 72. This includes all three disk commits and the separate startup work on T2554. The sidebar and New Window code still match e59dbbe24f.
