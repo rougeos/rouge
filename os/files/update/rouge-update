@@ -4819,7 +4819,8 @@ def self_test_refusal(check):
         result = run(script)
         return result[0] == 1 and time.monotonic() - t < 60
     check("T1546: a program left behind that holds the pipe is not waited for",
-          lambda: held("sleep 120 & echo x >&2; exit 1"))
+          # It holds the pipe alone, not the output of whoever runs this test.
+          lambda: held("sleep 120 >/dev/null & echo x >&2; exit 1"))
     check("T1546: nor one that goes on writing", lambda: held("yes >&2 & echo x >&2; exit 1"))
 
     def timed_out():
