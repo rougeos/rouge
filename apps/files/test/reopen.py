@@ -43,10 +43,11 @@ def database_start(root):
         """)
     original = path.read_bytes()
     kept = path.with_name("windows.sqlite.before-change")
-    full = root / "full.mjs"
+    # --require also runs inside the worker that opens Files' database.
+    full = root / "full.cjs"
     full.write_text("""
-        import fs from "node:fs";
-        import { join } from "node:path";
+        const fs = require("node:fs");
+        const { join } = require("node:path");
         const copy = fs.copyFileSync;
         fs.copyFileSync = (source, ...rest) => {
             if (source === join(process.env.XDG_DATA_HOME, "windows.sqlite")) {
@@ -57,8 +58,8 @@ def database_start(root):
     """)
 
     def refusal(name, title, advice):
-        app.wait_first_frame()
         app.wait_sockets()
+        assert wait_for(lambda: window_rect(app.p.pid), 8, .02)
         app.inspect.idle(5)
         status = node(app, "files-startup")
         check("files-startup." + name, status.get("label") == title and advice in status.get("description", "")
@@ -70,7 +71,7 @@ def database_start(root):
     with patch.dict(os.environ, env):
         os.environ.pop("KIT_NEW_INSTANCE", None)
         app = App(bundle=bundle, cwd=APP, size=None, args=["--windowless"],
-                  env={"NODE_OPTIONS": "--import=" + full.as_uri()})
+                  env={"NODE_OPTIONS": "--require=" + json.dumps(str(full))})
         try:
             app.wait_sockets()
             assert wait_for(lambda: owner_pid(ID) == app.p.pid, 8, .05)
