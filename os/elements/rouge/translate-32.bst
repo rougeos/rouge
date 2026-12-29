@@ -16,6 +16,7 @@ sources:
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-rust.bst
+- freedesktop-sdk.bst:components/sed.bst
 
 depends:
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
