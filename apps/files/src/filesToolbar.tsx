@@ -1,8 +1,8 @@
 import type { FC } from "react";
 import { Back, Forward, ShowQuickLook, useCommand, useCommandHandler } from "@rouge-kit/commands";
-import { CommandIconButton, IconButton, JoinedButtons, SearchField, SegmentedControl, Toolbar, ToolbarSpace, ToolbarTitle } from "@rouge-kit/components";
-import { chevronLeft, chevronRight, columns3, eye, folderPlus, layoutGrid, layoutList, minimize2, panelLeft } from "@rouge-kit/icons";
-import { t, type Text } from "@rouge-kit/intl";
+import { Button, CommandIconButton, IconButton, JoinedButtons, SearchField, SegmentedControl, Toolbar, ToolbarSpace, ToolbarTitle } from "@rouge-kit/components";
+import { chevronLeft, chevronRight, columns3, eject, eye, folderPlus, layoutGrid, layoutList, minimize2, panelLeft } from "@rouge-kit/icons";
+import { t, Tr, type Text } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import { EnclosingFolder, NewFolder, NewWindow } from "./commands.ts";
 import type { FilesView } from "./windowState.ts";
@@ -18,6 +18,7 @@ export interface FilesToolbarProps {
   readonly canGoBack: boolean;
   readonly canGoForward: boolean;
   readonly hasParent: boolean;
+  readonly diskAction?: { readonly label: Text; readonly onPress: () => void };
   readonly actions?: {
     readonly view: FilesView;
     readonly isSidebarVisible: boolean;
@@ -52,7 +53,7 @@ const SearchBox = tiwi.view`
 
 export const FilesToolbar: FC<FilesToolbarProps> = props => {
   const {
-    title, subtitle, search, canGoBack, canGoForward, hasParent, actions, canQuickLook, isQuickLookOpen, testID,
+    title, subtitle, search, canGoBack, canGoForward, hasParent, diskAction, actions, canQuickLook, isQuickLookOpen, testID,
     onQuickLook, onSimplify, onStep, onParent, onSearch,
   } = props;
   useCommandHandler(ShowQuickLook, () => onQuickLook?.(), { isEnabled: !!canQuickLook, isChecked: isQuickLookOpen });
@@ -81,6 +82,11 @@ export const FilesToolbar: FC<FilesToolbarProps> = props => {
       </JoinedButtons>
       <ToolbarTitle title={title} subtitle={subtitle} testID={`${testID}-title`} />
       <ToolbarSpace />
+      {diskAction && (
+        <Button variant="light" icon={eject} label={diskAction.label} testID={`${testID}-eject`} onPress={diskAction.onPress}>
+          <Tr>Eject Disk</Tr>
+        </Button>
+      )}
       {actions && (
         <>
           <CommandIconButton command={NewFolder} icon={folderPlus} testID={`${testID}-new-folder`} />
