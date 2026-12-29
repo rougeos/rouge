@@ -341,11 +341,15 @@ class Person:
             raise RuntimeError(f"the apps service could not be asked: {r.returncode}: {(r.stdout + r.stderr)[-800:]}") from None
 
     def got(self):
+        # Read from the person's home, not in the app: the tests' runtime has no `cat`, and a program that is not
+        # there reads as "nothing was given".
         given = {}
         for name in self.installed():
-            r = self.run(*self.lent.IN_MANAGER, "--", "flatpak", "run", "--command=bash", name, "-c",
-                         'cat "$XDG_DATA_HOME/links-got" 2>/dev/null; true')
-            given[name] = r.stdout.split()
+            try:
+                with open(os.path.join(self.lent.USER.pw_dir, ".var/app", name, "data/links-got"), encoding="utf-8") as f:
+                    given[name] = f.read().split()
+            except FileNotFoundError:
+                given[name] = []
         return given
 
     def stand(self, on):
