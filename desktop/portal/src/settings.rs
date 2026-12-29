@@ -42,7 +42,7 @@ impl Settings {
     async fn read_all(&self, namespaces: Wanted) -> HashMap<&'static str, HashMap<&'static str, zvariant::Value<'static>>> {
         let mut all: HashMap<_, HashMap<_, _>> = HashMap::new();
         for setting in self.current().settings().filter(|setting| namespaces.has(setting.namespace)) {
-            all.entry(setting.namespace).or_default().insert(setting.key, setting.value.into());
+            all.entry(setting.namespace).or_default().insert(setting.key, sent(setting.value));
         }
         all
     }
@@ -50,7 +50,7 @@ impl Settings {
     async fn read(&self, namespace: &str, key: &str) -> Result<zvariant::Value<'static>, Error> {
         let found = self.current().settings().find(|setting| setting.namespace == namespace && setting.key == key);
         // The caller's words are not sent back.
-        found.map(|setting| setting.value.into()).ok_or_else(|| Error::NotFound("Requested setting not found".into()))
+        found.map(|setting| sent(setting.value)).ok_or_else(|| Error::NotFound("Requested setting not found".into()))
     }
 
     #[zbus(signal)]
@@ -73,7 +73,7 @@ impl Settings {
 /// come heard nothing of what changed while there was none, and the apps hear through it. It returns
 /// only when no change would be told any more, and says why.
 pub async fn announce(emitter: &SignalEmitter<'_>, file: watch::Receiver<Option<Appearance>>, show: watch::Sender<Appearance>, again: &Notify) -> String {
-    let signal = async |setting: Setting| Settings::setting_changed(emitter, setting.namespace, setting.key, setting.value.into()).await;
+    let signal = async |setting: Setting| Settings::setting_changed(emitter, setting.namespace, setting.key, sent(setting.value)).await;
     announce_by(signal, file, show, again).await
 }
 
@@ -105,16 +105,15 @@ async fn announce_by(signal: impl AsyncFn(Setting) -> zbus::Result<()>, mut file
     }
 }
 
-impl From<Value> for zvariant::Value<'static> {
-    fn from(value: Value) -> Self {
-        match value {
-            Value::Number(number) => number.into(),
-            Value::Fraction(fraction) => fraction.into(),
-            Value::Switch(is_on) => is_on.into(),
-            Value::Text(text) => text.into(),
-            Value::Color(red, green, blue) => (red, green, blue).into(),
-            Value::Rgb(_) | Value::Scheme { .. } => value.text().unwrap_or_default().into(),
-        }
+/// A value as the bus carries it.
+fn sent(value: Value) -> zvariant::Value<'static> {
+    match value {
+        Value::Number(number) => number.into(),
+        Value::Fraction(fraction) => fraction.into(),
+        Value::Switch(is_on) => is_on.into(),
+        Value::Text(text) => text.into(),
+        Value::Color(red, green, blue) => (red, green, blue).into(),
+        Value::Rgb(_) | Value::Scheme { .. } => value.text().unwrap_or_default().into(),
     }
 }
 
