@@ -8,7 +8,7 @@ use std::path::Path;
 use rustix::fs::{FileType, Mode, OFlags, ResolveFlags, fstat, open, openat2};
 use rustix::io::Errno;
 
-use crate::declared::{self, Entry, MOST_BYTES, Menus, TOO_LARGE};
+use crate::declared::{self, ENTRY_TOO_LARGE, ENTRY_UNREADABLE, Entry, MOST_BYTES, MOST_ENTRY_BYTES, Menus, TOO_LARGE};
 
 /// The file's place in a package, under its files (`/app` inside).
 pub const PACKAGE_FILE: &str = "share/desktop-menus/menus.json";
@@ -22,31 +22,41 @@ pub struct Declared {
 }
 
 /// The declared menus of `app`, whose build's files are at `files`, where that is known: the package's file wins over
-/// the one in `image`. None for an app with no file; for one whose file is left out, that file's name and the rule.
+/// the one in `image`. None for an app with no file; for one whose file is left out, the name of the file that says why
+/// and the rule. A package's file needs the app's desktop entry, or its menus could take the app's name.
 pub fn find(app: &str, files: Option<&Path>, image: &Path) -> Result<Option<Declared>, (String, &'static str)> {
     let name = format!("{app}.json");
     let in_image = || image.join(&name).display().to_string();
     let package = match files {
-        Some(files) => beneath(files, PACKAGE_FILE).map_err(|rule| (PACKAGE_FILE.to_string(), rule))?,
+        Some(files) => beneath(files, PACKAGE_FILE, MOST_BYTES).map_err(|rule| (PACKAGE_FILE.to_string(), rule))?,
         None => None,
     };
     let (bytes, is_package) = match package {
         Some(bytes) => (bytes, true),
-        None => match beneath(image, &name).map_err(|rule| (in_image(), rule))? {
+        None => match beneath(image, &name, MOST_BYTES).map_err(|rule| (in_image(), rule))? {
             Some(bytes) => (bytes, false),
             None => return Ok(None),
         },
     };
-    // The entry that Flatpak exported for that build, beside its files. One that cannot be read is none.
-    let entry = files.and_then(Path::parent).and_then(|build| beneath(build, &format!("export/share/applications/{app}.desktop")).ok()?);
-    let entry = entry.map(|bytes| Entry::read(&bytes));
+    // The entry that Flatpak exported for that build, beside its files.
+    let exported = format!("export/share/applications/{app}.desktop");
+    let entry = match files.and_then(Path::parent) {
+        Some(build) => beneath(build, &exported, MOST_ENTRY_BYTES).map_err(|rule| if rule == TOO_LARGE { ENTRY_TOO_LARGE } else { rule }),
+        None => Ok(None),
+    };
+    let entry = entry.and_then(|bytes| bytes.map(|bytes| Entry::read(&bytes).ok_or(ENTRY_UNREADABLE)).transpose());
+    let entry = match entry {
+        Ok(None) if is_package => return Err((exported, ENTRY_UNREADABLE)),
+        Err(rule) if is_package => return Err((exported, rule)),
+        entry => entry.ok().flatten(),
+    };
     let menus = declared::check(&bytes, entry.as_ref(), false)
         .map_err(|broken| (if is_package { PACKAGE_FILE.to_string() } else { in_image() }, broken[0].rule))?;
     Ok(Some(Declared { menus, entry }))
 }
 
 /// The bytes of the plain file at `path` under `root`; none if there is nothing there. No link leads out of `root`.
-fn beneath(root: &Path, path: &str) -> Result<Option<Vec<u8>>, &'static str> {
+fn beneath(root: &Path, path: &str, most: u64) -> Result<Option<Vec<u8>>, &'static str> {
     const UNREADABLE: &str = "the file cannot be read";
     let flags = OFlags::PATH | OFlags::CLOEXEC;
     let is_absent = |why: Errno| why == Errno::NOENT || why == Errno::NOTDIR;
@@ -66,13 +76,13 @@ fn beneath(root: &Path, path: &str) -> Result<Option<Vec<u8>>, &'static str> {
     if FileType::from_raw_mode(is.st_mode) != FileType::RegularFile {
         return Err("it is not a plain file");
     }
-    if is.st_size as u64 > MOST_BYTES {
+    if is.st_size as u64 > most {
         return Err(TOO_LARGE);
     }
     let same = format!("/proc/self/fd/{}", found.as_raw_fd());
     let file = open(same, OFlags::RDONLY | OFlags::NONBLOCK | OFlags::NOCTTY | OFlags::CLOEXEC, Mode::empty()).map_err(|_| UNREADABLE)?;
     let mut bytes = Vec::new();
-    File::from(file).take(MOST_BYTES + 1).read_to_end(&mut bytes).map_err(|_| UNREADABLE)?;
+    File::from(file).take(most + 1).read_to_end(&mut bytes).map_err(|_| UNREADABLE)?;
     Ok(Some(bytes))
 }
 
@@ -95,11 +105,18 @@ mod tests {
             let _ = std::fs::remove_dir_all(&root);
             std::fs::create_dir_all(root.join("build/files/share/rouge")).unwrap();
             std::fs::create_dir_all(root.join("image")).unwrap();
-            Folders(root)
+            std::fs::create_dir_all(root.join("build/export/share/applications")).unwrap();
+            let folders = Folders(root);
+            std::fs::write(folders.entry(), "[Desktop Entry]\nName=Boxed\n").unwrap();
+            folders
         }
 
         fn package(&self) -> PathBuf {
             self.0.join("build/files").join(PACKAGE_FILE)
+        }
+
+        fn entry(&self) -> PathBuf {
+            self.0.join(format!("build/export/share/applications/{APP}.desktop"))
         }
 
         fn image(&self) -> PathBuf {
@@ -146,6 +163,25 @@ mod tests {
     }
 
     #[test]
+    fn a_package_s_menus_need_the_entry() {
+        let at = Folders::new("entry");
+        std::fs::write(at.package(), GOOD).unwrap();
+        let name = |length: usize| format!("[Desktop Entry]\nName=Boxed\n#{}", "x".repeat(length - 28));
+        std::fs::write(at.entry(), name(MOST_ENTRY_BYTES as usize)).unwrap();
+        assert_eq!(at.find(), Ok(Some("File".into())));
+        for (text, rule) in [(name(MOST_ENTRY_BYTES as usize + 1), ENTRY_TOO_LARGE), ("[Desktop Entry]\nExec=x\n".into(), ENTRY_UNREADABLE)] {
+            std::fs::write(at.entry(), text).unwrap();
+            assert_eq!(at.find(), Err(rule));
+        }
+        std::fs::remove_file(at.entry()).unwrap();
+        assert_eq!(at.find(), Err(ENTRY_UNREADABLE));
+        // The image's own file is ours, and needs none.
+        std::fs::remove_file(at.package()).unwrap();
+        std::fs::write(at.image(), GOOD).unwrap();
+        assert_eq!(at.find(), Ok(Some("File".into())));
+    }
+
+    #[test]
     fn the_size_is_looked_at() {
         let at = Folders::new("size");
         let of = |length: usize| format!("{GOOD}{}", " ".repeat(length - GOOD.len()));
@@ -155,7 +191,7 @@ mod tests {
         assert_eq!(at.find(), Err(TOO_LARGE));
         // (Looked at, not read: a file of 4 GB with nothing in it is refused at once.)
         File::options().write(true).open(at.package()).unwrap().set_len(4 << 30).unwrap();
-        assert_eq!(beneath(&at.0.join("build/files"), PACKAGE_FILE), Err(TOO_LARGE));
+        assert_eq!(beneath(&at.0.join("build/files"), PACKAGE_FILE, MOST_BYTES), Err(TOO_LARGE));
     }
 
     #[test]

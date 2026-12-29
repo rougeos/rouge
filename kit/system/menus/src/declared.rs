@@ -5,12 +5,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value as Json, json};
 
-/// Whether a declared row can be pressed. Nothing presses one yet, so every command row is gray: the compositor's
-/// part of T2542 turns this on.
-const CAN_PRESS_A_ROW: bool = false;
-
-/// The longest file, and desktop entry.
+/// The longest file.
 pub const MOST_BYTES: u64 = 64 * 1024;
+/// The longest desktop entry: it has its translations.
+pub const MOST_ENTRY_BYTES: u64 = 256 * 1024;
+pub const ENTRY_TOO_LARGE: &str = "the desktop entry is more than 256 KB";
+pub const ENTRY_UNREADABLE: &str = "the desktop entry cannot be read";
 const MENUS: usize = 8;
 const ROWS: usize = 200;
 /// A menu, a submenu, and one more.
@@ -47,7 +47,8 @@ pub struct Entry {
 }
 
 impl Entry {
-    pub fn read(bytes: &[u8]) -> Entry {
+    /// None for one with no name in it: it is broken.
+    pub fn read(bytes: &[u8]) -> Option<Entry> {
         let mut entry = Entry::default();
         let mut is_main = false;
         for line in String::from_utf8_lossy(bytes).lines().map(str::trim) {
@@ -63,7 +64,7 @@ impl Entry {
                 }
             }
         }
-        entry
+        (!entry.names.is_empty()).then_some(entry)
     }
 }
 
@@ -119,7 +120,8 @@ impl Check<'_> {
             match text.as_str() {
                 None => self.broke(at, "a title is a map from a language tag to text"),
                 Some(text) if text.is_empty() || text.chars().count() > TITLE => self.broke(at, "a title is 1 to 64 characters"),
-                Some(text) if text.chars().any(is_refused) => self.broke(at, "a title has a control, line or direction character"),
+                Some(text) if text.chars().any(is_refused) => self.broke(at, "a title has a control, line, direction or invisible character"),
+                Some(text) if bare(text).is_empty() => self.broke(at, "a title is blank"),
                 Some(text) => {
                     titles.insert(tag.clone(), text.to_string());
                 }
@@ -257,7 +259,7 @@ impl Check<'_> {
             self.only(menu, &["title", "items"], &at);
             let title = self.titles(menu.get("title"), &at);
             let names = self.entry.map(|entry| &entry.names[..]).unwrap_or_default();
-            if title.values().any(|title| names.contains(&title.to_lowercase())) {
+            if title.values().any(|title| names.iter().any(|name| bare(name) == bare(title))) {
                 self.broke(&at, "a top menu has the app's own name");
             }
             let items = self.items(menu.get("items"), 1, &at);
@@ -288,9 +290,16 @@ fn is_tag(tag: &str) -> bool {
         && parts.all(|part| (2..=8).contains(&part.len()) && part.bytes().all(|b| b.is_ascii_alphanumeric()))
 }
 
-/// Control, line and direction characters.
+/// Control, line and direction characters, and those that nobody sees. (The two joiners stay: some scripts need them.)
 fn is_refused(c: char) -> bool {
-    c.is_control() || matches!(c, '\u{2028}' | '\u{2029}' | '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+    c.is_control()
+        || matches!(c, '\u{2028}' | '\u{2029}' | '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+        || matches!(c, '\u{ad}' | '\u{180e}' | '\u{200b}' | '\u{2060}'..='\u{2064}' | '\u{feff}')
+}
+
+/// A title as it is compared: without the joiners and the spaces around it, in small letters.
+fn bare(title: &str) -> String {
+    title.replace(['\u{200c}', '\u{200d}'], "").trim().to_lowercase()
 }
 
 /// The person's languages as tags, best first, as the desktop's apps find them (@rouge/intl, as gettext does):
@@ -319,12 +328,15 @@ fn script(tag: &str) -> Option<&'static str> {
     Some(if is_traditional { "zh-Hant" } else { "zh-Hans" })
 }
 
-/// The text of the person's language, else of that language without its region, else English.
+/// The text of the person's language, else of that language with its parts cut from the end one at a time, else English.
 fn said<'t>(titles: &'t Titles, languages: &[String]) -> &'t str {
     let of = |wanted: &str| titles.iter().find(|(tag, _)| tag.eq_ignore_ascii_case(wanted)).map(|(_, text)| text);
     languages
         .iter()
-        .find_map(|tag| of(tag).or_else(|| script(tag).and_then(of)).or_else(|| of(tag.split('-').next().unwrap_or(tag))))
+        .find_map(|tag| {
+            let mut shorter = std::iter::successors(Some(tag.as_str()), |tag| tag.rsplit_once('-').map(|(start, _)| start));
+            of(tag).or_else(|| script(tag).and_then(of)).or_else(|| shorter.find_map(of))
+        })
         .or_else(|| of("en"))
         .map_or("", String::as_str)
 }
@@ -359,11 +371,11 @@ fn menu(title: &Titles, rows: &[Row], languages: &[String], entry: Option<&Entry
                 is_there.then(|| {
                     *last += 1;
                     let mut row = json!({ "id": *last, "title": said(title, languages) });
-                    if !CAN_PRESS_A_ROW {
-                        row["isDisabled"] = true.into();
-                    }
-                    if let Some(shortcut) = shortcut {
-                        row["shortcut"] = shortcut.clone().into();
+                    // (`isChord`: choosing it presses the shortcut, which the bar hands to the compositor. Nothing runs
+                    // an action yet.)
+                    match shortcut {
+                        Some(shortcut) => (row["shortcut"], row["isChord"]) = (shortcut.clone().into(), true.into()),
+                        None => row["isDisabled"] = true.into(),
                     }
                     if *is_switch {
                         row["mark"] = "checkmark".into();
@@ -446,7 +458,7 @@ mod tests {
         inside_and_outside(titled(en(&"é".repeat(64))), titled(en(&"é".repeat(65))), "a title is 1 to 64 characters");
         inside_and_outside(titled(en("a")), titled(en("")), "a title is 1 to 64 characters");
         for c in ['\n', '\u{7f}', '\u{85}', '\u{2028}', '\u{202e}', '\u{2066}', '\u{200f}', '\u{61c}'] {
-            inside_and_outside(titled(en("a b")), titled(en(&format!("a{c}b"))), "a title has a control, line or direction character");
+            inside_and_outside(titled(en("a b")), titled(en(&format!("a{c}b"))), "a title has a control, line, direction or invisible character");
         }
         let many = |n: usize| {
             let mut title = Map::from_iter([("en".to_string(), "A".into())]);
@@ -518,7 +530,7 @@ mod tests {
 
     #[test]
     fn what_the_entry_says() {
-        let entry = Entry::read(b"[Desktop Entry]\nName=Web\nName[fr] = Toile\nGenericName=Browser\n[Desktop Action new-window]\nName=New Window\n");
+        let entry = Entry::read(b"[Desktop Entry]\nName=Web\nName[fr] = Toile\nGenericName=Browser\n[Desktop Action new-window]\nName=New Window\n").expect("an entry");
         let told = |title: &str, action: &str| {
             let menus = [json!({ "title": en(title), "items": [{ "title": en("A"), "action": action }] })];
             json!({ "version": 1, "menus": menus }).to_string()
@@ -566,9 +578,31 @@ mod tests {
         }
         let bare: Titles = [("en", "E"), ("zh", "Z")].map(|(a, b)| (a.into(), b.into())).into();
         assert_eq!(said(&bare, &["zh-TW".to_string()]), "Z");
+        // Cut from the end, one part at a time.
+        for (wanted, got) in [("zh-Hans-CN", "S"), ("zh-Hant-TW", "T"), ("zh-Hant-TW-x", "T")] {
+            assert_eq!(said(&titles, &[wanted.to_string()]), got, "{wanted}");
+        }
     }
 
-    /// Both of the document's examples, read whole: every row, gray if it is a command.
+    #[test]
+    fn a_title_is_something_to_see() {
+        let titled = |title: &str| format!(r#"{{"version":1,"menus":[{{"title":{{"en":{title}}},"items":[{{"title":{{"en":"A"}},"shortcut":["F1"]}}]}}]}}"#);
+        let of = |title: &str, entry: Option<&Entry>| check(titled(title).as_bytes(), entry, false).err().map(|broken| broken[0].rule);
+        let unseen = "a title has a control, line, direction or invisible character";
+        for sign in ["00ad", "180e", "200b", "2060", "2064", "feff"] {
+            assert_eq!(of(&format!(r#""a\u{sign}b""#), None), Some(unseen), "{sign}");
+        }
+        for blank in [r#"" ""#, r#""\u200c""#, r#"" \u200d \u00a0""#] {
+            assert_eq!(of(blank, None), Some("a title is blank"), "{blank}");
+        }
+        assert_eq!(of(r#""a\u200cb""#, None), None);
+        let entry = Entry::read(b"[Desktop Entry]\nName=Boxed\n").expect("an entry");
+        for name in [r#""Boxed""#, r#"" boxed ""#, r#""Box\u200ced\u200d""#] {
+            assert_eq!(of(name, Some(&entry)), Some("a top menu has the app's own name"), "{name}");
+        }
+    }
+
+    /// Both of the document's examples, read whole: every row, and each command a shortcut to press.
     #[test]
     fn the_documents_examples() {
         for (name, rows, commands) in [("Chrome and Chromium", 17, 14), ("Spotify", 10, 9)] {
@@ -577,8 +611,8 @@ mod tests {
             let menus = check(text.as_bytes(), None, true).unwrap_or_else(|broken| panic!("{name}: {broken:?}"));
             let told = menus.rows(&["fr-FR".to_string()], None);
             let all: Vec<&Json> = told.iter().flat_map(|menu| menu["items"].as_array().unwrap()).collect();
-            let gray = all.iter().filter(|row| row["isDisabled"] == true && row["shortcut"].is_array()).count();
-            assert_eq!((all.len(), gray), (rows, commands), "{name}");
+            let pressed = all.iter().filter(|row| row["isChord"] == true && row["shortcut"].is_array() && row.get("isDisabled").is_none()).count();
+            assert_eq!((all.len(), pressed), (rows, commands), "{name}");
             assert_eq!(told[0]["title"], if name == "Spotify" { "Édition" } else { "Fichier" });
         }
     }

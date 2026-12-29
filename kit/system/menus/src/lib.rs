@@ -17,7 +17,8 @@
 //!   their windows once the name is there, so the shell asks for it only when it shows them. Our own apps'
 //!   menus are read without it.
 //! - `{"front":{"window":12,"isOnly":true,"client":{…},"menus":{"service":"…","path":"…"}}}`: the window in
-//!   front, as the compositor's feed has it, or `null`.
+//!   front, as the compositor's feed has it, or `null`. With `"isDialog":true` or `"noKeys":["bracketleft"]` the
+//!   shortcuts of declared rows, all or those of these keys, are gray.
 //! - `{"window":12,"binding":3,"open":5}` and `"close":5`: the person opened or closed that menu;
 //!   `"all":7`: the whole menu is wanted, for the launcher, by a number that the answer has: only the last
 //!   one asked for is answered; `"press":5`: the person chose that item, and the compositor has said that the app
@@ -69,7 +70,7 @@ use zbus::fdo::{RequestNameFlags, RequestNameReply};
 use zbus::message::Type;
 use zbus::{Connection, MatchRule, MessageStream};
 
-use instead::Instead;
+use instead::{Gray, Instead};
 use package::Declared;
 use registrar::{Kept, Registered, Registrar};
 use whose::{Client, GroupOf, Who};
@@ -143,21 +144,28 @@ fn check(args: &[std::ffi::OsString]) -> ExitCode {
         }
     };
     // (Its kind and size before it is read.)
-    let read = |path: &Path| -> Result<Vec<u8>, String> {
+    let read = |path: &Path, most: u64, too_large: &str| -> Result<Vec<u8>, String> {
         let is = std::fs::metadata(path).map_err(|why| why.to_string())?;
         if !is.is_file() {
             return Err("it is not a plain file".into());
         }
-        if is.len() > declared::MOST_BYTES {
-            return Err(declared::TOO_LARGE.into());
+        if is.len() > most {
+            return Err(too_large.into());
         }
         std::fs::read(path).map_err(|why| why.to_string())
     };
-    let of = |path: &std::ffi::OsString| read(Path::new(path)).map_err(|why| println!("{}: {why}", Path::new(path).display()));
-    let Ok(bytes) = of(file) else { return ExitCode::FAILURE };
-    let entry = match entry.map(of) {
-        Some(Ok(bytes)) => Some(declared::Entry::read(&bytes)),
-        Some(Err(())) => return ExitCode::FAILURE,
+    let said = |path: &std::ffi::OsString, why: &str| println!("{}: {why}", Path::new(path).display());
+    let of = |path: &std::ffi::OsString, most, too_large| read(Path::new(path), most, too_large).map_err(|why| said(path, &why));
+    let Ok(bytes) = of(file, declared::MOST_BYTES, declared::TOO_LARGE) else { return ExitCode::FAILURE };
+    let entry = match entry {
+        Some(path) => {
+            let Ok(bytes) = of(path, declared::MOST_ENTRY_BYTES, declared::ENTRY_TOO_LARGE) else { return ExitCode::FAILURE };
+            let Some(entry) = declared::Entry::read(&bytes) else {
+                said(path, declared::ENTRY_UNREADABLE);
+                return ExitCode::FAILURE;
+            };
+            Some(entry)
+        }
         None => None,
     };
     match declared::check(&bytes, entry.as_ref(), true) {
@@ -293,6 +301,8 @@ struct Front {
     given: Option<(String, String)>,
     /// It is its program's only main window.
     is_only: bool,
+    /// What grays its declared rows.
+    gray: Gray,
     binding: u64,
     /// Where its menu is said to be: a name on the bus and a path.
     chosen: Option<(String, String)>,
@@ -312,6 +322,7 @@ impl Front {
             client: Client::read(&told["client"]),
             given: word("service").zip(word("path")),
             is_only: told["isOnly"] == true,
+            gray: Gray::read(told),
             binding: 0,
             chosen: None,
             looking: None,
@@ -373,6 +384,7 @@ impl Desk {
                 && new.is_same(old)
             {
                 old.is_only = new.is_only;
+                old.gray = Gray::read(told);
                 return self.choose();
             }
             // (The one before ends here, with whatever it waited for. What the same window declared stays, so that
@@ -404,8 +416,9 @@ impl Desk {
         let id = |name: &str| line[name].as_i64().and_then(|id| i32::try_from(id).ok());
         let front = self.front.as_mut().filter(|front| line["window"] == front.window);
         // What is asked of a declared menu goes to no app.
-        if let Some(instead) = front.as_ref().and_then(|front| front.shown()).filter(|instead| line["binding"] == instead.binding) {
-            return instead.line(line);
+        let shown = front.as_ref().and_then(|front| Some((front.shown()?, &front.gray)));
+        if let Some((instead, gray)) = shown.filter(|(instead, _)| line["binding"] == instead.binding) {
+            return instead.line(line, gray);
         }
         let front = front.filter(|front| line["binding"] == front.binding && front.shown().is_none());
         let menu = front.and_then(|front| front.menu.as_mut());

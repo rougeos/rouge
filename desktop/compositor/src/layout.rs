@@ -125,6 +125,8 @@ pub struct Keymap {
     pub name: String,
     text: String,
     group: xkb::LayoutIndex,
+    /// The keys of a declared shortcut that none of its layouts gives (chord.rs).
+    pub lacks: Vec<String>,
 }
 
 /// The keymaps of the sources, and which one the seat has.
@@ -224,9 +226,11 @@ pub(crate) fn watch(inotify: &OwnedFd, folder: &Path, above: &mut Vec<libc::c_in
 
 /// Notes the keymap that the seat was made with.
 pub fn begins(state: &mut Comp) {
-    let (name, text) = state.seat.get_keyboard().unwrap().with_xkb_state(state, |xkb| {
+    let (name, text, lacks) = state.seat.get_keyboard().unwrap().with_xkb_state(state, |xkb| {
         let xkb = xkb.xkb().lock().unwrap();
-        (xkb.layout_name(xkb.active_layout()).to_owned(), xkb.keymap_as_string())
+        // SAFETY: it is not kept.
+        let lacks = crate::chord::lacks(unsafe { xkb.keymap() });
+        (xkb.layout_name(xkb.active_layout()).to_owned(), xkb.keymap_as_string(), lacks)
     });
     // (What the library made it of; with none, it is American.)
     let said = |of: &str| std::env::var(of).ok().and_then(|l| first_of(&l).map(str::to_owned)).filter(|l| !l.is_empty());
@@ -235,7 +239,7 @@ pub fn begins(state: &mut Comp) {
         None => Names { layout: "us".into(), variant: String::new() },
     };
     let after_american = keymap_of(&names.layout, &names.variant).ok().filter(|k| k.group != 0);
-    state.layouts.has = Keymap { names, name, text, group: 0 };
+    state.layouts.has = Keymap { names, name, text, group: 0, lacks };
     state.layouts.seats = after_american.unwrap_or_else(|| state.layouts.has.clone());
     state.keymap_take();
 }
@@ -472,7 +476,8 @@ pub fn keymap_of(layouts: &str, variants: &str) -> Result<Keymap, &'static str> 
         (compile(&format!("{american},{layout}"), &format!("{its},{variant}"))?, 1)
     };
     let names = Names { layout: layout.into(), variant: variant.into() };
-    Ok(Keymap { names, name: keymap.layout_get_name(group).into(), text: keymap.get_as_string(xkb::KEYMAP_FORMAT_TEXT_V1), group })
+    let (name, text) = (keymap.layout_get_name(group).into(), keymap.get_as_string(xkb::KEYMAP_FORMAT_TEXT_V1));
+    Ok(Keymap { names, name, text, group, lacks: crate::chord::lacks(&keymap) })
 }
 
 /// Whether the only layout of `keymap` types Latin letters with no modifier. One
@@ -564,6 +569,8 @@ impl Comp {
         self.layouts.has = keymap;
         let now = keyboard.modifier_state().serialized;
         keyboard.with_xkb_state(self, |mut xkb| xkb.set_modifier_mask(now.depressed, now.latched, locked & REAL, group));
+        // (Which rows of a declared menu are gray: feed.rs.)
+        self.feed_update();
         tracing::info!("the keyboard's layout has changed");
     }
 }
@@ -626,7 +633,7 @@ mod tests {
         let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
         let mut wrong = Vec::new();
         for (layout, variant) in &names {
-            let Keymap { names, name, text, group } = keymap_of(layout, variant).unwrap_or_else(|e| panic!("{layout}({variant}): {e}"));
+            let Keymap { names, name, text, group, .. } = keymap_of(layout, variant).unwrap_or_else(|e| panic!("{layout}({variant}): {e}"));
             assert_eq!((names.layout, names.variant, name.is_empty()), (layout.clone(), variant.clone(), false));
             let keymap = xkb::Keymap::new_from_string(&context, text, xkb::KEYMAP_FORMAT_TEXT_V1, xkb::KEYMAP_COMPILE_NO_FLAGS).unwrap();
             let codes = keymap.min_keycode().raw()..=keymap.max_keycode().raw();
