@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-29T09:55Z
-blocked: Waiting for image 26 with T2530 and T2558. Verify the first question, changing its answer, reopening and updating an app.
+updated: 2026-12-29T14:19Z
+blocked: Check that image 27 enables the question from T2530 and T2558. With OS and Kit, verify the first question, changing the answer in Settings, reopening and updating an app.
 parent: T2530
 ---
 
@@ -57,3 +57,4 @@ Use the current Settings layout while T372 is in review. Kit supplies the permis
 - 2026-12-29T08:16Z blocked: Waiting for desktop 70 to pass its full checks and land. On a clean image 26 with that revision, verify first launch, a change in Settings, reopening and an update with OS and Kit (T2530, T2558).
 - 2026-12-29T09:55Z Desktop 70 landed at 321a7949e8 with 6368c8c8af. Compared the Settings source with the reviewed bd4afefdff candidate. It matches.
 - 2026-12-29T09:55Z blocked: Waiting for image 26 with T2530 and T2558. Verify the first question, changing its answer, reopening and updating an app.
+- 2026-12-29T14:19Z blocked: Check that image 27 enables the question from T2530 and T2558. With OS and Kit, verify the first question, changing the answer in Settings, reopening and updating an app.

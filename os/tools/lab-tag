@@ -102,7 +102,7 @@ class Profile:
 
 # base.yml's jobs that the Mac's image must have passed, and only those: its
 # run may be of the variant alone.
-APPLE_REQUIRED = ("lint-sources", "variant-aarch64", "variant-dev", "dev-sign")
+APPLE_REQUIRED = ("lint-sources", "variant-aarch64", "variant-dev", "dev-sign", "dev-read-back")
 
 
 # lab: the lab's image, one x86_64 manifest. dev: the TEST/dev image (D189),

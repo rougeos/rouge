@@ -629,7 +629,7 @@ cmd_rehearse() {
   # One raise, and more until the last image key is one the policy of this
   # checkout takes.
   local asked
-  asked=$(sed -n 's/.*"subjectEmail": "gen-\([0-9]*\)@.*/\1/p' "$(dirname "$0")/../files/image-policy/policy.json")
+  asked=$(sed -n 's/.*"subjectEmail": "gen-\([0-9]*\)@.*/\1/p' "$(dirname "$0")/../files/image-policy/policy.json" | sort -n | tail -1)
   cmd_next "$d/root-2" "$d/public"
   while [ "$(cat "$d/public/${boot}/generation")" -lt "${asked:-1}" ]; do cmd_next "$d/root-2" "$d/public"; done
   # A signature by each generation's image key over one message, checked
@@ -669,7 +669,7 @@ cmd_rehearse() {
   case ${said} in *"NOT FINISHED"*"${plain_name}"*"rm -rf"*) ;; *) die "simple stopped without saying what to delete: ${said}" ;; esac
   rm -rf "$s" "$s-github"
   cmd_simple "$s"
-  [ "$(stat -f %Lp "$s/${plain_name}" 2>/dev/null || stat -c %a "$s/${plain_name}")" = 600 ] || die "others can read ${plain_name}"
+  [ "$(stat -c %a "$s/${plain_name}" 2>/dev/null || stat -f %Lp "$s/${plain_name}")" = 600 ] || die "others can read ${plain_name}"
   [ "$(grep -c '^-----BEGIN' "$s/${plain_name}")" = 6 ] || die "${plain_name} does not hold six keys"
   ! grep -rq 'PRIVATE KEY' "$s/public" || die "a private key is among the public files"
   cp "$s/${plain_name}" "${work}/plain"

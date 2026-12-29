@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-28T08:31Z
-blocked: Waiting for the installed trial of opening a drive (T2031, T2305), the T2032 sidebar review and the proposal for access on reconnection (T2332). Reopening after power loss remains open.
+updated: 2026-12-29T14:15Z
+blocked: Waiting for the installed first click in T2031 and T2305, and the T2332 proposal for renewed app access. Reopening after power loss remains open.
 parent: T2031
 ---
 
@@ -92,3 +92,5 @@ Lean: 3
 - 2026-12-28T08:31Z The owner chose a first click for each person in T2034 (D456), subject to trying it on an installed system. The Files spec and Q542 now separate that choice from reopening after USB power loss. T2332 covers drive requests from apps and agents.
   - Told OS and Kit about the need to name another person on a refused eject. An idle close remains disabled while T2325 checks that a running app keeps its document access.
 - 2026-12-28T08:31Z blocked: Waiting for the installed trial of opening a drive (T2031, T2305), the T2032 sidebar review and the proposal for access on reconnection (T2332). Reopening after power loss remains open.
+- 2026-12-29T14:15Z The approved sidebar reached main in desktop 72 at 5d1470103d. It leaves first access to a click. Reopening after power loss still depends on the installed results and the OS proposal.
+- 2026-12-29T14:15Z blocked: Waiting for the installed first click in T2031 and T2305, and the T2332 proposal for renewed app access. Reopening after power loss remains open.

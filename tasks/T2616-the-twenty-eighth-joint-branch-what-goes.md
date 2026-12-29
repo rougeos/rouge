@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T12:49Z
+updated: 2026-12-29T13:59Z
 ---
 
 ## Goal
@@ -25,3 +25,8 @@ Waiting for something before they go in: screens in the list of sound outputs (T
 
 - [ ] A full run is green, on both architectures
 - [ ] It is on `main`, and the coordinators whose work it touches are told
+
+## Log
+
+- 2026-12-29T13:58Z In the branch now: the disk list's rows, files on trial images, Windows on another disk, small files, the bus limits, the folder move, crash reports, development environments' engine, the translator after its reviews (off), and the maker's label. It is pushed when image 27's builds are through.
+- 2026-12-29T13:59Z Pushed: the full run has begun. It builds everything from the desktop's new folders for the first time.
