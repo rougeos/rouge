@@ -128,7 +128,7 @@ Check a drive still mounted in a development environment after the desktop close
 
 For `kind: "busy"`, Files refreshes its volumes silently. The desktop alone names the apps using the disk (D173), shows the dialog and handles retries on the same attachment. The existing call gives Files neither a list of apps nor a separate reply from the dialog.
 
-**System notifications (T2580).** The desktop will issue one warning across all windows for a failed write, an eject that failed after sleep or a drive that vanished when a write was in progress or uncertain. Files does not send a second warning. Only the connected drive’s row in Files gives advice about unplugging.
+**System notifications (T2580).** The desktop issues one warning across all windows for a failed write (a volume that a fault has made read-only), a failed eject, also one after sleep, and a drive that vanished when a write was in progress or uncertain. Files does not send a second warning. Only the connected drive’s row in Files gives advice about unplugging.
 
 The desktop can offer to show an app, ask one or all to quit normally and eject, or cancel. It never forces an app to quit. If an app has no windows and cannot be asked to quit normally, leave it running and offer Try Again. An unknown holder, another account or a system task never gets an app quit action.
 
