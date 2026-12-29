@@ -25,8 +25,9 @@ use smithay::{
         calloop::timer::{TimeoutAction, Timer},
         pixman,
         wayland_protocols::wp::presentation_time::server::wp_presentation_feedback,
+        wayland_server::protocol::wl_surface::WlSurface,
     },
-    utils::{Monotonic, Physical, Rectangle, Size, Time, Transform},
+    utils::{Logical, Monotonic, Physical, Rectangle, Size, Time, Transform},
     wayland::presentation::Refresh,
 };
 
@@ -37,6 +38,7 @@ use crate::{
     screens::{SCREENS_MAX, ScreenId, ScreenState},
     state::Comp,
     test_hooks::{self, Hook},
+    top_edge::{self, Later, Rows},
     udev::{ScreenRenderer, Udev},
 };
 
@@ -183,6 +185,21 @@ impl Backend {
                 _ => Err("another renderer made it".into()),
             },
             _ => Err("another renderer made it".into()),
+        }
+    }
+
+    /// `from` half as large, and half as large again, down to a picture in the dock. None of another renderer's.
+    pub fn smaller_pictures(&mut self, from: &crate::leaving::Picture) -> Vec<crate::leaving::Picture> {
+        use crate::{leaving::Picture, pictures::{half_gles, half_pixman}};
+        match (self, from) {
+            (Backend::Headless(Headless { gfx: HeadlessGfx::Gles { renderer: r, .. }, .. }), Picture::Gles(tex)) => std::iter::successors(half_gles(r, tex), |t| half_gles(r, t)).map(Picture::Gles).collect(),
+            (Backend::Headless(Headless { gfx: HeadlessGfx::Pixman { renderer: r }, .. }), Picture::Pixman(tex)) => std::iter::successors(half_pixman(r, tex), |t| half_pixman(r, t)).map(Picture::Pixman).collect(),
+            (Backend::Udev(u), from) => match (&mut u.renderer, from) {
+                (ScreenRenderer::Gles(r), Picture::Gles(tex)) => std::iter::successors(half_gles(r, tex), |t| half_gles(r, t)).map(Picture::Gles).collect(),
+                (ScreenRenderer::Pixman(r), Picture::Pixman(tex)) => std::iter::successors(half_pixman(r, tex), |t| half_pixman(r, t)).map(Picture::Pixman).collect(),
+                _ => Vec::new(),
+            },
+            _ => Vec::new(),
         }
     }
 
@@ -353,6 +370,25 @@ impl Backend {
             Backend::Headless(Headless { gfx: HeadlessGfx::Gles { renderer, .. }, .. }) => Some(renderer),
             Backend::Udev(Udev { renderer: ScreenRenderer::Gles(r), .. }) => Some(r),
             _ => None,
+        }
+    }
+
+    /// Asks for the first rows of a window's picture (top_edge.rs).
+    pub fn top_rows(&mut self, surface: &WlSurface, geo: Rectangle<i32, Logical>) -> Result<Rows, String> {
+        match self {
+            Backend::Headless(Headless { gfx: HeadlessGfx::Gles { renderer: r, .. }, .. }) | Backend::Udev(Udev { renderer: ScreenRenderer::Gles(r), .. }) => top_edge::from_card(r, surface, geo),
+            Backend::Headless(Headless { gfx: HeadlessGfx::Pixman { renderer: r }, .. }) | Backend::Udev(Udev { renderer: ScreenRenderer::Pixman(r), .. }) => top_edge::from_processor(r, surface, geo),
+        }
+    }
+
+    /// They, if the card has them by now.
+    pub fn top_answered(&mut self, later: &Later) -> Option<Result<Vec<u8>, String>> {
+        self.gles().map_or_else(|| Some(Err("another renderer has them".into())), |r| top_edge::answered(r, later))
+    }
+
+    pub fn top_let_go(&mut self, later: Later) {
+        if let Some(r) = self.gles() {
+            top_edge::let_go(r, later);
         }
     }
 
@@ -794,6 +830,7 @@ impl Comp {
             self.edge_back(crate::edge::Why::Screen);
         }
         self.leaving.screen_goes(screen);
+        self.ways.end(screen);
         if self.screens.is_one() {
             self.darken_screen(screen);
             return Ok(());

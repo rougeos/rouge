@@ -831,12 +831,14 @@ try:
 
     # A press.
     said_by(talk, None, 0.5)
-    tried = {"another opening": helper.write(opening=2, press=1), "cannot be chosen": helper.write(opening=1, press=4), "a line": helper.write(opening=1, press=3),
+    tried = {"another opening": helper.write(opening=2, press=1, token="tok-0"), "cannot be chosen": helper.write(opening=1, press=4, token="tok-0"), "a line": helper.write(opening=1, press=3),
              "a menu": helper.write(opening=1, press=5), "never told": helper.write(opening=1, press=77)}
-    result = [helper.write(opening=1, press=6), helper.write(opening=1, press=6), helper.write(opening=1, press=1), helper.write(opening=1, close=True)]
-    said = [line for line in said_by(talk, "Event 0 closed") if line.startswith("Event")]
+    result = [helper.write(opening=1, press=6, token="tok-1"), helper.write(opening=1, press=6, token="tok-2"), helper.write(opening=1, press=1), helper.write(opening=1, close=True)]
+    told = said_by(talk, "Event 0 closed")
+    said = [line for line in told if line.startswith("Event")]
     report(set(tried.values()) == {"refused"}, "only-a-row-that-was-shown-is-pressed", tried)
     report(result == ["done", "refused", "refused", "done"] and said == ["Event 6 clicked", "Event 0 closed"], "a-press-goes-once-and-before-the-close", (result, said))
+    report([line for line in told if line.startswith(("token", "Event 6"))] == ["token /a tok-1", "Event 6 clicked"], "its-token-goes-to-the-icon-right-before-it", told)
     result = helper.write(opening=1, press=1)
     report(result == "refused" and helper.menu() is None and talk.next(1) is None, "nothing-is-left-of-a-closed-one", (result, helper.menu()))
 
@@ -993,7 +995,7 @@ try:
     told = log.read().decode()
     # (Once by each helper: this is the last one's.)
     refused = [line for line in told.encode()[helper.log_from:].decode().splitlines() if "refused a call" in line]
-    report(len(refused) == len(set(refused)) and refused and "example" not in told, "the-log-has-each-refusal-once-and-no-apps-words", told)
+    report(len(refused) == len(set(refused)) and refused and "example" not in told and "tok-" not in told, "the-log-has-each-refusal-once-and-no-apps-words", told)
 
     # Its ends.
     helper.proc.stdin.close()

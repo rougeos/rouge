@@ -850,7 +850,7 @@ export const LockScreenGoldClock = entry("Lock screen: the clock in the light, a
                   <LockBackground kind="gold" w={W} h={H} color={USERS[0]!.color} speed={1} density="medium" isFrozen time={m.t} light="shafts" shapeOf={`lock-clock-${m.t}-time`} />
                 </Inner>
                 <ClockLine role="none" style={{ abs: [-CLOCK_CROP.x, Math.round(H * 0.3) - CLOCK_CROP.y], w: W }}>
-                  <LockClock label={`${strings.time(LOCK_MINUTES)}, ${strings.date}`} timeID={`lock-clock-${m.t}-time`} minutes={LOCK_MINUTES} isLarge />
+                  <LockClock label={`${strings.time(LOCK_MINUTES)}, ${strings.date}`} timeID={`lock-clock-${m.t}-time`} minutes={LOCK_MINUTES} hasMoves isLarge />
                   <LockDay date={strings.date} isLarge />
                 </ClockLine>
                 <Inner role="none" style={{ abs: [-CLOCK_CROP.x, -CLOCK_CROP.y], w: W, h: H }}>

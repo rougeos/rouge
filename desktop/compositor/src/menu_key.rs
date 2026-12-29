@@ -61,11 +61,11 @@ impl Comp {
         })
     }
 
-    /// Whether a key of the system may move the keyboard now: not locked, no surface but the column
-    /// beside the desktop (edge.rs) holds it for itself, no menu or other grab is open, nothing is
-    /// dragged and no button is held.
+    /// Whether a key of the system may move the keyboard now: not locked, no question for an
+    /// administrator stands, no surface but the column beside the desktop (edge.rs) holds it for
+    /// itself, no menu or other grab is open, nothing is dragged and no button is held.
     pub fn takes_system_key(&self) -> bool {
-        !self.lock.is_shut()
+        !self.input_is_taken()
             && self.exclusive_over_edge().is_none()
             && self.drag.is_none()
             && self.buttons_down.is_empty()

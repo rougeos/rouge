@@ -96,7 +96,7 @@ export const OverviewDesktop: FC<OverviewDesktopProps> = props => {
   const scale = w / SCREEN_W;
 
   return (
-    <Place role="none" style={{ abs: [x, y], w }}>
+    <Place role="group" aria-label={name} style={{ abs: [x, y], w }}>
       {form === "row" ? (
         <Band label={name} $current={isCurrent ? "yes" : "no"} testID={`overview-desktop-${index}`} style={{ w, h }} onPress={onPress}>
           <Name $form="row" $current={isCurrent} style={{ lh: ROW_HEAD }}>{name}</Name>

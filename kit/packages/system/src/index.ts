@@ -14,7 +14,7 @@ export { openStatusMenu } from "./statusMenu.ts";
 export type { OpenedStatusMenu } from "./statusMenu.ts";
 export { suspendComputer } from "./suspendComputer.ts";
 export type { SleepResult } from "./suspendComputer.ts";
-export { keyboardLayouts, layoutName } from "./keyboardLayouts.ts";
+export { keyboardLayouts, layoutName, translatedLayout } from "./keyboardLayouts.ts";
 export type { KeyboardLayout } from "./keyboardLayouts.ts";
 export { LEAVE_COVER_MS, leave, leaveService, prepareLeave } from "./leaveService.ts";
 export type { LeaveEnd, LeaveFailure, LeaveHolder, LeaveOptions, LeaveState, PreparedLeave } from "./leaveService.ts";

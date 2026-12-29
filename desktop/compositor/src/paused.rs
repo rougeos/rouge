@@ -563,7 +563,7 @@ impl Comp {
         if self.memory_piece().is_none() {
             return;
         }
-        let may_show = self.paused.is_any() && !self.lock.is_shut() && self.lock.is_in_front();
+        let may_show = self.paused.is_any() && !self.input_is_taken() && self.lock.is_in_front();
         if may_show != self.paused.is_asked {
             self.paused.is_asked = may_show;
             if may_show {

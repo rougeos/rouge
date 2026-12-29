@@ -33,6 +33,10 @@
 //!   buffer W H                                   commit a buffer of this size, whatever was configured
 //!   repaint argb|xrgb AARRGGBB                   commit a buffer of the window's own size in that format, every
 //!                                                pixel this word as it is (argb: premultiplied by the caller)
+//!   bands H RRGGBB RRGGBB Y N                    commit a picture whose first H rows are the first color and
+//!                                                the rest the second, saying that N rows from Y on are new
+//!   bands-for MS H RRGGBB RRGGBB RRGGBB          for MS ms the same every 20 ms or so, all of it new, its
+//!                                                first rows in the first two colors in turn: "done N"
 //!   cursor RGB                                   a 16x16 cursor of that color, set at each pointer enter
 //!   toplevel ... fullscreen                      set_fullscreen before the first commit
 //!   toplevel ... server                          ask for a server frame before the first commit
@@ -276,6 +280,7 @@
 //!   material version N                           bind the manager up to version N from here on (1 if not said)
 //!   material win|popup|layer:NAME fill RRGGBBAA  set_fill (version 2; nothing committed)
 //!   material win|popup|layer:NAME fill-flood N   N set_fill of as many colors, no commit
+//!   material win|popup|layer:NAME tint N         set_tint (version 3, the shell's alone; nothing committed)
 //!   material win|popup rects X Y W H R [...]     set_rects on the surface's material object (made on first
 //!                                                use; nothing committed): "ok" or "dead ..."
 //!   pictures LAYER places N...                   rouge_window_pictures_v1's set_places on that layer surface, with
@@ -1543,6 +1548,18 @@ fn map_files() {
     }
 }
 
+/// A picture whose first `high` rows are `top` and the others `rest` (RRGGBB), committed as new from
+/// row `y` on for `h` rows (`bands`).
+fn banded(cx: &Ctx, wn: &Win, high: i32, top: &str, rest: &str, (y, h): (i32, i32)) {
+    let word = |c: &str| (0xff00_0000 | u32::from_str_radix(c, 16).unwrap()).to_le_bytes();
+    let row = |c: &str| word(c).repeat(wn.w as usize);
+    let px = [row(top).repeat(high as usize), row(rest).repeat((wn.h - high) as usize)].concat();
+    let buf = cx.buffer_as(wn.w, wn.h, &px, wl_shm::Format::Xrgb8888);
+    wn.surface.attach(Some(&buf), 0, 0);
+    wn.surface.damage_buffer(0, y, wn.w, h);
+    wn.surface.commit();
+}
+
 /// One pixel of `paint`'s pictures, XRGB: thin stripes of two widths and colors; noise; white
 /// strokes a pixel and two wide on black, as small text is; a smooth dark gradient; a red half beside a
 /// blue one, and red bands above and below blue.
@@ -1891,6 +1908,24 @@ fn main() {
                 wn.surface.commit();
                 cx.roundtrip();
                 "ok".into()
+            }
+            ["bands", high, top, rest, y, h] => {
+                let wn = win.as_ref().unwrap();
+                banded(&cx, wn, high.parse().unwrap(), top, rest, (y.parse().unwrap(), h.parse().unwrap()));
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["bands-for", ms, high, a, b, rest] => {
+                let end = Instant::now() + Duration::from_millis(ms.parse().unwrap());
+                let mut n = 0;
+                while Instant::now() < end {
+                    let wn = win.as_ref().unwrap();
+                    banded(&cx, wn, high.parse().unwrap(), if n % 2 == 0 { a } else { b }, rest, (0, wn.h));
+                    cx.roundtrip();
+                    n += 1;
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                format!("done {n}")
             }
             ["paint", kind, shift] => {
                 // What a blur is judged over (test/headless-check.py, `blur_look`), its content
@@ -2450,6 +2485,7 @@ fn main() {
                     }
                     ["none"] => m.unwrap().set_rects(Vec::new()),
                     ["fill", rgba] => m.unwrap().set_fill(u32::from_str_radix(rgba, 16).unwrap()),
+                    ["tint", n] => m.unwrap().set_tint(n.parse().unwrap()),
                     ["fill-flood", n] => {
                         let o = m.unwrap();
                         for i in 0..n.parse::<u32>().unwrap() {
@@ -4807,6 +4843,15 @@ impl Ctx {
             for y in 0..h {
                 for x in 0..w {
                     data.extend_from_slice(&blocks(x, y).to_le_bytes());
+                }
+            }
+        } else if a == 4 {
+            // 04RRGGBB: d6RRGGBB painted at a strength from none, at the first corner, to whole.
+            for y in 0..h {
+                for x in 0..w {
+                    let at = 0xd6 * (x + y) as u32 / (w + h - 2).max(1) as u32;
+                    let pm = |shift: u32| (((rgb >> shift) & 0xff) * at / 255) << shift;
+                    data.extend_from_slice(&((at << 24) | pm(16) | pm(8) | pm(0)).to_le_bytes());
                 }
             }
         } else if a == 1 {

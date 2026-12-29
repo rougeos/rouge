@@ -519,6 +519,9 @@ take parts from the longest.
 It takes the median of the runs, and moves one file's parts at a time from the longest shard to the
 shortest for as long as that helps, so that few parts move. `tasks` and `worker` count and stay.
 
+It is done at each joint tree (`kit/joint-*`), by the kit coordinator, with `shards.py even` and the
+times of that tree's newest whole run, as its last commit: after it no new part changes its shard.
+
 Last done on 2026-12-24 (T1127), with the times of runs 51480052907 and 51486420154, when the fifth
 shard was made and the unit tests left the pictures' job. Nine moves: `prototypes`, `lists`,
 `lifetime`, `launches` and `scroll-place` to shard 5, `compositor-gone` and `radio-tab` to 1,
@@ -545,6 +548,10 @@ once, and every run takes them from everyone else.
 Nine and ten followed, on the eight's first warm run on `main` (52166184257): there the build and
 then the longest shard bound the verdict, at 20 minutes. The parts' seconds went from 742 to 764 in
 each of eight to 597 to 609 in each of ten; a job adds one to two minutes of set-up.
+
+The ten were made even again on 2026-12-29 (T1394), with the times of run 52412193045: from 733 to
+1368 seconds a shard to 928 or 929 in each. Two days had put 53 new parts in (2403 s) and made the
+others 864 s longer, so ten even shards now take half as long again as when they were made.
 
 In the record below the numbers of shards are those of the day each was written; a part's shard is
 the one its file names.
@@ -973,12 +980,14 @@ jobs now start from an image that already holds all of that.
   only the unit-rust job downloads it, and runs cargo with `CARGO_NET_OFFLINE=true`.
   Without it (no file made, the artifact expired or not downloaded), cargo fetches as before:
   about 17 s a job, nearly all of it the renderer's git repository from github.com.
-- **Bounds on what still downloads:** the pulls, 4 minutes a try, twice for the prepared image and
-  three times for the base; dnf (fall-back only) drops a mirror slower than 256 KB/s for 20 s and
-  stops an attempt after 5 minutes, once more after that; the tools of the steps `small state`
-  and `disks on real mounts`, the same with 150 s and 80 s an attempt
-  (`tests/ci/install-tools.sh`); the Node download, 20 s to connect, 2 minutes and at least 100
-  KB/s an attempt, three attempts; the renderer, the
+- **Bounds on what still downloads:** the checkout, where git gives up a connection under 1 KB/s
+  for 30 s and the step asks again, three times in all (`GIT_HTTP_LOW_SPEED_*` in our workflows: 7
+  of about 1,850 checkouts on 2026-12-28 stood still for 5 to 8 minutes); the pulls, 4 minutes a
+  try, twice for the prepared image and three times for the base; dnf (fall-back only) drops a
+  mirror slower than 256 KB/s for 20 s and stops an attempt after 5 minutes, once more after that;
+  the tools of the steps `small state` and `disks on real mounts`, the same with 150 s and 80 s an
+  attempt (`tests/ci/install-tools.sh`); the Node download, 20 s to connect, 2 minutes and at
+  least 100 KB/s an attempt, three attempts; the renderer, the
   built files and our compositor come with `os/tools/ci-get-artifact`, which opens a connection
   again that is silent or slow for 30 s and gives up after 15 minutes; the other artifacts with the
   ready-made step, stopped after 5; the whole container step after 25. The tool asks GitHub's API
@@ -1015,15 +1024,19 @@ Both need a `gh` token with the `read:packages` and `delete:packages` scopes
 - Within a run: the native module, `vinput` and `scroll_trace` go from the build job to the test
   jobs as the artifact `kit-bin-<arch>` (kept 7 days).
 - Between runs: the compiled renderer (`kit/target/release` and cargo's downloaded sources) as
-  the artifact `kit-renderer-<arch>-<renderer commit>-rust<toolchain>` (kept 30 days). A build
-  uses the newest one from `main` or from its own branch, and makes a new one only when none
-  exists, so it is rebuilt when the pin or the toolchain moves. Cargo still rebuilds whatever is
-  stale in it, which is always our own crates. A run started by hand with `fresh` ignores it.
+  the artifact `kit-renderer-<arch>-<renderer commit>-rust<toolchain>-<sum>` (kept 30 days). The sum
+  is of all that says how it is built (`inputs` in `tests/ci/renderer.sh`: the lock, the profiles, the
+  build's commands, the container's image and compilers), so a branch that builds it another way has an artifact of its own.
+  A branch's build uses the newest one from any branch of this repository, `main`'s from `main` or a
+  joint tree (`kit/joint-*`), and makes a new one only when none exists (T1394: on 2026-12-28 six of
+  eleven cold arm64 builds, 240 s each, were of a pin that another branch had built). Cargo
+  still rebuilds whatever is stale in it, which is always our own crates. A run started by hand
+  with `fresh` ignores it.
   **A landing on `main` that moves the renderer's pin is followed at once by a kit run on `main`**
-  (`gh workflow run kit.yml --ref main`): until it has kept its build, every new branch and every
-  hosted job that compiles builds the renderer from nothing.
+  (`gh workflow run kit.yml --ref main`): until it, or the joint tree's run
+  before it, has kept its build, every branch and hosted job that compiles builds the renderer from nothing.
   The macOS job carries its own the same way, as `kit-renderer-macos-arm64-<renderer
-  commit>-rust<toolchain>` (737 MB).
+  commit>-rust<toolchain>-<sum>` (737 MB).
 - Between runs: the image's own fonts and fontconfig files, for the behaviour part `image-fonts`
   (T371), as the artifact `kit-image-fonts-<arch>-<image digest>` (about 120 MB, kept 30 days).
   Only the shard that runs the part fetches it. When none exists, that shard reads the dev
