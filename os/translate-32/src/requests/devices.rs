@@ -592,7 +592,7 @@ fn interfaces(thread: &'static Thread, file: u32, code: Code, place: u32) -> Ans
             entries = many.insert(Scratch::new(count * NUMBERS)?).numbers();
         }
         list.length = count as i32 * SIZE64;
-        list.entries = crate::border::kernel::Arg::from(&mut *entries).address();
+        list.entries = crate::border::kernel::Arg::from(entries.first_mut()).address();
     }
     let answer = ask!(thread, n::IOCTL, file, code.0, &mut list)?;
     let count = list.length / SIZE64;
