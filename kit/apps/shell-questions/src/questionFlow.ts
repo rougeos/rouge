@@ -17,6 +17,7 @@
 // - What the watch says counts at once for what is seen. The service's reply is waited for two seconds
 //   at most once the watch has moved on, and the next question is said no sooner. `down` is for every
 //   end, with `saved` for a yes that is kept.
+import { countsFrom, IN_SIGHT } from "@rouge-kit/components/in-sight";
 import type { PermissionEnd, PermissionQuestion, PermissionQuestions } from "@rouge-kit/system";
 import type { InputBegan } from "@rouge-kit/react/platform";
 import type { QuestionFeed, QuestionLine, WaitingPlace } from "@rouge-kit/shell-feed";
@@ -74,8 +75,7 @@ export interface QuestionSurroundings {
 // Constants.
 //
 
-/** How long the card is in sight before a press counts, in ms. */
-export const IN_SIGHT = 500;
+export { IN_SIGHT };
 
 /** How long the service's reply is waited for once the watch has moved on, in ms. */
 export const REPLY_WAIT = 2000;
@@ -278,7 +278,7 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
   };
 
   const isArmed = (input: InputBegan | undefined) =>
-    isSeen() && isDrawn && isWaited && shown === "done" && !sending && input !== undefined && !input.isRepeat && input.at >= armedAt;
+    isSeen() && isDrawn && isWaited && shown === "done" && !sending && countsFrom(input, armedAt);
 
   const ended = (of: object, end: PermissionEnd) => {
     if (sending !== of) {
