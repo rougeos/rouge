@@ -30081,11 +30081,11 @@ def materials(renderer, target, work):
             # global adds over binding wl_compositor as many times in the same
             # round: four times as many, at most about four times as much
             # more. Each the least of three rounds, a client each: load on the
-            # machine only ever adds time.
+            # machine only ever adds time. (An app may have 16,384 objects, T109.)
             ms = lambda a: float(a.split()[1]) if a.startswith("ok") else None
             figs = {}
             for what in ("material", "compositor"):
-                for n in (5000, 20000):
+                for n in (4000, 16000):
                     t = []
                     for _ in range(3):
                         pm, _ = new("toplevel 100 80 777777")
@@ -30095,15 +30095,15 @@ def materials(renderer, target, work):
                     figs[what, n] = t
             ok = all(None not in t for t in figs.values())
             least = {k: min(t) for k, t in figs.items()} if ok else {}
-            add_few = max(0.0, least[("material", 5000)] - least[("compositor", 5000)]) if ok else None
-            add_many = least[("material", 20000)] - least[("compositor", 20000)] if ok else None
+            add_few = max(0.0, least[("material", 4000)] - least[("compositor", 4000)]) if ok else None
+            add_many = least[("material", 16000)] - least[("compositor", 16000)] if ok else None
             t0 = time.monotonic()
             ask(ctl, {"cmd": "windows"})
             gone = time.monotonic() - t0
             check(ok and add_many <= 8 * add_few + 50 and gone < 1.0,
-                  f"{name}: binds, least of three (ms): material 5000 {figs[('material', 5000)]}, 20000 {figs[('material', 20000)]}; "
-                  f"wl_compositor 5000 {figs[('compositor', 5000)]}, 20000 {figs[('compositor', 20000)]}; what the material adds: "
-                  f"{add_few} at 5000, {add_many} at 20000 (at most 8 x + 50); the client gone, the compositor answered in {gone:.2f} s (managers)")
+                  f"{name}: binds, least of three (ms): material 4000 {figs[('material', 4000)]}, 16000 {figs[('material', 16000)]}; "
+                  f"wl_compositor 4000 {figs[('compositor', 4000)]}, 16000 {figs[('compositor', 16000)]}; what the material adds: "
+                  f"{add_few} at 4000, {add_many} at 16000 (at most 8 x + 50); the client gone, the compositor answered in {gone:.2f} s (managers)")
             if renderer == "pixman":
                 # A client moving its own rectangle by a
                 # point a frame is not a move: never frozen, blurred live.
