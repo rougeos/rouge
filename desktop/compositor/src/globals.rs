@@ -77,6 +77,9 @@ const TABLE: &[(&str, Rule)] = &[
     ("zwp_idle_inhibit_manager_v1", All),
     // The same, asked through the portal: what its service says (T1119).
     ("rouge_awake_manager_v1", NotApps),
+    // Whether the person just pressed something in an app, asked by the portal service for a web
+    // link (press_asked.rs).
+    ("rouge_press_manager_v1", NotApps),
     // A surface above or below every window, and what the shell draws.
     ("zwlr_layer_shell_v1", Shell),
     ("rouge_painter_manager_v1", Shell),

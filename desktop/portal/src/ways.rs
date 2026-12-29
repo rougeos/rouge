@@ -11,13 +11,14 @@ use zbus::Message;
 use zbus::export::async_trait::async_trait;
 
 use crate::dialogs::FRONT_END;
-use crate::{awake, dialogs};
+use crate::{awake, dialogs, links};
 
 /// Where the messages go that a module waits for: what its gate admits, to its queue.
 #[derive(Debug, Clone)]
 pub struct Ways {
     pub dialogs: (dialogs::Gate, mpsc::Sender<dialogs::Event>),
     pub awake: (awake::Gate, mpsc::Sender<awake::Event>),
+    pub links: (links::Gate, mpsc::Sender<links::Event>),
     /// Told when a front end comes: the settings are then signaled again.
     pub settings: Arc<Notify>,
 }
@@ -25,10 +26,18 @@ pub struct Ways {
 #[async_trait]
 impl Takes for Ways {
     async fn take(&mut self, message: &Message) -> bool {
-        let Self { dialogs: (dialogs, to_dialogs), awake: (awake, to_awake), settings } = self;
+        let Self { dialogs: (dialogs, to_dialogs), awake: (awake, to_awake), links: (links, to_links), settings } = self;
         // (The file dialogs follow that name, so the bus says it: see `Dialogs::new`.)
         if is_front_end_come(message) {
             settings.notify_one();
+        }
+        if is_front_end_change(message) {
+            let _ = to_links.send(links::Event::FrontEnd).await;
+        }
+        // The chooser's calls, and a `Close` of one of its requests, are its own alone.
+        if let Some(event) = links.admit(message, dialogs.front_end().as_deref()) {
+            let _ = to_links.send(event).await;
+            return true;
         }
         // Both are asked: a request's path, its `Close`, and another front end are for both.
         let for_awake = awake.admit(message, dialogs.front_end().as_deref());
@@ -47,7 +56,18 @@ impl Takes for Ways {
 
 /// Whether the bus says that a front end has taken its name.
 fn is_front_end_come(message: &Message) -> bool {
-    is_from_bus(message)
-        && message.header().member().is_some_and(|member| member.as_str() == "NameOwnerChanged")
-        && message.body().deserialize::<(&str, &str, &str)>().is_ok_and(|(name, _, owner)| name == FRONT_END && !owner.is_empty())
+    front_end_owner(message).is_some_and(|owner| !owner.is_empty())
+}
+
+/// Whether the bus says that the front end's name has changed hands.
+fn is_front_end_change(message: &Message) -> bool {
+    front_end_owner(message).is_some()
+}
+
+/// The new owner of the front end's name, empty for none, if that is what the bus says.
+fn front_end_owner(message: &Message) -> Option<String> {
+    let is_change = is_from_bus(message) && message.header().member().is_some_and(|member| member.as_str() == "NameOwnerChanged");
+    let body = is_change.then(|| message.body())?;
+    let (name, _, owner) = body.deserialize::<(&str, &str, &str)>().ok()?;
+    (name == FRONT_END).then(|| owner.to_owned())
 }

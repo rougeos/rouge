@@ -108,14 +108,7 @@ struct Compositor {
 
 impl Compositor {
     async fn connect(bus: &Connection) -> io::Result<Self> {
-        let socket = socket(bus).await.ok_or_else(|| io::Error::other("the session has no compositor"))?;
-        let mut wire = Wire { stream: UnixStream::connect(socket).await?, read: Vec::new(), written: Vec::new(), ids: Ids { next: 3, free: Vec::new() }, manager: None };
-        wire.write(DISPLAY, GET_REGISTRY, &[Word::Number(REGISTRY)]);
-        wire.settle().await?;
-        let name = wire.manager.ok_or_else(|| io::Error::other(format!("the compositor does not offer {MANAGER}")))?;
-        let manager = wire.ids.take();
-        wire.write(REGISTRY, BIND, &[Word::Number(name), Word::Text(MANAGER), Word::Number(1), Word::Number(manager)]);
-        wire.settle().await?;
+        let (wire, manager) = Wire::connect(bus, MANAGER).await?;
         Ok(Self { wire, manager, said: BTreeMap::new(), has_heard: false })
     }
 
@@ -163,13 +156,13 @@ fn differences(said: &BTreeMap<String, u32>, apps: &BTreeSet<String>) -> (Vec<St
 }
 
 /// The numbers of objects. One is used again only once the compositor has said that it is free.
-struct Ids {
+pub(crate) struct Ids {
     next: u32,
     free: Vec<u32>,
 }
 
 impl Ids {
-    fn take(&mut self) -> u32 {
+    pub(crate) fn take(&mut self) -> u32 {
         self.free.pop().unwrap_or_else(|| {
             let id = self.next;
             self.next = id.saturating_add(1);
@@ -178,23 +171,44 @@ impl Ids {
     }
 }
 
-enum Word<'a> {
+pub(crate) enum Word<'a> {
     Number(u32),
     Text(&'a str),
 }
 
 /// The socket, with what was read of it and not yet understood, and what is still to be written.
-struct Wire {
+pub(crate) struct Wire {
     stream: UnixStream,
     read: Vec<u8>,
     written: Vec<u8>,
-    ids: Ids,
-    /// The manager's name in the registry.
+    pub(crate) ids: Ids,
+    /// The global that is looked for, and its name in the registry.
+    wanted: &'static str,
     manager: Option<u32>,
+    /// An object whose events are kept: the last one, with its number and its words.
+    pub(crate) watched: Option<u32>,
+    pub(crate) heard: Option<(u16, Vec<u8>)>,
 }
 
 impl Wire {
-    fn write(&mut self, object: u32, request: u16, words: &[Word<'_>]) {
+    fn new(stream: UnixStream, wanted: &'static str) -> Self {
+        Self { stream, read: Vec::new(), written: Vec::new(), ids: Ids { next: 3, free: Vec::new() }, wanted, manager: None, watched: None, heard: None }
+    }
+
+    /// Connects to the compositor and binds its global of the name `wanted`, whose object is returned too.
+    pub(crate) async fn connect(bus: &Connection, wanted: &'static str) -> io::Result<(Self, u32)> {
+        let socket = socket(bus).await.ok_or_else(|| io::Error::other("the session has no compositor"))?;
+        let mut wire = Self::new(UnixStream::connect(socket).await?, wanted);
+        wire.write(DISPLAY, GET_REGISTRY, &[Word::Number(REGISTRY)]);
+        wire.settle().await?;
+        let name = wire.manager.ok_or_else(|| io::Error::other(format!("the compositor does not offer {wanted}")))?;
+        let manager = wire.ids.take();
+        wire.write(REGISTRY, BIND, &[Word::Number(name), Word::Text(wanted), Word::Number(1), Word::Number(manager)]);
+        wire.settle().await?;
+        Ok((wire, manager))
+    }
+
+    pub(crate) fn write(&mut self, object: u32, request: u16, words: &[Word<'_>]) {
         let mut body = Vec::new();
         for word in words {
             match word {
@@ -217,7 +231,7 @@ impl Wire {
     }
 
     /// Everything is written, and the compositor has done it. One that stands still is given up.
-    async fn settle(&mut self) -> io::Result<()> {
+    pub(crate) async fn settle(&mut self) -> io::Result<()> {
         tokio::time::timeout(STILL, self.exchange()).await.unwrap_or_else(|_| Err(io::Error::new(io::ErrorKind::TimedOut, "the compositor does not answer")))
     }
 
@@ -276,10 +290,11 @@ impl Wire {
                 (DISPLAY, DELETE_ID) => freed.extend(number(&mut body)),
                 (REGISTRY, GLOBAL) => {
                     let name = number(&mut body);
-                    if text(&mut body).is_some_and(|interface| interface == MANAGER.as_bytes()) {
+                    if text(&mut body).is_some_and(|interface| interface == self.wanted.as_bytes()) {
                         self.manager = name;
                     }
                 }
+                (object, event) if self.watched == Some(object) => self.heard = Some((event, body.to_vec())),
                 _ => {}
             }
             self.read.drain(..size);
@@ -296,7 +311,7 @@ fn number(bytes: &mut &[u8]) -> Option<u32> {
 }
 
 /// Without the zero at its end.
-fn text<'a>(bytes: &mut &'a [u8]) -> Option<&'a [u8]> {
+pub(crate) fn text<'a>(bytes: &mut &'a [u8]) -> Option<&'a [u8]> {
     let size = usize::try_from(number(bytes)?).ok()?;
     bytes.get(..size.checked_sub(1)?)
 }
@@ -308,7 +323,7 @@ mod tests {
     fn wire() -> (Wire, std::os::unix::net::UnixStream) {
         let (ours, theirs) = std::os::unix::net::UnixStream::pair().expect("a pair");
         ours.set_nonblocking(true).expect("a socket");
-        (Wire { stream: UnixStream::from_std(ours).expect("a socket"), read: Vec::new(), written: Vec::new(), ids: Ids { next: 3, free: Vec::new() }, manager: None }, theirs)
+        (Wire::new(UnixStream::from_std(ours).expect("a socket"), MANAGER), theirs)
     }
 
     fn within<T>(test: impl Future<Output = T>) -> T {

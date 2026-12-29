@@ -9,6 +9,7 @@ mod appearance;
 mod awake;
 mod dialogs;
 mod disks;
+mod links;
 mod settings;
 mod store;
 mod ways;
@@ -32,6 +33,7 @@ use zbus::object_server::SignalEmitter;
 use crate::appearance::Appearance;
 use crate::awake::Awake;
 use crate::dialogs::Dialogs;
+use crate::links::Links;
 use crate::ways::Ways;
 
 const NAME: &str = "org.freedesktop.impl.portal.desktop.rouge";
@@ -139,14 +141,17 @@ async fn serve(
     let gate = dialogs::Gate::default();
     let (tell_awake, awake_events) = mpsc::channel(EVENTS);
     let awake_gate = awake::Gate::default();
+    let (tell_links, link_events) = mpsc::channel(EVENTS);
+    let link_gate = links::Gate::default();
     let front_end_came = Arc::new(Notify::new());
-    let ways = Ways { dialogs: (gate.clone(), tell.clone()), awake: (awake_gate.clone(), tell_awake), settings: front_end_came.clone() };
+    let ways = Ways { dialogs: (gate.clone(), tell.clone()), awake: (awake_gate.clone(), tell_awake), links: (link_gate.clone(), tell_links.clone()), settings: front_end_came.clone() };
     let connection = bus::connect(ways).await?.serve_at(PATH, settings::Settings { shown })?.build().await?;
     let parts = async {
         // Tasks of their own, and at work before the name is asked for: what the bus answers goes past them.
         let (awake, told) = Awake::new(connection.clone(), awake_gate, awake_events, own("awake.json"));
         let (named, is_named) = oneshot::channel();
         let (awake, told) = (tokio::spawn(awake.run(is_named)), tokio::spawn(told));
+        let links = tokio::spawn(Links::new(connection.clone(), link_gate, link_events, tell_links).run());
         let dialogs = tokio::spawn(Dialogs::new(connection.clone(), gate, events, tell, tell_disks.clone()).await?.run());
         // (Another program that has it is an error of this call's.)
         connection.request_name_with_flags(NAME, RequestNameFlags::DoNotQueue.into()).await?;
@@ -156,7 +161,7 @@ async fn serve(
         let _ = named.send(());
         let keeper = disks::Keeper::new(places(), own("holds.json"), tell_disks);
         let disks = tokio::spawn(disks::run(connection.clone(), keeper, of_disks, news));
-        let mut tasks = [("the file dialogs", dialogs), ("the requests to keep the screen on", awake), ("what tells the compositor of them", told), ("the files on external disks", disks)];
+        let mut tasks = [("the file dialogs", dialogs), ("the requests to keep the screen on", awake), ("what tells the compositor of them", told), ("the files on external disks", disks), ("the opening of web links", links)];
         let emitter = SignalEmitter::new(&connection, PATH)?;
         let mut announcer = pin!(settings::announce(&emitter, file, show, &front_end_came));
         let why: String = poll_fn(|context| match first_end(&mut tasks, context) {

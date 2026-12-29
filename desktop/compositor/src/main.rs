@@ -97,6 +97,7 @@ mod sandbox;
 mod scale;
 mod pace;
 mod pasted;
+mod press_asked;
 mod paused;
 mod schedule;
 mod speed;

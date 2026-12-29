@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="rouge_press_v1">
+  <copyright>SPDX-License-Identifier: MIT</copyright>
+
+  <interface name="rouge_press_manager_v1" version="1">
+    <description summary="whether the person has just pressed something in an app">
+      For a service of the desktop's that does something for an app only right
+      after the person's press in it: the portal service, which opens a web
+      link for a sandboxed app. The compositor alone knows where the presses go.
+
+      It is offered to every client but an app in a sandbox.
+    </description>
+    <request name="destroy" type="destructor">
+      <description summary="the manager goes; what was asked is still answered"/>
+    </request>
+    <request name="ask">
+      <description summary="did the person just press something in this app">
+        Answered at once, by one event of the new object: pressed or
+        not_pressed. The answer is pressed when all of these hold, by the rules
+        of an activation token (docs/activation.md): the person's last key or
+        button press went to a window client of that app, it is recent, it has
+        not brought a window forward yet, the screen is not locked, the app has
+        a window, and no earlier ask was answered pressed for this press.
+      </description>
+      <arg name="id" type="new_id" interface="rouge_press_v1"/>
+      <arg name="app" type="string" summary="the app's id, as its sandbox or its unit names it"/>
+    </request>
+  </interface>
+
+  <interface name="rouge_press_v1" version="1">
+    <description summary="one answer"/>
+    <request name="destroy" type="destructor">
+      <description summary="the answer was read"/>
+    </request>
+    <event name="pressed">
+      <description summary="the person has just pressed something in that app">
+        The token is an xdg-activation-v1 token made for that press. It opens or
+        brings forward one window, as long as a token of that press would.
+      </description>
+      <arg name="token" type="string"/>
+    </event>
+    <event name="not_pressed">
+      <description summary="no"/>
+    </event>
+  </interface>
+</protocol>
