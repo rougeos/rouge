@@ -95,6 +95,11 @@ def install(user, programs):
     done = run(user, f"flatpak install --user -y --noninteractive t32 {APP}", timeout=600)
     if not done.endswith("exit 0"):
         raise RuntimeError(f"the install: {added}\n{done}")
+    # The person's answer to the question of an app's first start, which here has no word to say yes
+    # to (os/services/answers/README.md): nobody is there to press the dialog.
+    said = run(user, f"python3 -I -c {shlex.quote(fg.ALLOW.replace('if not words or ', 'if '))} {APP}")
+    if not said.endswith("exit 0"):
+        raise RuntimeError(f"the answer at the first start: {said}")
 
 
 def journal(since):
