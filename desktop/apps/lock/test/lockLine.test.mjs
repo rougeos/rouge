@@ -121,7 +121,7 @@ if (process.argv[2] === "program") {
     const wrong = [
       { number: 8 }, { screen: null }, { what: "else" }, { thing: 7 }, { people: null }, { people: [{ name: "Marie" }] }, { more: -1 }, { by: [] }, { by: [7, 7] }, { moreBy: "1" },
       { chosen: 2 }, { chosen: -1 }, { typed: 14 }, { caps: undefined }, { check: "right" }, { until: "soon" }, { why: 7 }, { keys: undefined }, { what: "unlock" },
-      { app: { id: "a.b.C", sure: "surely" } }, { app: { id: null, sure: "catalogue" } }, { app: { id: "a.b.C", sure: "catalogue" }, what: "restart" },
+      { what: "unlock", app: { id: "a.b.C", sure: "surely" } }, { what: "unlock", app: { id: null, sure: "catalogue" } }, { app: { id: "a.b.C", sure: "catalogue" }, what: "restart" },
     ];
     const bad = [line({ ...open, question: null }), ...wrong.map(w => line({ ...open, question: { ...question, ...w } }))];
     const { saw, said } = await run([line({ lock: 1 }), ...bad, line({ ...open, n: 2, question }), line({ ...open, n: 3 })]);

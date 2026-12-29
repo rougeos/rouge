@@ -270,6 +270,8 @@ def whose(hc, c, q, say, asks, mine, window):
     foreign = window("00ffff", app=APP, engine="org.other")
     without_keys(ask, foreign, "a sandbox of another kind with the app's id")
     without_keys(asks["ask-a-program-outside-a-sandbox"], mine, "a program outside a sandbox asks")
+    # (Nothing names it, so no window is its own, also not one of an app that the line has all the same.)
+    without_keys({**asks["ask-a-program-outside-a-sandbox"], "app": APP}, mine, "one that nothing names, whatever its line says")
 
     mine.focus()
     for name, what, app in [("ask-a-what-that-is-not-known", "else", {"id": "com.onepassword.OnePassword", "sure": "catalogue"}),
