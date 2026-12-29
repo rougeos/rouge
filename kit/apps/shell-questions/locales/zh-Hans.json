@@ -25,10 +25,18 @@
       "state": "draft",
       "translation": "使用麦克风录音"
     },
+    "NCzLPeVa": {
+      "source": "Ask you to confirm it's you",
+      "where": [
+        "src/askedList.tsx:46"
+      ],
+      "state": "draft",
+      "translation": "要求你确认是本人"
+    },
     "pK1uRYVh": {
       "source": "Know where you are",
       "where": [
-        "src/askedList.tsx:46"
+        "src/askedList.tsx:47"
       ],
       "state": "draft",
       "translation": "了解你的位置"
@@ -36,7 +44,7 @@
     "zEQ5gBK7": {
       "source": "Send you notifications",
       "where": [
-        "src/askedList.tsx:47"
+        "src/askedList.tsx:48"
       ],
       "state": "draft",
       "translation": "向你发送通知"
@@ -44,7 +52,7 @@
     "z95ZuAAd": {
       "source": "Keep running when closed",
       "where": [
-        "src/askedList.tsx:48"
+        "src/askedList.tsx:49"
       ],
       "state": "draft",
       "translation": "关闭后继续运行"
@@ -52,7 +60,7 @@
     "2_C4d1wE": {
       "source": "App permissions:",
       "where": [
-        "src/askedList.tsx:52"
+        "src/askedList.tsx:53"
       ],
       "state": "draft",
       "translation": "应用权限："
@@ -60,7 +68,7 @@
     "E_3lt8CF": {
       "source": "“{$reason}”",
       "where": [
-        "src/askedList.tsx:57",
+        "src/askedList.tsx:58",
         "src/questionNotice.tsx:113"
       ],
       "state": "draft",

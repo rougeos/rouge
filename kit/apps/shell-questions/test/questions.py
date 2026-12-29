@@ -450,6 +450,36 @@ def switched_on():
         q.stop("questions")
 
 
+def four_words():
+    """The permission to ask whether it is really the person (D475), beside the three others: a row whose
+    switch is on, at a first start and at an update, and a word with no row."""
+    words = ("files", "notifications", "microphone", "reauthentication")
+    q = Questions("rouge-flatpak-ceiling 1\n" + "".join(f"ask {w}\n" for w in words))
+    try:
+        up = bool(wait_for(lambda: q.d.node("menu-bar-clock"), 30)) and bool(wait_for(lambda: q.service.watcher, 10))
+        permissions = [{"word": w, "on": True} for w in (*words, "word-to-come")]
+        permissions[3]["reason"] = "To unlock your vault"
+        for number, kind, is_kept in (("1", "first", False), ("2", "update", True)):
+            q.service.ask(question(number, kind=kind, permissions=permissions))
+            came, shown = q.comes(), q.shown(number)
+            label = (q.d.node("question-reauthentication-switch") or {}).get("label")
+            on = "checked" in q.states("question-reauthentication-switch")
+            unknown = q.d.node("question-word-to-come")
+            time.sleep(0.8)
+            if not is_kept:
+                q.press("question-reauthentication-switch")
+                wait_for(lambda: "checked" not in q.states("question-reauthentication-switch"), 3)
+            q.press("question-answer")
+            gone = q.goes()
+            answers = [p["answers"] for p, _ in q.service.of("Answer", number)]
+            expected = [[{"word": w, "yes": is_kept or w != "reauthentication"} for w in words]]
+            check("questions.confirming-it-is-you-" + kind,
+                  up and came and shown and label == "Ask you to confirm it's you" and on and unknown is None and gone and answers == expected,
+                  {"came": came, "shown": shown, "label": label, "on": on, "unknown": unknown, "gone": gone, "answers": answers})
+    finally:
+        q.stop("questions-four-words")
+
+
 def assistive(is_on):
     subprocess.run([os.path.join(KIT, "tests", "lib", "session.sh"), "assistive", "on" if is_on else "off"], check=is_on, capture_output=True, timeout=10)
 
@@ -925,6 +955,7 @@ def main():
     else:
         switched_off()
         switched_on()
+        four_words()
         by_an_aid()
         without_the_keyboard()
         by_the_key()

@@ -393,6 +393,20 @@ test("a line that could not be written is said with the next state", async () =>
   assert.deepEqual(d.said.slice(1), ["answered 1", "down 1 saved"]);
 });
 
+test("confirming that it is you is on by default, sent as the person left it, and a word with no row is left out", async () => {
+  const permissions = ["files", "notifications", "microphone", "reauthentication", "word-to-come"].map((word) => ({ word, isOn: true }));
+  for (const isOn of [true, false]) {
+    const d = desktop();
+    await d.ready({ permissions });
+    assert.ok(d.flow.view().allowed.has("reauthentication"));
+    if (!isOn) d.flow.change("reauthentication", false);
+    d.later();
+    d.flow.answer();
+    assert.deepEqual(of(d, "answer").map(([, , answers]) => answers),
+      [`files=true notifications=true microphone=true reauthentication=${isOn}`]);
+  }
+});
+
 test("one thing asked alone is drawn only for one word that the card has a title for", () => {
   for (const permissions of [[], [{ word: "camera", isOn: false }], [{ word: "microphone", isOn: false }, { word: "camera", isOn: false }]]) {
     const d = desktop();

@@ -25,10 +25,18 @@
       "state": "draft",
       "translation": "마이크로 소리 녹음"
     },
+    "NCzLPeVa": {
+      "source": "Ask you to confirm it's you",
+      "where": [
+        "src/askedList.tsx:46"
+      ],
+      "state": "draft",
+      "translation": "본인 확인 요청"
+    },
     "pK1uRYVh": {
       "source": "Know where you are",
       "where": [
-        "src/askedList.tsx:46"
+        "src/askedList.tsx:47"
       ],
       "state": "draft",
       "translation": "현재 위치 확인"
@@ -36,7 +44,7 @@
     "zEQ5gBK7": {
       "source": "Send you notifications",
       "where": [
-        "src/askedList.tsx:47"
+        "src/askedList.tsx:48"
       ],
       "state": "draft",
       "translation": "알림 보내기"
@@ -44,7 +52,7 @@
     "z95ZuAAd": {
       "source": "Keep running when closed",
       "where": [
-        "src/askedList.tsx:48"
+        "src/askedList.tsx:49"
       ],
       "state": "draft",
       "translation": "닫은 뒤에도 계속 실행"
@@ -52,7 +60,7 @@
     "2_C4d1wE": {
       "source": "App permissions:",
       "where": [
-        "src/askedList.tsx:52"
+        "src/askedList.tsx:53"
       ],
       "state": "draft",
       "translation": "앱 권한:"
@@ -60,7 +68,7 @@
     "E_3lt8CF": {
       "source": "“{$reason}”",
       "where": [
-        "src/askedList.tsx:57",
+        "src/askedList.tsx:58",
         "src/questionNotice.tsx:113"
       ],
       "state": "draft",
