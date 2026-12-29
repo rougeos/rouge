@@ -7,7 +7,7 @@ import socket
 import time
 
 DOCK = "org.rouge.Shell.dock"
-SECONDS = (90, 90)  # pixman and gles on a hosted runner
+SECONDS = (155, 115)  # pixman and gles on a hosted runner (with the waits of T2656, estimated)
 
 BAR = "org.rouge.Shell.menu-bar"
 
