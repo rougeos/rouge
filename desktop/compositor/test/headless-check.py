@@ -111,6 +111,62 @@ def ending(ran, made, failed):
     return f"{'FAIL' if failed else 'PASS'}: {failed} failed", 1 if failed else 0
 
 
+def slice_name(shard, i):
+    return f"{shard}.{i or 'quiet'}"
+
+
+def slice_ending(name, log, status):
+    """(steps run, checks made, checks failed, a line or None) of one slice of a part, by its whole log and
+    its exit status. A slice that ended before its end (an exception, a signal, a step it had and did
+    not run) gets the line, which says so, and is counted as failed: its other steps were not checked."""
+    had = re.search(r"^--- shard \S+: (\d+) of \d+ steps", log, re.M)
+    had = int(had[1]) if had else 0
+    ran = re.findall(r"^--- step (\w+ \w+): [\d.]+ s \(fixed", log, re.M)
+    begun = re.findall(r"^--- step (\w+ \w+)$", log, re.M)
+    made, failed = len(re.findall(r"^(?:PASS|FAIL) \S", log, re.M)), len(re.findall(r"^FAIL \S", log, re.M))
+    last = log.rstrip().rpartition("\n")[2]
+    if had and len(ran) == had and (last == "PASS: 0 failed" and status == 0 or last.startswith("FAIL: ") and status == 1):
+        return len(ran), made, max(failed, status), None
+    where = f"in {begun[-1]}" if len(begun) > len(ran) else f"after {ran[-1]}" if ran else "before its first step"
+    return len(ran), made, failed + 1, (f"FAIL slice {name} ended early, {where}: exit {status}, {len(ran)} of its {had or '?'} steps run, "
+                                        f"the others not checked; its last line: {last[-200:]!r}")
+
+
+def sliced(a, units):
+    """Runs the part of `units` in `a.slices` slices at once, each a run of this script of its own (its own folder,
+    compositors and sockets), then its QUIET steps by themselves, and gives the exit status (T1394). A step
+    waits far more than it works: four slices keep a runner's four processors 15 to 45 % busy. Each log is
+    printed whole when its slice ends."""
+    shard, begun, ran, made, failed = a.shard or "1/1", time.monotonic(), 0, 0, 0
+    k, n = (int(v) for v in shard.split("/"))
+    has_steps = [bool(mine) for _, mine in dealt(units, n, a.slices)[k - 1]]
+    with tempfile.TemporaryDirectory(prefix="rouge-compositor-slices-") as logs:
+        for together in (range(1, a.slices + 1), (0,)):
+            waiting = {}
+            for i in (i for i in together if has_steps[i]):
+                command = [sys.executable, "-I", os.path.abspath(__file__), "--renderer", a.renderer, "--target", a.target,
+                           "--shard", shard, "--slices", str(a.slices), "--slice", str(i)]
+                for name, value in (("--only", a.only), ("--pictures", a.pictures), ("--touchpad-target", a.touchpad_target)):
+                    command += [name, value] if value else []
+                with open(os.path.join(logs, str(i)), "w") as log:
+                    waiting[subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT)] = (slice_name(shard, i), log.name)
+            while waiting:
+                time.sleep(0.2)
+                for p in [p for p in waiting if p.poll() is not None]:
+                    name, path = waiting.pop(p)
+                    with open(path, errors="replace") as f:
+                        log = f.read()
+                    r, m, f, line = slice_ending(name, log, p.returncode)
+                    ran, made, failed = ran + r, made + m, failed + f
+                    print(f"=== slice {name}, {time.monotonic() - begun:.0f} s\n{log.rstrip()}", flush=True)
+                    if line:
+                        print(line, flush=True)
+    print(f"=== {a.slices} slices at once, then the quiet steps: ran {ran} steps, {made} checks, in {time.monotonic() - begun:.0f} s", flush=True)
+    line, status = ending(ran, made, failed)
+    print(line, flush=True)
+    return status
+
+
 def watch_unseen():
     """A traceback that Python prints without raising, from a finalizer
     (`sys.unraisablehook`) or from a thread (`threading.excepthook`), is
@@ -4972,6 +5028,7 @@ class LoginBus:
                 return
             word = line.split()[0]
             conn.sendall({b"AUTH": b"OK " + b"0" * 32, b"NEGOTIATE_UNIX_FD": b"AGREE_UNIX_FD"}.get(word, b"ERROR") + b"\r\n")
+        is_known = False
         while head := f.read(16):
             _, _, _, _, body, serial, size = struct.unpack("<cBBBIII", head)
             rest = f.read(size + -size % 8 + body)
@@ -4979,8 +5036,9 @@ class LoginBus:
             member = member and member.group(1).decode()
             back = [(5, "u", serial), (7, "s", "org.freedesktop.DBus")]
             string = lambda s: struct.pack("<I", len(s)) + s.encode() + b"\0"
-            if b"org.freedesktop.login1" in rest:
-                self.conn = conn
+            # The newest that speaks of it. (One that is left takes its rules back after the next has come, and they name it too.)
+            if b"org.freedesktop.login1" in rest and not is_known:
+                self.conn, is_known = conn, True
             if b"org.freedesktop.locale1" in rest:
                 self.of_locale(conn, member, back)
                 continue
@@ -9741,6 +9799,31 @@ def wrong_names(_target):
     ends = [ending(*n) for n in ((0, 0, 0), (2, 0, 0), (2, 9, 0), (2, 9, 1))]
     check([status for _, status in ends] == [1, 1, 0, 1] and [line.split(":")[0] for line, _ in ends] == ["FAIL", "FAIL", "PASS", "FAIL"],
           f"no step, or none that made a check, is no pass: {[(line.lower(), status) for line, status in ends]} (T2488)")
+
+
+def early_slices(_target):
+    """T1394: a slice of a part that ended before its end is red, whatever it had passed until then."""
+    head, step = "--- shard 3/32: 2 of 336 steps, about 9 s", "--- step gles {0}\nPASS gles: {0}\n--- step gles {0}: 1.0 s (fixed sleeps 0.0 s"
+    whole = "\n".join([head, step.format("one"), step.format("two")])
+    cases = {
+        "whole": (whole + "\nPASS: 0 failed\n", 0), "a check failed": (whole + "\nFAIL gles: x\nFAIL: 1 failed\n", 1),
+        "stopped in a step": (f"{head}\n{step.format('one')}\n--- step gles two\nAssertionError: no window\n", 1),
+        "killed": (f"{head}\n{step.format('one')}\n--- step gles two\n", -9), "a step left out": (f"{head}\n{step.format('one')}\nPASS: 0 failed\n", 0),
+        "stopped after its last": (whole + "\n", 0), "nothing said": ("", 0)}
+    got = {name: slice_ending("3/32", *case) for name, case in cases.items()}
+    check({name: (failed, bool(line)) for name, (_, _, failed, line) in got.items()} == {
+        "whole": (0, False), "a check failed": (1, False), "stopped in a step": (1, True), "killed": (1, True), "a step left out": (1, True),
+        "stopped after its last": (1, True), "nothing said": (1, True)},
+        f"a slice that ended before its end is red and says so: {[(n, g[2], (g[3] or '')[5:60]) for n, g in got.items()]} (T1394)")
+    units = [(r, s) for r in ("pixman", "gles") for s in (crowds, desktop_corners, corners_review, run, protocol, shell, cascade, stuck, speed)]
+    for n, slices in ((8, 4), (3, 2), (2, 1), (1, 30)):
+        parts = dealt(units, n, slices)
+        every = sorted(i for p in parts for _, mine in p for i in mine)
+        beside = sorted({units[i][1].__name__ for p in parts for _, mine in p[1:] for i in mine} & QUIET)
+        check(every == list(range(len(units))) and {len(p) for p in parts} == {slices + 1} and beside == (sorted(QUIET) if slices == 1 else []),
+              f"{n} parts of {slices} slices: each step is in one of them, and those that need a quiet machine beside no other: {beside} (T1394)")
+    check(got["killed"][3].startswith("FAIL slice 3/32 ended early, in gles two: exit -9, 1 of its 2 steps run"),
+          f"it names the step it ended in: {got['killed'][3][5:100]!r} (T1394)")
 
 
 def frame_rule(_target):
@@ -17155,7 +17238,8 @@ def corners_any(renderer, target, work):
             # (3 of 255 here) from one cut of both.
             judge(i, f"the material {seen}", seen, allowed=6)
             pr2, i2 = opened(200, 120, "aa5533", (140, 120))
-            judge(i2, "opaque, its top-left corner over the material", C2, back=pixel(pic(), *at), corners=("tl",))
+            # (Its corner is at the point that `seen` was read at, before there was a window there.)
+            judge(i2, "opaque, its top-left corner over the material", C2, back=seen, corners=("tl",))
             text = open(log.name, errors="replace").read()
             check(("no rounding program (test)" in text) == without and "could not be cut" not in text,
                   f"{name}: the way asked, and no corner that could not be cut in the log (T563)")
@@ -20106,9 +20190,11 @@ def desktop_corners(renderer, target, work):
                   f"{name}: the lock's cover is whole: locked {locked}, the screen's corners {corner(lk)} (T431)")
             ask(ctl, {"cmd": "unlock"})
             opened = lock_opened(ctl)
-            _, _, un = pic(ctl)
-            check(opened and close(pixel(un, 0, top), (0, 0, 0)) and close(pixel(un, pw - 1, ph - 1), (0, 0, 0)),
-                  f"{name}: after the lock opens the corners are there: open {opened}, {pixel(un, 0, top)}, {pixel(un, pw - 1, ph - 1)} (T431)")
+            # (The stage is said before the frame that shows it.)
+            seen = lambda: (lambda un: [pixel(un, 0, top), pixel(un, pw - 1, ph - 1)])(pic(ctl)[2])
+            wait_for(lambda: all(close(c, (0, 0, 0)) for c in seen()), 2, 0.05)
+            un = seen()
+            check(opened and all(close(c, (0, 0, 0)) for c in un), f"{name}: after the lock opens the corners are there: open {opened}, {un} (T431)")
             # A screen added: its own corners, at its whole size.
             added = ask(ctl, {"cmd": "test_screen_add", "width": SIZE[0], "height": SIZE[1]})
             time.sleep(0.4)
@@ -26009,26 +26095,34 @@ def opening(renderer, target, work):
         goes_back("the launcher closed", ib)
 
         # An app that does not open: the panel comes back to say so.
-        def fails(during=lambda: None, before=lambda: None):
-            """`before`, and an app started from the panel, which closes; `during`; then the panel asked for, and its next picture."""
+        def fails(during=lambda: None, before=lambda: None, comes=False):
+            """`before`, and an app started from the panel, which closes; `during`; then the panel asked for, and its next picture.
+            `comes`: it is waited for, and otherwise given the time to."""
             n = on.starts(before)
             during()
             r = on.asks(n)
             desk(f"layer-draw {PANEL} 200 120 22cc22")
-            time.sleep(0.1)
+            if comes:
+                wait_for(lambda: launcher()["open"], 0.6, 0.01)
+            else:
+                time.sleep(0.1)
             return r, launcher()["open"]
 
         ask(ctl, {"cmd": "test_motion", "x": 2, "y": 2})
-        r = fails()
-        rows = png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
-        check(r == ("wrote", True) and desk("kfocus") == "kfocus other" and close(pixel(rows, SIZE[0] // 2, SIZE[1] // 2), (0x22, 0xcc, 0x22)),
-              f"{renderer}: an app did not open: the panel comes back when the shell asks, with its new picture and the keyboard: {r} (T455)")
+        r = fails(comes=True)
+        # (It is open before the frame that shows it.)
+        middle = lambda: pixel(png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2], SIZE[0] // 2, SIZE[1] // 2)
+        wait_for(lambda: close(middle(), (0x22, 0xcc, 0x22)), 2, 0.02)
+        shown, focus = middle(), desk("kfocus")
+        check(r == ("wrote", True) and focus == "kfocus other" and close(shown, (0x22, 0xcc, 0x22)),
+              f"{renderer}: an app did not open: the panel comes back when the shell asks, with its new picture and the keyboard: {r}, {shown}, {focus} (T455)")
         chord()
         goes_back("the panel closed", ib)
         button = lambda state: ask(ctl, {"cmd": "test_button", "x": SIZE[0] // 2, "y": SIZE[1] // 2, "state": state})
         r = fails(before=lambda: button("press"))
         button("release")
-        after = launcher()["open"]
+        # (At once, or with its next picture, which it waits 0.3 s for.)
+        after = bool(wait_for(lambda: launcher()["open"], 0.6, 0.01))
         check(r == ("wrote", False) and after, f"{renderer}: with a button held since the panel was there, it comes at the release: {r}, {after} (T455)")
         chord()
         goes_back("that panel closed", ib)
@@ -26821,7 +26915,16 @@ class Accounts:
             threading.Thread(target=self.serve, args=(s,), daemon=True).start()
 
     def has_gone(self, s):
-        return s.fileno() < 0 or bool(select.select([s], [], [], 0)[0]) and not s.recv(1, socket.MSG_PEEK)
+        """Whether its other end has closed and all that it said is read. Never waits: another thread may read
+        what is there first, and a peek at `s` then waited its whole time, with nobody let in meanwhile (T1394)."""
+        try:
+            # (Another object for the same connection, without a time: with one, Python waits by itself.)
+            with socket.socket(fileno=os.dup(s.fileno())) as same:
+                return not same.recv(1, socket.MSG_PEEK | socket.MSG_DONTWAIT)
+        except BlockingIOError:
+            return False
+        except OSError:
+            return True
 
     def serve(self, s):
         try:
@@ -33847,9 +33950,12 @@ STEP_SECONDS = {
     "desktops_elsewhere": (2, 2), "layer_first": (2, 2), "own_size": (2, 2), "window_frames": (2, 2),
     "control_file": (1, 2), "frame_cost": (1, 2), "popup_parents": (1, 1), "surface_parents": (1, 1),
     "faults": (0, 1), "typed_log": (1, 0), "bad_options": (0, 0), "cascade": (0, 0), "copied_types": (0, 0),
-    "display_props": (0, 0), "frame_rule": (0, 0), "touchpad": (0, 0), "wrong_names": (0, 0),
+    "display_props": (0, 0), "frame_rule": (0, 0), "touchpad": (0, 0), "wrong_names": (0, 0), "early_slices": (0, 0),
 }
 DEFAULT_SECONDS = 15
+# The steps that hold one time of a frame against another, a millisecond or two apart: with others beside
+# them they were red or not judged (T1394), so a part in slices runs them by themselves, after the slices.
+QUIET = {"crowds", "corners_review", "desktop_corners"}
 SHARD_TOTAL = [0]
 
 
@@ -36437,33 +36543,47 @@ def file_steps(taken, folder=STEP_FILES):
     return found
 
 
-def shard_of(units, spec):
-    """The K-th of N parts of the (renderer, step) pairs, by spec "K/N". Every
-    pair is put in exactly one part: the longest first, each into the part
-    with the least time so far; the parts are then numbered from the shortest. A part
-    runs its pairs in the usual order."""
+def dealt(units, n, slices=1):
+    """The numbers of the (renderer, step) pairs in each of N parts: a list of each part's slices, the QUIET
+    ones first (none of them where there is one slice). Every pair is in exactly one: the longest first,
+    each into the one with the least time so far, where a slice begins with its part's quiet time."""
+    def deal(some, loads):
+        got = [[load, []] for load in loads]
+        for i in sorted(some, key=lambda i: -seconds_of(units[i])):
+            least = min(got, key=lambda g: g[0])
+            least[0] += seconds_of(units[i])
+            least[1].append(i)
+        return got
+    is_quiet = lambda i: slices > 1 and units[i][1].__name__ in QUIET
+    quiet = deal([i for i in range(len(units)) if is_quiet(i)], [0] * n)
+    rest = deal([i for i in range(len(units)) if not is_quiet(i)], [q[0] for q in quiet for _ in range(slices)])
+    parts = [[q, *sorted(rest[k * slices:(k + 1) * slices], key=lambda g: (g[0], min(g[1], default=0)))] for k, q in enumerate(quiet)]
+    # Numbered from the shortest.
+    return sorted(parts, key=lambda p: (max(g[0] for g in p), min((i for g in p for i in g[1]), default=0)))
+
+
+def seconds_of(unit):
+    renderer, step = unit
+    known = STEP_SECONDS.get(step.__name__)
+    return known[renderer == "gles"] if known else DEFAULT_SECONDS
+
+
+def shard_of(units, spec, slices=1, i=None):
+    """The K-th of N parts of the (renderer, step) pairs, by spec "K/N", or its I-th slice (0: its QUIET
+    steps), in the usual order."""
     k, n = (int(v) for v in spec.split("/"))
     assert 1 <= k <= n, f"--shard {spec}: K from 1 to N"
-
-    def secs(i):
-        r, step = units[i]
-        known = STEP_SECONDS.get(step.__name__)
-        return known[r == "gles"] if known else DEFAULT_SECONDS
-    parts = [[0, []] for _ in range(n)]
-    for i in sorted(range(len(units)), key=lambda i: -secs(i)):
-        part = min(parts, key=lambda p: p[0])
-        part[0] += secs(i)
-        part[1].append(i)
-    parts.sort(key=lambda p: (p[0], min(p[1], default=0)))
-    mine = sorted(parts[k - 1][1])
+    parts = dealt(units, n, slices)
+    mine = sorted(parts[k - 1][1 if i is None else i][1])
     SHARD_TOTAL[0] = len(units)
     unknown = sorted({s.__name__ for _, s in units if s.__name__ not in STEP_SECONDS})
-    print(f"--- shard {spec}: {len(mine)} of {len(units)} steps, about {parts[k - 1][0]} s by the measured times "
-          f"(the parts: {', '.join(str(p[0]) for p in parts)} s): "
-          + ", ".join(f"{units[i][0] or 'any'} {units[i][1].__name__}" for i in mine), flush=True)
+    print(f"--- shard {spec if i is None else slice_name(spec, i)}: {len(mine)} of {len(units)} steps, about "
+          f"{sum(seconds_of(units[j]) for j in mine)} s by the measured times "
+          f"(the parts: {', '.join(str(max(g[0] for g in p)) for p in parts)} s): "
+          + ", ".join(f"{units[j][0] or 'any'} {units[j][1].__name__}" for j in mine), flush=True)
     if unknown:
         print(f"    NOTE no measured time for {', '.join(unknown)}: counted as {DEFAULT_SECONDS} s each (STEP_SECONDS)", flush=True)
-    return [units[i] for i in mine]
+    return [units[j] for j in mine]
 
 
 def main():
@@ -36473,12 +36593,14 @@ def main():
     ap.add_argument("--target", default=os.environ.get("CARGO_TARGET_DIR", "target") + "/checked")
     ap.add_argument("--only", help="some steps, by name (comma-separated), for a quick local run")
     ap.add_argument("--shard", help="K/N: run the K-th of N parts of the steps (the workflow's jobs)")
+    ap.add_argument("--slices", type=int, default=1, help="run the part in so many slices at once, each a process of its own")
+    ap.add_argument("--slice", type=int, help="one of these slices, from 1, and 0 for the part's steps that need a quiet machine (`sliced` asks for them)")
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--seeds", help="FROM-TO: the random sequences that `placement` goes through, in place of its usual ones")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
     steps = [run, protocol, popup_grabs, held_menu, menu_drag, key_release, popup_parents, surface_parents, shell, layer_first, callback_times, late_pass, cascade, windows_return, windows_come_back, machine_sleeps, keyboard_layout, keyboard_lock_key, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, own_size, first_click, lesser, control_file, speed, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, pinches, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, dialogs, pointer_lookup, system_keys, launcher, launcher_edges, menu_key, edge, edge_ends, opening, opening_edges, named_app, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, card_times, blur_look, material_move, material_shared, fills, popup_exit, window_exit, window_enter, typed_log, lock_password, lock_check, lock_table, lock_sleep, screen_unused, screen_held, lock_line, lock_input, lock_cover, lock_starts, fill_wallpaper, unreadable, connections, behind, asked_unread, buffers_held, sandboxed, copied_types, pasted, nobody_there, app_scaled, kept_awake, app_states, drag_picture, frame_cost, screens, screens_own, held_pictures, screens_go, screens_pace, desktops, desktops_elsewhere, desktops_row, row_pictures, row_moves, row_swipes, row_carries, row_windows, desktops_long]
-    files = file_steps({f.__name__ for f in (*steps, *ASKED, bad_options, frame_rule, wrong_names)})
+    files = file_steps({f.__name__ for f in (*steps, *ASKED, bad_options, frame_rule, wrong_names, early_slices)})
     steps += files
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
@@ -36493,9 +36615,11 @@ def main():
         only_known(names, [f.__name__ for f in steps], "step")
         steps = [f for f in steps if f.__name__ in names]
     renderers = ["pixman", "gles"] if a.renderer == "all" else [a.renderer]
-    units = ([] if a.only else [(None, bad_options), (None, frame_rule), (None, wrong_names)]) + [(r, s) for r in renderers for s in steps]
+    units = ([] if a.only else [(None, bad_options), (None, frame_rule), (None, wrong_names), (None, early_slices)]) + [(r, s) for r in renderers for s in steps]
+    if a.slices > 1 and a.slice is None:
+        sys.exit(sliced(a, units))
     if a.shard:
-        units = shard_of(units, a.shard)
+        units = shard_of(units, a.shard, a.slices, a.slice)
     # Where each step's time goes (T365): its sleeps (fixed ones, and the
     # pauses of wait_for's polling) and the decoding of pictures, counted
     # here and printed with the step; a sorted summary at the end.
@@ -36525,7 +36649,15 @@ def main():
             SLEPT.update(fixed=0.0, poll=0.0)
             DECODED.update(n=0, s=0.0)
             n0, t0 = len(failures), time.monotonic()
-            step(r, a.target, work) if r else step(a.target)
+            try:
+                step(r, a.target, work) if r else step(a.target)
+            except BaseException:
+                # It ends the run, and the compositors' logs go with their folder (T1394).
+                logs = [os.path.join(folder, f) for folder, _, files in os.walk(work) for f in files if f.endswith(".log")]
+                for path in sorted(logs, key=os.path.getmtime)[-2:]:
+                    with open(path, errors="replace") as f:
+                        print(f"--- the end of {os.path.relpath(path, work)}:", *(line.rstrip()[:300] for line in f.readlines()[-60:]), sep="\n", flush=True)
+                raise
             # What the step left is finalized now, so that a traceback from
             # it is counted in this step (watch_unseen).
             gc.collect()
