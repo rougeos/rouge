@@ -119,6 +119,8 @@
 //!   without `keys = system` has neither. The names, and that `repeat`
 //!   comes on every key line, are the version's: a reader ignores a line
 //!   with keys it does not know.
+//! - **The screen reader** (T2603, reader_switch.rs): that piece's state line says `"reader": true` or
+//!   `false`, whether it is on, and it can say `{"reader":"on"}` or `{"reader":"off"}`.
 //! - **Another session in front** (T2489): the state line of that piece carries
 //!   `"behind":true` meanwhile, so that it can pause what plays (D265). It is not
 //!   there while the session is in front, locked or not.
@@ -557,7 +559,7 @@ impl Conn {
                 let said = hear(&mut self.heard, &chunk[..n])?;
                 // What another piece may say is no word of this one's.
                 let is_its = |s: &Said| match s {
-                    Said::Level(_) => self.keys,
+                    Said::Level(_) | Said::Reader(_) => self.keys,
                     Said::Awake(_) | Said::Game(_) => self.awake,
                     Said::Launcher(_) | Said::LauncherDrawn(_) => self.launcher,
                     Said::Switcher(_) => self.switcher,
@@ -763,12 +765,28 @@ fn is_unread(stream: &UnixStream) -> bool {
 /// Why a piece is heard no more: it said what is none of its words.
 const NOT_KNOWN: &str = "a line that is not known";
 
+/// `{"reader":"on"}`, `{"reader":"off"}`.
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ReaderSay {
+    reader: OnOff,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum OnOff {
+    On,
+    Off,
+}
+
 /// One line of what a piece says back.
 #[derive(Debug, PartialEq, serde::Deserialize)]
 #[serde(untagged)]
 enum Said {
     /// Of the piece with `keys = system` (lock_program.rs).
     Level(LevelIs),
+    /// Of the same: the screen reader on or off (reader_switch.rs).
+    Reader(ReaderSay),
     /// Of a piece with `awake = yes` (awake.rs).
     Awake(Say),
     /// Of the same (game.rs).
@@ -1108,6 +1126,7 @@ impl Comp {
                 for s in said {
                     match s {
                         Said::Level(l) => self.lock_program_level(&l),
+                        Said::Reader(s) => self.reader_switch_set(s.reader == OnOff::On),
                         Said::Awake(s) => awake.push(s),
                         Said::Game(s) => self.game_said(s),
                         Said::Launcher(Ask { opening: Some(n), .. }) => self.launcher_asked(n),
@@ -1282,6 +1301,7 @@ impl Comp {
             match s {
                 Said::Awake(s) => awake.push(s),
                 Said::Game(s) => self.game_said(s),
+                Said::Reader(s) => self.reader_switch_set(s.reader == OnOff::On),
                 Said::Level(_) | Said::Launcher(_) | Said::LauncherDrawn(_) | Said::Switcher(_) | Said::Words(_) | Said::Dock(_) | Said::AppMenu(_) | Said::Hide(_) | Said::Area(_) | Said::Desktop(_) | Said::Method(_) | Said::Question(_) => {}
                 Said::Motion(m) => self.motion_said(m.motion == Motion::Reduced),
                 Said::Apps(s) => _ = apps.insert(s),
@@ -1820,6 +1840,9 @@ impl Comp {
         }
         if keys {
             v["capsLock"] = self.feed.caps_lock.into();
+        }
+        if keys && self.reader_switch.is_enabled() {
+            v["reader"] = self.reader_switch.is_on().into();
         }
         if keys && self.lock.is_shut() {
             v["levels"] = true.into();

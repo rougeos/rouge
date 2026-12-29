@@ -263,6 +263,7 @@ pub struct Comp {
     pub game: crate::game::Game,
     /// The screen reader's keys (reader.rs).
     pub reader: crate::reader::Reader,
+    pub reader_switch: crate::reader_switch::Switch,
     /// How each app is, for the shell's piece that shows it (apps.rs).
     pub apps: crate::apps::Apps,
 
@@ -679,6 +680,7 @@ impl Comp {
             awake,
             game: crate::game::Game::default(),
             reader: crate::reader::Reader::default(),
+            reader_switch: crate::reader_switch::Switch::default(),
             apps: Default::default(),
             space,
             popups: PopupManager::default(),
@@ -2208,6 +2210,8 @@ impl Comp {
         // for a moment after.
         let is_asked = self.asking.has_input() || is_kept_back;
         let is_taken = is_locked || is_asked;
+        // The screen reader is to be turned on or off (reader_switch.rs).
+        let mut switches_reader = false;
         // The key that locks; and what a key did to the password.
         let mut is_lock = false;
         let mut typed = Did::Nothing;
@@ -2235,7 +2239,12 @@ impl Comp {
             let first = keysym.raw_syms().first().map(|s| s.raw());
             // A press on a dark screen only lights it (unused.rs), and runs no command. At the
             // lock it is the password's first letter too.
-            let fate = if data.unused.only_lights && !is_locked {
+            // The screen reader's keys, before all but the terminals': also on a dark screen,
+            // which whoever cannot see does not know of, and at the lock.
+            let fate = if data.reader_switch.is_enabled() && crate::reader_switch::is_key(first, || crate::layout::letter_of(&keysym), held) {
+                switches_reader = true;
+                KeyFate::Dropped
+            } else if data.unused.only_lights && !is_locked {
                 KeyFate::Dropped
             } else if (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12).contains(&sym) {
                 KeyFate::Vt
@@ -2358,6 +2367,9 @@ impl Comp {
         });
         if let Some((sym, modifiers)) = heard {
             self.reader.says(code.raw(), pressed, sym, modifiers, is_readers);
+        }
+        if switches_reader {
+            self.reader_switch_toggle();
         }
         // (Before its window is pinged for the press: one ping serves both.)
         if pressed && kept.is_none() && modifier == Some(false) && field.is_some() {

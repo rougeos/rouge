@@ -228,7 +228,7 @@ impl Reader {
     }
 
     /// The registration of `name` is over, or of everyone.
-    fn ends(&mut self, name: Option<&str>) {
+    pub(crate) fn ends(&mut self, name: Option<&str>) {
         match name {
             Some(name) => {
                 self.clients.remove(name);

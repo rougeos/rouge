@@ -87,6 +87,7 @@ mod painter;
 mod parts;
 mod questions;
 mod reader;
+mod reader_switch;
 mod opening;
 mod password;
 mod pieces;
@@ -770,6 +771,10 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     let devices = test_hooks::var_os(Hook::InputDevices).map(PathBuf::from).or_else(|| is_screen.then(|| PathBuf::from("/sys/class/input")));
     if let Err(e) = shortcut_key::start(&mut state, test_hooks::var_os(Hook::ShortcutKeyFolder), wait, devices) {
         tracing::warn!("the key for shortcuts is not followed: {e}");
+    }
+    // The screen reader's two keys, and its unit (reader_switch.rs): a person's session alone.
+    if !is_nobodys && let Err(e) = reader_switch::start(&mut state, test_hooks::var_os(Hook::ShortcutKeyFolder)) {
+        tracing::warn!("whether the screen reader is on is not kept: {e}");
     }
     // Which apps of other makers are told Control where Command is held (translate.rs).
     if let Err(e) = translate::start(&mut state) {

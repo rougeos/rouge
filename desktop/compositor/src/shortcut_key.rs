@@ -57,7 +57,7 @@ pub fn object(file: &Path) -> Result<Option<Object>, ()> {
     Ok(object_and_id(file)?.map(|(said, _)| said))
 }
 
-fn object_and_id(file: &Path) -> Result<Option<(Object, FileId)>, ()> {
+pub(crate) fn object_and_id(file: &Path) -> Result<Option<(Object, FileId)>, ()> {
     // No link is followed, and a pipe is opened without waiting for a writer.
     let open = match File::options().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(file) {
         Ok(open) => open,
