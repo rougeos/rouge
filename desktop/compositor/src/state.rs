@@ -2156,7 +2156,7 @@ impl Comp {
         time: smithay::backend::input::InputTime,
         field: Option<u64>,
     ) -> Option<i32> {
-        use smithay::input::keyboard::{FilterResult, KeyboardTarget, keysyms};
+        use smithay::input::keyboard::{FilterResult, keysyms};
         let pressed = state == smithay::backend::input::KeyState::Pressed;
         // The kernel's number of the key.
         let number = code.raw().saturating_sub(8);
@@ -2408,17 +2408,6 @@ impl Comp {
                 }
             }
         });
-        // The release of a key that a question had is sent to nobody, and with it what it does to the modifiers:
-        // the app that has the keyboard since was told of them on its way in, and is told that they are up.
-        if !pressed
-            && kept.is_some()
-            && modifier == Some(true)
-            && !self.keys_are_taken()
-            && let Some(focus) = kb.current_focus()
-        {
-            let (seat, held) = (self.seat.clone(), kb.modifier_state());
-            focus.modifiers(&seat, self, held, serial);
-        }
         if let Some((sym, modifiers)) = heard {
             self.reader.says(code.raw(), pressed, sym, modifiers, is_readers);
         }
