@@ -46,6 +46,10 @@ const Area = tiwi.view`
   corner-continuous
 `;
 
+const MenuBar = tiwi.view`
+  absolute
+`;
+
 const MenuTitle = tiwi.text`
   absolute
   text-xs
@@ -94,7 +98,9 @@ export const OverviewScreen: FC<OverviewScreenProps> = props => {
 
   return (
     <Screen role="group" aria-label={t`Screen`} testID="viewport-overview-screen" style={{ w: SCREEN_W, h: SCREEN_H }}>
-      <MenuTitle style={{ abs: [16, 6] }}>{APPS[front?.app ?? "files"].name}</MenuTitle>
+      <MenuBar role="group" aria-label={t`Menu Bar`} style={{ abs: [0, 0], w: SCREEN_W, h: BAR_H }}>
+        <MenuTitle style={{ abs: [16, 6] }}>{APPS[front?.app ?? "files"].name}</MenuTitle>
+      </MenuBar>
       <Area role="none" style={{ abs: [0, BAR_H], w: SCREEN_W, h: AREA_H, radius: 16 }}>
         <WallpaperField wallpaper={WALLPAPER} w={SCREEN_W} h={AREA_H} />
       </Area>

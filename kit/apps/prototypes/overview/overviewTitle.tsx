@@ -63,7 +63,7 @@ export const OverviewTitle: FC<OverviewTitleProps> = props => {
   const [isEntering] = useState(isNew);
   const [x, y, w, h] = rect;
   return (
-    <Place role="none" style={{ abs: [x, y], w, h }}>
+    <Place role="group" aria-label={window.title} style={{ abs: [x, y], w, h }}>
       <Layout role="none" $entering={isEntering} style={{ h }}>
         {hasIcon ? <Icon role="none" style={{ w: ICON, h: ICON }}><DockPicture of={APPS[window.app].icon} tile={ICON} /></Icon> : null}
         <Title>{window.title}</Title>
