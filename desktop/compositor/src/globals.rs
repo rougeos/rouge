@@ -18,6 +18,8 @@ enum Rule {
     NotApps,
     /// The shell's own pieces.
     Shell,
+    /// The desktop's portal service, known by its unit.
+    Portal,
     /// Whose toolkit was tried with it, for a person who has added a typing method (toolkit.rs, `comes`).
     TakesText,
 }
@@ -79,7 +81,7 @@ const TABLE: &[(&str, Rule)] = &[
     ("rouge_awake_manager_v1", NotApps),
     // Whether the person just pressed something in an app, asked by the portal service for a web
     // link (press_asked.rs).
-    ("rouge_press_manager_v1", NotApps),
+    ("rouge_press_manager_v1", Portal),
     // A surface above or below every window, and what the shell draws.
     ("zwlr_layer_shell_v1", Shell),
     ("rouge_painter_manager_v1", Shell),
@@ -124,6 +126,7 @@ pub fn offered(interface: &str, client: &Client) -> bool {
         All => true,
         NotApps => clients::app_of(client).is_none(),
         Shell => shell::is_shell(client),
+        Portal => client.get_data::<ClientState>().is_some_and(|c| c.is_portal),
         TakesText => client.get_data::<ClientState>().is_some_and(|c| c.takes_text),
     }
 }

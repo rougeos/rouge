@@ -3416,6 +3416,8 @@ pub struct ClientState {
     /// The app of the image that the unit it ran in when it connected is named
     /// after, for a program of the person's (awake.rs).
     pub app_by_unit: Option<String>,
+    /// It runs in the unit of the desktop's portal service (globals.rs).
+    pub is_portal: bool,
     /// The unit that the guard may pause it with, as it was when it connected; and whether it has
     /// (paused.rs).
     pub unit: Option<String>,

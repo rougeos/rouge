@@ -7,6 +7,7 @@ import time
 SECONDS = (4, 4)  # pixman and gles on a hosted runner, as the check prints them
 
 APP, OTHER = "org.example.Mail", "org.example.Film"
+MANAGER = "/user.slice/user-1000.slice/user@1000.service"
 KEY_A = 30
 
 
@@ -64,7 +65,15 @@ def step(hc, renderer, target, work):
     try:
         browser = probe(cenv)
         b = opened(browser, "3355aa", 500)
+        other = probe(cenv)
+        r = other(f"press-ask {APP}")
+        say(r.startswith("refused"), f"a program outside the portal service's unit is offered nothing to ask with: {r[:60]}")
+        # (The compositor takes what connects from here on to be in that unit, until it is told again.)
+        unit = lambda group: do("test_units", entries="/usr/share/applications", group=group)
+        unit(f"{MANAGER}/session.slice/rouge-portal.service")
         service = probe(cenv)
+        service("globals")
+        unit(None)
         app, film = sandbox(APP), sandbox(OTHER)
         a = opened(app, "aa3355")
         f = opened(film, "55aa33", 200)

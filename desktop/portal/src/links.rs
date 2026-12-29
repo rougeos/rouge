@@ -15,7 +15,8 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use kit_core::apps::{Disks, Places, kinds};
+use kit_core::apps::{Disks, Places, Reason, kinds};
+use kit_core::entries;
 use rouge_portal::app::is_app_id;
 use rouge_portal::bus::send;
 use tokio::sync::{Semaphore, mpsc, oneshot};
@@ -50,6 +51,14 @@ const PRESS_WITHIN: Duration = Duration::from_secs(2);
 /// The same trouble is said once in this time.
 const SAID_ONCE_IN: Duration = Duration::from_secs(60);
 
+/// The browser and the token for it, or why the link is not opened.
+#[derive(Debug)]
+pub struct Answer {
+    result: Result<(String, String), &'static str>,
+    /// What is logged beside it.
+    note: Option<&'static str>,
+}
+
 /// What this module's task waits for.
 #[derive(Debug)]
 pub enum Event {
@@ -57,8 +66,8 @@ pub enum Event {
     Called(Message),
     /// The front end has gone, or another one is there.
     FrontEnd,
-    /// The request with this path has its answer: the browser and the token for it.
-    Done(String, Result<(String, String), &'static str>),
+    /// The request with this path has its answer.
+    Done(String, Answer),
 }
 
 /// What decides, where a message is read, whether it comes here: the front end's calls of the chooser,
@@ -145,7 +154,10 @@ impl Links {
             }
             Event::Done(path, answer) => {
                 let Some(open) = self.end(&path) else { return Ok(()) };
-                match answer {
+                if let Some(note) = answer.note {
+                    self.log(note);
+                }
+                match answer.result {
                     Ok((choice, token)) => self.answer(&open.call, DONE, HashMap::from([("choice", Value::from(choice)), ("activation_token", Value::from(token))])),
                     Err(why) => {
                         self.log(why);
@@ -234,36 +246,144 @@ impl Links {
         let now = Instant::now();
         if !why.is_empty() && self.said.get(why).is_none_or(|said| now.saturating_duration_since(*said) >= SAID_ONCE_IN) {
             self.said.insert(why, now);
-            say(format_args!("a web link was not opened: {why}"));
+            say(format_args!("opening a web link: {why}"));
         }
     }
 }
 
 /// The browser and a token for it, or why not; the reason is empty where there is nothing to say (no
 /// press). The browser is looked for first, so that a press is spent only on a link that can be opened.
-async fn answer(bus: Connection, app: String, choices: Vec<String>, disks: Arc<Disks>, turn: Arc<Semaphore>) -> Result<(String, String), &'static str> {
+async fn answer(bus: Connection, app: String, choices: Vec<String>, disks: Arc<Disks>, turn: Arc<Semaphore>) -> Answer {
     let look = async {
         let turn = turn.acquire_owned().await.ok()?;
         let (found, is_found) = oneshot::channel();
         let thread = std::thread::Builder::new().name("browser".into());
         thread.spawn(move || {
             let _turn = turn;
-            let _ = found.send(default_browser(&disks));
+            let _ = found.send(browser(&Places::from_env(), &disks, &choices));
         }).ok()?;
-        is_found.await.ok()?
+        is_found.await.ok()
     };
-    let browser = tokio::time::timeout(BROWSER_WITHIN, look).await.ok().flatten();
-    let browser = browser.filter(|browser| choices.contains(browser)).ok_or("there is no web browser")?;
-    match tokio::time::timeout(PRESS_WITHIN, press::ask(&bus, &app)).await {
-        Ok(Ok(Some(token))) => Ok((browser, token)),
-        Ok(Ok(None)) => Err(""),
-        _ => Err("the compositor does not say whether the person pressed anything"),
-    }
+    let unread = (Err("the installed apps could not be read"), None);
+    let (browser, note) = tokio::time::timeout(BROWSER_WITHIN, look).await.ok().flatten().unwrap_or(unread);
+    let result = match browser {
+        Err(why) => Err(why),
+        Ok(browser) => match tokio::time::timeout(PRESS_WITHIN, press::ask(&bus, &app)).await {
+            Ok(Ok(Some(token))) => Ok((browser, token)),
+            Ok(Ok(None)) => Err(""),
+            _ => Err("the compositor does not say whether the person pressed anything"),
+        },
+    };
+    Answer { result, note }
 }
 
-/// The person's web browser, by the rules of default apps (kit/docs/proposals/default-apps.md): the
-/// one they chose, the image's, or the only one there is. None: there is none, or they have to choose.
-fn default_browser(disks: &Disks) -> Option<String> {
-    let found = kinds::for_kind(BROWSER_KIND, &Places::from_env(), disks).ok()??;
-    found.found.default.ok().map(|(id, _)| id)
+/// The web browser that opens a link, among the apps that the front end `offered`, or why there is none;
+/// and what is logged beside it.
+///
+/// The default, by the rules of default apps (kit/docs/proposals/default-apps.md): the person's choice,
+/// the image's, or the only app that opens links. Where that gives none, or one that is not offered, no
+/// one is asked yet (T644): of the offered apps that open `https` links and say they are web browsers,
+/// the first by id, so that it is always the same one.
+fn browser(places: &Places, disks: &Disks, offered: &[String]) -> (Result<String, &'static str>, Option<&'static str>) {
+    let unread = (Err("the installed apps could not be read"), None);
+    let Ok(Some(links)) = kinds::for_kind(BROWSER_KIND, places, disks) else { return unread };
+    let is_offered = |id: &str| offered.iter().any(|choice| choice == id);
+    let note = matches!(links.found.default, Err(Reason::ChoicesUnreadable)).then_some("the person's choices of apps cannot be read");
+    if let Ok((id, _)) = &links.found.default
+        && is_offered(id)
+    {
+        return (Ok(id.clone()), note);
+    }
+    let installed = entries::read_installed(&places.folders, &places.locale);
+    let is_browser = |id: &str| installed.iter().any(|entry| entry.id == id && entry.is_web_browser);
+    let browsers: Vec<&str> = links.found.apps.iter().map(|app| app.id.as_str()).filter(|id| is_browser(id)).collect();
+    let why = if browsers.is_empty() { "there is no web browser" } else { "the front end offers no web browser" };
+    (browsers.into_iter().filter(|id| is_offered(id)).min().map(String::from).ok_or(why), note)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kit_core::entries::{Folder, Locale, Owner};
+    use std::path::PathBuf;
+
+    /// A computer with these apps: each one's id, and whether it says it is a web browser. All open
+    /// web links.
+    fn computer(name: &str, apps: &[(&str, bool)]) -> (PathBuf, Places) {
+        let root = std::env::temp_dir().join(format!("rouge-portal-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let folder = root.join("applications");
+        std::fs::create_dir_all(&folder).expect("a folder");
+        for (id, is_browser) in apps {
+            let categories = if *is_browser { "Categories=Network;WebBrowser;\n" } else { "Categories=Network;\n" };
+            let entry = format!("[Desktop Entry]\nType=Application\nName={id}\nExec=/bin/sh %u\nMimeType={BROWSER_KIND};\n{categories}");
+            std::fs::write(folder.join(format!("{id}.desktop")), entry).expect("an entry");
+        }
+        let places = Places {
+            folders: vec![Folder { path: folder.clone(), of: Owner::Apps }],
+            saved: root.join("mimeapps.list"),
+            image: folder.join("mimeapps.list"),
+            mime: root.join("mime"),
+            text_kinds: root.join("text-kinds.list"),
+            own_folders: Vec::new(),
+            has_manager: false,
+            is_sandboxed: false,
+            programs: vec!["/bin".into()],
+            locale: Locale::new("C"),
+            home: root.clone(),
+            env: Vec::new(),
+        };
+        (root, places)
+    }
+
+    fn choose(places: &Places, offered: &[&str]) -> (Result<String, &'static str>, Option<&'static str>) {
+        let offered: Vec<String> = offered.iter().map(ToString::to_string).collect();
+        browser(places, &Disks::default(), &offered)
+    }
+
+    fn the(id: &str) -> (Result<String, &'static str>, Option<&'static str>) {
+        (Ok(id.into()), None)
+    }
+
+    fn chosen(file: &std::path::Path, id: &str) {
+        std::fs::write(file, format!("[Default Applications]\n{BROWSER_KIND}={id}.desktop\n")).expect("a list");
+    }
+
+    #[test]
+    fn of_two_browsers_with_none_chosen_one_is_taken_all_the_same() {
+        let (root, places) = computer("two", &[("b.Second", true), ("a.First", true)]);
+        assert_eq!(choose(&places, &["b.Second", "a.First"]), the("a.First"));
+        assert_eq!(choose(&places, &["b.Second"]), the("b.Second"), "of those offered");
+        assert_eq!(choose(&places, &[]).0, Err("the front end offers no web browser"));
+        chosen(&places.image, "b.Second");
+        assert_eq!(choose(&places, &["a.First", "b.Second"]), the("b.Second"), "the image's choice");
+        chosen(&places.saved, "a.First");
+        assert_eq!(choose(&places, &["a.First", "b.Second"]), the("a.First"), "the person's");
+        std::fs::remove_dir_all(root).expect("removed");
+    }
+
+    #[test]
+    fn an_app_that_only_takes_links_is_not_picked_for_a_browser() {
+        let (root, places) = computer("claims", &[("a.Claims", false), ("b.Browser", true)]);
+        assert_eq!(choose(&places, &["a.Claims", "b.Browser"]), the("b.Browser"));
+        assert_eq!(choose(&places, &["a.Claims"]).0, Err("the front end offers no web browser"));
+        std::fs::remove_dir_all(root).expect("removed");
+        let (root, places) = computer("claims-two", &[("a.Claims", false), ("b.Claims", false)]);
+        assert_eq!(choose(&places, &["a.Claims", "b.Claims"]).0, Err("there is no web browser"));
+        std::fs::remove_dir_all(root).expect("removed");
+    }
+
+    #[test]
+    fn a_choice_that_is_gone_or_cannot_be_read_does_not_stop_a_link() {
+        let (root, places) = computer("gone", &[("b.Second", true), ("a.First", true)]);
+        let offered = ["a.First", "b.Second"];
+        chosen(&places.saved, "org.example.Gone");
+        assert_eq!(choose(&places, &offered), the("a.First"));
+        std::fs::remove_file(&places.saved).expect("removed");
+        std::fs::create_dir(&places.image).expect("a list that cannot be read");
+        assert_eq!(choose(&places, &offered), the("a.First"));
+        std::fs::create_dir(&places.saved).expect("a list that cannot be read");
+        assert_eq!(choose(&places, &offered), (Ok("a.First".into()), Some("the person's choices of apps cannot be read")));
+        std::fs::remove_dir_all(root).expect("removed");
+    }
 }
