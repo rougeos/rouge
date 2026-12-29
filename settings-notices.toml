@@ -376,7 +376,7 @@ license = "LGPL-2.1-or-later"
 used = "the screen reader (test images only so far)"
 keeper = "os"
 elsewhere = "/usr/share/licenses/rouge-screen-reader/dasbus on the image"
-undecided = true
+decision = "D478"
 
 [[notice]]
 name = "systemd-boot, with our patch"
