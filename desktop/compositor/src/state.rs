@@ -2167,6 +2167,11 @@ impl Comp {
                 && data.system_keys_kept()
             {
                 KeyFate::System(key)
+            } else if is_locked && crate::typing::switch_of(first, held) == Some(true) && data.typing_may_switch() {
+                // (Control-Space alone: the key 한/영 is for Korean, which is not there.)
+                data.lock_program.any_key(None);
+                turns = Some(true);
+                KeyFate::Locked
             } else if is_locked {
                 let one = [keysym.modified_sym()];
                 let xkb = keysym.xkb().lock().unwrap();
@@ -2182,7 +2187,7 @@ impl Comp {
             } else if let Some(act) = crate::switcher::act_of(number, first, held, data.shortcut_key, data.switching()) {
                 switch = Some(act);
                 KeyFate::Dropped
-            } else if let Some(is_held) = crate::typing::switch_of(first, held).filter(|_| data.typing.has_choice()) {
+            } else if let Some(is_held) = crate::typing::switch_of(first, held).filter(|_| data.typing_may_switch()) {
                 turns = Some(is_held);
                 KeyFate::Dropped
             } else if crate::shortcut_key::closes(first, held, data.shortcut_key)
@@ -2329,6 +2334,7 @@ impl Comp {
         let held = kb.modifier_state();
         self.switcher_modifiers(&held);
         self.typing.is_choosing &= held.ctrl;
+        self.typing.has_lit = held.ctrl && (self.typing.has_lit || self.unused.only_lights);
         // (A window held by a dialog is not closed, as by its button.)
         if let Some(w) = closes
             && self.holder(&w).is_none()
