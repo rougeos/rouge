@@ -41,7 +41,7 @@ What the first look refuses is refused at once. Then, one call at a time for eac
 - It makes the person's folder below `/run/media` if there is none, as udisks makes it, and in it the new one. Empty ones that a call before has left for this volume go.
 - It looks at 1 to 6 again, and that the first mount still allows what it did, and puts the copy into the new folder.
 
-On Btrfs the disk can say itself that only a part of it is shown (another Linux keeps its files in `/@`). A view shows the same part.
+On Btrfs the disk can say itself that only a part of it is shown (another Linux keeps its files in `/@`). A view shows the same part. A Btrfs volume that lies on two disks is opened for nobody, so a second person cannot open it either: with both disks plugged in, rouge-disks calls it not readable on each and refuses the call (tried in a virtual machine).
 
 **Whose files they are.** FAT and exFAT keep no owner, so the volume was opened with one for all files. In a view that one is the person whose view it is: everything is Bob's own in Bob's folder and Ann's own in Ann's, and nothing changes on the disk. NTFS is opened in the same way, but a file on it can have an owner's number on the disk all the same (from another Linux, or an image from before T2459). In a view such a file is nobody's: it can be read, and not changed. On ext4 and Btrfs the disk itself says whose a file is, and that holds in every folder alike.
 
