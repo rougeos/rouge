@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-29T02:54Z
-blocked: Waiting for the T2032 sidebar review, T2497 on main and an installed trial on disposable drives. Verify the fresh reading with another account, Save on NTFS with desktop 67 or later and chooser handoff with T2035 and T2305.
+updated: 2026-12-29T03:11Z
+blocked: Waiting for the T2032 sidebar review and an installed trial on disposable drives. Check the unplug notice with a second account, Save on NTFS and chooser handoff with T2035 and T2305.
 parent: T117
 ---
 
@@ -328,3 +328,7 @@ Start with a focused design round and the interface with the system. Check the i
   - No change to automatic closing or the sidebar preview.
 - 2026-12-29T02:54Z Kit accepted the drag checks before Files uses the feature. Its first trial between apps is read-only. The next step covers a stale selection, a volume held through handoff, exact filename bytes and release on cancellation.
   - The receiver gets the modifier at drop. A cross-disk drop defaults to Copy (D563). Kit deletes nothing and a refused Move stays refused. The precise way to check identity is still a proposal.
+- 2026-12-29T03:11Z Desktop 68 landed T2497 in 30937b2c72. Compared the disk reader, its checks and the revised example on main with 6fa9d40b41. They match. Only the T2032 design preview shows the unplug message today.
+  - For the live sidebar, mount a new notice for each showing. Require disks.isSafeNow(attachment, since) before showing it and keep following disks.state to withdraw it. Discard the answer on hide, reopen or a change of identity.
+  - OS reports G29 passed for two people on one volume in 52432841978 (T2305). That checks the service. The visible notice still needs a trial with a second account.
+- 2026-12-29T03:11Z blocked: Waiting for the T2032 sidebar review and an installed trial on disposable drives. Check the unplug notice with a second account, Save on NTFS and chooser handoff with T2035 and T2305.

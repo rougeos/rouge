@@ -686,7 +686,8 @@ def part_away():
         if addresses("cable1", 4) != had:
             others.append((round(now() - away), addresses("cable1", 4)))
         time.sleep(1)
-    asked = sh("journalctl", "--since", f"@{wall:.0f}", "--no-pager", "-o", "cat", "-u", "systemd-networkd", check=False).count("Reconfiguring with")
+    # This card's alone: the machine has one of its own, which may be set up in between.
+    asked = sh("journalctl", "--since", f"@{wall:.0f}", "--no-pager", "-o", "cat", "-u", "systemd-networkd", check=False).count("cable1: Reconfiguring with")
     c("while the router is away the card keeps its address", had and not others, others[:3])
     c("and is asked again, once or twice", 1 <= asked <= 2, asked)
     nets.tell(1)

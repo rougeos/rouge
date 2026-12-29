@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-29T02:38Z
+updated: 2026-12-29T03:23Z
 ---
 
 ## Goal
@@ -282,3 +282,6 @@ A firmware update being written always holds a restart, whatever you choose here
   - Smaller points and four tests that judged too little are repaired with it.
 - 2026-12-29T02:37Z The desktop's question: review points repaired, one commit on base/admin-question (local). Whole suite green: account service 481 passed (91 root tests not run here), the shared crate 59 and 2, leave service 37, check-sources 37 of 37 run. Next: the desktop's trial again on this head.
 - 2026-12-29T02:38Z The question's two halves together, without an image: the service of the new head against a copy of the desktop's compositor, all 15 steps pass. The limits of 2 and 10 minutes are not waited out there; the unit tests move the clock.
+- 2026-12-29T03:23Z Second stage, the third piece is being written: the leave service has an administrator asked at Prepare.
+  - The question's own side has its review points repaired and is merged with the sign-in screen's step (local, 0e5f83abac).
+  - The interface of the leave service is written down as com.rougeos.Leave.varlink; its tests are green, and each new rule is being taken out once.

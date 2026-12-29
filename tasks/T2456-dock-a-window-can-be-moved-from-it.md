@@ -5,7 +5,7 @@ status: in-progress
 owner: t2395-grid-frame
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T02:28Z
+updated: 2026-12-29T03:13Z
 parent: T780
 ---
 
@@ -21,7 +21,7 @@ To be proposed first: which line of the menu begins it, and how the window then 
 
 ## Done when
 
-- [ ] A window can be moved from the dock, also when its app has stopped answering
+- [x] A window can be moved from the dock, also when its app has stopped answering
 - [ ] How it looks and what the line is called is seen by the owner
 
 ## Log
@@ -68,3 +68,5 @@ To be proposed first: which line of the menu begins it, and how the window then 
   - Said to the coordinator for the 68th. Clippy is still going, in gh-52431685649.
 - 2026-12-29T02:25Z Both repairs of the move from the dock are in the desktop's 68th build (kit/joint-68 033a04f8a9). The administrator's question puts the window down: 70 lines green, and red with its fault.
 - 2026-12-29T02:28Z In the 68th joint branch as 033a04f8a9. Clippy is clean for it, both ways that the workflow asks for (gh-52431685649, 69a5a89c8b). The first item is ticked once that build is on main; the second is the owner's.
+- 2026-12-29T03:13Z checked: A window can be moved from the dock, also when its app has stopped answering
+- 2026-12-29T03:13Z The first item is on main with the desktop's 68th build (fbf812412d). The second is the owner's look.

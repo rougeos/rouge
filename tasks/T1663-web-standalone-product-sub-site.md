@@ -5,7 +5,7 @@ status: in-progress
 owner: branding-coordinator
 area: branding
 created: 2026-12-26
-updated: 2026-12-28T11:37Z
+updated: 2026-12-29T03:41Z
 waiting: the owner
 preview: web branding/t1663-cosmos-directions: /cosmos
 ---
@@ -147,3 +147,6 @@ Each sub-site shares the Rouge visual family (surfaces, hairlines, Inter/Fira Co
 - 2026-12-28T11:37Z Reviewed the running comparison at desktop width. The left and right selectors follow the same section in both pages.
   - Saved the local round at a3c3ebda7. The public site is unchanged.
 - 2026-12-28T11:37Z preview: web branding/t1663-cosmos-directions: /cosmos
+- 2026-12-29T03:41Z Owner, 2026-12-28
+  - "Other references for web work: the ardia website (also for Cosmos work, if you want to message the apps agent)."
+- 2026-12-29T03:41Z Reviewed https://ardia.dev/ at desktop and phone widths. The opening illustration becomes the selected tab as the browser appears around it. A mark points to one other tab to try. For Cosmos, keep the same page visible as visitors switch between sidebar and top tabs. Sent the reference to Apps for T2058.

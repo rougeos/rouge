@@ -5,7 +5,8 @@ status: queued
 owner: t2390-dock-windows
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T01:09Z
+updated: 2026-12-29T03:19Z
+blocked: The owner's look at the movement, on the test PC or in a virtual machine: built and on main with the desktop's 68th build.
 parent: T1941
 ---
 
@@ -21,10 +22,10 @@ It comes after the small pictures in the dock (T2393): the window arrives where 
 
 ## Done when
 
-- [ ] A window goes to its place in the dock on the curve and comes back from it, and one called back on its way turns round from where it is
-- [ ] The numbers of the movement are in one table in the compositor, the same as in the preview
-- [ ] The time of a pass while a window moves is a bound in the check, for a small window, a large one and three at once
-- [ ] With reduced motion it is a fade in place, and so where the dock names no place for it
+- [x] A window goes to its place in the dock on the curve and comes back from it, and one called back on its way turns round from where it is
+- [x] The numbers of the movement are in one table in the compositor, the same as in the preview
+- [x] The time of a pass while a window moves is a bound in the check, for a small window, a large one and three at once
+- [x] With reduced motion it is a fade in place, and so where the dock names no place for it
 
 ## Log
 
@@ -55,3 +56,8 @@ It comes after the small pictures in the dock (T2393): the window arrives where 
   - A pass at 4K and scale 2 takes less time than the fade's on average, away and back. A large window coming back is still slow where the processor draws: 30 ms a pass.
 - 2026-12-29T01:09Z Read by the coordinator and joined into the desktop's 68th build (branch head 1004b67207).
   - Left as it is: a large window that comes back on a computer that draws without a graphics card shows about 20 pictures in the movement instead of 47. The owner judges the movement first.
+- 2026-12-29T03:08Z checked: A window goes to its place in the dock on the curve and comes back from it, and one called back on its way turns round from where it is
+- 2026-12-29T03:08Z checked: The numbers of the movement are in one table in the compositor, the same as in the preview
+- 2026-12-29T03:08Z checked: The time of a pass while a window moves is a bound in the check, for a small window, a large one and three at once
+- 2026-12-29T03:08Z checked: With reduced motion it is a fade in place, and so where the dock names no place for it
+- 2026-12-29T03:19Z blocked: The owner's look at the movement, on the test PC or in a virtual machine: built and on main with the desktop's 68th build.

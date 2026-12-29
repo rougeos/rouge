@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-29T02:49Z
+updated: 2026-12-29T03:12Z
 blocked: At the next installed sign-in, verify the selection in Home and which of the two Files windows is in front before activating either. Documents retained its selection on image 22.
 parent: T1490
 preview: canvas kit/t1709-new-window: Apps/Files/New Window
@@ -146,3 +146,5 @@ Keep ordinary activation and folder Open distinct from New Window. T1684 covers 
   - I compared the pictures. Before sign-out Home had Trip Plan.md selected and Documents was in front with Letter.txt selected. Afterwards Documents still showed Letter.txt. The two windows started by the test image obscured Home and the overlap.
   - Asked OS to minimize only the test windows before touching Files at the next planned sign-in. Their position above Files does not establish whether the relative order of the two Files windows changed.
 - 2026-12-29T02:49Z blocked: At the next installed sign-in, verify the selection in Home and which of the two Files windows is in front before activating either. Documents retained its selection on image 22.
+- 2026-12-29T03:12Z Desktop 68 includes T741. Reviewed the Files menu on main at fbf812412d. New Window depends on the window’s edit state, New Folder and Rename on the listing and selection. Losing keyboard focus alone does not disable them. No app binds Command-?.
+  - On an installed desktop, invoke New Window from the launcher and the shortcut list. Check which window receives it with two overlapping windows. Check the menu bar separately when T2369 lands.

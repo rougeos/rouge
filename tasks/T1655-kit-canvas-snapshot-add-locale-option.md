@@ -5,7 +5,7 @@ status: in-progress
 owner: t160-cursors
 area: kit
 created: 2026-12-26
-updated: 2026-12-29T02:25Z
+updated: 2026-12-29T02:33Z
 parent: T165
 ---
 
@@ -37,3 +37,4 @@ Once stage 4 translation catalogs land under T165, this option lets T1653 regene
 - 2026-12-29T02:18Z checked: Works with kit/apps/canvas/dev/snapshot-mac and emits locale metadata in the snapshot JSON summary
 - 2026-12-29T02:20Z Read whole by the coordinator, right (branch head 4ad64eac9f). For the desktop's 69th build.
 - 2026-12-29T02:25Z --now TIME added (bd8a1ceb46, a commit of its own): useNow() gives the run's time, an entry with its own takes it with runNow(own) (the lock's and menu bar's clocks do). Hosted gh-52432420322: types, canvas tests 34/0, the sign-in screen and bar drawn at 2027-01-02T10:12Z (looked at both), --now tomorrow refused. snapshot-mac with --locale or --now: not tried.
+- 2026-12-29T02:33Z The run's time (--now, bd8a1ceb46) is read by the coordinator, right. It goes into the 69th with the languages.

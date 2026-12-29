@@ -5,7 +5,7 @@ status: in-progress
 owner: t1940-between
 area: os
 created: 2026-12-27
-updated: 2026-12-29T02:22Z
+updated: 2026-12-29T03:07Z
 blocked: At work: a change of person, first by the account service alone, then with both people's programs going on (pieces 4a and 4b, which land together after both outside readings). The trial with a desktop that hangs is done: the next person comes forward in 0.14 s.
 parent: T1939
 ---
@@ -225,3 +225,9 @@ What is missing:
   - Thirty runs of the changed parts' tests, three at once, had no failure. Each piece of the change was taken out once, and a test failed each time.
   - Next: one hosted run with the image and the two tests of this part (G45, G27).
 - 2026-12-29T02:22Z The repair of the sign-in screen's side is read and pushed with main merged into it. Its first run on an image has begun (52432487496), with the way from one person to the other by the real sign-in screen, and the service's tests as root beside it (52432485282). An outside reader has the functions that changed.
+- 2026-12-29T03:02Z Run 52432487496 on `base/sign-in-screen-side`: the image is green, and two tests are red at one row each (G27, G45).
+  - Both rows ask whether the account service has told a session, or the sign-in screen, about the other person. The cause is being looked for; the rows behind them have not run yet.
+- 2026-12-29T03:07Z Image run 52432487496: both red rows (G27, G45) are the test's own way of asking, not the service.
+  - G27: a session is told to open at its sign-in, so its first word is no longer its last; the test wanted the last.
+  - G45: the sign-in screen's own lines were read by its unit, where only the system's are; now by the name it writes under.
+  - Both repaired; the review points are written, each test seen red without its repair. Now both tests on a machine here.

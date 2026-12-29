@@ -1,12 +1,11 @@
 ---
 id: T2195
 title: Lists: a screen reader's own command opens a row's menu
-status: in-progress
+status: done
 owner: t2060-lists
 area: kit
 created: 2026-12-27
-updated: 2026-12-29T01:47Z
-blocked: Done; waits for the landing of the desktop's 68th build alone.
+updated: 2026-12-29T03:19Z
 parent: T1670
 ---
 
@@ -39,3 +38,9 @@ Found while the sidebar got its menus (T2060). The apps' coordinator has an exam
 - 2026-12-29T00:31Z In the 68th joint tree, with the renderer's pin pin-2026-12-28i. Both processors green whole (gh-52412940524, gh-52412957952).
 - 2026-12-29T01:25Z The stored screen-reader tree of the controls has the new action of an element with a context menu (part assistive, the one line that changed). It is in the desktop's 68th build.
 - 2026-12-29T01:47Z blocked: Done; waits for the landing of the desktop's 68th build alone.
+- 2026-12-29T03:19Z done
+
+## Result
+
+A screen reader's own command opens a row's menu, in a table and in a sidebar.
+On main with the desktop's 68th build (fbf812412d), whose whole run was read on arm64, x86_64 and macOS.

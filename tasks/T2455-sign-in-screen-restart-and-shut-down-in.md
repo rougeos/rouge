@@ -5,7 +5,7 @@ status: in-progress
 owner: t2219-lock-works
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T02:27Z
+updated: 2026-12-29T03:11Z
 blocked: The base's part: its service answers only the person at the screen, and the sign-in screen asks before there is one. It is placed with T878's second stage, after T1940. A menu that always fails is not shown.
 parent: T1276
 ---
@@ -74,3 +74,7 @@ The design page wants it (`desktop/compositor/docs/proposals/lock-and-sign-in.md
   - Not proven: nothing has spoken with the real leave service on an image yet.
 - 2026-12-29T02:20Z Both outside readings have begun, on branch head 4eeb53eae6.
 - 2026-12-29T02:27Z Both outside readings are received and judged. Six small repairs go in before it lands; no third reading.
+- 2026-12-29T02:35Z Both outside readings received and judged by the coordinator; one round, on the branch now. Its checks run on both processors.
+- 2026-12-29T02:37Z Leave service: review points repaired, one commit on base/greeter-leave (local). Its tests: 46 passed; each new rule seen red without it. LV2's calls at the sign-in screen are changed with it and have not run on an image yet.
+  - O37's red side: its image is being built (run 52434382649); part O follows on it.
+- 2026-12-29T03:11Z The image without the repair is built (52434382649). Part O runs on it now (52438909049): O35 and O37 are expected red, O34 not.

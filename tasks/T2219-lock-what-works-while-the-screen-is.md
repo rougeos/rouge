@@ -5,8 +5,8 @@ status: in-progress
 owner: t2219-lock-works
 area: kit
 created: 2026-12-27
-updated: 2026-12-29T01:56Z
-blocked: The row for the keyboard's layout is in the desktop's 68th build; ticked when that is on main. Then only the owner's look is left.
+updated: 2026-12-29T03:19Z
+blocked: The owner's look at the locked screen's menus: all of it is on main.
 parent: T1276
 preview: canvas kit/t2219-network: The networks that it knows; The network could not be joined; The question before a restart; No restart: apps are still open
 ---
@@ -19,7 +19,7 @@ It needs the lock program first.
 
 ## Done when
 
-- [ ] Each row of the page's table "While locked" has a line in the check: volume, brightness, media keys with their pill, battery, network, keyboard layout, sleep, restart, shut down
+- [x] Each row of the page's table "While locked" has a line in the check: volume, brightness, media keys with their pill, battery, network, keyboard layout, sleep, restart, shut down
 - [x] Nothing of the session is shown: no notification, no title of the music, no name of an app
 - [x] Restart and Shut Down go by the leave service; Sign Out is not offered
 
@@ -140,3 +140,5 @@ It needs the lock program first.
 - 2026-12-29T01:54Z blocked: The row for the keyboard's layout is in the desktop's 68th build; ticked when that is on main. Then only the owner's look is left.
 - 2026-12-29T01:56Z The last row, the keyboard layout (T2485), is read and joined into kit/joint-68: it lands with the 68th. Its own parts are green on both processors, and each of its faults was seen.
   - Nothing else of the table is left to build. When it is on main, what stays is the owner's look.
+- 2026-12-29T03:19Z checked: Each row of the page's table "While locked" has a line in the check: volume, brightness, media keys with their pill, battery, network, keyboard layout, sleep, restart, shut down
+- 2026-12-29T03:19Z blocked: The owner's look at the locked screen's menus: all of it is on main.

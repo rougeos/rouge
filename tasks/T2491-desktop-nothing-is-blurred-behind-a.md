@@ -1,11 +1,11 @@
 ---
 id: T2491
 title: Desktop: nothing is blurred behind a banner, a question and the app switcher
-status: in-progress
+status: done
 owner: t1118-zoom
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T01:23Z
+updated: 2026-12-29T03:19Z
 parent: T203
 ---
 
@@ -21,11 +21,11 @@ Found on 2026-12-28 while T1598 was looked at, in a picture of the desktop's own
 
 ## Done when
 
-- [ ] A banner, the desktop's question and the app switcher's plate have the desktop blurred behind them, as the dock has, in light and dark
-- [ ] The blur comes and goes with the element: no sharp plate, no blur without a plate, and no jump at the start or the end of the fade; with Reduce Motion too
-- [ ] Several banners at once each have their own, and one that is swiped or pushed takes its blur along
-- [ ] Where the compositor's blur is off, each is opaque and its text readable
-- [ ] A check that is red with today's code, on both renderers, and the frame's cost of three banners is measured
+- [x] A banner, the desktop's question and the app switcher's plate have the desktop blurred behind them, as the dock has, in light and dark
+- [x] The blur comes and goes with the element: no sharp plate, no blur without a plate, and no jump at the start or the end of the fade; with Reduce Motion too
+- [x] Several banners at once each have their own, and one that is swiped or pushed takes its blur along
+- [x] Where the compositor's blur is off, each is opaque and its text readable
+- [x] A check that is red with today's code, on both renderers, and the frame's cost of three banners is measured
 
 ## Log
 
@@ -102,3 +102,14 @@ Found on 2026-12-28 while T1598 was looked at, in a picture of the desktop's own
   - Green on both processors (gh-52422671448 arm64, gh-52422700933 x86_64): followed_blur 32 of 32, unit tests 32 of 32, clippy. As it was before, 8 lines of the step and 2 unit tests are red on both.
   - Two of the six have no check and are read only: a bar that never follows (no client can reach it today), and the time of the cut in pixman's record.
 - 2026-12-29T01:23Z The six repairs after both outside readings are read by the coordinator and joined into the desktop's 68th build (branch head 8dfd976f2e). With them the task can land.
+- 2026-12-29T03:08Z checked: A banner, the desktop's question and the app switcher's plate have the desktop blurred behind them, as the dock has, in light and dark
+- 2026-12-29T03:08Z checked: The blur comes and goes with the element: no sharp plate, no blur without a plate, and no jump at the start or the end of the fade; with Reduce Motion too
+- 2026-12-29T03:08Z checked: Several banners at once each have their own, and one that is swiped or pushed takes its blur along
+- 2026-12-29T03:08Z checked: Where the compositor's blur is off, each is opaque and its text readable
+- 2026-12-29T03:08Z checked: A check that is red with today's code, on both renderers, and the frame's cost of three banners is measured
+- 2026-12-29T03:19Z done
+
+## Result
+
+The app switcher, the desktop's questions, an input method's list and every banner have the desktop blurred behind them, and the blur comes and goes with them. Where the compositor's blur is off they are opaque.
+On main with the desktop's 68th build (fbf812412d), whose whole run was read on arm64, x86_64 and macOS.

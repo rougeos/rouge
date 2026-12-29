@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T02:02Z
+updated: 2026-12-29T02:50Z
 parent: T1619
 ---
 
@@ -66,3 +66,4 @@ The list is there at every start, whichever system is chosen. It shows the other
 - 2026-12-29T00:51Z Main, with the twenty-second joint branch, is merged in; two lists were in conflict. Source checks: 37 passed on the Mac, 41 on Linux, 0 failed; the installer's and the updater's own tests pass on both. Not pushed: the coordinator reads it and pushes once main's image is saved.
   - The page now says how a person has Windows check its start-up partition, which has no drive letter. A real Windows has to show whether it does so by itself.
 - 2026-12-29T02:02Z Main is merged (c10fb5201a) and the review points are repaired on top, ending at e192769c7f; not pushed. After the image: parts IW, IG and I by hand.
+- 2026-12-29T02:50Z The branch ends at 0b19ac1d86 now (merge c10fb5201a, three commits on top); not pushed.

@@ -5,7 +5,7 @@ status: done
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-24T06:50Z
+updated: 2026-12-29T03:30Z
 parent: T373
 ---
 
@@ -89,6 +89,7 @@ With an empty cache folder both fonts are found at once. A fresh account never s
   - A sandboxed GTK 4 app (Calculator) still draws in DejaVu there, for another reason: this image's desktop tells apps the family "Inter", which no font has. The next pin (T1240) says "Inter Variable" (T340).
 - 2026-12-24T06:49Z done
 - 2026-12-24T06:50Z Correction of the entry before: the next pin (T1240) does not bring the right font name. The image builds the desktop's portal service from a pin of its own (os/elements/services/portal/portal.bst), still at the commit from before T340's correction. A task of its own follows.
+- 2026-12-29T03:30Z From the old OS plan (T2527): a look at real apps' fonts on the x86_64 test machine after this repair was still to be done.
 
 ## Result
 

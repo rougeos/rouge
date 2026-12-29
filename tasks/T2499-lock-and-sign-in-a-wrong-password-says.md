@@ -5,7 +5,7 @@ status: in-progress
 owner: t2315-between-people
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T01:58Z
+updated: 2026-12-29T02:33Z
 parent: T2341
 ---
 
@@ -51,3 +51,4 @@ Neither the sign-in screen nor the lock reads it yet.
   - It is T110's check and nothing of this change. The sign came and went; red is only the last comparison, with a picture of the bar taken right after the program was started again. My guess, not shown yet: that picture is sometimes taken before the bar is whole. gh-52429223828 repeats the part up to eight times and records how the bar changes after that picture.
 - 2026-12-29T01:58Z Handed in for the 69th: kit/t2499-password-changed, base 5bcc2b3a99, head 892fde4928. It merges clean into the joint head fbe57815e5.
   - The one red check, the microphone's sign, is known: T110's check took its picture of the bar too early, as guessed, and is repaired on kit/T110-pictures. My job that repeated it (gh-52429223828) was ended before it said anything.
+- 2026-12-29T02:33Z Read whole by the coordinator, with T2507 on top (branch head 738bc7b569), right. For the desktop's 69th build. Where it meets T2510 there, the test's sentence with a year has its comma.

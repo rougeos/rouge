@@ -26,6 +26,10 @@ The owner, 2026-12-28: "And yeah I think these classic Apple pages do a better j
 - The archived [Ventura](https://web.archive.org/web/20220609203829/https://www.apple.com/macos/macos-ventura-preview/) and [Sonoma](https://web.archive.org/web/20230609231804/https://www.apple.com/macos/sonoma-preview/) previews show the desktop before the headline. Look at the change of scale from the whole screen to Widgets in Sonoma.
 - Compare the feature sections in [iOS 16](https://web.archive.org/web/20220611221812/https://www.apple.com/ios/ios-16-preview/), [iOS 17](https://web.archive.org/web/20230610000210/https://www.apple.com/ios/ios-17-preview/) and [iPadOS 17](https://web.archive.org/web/20230609173130/https://www.apple.com/ipados/ipados-17-preview/) with the [current macOS page](https://www.apple.com/os/macos/). Archived media can be incomplete.
 
+The owner also suggested [Ardia](https://ardia.dev/) for the website and Cosmos (2026-12-28, T1645 and T1663). Scroll from its opening landscape into the browser demo. The landscape stays in the selected tab as the sidebar comes into view. A hand-drawn circle points to the next tab to try.
+
+For Cosmos, try keeping the same page in view as the visitor moves tabs from the side to the top. For the OS, show the desktop from the start and keep the same document recognizable through each action. These are ideas for the next round.
+
 ## Cross-area seams (recorded 2026-12-26)
 
 - **OS (`os-coordinator`):**
