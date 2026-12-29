@@ -9,7 +9,7 @@ use core::ops::RangeInclusive;
 use crate::border::guest;
 use crate::border::plain::Plain;
 use crate::border::thread::Thread;
-use crate::errno::{Answer, EBADF, EINVAL, ENOTTY};
+use crate::errno::{Answer, EBADF, EFAULT, EINVAL, ENOENT, ENOTTY, ESPIPE};
 use crate::journal;
 use crate::layouts::devices::{
     DeviceName32, DeviceName64, DriverVersion32, DriverVersion64, GraphicsClient32, GraphicsClient64,
@@ -50,7 +50,11 @@ impl Code {
 
     /// The same request with a structure of another size.
     const fn with_size_of<T>(self) -> Code {
-        Code(self.0 & !(0x3fff << 16) | (size_of::<T>() as u32) << 16)
+        self.with_size(size_of::<T>())
+    }
+
+    const fn with_size(self, size: usize) -> Code {
+        Code(self.0 & !(0x3fff << 16) | (size as u32) << 16)
     }
 }
 
@@ -189,7 +193,7 @@ const BLOCKS: u32 = 0o060000;
 const SOCKET: u32 = 0o140000;
 
 pub fn control(thread: &'static Thread, [file, code, place, ..]: Args) -> Answer {
-    let code = Code(code);
+    let code = cut_to_bits(file, Code(code));
     match find(code) {
         Some(function) => function(thread, file, code, place),
         None => {
@@ -348,38 +352,57 @@ fn end_shake_asked(thread: &'static Thread, file: u32, code: Code, place: u32) -
 const EVENT32: u32 = size_of::<InputEvent32>() as u32;
 const EVENT64: u32 = size_of::<InputEvent64>() as u32;
 
-/// A controller's file, whose events have the time in front: 24 bytes from the kernel, 16 for the program.
-fn tells_events(file: u32) -> bool {
-    const INPUT: u64 = 13;
-    const PLAYED: (u64, u64) = (10, 223);
-    let Some(stat) = stat_of(file) else { return false };
-    let (major, minor) = (stat.special_device >> 8 & 0xfff, stat.special_device & 0xff);
-    if stat.mode & KIND != CHARACTERS {
-        return false;
-    }
-    let mut version = 0u32;
-    let version_code = code::<u32>(WRITES, b'E', 1);
-    (major, minor) == PLAYED || major == INPUT && own!(n::IOCTL, file, version_code.0, &mut version).is_ok()
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum EventFile {
+    /// A controller or keyboard.
+    Device,
+    /// The file of a program that plays one.
+    Played,
 }
 
-pub fn read(thread: &'static Thread, [file, into, count, ..]: Args) -> Answer {
-    let answer = ask!(thread, n::READ, file, into, count);
-    match answer {
-        Ok(length) if length > 0 && (length as u32).is_multiple_of(EVENT64) && tells_events(file) => {
-            shorten_events(into, length as u32 / EVENT64)
-        }
-        // There is room for one event as the program knows it, but not for one of the kernel's.
-        Err(EINVAL) if (EVENT32..EVENT64).contains(&count) && tells_events(file) => {
-            let mut event = InputEvent64::zero();
-            let length = ask!(thread, n::READ, file, &mut event, EVENT64)?;
-            if length as u32 != EVENT64 {
-                return Ok(0);
-            }
-            guest::write(into, &short_event(&event))?;
-            Ok(EVENT32 as i64)
-        }
-        answer => answer,
+/// Whether the file's events have the time in front: 24 bytes for the kernel, 16 for the program. The file
+/// tells that, never what is read or written. It is asked before the request, so that a request waits at
+/// the same file that was asked.
+fn events_of(file: u32) -> Option<EventFile> {
+    const INPUT: u64 = 13;
+    const PLAYED: (u64, u64) = (10, 223);
+    const FROM_HERE: u32 = 1;
+    // These devices have no place to go on from. Most files have one, and need no second question.
+    if own!(n::LSEEK, file, 0u32, FROM_HERE) != Err(ESPIPE) {
+        return None;
     }
+    let stat = stat_of(file)?;
+    let (major, minor) = (stat.special_device >> 8 & 0xfff, stat.special_device & 0xff);
+    if stat.mode & KIND != CHARACTERS {
+        return None;
+    }
+    if (major, minor) == PLAYED {
+        return Some(EventFile::Played);
+    }
+    // Under the same major lie controllers in the older form, which tell no time.
+    let mut version = 0u32;
+    let version_code = code::<u32>(WRITES, b'E', 1);
+    (major == INPUT && own!(n::IOCTL, file, version_code.0, &mut version).is_ok())
+        .then_some(EventFile::Device)
+}
+
+/// How many events go to or come from the kernel at once.
+const AT_ONCE: usize = 128;
+
+pub fn read(thread: &'static Thread, [file, into, count, ..]: Args) -> Answer {
+    if count < EVENT32 || events_of(file).is_none() {
+        return ask!(thread, n::READ, file, into, count);
+    }
+    // Into our own memory: the program's is touched only as far as the answer says. Fewer than were asked
+    // for is an answer the device may give too.
+    let mut events = [InputEvent64::zero(); AT_ONCE];
+    let wanted = ((count / EVENT32) as usize).min(AT_ONCE) as u32;
+    let length = ask!(thread, n::READ, file, &mut events, wanted * EVENT64)?;
+    let got = (length as u32 / EVENT64) as usize;
+    for (i, event) in events[..got].iter().enumerate() {
+        guest::write_at(into, i, &short_event(event))?;
+    }
+    Ok((got as u32 * EVENT32) as i64)
 }
 
 fn short_event(event: &InputEvent64) -> InputEvent32 {
@@ -391,41 +414,92 @@ fn short_event(event: &InputEvent64) -> InputEvent32 {
     }
 }
 
-/// In their place: each shorter one ends before the next longer one begins.
-fn shorten_events(place: u32, count: u32) -> Answer {
-    for i in 0..count as usize {
-        let event: InputEvent64 = guest::read_at(place, i)?;
-        guest::write_at(place, i, &short_event(&event))?;
+fn long_event(event: &InputEvent32) -> InputEvent64 {
+    InputEvent64 {
+        seconds: event.seconds as i64,
+        microseconds: event.microseconds as i64,
+        what: event.what,
+        value: event.value,
     }
-    Ok((count * EVENT32) as i64)
 }
 
-/// Whether what is written could be events at all, so that other files are not looked at.
-fn looks_like_events(from: u32, count: u32) -> bool {
-    const MOST: u32 = 256 * EVENT32;
-    const LAST_KIND: u16 = 0x1f;
-    let first = || guest::read::<InputEvent32>(from).is_ok_and(|event| event.what[0] <= LAST_KIND);
-    count > 0 && count.is_multiple_of(EVENT32) && count <= MOST && first()
+/// Until it is made, a played device takes its description by `write`, which is the same in both sizes.
+fn is_made(file: u32) -> bool {
+    const NAME_OF_THE_DEVICE: u32 = 0x8000_552c;
+    own!(n::IOCTL, file, NAME_OF_THE_DEVICE, 0u32) != Err(ENOENT)
 }
 
 pub fn write(thread: &'static Thread, [file, from, count, ..]: Args) -> Answer {
-    if !looks_like_events(from, count) || !tells_events(file) {
-        return ask!(thread, n::WRITE, file, from, count);
-    }
-    let count = count / EVENT32;
-    for i in 0..count {
-        let event: InputEvent32 = guest::read_at(from, i as usize)?;
-        let event = InputEvent64 {
-            seconds: event.seconds as i64,
-            microseconds: event.microseconds as i64,
-            what: event.what,
-            value: event.value,
-        };
-        if let Err(error) = ask!(thread, n::WRITE, file, &event, EVENT64) {
-            return if i == 0 { Err(error) } else { Ok((i * EVENT32) as i64) };
+    // A controller takes no more than this in one request.
+    const MOST_TAKEN: u32 = 4096;
+    let kind = if count < EVENT32 { None } else { events_of(file) };
+    let count = match kind {
+        Some(EventFile::Device) => count.min(MOST_TAKEN),
+        Some(EventFile::Played) if is_made(file) => count,
+        _ => return ask!(thread, n::WRITE, file, from, count),
+    };
+    let whole = (count / EVENT32) as usize;
+    let mut done = 0;
+    while done < whole {
+        let mut events = [InputEvent64::zero(); AT_ONCE];
+        let mut ready = 0;
+        while ready < AT_ONCE.min(whole - done) {
+            let Ok(event) = guest::read_at::<InputEvent32>(from, done + ready) else { break };
+            events[ready] = long_event(&event);
+            ready += 1;
+        }
+        // The kernel takes those before an address that is not there, and answers only that.
+        if ready > 0 {
+            if let Err(error) = ask!(thread, n::WRITE, file, &events, ready * size_of::<InputEvent64>()) {
+                return if done == 0 { Err(error) } else { Ok(done as i64 * EVENT32 as i64) };
+            }
+            done += ready;
+        }
+        if ready < AT_ONCE && done < whole {
+            return Err(EFAULT);
         }
     }
-    Ok((count * EVENT32) as i64)
+    Ok(done as i64 * EVENT32 as i64)
+}
+
+/// The sets of bits that a controller tells: the kernel gives a 32-bit program whole numbers of 32 bits,
+/// and a 64-bit one of 64. So the room is cut to what the first form holds.
+fn bits_length(number: u8) -> Option<usize> {
+    // The highest bit of each set, as the kernel has it: properties, keys, lights, sounds, switches, and
+    // then what an axis, a key and so on can do, by the kind of event.
+    let highest: u32 = match number {
+        0x09 => 0x1f,
+        0x18 => 0x2ff,
+        0x19 => 0x0f,
+        0x1a => 0x07,
+        0x1b => 0x11,
+        0x20 => 0x1f,
+        0x21 => 0x2ff,
+        0x22 => 0x0f,
+        0x23 => 0x3f,
+        0x24 => 0x07,
+        0x25 => 0x11,
+        0x31 => 0x0f,
+        0x32 => 0x07,
+        0x35 => 0x7f,
+        _ => return None,
+    };
+    // The kernel counts so many bits as the highest number says, not one more.
+    Some(highest.div_ceil(32) as usize * 4)
+}
+
+fn cut_to_bits(file: u32, code: Code) -> Code {
+    match bits_length(code.number()) {
+        Some(length)
+            if code.letter() == b'E'
+                && code.direction() == WRITES
+                && code.size() > length
+                && events_of(file) == Some(EventFile::Device) =>
+        {
+            code.with_size(length)
+        }
+        _ => code,
+    }
 }
 
 // --- Networks ------------------------------------------------------------------------------------------------------
