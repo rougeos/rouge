@@ -2316,9 +2316,6 @@ where
     // (The shell's dot for a microphone in use stands for the bar's sign, and
     // is drawn only where a full-screen window covers the bar: the same frame
     // as has the one has not the other.)
-    // (The shell's dot for a microphone in use stands for the bar's sign, and
-    // is drawn only where a full-screen window covers the bar: the same frame
-    // as has the one has not the other.)
     let (overlay, top): (Vec<&LayerSurface>, Vec<&LayerSurface>) = upper
         .into_iter()
         .filter(|l| s.edge.is_none_or(|e| !e.is_it(l.wl_surface())))
