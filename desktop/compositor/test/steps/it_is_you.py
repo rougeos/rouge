@@ -65,7 +65,7 @@ def step(hc, renderer, target, work):
             held_modifier(hc, c, q, say, unlock, mine)
             shortcuts(hc, c, q, say, unlock, other)
             missed(hc, c, q, say, unlock, window)
-            early(hc, c, q, say, unlock, other)
+            early(hc, c, q, say, unlock, window)
             elsewhere(hc, c, q, say, unlock, window, rt, target)
             not_whole(q, say, unlock)
             nobody(hc, c, q, say, unlock, window)
@@ -90,6 +90,8 @@ class Window:
 
     def focus(self):
         """The person clicks in it, where no other window is over it."""
+        # (Past the moment in which a press where a card has just been is nobody's.)
+        time.sleep(1.1)
         ws = self.q.windows()
         at = next(n for n, w in enumerate(ws) if w["id"] == self.id)
         w, over = ws[at], ws[at + 1:]
@@ -510,9 +512,10 @@ def missed(hc, c, q, say, ask, window):
     big.probe("unmap")
 
 
-def early(hc, c, q, say, ask, other):
+def early(hc, c, q, say, ask, window):
     """A press on the card before it counts is taken: the keys leave the app, and count once it does."""
     stranger = {**ask, "app": "com.example.Stranger"}
+    other = window("606060")
     other.focus()
     n = next(q.numbers)
     q.puts(**{**stranger, "question": n})
