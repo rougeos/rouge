@@ -8,6 +8,7 @@ import shlex
 import subprocess
 import sys
 import time
+from xml.etree import ElementTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -148,6 +149,24 @@ def default(user):
 TOOLS = "org.rouge.Test.Real"
 
 
+def whys(native, translated):
+    """What the tests that did otherwise said, each kind of words once."""
+    def read(path):
+        said = {}
+        for case in ElementTree.parse(path).getroot().iter("testcase"):
+            child = next((c for c in case if c.tag in ("failure", "error", "skipped")), None)
+            words = "ok" if child is None else child.tag + ": " + ((child.get("message") or child.text or "").strip().splitlines() or [""])[-1]
+            said[case.get("name")] = words[:200]
+        return said
+    one, other = read(native), read(translated)
+    words = {}
+    for name in sorted(set(one) | set(other)):
+        a, b = one.get(name, "not run"), other.get(name, "not run")
+        if a.split(":")[0] != b.split(":")[0]:
+            words.setdefault(f"natively {a!r}\n  translated {b!r}", []).append(name)
+    return "\n".join(f"{len(names)}x {names[0]}\n  {text}" for text, names in words.items())
+
+
 def tools(user):
     """The command-line programs of suite.sh in an app's sandbox, against what the same app showed on the runner."""
     print(t32.run(user, f"flatpak remote-add --user --no-gpg-verify real-tools file://{FILES}/repo && "
@@ -162,7 +181,9 @@ def tools(user):
     for line in open(f"{FILES}/native.lines"):
         name = line.split()[0]
         rc, diff = sh(f"diff {FILES}/native-out/{name} {found}/{name}")
-        print(f"the same: {name}" if not rc else f"NOT THE SAME: {name}\n{diff[:6000]}\n{sh(f'head -c 3000 {found}/{name}.err')[1]}")
+        print(f"the same: {name}" if not rc else f"NOT THE SAME: {name}\n{diff[:30000]}\n{sh(f'head -c 3000 {found}/{name}.err')[1]}")
+        if rc and name == "pytests":
+            print(whys(f"{FILES}/native-out/junit.xml", f"{found}/junit.xml"))
     print(sh(f"cat {found}/pytests.log | tail -30")[1])
     said(since)
 

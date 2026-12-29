@@ -39,6 +39,7 @@ c_pytests() {
     # One line a test with what became of it; the run's own words and times stay in pytests.log.
     timeout -k 10 900 python3 -m test -j4 --timeout 240 --junit-xml "$PWD/junit.xml" $tests >"$out/pytests.log" 2>&1
     echo "regrtest $?"
+    cp junit.xml "$out/junit.xml"
     python3 -I - <<'P'
 import xml.etree.ElementTree as E
 try:
