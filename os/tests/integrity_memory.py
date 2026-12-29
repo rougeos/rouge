@@ -720,6 +720,8 @@ F1_SCRIPTS = {"ar": ("627", "Noto Sans Arabic", "Noto Naskh Arabic"),
 # fontconfig's own 65-nonlatin.conf puts the Korean variant first; T251),
 # and an emoji with no family.
 F1_RECORDED = [":charset=76f4", ":charset=1f600"]
+# The sans families with a SemiBold file of their own (rouge/noto-semibold.bst, T374).
+F1_SEMIBOLD = 52
 F1_CONF = "/etc/fonts/conf.d/52-rouge-fonts.conf"
 F1_FILE = "/usr/share/fontconfig/conf.avail/52-rouge-fonts.conf"
 
@@ -772,6 +774,7 @@ def t_fonts():
             "one font has every character of a text in each language of the first release (D262), Traditional Chinese "
             "and Japanese, for sans-serif, serif and monospace, with the language's own Han shapes, and the C library "
             "has each language's regions (T172); "
+            "at weight 600 fc-match gives each of the sans families' own SemiBold files (T374); "
             "no line of this boot's journal names fontconfig. A family the file names that the image lacks is "
             "listed")
     d = overlay("F1")
@@ -872,6 +875,11 @@ def f1_verdict(out, cases, families):
     for name, good in checks.items():
         ok &= good
         ev.append(f"{'ok ' if good else 'BAD'} {name}")
+    semi = next((r[1:] for r in rows if r[0] == "semibold" and len(r) > 2), ["0", "0"])
+    good = semi[0] == semi[1] == str(F1_SEMIBOLD)
+    ok &= good
+    ev.append(f"{'ok ' if good else 'BAD'} fc-match gives the SemiBold file at 600 for {semi[1]} of {semi[0]} "
+              f"sans families, want {F1_SEMIBOLD}" + "".join(f"; not: {n.strip()}" for n in semi[2:3] if n.strip()))
     emoji = next((tuple(r[1:]) for r in rows if r[0] == "emoji"), ())
     good = emoji == (EMOJI_FILE, EMOJI_VERSION, emoji_sum())
     ok &= good

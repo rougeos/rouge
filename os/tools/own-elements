@@ -296,6 +296,7 @@ END
     rouge/game-mode.bst
     rouge/gpu-cdi.bst
     rouge/fonts.bst
+    rouge/noto-semibold.bst
     rouge/locales-left-out.bst
     rouge/desktop-fonts.bst
     rouge/emoji-font.bst
