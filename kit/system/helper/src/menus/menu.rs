@@ -21,6 +21,8 @@ pub const DEPTH: usize = 5;
 const TITLE: usize = 255;
 /// The longest reply that is looked at.
 const REPLY: usize = 1 << 20;
+/// The longest that the items may be as they are told: JSON writes a quote as two letters.
+const LINE: usize = 1 << 20;
 /// The keys of a shortcut, and the letters of a key's name.
 const KEYS: usize = 8;
 const KEY: usize = 32;
@@ -29,7 +31,7 @@ const KEY: usize = 32;
 pub const PROPERTIES: [&str; 8] = ["type", "label", "enabled", "visible", "shortcut", "toggle-type", "toggle-state", "children-display"];
 
 /// The items of the menu `id`, which is itself `depth` menus deep (0 for the bar), or `None` if the
-/// reply is no such one, of another menu, or too long. `levels`: so many were asked for, and an app that says more of
+/// reply is no such one, of another menu, or too long, as it came or as it is told. `levels`: so many were asked for, and an app that says more of
 /// them has said it for nothing.
 pub fn items(reply: &Body, id: i32, depth: usize, levels: usize) -> Option<Vec<Json>> {
     if reply.len() > REPLY {
@@ -39,7 +41,7 @@ pub fn items(reply: &Body, id: i32, depth: usize, levels: usize) -> Option<Vec<J
     let mut items = (menu.id == id).then_some(menu.items)?;
     // (They were read as if they were in the bar.)
     items.iter_mut().for_each(|item| end_at(item, DEPTH.saturating_sub(depth + 1), levels.saturating_sub(1)));
-    Some(items)
+    (serde_json::to_string(&items).ok()?.len() <= LINE).then_some(items)
 }
 
 /// Menus go so many levels down from this item. One that would go on is shown, and cannot be chosen. Below the levels that
@@ -432,6 +434,10 @@ mod tests {
         assert_eq!(asked(2), (vec![9, 8], json!({ "id": 8, "title": "d", "isMenu": true })));
         assert_eq!(asked(DEPTH).1, json!({ "id": 5, "title": "d", "isDisabled": true }));
         assert!(read(vec![item(1, &[label(&"x".repeat(REPLY))], vec![])]).is_none(), "a reply too long");
+        // (Each of these is under the longest reply, and twice as long as it is told.)
+        let quotes = |count: i32| read((1..=count).map(|id| item(id, &[label(&"\"".repeat(TITLE))], vec![])).collect());
+        assert!(quotes(1500).is_some());
+        assert!(quotes(ITEMS as i32).is_none(), "a line too long");
         let long = read(vec![item(1, &[label(&"é".repeat(400))], vec![])]).unwrap();
         assert_eq!(long[0]["title"].as_str().unwrap().chars().count(), TITLE);
     }

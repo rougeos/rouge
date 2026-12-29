@@ -3,6 +3,7 @@
 //! (`GetLayout 0 1`, `AboutToShow 5`, `Event 5 clicked`), and is told what it is by lines of JSON ([`Menu::take`]):
 //! - `{"menu":[{"id":1,"label":"File","children":[…]},…]}`: its menu; a property of an item is named
 //!   as on the bus, and `[7,900000]` is so many bytes. `"isLazy":true` on one: its children are there once `AboutToShow` came for it.
+//!   `"isUnsaid":true`: that it is a menu is said by its children alone.
 //!   `"isSaid":true` beside `menu`: it says `LayoutUpdated` after it.
 //! - `{"slow":300}`: each answer about its menu comes so many milliseconds late. `{"fails":2}`: so many
 //!   `GetLayout` are refused. `{"root":7}`: each is answered as the menu 7's. `{"late":[1,300]}`: the next one of the menu 1
@@ -124,10 +125,12 @@ fn children(items: &[Json], shown: &HashSet<i64>, depth: i32) -> Vec<Value<'stat
         return Vec::new();
     }
     let one = |item: &Json| {
-        let mut says: Says = item.as_object().unwrap().iter().filter(|(name, _)| !["id", "children", "isLazy"].contains(&name.as_str())).map(|(name, of)| (name.clone(), value(of))).collect();
+        let mut says: Says = item.as_object().unwrap().iter().filter(|(name, _)| !["id", "children", "isLazy", "isUnsaid"].contains(&name.as_str())).map(|(name, of)| (name.clone(), value(of))).collect();
         let mut inner = Vec::new();
         if let Some(items) = item["children"].as_array() {
-            says.insert("children-display".into(), Value::from("submenu".to_string()));
+            if item["isUnsaid"] != true {
+                says.insert("children-display".into(), Value::from("submenu".to_string()));
+            }
             if item["isLazy"] != true || shown.contains(&item["id"].as_i64().unwrap()) {
                 inner = children(items, shown, depth - 1);
             }

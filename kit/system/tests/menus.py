@@ -377,7 +377,7 @@ def an_open_menu(desk, a, b, twin):
     desk.ask(50, open=2)
     got = desk.until(lambda l: l.get("menu") == 2)
     calls = a.calls()
-    report(titles(got) == ["SecretOne", "More"] and calls == ["AboutToShow 2", "Event 2 opened", "GetLayout 2 4"], "a-menu-opens", f"{got}, {calls}")
+    report(titles(got) == ["SecretOne", "More"] and calls == ["AboutToShow 2", "Event 2 opened", "GetLayout 2 5"], "a-menu-opens", f"{got}, {calls}")
     desk.ask(50, open=1)
     got = desk.until(lambda l: l.get("menu") == 1)
     report(titles(got) == ["SecretOpen", "Save"] and got["items"][1].get("shortcut") == ["Control", "S"], "a-shortcut", got)
@@ -418,28 +418,28 @@ def an_open_menu(desk, a, b, twin):
     for _ in range(12):
         a.tell({"signals": 1})
         time.sleep(0.06)
-    readings = a.calls().count("GetLayout 1 4")
-    report(titles(got["items"][1]) == ["Deep"] and set(calls) == {"GetLayout 0 1", "GetLayout 1 4"} and 2 <= readings <= 6, "a-menu-in-one-that-is-open", f"{got}, {calls}, {readings} readings")
+    readings = a.calls().count("GetLayout 1 5")
+    report(titles(got["items"][1]) == ["Deep"] and set(calls) == {"GetLayout 0 1", "GetLayout 1 5"} and 2 <= readings <= 6, "a-menu-in-one-that-is-open", f"{got}, {calls}, {readings} readings")
     a.tell({"menu": [item(1, "File", [item(5, "Fresh")]), MENU[1]], "isSaid": True})
     desk.rest()
     # Closed and opened again in one breath: it is another opening.
     a.calls()
     desk.ask(50, close=1), desk.ask(50, open=1)
     got, calls = desk.until(lambda l: l.get("menu") == 1), a.calls()
-    report(titles(got) == ["Fresh"] and calls == ["Event 1 closed", "AboutToShow 1", "Event 1 opened", "GetLayout 1 4"], "opened-again", f"{got}, {calls}")
+    report(titles(got) == ["Fresh"] and calls == ["Event 1 closed", "AboutToShow 1", "Event 1 opened", "GetLayout 1 5"], "opened-again", f"{got}, {calls}")
     # One that is not in what was read: the app is not asked.
     desk.ask(50, open=999)
     got, calls = desk.until(lambda l: l.get("menu") == 999), a.calls()
     a.tell({"signals": 1})
     after = a.calls()
-    report(state_of(got) == "none" and calls == [] and after == ["GetLayout 0 1", "GetLayout 1 4"], "a-menu-that-is-not-there", f"{got}, {calls}, {after}")
+    report(state_of(got) == "none" and calls == [] and after == ["GetLayout 0 1", "GetLayout 1 5"], "a-menu-that-is-not-there", f"{got}, {calls}, {after}")
     # The app answers with the items of another menu: this one is not open, it is closed in the app, and not asked for again.
     a.tell({"root": 5})
     desk.ask(50, open=2)
     got, calls = desk.until(lambda l: l.get("menu") == 2), a.calls()
     a.tell({"root": None, "menu": MENU, "isSaid": True})
     after = a.calls()
-    report(state_of(got) == "none" and calls == ["AboutToShow 2", "Event 2 opened", "GetLayout 2 4", "Event 2 closed"] and after == ["GetLayout 0 1", "GetLayout 1 4"],
+    report(state_of(got) == "none" and calls == ["AboutToShow 2", "Event 2 opened", "GetLayout 2 5", "Event 2 closed"] and after == ["GetLayout 0 1", "GetLayout 1 5"],
            "another-menus-items", f"{got}, {calls}, {after}")
     desk.ask(50, close=2), desk.ask(50, close=999)
     # Another window comes to the front: what is open is closed in the app, and nothing more is said of it.
@@ -462,20 +462,35 @@ def how_often_and_how_much(desk, a):
     got = desk.top(50)
     report(got["items"] == [{"id": 1, "title": "File", "isMenu": True}, {"id": 2, "title": "Edit", "isMenu": True}], "more-levels-than-were-asked-for", got)
     a.tell({"isWhole": False})
+    # The last level that is shown: a menu there is gray, also one that says it by what is in it alone.
+    last = item(12, "Last", [item(13, "Too deep")], isUnsaid=True)
+    a.tell({"menu": [item(1, "Down", [item(8, "Two", [item(10, "Three", [item(11, "Four", [last])])])])], "isSaid": True})
+    desk.top(50)
+    desk.ask(50, open=1)
+    got = desk.until(lambda l: l.get("menu") == 1)
+    four = got["items"][0]["items"][0]["items"][0]
+    report(four["items"] == [{"id": 12, "title": "Last", "isDisabled": True}], "the-last-level", got)
+    desk.ask(50, close=1)
+    # Under the longest answer, and longer than a line may be.
+    a.tell({"menu": [item(i, '"' * 255) for i in range(1, 2001)], "isSaid": True})
+    got = desk.top(50)
+    a.tell({"menu": [item(1, "File", [item(5, "New"), item(8, "More", [item(9, "Deep")])]), item(2, "Edit", [item(6, "Cut")])], "isSaid": True})
+    back = desk.until(lambda l: titles(l) == ["File", "Edit"], 12)
+    report(state_of(got) == "none" and back is not None, "too-long-a-line", f"{str(got)[:200]}, {back}")
     # A menu that is open rests between two readings: from its opening on, after another that was slow, and where the
     # person opens one meanwhile.
     desk.rest(), a.calls()
     desk.ask(50, open=1)
-    at = a.readings("GetLayout 1 4", 1.5)
+    at = a.readings("GetLayout 1 5", 1.5)
     report(len(at) >= 4 and the_least_between(at) > 0.2, "an-open-menu-rests", f"{len(at)}, {the_least_between(at):.3f} s between two at the least")
     desk.ask(50, open=2)
     desk.rest(), a.calls()
     a.tell({"late": [1, 200]})
-    at = a.readings("GetLayout 2 4", 1.5)
+    at = a.readings("GetLayout 2 5", 1.5)
     report(len(at) >= 4 and the_least_between(at) > 0.2, "it-rests-after-a-slow-one", f"{len(at)}, {the_least_between(at):.3f} s between two at the least")
     desk.rest(), a.calls()
     a.tell({"late": [2, 400]})
-    at = a.readings("GetLayout 1 4", 1.5, "GetLayout 2 4", lambda: desk.ask(50, open=999))
+    at = a.readings("GetLayout 1 5", 1.5, "GetLayout 2 5", lambda: desk.ask(50, open=999))
     report(len(at) >= 4 and the_least_between(at) > 0.2, "it-rests-as-another-opens", f"{len(at)}, {the_least_between(at):.3f} s between two at the least")
     desk.ask(50, close=999), desk.ask(50, close=2)
     # It could not be read again: it is open for the app until the person closes it, and it comes back by itself.
@@ -500,7 +515,7 @@ def how_often_and_how_much(desk, a):
     a.calls()
     desk.ask(50, open=11)
     got, calls = desk.until(lambda l: l.get("menu") == 11), a.calls()
-    report(got["items"] == [{"id": 12, "title": "Last", "isDisabled": True}] and "GetLayout 11 1" in calls, "a-menu-that-was-moved", f"{got}, {calls}")
+    report(got["items"] == [{"id": 12, "title": "Last", "isDisabled": True}] and "GetLayout 11 2" in calls, "a-menu-that-was-moved", f"{got}, {calls}")
     for id in (11, 8, 1):
         desk.ask(50, close=id)
     a.tell({"menu": MENU, "isSaid": True})
@@ -517,7 +532,7 @@ def an_app_that_is_slow(desk, a):
     got = desk.until(lambda l: "menu" in l)
     took, calls = time.monotonic() - at, a.calls()
     report(got["menu"] == 2 and state_of(got) == "ready" and took < 0.85
-           and calls == ["AboutToShow 1", "Event 1 opened", "GetLayout 1 4", "Event 1 closed", "AboutToShow 2", "Event 2 opened", "GetLayout 2 4"],
+           and calls == ["AboutToShow 1", "Event 1 opened", "GetLayout 1 5", "Event 1 closed", "AboutToShow 2", "Event 2 opened", "GetLayout 2 5"],
            "closed-before-it-is-read", f"{got} after {took:.2f} s, {calls}")
     # What is closed again before the app has answered is asked for once at the most, and the app is not told of it.
     for _ in range(50):
@@ -528,7 +543,7 @@ def an_app_that_is_slow(desk, a):
     desk.rest()
     calls = a.calls()
     others = [c for c in calls if not c.startswith("AboutToShow")]
-    report(titles(got) == ["SecretOpen", "Save"] and others == ["Event 2 closed", "Event 1 opened", "GetLayout 1 4"] and len(calls) <= 101 + len(others),
+    report(titles(got) == ["SecretOpen", "Save"] and others == ["Event 2 closed", "Event 1 opened", "GetLayout 1 5"] and len(calls) <= 101 + len(others),
            "many-opens-and-closes", f"{others[:12]} of {len(calls)} calls")
     desk.ask(50, close=1)
     # Too slow to be read whole: what there is by then, and what the person opens does not wait for it.
@@ -825,7 +840,7 @@ def icons_reader(app, on=None):
     return reader, lambda timeout=5: (json.loads(reader.next(timeout) or "{}")).get("value")
 
 
-OPENED = ["AboutToShow 0", "Event 0 opened", "GetLayout 0 5"]
+OPENED = ["AboutToShow 0", "Event 0 opened", "GetLayout 0 6"]
 
 
 def an_icons_menu():
@@ -841,7 +856,7 @@ def an_icons_menu():
            and calls == OPENED, "a-menu-that-begins-open", f"{got}, {calls}")
     a.tell({"menu": [item(1, "Other", [item(2, "Inside")])], "isSaid": True})
     got, calls = value(), a.calls()
-    report(whole(got) == [("Other", [("Inside", None)])] and set(calls) == {"GetLayout 0 5"}, "it-is-read-whole-again", f"{got}, {calls}")
+    report(whole(got) == [("Other", [("Inside", None)])] and set(calls) == {"GetLayout 0 6"}, "it-is-read-whole-again", f"{got}, {calls}")
     reader.say({"press": 2})
     pressed = a.calls()
     # It cannot be read for once: it is closed then, and opened again a moment later, however often it says that it changed.
@@ -853,7 +868,7 @@ def an_icons_menu():
     soon = a.calls(0.05)
     states.append((value() or {}).get("state"))
     calls = a.calls()
-    report(states == ["none", "ready"] and soon == ["GetLayout 0 5", "Event 0 closed"] and calls[:3] == OPENED and set(calls[3:]) <= {"GetLayout 0 5"},
+    report(states == ["none", "ready"] and soon == ["GetLayout 0 6", "Event 0 closed"] and calls[:3] == OPENED and set(calls[3:]) <= {"GetLayout 0 6"},
            "it-is-opened-again", f"{states}, {soon}, {calls}")
     reader.say({"ends": True})
     calls = a.calls()
@@ -923,7 +938,7 @@ def an_icons_menu():
     reader.say({"open": 4})
     got, calls = value(), a.calls()
     report(top == (None, []) and state_of(unknown[0]) == "none" and unknown[1] == [], "only-what-is-in-it-is-opened", f"{top}, {unknown}")
-    report(got["menu"] == 4 and got["items"] == [{"id": 5, "title": "E", "isDisabled": True}] and calls == ["AboutToShow 4", "Event 4 opened", "GetLayout 4 1"],
+    report(got["menu"] == 4 and got["items"] == [{"id": 5, "title": "E", "isDisabled": True}] and calls == ["AboutToShow 4", "Event 4 opened", "GetLayout 4 2"],
            "a-menu-as-deep-as-they-go", f"{got}, {calls}")
     reader.end(), a.end()
 
@@ -952,7 +967,7 @@ def a_send_that_is_held_up():
     report(calls == ["AboutToShow 1", "Event 1 opened", "Event 1 closed"], "held-up-as-a-menu-opens", calls)
     time.sleep(0.3)
     calls = held(lambda: a.tell({"fails": 1, "signals": 1}), {}, {"open": 1})
-    report(calls == ["GetLayout 0 5", "Event 0 closed", *OPENED], "held-up-as-it-is-closed", calls)
+    report(calls == ["GetLayout 0 6", "Event 0 closed", *OPENED], "held-up-as-it-is-closed", calls)
     reader.say({"ends": True})
     a.calls()
     calls = held(lambda: reader.say({"begins": True}), {}, {"ends": True})

@@ -1,6 +1,7 @@
 //! One menu: a task of its own, so that an app that does not answer holds up nothing else. It ends as its
 //! `Menu` does, and what is open then is closed in the app.
 use std::collections::BTreeSet;
+use std::hash::{BuildHasher, RandomState};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::Duration;
@@ -20,9 +21,8 @@ use super::{ANSWER, PAUSES, menu};
 const MENU: &str = "com.canonical.dbusmenu";
 /// The signals that wait to be heard.
 const WAITING: usize = 16;
-/// The menus that the shell can have open or have closed again before the app has answered. The line that was told last of
-/// each is kept, and an app can make it two MB long.
-const OPEN: usize = 8;
+/// The menus that the shell can have open or have closed again before the app has answered.
+const OPEN: usize = 64;
 /// Changes that come together are read once.
 const GATHER: Duration = Duration::from_millis(50);
 /// From the end of one reading of an open menu to the next one of it: it is read whole, and that is a long line for a program
@@ -122,6 +122,7 @@ impl Menu {
             pauses: PAUSES.iter(),
             rest: Duration::ZERO,
             seen: Vec::new(),
+            hash: RandomState::new(),
         };
         let reader = tokio::spawn(reader.run(changed.clone()));
         Menu { app, of, tell, wants, begins, is_open, all: None, changed, filled: BTreeSet::new(), fill: None, reader }
@@ -222,7 +223,8 @@ impl App {
     /// The items of the menu `id`, itself `depth` menus deep, with all that is in them: a menu in it opens at once,
     /// and the app is not told that it does.
     async fn whole(&self, id: i32, depth: usize, until: Instant) -> Items {
-        self.layout(id, depth, menu::DEPTH.saturating_sub(depth).max(1), until).await
+        // (One level more than is shown: an app may say that an item is a menu by what is in it alone.)
+        self.layout(id, depth, menu::DEPTH.saturating_sub(depth) + 1, until).await
     }
 
     /// The items of the menu `id`, itself `depth` menus deep, and of `levels` under it.
@@ -274,7 +276,8 @@ impl App {
 
 /// What was told last of a menu.
 struct Told {
-    line: String,
+    /// The line, by its hash and its length: an app can make it a MB long, and many can be open.
+    line: Option<(u64, usize)>,
     /// The menus that are in it, each with how many menus deep it is.
     menus: Vec<(i32, usize)>,
     /// When it was read, and when it is read again.
@@ -284,7 +287,7 @@ struct Told {
 
 impl Told {
     fn new() -> Told {
-        Told { line: String::new(), menus: Vec::new(), at: Instant::now(), due: None }
+        Told { line: None, menus: Vec::new(), at: Instant::now(), due: None }
     }
 
     /// Read again from `at` on, and so long after it was read last, unless it is due as it is.
@@ -323,6 +326,8 @@ struct Reader {
     pauses: std::slice::Iter<'static, Duration>,
     rest: Duration,
     seen: Vec<Seen>,
+    /// (Another for each menu: no app can find two lines with the same hash.)
+    hash: RandomState,
 }
 
 /// What the reader has waited for.
@@ -350,7 +355,7 @@ impl Reader {
                 }
             }
             // (None before the top was read: there is nothing to open.)
-            let new = wanted.iter().find(|open| !self.top.line.is_empty() && !self.seen.iter().any(|seen| seen.open == **open));
+            let new = wanted.iter().find(|open| self.top.line.is_some() && !self.seen.iter().any(|seen| seen.open == **open));
             if let Some(open) = new {
                 self.open(*open).await;
                 continue;
@@ -406,7 +411,8 @@ impl Reader {
                 seen.told.again(self.top.at, BETWEEN);
             }
             self.top.menus = menu::inside(items.as_deref().unwrap_or_default(), 0);
-            tell_new(&self.wants, &self.tell, &mut self.top.line, &line(&self.of, json!({}), items));
+            let told = line(&self.of, json!({}), items);
+            self.top.line = self.tell_new(self.top.line, &told);
         }
         // (`AboutToShow` is not asked again: an app may answer it with a change.)
         for i in 0..self.seen.len() {
@@ -488,8 +494,19 @@ impl Reader {
         let seen = &mut self.seen[i];
         seen.told.set_read();
         seen.told.menus = menu::inside(items.as_deref().unwrap_or_default(), depth);
-        let told = line(&self.of, json!({ "menu": seen.open.id }), items);
-        tell_new(&self.wants, &self.tell, &mut seen.told.line, &told);
+        let (last, told) = (seen.told.line, line(&self.of, json!({ "menu": seen.open.id }), items));
+        self.seen[i].told.line = self.tell_new(last, &told);
+    }
+
+    /// Tells this line if it is another than the last one, and returns which one was told last.
+    fn tell_new(&self, last: Option<(u64, usize)>, told: &Json) -> Option<(u64, usize)> {
+        let line = told.to_string();
+        let new = Some((self.hash.hash_one(&line), line.len()));
+        if new == last || is_over(&self.wants) {
+            return last;
+        }
+        (self.tell)(told);
+        new
     }
 }
 
@@ -523,14 +540,6 @@ fn line(of: &Json, more: Json, items: Items) -> Json {
         line["items"] = items.into();
     }
     line
-}
-
-fn tell_new(wants: &watch::Receiver<Wants>, tell: &Tell, last: &mut String, told: &Json) {
-    let line = told.to_string();
-    if line != *last && !is_over(wants) {
-        tell(told);
-        *last = line;
-    }
 }
 
 fn is_over(wants: &watch::Receiver<Wants>) -> bool {

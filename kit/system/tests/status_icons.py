@@ -815,9 +815,9 @@ try:
     before = int(App("Before").names[0][3:])
     result = helper.write(opening=1, open=menu_of(talk))
     took = helper.comes(is_at(1, "ready", *TITLES))
-    said = said_by(talk, "GetLayout 0 5")
+    said = said_by(talk, "GetLayout 0 6")
     after = int(App("After").names[0][3:])
-    report(silent is None and result == "done" and took is not None and said == ["AboutToShow 0", "Event 0 opened", "GetLayout 0 5"], "a-menu-is-asked-for-as-it-opens-and-not-before", (silent, result, took, said))
+    report(silent is None and result == "done" and took is not None and said == ["AboutToShow 0", "Event 0 opened", "GetLayout 0 6"], "a-menu-is-asked-for-as-it-opens-and-not-before", (silent, result, took, said))
     report(helper.menu() is not None and [row for row in helper.menu()["items"] if row["id"] in (2, 4, 5)] == [
         {"id": 2, "title": "Away", "mark": "checkmark", "isMarked": True}, {"id": 4, "title": "Not now", "isDisabled": True},
         {"id": 5, "title": "More", "isMenu": True, "items": [{"id": 6, "title": "Inner"}]}], "with-what-each-row-is", helper.menu())
