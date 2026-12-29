@@ -288,8 +288,13 @@ class Dock(Desktop):
     def menu(self, id):
         """Opens an app's menu: it, and its items from the top."""
         self.press(id, RIGHT)
+        wait_for(lambda: self.node(f"dock-{id}-place-menu"), 5, 0.02)
+        return self.menu_now(id)
+
+    def menu_now(self, id):
+        """An app's open menu as it is: it, and its items from the top."""
         menu = f"dock-{id}-place-menu"
-        top = wait_for(lambda: self.node(menu), 5, 0.02) or {}
+        top = self.node(menu) or {}
         rows = [row for row in (find(top, f"{menu}-{value}") for value in ("open", "dismiss", "move", "quit", "quitByForce", "keep")) if row]
         return top, sorted(rows, key=lambda row: row["bounds"][1])
 
@@ -1163,7 +1168,12 @@ def quits():
         notes.say("extra-gone")
         notes.say("close")
         gone = wait_for(lambda: not of(NOTES), 5)
-        rows = picks(NOTES, "quit")
+        # (The dock hears of it a moment later, and its menu changes, also one that is open by then.)
+        d.menu(NOTES)
+        labels = lambda: [row.get("label") for row in d.menu_now(NOTES)[1]]  # noqa: E731
+        wait_for(lambda: labels() == ["Open", "Keep in Dock"], 5, 0.02)
+        rows = labels()
+        d.away(NOTES)
         check("dock.a-part-of-the-system-with-no-window-has-no-quit", bool(gone) and d.said(NOTES) == "Running" and rows == ["Open", "Keep in Dock"],
               {"windows": len(of(NOTES)), "said": d.said(NOTES), "rows": rows})
         ended = manager.hears(STARTED)
