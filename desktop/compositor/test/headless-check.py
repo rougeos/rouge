@@ -27426,6 +27426,20 @@ def lock_line(renderer, target, work):
         say(let_go(0.2) and d.told()["rests"] and blue(c, 0.1), f"a key after the word of the sleep: it rests all the same, and the line goes with its picture: {d.told()}, {c.program()}")
         awake()
         say(until(d, lambda t: not t["rests"]) and blue(c), f"awake, it is told so: {d.told()}")
+        # A click then, at which it opens a menu: that is on its picture at rest (T2219).
+        bus.sleeps(True)
+        must(wait_for(lambda: d.told()["rests"], 0.2, 0.01), "the rest")
+        n = d.told()["n"]
+        for state in ("press", "release"):
+            button(c, state)
+        aside(c)
+        d.says({"menu": "open"}, {"drawn": n})
+        early, closed = let_go(0.12), {"menu": "closed"} in d.lines()[-3:]
+        say(closed and not c.program()["menu"], f"a menu that it opens after the word of the sleep is closed at once: {closed}, {c.program()}")
+        t = d.answers()
+        say(not early and t["n"] > n and let_go(0.2) and blue(c, 0.1), f"and the line waits for the picture without it: {early}, {n}, {t}")
+        awake()
+        told(d, lambda t: not t["rests"], "awake")
         bus.sleeps(True)
         press(c.ctl, CONTROL)
         ok = let_go(0.8) and covered(c, 0.1)

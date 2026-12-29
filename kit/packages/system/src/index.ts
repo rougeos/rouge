@@ -56,10 +56,11 @@ export type {
 export { network, networkAt } from "./network.ts";
 export type {
   JoinResult, JoinTarget, NearbyEndReason, NearbyNetworks, NearbySource, Network, NetworkFailure, NetworkPlaces, NetworkResult,
-  NotJoinedReason, RefusedReason, SeenNetwork, UnavailableReason,
+  NotJoinedReason, RefusedReason, SavedNetwork, SeenNetwork, UnavailableReason,
 } from "./network.ts";
+export { isUnconnected } from "./networkState.ts";
 export type {
-  CableState, Internet, JoinedNetwork, JoiningNetwork, NetworkBars, NetworkName, NetworkSecurity, NetworkState, WifiState,
+  CableState, Internet, JoinedNetwork, JoiningNetwork, NetworkBars, NetworkConnection, NetworkName, NetworkSecurity, NetworkState, WifiState,
 } from "./networkState.ts";
 export { onMinute } from "./minute.ts";
 export { useNearbyNetworks } from "./useNearbyNetworks.ts";
