@@ -5,10 +5,10 @@ part music-behind 8
 # (The stand-ins as for app-icons, whose part says where they are from.)
 build() {
   (cd "$kit/apps/shell" && timeout 120 node "$cli" build --entry src/main.tsx --css src/app.css --out dist/app.mjs) || return
-  if [ -x "$kit/target/addon/kit-system-fake-player" ] || [ -x "$kit/system/target/release/kit-system-fake-player" ]; then
+  if [ -x "$kit/target/addon/kit-system-fake-player" ] || [ -x "$kit/../desktop/system/target/release/kit-system-fake-player" ]; then
     :
   elif command -v cargo >/dev/null; then
-    (cd "$kit/system" && timeout 600 cargo build --release --locked -q -p kit-system-fake-helper -p kit-system-fake-units -p kit-system-fake-status-app -p kit-system-fake-player)
+    (cd "$kit/../desktop/system" && timeout 600 cargo build --release --locked -q -p kit-system-fake-helper -p kit-system-fake-units -p kit-system-fake-status-app -p kit-system-fake-player)
   else
     echo "music-behind: no stand-ins of the system helper and no cargo to build them"
   fi

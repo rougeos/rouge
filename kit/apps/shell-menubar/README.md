@@ -14,7 +14,7 @@ service (`com.rougeos.Power`) for a step, and the pill shows the level it answer
 key made shows nothing. The
 volume keys reach the bar on the feed (its piece file says `keys = system`), and the bar sets the
 volume through the system's write; the pill shows the value read back, never the one asked. So the
-bar needs the system helper (`kit/system`), found as `packages/system/README.md` says. In the
+bar needs the system helper (`desktop/system`), found as `packages/system/README.md` says. In the
 workflow the build job builds it and hands it to the checks beside the native module; elsewhere
 the checks' part builds it where cargo is (`kit/docs/ci.md`). Without it the volume stays unknown
 and the keys do nothing.
@@ -70,7 +70,7 @@ under what plays in the middle.
 
 An app from the store that shows a status icon has it at the start of the status (T2301;
 `src/appStatusItems.tsx`), on a tile of the bar's own, so that none can be taken for one of the system's.
-The system's helper says which there are (`statusIcons.items`; `kit/system/README.md`), whose each is by
+The system's helper says which there are (`statusIcons.items`; `desktop/system/README.md`), whose each is by
 the app's sandbox, and never by what the app says. One that is "Passive" is not drawn. Its check is
 `test/appIcons.py`; its canvas entries are in `src/appStatusItems.canvas.tsx`.
 

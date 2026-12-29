@@ -7,7 +7,7 @@
 # keys over menubar.py's stand-in of the power service (T1262); what plays in the middle, over a
 # stand-in player, and the level beside it, around a camera housing too (nowPlaying.py, T555). The helper is
 # the one the build job put beside the native module (target/addon/kit-system), or a checkout's
-# own build (system/target/release/kit-system); with neither, it is built here where cargo is (the
+# own build (desktop/system/target/release/kit-system); with neither, it is built here where cargo is (the
 # build machine, a developer's), and menubar.py says in one FAIL line when there is none.
 part menubar 9
 build() {
@@ -16,10 +16,10 @@ build() {
     --out ../shell-menubar/test/app/dist/level.mjs) || return
   if { [ -x "$kit/target/addon/kit-system" ] && [ -x "$kit/target/addon/kit-system-fake-player" ] &&
     [ -x "$kit/target/addon/kit-system-fake-power" ]; } ||
-    { [ -x "$kit/system/target/release/kit-system-fake-player" ] && [ -x "$kit/system/target/release/kit-system-fake-power" ]; }; then
+    { [ -x "$kit/../desktop/system/target/release/kit-system-fake-player" ] && [ -x "$kit/../desktop/system/target/release/kit-system-fake-power" ]; }; then
     :
   elif command -v cargo >/dev/null; then
-    (cd "$kit/system" && t=$(date +%s) && timeout 600 cargo build --release --locked -q &&
+    (cd "$kit/../desktop/system" && t=$(date +%s) && timeout 600 cargo build --release --locked -q &&
       echo "menubar: the system helper built in $(( $(date +%s) - t )) s")
   else
     echo "menubar: no system helper and no cargo to build it"

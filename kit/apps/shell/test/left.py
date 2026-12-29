@@ -82,7 +82,7 @@ def main():
         print(f"{'FAIL' if required else 'UNJUDGED'} left: no compositor at {COMPOSITOR}", flush=True)
         return int(required)
     if FAKES is None:
-        check("left.stand-ins", False, "no kit-system-fake-status-app in target/addon or system/target/release")
+        check("left.stand-ins", False, "no kit-system-fake-status-app in target/addon or ../desktop/system/target/release")
         return len(failures)
     left()
     return len(failures)

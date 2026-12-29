@@ -40,7 +40,7 @@ from launcher import BUNDLE, COMPOSITOR, DOWN, ENTER, ESC, HELPER, SCREEN, Deskt
 from painter import ask, wait_for  # noqa: E402
 
 APP = os.path.join(KIT, "packages", "components", "test", "app", "dist", "exportedMenus.mjs")
-READER = next((p for p in (os.path.join(KIT, "target", "addon", "rouge-menus"), os.path.join(KIT, "system", "target", "release", "rouge-menus")) if os.access(p, os.X_OK)), None)
+READER = next((p for p in (os.path.join(KIT, "target", "addon", "rouge-menus"), os.path.join(KIT, "..", "desktop", "system", "target", "release", "rouge-menus")) if os.access(p, os.X_OK)), None)
 WRITER, ONCE = "org.example.Writer", "org.example.Once"
 APPS = ["org.example.Files", "org.example.Settings", "org.example.TaskManager", ONCE, WRITER]
 END = 107

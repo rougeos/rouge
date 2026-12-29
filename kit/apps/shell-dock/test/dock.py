@@ -44,7 +44,7 @@
 - with the compositor's feed cut, the kept apps stay and no dot does; at rest nothing is drawn.
 
 Which app a window is of is said to the compositor by the check (`test_units`), as there is no service
-manager here; for Force Quit a stand-in for one is on a bus of its own (kit/system/fake-units). An app may
+manager here; for Force Quit a stand-in for one is on a bus of its own (desktop/system/fake-units). An app may
 take 1.2 s to open before it takes long, and has 500 ms to answer.
 
 The desktop is the launcher's check's (apps/shell-launcher/test/launcher.py), so the compositor's binary as
@@ -913,11 +913,11 @@ class Unasked(Window):
         return super().say(line)
 
 
-FAKE_UNITS = next((f for f in (os.path.join(KIT, "target", "addon", "kit-system-fake-units"), os.path.join(KIT, "system", "target", "release", "kit-system-fake-units")) if os.access(f, os.X_OK)), None)
+FAKE_UNITS = next((f for f in (os.path.join(KIT, "target", "addon", "kit-system-fake-units"), os.path.join(KIT, "..", "desktop", "system", "target", "release", "kit-system-fake-units")) if os.access(f, os.X_OK)), None)
 
 
 class Manager:
-    """A stand-in for the service manager, on a bus of its own (kit/system/fake-units)."""
+    """A stand-in for the service manager, on a bus of its own (desktop/system/fake-units)."""
 
     def __init__(self, fake):
         self.address = f"unix:path=/tmp/kit-dock-bus-{os.getpid()}"
@@ -976,7 +976,7 @@ def with_a_manager():
         check("dock.force-quit", False, "no stand-in for the service manager (kit-system-fake-units) beside the system helper")
         return
     manager, d = Manager(FAKE_UNITS), None
-    # The helper that asks a file for a process's control group (kit/system/fake-helper): a check cannot
+    # The helper that asks a file for a process's control group (desktop/system/fake-helper): a check cannot
     # put one into a scope of its choosing.
     groups = f"/tmp/kit-dock-groups-{os.getpid()}"
     open(groups, "w").close()

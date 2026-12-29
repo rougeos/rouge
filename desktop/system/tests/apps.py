@@ -17,7 +17,7 @@ costs; and the helper at rest: no line and no wakeup of any of its threads in 10
 """
 import json, os, select, shutil, subprocess, sys, tempfile, threading, time
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tests", "lib"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "kit", "tests", "lib"))
 from calls import Calls  # noqa: E402
 from threads import of_threads, switches  # noqa: E402
 

@@ -99,7 +99,7 @@ def run(pages):
 def main():
     # The helper says which apps the computer has: without it no menu has a row, whatever the code does.
     if HELPER is None:
-        check("settings-rows.helper", False, "no system helper: build kit/system (kit-system) or set KIT_SYSTEM_HELPER")
+        check("settings-rows.helper", False, "no system helper: build desktop/system (kit-system) or set KIT_SYSTEM_HELPER")
         sys.exit(len(failures))
     for pages in ("one", None, "all"):
         try:

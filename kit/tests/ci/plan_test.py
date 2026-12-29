@@ -83,7 +83,7 @@ class Programs(unittest.TestCase):
                 programs(re.search(r"for f in release/vinput.*", job).group(0), "addon")]
 
     def test_what_the_build_makes_is_handed_on(self):
-        built = programs(re.search(r"install -m 755 (target/release/kit-system.*) \.\./target/addon/", text_of("suite.sh")).group(1), "release")
+        built = programs(re.search(r"install -m 755 (target/release/kit-system.*) \.\./\.\./kit/target/addon/", text_of("suite.sh")).group(1), "release")
         self.assertGreater(len(built), 4)
         job = text_of("../../../.github/workflows/kit-job.yml")
         self.assertEqual(self.handed(WORKFLOW, job), [built] * 3)
@@ -173,7 +173,7 @@ class BuiltKey(unittest.TestCase):
         in the key would be taken stale."""
         root = os.path.realpath(os.path.join(HERE, "../../.."))
         keyed = re.search(r"^sources=\((.*?)\)$", text_of("built.sh"), re.M | re.S).group(1).split()
-        tracked = subprocess.run(["git", "ls-files", "-z", "--", "kit/crates", "kit/system", "kit/tests/tools"], cwd=root, capture_output=True, text=True)
+        tracked = subprocess.run(["git", "ls-files", "-z", "--", "kit/crates", "desktop/system", "kit/tests/tools"], cwd=root, capture_output=True, text=True)
         read = set()
         for f in tracked.stdout.split("\0"):
             if f.endswith(".rs"):

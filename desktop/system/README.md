@@ -1,8 +1,8 @@
 # The helper for system values
 
 `kit-system FAMILY` is the framework's helper process for system values (D228; the study is
-[docs/proposals/system-values.md](../docs/proposals/system-values.md)). An app does not run it by
-hand: the package [`@rouge-kit/system`](../packages/system) starts one per family at the first
+[docs/proposals/system-values.md](../../kit/docs/proposals/system-values.md)). An app does not run it by
+hand: the package [`@rouge-kit/system`](../../kit/packages/system) starts one per family at the first
 watch of one of its values, and ends it after the last, by closing its input.
 
 It is a child of the app, on a pipe. It listens on no socket, and holds no privilege of its own: it
@@ -101,7 +101,7 @@ with a file that cannot be taken. What is read is not:
 
 One source, `appearance.settings`: what the person has set in `~/config/desktop/appearance.json` (Dark Mode,
 the accent, contrast, motion). The file, its keys and what each says are in the
-[portal service's README](../../desktop/portal/README.md#where-the-setting-lives). That service reads it
+[portal service's README](../portal/README.md#where-the-setting-lives). That service reads it
 and tells every app; this family is how it is written (the desktop's program and Settings).
 
 - **The value** has the keys that are set to something understood: `colorScheme`, `accentColor`,
@@ -130,7 +130,7 @@ and tells every app; this family is how it is written (the desktop's program and
 One source, `wallpaper.settings`: the picture behind everything, `~/config/desktop/wallpaper.json`,
 `{"picture":"18a5b0c2d3e4f501"}`. The name is that of the desktop's own copy, in
 `~/config/desktop/wallpapers/`. With no name it is the desktop's gradient. The compositor reads both
-([its README](../../desktop/compositor/README.md)).
+([its README](../compositor/README.md)).
 
 - **The value** has `picture`, the copy's path, to show it. With no picture it is `{}`.
 - **A write** is the path of a picture anywhere, from the root: `{"picture":"/home/ann/Lake.jpg"}`, as
@@ -259,7 +259,7 @@ nothing says which output is the default.
 
 What the default output plays as `N` numbers (1 to 8), for a visualizer
 (`helper/src/levels.rs`; why, and what it costs:
-[docs/proposals/live-visualizer.md](../docs/proposals/live-visualizer.md)). No sound is kept or
+[docs/proposals/live-visualizer.md](../../kit/docs/proposals/live-visualizer.md)). No sound is kept or
 passed on. It is served only while watched: `{"watch":["sound.levels.5"]}`.
 
 - The value: `{"bands":[…]}`, low to high, each 0 to 1 with two decimals. The bands are equally
@@ -443,8 +443,8 @@ bus and what it read of its song, and only while the source is watched (`helper/
 
 One source, `apps.names`: the name and the icon's file of every installed app, by its id. The menu bar
 looks the focused window's id up in it. The design and the coordinator's rulings are in
-[docs/proposals/app-names.md](../docs/proposals/app-names.md) and, for the icons,
-[docs/proposals/app-icons.md](../docs/proposals/app-icons.md).
+[docs/proposals/app-names.md](../../kit/docs/proposals/app-names.md) and, for the icons,
+[docs/proposals/app-icons.md](../../kit/docs/proposals/app-icons.md).
 
 Its value is `{"apps":[<row>, …],"iconFolders":["<folder>", …],"isWhole":<yes or no>}`, a row for each id:
 `["<id>","<name>",<what it is>]`, and three more where it has an icon: the number of its folder in
@@ -465,7 +465,7 @@ may be installed all the same.
 - **Flatpak's folders need no variable.** A program of the session has them in `XDG_DATA_DIRS`, but the
   compositor starts the shell's pieces without that variable, and the menu bar is one.
 - **What is listed can be started:** the rule for these folders is one file,
-  `../crates/core/src/app_folders.rs`, compiled into the helper and into what starts an app.
+  `../../kit/crates/core/src/app_folders.rs`, compiled into the helper and into what starts an app.
 - **An id the image names keeps the image's name.** Any process of the person can write an entry in
   the person's folder, and by the specification's order that one would come first.
 - **An entry** is an app's (`Type=Application`) and has a name. Its id is its file's name, with a
@@ -548,7 +548,7 @@ seconds.
 ### `units`
 
 One source, `apps.runs`: how each start of an app goes, and how it ended, as the service manager of the
-person's session has it (T662). The design is [docs/proposals/app-states.md](../docs/proposals/app-states.md).
+person's session has it (T662). The design is [docs/proposals/app-states.md](../../kit/docs/proposals/app-states.md).
 
 Its value is `{"runs":[…],"ends":[…]}`:
 
@@ -733,7 +733,7 @@ looked at, up to the bus's own limit, and it is let go at once.
 
 Three sources, `computer.keyboard`, `computer.language` and `computer.timeZone` (T1780), each
 `{"inForce":…,"kept":{"kind":"unknown"|"unanswered"|"answered","value":…}}`; how an app uses them is in the
-[package's README](../packages/system/README.md#what-the-computer-remembers).
+[package's README](../../kit/packages/system/README.md#what-the-computer-remembers).
 
 - **In force** is from systemd's `locale1` and `timedate1` on the system bus: read at the start, at their
   signals, when a new connection has their name, and when what is kept changes. Both end for lack of work and
@@ -781,7 +781,7 @@ The sound helper's memory does not grow with the server: with the stand-ins, 400
 
 `kit-artwork` (`artwork/`) finds one picture for one request, has it decoded, and ends. The design
 and what it defends against are in
-[docs/proposals/now-playing-artwork.md](../docs/proposals/now-playing-artwork.md) (T677). This is
+[docs/proposals/now-playing-artwork.md](../../kit/docs/proposals/now-playing-artwork.md) (T677). This is
 its first step: a picture inside the player's message (`data:`), and a file of a sandboxed app's own
 (`file:`). It follows no web address and looks up no name.
 
@@ -836,11 +836,11 @@ the image.
 ## The menus program
 
 `rouge-menus` (`menus/`) is the one program of the desktop that talks to the apps' menus (T741). The design is
-[docs/proposals/app-commands-on-the-desktop.md](../docs/proposals/app-commands-on-the-desktop.md). The shell starts it
+[docs/proposals/app-commands-on-the-desktop.md](../../kit/docs/proposals/app-commands-on-the-desktop.md). The shell starts it
 as a child on a pipe, tells it of the window in front as the compositor's feed has it, and draws what it answers. Its
 lines, in and out, are at the top of `menus/src/lib.rs`.
 
-- **Declared menus** (`menus/src/declared.rs`, `package.rs`, `instead.rs`; T2542, ../docs/proposals/declared-menus.md). A
+- **Declared menus** (`menus/src/declared.rs`, `package.rs`, `instead.rs`; T2542, ../../kit/docs/proposals/declared-menus.md). A
   sandboxed app with no menu of its own may have them in its package, or in the image for one that we do not package. The
   file is read each time one of its windows comes to the front; a change shows then. Its rows are gray until the
   compositor can press them. `rouge-menus check FILE [--entry DESKTOP_ENTRY]` says which rules a file breaks.
@@ -913,7 +913,7 @@ workspace, the renderer's build or the compositor's. It builds with the toolchai
 uses (`rust-toolchain.toml`).
 
 ```sh
-cd kit/system
+cd desktop/system
 cargo build --release --locked              # target/release/kit-system, and the stand-in
 cargo test --release --locked               # the value's rules (helper/src/power.rs)
 python3 tests/power.py target/release       # the family against the stand-in, on a private bus

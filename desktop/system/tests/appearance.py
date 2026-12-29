@@ -10,7 +10,7 @@ helper may write, which fails the write of the new file at the same place.
 """
 import fcntl, json, os, resource, select, shutil, signal, stat, subprocess, sys, tempfile, time
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tests", "lib"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "kit", "tests", "lib"))
 from threads import switches  # noqa: E402
 
 target = sys.argv[1]

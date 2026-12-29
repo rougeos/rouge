@@ -59,7 +59,7 @@ UNASKED = {"id": "com.rougeos.test.Unasked"}
 UNASKED_NAME = {"pixman": "Never Asked"}
 # The system helper, which reads the entries: as menubar.py finds it.
 HELPER = next((h for h in (os.environ.get("KIT_SYSTEM_HELPER"), os.path.join(KIT, "target", "addon", "kit-system"),
-                           os.path.join(KIT, "system", "target", "release", "kit-system")) if h and os.access(h, os.X_OK)), None)
+                           os.path.join(KIT, "..", "desktop", "system", "target", "release", "kit-system")) if h and os.access(h, os.X_OK)), None)
 KEY_A = 30  # as the input device numbers it
 # The pieces, as the image declares them (os/elements/kit/play.bst): name, app folder, order,
 # extra flags of `kit-react shell-piece`.

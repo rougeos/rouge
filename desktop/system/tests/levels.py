@@ -8,7 +8,7 @@ Prints one PASS or FAIL line a check; exits non-zero on any FAIL.
 import json, os, select, shutil, subprocess, sys, tempfile, time
 
 here = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(here, "..", "..", "tests", "lib"))
+sys.path.insert(0, os.path.join(here, "..", "..", "..", "kit", "tests", "lib"))
 from threads import switches  # noqa: E402
 
 HELPER = os.path.join(sys.argv[1], "kit-system")

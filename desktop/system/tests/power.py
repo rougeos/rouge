@@ -13,7 +13,7 @@ threads in 10 seconds.
 """
 import json, os, select, signal, socket, subprocess, sys, tempfile, time
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tests", "lib"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "kit", "tests", "lib"))
 from threads import of_threads, threads_of  # noqa: E402
 
 target = sys.argv[1]

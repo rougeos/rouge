@@ -22,7 +22,7 @@ session opens the apps and is signed out of; the next one, on the same record, i
   notification: Open starts each that is still here, once; Not Now ends the offer.
 
 The compositor's binary as for the painter's (painter.py); without one all of it is UNJUDGED, except
-on arm64 in the workflow, where a missing one is a FAIL. kit-system-fake-units (kit/system; from
+on arm64 in the workflow, where a missing one is a FAIL. kit-system-fake-units (desktop/system; from
 target/addon or cargo's release folder) and the test app (packages/components/test/app/shell.tsx) are built before. Linux:
 
     python3 apps/shell/test/apps_again.py
@@ -598,7 +598,7 @@ def main():
         print(f"{'FAIL' if is_required else 'UNJUDGED'} again: no compositor at {COMPOSITOR}", flush=True)
         return 1 if is_required else 0
     if FAKE_UNITS is None:
-        check("again.stand-in", False, "no kit-system-fake-units in target/addon or system/target/release (the build job or behaviour.sh makes it)")
+        check("again.stand-in", False, "no kit-system-fake-units in target/addon or ../desktop/system/target/release (the build job or behaviour.sh makes it)")
         return 1
     for name, scenario in (("came-back", came_back), ("given-up", given_up), ("killed", killed), ("windowless", windowless), ("setting-off", setting_off),
                            ("opened-by-hand", opened_by_hand), ("shift-held", shift_held),

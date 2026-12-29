@@ -321,7 +321,7 @@ export interface FocusedApp {
   readonly title: string;
 }
 
-/** The window in front, for the program that reads its menus (kit/system/menus). */
+/** The window in front, for the program that reads its menus (desktop/system/menus). */
 export interface FrontWindow {
   /** As `FocusedApp.appId`, and a claim as much. Empty for no app. */
   readonly appId: string;

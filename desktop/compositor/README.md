@@ -504,7 +504,7 @@ shares no build with the renderer.
 - **A chosen picture** (T1528; `src/chosen.rs`):
   - **The choice** is `~/config/desktop/wallpaper.json`, `{"picture":"NAME"}`: NAME is the desktop's
     own copy of the picture, in `~/config/desktop/wallpapers/`. The system helper makes both
-    ([its README](../../kit/system/README.md#wallpaper)). We follow the file as we follow the other
+    ([its README](../system/README.md#wallpaper)). We follow the file as we follow the other
     choices, and write neither. A name is 16 of the characters `0-9a-f`, so no other file can be
     meant. A file that cannot be taken changes nothing; one with no picture is the gradient.
   - **It is never decoded here.** The base's [picture helper](../../os/docs/picture-helper.md) does
@@ -2605,7 +2605,7 @@ What a client can and cannot do today:
   `~/config/desktop/keyboard.json`, after the account's own layout, which is not said there. Korean and pinyin
   are `[{"typing": "korean"}, {"typing": "pinyin"}]`. An entry that is not known here is passed over.
   What is no list leaves the last one in force. Settings writes it with
-  `keyboard.settings` (`kit/system/README.md`), and has no row for it yet (step `switching`).
+  `keyboard.settings` (`desktop/system/README.md`), and has no row for it yet (step `switching`).
   - **Keyboard layouts stand in the same list** (T2485; step `layouts`): `{"layout": "ch", "variant": "fr"}`.
     - A switch gives every app another keymap, with the layout in force. So no app is told which others the person
       has. It is one for the whole desktop, and not one for each window.

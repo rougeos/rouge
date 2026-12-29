@@ -396,7 +396,7 @@ fn menu(title: &Titles, rows: &[Row], languages: &[String], entry: Option<&Entry
 mod tests {
     use super::*;
 
-    const PROPOSAL: &str = include_str!("../../../docs/proposals/declared-menus.md");
+    const PROPOSAL: &str = include_str!("../../../../kit/docs/proposals/declared-menus.md");
 
     fn en(text: &str) -> Json {
         json!({ "en": text })

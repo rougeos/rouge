@@ -1,6 +1,6 @@
 """The music of a person who goes behind another person's desktop is paused (T2489, src/pauseMusicBehind.ts),
 in the desktop's one program under our compositor, with stand-in players on a private bus
-(kit/system/fake-player). `test_lock` sends the compositor behind and brings it back.
+(desktop/system/fake-player). `test_lock` sends the compositor behind and brings it back.
 
 - `music.goes-on-behind-the-lock`: locked, and nobody else in front, no player is told anything;
 - `music.each-that-plays-is-paused-once`: two that play are, whichever the bar shows; one that was paused
@@ -107,7 +107,7 @@ def main():
         print(f"{'FAIL' if required else 'UNJUDGED'} music: no compositor at {COMPOSITOR}", flush=True)
         return int(required)
     if FAKES is None or not os.access(FAKE, os.X_OK):
-        check("music.stand-ins", False, "no kit-system-fake-player beside the other stand-ins, in target/addon or system/target/release")
+        check("music.stand-ins", False, "no kit-system-fake-player beside the other stand-ins, in target/addon or ../desktop/system/target/release")
         return len(failures)
     music()
     return len(failures)

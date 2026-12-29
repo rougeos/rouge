@@ -1,7 +1,7 @@
 # An app's name in the menu bar, from what it installed (T613, step 2)
 
 **State: built** (T613, 2026-12-23). How it works now is in
-[system/README.md](../../system/README.md), "`apps`".
+[desktop/system/README.md](../../../desktop/system/README.md), "`apps`".
 
 The kit coordinator accepted it as the direction on 2026-12-23, with the rulings of section 8.
 Section 10 says what was built otherwise than written here, and gives the numbers section 9 asks for.
@@ -82,7 +82,7 @@ These rules follow the Desktop Entry Specification and the XDG Base Directory Sp
 
 ## 3. Who reads it, and when
 
-**The reader is the system helper,** `kit/system/helper`, with a family `apps` beside `power`,
+**The reader is the system helper,** `desktop/system/helper`, with a family `apps` beside `power`,
 `sound` and `player` **(R)**. The bar reads its value as `useSystemValue(apps.names)` in a
 controller of its own.
 
@@ -216,7 +216,7 @@ window claims (the coordinator's ruling, section 8). Until then the rule of sect
   
   The canvas fakes the controller, and the bar's check drives it as today through the feed's
   focus.
-- **The helper's own checks** run in `kit/system/tests`, over a folder made for the check and set
+- **The helper's own checks** run in `desktop/system/tests`, over a folder made for the check and set
   as `XDG_DATA_HOME` and `XDG_DATA_DIRS`, with a stand-in for `/usr/lib/rouge/apps` (an
   environment variable the helper reads only in its tests). They cover:
   - finding an entry by its file's name;
@@ -287,7 +287,7 @@ What was built otherwise than written above:
 - **No crate is added for inotify.** The calls are `rustix`'s (Apache-2.0 WITH LLVM-exception, or
   Apache-2.0, or MIT), which zbus already brings and the artwork program already uses.
 
-**Measured** on 2026-12-23 by `kit/system/tests/apps.py` on a hosted runner (aarch64, the
+**Measured** on 2026-12-23 by `desktop/system/tests/apps.py` on a hosted runner (aarch64, the
 workflow's unit job, run 51361166153):
 
 | What | Time | Memory |

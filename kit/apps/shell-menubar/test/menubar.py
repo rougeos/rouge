@@ -14,8 +14,8 @@ window, test/app/shell.tsx in the components' tests):
   on", then "Caps Lock off" in place; it goes 2 s after the last change, and the window shows there
   again (T555). On time, black within 1.5 s, is its own line, KNOWN on an empty shader cache
   until T577 lands;
-- the volume (T555, step 2), with the sound helper (kit/system) over its stand-in sound server
-  (kit/system/tests/standin, following every write): the first volume read shows nothing; the
+- the volume (T555, step 2), with the sound helper (desktop/system) over its stand-in sound server
+  (desktop/system/tests/standin, following every write): the first volume read shows nothing; the
   volume keys on the feed step it by a sixteenth and the pill says the value read back ("Volume,
   94%"), up at full writes nothing and keeps the pill; mute says "Volume, muted", and down while
   muted unmutes; a held key (a press and its repeats) ends at its last step, the pill never going
@@ -58,7 +58,7 @@ window, test/app/shell.tsx in the components' tests):
   shown; and a wake in the minute that is shown draws nothing;
 - as the minute turns, from 4:09 to 4:12 PM, neither the clock nor any item before it moves (T2505), and
   the times that the clock's room is taken from are told to nobody: one time is heard, the one it is;
-- the battery is the power service's (T2223), a stand-in (kit/system's fake-power) on a system bus
+- the battery is the power service's (T2223), a stand-in (desktop/system's fake-power) on a system bus
   of its own: it reads "Battery 57%", and a press opens its menu with the charge, the power source and
   the time, which follow the service while it is open: on battery, charging, full, and with no
   estimate, where no time is said; "Battery Settings…" is there only once Settings is installed, and
@@ -79,7 +79,7 @@ The words are read from the inspect interface's tree, which holds a shell surfac
 (docs/backend.md, "The inspect interface").
 
 The program's bundle is apps/shell/dist/app.mjs, the system helper the build job's (beside the
-native module) or kit/system's release build (`cargo build --release` there), and MENUBAR_BUNDLE (a build of it with
+native module) or desktop/system's release build (`cargo build --release` there), and MENUBAR_BUNDLE (a build of it with
 another keyboard mode, to show that the keyboard's check fails when it should). Linux, in the
 headless session:
 
@@ -128,7 +128,7 @@ MARK_END = 40
 # The sound helper and its stand-in tools (pw-dump, wpctl), over a state folder made for the run.
 # The helper is KIT_SYSTEM_HELPER, the one the build job put beside the native module, or a
 # checkout's own build, the first that is there (the part's build makes the last where cargo is).
-SYSTEM = os.path.join(KIT, "system")
+SYSTEM = os.path.join(KIT, "..", "desktop", "system")
 HELPERS = [h for h in (os.environ.get("KIT_SYSTEM_HELPER"), os.path.join(KIT, "target", "addon", "kit-system"),
                        os.path.join(SYSTEM, "target", "release", "kit-system")) if h]
 HELPER = next((h for h in HELPERS if os.access(h, os.X_OK)), None)
@@ -527,7 +527,7 @@ def main():
     no_display_check()
     w = window()
     if FAKE_POWER is None:
-        check("menubar.battery", False, {"error": "no stand-in power service: kit/system's release build has it"})
+        check("menubar.battery", False, {"error": "no stand-in power service: desktop/system's release build has it"})
         return
     upower = UPower()
     upower.start()

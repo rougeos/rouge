@@ -1251,7 +1251,7 @@ def declared_menus():
     wide = {"title": {"en": "\U0001F600" * 64}, "shortcut": ["F1"]}
     full = json.dumps({"version": 1, "menus": [{"title": {"en": "Full"}, "items": [wide] * 200}]}, ensure_ascii=False, separators=(",", ":"))
     write(file, full)
-    with open(os.path.join(os.path.dirname(__file__), "../../packages/system/src/family.ts")) as f:
+    with open(os.path.join(os.path.dirname(__file__), "..", "..", "..", "kit", "packages", "system", "src", "family.ts")) as f:
         most = 1 << int(f.read().split("const MAX_LINE = 1 << ")[1].split(";")[0])
     desk.front(113, client)
     desk.ask(113, all=12)

@@ -41,7 +41,7 @@ job runs it for the desktop's locks. It fails when:
 - a license or notice file in the repository is on no line;
 - a lock file is not named, or a named one is gone;
 - a line names a file that is gone;
-- a license is outside the set of `kit/system/tests/spdx.py` and the line, or a
+- a license is outside the set of `desktop/system/tests/spdx.py` and the line, or a
   `[[package_license]]` entry, names no decision for it.
 
 It prints, without failing, each line marked `undecided` (`NOT DECIDED`) and each line whose text

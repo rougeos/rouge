@@ -1,6 +1,6 @@
 // The name to show for an app's id: the app name's controller (kit/docs/app-structure.md).
 //
-// Read from what the app installed (`apps.names`, kit/system/README.md): our apps' declarations and
+// Read from what the app installed (`apps.names`, desktop/system/README.md): our apps' declarations and
 // other apps' desktop entries. An id with no name there is shown whole: its last part alone would let
 // any client's `x.y.Files` read as our Files.
 //

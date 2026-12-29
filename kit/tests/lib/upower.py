@@ -1,11 +1,11 @@
-"""The power service (UPower) for the checks of the desktop's battery (T2223): kit/system's stand-in
+"""The power service (UPower) for the checks of the desktop's battery (T2223): desktop/system's stand-in
 (fake-power) on a system bus of its own. It starts with a battery at 57% on battery power, an hour and a
 half left. FAKE_POWER is its program, None where it is not built."""
 import json, os, shutil, signal, subprocess, tempfile
 
 KIT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 FAKE_POWER = next((h for h in (os.path.join(KIT, "target", "addon", "kit-system-fake-power"),
-                               os.path.join(KIT, "system", "target", "release", "kit-system-fake-power")) if os.access(h, os.X_OK)), None)
+                               os.path.join(KIT, "..", "desktop", "system", "target", "release", "kit-system-fake-power")) if os.access(h, os.X_OK)), None)
 
 
 class UPower:

@@ -104,7 +104,7 @@ Dated accounts, kept for their numbers and their reasoning; not updated when the
 | [proposals/held-input.md](proposals/held-input.md) | Input in order: a press or a key that comes while the app is still answering the one before is held until the app has answered; what is held, what never waits, the bound, the cost and the checks (T444, 2026-12-22; the choices are the kit coordinator's) |
 | [proposals/window-content-size.md](proposals/window-content-size.md) | A window whose first size comes from its document: the prop an app writes (`initialContentSize`), what bounds it, a point against a screen pixel, a restored window, a second document, a slow one, and the checks; built, but for reading the display's scale (T668, 2026-12-23) |
 | [proposals/several-surfaces.md](proposals/several-surfaces.md) | Several desktop surfaces, and later several windows, in one program (T808, T820): what it costs in memory, measured against one program each; one tree with several roots, the events that name their root, what the backend keeps for each, what a window needs besides, the checks and the order (a design, 2026-12-23) |
-| [proposals/app-names.md](proposals/app-names.md) | An app's name in the menu bar from what it installed (T613); built, and described in `system/README.md` |
+| [proposals/app-names.md](proposals/app-names.md) | An app's name in the menu bar from what it installed (T613); built, and described in `desktop/system/README.md` |
 | [proposals/app-icons.md](proposals/app-icons.md) | An installed app's icon, beside its name (T869) |
 | [proposals/system-values.md](proposals/system-values.md) | The study behind `@rouge-kit/system` (T556, D228) |
 | [proposals/system-menus.md](proposals/system-menus.md) | The Mac's own menus on a Mac (T624) |
@@ -162,7 +162,7 @@ reference; the parts dated in their text are records.
 | [screen-corners.md](screen-corners.md) | A look to try: the whole desktop rounded at its corners (T133) |
 | [proposals/launcher.md](proposals/launcher.md) | The launcher's first step (T972): who shows the installed apps, the key, the surface, what it shows, kept warm, its checks. Ruled on and being built. |
 | [proposals/paged-scrolling.md](proposals/paged-scrolling.md) | A scroll area that moves by pages (T1605): the props, what a stroke, the wheel and the keys do, what it takes to build. The shape is agreed, nothing is built. |
-| [proposals/live-visualizer.md](proposals/live-visualizer.md) | A few bars from the sound the computer plays (T1614): how the sound is read, when, how far the bars lag, what an app can learn through it. Step 1 accepted; step 2 is `sound.levels` in `kit/system`. |
+| [proposals/live-visualizer.md](proposals/live-visualizer.md) | A few bars from the sound the computer plays (T1614): how the sound is read, when, how far the bars lag, what an app can learn through it. Step 1 accepted; step 2 is `sound.levels` in `desktop/system`. |
 | [proposals/app-frame-cost.md](proposals/app-frame-cost.md) | What an app's own frame costs and what to cut (T1568): measured and ranked. The first cut is made, the others are proposals. |
 
 ## The design language

@@ -1,6 +1,6 @@
 // The icons of apps that ask for one in the bar, each with its app's name and icon: their controller
 // (T2301; kit/docs/app-structure.md). Whose an icon is comes from the app's sandbox
-// (kit/system/README.md, `statusIcons`); its title and its picture are what the app says.
+// (desktop/system/README.md, `statusIcons`); its title and its picture are what the app says.
 import { useMemo } from "react";
 import { controller, decodedImage, type DecodedImage } from "@rouge-kit/react";
 import { apps, statusIcons, useSystemValue, type AppIconFile } from "@rouge-kit/system";

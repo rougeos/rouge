@@ -169,7 +169,7 @@ def pid_of_program():
 
 def main():
     if FAKE_POWER is None:
-        check("lock.power", False, "no stand-in power service: kit/system's release build has it")
+        check("lock.power", False, "no stand-in power service: desktop/system's release build has it")
         return
     if not os.path.exists(BUILT):
         check("lock.app", False, f"no bundle at {os.path.relpath(BUILT, KIT)} (behaviour.sh builds it)")

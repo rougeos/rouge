@@ -1,4 +1,4 @@
-//! `kit-system FAMILY`: the framework's helper for system values (kit/system/README.md, D228).
+//! `kit-system FAMILY`: the framework's helper for system values (desktop/system/README.md, D228).
 //!
 //! The app's package (`@rouge-kit/system`) starts it at the first watch of a value of FAMILY and
 //! reads its standard output as lines of JSON: first `{"family":"…","protocol":1}`, then a line
@@ -9,7 +9,7 @@
 //! Nothing here polls: between changes every thread sleeps. One reading is by the clock, that of
 //! the apps' folders every five minutes (folders.rs); the storage report has a timer for the moment
 //! it is too old (storage.rs).
-#[path = "../../../crates/core/src/app_folders.rs"]
+#[path = "../../../../kit/crates/core/src/app_folders.rs"]
 mod app_folders;
 mod apps;
 mod artwork;

@@ -1,7 +1,7 @@
 # An installed app's icon, beside its name (T869)
 
 **State: built** (T869, 2026-12-23). How it works now is in
-[system/README.md](../../system/README.md), "`apps`".
+[desktop/system/README.md](../../../desktop/system/README.md), "`apps`".
 
 The kit coordinator's rulings of 2026-12-23 are in section 9. It adds to
 [app-names.md](app-names.md) (T613), whose reader it uses. Three pieces need it: the menu bar's

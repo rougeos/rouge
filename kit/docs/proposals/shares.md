@@ -211,7 +211,7 @@ The base system has said yes to all nine (2026-12-28).
 
 | | Goal | Known |
 | --- | --- | --- |
-| Memory at rest, each process | 6 MB, 3 MB of it its own | Our small programs of this kind have 5 to 6 MB, about 2.4 MB of it their own (measured, [system](../../system/README.md)) |
+| Memory at rest, each process | 6 MB, 3 MB of it its own | Our small programs of this kind have 5 to 6 MB, about 2.4 MB of it their own (measured, [system](../../../desktop/system/README.md)) |
 | Memory while reading | 4 MB more, given back after 30 s | by design |
 | First call on a connection | 10 ms more | A start with a whole small picture decoded takes 4.6 ms (measured) |
 | Each further call | 0.2 ms more | not measured |

@@ -5,10 +5,10 @@ part apps-left 10
 # (The stand-ins as for app-icons, whose part says where they are from.)
 build() {
   (cd "$kit/apps/shell" && timeout 120 node "$cli" build --entry src/main.tsx --css src/app.css --out dist/app.mjs) || return
-  if [ -x "$kit/target/addon/kit-system-fake-status-app" ] || [ -x "$kit/system/target/release/kit-system-fake-status-app" ]; then
+  if [ -x "$kit/target/addon/kit-system-fake-status-app" ] || [ -x "$kit/../desktop/system/target/release/kit-system-fake-status-app" ]; then
     :
   elif command -v cargo >/dev/null; then
-    (cd "$kit/system" && timeout 600 cargo build --release --locked -q -p kit-system-fake-helper -p kit-system-fake-units -p kit-system-fake-status-app)
+    (cd "$kit/../desktop/system" && timeout 600 cargo build --release --locked -q -p kit-system-fake-helper -p kit-system-fake-units -p kit-system-fake-status-app)
   else
     echo "apps-left: no stand-ins of the system helper and no cargo to build them"
   fi

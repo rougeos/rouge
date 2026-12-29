@@ -4,7 +4,7 @@
 """
 import json, math, os, select, struct, subprocess, sys, tempfile, time, wave
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tests", "lib"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "kit", "tests", "lib"))
 from threads import switches  # noqa: E402
 
 HELPER = sys.argv[1]

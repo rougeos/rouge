@@ -1,7 +1,7 @@
 """The icons of apps in the menu bar (T2301), in the desktop's one program under our compositor
 (desktop/compositor), with stand-ins for what is around it: a private bus, apps with status icons
-(kit/system/fake-status-app) that are each in a sandbox of its own as Flatpak writes its facts, and the
-service manager (kit/system/fake-units).
+(desktop/system/fake-status-app) that are each in a sandbox of its own as Flatpak writes its facts, and the
+service manager (desktop/system/fake-units).
 
 - `app-icons.none-of-an-app-with-none`: no item in the bar, with an app from the store running;
 - `app-icons.shown`: an app that registers an icon has one item, left of the system's own, which
@@ -40,7 +40,7 @@ the unit goes) the check does. Which app a window is of is said to the composito
 
 The compositor's binary is KIT_COMPOSITOR, or target/compositor/rouge-compositor; without one the
 part is UNJUDGED, or a FAIL where the workflow leaves `required` beside it. The stand-ins are the build
-job's (target/addon) or a checkout's own (system/target/release).
+job's (target/addon) or a checkout's own (../desktop/system/target/release).
 
     python3 apps/shell-menubar/test/appIcons.py     # after building apps/shell
 
@@ -60,7 +60,7 @@ from switcher import Window  # noqa: E402
 # which the hour goes on for half an hour at least.
 ZONE = "UTC" if time.gmtime().tm_min < 30 else "Asia/Kolkata"
 
-FAKES = next((folder for folder in (os.path.join(KIT, "target", "addon"), os.path.join(KIT, "system", "target", "release"))
+FAKES = next((folder for folder in (os.path.join(KIT, "target", "addon"), os.path.join(KIT, "..", "desktop", "system", "target", "release"))
               if os.access(os.path.join(folder, "kit-system-fake-status-app"), os.X_OK)), None)
 CHAT, SYNC = "org.example.Chat", "org.example.Sync"
 SLICE = f"/user.slice/user-{os.getuid()}.slice/user@{os.getuid()}.service/app.slice"
@@ -481,7 +481,7 @@ def main():
         print(f"{'FAIL' if required else 'UNJUDGED'} app-icons: no compositor at {COMPOSITOR}", flush=True)
         return int(required)
     if FAKES is None:
-        check("app-icons.stand-ins", False, "no kit-system-fake-status-app in target/addon or system/target/release")
+        check("app-icons.stand-ins", False, "no kit-system-fake-status-app in target/addon or ../desktop/system/target/release")
         return len(failures)
     icons()
     return len(failures)

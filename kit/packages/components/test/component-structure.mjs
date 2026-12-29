@@ -70,7 +70,11 @@ export const isWritten = (path) => WRITTEN.includes(path) || path.startsWith(WRI
 
 /** Every `.tsx` file of kit/ outside dependencies, build output and what the tests write, as paths
  *  relative to kit/ (with `exts`, the files with those endings instead). */
+// Ours that lives outside kit/ and is held to the same rules.
+const OUTSIDE = ["../desktop/system"];
+
 export function componentFiles(dir = kit, out = [], exts = [".tsx"]) {
+  if (dir === kit) for (const d of OUTSIDE) componentFiles(join(kit, d), out, exts);
   for (const n of readdirSync(dir).sort()) {
     if (n === "node_modules" || n === "dist" || n === "target" || n === "build" || n.startsWith(".")) continue;
     const p = join(dir, n);

@@ -3,16 +3,16 @@
 # workflow, whose container has no sound server. PipeWire and WirePlumber are fetched from the
 # container's distribution into a scratch folder and run from there, with a null output; nothing
 # is installed. Run from kit/ in the workflow's container (kit/tests/tools/remote), after
-# `cargo build --release --locked` in kit/system:
+# `cargo build --release --locked` in desktop/system:
 #
-#   bash system/tests/sound-real.sh SCRATCH
+#   bash ../desktop/system/tests/sound-real.sh SCRATCH
 #
 # Prints PASS/FAIL lines: the default output read, a change made elsewhere followed, a volume and
 # a mute set through the helper and read back, the session manager going and coming back, the
 # server going and coming back, the devices listed, one of each chosen and still chosen after a
 # restart, and the helper and the server's monitor at rest for 10 s.
 set -uo pipefail
-kit=$(cd "$(dirname "$0")/../.." && pwd)
+kit=$(cd "$(dirname "$0")/../../../kit" && pwd)
 W=${1:?usage: sound-real.sh SCRATCH}; R=$W/root; mkdir -p "$W"
 pkgs=(pipewire pipewire-libs wireplumber wireplumber-libs pipewire-utils)
 if [ ! -x "$R/usr/bin/pw-dump" ]; then
@@ -42,7 +42,7 @@ rm -rf "$W/pwconf"; cp -r "$R/usr/share/pipewire" "$W/pwconf"; mkdir -p "$W/pwco
   echo ']'
 } > "$W/pwconf/pipewire.conf.d/null.conf"
 echo "INFO sound-real: $(pw-dump --version 2>&1 | grep -m1 Linked), $(uname -m)"
-python3 "$kit/system/tests/sound-real.py" "$kit/system/target/release/kit-system"
+python3 "$kit/../desktop/system/tests/sound-real.py" "$kit/../desktop/system/target/release/kit-system"
 code=$?
 rm -rf "$XDG_RUNTIME_DIR" "$XDG_STATE_HOME" "$W/pwconf"
 exit $code

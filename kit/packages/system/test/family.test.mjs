@@ -236,10 +236,10 @@ test("an answer that cannot be read is not known, never unsent", async () => {
   stop();
 });
 
-test("where the helper is looked for: the variable, beside the native module, kit/system's build", async () => {
+test("where the helper is looked for: the variable, beside the native module, desktop/system's build", async () => {
   const { helperCandidates } = await import("../src/family.ts");
   const kit = join(dirname(fileURLToPath(import.meta.url)), "../../..");
-  const build = join(kit, "system/target/release/kit-system");
+  const build = join(kit, "../desktop/system/target/release/kit-system");
   assert.deepEqual(helperCandidates({ KIT_SYSTEM_HELPER: "/a/kit-system", KIT_ADDON: "/b/addon/kit_node_host.node" }),
     ["/a/kit-system", "/b/addon/kit-system", build]);
   assert.deepEqual(helperCandidates({}), [build]);

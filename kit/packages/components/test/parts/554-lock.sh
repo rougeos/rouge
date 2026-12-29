@@ -5,10 +5,10 @@ part lock 8
 build() {
   (cd "$kit/apps/lock" && timeout 120 node "$cli" build --entry src/main.tsx --css src/app.css --out dist/app.mjs) || return
   # The system helper and the stand-in power service: the build job's, or built here where cargo is.
-  if [ -x "$kit/target/addon/kit-system-fake-power" ] || [ -x "$kit/system/target/release/kit-system-fake-power" ]; then
+  if [ -x "$kit/target/addon/kit-system-fake-power" ] || [ -x "$kit/../desktop/system/target/release/kit-system-fake-power" ]; then
     :
   elif command -v cargo >/dev/null; then
-    (cd "$kit/system" && timeout 600 cargo build --release --locked -q)
+    (cd "$kit/../desktop/system" && timeout 600 cargo build --release --locked -q)
   fi
 }
 run() { timeout 300 python3 apps/lock/test/lock.py; }

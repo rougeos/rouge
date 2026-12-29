@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The sound menu (src/soundMenu.ts, T2222) under the bar's item and the column's tile, in
 test/app/soundMenu.tsx, over the system helper and its stand-in sound server
-(kit/system/tests/standin, following every write).
+(desktop/system/tests/standin, following every write).
 
 - `sound-menu.item`: the bar's item says the volume.
 - `sound-menu.lists`: the outputs with a check on the one in use, a note with no microphone, and no

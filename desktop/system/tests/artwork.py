@@ -31,7 +31,7 @@ or its song all the time; answers that are not whole; no socket at all; and the 
 """
 import base64, json, os, select, shutil, signal, socket, subprocess, sys, tempfile, threading, time
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tests", "lib"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "kit", "tests", "lib"))
 from threads import switches  # noqa: E402
 
 target = sys.argv[1]

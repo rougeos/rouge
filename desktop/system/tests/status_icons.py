@@ -20,7 +20,7 @@ the helper at rest; and a bus that follows no more icons.
 """
 import base64, json, os, re, select, signal, socket, struct, subprocess, sys, tempfile, threading, time
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tests", "lib"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "kit", "tests", "lib"))
 from threads import threads_of  # noqa: E402
 
 target = sys.argv[1]

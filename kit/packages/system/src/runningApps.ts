@@ -110,7 +110,7 @@ function readApps(port: MessagePort, slice: string, pauseMs: number, proc: strin
   let last: string | undefined;
 
   /** The app a unit belongs to, or undefined for a unit that is no app's, by the system helper's rule
-   *  (kit/system/helper/src/units.rs): `app-ID.service`, `app-ID@ANY.service` or `app-ID-ANY.scope`,
+   *  (desktop/system/helper/src/units.rs): `app-ID.service`, `app-ID@ANY.service` or `app-ID-ANY.scope`,
    *  each with or without a launcher's name before the id (`app-flatpak-ID-ANY.scope`). A `-` in a
    *  name is written `\x2d`, so that one more is always between two names. A slice is not a unit of
    *  one start and is not read, as the helper lists none. */

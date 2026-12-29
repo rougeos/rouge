@@ -34,7 +34,7 @@ is its own check's (desktop/compositor/test/headless-check.py, `launcher`); here
 - with a launcher that throws each time (test/app/faults.tsx of apps/shell), the key has it tried
   again; the program is ended once for it, not again, and the menu bar stays.
 
-The apps are desktop entries in a folder made for the run, read by the system helper (kit/system), as
+The apps are desktop entries in a folder made for the run, read by the system helper (desktop/system), as
 for the menu bar's check. The compositor's binary as for the painter's (painter.py); without one all of
 it is UNJUDGED, except on arm64 in the workflow, where a missing one is a FAIL. The native module is one
 built with the feature test-hooks, as the suite's is: another takes the machine's own apps for the
@@ -73,7 +73,7 @@ from shell import window  # noqa: E402
 BUNDLE = os.path.join(SHELL, "dist", "app.mjs")
 FAULTS = os.path.join(SHELL, "test", "app", "dist", "faults.mjs")
 HELPERS = [h for h in (os.environ.get("KIT_SYSTEM_HELPER"), os.path.join(KIT, "target", "addon", "kit-system"),
-                       os.path.join(KIT, "system", "target", "release", "kit-system")) if h]
+                       os.path.join(KIT, "..", "desktop", "system", "target", "release", "kit-system")) if h]
 HELPER = next((h for h in HELPERS if os.access(h, os.X_OK)), None)
 SCREEN, PLATE = (1200, 800), (560, 488)
 # The material's opaque form, in light.
