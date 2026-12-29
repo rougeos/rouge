@@ -685,8 +685,9 @@ impl Comp {
         let id = win_id(w);
         let pointer = self.seat.get_pointer().map(|p| p.current_location() - self.space.rest_points(w));
 
-        // In the window's own appearance (T812).
-        let appearance = crate::shape::appearance(w);
+        // In the window's own appearance (T812), read from its picture where its app does not say it (T1534).
+        self.top_shown(w);
+        let appearance = self.appearance(w);
         let mut pieces: Vec<BarPiece> = Vec::new();
         let state = u32::from(!active);
         // (Its outline is the frame's: frames.rs, `shadow_and_corners`.)

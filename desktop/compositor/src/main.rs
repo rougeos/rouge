@@ -130,6 +130,7 @@ mod typing;
 mod test_hooks;
 mod small_method;
 mod toolkit;
+mod top_edge;
 mod touchpad;
 mod translate;
 mod unseen;
@@ -728,6 +729,12 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         && let Err(e) = chosen::start(&mut state, test_hooks::var_os(Hook::ShortcutKeyFolder), wait)
     {
         tracing::warn!("the wallpaper's choice is not followed: {e}");
+    }
+    // Light or dark, for the bar of a window whose app is not known to be either yet (top_edge.rs).
+    if !state.lock.is_greeter
+        && let Err(e) = top_edge::start(&mut state, test_hooks::var_os(Hook::ShortcutKeyFolder), wait)
+    {
+        tracing::warn!("the choice of light or dark is not followed: {e}");
     }
     // Which of the person's apps are paused as memory runs out (paused.rs).
     let guard = test_hooks::var_os(Hook::Memory).filter(|_| state.test_input).map(PathBuf::from);

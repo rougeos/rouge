@@ -242,6 +242,8 @@ pub struct Comp {
     pub translate: crate::translate::Translate,
     /// What the screen does when nobody uses the machine (unused.rs).
     pub unused: crate::unused::Unused,
+    /// Which windows under our bar are dark, by their picture (top_edge.rs).
+    pub tops: crate::top_edge::Tops,
     /// Screens that left while dark (held_screens.rs).
     pub held_screens: crate::held_screens::HeldScreens,
     /// Who started us, as a unit (session.rs).
@@ -642,6 +644,7 @@ impl Comp {
             shortcut_key: Default::default(),
             translate: Default::default(),
             unused: crate::unused::Unused::new(),
+            tops: Default::default(),
             held_screens: Default::default(),
             manager: Default::default(),
             awake,
@@ -3483,6 +3486,7 @@ impl CompositorHandler for Comp {
                     self.session_commit(&window, true);
                 }
             }
+            self.top_commit(&window);
         }
         self.popups.commit(surface);
         self.finished_commit(surface);
@@ -3641,6 +3645,7 @@ impl Comp {
         self.restore_window_goes(window);
         self.session_window_leaves(window);
         self.picture_ends(window);
+        self.top_forget(window);
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
             // What it kept for the stuck look goes with its picture (S4);
             // its next first place is judged again.

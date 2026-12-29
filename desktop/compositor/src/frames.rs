@@ -680,7 +680,7 @@ impl Comp {
         if r == 0 {
             return;
         }
-        let appearance = crate::shape::appearance(w);
+        let appearance = self.appearance(w);
         let key = shadow_key(r, active, scale, appearance, around.size.w.min(around.size.h).max(0) as u32);
         let dark = appearance == Appearance::Dark;
         frame.shadow = Some(self.nine_slice(screen, key, &mut data.borrow_mut().frame.shadow, Source::Shadow(r, scale.to_bits(), active, dark), around, |piece, n| match piece {
