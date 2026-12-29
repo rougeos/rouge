@@ -25883,9 +25883,12 @@ def opening(renderer, target, work):
 
         ask(ctl, {"cmd": "test_motion", "x": 2, "y": 2})
         r = fails(comes=True)
-        rows = png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
-        check(r == ("wrote", True) and desk("kfocus") == "kfocus other" and close(pixel(rows, SIZE[0] // 2, SIZE[1] // 2), (0x22, 0xcc, 0x22)),
-              f"{renderer}: an app did not open: the panel comes back when the shell asks, with its new picture and the keyboard: {r} (T455)")
+        # (It is open before the frame that shows it.)
+        middle = lambda: pixel(png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2], SIZE[0] // 2, SIZE[1] // 2)
+        wait_for(lambda: close(middle(), (0x22, 0xcc, 0x22)), 2, 0.02)
+        shown, focus = middle(), desk("kfocus")
+        check(r == ("wrote", True) and focus == "kfocus other" and close(shown, (0x22, 0xcc, 0x22)),
+              f"{renderer}: an app did not open: the panel comes back when the shell asks, with its new picture and the keyboard: {r}, {shown}, {focus} (T455)")
         chord()
         goes_back("the panel closed", ib)
         button = lambda state: ask(ctl, {"cmd": "test_button", "x": SIZE[0] // 2, "y": SIZE[1] // 2, "state": state})
