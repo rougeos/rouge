@@ -18,7 +18,7 @@ certificate, and it writes no entry into the firmware's list. So the test
 writes both: the keys once, with rouge-enroll --keep-db and --keep-kek on
 firmware in setup mode, and the entries as I19 does.
 
-ROUGE_BOTH_FAULT puts one fault in, to see the rows fail:
+ROUGE_BOTH_FAULT puts faults in, comma-separated, to see the rows fail:
   unsigned    the stand-in has no signature
   no-ours     the firmware of c1 and c2 has the maker's certificate alone
   chain       from our list, the other system is started by our loader itself
@@ -33,7 +33,7 @@ import shutil
 import subprocess
 import time
 
-FAULT = os.environ.get("ROUGE_BOTH_FAULT", "")
+FAULTS = frozenset(os.environ.get("ROUGE_BOTH_FAULT", "").split(",")) - {""}
 MIB = 1 << 20
 ESP = "C12A7328-F81F-11D2-BA4B-00A0C93EC93B"
 WINDOWS = "/EFI/Microsoft/Boot/bootmgfw.efi"
@@ -131,7 +131,7 @@ def t_both_systems(U):
        f"{work}/w.obj")
     sh("sbsign", "--key", maker + ".key", "--cert", maker + ".crt", "--output", f"{work}/signed.efi",
        f"{work}/unsigned.efi")
-    stand_in = f"{work}/{'unsigned' if FAULT == 'unsigned' else 'signed'}.efi"
+    stand_in = f"{work}/{'unsigned' if 'unsigned' in FAULTS else 'signed'}.efi"
 
     def firmware(name, pk, kek, db):
         path = f"{work}/vars-{name}.fd"
@@ -145,7 +145,7 @@ def t_both_systems(U):
     ours_kek, ours_pk = os.path.join(A.keys, "KEK.crt"), os.path.join(A.keys, "PK.crt")
     maker_alone = firmware("maker", maker + ".crt", [maker + ".crt"], [maker + ".crt"])
     bought = (firmware("bought-ours", maker + ".crt", [maker + ".crt"], [maker + ".crt", *ours_db])
-              if FAULT == "bought-ours" else maker_alone)
+              if "bought-ours" in FAULTS else maker_alone)
     ours_alone = firmware("ours", ours_pk, [ours_kek], ours_db)
 
     # -- the disks ------------------------------------------------------------
@@ -314,7 +314,7 @@ def t_both_systems(U):
 
         def both_ways(key_list, key_firmware, want_entry="0078"):
             put(m, None, order)
-            if FAULT == "chain":
+            if "chain" in FAULTS:
                 listed, text = None, ""
                 v = up(m)
                 v.run("bootctl set-oneshot zz-chain.conf", check=True)
@@ -363,7 +363,7 @@ def t_both_systems(U):
         note(f"{c}: a direct start would differ", "04" in differs,
              f"started by our loader itself, as no entry for Windows of ours does: registers that differ: {differs}; {chained}")
         v = up(m)
-        if FAULT != "chain":
+        if "chain" not in FAULTS:
             v.run("rm /boot/loader/entries/zz-chain.conf /boot/chain.efi", check=True)
         a = U.image_digest(v)
         ev = []
@@ -378,7 +378,7 @@ def t_both_systems(U):
         down(v, m)
         kept = f"{work}/vars-kept-{c}.fd"
         shutil.copyfile(m.vars, kept)
-        if FAULT == "lost":
+        if "lost" in FAULTS:
             put(m, ours_alone, order)
         now, now_direct = both_ways(f"{c}: updated: the other", f"{c}: updated: the other")
         note(f"{c}: updated: the other", equal(now, listed) and equal(now_direct, direct),
@@ -393,7 +393,7 @@ def t_both_systems(U):
         ours("back: ours", v)
         note(f"{c}: back: ours", rc == 0 and ran == a, f"rouge-update back: status {rc}, runs {ran}, before the update {a}")
         down(v, m)
-        if FAULT == "lost":
+        if "lost" in FAULTS:
             # Our certificates gone: ours is not to start either.
             put(m, maker_alone, order)
             v = m.start()
@@ -414,10 +414,10 @@ def t_both_systems(U):
 
     stick = None
     try:
-        note("set up", True, f"stand-in signed by the maker: {FAULT != 'unsigned'}; fault: {FAULT or 'none'}")
+        note("set up", True, f"stand-in signed by the maker: {'unsigned' not in FAULTS}; faults: {sorted(FAULTS) or 'none'}")
         installation()
         m2, both = write_keys()
-        variables = maker_alone if FAULT == "no-ours" else both
+        variables = maker_alone if "no-ours" in FAULTS else both
         order2 = [("Rouge", own, 1, "/EFI/BOOT/BOOTX64.EFI"), ("Windows Boot Manager", WINDOWS, other)]
         order1 = [("Rouge", same, 1, "/EFI/ROUGE/BOOTX64.EFI"), ("Windows Boot Manager", WINDOWS)]
         m1 = U.Machine("I21-c1", same, extra_args=["-vga", "none"])
