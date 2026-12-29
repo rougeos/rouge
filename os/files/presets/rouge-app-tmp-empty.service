@@ -2,6 +2,8 @@
 # restart, before any app starts (task T2546, decision D474; os/docs/apps.md).
 # %b is the kernel's boot id: after a sign-out and in, or a restart of the
 # person's manager, the mark of this boot is there and nothing is removed.
+# Only a person's folder has apps, made with their account and there before
+# their manager starts: the condition on it leaves other users' managers alone.
 [Unit]
 Description=Empty the apps' temporary folders after a restart
 DefaultDependencies=no

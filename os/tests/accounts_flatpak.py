@@ -355,8 +355,12 @@ def judge_folders(fo, h):
                    and lines("persist_cache") == [f"{h}/apps/org.rouge.Test/data/.ld.so/fg-mine"],
         "renamed": new_run == ["d", "c", "d", f"data={h}/apps/org.rouge.Test.New/data"]
                    and "cache 256" in ren.get("folders", ""),
-        "cleaning": kept | tmp_there <= set(lines("after_clean")) and kept | tmp_gone <= set(lines("after_clean_old"))
+        "cleaning": all("rc=0" in lines(k) for k in ("clean_young", "clean_running", "clean_old"))
+                    and kept | tmp_there <= set(lines("after_clean")) and kept | tmp_gone <= set(lines("after_clean_old"))
                     and out("mount_point") == "directory" and out("timer").strip() == "active",
+        # A running app keeps what is past the age; the app beside it does not.
+        "running": "app-flatpak-" in out("running") and kept | tmp_there <= set(lines("after_clean_running"))
+                   and kept | tmp_gone <= set(lines("after_clean_beside")) and "app-flatpak-" not in out("stopped"),
         # D474: one folder, /tmp included; kept after a close (second start),
         # a crash and a sign-out; emptied after a restart.
         "tmp": "tmp=same" in lines("write") and "has=fg-crash" in lines("after_crash") and lines("shut_off") == ["hidden"]
@@ -1228,9 +1232,9 @@ def part_fp():
            "Flatpak's cache of the app's libraries. An app its maker renamed "
            "finds its data and cache under the new name, and the old path leads there. A killed app finds its /tmp; "
            "a copy started with --sandbox does not see it; a link left at tmp/.X11-unix is cleared and not followed. "
-           "tmp keeps young files at the daily cleaning (whose timer is active), loses them once past the age (the "
-           "line's own, with a second for 10 days) but not the folder Flatpak mounts over; keeps them through a "
-           "sign-out and sign-in; and is empty, hidden files included, at the first sign-in after a restart (the "
+           "tmp keeps young files at the daily cleaning (whose timer is active), and old ones while the app runs, "
+           "when the app beside it loses its own; closed, it loses them once past the age (a second for 10 days) "
+           "but not the folder Flatpak mounts over; keeps them through a sign-out and sign-in; and is empty, hidden files included, at the first sign-in after a restart (the "
            "mark of another boot), while cache and data are kept",
            all(f12.values()), ", ".join(f"{k} {v}" for k, v in f12.items()) + "\n" + json.dumps(fo, indent=1)[:9000])
 

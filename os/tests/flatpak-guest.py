@@ -2532,14 +2532,27 @@ def folders(user, pw):
     res["renamed"] = renamed(user)
 
     # tmp is emptied at the first sign-in after a restart and not before; the
-    # daily run goes by age. Its own line with an age of a second stands for
-    # the 10 days.
+    # daily cleaning goes by age, and leaves a running app's folder alone. An
+    # age of a second stands for the 10 days.
+    def clean(age=""):
+        setting = f"systemctl --user set-environment ROUGE_APP_TMP_AGE={age}; " if age else ""
+        return as_user(user, f"{setting}systemctl --user start systemd-tmpfiles-clean.service 2>&1; echo rc=$?; "
+                             "systemctl --user unset-environment ROUGE_APP_TMP_AGE")
+
     inside("write")
-    res["clean_young"] = as_user(user, "systemd-tmpfiles --user --clean 2>&1")
+    inside("write", none, sibling=APP)
+    res["clean_young"] = clean()
     res["after_clean"] = inside("read")
-    conf = "/usr/share/user-tmpfiles.d/50-rouge-app-tmp-folders.conf"
+    scopes = f"systemctl --user list-units --type=scope --state=running --no-legend --plain 'app-flatpak-{APP}-*.scope'"
+    res["running"] = as_user(user, f"systemd-run --user --quiet --collect --unit=fg-running flatpak run --command=bash {APP} "
+                                   "-c 'read -t 600 <> <(:)'; "
+                                   f"for i in $(seq 100); do [ -z \"$({scopes})\" ] || break; sleep 0.2; done; {scopes}")
     time.sleep(2)
-    res["clean_old"] = as_user(user, f"sed s/10d/1s/ {conf} | systemd-tmpfiles --user --clean - 2>&1")
+    res["clean_running"] = clean("1s")
+    res["after_clean_running"] = inside("read")
+    res["after_clean_beside"] = inside("read", none, sibling=APP)
+    res["stopped"] = as_user(user, f"systemctl --user stop 'app-flatpak-{APP}-*.scope' 2>&1; {scopes}")
+    res["clean_old"] = clean("1s")
     res["mount_point"] = sh(f"stat -c %F {top}/tmp/.X11-unix")[1]
     res["after_clean_old"] = inside("read")
     res["timer"] = as_user(user, "systemctl --user is-active systemd-tmpfiles-clean.timer")
