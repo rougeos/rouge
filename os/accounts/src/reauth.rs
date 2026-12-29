@@ -17,8 +17,10 @@
 //! closed meanwhile takes the question back.
 //!
 //! What the desktop is shown about the app comes from the system (the control
-//! group and the mounts of the process), never from the caller's words. The
-//! cookie is in no line of a log.
+//! group and the mounts of the process), not from the caller's words. Outside a
+//! sandbox that proves nothing (D183): a program of the person there can stand
+//! as an app, and a yes given to it grants it nothing by itself. The cookie is in
+//! no line of a log.
 
 use crate::between::Sessions;
 use crate::check;
@@ -26,11 +28,12 @@ use crate::question::{self, App, Ask, Reply, Sure, What, World};
 use crate::turns::hung_up;
 use rouge_peer::{Caller, Kind, Sandbox, Slots};
 use serde::Deserialize;
+use std::collections::HashMap;
 use std::io;
 use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
-use std::sync::Arc;
-use std::time::Duration;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 pub const SOCKET: &str = "/run/rouge/accounts-reauth";
 /// The image's list of the actions that ask whether it is you.
@@ -41,6 +44,10 @@ const MESSAGE_MAX: usize = 4096;
 const TIME: Duration = Duration::from_secs(5);
 /// Connections of the agents together (all are root's).
 const TOTAL: usize = 16;
+/// Of those, the ones of one person at a time.
+const PER_PERSON: usize = 4;
+/// How long a full answer service is waited for.
+const FULL: Duration = Duration::from_secs(2);
 
 const YES: &str = r#"{"parameters":{}}"#;
 const NO: &str = r#"{"error":"com.rougeos.Reauthentication.No","parameters":{}}"#;
@@ -144,22 +151,65 @@ fn said_yes(socket: &str, uid: u32, app: &str) -> bool {
     let call = serde_json::json!({"method": "com.rougeos.Answers.Said", "parameters": {"user": uid, "app": app, "word": "reauthentication"}});
     let ask = || {
         let mut s = UnixStream::connect(socket).ok()?;
-        rouge_peer::write_message(&mut s, call.to_string().as_bytes(), TIME).ok()?;
+        // A full service refuses and closes without reading: its refusal is there all the same.
+        let _ = rouge_peer::write_message(&mut s, call.to_string().as_bytes(), TIME);
         let reply = rouge_peer::read_message(&mut s, MESSAGE_MAX, TIME).ok()?;
         serde_json::from_slice::<serde_json::Value>(&reply).ok()
     };
-    ask() == Some(serde_json::json!({"parameters": {"state": "yes"}}))
+    let end = Instant::now() + FULL;
+    loop {
+        let said = ask();
+        // Root is refused only when its few places there are taken: not their no.
+        let is_full = said.as_ref().is_some_and(|v| v["error"] == "com.rougeos.Answers.NotAllowed");
+        if is_full && Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(20));
+            continue;
+        }
+        return said == Some(serde_json::json!({"parameters": {"state": "yes"}}));
+    }
 }
 
-/// One call, to its end. `allows`: whether the person's answer for this app is yes.
+/// The calls of each person that are being served.
+#[derive(Default)]
+pub struct Persons(Mutex<HashMap<u32, usize>>);
+
+impl Persons {
+    /// A place for `uid`, until it is dropped; None: all of theirs are taken.
+    fn enter(&self, uid: u32) -> Option<Place<'_>> {
+        let mut held = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let its = held.entry(uid).or_default();
+        (*its < PER_PERSON).then(|| {
+            *its += 1;
+            Place(self, uid)
+        })
+    }
+}
+
+struct Place<'a>(&'a Persons, u32);
+
+impl Drop for Place<'_> {
+    fn drop(&mut self) {
+        let mut held = self.0 .0.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(its) = held.get_mut(&self.1) {
+            *its -= 1;
+        }
+    }
+}
+
+/// One call, to its end. `persons`: the calls that are being served. `allows`: whether the person's answer for this app is yes.
 /// `yes` hands polkit the yes: whether polkit took it.
-pub fn serve_one(s: &mut UnixStream, sessions: &Sessions, world: Arc<dyn World>, list: &[Entry],
+#[allow(clippy::too_many_arguments)]
+pub fn serve_one(s: &mut UnixStream, sessions: &Sessions, world: Arc<dyn World>, list: &[Entry], persons: &Persons,
                  caller: impl FnOnce(u32) -> Result<Caller, rouge_peer::Refused>, allows: &dyn Fn(u32, &str) -> bool,
                  yes: &dyn Fn(u32, &str) -> Result<(), String>) {
     let Ok(message) = rouge_peer::read_message(s, MESSAGE_MAX, TIME) else { return };
     let fd = s.as_raw_fd();
     let mut tell = |line: &str| rouge_peer::write_message(s, line.as_bytes(), TIME).is_ok();
     let Some(call) = Call::of(&message) else {
+        tell(NO);
+        return;
+    };
+    let Some(_place) = persons.enter(call.uid) else {
         tell(NO);
         return;
     };
@@ -172,8 +222,10 @@ pub fn serve_one(s: &mut UnixStream, sessions: &Sessions, world: Arc<dyn World>,
         }
     };
     // A program outside a sandbox is no app, and has no answer.
-    if !app.id.is_empty() && !allows(call.uid, &app.id) {
-        rouge_peer::log!("whether it is them, for uid {}: no, their answer for {} is not yes", call.uid, app.id);
+    // The answer is read for the person in front alone, with nothing in the way: a
+    // call that would end as no anyway takes no place of the answer service's.
+    if !app.id.is_empty() && !(question::could_ask(sessions, &*world, call.uid, &app.id) && allows(call.uid, &app.id)) {
+        rouge_peer::log!("whether it is them, for uid {}: no, their answer for {} is not yes, or it cannot be asked now", call.uid, app.id);
         tell(NO);
         return;
     }
@@ -223,13 +275,14 @@ pub fn start() -> io::Result<()> {
         return Err(io::Error::other("the list of actions is empty"));
     }
     let listener = check::listen(SOCKET, check::Open::User(0))?;
+    let persons = Arc::new(Persons::default());
     std::thread::Builder::new().name("reauth".into()).spawn(move || loop {
-        let list = list.clone();
+        let (list, persons) = (list.clone(), persons.clone());
         let e = rouge_peer::serve(&listener, &Slots::new(TOTAL, TOTAL), NO.into(), move |mut s, caller| {
             // The socket is root's; this is the second look.
             if caller.uid() == 0 {
                 let allows = |uid, app: &str| said_yes(ANSWERS, uid, app);
-                serve_one(&mut s, Sessions::shared(), Arc::new(question::Computer), &list, rouge_peer::process, &allows, &tell_polkit);
+                serve_one(&mut s, Sessions::shared(), Arc::new(question::Computer), &list, &persons, rouge_peer::process, &allows, &tell_polkit);
             }
         });
         rouge_peer::log!("whether it is them: {e}; again in 10 s");
@@ -306,16 +359,15 @@ mod tests {
 
     /// A computer of which only the first look is taken: who is in front, which is
     /// where a question begins.
-    #[derive(Default)]
-    struct Looked(std::sync::atomic::AtomicUsize);
+    struct Looked(u32, std::sync::atomic::AtomicUsize);
 
     impl World for Looked {
         fn front(&self) -> Option<(String, u32)> {
-            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-            None
+            self.1.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Some(("3".into(), self.0))
         }
         fn moment(&self) -> rouge_peer::screen::Moment {
-            unimplemented!()
+            rouge_peer::screen::Moment::now()
         }
         fn is_locked(&self, _: &str) -> Option<bool> {
             unimplemented!()
@@ -345,13 +397,14 @@ mod tests {
     #[test]
     fn an_app_that_the_person_says_no_to_now_is_not_asked_about() {
         let shell = "/user.slice/user-1003.slice/session-3.scope";
-        for (path, answer, read, begun) in [(PROXY, false, 1, 0), (PROXY, true, 1, 1), (shell, false, 0, 1)] {
+        for (path, front, answer, read, looks) in [(PROXY, 1003, false, 1, 1), (PROXY, 1003, true, 1, 2), (shell, 1003, false, 0, 1),
+                                                  (PROXY, 1004, true, 0, 1)] {
             let (mut near, mut far) = UnixStream::pair().unwrap();
             let message = r#"{"method":"com.rougeos.Reauthentication.Ask","parameters":{"uid":1003,"action":"com.rougeos.reauthenticate","pid":2,"cookie":"x","identities":[1003]}}"#;
             rouge_peer::write_message(&mut near, message.as_bytes(), TIME).unwrap();
-            let world = Arc::new(Looked::default());
+            let world = Arc::new(Looked(front, Default::default()));
             let reads = std::cell::RefCell::new(vec![]);
-            serve_one(&mut far, &Sessions::switched_on(), world.clone(), &list_of(LIST_AS_WRITTEN), |_| caller_at(path, 1003),
+            serve_one(&mut far, &Sessions::switched_on(), world.clone(), &list_of(LIST_AS_WRITTEN), &Persons::default(), |_| caller_at(path, 1003),
                       &|uid, app| {
                           reads.borrow_mut().push((uid, app.to_string()));
                           answer
@@ -359,9 +412,48 @@ mod tests {
                       &|_, _| panic!("a yes"));
             assert_eq!(reads.borrow().len(), read, "{path}");
             assert!(reads.borrow().iter().all(|(uid, app)| *uid == 1003 && app == "com.onepassword.OnePassword"));
-            assert_eq!(world.0.load(std::sync::atomic::Ordering::SeqCst), begun, "{path} {answer}");
+            assert_eq!(world.1.load(std::sync::atomic::Ordering::SeqCst), looks, "{path} {answer} {front}");
             assert_eq!(rouge_peer::read_message(&mut near, MESSAGE_MAX, TIME).unwrap(), NO.as_bytes());
         }
+    }
+
+    /// The service's places for root are few: full ones are waited for, not a no.
+    #[test]
+    fn an_answer_service_that_is_full_for_a_moment_is_asked_again() {
+        let dir = crate::store::temp_dir("reauth-full");
+        let socket = dir.join("answers");
+        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        let full = r#"{"error":"com.rougeos.Answers.NotAllowed","parameters":{}}"#;
+        let server = std::thread::spawn(move || {
+            for reply in [full, full, r#"{"parameters":{"state":"yes"}}"#] {
+                let (mut s, _) = listener.accept().unwrap();
+                // Refused ones are not read.
+                if reply != full {
+                    rouge_peer::read_message(&mut s, MESSAGE_MAX, TIME).unwrap();
+                }
+                rouge_peer::write_message(&mut s, reply.as_bytes(), TIME).unwrap();
+            }
+        });
+        assert!(said_yes(socket.to_str().unwrap(), 1003, "org.example.A"));
+        server.join().unwrap();
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A person has four calls at a time: the fifth is no before anything is looked
+    /// at, and another person's is served.
+    #[test]
+    fn a_person_has_a_limit_of_calls_at_a_time() {
+        let persons = Persons::default();
+        let held: Vec<_> = (0..PER_PERSON).map(|_| persons.enter(1003).unwrap()).collect();
+        let (mut near, mut far) = UnixStream::pair().unwrap();
+        let message = r#"{"method":"com.rougeos.Reauthentication.Ask","parameters":{"uid":1003,"action":"com.rougeos.reauthenticate","pid":2,"cookie":"x","identities":[1003]}}"#;
+        rouge_peer::write_message(&mut near, message.as_bytes(), TIME).unwrap();
+        serve_one(&mut far, &Sessions::switched_on(), Arc::new(question::Computer), &list_of(LIST_AS_WRITTEN), &persons,
+                  |_| panic!("looked at"), &|_, _| panic!("an answer"), &|_, _| panic!("a yes"));
+        assert_eq!(rouge_peer::read_message(&mut near, MESSAGE_MAX, TIME).unwrap(), NO.as_bytes());
+        assert!(persons.enter(1004).is_some());
+        drop(held);
+        assert!(persons.enter(1003).is_some());
     }
 
     /// Only the service's yes is a yes: everything else, and nothing, is no.
@@ -401,7 +493,7 @@ mod tests {
             let (mut near, mut far) = UnixStream::pair().unwrap();
             rouge_peer::write_message(&mut near, message, TIME).unwrap();
             let sessions = Sessions::switched_on();
-            serve_one(&mut far, &sessions, Arc::new(question::Computer), &list_of(LIST_AS_WRITTEN),
+            serve_one(&mut far, &sessions, Arc::new(question::Computer), &list_of(LIST_AS_WRITTEN), &Persons::default(),
                       |_| caller_at("/user.slice/user-1003.slice/session-3.scope", 1003), &|_, _| panic!("an answer"), &|_, _| panic!("a yes"));
             assert_eq!(rouge_peer::read_message(&mut near, MESSAGE_MAX, TIME).unwrap(), NO.as_bytes());
         }

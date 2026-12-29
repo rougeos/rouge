@@ -5,8 +5,8 @@
 [Unit]
 Description=Whether it is you: polkit's agent of user %i
 After=rouge-accounts.service polkit.service
-StartLimitIntervalSec=60
-StartLimitBurst=10
+# Never given up for the whole session: it starts again until the session ends.
+StartLimitIntervalSec=0
 
 [Service]
 Type=notify

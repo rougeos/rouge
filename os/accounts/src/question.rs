@@ -11,13 +11,17 @@
 //! - **An administrator's question ends one that asks whether it is them** (an
 //!   app's, reauth.rs): the desktop hears `ended` for that one before the new
 //!   `ask`, its caller hears no, and a password on its way counts for neither.
-//!   Every other second question is `busy`.
+//!   Every other second question is `busy`. A yes on its way to its asker is the
+//!   one exception: that question does not give way, and the other waits for it.
 //! - **It belongs to the connection that it was put on,** the check's, of a
 //!   compositor that has said `people` with version 2 or later. A lower one is
 //!   asked nothing, and the asker hears `screen`.
 //! - **The asker's thread owns it:** it says `ask` and `ended`, and looks at what
 //!   nobody tells it: whether the asker is there, who is in front, a lock. The
 //!   connection's thread notes what the compositor says and checks the password.
+//!   A lock while a question waits is the compositor's to say (`decline`,
+//!   `locked`): the service looks at it before `ask` and at `confirm`, and a
+//!   screen that is unlocked again wants the password as before.
 //!   Only a change says `ended` for it, before any word of its own.
 //! - **The limits and a sleep** hold at every use of the question (`Standing::now`),
 //!   whichever thread comes first.
@@ -76,10 +80,13 @@ const ALL: Duration = seconds(600);
 /// `right` to `confirm`.
 const CONFIRM: Duration = seconds(2);
 /// The end of a question to the next one for the same person; and after this many
-/// in a row that they said no to, or that the asker took back.
+/// in a row that they said no to, or that ran out of time or were taken back once
+/// they were shown.
 const PAUSE: Duration = seconds(5);
 const NOES: u32 = 3;
 const LONG_PAUSE: Duration = seconds(60);
+/// A pause that has been over this long is forgotten, with its count.
+const FORGOTTEN: Duration = seconds(3600);
 
 /// The most people, and administrators, that a question names, and the most
 /// characters of a name.
@@ -378,8 +385,9 @@ impl Asked {
             self.pauses.remove(&turn);
             return;
         }
+        self.pauses.retain(|_, p| now < p.until + FORGOTTEN);
         let pause = self.pauses.entry(turn).or_default();
-        pause.noes += u32::from(how == How::Declined || how == How::Withdrawn && was_shown);
+        pause.noes += u32::from(how == How::Declined || was_shown && matches!(how, How::Withdrawn | How::Time));
         pause.until = now + if pause.noes >= NOES { LONG_PAUSE } else { PAUSE };
     }
 }
@@ -392,11 +400,26 @@ fn standing<'a>(state: &'a mut State, number: u64, out: &Arc<Out>) -> Option<&'a
     (!matches!(q.now(is_connected, is_deaf), Stage::Over(_))).then_some(q)
 }
 
+/// Whether a yes is on its way to its asker (`Over(Answered)`): how it ends is not
+/// known until the asker has taken it.
+fn is_on_its_way(state: &State) -> bool {
+    state.asked.standing.as_ref().is_some_and(|q| q.stage == Stage::Over(How::Answered))
+}
+
+/// Waits for such a yes, as long as its asker may take (polkit: `TIME`).
+fn after_the_yes<'a>(state: MutexGuard<'a, State>, news: &Condvar) -> MutexGuard<'a, State> {
+    news.wait_timeout_while(state, TIME, |s| is_on_its_way(s)).unwrap_or_else(|e| e.into_inner()).0
+}
+
 /// A change between two people has its place: a standing question is over, and the
 /// desktop hears that here, before anything of the change. The asker's thread can be
-/// busy for longer than a change should wait. (Where its yes is being handed over just
-/// now, the desktop hears `answered`.)
-pub fn gives_way(mut state: MutexGuard<'_, State>, news: &Condvar) {
+/// busy for longer than a change should wait. (A yes on its way is waited for, and
+/// the question's own thread says how it ended.)
+pub fn gives_way(state: MutexGuard<'_, State>, news: &Condvar) {
+    let mut state = after_the_yes(state, news);
+    if is_on_its_way(&state) {
+        return;
+    }
     let Some(q) = &mut state.asked.standing else { return };
     let how = if let Stage::Over(how) = q.stage { how } else { How::Behind };
     q.stage = Stage::Over(how);
@@ -620,15 +643,35 @@ fn is_id(id: &str) -> bool {
     id.len() == 36 && id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')
 }
 
+/// Whether no other question, change or pause stands in the way of one for `turn`.
+fn is_free(state: &mut State, turn: &Turn, now: Duration) -> bool {
+    // An administrator's question, which `turn` names no app for, takes the place of
+    // one that asks whether it is them, unless its yes is on its way.
+    let is_taken = state.asked.standing.as_ref().is_some_and(|q| turn.1.is_some() || !q.is_them || q.stage == Stage::Over(How::Answered));
+    !(state.is_changing() || is_taken || state.asked.must_wait(turn, now))
+}
+
 /// The connection that a question for `uid` can be put on now, by what is known here.
 fn where_to_put(state: &mut State, session: &str, turn: &Turn, now: Duration) -> Result<Arc<Out>, &'static str> {
-    // An administrator's question, which `turn` names no app for, takes the place of
-    // one that asks whether it is them.
-    let is_taken = state.asked.standing.as_ref().is_some_and(|q| turn.1.is_some() || !q.is_them);
-    if state.is_changing() || is_taken || state.asked.must_wait(turn, now) {
+    if !is_free(state, turn, now) {
         return Err("busy");
     }
     state.takes_questions(|s| s.session == session).ok_or(SCREEN)
+}
+
+/// The state, for `turn`: an administrator's question waits here for an app's yes
+/// that is on its way.
+fn state_for<'a>(sessions: &'a Sessions, turn: &Turn) -> MutexGuard<'a, State> {
+    let state = sessions.state();
+    let is_theirs = turn.1.is_none() && state.asked.standing.as_ref().is_some_and(|q| q.is_them);
+    if is_theirs { after_the_yes(state, &sessions.news) } else { state }
+}
+
+/// Whether the app `app` of `uid` could be asked about now, by what costs nothing: they
+/// are in front, and nothing else is asked or pausing. For a look at anything that
+/// costs more (reauth.rs); `begin` looks again.
+pub fn could_ask(sessions: &Sessions, world: &dyn World, uid: u32, app: &str) -> bool {
+    world.front().is_some_and(|(_, its)| its == uid) && is_free(&mut sessions.state(), &(uid, Some(app.into())), world.moment().since_start)
 }
 
 fn begin<'a>(sessions: &'a Sessions, world: Arc<dyn World>, ask: &Ask, is_gone: &dyn Fn() -> bool) -> Result<Question<'a>, &'static str> {
@@ -642,7 +685,7 @@ fn begin<'a>(sessions: &'a Sessions, world: Arc<dyn World>, ask: &Ask, is_gone: 
     // Any program of theirs can ask again and again: what costs nothing comes first.
     let turn: Turn = (uid, ask.app.as_ref().map(|a| a.id.clone()));
     let is_them = ask.app.is_some();
-    where_to_put(&mut sessions.state(), &session, &turn, begun.since_start)?;
+    where_to_put(&mut state_for(sessions, &turn), &session, &turn, begun.since_start)?;
     // From here on nothing is missed: watched first, looked at then.
     let (seats, all) = world.folders();
     let written = Written::watch(&[(&seats, Some("seat0")), (&all, Some(&session))]).map_err(|e| failed("the login service's files", e.to_string()))?;
@@ -697,8 +740,9 @@ fn begin<'a>(sessions: &'a Sessions, world: Arc<dyn World>, ask: &Ask, is_gone: 
     if is_gone() {
         return Err(FAILED);
     }
-    is_still_there(&*world, &written, &session, uid, false).map_err(why)?;
-    let mut state = sessions.state();
+    // A lock is in no file: looked at whatever has been written.
+    is_still_there(&*world, &written, &session, uid, true).map_err(why)?;
+    let mut state = state_for(sessions, &turn);
     let now = world.moment().since_start;
     let out = where_to_put(&mut state, &session, &turn, now)?;
     let voice = Arc::new(Voice { number: state.next_number(), out, is_up: Mutex::new(false), displaced: OnceLock::new() });
@@ -744,6 +788,8 @@ impl Question<'_> {
         // Its place is given back only now, so that no `ask` comes before `ended`.
         let now = self.world.moment().since_start;
         self.sessions.state().asked.is_over(&self.voice, self.turn, how, now);
+        // One that waited for this yes goes on.
+        self.sessions.news.notify_all();
     }
 
     /// The question as it is, once somebody has said something of it or after `LOOK`.
@@ -1613,6 +1659,91 @@ mod tests {
         c.says(&json!({"op": "asked", "question": line["question"]}), b"");
         until("shown", || desk.stage() == Some(Stage::Shown));
         assert_eq!(desk.fake.checked(), [("own:kim".to_string(), RIGHT.to_vec())], "one check, of the first");
+    }
+
+    /// A lock that no file says, while the accounts were read, is seen before `ask`.
+    #[test]
+    fn a_lock_before_the_ask_is_seen_without_a_word_of_it() {
+        let (desk, mut c) = Desk::new();
+        *desk.fake.at_the_accounts.lock().unwrap() = Some(|fake| *fake.locked.lock().unwrap() = Some(true));
+        let (_, asking) = puts(&desk, theirs(What::Unlock, "org.example.A", Sure::AppSays));
+        until("refused at once", || asking.is_finished());
+        assert_eq!(asking.join().unwrap(), Some(Reply::NotAsked(SCREEN)));
+        c.hears_nothing_more();
+    }
+
+    /// While a yes is on its way to its asker, its question does not give way: the
+    /// desktop hears that it was answered only once the asker has taken it, and the
+    /// administrator's question, or a change between people, waits for that.
+    #[test]
+    fn a_yes_on_its_way_does_not_give_way_and_is_said_once_it_is_taken() {
+        for (is_taken, is_a_change) in [(true, false), (false, false), (true, true)] {
+            let (desk, mut c) = Desk::new();
+            let (at_polkit, polkit) = std::sync::mpsc::channel::<()>();
+            let (sessions, fake) = (desk.sessions.clone(), desk.fake.clone());
+            let asking = std::thread::spawn(move || {
+                let it = theirs(What::Unlock, "org.example.A", Sure::AppSays);
+                ask(&sessions, fake, &it, &|| false, &mut |reply| {
+                    if matches!(reply, Reply::Yes(_)) {
+                        polkit.recv().unwrap();
+                        return is_taken;
+                    }
+                    true
+                });
+            });
+            let number = c.hears()["question"].clone();
+            c.says(&json!({"op": "asked", "question": number}), b"");
+            assert_eq!(c.approves(&number, 0, RIGHT)["answer"], "right");
+            c.says(&json!({"op": "confirm", "question": number}), b"");
+            until("the yes on its way", || desk.stage() == Some(Stage::Over(How::Answered)));
+            let sessions = desk.sessions.clone();
+            let other = (!is_a_change).then(|| desk.restart());
+            let change = is_a_change.then(|| std::thread::spawn(move || gives_way(sessions.state(), &sessions.news)));
+            std::thread::sleep(LOOK * 3);
+            c.hears_nothing_more();
+            assert!(change.as_ref().is_none_or(|c| !c.is_finished()), "the change waits");
+            at_polkit.send(()).unwrap();
+            let how = if is_taken { "answered" } else { "withdrawn" };
+            assert_eq!(c.hears(), json!({"say": "ended", "question": number, "how": how}));
+            asking.join().unwrap();
+            if let Some(mut asker) = other {
+                let line = c.hears();
+                assert_eq!((&line["say"], &line["what"]), (&json!("ask"), &json!("restart")), "{line}");
+                c.says(&json!({"op": "decline", "question": line["question"], "why": "person"}), b"");
+                assert_eq!(asker.hears(), declined("declined"));
+                assert_eq!(c.hears()["how"], "declined");
+            }
+            if let Some(change) = change {
+                change.join().unwrap();
+            }
+            desk.is_free();
+        }
+    }
+
+    /// A shown question that ran out of time counts as a no, and a pause that is long
+    /// over is forgotten.
+    #[test]
+    fn a_question_that_ran_out_of_time_counts_as_a_no() {
+        let (desk, mut c) = Desk::new();
+        for _ in 0..NOES {
+            desk.fake.passes(PAUSE);
+            let (_, _, asking) = theirs_shown(&desk, &mut c, "org.example.A");
+            desk.fake.passes(TRY);
+            assert_eq!(asking.join().unwrap(), Some(Reply::Declined(How::Time)));
+            assert_eq!(c.hears()["how"], "time");
+            desk.is_free();
+        }
+        desk.fake.passes(PAUSE);
+        let (_, asking) = puts(&desk, theirs(What::Unlock, "org.example.A", Sure::AppSays));
+        until("refused at once", || asking.is_finished());
+        assert_eq!(asking.join().unwrap(), Some(Reply::NotAsked("busy")));
+        desk.fake.passes(seconds(7200));
+        let (number, _, asking) = theirs_shown(&desk, &mut c, "org.example.B");
+        c.says(&json!({"op": "decline", "question": number, "why": "person"}), b"");
+        asking.join().unwrap();
+        assert_eq!(c.hears()["how"], "declined");
+        desk.is_free();
+        assert_eq!(desk.sessions.state().asked.pauses.len(), 1, "the old one is gone");
     }
 
     /// One that is not put ends nothing.

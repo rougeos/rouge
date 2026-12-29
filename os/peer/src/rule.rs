@@ -147,8 +147,9 @@ pub fn classify(path: &str, uid: u32) -> Result<Kind, Refused> {
     match segs.first().copied() {
         Some("user.slice") => {
             let owner = segs.get(1).and_then(|s| slice_uid(s)).ok_or_else(|| refuse("a user slice with no user"))?;
-            // A scope with a Flatpak name anywhere makes it a sandbox: the
-            // name can only take rights away, so a forged one costs nothing.
+            // A scope with a Flatpak name anywhere makes it a sandbox: here the
+            // name can only take rights away. Who shows or takes it as the
+            // app's own says what a forged one is worth (accounts, reauth.rs).
             if let Some(seg) = segs.iter().find(|s| s.starts_with("app-flatpak-")) {
                 let app_id = flatpak_app(seg).ok_or_else(|| refuse("a Flatpak scope with no valid app id"))?;
                 if owner != uid {
