@@ -33,6 +33,7 @@ from switcher import Window  # noqa: E402
 
 PHOTOS, FILM = "org.example.Photos", "org.example.Film"
 FILES = "com.rougeos.Files"
+NAME = {"text": "Atlas", "is_exact": True}
 ESC = 1
 
 
@@ -82,7 +83,7 @@ class Disks:
 
     def write(self):
         volume = {"volume": "a-p1", "number": 1, "size": 1000}
-        disk = {"attachment": "a", "number": 1, "kind": "stick", "size": 1000,
+        disk = {"attachment": "a", "name": NAME, "number": 1, "kind": "stick", "size": 1000,
                 "volumes": [dict(volume, state="open", opening=1, folder="/run/media/ann/atlas")]}
         self.written += 1
         with open(self.file + ".new", "w") as f:
@@ -92,7 +93,7 @@ class Disks:
     def ends(self, end, **more):
         """An eject that the person asked for has ended so."""
         self.number += 1
-        self.ended = [{"attachment": "a", "number": 1, "kind": "stick", "size": 1000, "volumes": [{"volume": "a-p1", "number": 1, "size": 1000}],
+        self.ended = [{"attachment": "a", "name": NAME, "number": 1, "kind": "stick", "size": 1000, "volumes": [{"volume": "a-p1", "number": 1, "size": 1000}],
                        "eject": self.number, "asked_by": "person", "end": end, **({"busy": ["a-p1"]} if end == "busy" else {}), **more}]
         self.write()
         return self.number
@@ -249,6 +250,7 @@ def run():
               {"came": came, "waiting": waiting, "still": still, "runs": runs, "early": early, "nothing": nothing, "by itself": by_itself,
                "ejects": disks.ejects, "dialog": d.node("disk-question")})
 
+        disks.ejects.clear()
         came = dialog()
         disks.is_there = False
         disks.write()
