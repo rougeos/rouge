@@ -9,7 +9,7 @@ import time
 SECONDS = (40, 42)  # pixman and gles, as the check prints them (on the build machine)
 
 LASTS = 3.0
-PARTS, EACH = 2000, 16  # a window whose every commit takes long, and its commits before each question
+PARTS, EACH = 2000, 16  # a window of many parts, and its commits before each question
 KEY, APP = 0.15, 0.4  # seconds: far above what is seen, far under `LASTS`
 FRAMES = 60  # a second's
 
@@ -51,7 +51,7 @@ def writes(hc, path, until, count, ready, parts):
 
 
 def in_order(hc, path, ctl, say):
-    """Commits that take long, each with a picture of its own and a frame asked for: stopped between them,
+    """Commits of a window of many parts, each with a picture of its own and a frame asked for: stopped between them,
     they are done in their order, each with its own file."""
     w = hc.HandWritten(path)
     surface = of_parts(hc, w, "org.example.Order")
