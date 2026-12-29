@@ -2910,8 +2910,9 @@ What a client can and cannot do today:
   (`crates/wayland-backend/NOTICE`; `test/crate-check.py` holds it to its release).
 - **Nobody is waited for who should take the log** (`src/lines.rs`; step `turns`). A line that there is no room
   for is left out, and a later one says how many were.
-- **The numbers of an app's places and rectangles** (a menu's place, a part's, a window's edges, the size it is
-  shown at, damage, regions) are cut to 16 million on each side of the origin as they come in (`src/numbers.rs`; step `shares`).
+- **The numbers of an app's places and rectangles** (a menu's place, a part's, a window's edges and its least and
+  largest size, the size a picture is shown at and how far it moves, damage, regions) are cut to 16 million on
+  each side of the origin as they come in (`src/numbers.rs`; step `shares`).
 - No panic a client can cause is known: arithmetic on client numbers saturates. The check runs
   the `checked` build, with overflow checks on, so that an overflow we missed fails the check;
   the product binary is the release build, where such an overflow wraps, so a client that caused
