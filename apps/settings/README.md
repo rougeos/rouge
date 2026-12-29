@@ -12,8 +12,13 @@ keeps the current password, the new one and its repetition in
 remembers which page was open and its size. Reopening the page always
 starts with empty fields.
 
-In **App Permissions**, choose which installed apps can ask the computer
-to confirm your identity. An app learns only whether the check passed.
+In **App Permissions**, the **Microphone** section lists apps you’ve
+already allowed or refused. The first time an app tries to record, the
+system asks you. Turning access off stops microphone input immediately.
+After you turn it back on, you may need to reopen the app.
+
+You can also choose which installed apps can ask the computer to confirm
+your identity. An app learns only whether the check passed.
 **Ask on Next Open** means the app still has its first permission question
 to show. **Not Set** means the question has no saved answer yet. Choose
 **Allow** or **Don’t Allow** there. Change a saved answer with the switch.
@@ -71,11 +76,20 @@ app that requests this permission. Check the first question against the
 answer shown in Settings. Switch it off, quit and reopen both apps, and
 confirm that the answer stayed off.
 
+With a disposable recording app and a test tone, check that no microphone
+switch appears before you answer the recording question. Allow it and
+check that the same recording picks up the tone. In Settings, turn the
+switch off and confirm that input stops. Reopen Settings and check that
+the switch is off and the app’s other permissions are unchanged. Turn it
+back on and try recording again. After removing and reinstalling the app,
+check that the switch stays hidden until you answer again.
+
 Run `npm test` in this folder for the controller tests. The Kit behaviour
 part `settings` opens the production bundle on Linux in a temporary home,
 checks the five linked pages and Password, and records pictures and accessibility trees under
 `build/ci-logs/settings`. A separate test entry opens the same window with
 a disposable account list and a stand-in service. It checks the password
 form without changing a real account. The same test entry opens App
-Permissions with generated apps and holds a reply while the check reads
-the switches. It never changes an installed app’s permissions.
+Permissions with sample apps and holds each reply while the check reads
+the microphone and identity switches. It never changes an installed app’s
+permissions.
