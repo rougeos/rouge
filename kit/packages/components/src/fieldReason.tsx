@@ -13,6 +13,7 @@ import type { FC } from "react";
 import { triangleAlert } from "@rouge-kit/icons";
 import type { Text } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
+import { Column } from "./column.tsx";
 import type { ControlMetrics } from "./scale.ts";
 
 //
@@ -20,6 +21,8 @@ import type { ControlMetrics } from "./scale.ts";
 //
 
 const SIGN = 14;
+const GAP = 6;
+const MOST = 288;
 
 //
 // Props.
@@ -56,8 +59,6 @@ const Bubble = tiwi.view`
   flex
   flex-row
   items-start
-  gap-1.5
-  max-w-72
   corner-continuous
   bg-surface-1
   dark:bg-surface-2
@@ -72,8 +73,12 @@ const Sign = tiwi.icon`
   text-danger
 `;
 
-const Words = tiwi.text`
+// As wide as the text's longest line. A wrapped text in a row is as wide as the most it may be.
+const Words = tiwi(Column)`
   shrink
+`;
+
+const Reason = tiwi.text`
   text-balance
   whitespace-normal
   text-primary
@@ -86,7 +91,7 @@ const Words = tiwi.text`
 export const FieldReason: FC<FieldReasonProps> = props => {
   const { anchor, text, metrics, said, isShown, side = "bottom", align = "start" } = props;
   const py = (metrics.height - metrics.line) / 2 - 0.5;
-  const size = { min_h: metrics.height, radius: metrics.radius, size: metrics.text, lh: metrics.line, pl: metrics.pad - 0.5, pr: metrics.pad - 0.5, pt: py, pb: py };
+  const size = { min_h: metrics.height, radius: metrics.radius, size: metrics.text, lh: metrics.line, pl: metrics.pad - 0.5, pr: metrics.pad - 0.5, pt: py, pb: py, gap: GAP, max_w: MOST };
 
   return (
     <>
@@ -95,7 +100,9 @@ export const FieldReason: FC<FieldReasonProps> = props => {
         <Bubble overlay={{ anchor, side, align, gap: 4, passive: true, restore: false }} style={size} role="none" testID={`${anchor}-error`}>
           {/* Centered on the first line. */}
           <Sign glyph={triangleAlert} stroke={2} style={{ w: SIGN, h: SIGN, mt: (metrics.line - SIGN) / 2 }} />
-          <Words>{text}</Words>
+          <Words role="none">
+            <Reason style={{ max_w: MOST - 2 * metrics.pad - SIGN - GAP }}>{text}</Reason>
+          </Words>
         </Bubble>
       ) : undefined}
     </>

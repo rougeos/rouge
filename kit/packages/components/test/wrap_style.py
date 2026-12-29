@@ -3,14 +3,16 @@
 
 - `wrap-style.<case>`: a text that asks for balanced or pretty lines is the same picture as the lines it
   must take, written out one by one: set to the start, the center and the end, with soft hyphens, from
-  right to left, in two paragraphs, with a limit of lines it stays under, in a box that takes its text's
-  width (a tooltip's). A text that is cut, one of more than six lines and one that took the class back
+  right to left, in two paragraphs, with a limit of lines it stays under, in a box that takes its
+  text's width. A text that is cut, one of more than six lines and one that took the class back
   are the same picture as without it, and so is a text that never asked.
 - `....widths.no-more-lines`: from 100 to 420 pt wide, 4 pt apart, neither way takes another number of
   lines than the text without it, and none goes past its box.
 - `....widths.stands-still`: a balanced text has the same lines at every width that needs as many.
 - `....widths.no-lone-word`: a pretty text's last line is never its last word alone.
 - `....window` (Linux): the same in a window, while a box is made wider step by step.
+- `....tooltip`, `....reason` (Linux): a tooltip, and why a field is refused, are as wide as the longer
+  of their two lines.
 The pictures are kept in tests/results/wrap-style. No input is posted.
   python3 packages/components/test/wrap_style.py"""
 import base64, json, os, struct, subprocess, sys, time, zlib
@@ -37,7 +39,7 @@ def drawn():
         os.remove(OUT)
     log = os.path.join(SHOTS, "app.log")
     with open(log, "w") as err:
-        app = subprocess.Popen([os.environ.get("KIT_NODE", "node"), CLI, "start", "--bundle", BUNDLE, "--size", "480x240"], cwd=KIT,
+        app = subprocess.Popen([os.environ.get("KIT_NODE", "node"), CLI, "start", "--bundle", BUNDLE, "--size", "520x380"], cwd=KIT,
                                env=dict(os.environ, WRAP_STYLE_OUT=OUT), stdout=err, stderr=err)
     try:
         end = time.time() + 60
@@ -90,10 +92,10 @@ def widths(got):
 
 
 def window():
-    from kitapp import App
+    from kitapp import App, find
     from truncate_middle import differing, is_inked
     import caret as C
-    a = App(bundle=BUNDLE, size="480x240", n=64, env={"WRAP_STYLE_OUT": os.path.join(SHOTS, "window.json")})
+    a = App(bundle=BUNDLE, size="520x380", n=64, env={"WRAP_STYLE_OUT": os.path.join(SHOTS, "window.json")})
     seen = {}
     try:
         a.wait_first_frame()
@@ -107,9 +109,15 @@ def window():
                 pictures.append(C.read_png(path))
             seen[width] = differing(*pictures) if is_inked(pictures[1]) else "nothing drawn"
             a.action("ws-wider")
+        size = {id: find(a.tree(), id)["bounds"][2:] for id in ("ws-small-want", "ws-tip-tip", "ws-field-error")}
+        a.inspect.snapshot(os.path.join(SHOTS, "window.png"))
     finally:
         a.stop()
     check("wrap-style.window", set(seen.values()) == {0}, {"pixels that differ": {w: d for w, d in seen.items() if d} or 0, "widths": len(seen)})
+    # Their padding, and the reason's sign with its gap.
+    for name, id, more in (("tooltip", "ws-tip-tip", (16, 8)), ("reason", "ws-field-error", (36, 8))):
+        want = [size["ws-small-want"][i] + more[i] for i in (0, 1)]
+        check(f"wrap-style.{name}", all(abs(a - b) <= 1 for a, b in zip(size[id], want)), {"size": size[id], "want": want})
 
 
 def main():

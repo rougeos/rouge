@@ -621,6 +621,8 @@ export const TooltipOpen = entry("Tooltip", () => (
       <Tooltip label="New Folder" shortcut="Mod+Shift+N" isInitiallyOpen><IconButton icon={icons.folder} label="New Folder" /></Tooltip>
       <Gap24 />
       <Tooltip label="Below, when there is no room above" side="bottom" isInitiallyOpen><Button>Below</Button></Tooltip>
+      <Gap24 />
+      <Tooltip label="Keeps the versions of this file for thirty days, then removes the oldest" side="bottom" isInitiallyOpen><Button>Two Lines</Button></Tooltip>
     </Line6>
   </Stage>
 ), { group: "Components/Tooltip", size: [720, 260] });

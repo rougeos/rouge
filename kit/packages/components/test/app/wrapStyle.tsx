@@ -3,11 +3,12 @@
 // or the same text without the class. Both are drawn off screen, so the check runs on a Mac too.
 // Then one text is drawn in each way in boxes from 100 to 420 pt wide, 4 pt apart.
 // What was drawn goes to WRAP_STYLE_OUT. The window shows the balanced text in a box (ws-box) that
-// the button ws-wider makes 4 pt wider, beside its lines (ws-want-box).
+// the button ws-wider makes 4 pt wider, beside its lines (ws-want-box). It also shows the text as a
+// tooltip (ws-tip-tip) and as why a field is refused (ws-field-error), beside its lines (ws-small-want).
 import { createHash } from "node:crypto";
 import { renameSync, writeFileSync } from "node:fs";
 import { useEffect, useState, type FC, type ReactNode } from "react";
-import { Button } from "@rouge-kit/components";
+import { Button, TextInput, Tooltip } from "@rouge-kit/components";
 import { render, renderPicture, type Picture } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
@@ -61,17 +62,20 @@ const Box = tiwi.view`
   shrink-0
 `;
 
-const Tip = tiwi.view`
+const Around = tiwi.view`
   flex
   flex-row
-  max-w-72
   px-2
   py-1
   bg-black/10
 `;
 
+const Small = tiwi.text`
+  text-xs
+  text-black
+`;
+
 const Words = tiwi.text`
-  shrink
   whitespace-normal
   text-sm
   text-black
@@ -139,15 +143,16 @@ const boxed = (width: number, children: ReactNode) => (
   </Page>
 );
 
-const TIP = {
+/** A box around a text that is as wide as the text asks for. */
+const AROUND = {
   got: (
     <Page>
-      <Tip><Words $way="balance">{CHOOSE}</Words></Tip>
+      <Around><Box><Words className="max-w-68" $way="balance">{CHOOSE}</Words></Box></Around>
     </Page>
   ),
   want: (
     <Page>
-      <Tip><Box>{CHOSEN.map(line => <Words key={line}>{line}</Words>)}</Box></Tip>
+      <Around><Box>{CHOSEN.map(line => <Words key={line}>{line}</Words>)}</Box></Around>
     </Page>
   ),
 };
@@ -186,10 +191,10 @@ const App: FC = () => {
         const p = await picture(page);
         return { ...read(p), width: p.width, pixels: Buffer.from(p.pixels).toString("base64") };
       };
-      const cases: Record<string, object> = { "tooltip": { got: await keep(TIP.got), want: await keep(TIP.want) } };
+      const cases: Record<string, object> = { "balanced.box-around": { got: await keep(AROUND.got), want: await keep(AROUND.want) } };
       for (const [name, c] of Object.entries(CASES)) {
         const w = c.width ?? 300;
-        cases[name] = { got: await keep(boxed(w, drawn(c))), want: await keep(boxed(w, wanted(c))), as: c.want === "same" ? "same" : "lines" };
+        cases[name] = { got: await keep(boxed(w, drawn(c))), want: await keep(boxed(w, wanted(c))) };
       }
       const widths = [];
       for (let w = 100; w <= 420; w += 4) {
@@ -207,6 +212,9 @@ const App: FC = () => {
       <Button testID="ws-wider" onPress={() => setWidth(w => w + 4)}>Wider</Button>
       <Box testID="ws-box" style={{ w: width }}><Words $way="balance">{CHOOSE}</Words></Box>
       <Box testID="ws-want-box" style={{ w: width }}>{CHOSEN.map(line => <Words key={line}>{line}</Words>)}</Box>
+      <Box testID="ws-small-want">{CHOSEN.map(line => <Small key={line}>{line}</Small>)}</Box>
+      <Tooltip label={CHOOSE} side="end" testID="ws-tip" isInitiallyOpen><Button>Tip</Button></Tooltip>
+      <TextInput label="Refused" value="Refused" error={CHOOSE} forceState={["focus"]} testID="ws-field" />
     </Sheet>
   );
 };
