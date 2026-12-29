@@ -1120,19 +1120,17 @@ impl Comp {
         let corner = self.output_rect(screen).loc;
         // The layer map is locked for each look only: what is under a
         // window asks for it too (the usable area), and it is not reentrant.
-        // (As the map's own `layer_under`, but among those asked for.)
+        // (Not the map's own `layer_under`: that stops at the first surface that is there, also one that
+        // lets the pointer through, and those below it in the layer would have no press.)
         let layer_hit_among = |layer: Layer, is_asked: &dyn Fn(&LayerSurface) -> bool| {
             let map = layer_map_for_output(&self.screens[screen].output);
             let on_screen = pos - corner.to_f64();
-            let (l, geo) = map.layers_on(layer).rev().filter(|l| is_asked(l)).find_map(|l| {
+            map.layers_on(layer).rev().filter(|l| is_asked(l)).find_map(|l| {
                 let mut geo = map.layer_geometry(l)?;
                 geo.loc.y += self.hiding.of(l.wl_surface())?.round() as i32;
-                let mut all = l.bbox_with_popups();
-                all.loc += geo.loc - l.bbox().loc;
-                all.to_f64().contains(on_screen).then_some((l, geo))
-            })?;
-            l.surface_under(on_screen - geo.loc.to_f64(), WindowSurfaceType::ALL)
-                .map(|(s, p)| (s, (p + geo.loc + corner).to_f64()))
+                l.surface_under(on_screen - geo.loc.to_f64(), WindowSurfaceType::ALL)
+                    .map(|(s, p)| (s, (p + geo.loc + corner).to_f64()))
+            })
         };
         // What lies beside the desktop's area has its own place, below.
         let layer_hit = |layer: Layer| layer_hit_among(layer, &|l| !self.edge.is_it(l.wl_surface()));
