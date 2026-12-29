@@ -37,7 +37,7 @@ The key for shortcuts is in `keyboard.json`, beside the file below, `{"shortcutK
 `"control"`, written by `kit-system keyboard`. Not there or not said is `command`. It is read by the
 same rules as the appearance's file.
 
-`~/config/desktop/appearance.json`, in the folder [specs/04-state-model.md](../../specs/04-state-model.md) (9.3) gives the desktop's own settings. Settings and the desktop's program write it, through the framework's helper (`kit-system appearance`, [kit/system](../../kit/system/README.md)): a new file renamed over the old, under a lock on the folder. This program only reads it, and is its only reader but for that writer; our own apps and the shell ask the portal like any other app.
+`~/config/desktop/appearance.json`, in the folder [specs/04-state-model.md](../../specs/04-state-model.md) (9.3) gives the desktop's own settings. Settings and the desktop's program write it, through the framework's helper (`kit-system appearance`, [kit/system](../../kit/system/README.md)): a new file renamed over the old, under a lock on the folder. This program only reads it. The compositor reads `colorScheme` in it by the same rules, for the title bar of an app that it does not know to be light or dark yet (T1534); our own apps and the shell ask the portal like any other app.
 
 ```json
 { "colorScheme": "dark", "accentColor": "#f0b100", "contrast": "high", "isMotionReduced": true }

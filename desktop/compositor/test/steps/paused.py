@@ -214,8 +214,10 @@ def apps_are_paused(hc, say, renderer, target, rt):
     open(os.path.join(rt, "org.example.C.desktop"), "w").close()
     comp, ctl, cenv, log = hc.start(renderer, target, rt, f"wayland-paused-{renderer}", {
         "ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PING_MS": "400",
-        # (The pieces here read their lines when they are asked, and draw nothing by themselves.)
-        "ROUGE_COMPOSITOR_TEST_TAKEN_MS": "60000", "ROUGE_COMPOSITOR_TEST_MEMORY_LOOK_MS": "60000",
+        # (The pieces here read their lines when they are asked, and draw nothing by themselves. Whether the bar has read
+        # them is looked at each second: else each look comes after twice the time, and the line below on what keeps
+        # the screen on waits for the next one.)
+        "ROUGE_COMPOSITOR_TEST_TAKEN_MS": "1000", "ROUGE_COMPOSITOR_TEST_MEMORY_LOOK_MS": "60000",
         "ROUGE_COMPOSITOR_TEST_MEMORY": os.path.join(base, "memory")}, ("--shell-folders", folder))
     W, H = hc.SIZE
     apps, desk, bar = {}, None, None

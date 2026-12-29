@@ -1,5 +1,5 @@
 //! The statusIcons family (T2301): `statusIcons.items`, the icons that apps ask to have in the bar,
-//! as `org.kde.StatusNotifierWatcher` on the session bus.
+//! as `org.kde.StatusNotifierWatcher` on the session bus. The menu of one is status_menu.rs.
 //!
 //! - **Any app can call it,** so everything here has a bound, and nothing that an app says is written
 //!   to a log. The connection has this one name and no other: whoever may talk to a name reaches
@@ -24,6 +24,7 @@ use futures_lite::{StreamExt, future};
 use kit_artwork::process::Process;
 use serde_json::{Value as Json, json};
 use tokio::sync::mpsc::{Receiver, Sender, channel};
+use tokio::sync::watch;
 use tokio::task::AbortHandle;
 use tokio::time::{Instant, sleep, timeout, timeout_at};
 use zbus::message::{Flags, Message, Type as MessageType};
@@ -33,9 +34,11 @@ use zbus::{Connection, MessageStream};
 
 use crate::bus::{self, Failure, Tries};
 use crate::kept_icons;
-use crate::lines;
+use crate::menus::Address;
 use crate::player::BUS;
 use crate::status_icon::{self, Answer, Look};
+use crate::status_menu::{self, Places};
+use crate::{input, lines};
 
 const SOURCE: &str = "statusIcons.items";
 const NAME: &str = "org.kde.StatusNotifierWatcher";
@@ -75,6 +78,8 @@ const LAST_PAUSE: Duration = Duration::from_secs(64);
 const TO_BE_WHOLE: Duration = Duration::from_secs(10);
 /// The least time between two lines to the bar.
 const LINE_GAP: Duration = Duration::from_millis(100);
+/// The shell's writes that wait.
+const WRITES: usize = 16;
 /// The messages that wait for the loop. Each may be large. (The bus library gives an answer to who
 /// waits for it before it puts it here, so one that waits holds up no answer.)
 const WAITING: usize = 1;
@@ -211,11 +216,15 @@ const INTERFACE: &str = r#"<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Obje
 /// Has the name and tells the icons until the bus goes, which ends the process: the package starts
 /// another. Until the name is had, it is tried again as every family tries a bus.
 pub async fn run(group_of: GroupOf) {
+    let (writes, written) = channel(WRITES);
+    input::spawn(move |line| writes.blocking_send(line).is_ok(), || std::process::exit(0));
+    let (places, seen) = watch::channel(Places::new());
+    tokio::spawn(status_menu::run(written, seen));
     let mut tries = Tries::new("statusIcons");
     let mut last = "";
     loop {
         let served = match bus::connection("session bus", Connection::session()).await {
-            Ok(conn) => serve(conn, group_of).await,
+            Ok(conn) => serve(conn, group_of, &places).await,
             Err(failure) => Some(failure),
         };
         let Some(failure) = served else { return };
@@ -228,7 +237,7 @@ pub async fn run(group_of: GroupOf) {
 }
 
 /// Serves until the bus ends. A failure is one before the name was had.
-async fn serve(mut conn: Connection, group_of: GroupOf) -> Option<Failure> {
+async fn serve(mut conn: Connection, group_of: GroupOf, places: &watch::Sender<Places>) -> Option<Failure> {
     conn.set_max_queued(WAITING);
     let mut heard = MessageStream::from(&conn);
     let (tx, mut ends) = channel(READS);
@@ -237,7 +246,7 @@ async fn serve(mut conn: Connection, group_of: GroupOf) -> Option<Failure> {
     tokio::spawn(async move {
         let _ = named.send(End::Named(bus::step("have the name of the status icons", take_name(&asker)).await)).await;
     });
-    let mut desk = Desk::new(conn, tx, group_of);
+    let mut desk = Desk::new(conn, tx, group_of, places);
     let mut last = Json::Null;
     let mut told_at: Option<Instant> = None;
     loop {
@@ -429,8 +438,10 @@ impl Icon {
     }
 }
 
-struct Desk {
+struct Desk<'a> {
     conn: Connection,
+    /// Where the icons are, for their menus.
+    places: &'a watch::Sender<Places>,
     ends: Sender<End>,
     group_of: GroupOf,
     has_name: bool,
@@ -456,12 +467,12 @@ struct Desk {
     is_whole: bool,
 }
 
-impl Desk {
-    fn new(conn: Connection, ends: Sender<End>, group_of: GroupOf) -> Desk {
+impl<'a> Desk<'a> {
+    fn new(conn: Connection, ends: Sender<End>, group_of: GroupOf, places: &'a watch::Sender<Places>) -> Desk<'a> {
         let (connections, apps) = (Spent::new(MESSAGES), Arc::new(Mutex::new(Spent::new(REGISTRATIONS))));
         // (The first line says that there are none.)
         Desk {
-            conn, ends, group_of, has_name: false, icons: BTreeMap::new(), last_id: 0, is_changed: true, line: Line::default(), changed: Changed::default(), connections, apps, said: BTreeSet::new(),
+            conn, places, ends, group_of, has_name: false, icons: BTreeMap::new(), last_id: 0, is_changed: true, line: Line::default(), changed: Changed::default(), connections, apps, said: BTreeSet::new(),
             early: Vec::new(), hints: 0, kept: Vec::new(), is_to_keep: false, whole_at: None, is_whole: false,
         }
     }
@@ -507,6 +518,19 @@ impl Desk {
             Err(error) if self.said.insert("not kept") => eprintln!("kit-system: statusIcons: the icons cannot be kept over a restart: {error} (said once)"),
             Err(_) => {}
         }
+    }
+
+    /// Says where the icons are, if that is another than before: at once, and before anything is waited for, since a
+    /// press in a menu is only for the icon that it was opened at.
+    fn place(&self) {
+        let is_at = |icon: &Icon, (at, registered): &(Address, u64)| icon.unique == at.name && icon.path == at.path && icon.registered == *registered;
+        self.places.send_if_modified(|had| {
+            let is_same = had.len() == self.icons.len() && self.icons.iter().all(|(id, icon)| had.get(id).is_some_and(|at| is_at(icon, at)));
+            if !is_same {
+                *had = self.icons.iter().map(|(id, icon)| (*id, (Address { name: icon.unique.clone(), path: icon.path.clone() }, icon.registered))).collect();
+            }
+            !is_same
+        });
     }
 
     fn told(&self) -> Json {
@@ -621,6 +645,7 @@ impl Desk {
     async fn remove(&mut self, is_over: impl Fn(&u64, &Icon) -> bool) {
         let over: Vec<Icon> = self.icons.extract_if(.., |id, icon| is_over(id, icon)).map(|(_, icon)| icon).collect();
         self.is_to_keep |= !over.is_empty();
+        self.place();
         for icon in over {
             self.is_changed |= icon.look.is_some();
             unfollow(&self.conn, &icon.rules).await;
@@ -711,6 +736,7 @@ impl Desk {
             Ok(app) => add(&mut self.icons, &mut self.last_id, &asked, app, now),
             Err(refusal) => Err(refusal),
         };
+        self.place();
         unfollow(&self.conn, done.as_ref().unwrap_or(&asked.rules)).await;
         self.is_to_keep = true;
         match (&asked.by, done) {

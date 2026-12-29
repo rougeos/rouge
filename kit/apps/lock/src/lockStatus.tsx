@@ -1,5 +1,5 @@
 // The locked screen's bar: what the computer says of itself, as signs, and the menu to put it to sleep, restart it
-// or shut it down (T2219). Nothing in it says which network, which app or whose notification, but for the menu of
+// or shut it down (T2219), and for a person with several keyboard layouts the menu of those (T2485). Nothing in it says which network, which app or whose notification, but for the menu of
 // the networks that the computer has saved, after a press on their sign. Beside it is the way to somebody else, or
 // everybody at the sign-in screen, which has no desktop to do what the menus say.
 import type { FC } from "react";
@@ -13,18 +13,23 @@ import { RecordingSign } from "@rouge-kit/shell-menubar/recordingSign";
 import { useRecording } from "@rouge-kit/shell-menubar/useRecording";
 import { tiwi } from "@rouge-kit/style";
 import type { BatteryCharge } from "./useBattery.ts";
-import { askToJoin, askToStart, type LockStart, type LockState } from "./lockLine.ts";
+import { askToJoin, askToStart, askToType, type LockStart, type LockState } from "./lockLine.ts";
 import { SignInPeople } from "./signInPeople.tsx";
 import { SOMEBODY_ELSE, SomebodyElse } from "./somebodyElse.tsx";
 import { useBarKeys } from "./useBarKeys.ts";
 import { useKnownNetworks, type KnownNetworksController } from "./useKnownNetworks.ts";
+import { useLayoutNames } from "./useLayoutNames.ts";
 import { useNetwork, type Connection } from "./useNetwork.ts";
 
 //
 // Constants.
 //
 
+/** The `testID` of the screen's own element, which has all the others in it. */
+export const SCREEN = "lock";
+
 const NETWORK = "lock-network";
+const LAYOUT = "lock-layout";
 const POWER = "lock-power";
 const BARS: Record<1 | 2 | 3, Icon> = { 1: wifiLow, 2: wifiHigh, 3: wifi };
 
@@ -99,7 +104,7 @@ const Outside = tiwi.view`
 
 export const LockStatus: FC<LockStatusProps> = props => {
   const { inset, battery, state, onChoose } = props;
-  const { between, isResting, join, layout, leave, signIn } = state;
+  const { between, isResting, join, layouts, leave, question, signIn } = state;
   const { connection } = useNetwork(!isResting);
   const { state: recording } = useRecording();
   const recordingLabel = recording === "recording" ? t`Microphone in use` : t`Microphone use not known`;
@@ -111,9 +116,12 @@ export const LockStatus: FC<LockStatusProps> = props => {
   const { keys, menu } = useBarKeys([
     ...(hasOther && !isChanging ? [{ id: SOMEBODY_ELSE, onPress: chooseOther }] : []),
     ...(hasNetworks ? [{ id: NETWORK }] : []),
+    ...(layouts ? [{ id: LAYOUT }] : []),
     ...(signIn ? [] : [{ id: POWER }]),
-  ], leave?.is === "asks");
+  ], leave?.is === "asks" || question !== undefined, SCREEN);
   const known = useKnownNetworks(!isResting && menu === NETWORK);
+  const { names } = useLayoutNames(layouts);
+  const layout = layouts ? names[layouts.on] : state.layout;
   const sign = connection && networkSign(connection, hasNetworks && join === "goes");
   const items = [
     ...(battery ? [batteryItem(battery)] : []),
@@ -127,7 +135,15 @@ export const LockStatus: FC<LockStatusProps> = props => {
         }
       },
     } satisfies LockBarItem] : [{ kind: "status", testID: NETWORK, ...sign } satisfies LockBarItem]),
-    { kind: "status", testID: "lock-layout", icon: keyboard, label: t`Keyboard Layout: ${layout}`, text: layout },
+    // Always there for a person with several: nobody types a password in another than they think. Who has one alone
+    // knows it, but for the sign-in screen, whose layout is the computer's.
+    ...(layouts ? [{
+      kind: "menu", testID: LAYOUT, trigger: layout, triggerLabel: t`Keyboard Layout: ${layout}`, label: t`Keyboard Layout`,
+      entries: names.map((name, place) => ({ value: String(place), label: name, isChecked: place === layouts.on })),
+      onAction: place => askToType(Number(place)),
+    } satisfies LockBarItem] : signIn ? [
+      { kind: "status", testID: LAYOUT, icon: keyboard, label: t`Keyboard Layout: ${layout}`, text: layout } satisfies LockBarItem,
+    ] : []),
     ...(signIn ? [] : [{
       kind: "menu", testID: POWER, trigger: power, label: t`Power`,
       entries: [
