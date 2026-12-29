@@ -58,7 +58,7 @@ def trace_on():
     if not os.path.exists(f"{T}/trace"):
         say("trace:", sh(f"mount -t tracefs nodev {T}"))
     tw("events/btrfs/btrfs_space_reservation/filter", 'type == "space_info:enospc"')
-    tw("events/btrfs/btrfs_space_reservation/trigger", "stacktrace:4")
+    tw("events/btrfs/btrfs_space_reservation/trigger", "stacktrace:3 if bytes == 393216")
     tw("events/btrfs/btrfs_space_reservation/enable", "1")
     say("loop dio:", {p: open(p).read().strip() for p in glob.glob("/sys/block/loop*/loop/dio")})
 
@@ -70,6 +70,36 @@ def trace_read():
         return lines
     except OSError as e:
         return [str(e)]
+
+
+def refused_at(tr):
+    """The first refused reservations of one write's size (393216), with their
+    stacks."""
+    out, take = [], 0
+    for l in tr:
+        if "enospc" in l and "reserve 393216" in l:
+            take = 1
+        if "<stack trace>" in l:
+            take = 24
+        if take:
+            out.append(l); take -= 1
+    return out[:48] or ["(no refused reservation of 393216 bytes in the trace)"]
+
+
+def one_write_left(path):
+    """4 KiB writes into the set-aside file `path` until one is refused: what
+    is left for bookkeeping is then less than one such write asks for."""
+    buf = mmap.mmap(-1, 4096); buf.write(os.urandom(4096))
+    fd = os.open(path, os.O_WRONLY | os.O_DIRECT)
+    n = 0
+    try:
+        for n in range(200000):
+            os.pwrite(fd, buf, (n * 2654435761 % (1 << 18)) * 4096)
+    except OSError as e:
+        return n, errno.errorcode.get(e.errno)
+    finally:
+        os.close(fd)
+    return n, None
 
 
 def klog(n=60):
@@ -106,6 +136,8 @@ def full(rounds, variant):
             say(f"round {i}: sign-in refused {reply}"); break
         ag.write_file("c1", "known-1", 1 << 20)
         before = numbers(images), unallocated(images)
+        if "exact" in variant:
+            sh(f"mkdir -p {fillp} && touch {fillp}/pad && chattr +C {fillp}/pad && fallocate -l 1G {fillp}/pad && sync")
         ag.fill(fillp)
         if "settled" in variant:
             # The service's pass takes the folder's unused space back; the
@@ -123,6 +155,9 @@ def full(rounds, variant):
                 except OSError:
                     misses += 1
                 k += 1
+            os.sync()
+        if "exact" in variant:
+            say(f"  writes into the set-aside pad until refused: {one_write_left(f'{fillp}/pad')}")
             os.sync()
         if i == 0:
             trace_on()
@@ -142,7 +177,7 @@ def full(rounds, variant):
         if i == 0 or (fail and bad <= 3):
             for k, v in (("before-fill", before), ("after-fill", filled), ("after-meta", metafull), ("lowest", (s.low, None)), ("after-write", after)):
                 say(f"  {k}: {json.dumps(v[0])} unallocated={v[1]}")
-            say("  trace:", *tr[:30], sep="\n  ")
+            say("  trace:", *refused_at(tr), sep="\n  ")
             say("  dmesg:", klog(70))
             say("  journal:", sh("journalctl -u rouge-accounts -n 8 --no-pager -o cat"))
         ag.signout("c1")
@@ -167,8 +202,8 @@ def mini():
     sh(f"rm -rf {root}; mkdir -p {root}/mnt")
     buf = mmap.mmap(-1, 4096); buf.write(os.urandom(4096))
     for case in ("unwritten", "written"):
-        sh(f"umount {root}/mnt; rm -f {root}/outer; truncate -s 3G {root}/outer && mkfs.btrfs -q -f {root}/outer && mount -o loop,enospc_debug {root}/outer {root}/mnt")
-        m = f"{root}/mnt"
+        m = f"{root}/mnt-{case}"
+        sh(f"mkdir -p {m}; truncate -s 3G {root}/{case} && mkfs.btrfs -q -f {root}/{case} && mount -o loop,enospc_debug {root}/{case} {m}")
         sh(f"touch {m}/img && chattr +C {m}/img && fallocate -l 1G {m}/img")
         if case == "written":
             sh(f"dd if=/dev/urandom of={m}/img bs=1M count=1024 conv=notrunc,fsync")
@@ -205,9 +240,9 @@ def mini():
         os.close(fd)
         tr = trace_read()
         say(f"  direct 4 KiB writes into the set-aside file: ok={ok} refused={bad} first_refused={json.dumps(first)}\n  after: {json.dumps(numbers(m))}")
-        say(*tr[:14], sep="\n  ")
-        say(klog(30))
-    sh(f"umount {root}/mnt; rm -rf {root}")
+        say(*refused_at(tr), sep="\n  ")
+        sh(f"umount -l {m}")
+    sh(f"rm -rf {root}")
 
 
 def who():
