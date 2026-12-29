@@ -29,6 +29,7 @@ import time
 UNIT = "rouge-apps-sweep.service"
 CORE = "/usr/share/rouge/flatpak/core"
 RESERVED = "/usr/share/rouge/flatpak/reserved-ids"
+CEILING = "/usr/share/rouge/flatpak/ceiling"
 APP = "com.rougeos.TestSample"
 KIT = "com.rougeos.Platform.Kit"
 TEN = [f"com.rougeos.Sweep{n}" for n in range(10)]
@@ -96,15 +97,19 @@ def quote(text):
 @contextlib.contextmanager
 def any_id(account):
     """Another list of kept ids over the image's: our Flatpak then installs
-    and starts a copy under one of ours."""
-    path = f"/run/sweep-reserved-{account.uid}"
+    and starts a copy under one of ours. And the question at an app's first
+    start is out (os/docs/flatpak-ceiling.md, "the way back"): this account
+    has no desktop that could ask."""
+    path, ceiling = f"/run/sweep-reserved-{account.uid}", f"/run/sweep-ceiling-{account.uid}"
     open(path, "w").write("rouge-reserved-ids 1\norg.rouge.Nobody\n")
-    os.chmod(path, 0o644)
-    sh(f"mount --bind {path} {RESERVED}")
+    sh(f"sed -e 's|^ask files$|filesystem ~/user|' -e '/^ask /d' {CEILING} > {ceiling}")
+    for made, over in ((path, RESERVED), (ceiling, CEILING)):
+        os.chmod(made, 0o644)
+        sh(f"mount --bind {made} {over}")
     try:
         yield
     finally:
-        sh(f"umount {RESERVED}")
+        sh(f"umount {CEILING}; umount {RESERVED}")
 
 
 def export(account, repo, kind, ref, branch, date, metadata, words, files=1):
@@ -221,7 +226,10 @@ def apps_rows(account):
     # The same with the older copy open: a second run of the step.
     account.empty()
     install(account, [copy(OLDER, "open")])
-    said = f"{account.home}/sweep-open.out"
+    # Made here: the account's own folder is not the person's to write.
+    said = f"{account.work}/open.out"
+    open(said, "w").close()
+    os.chown(said, account.uid, account.gid)
     with any_id(account):
         account.as_user(f"systemd-run --user --quiet --collect --unit=sweep-open -p StandardOutput=truncate:{said} -- "
                         f"flatpak run --command=sh {APP} -c 'while sleep 1; do cat /app/words; done'")

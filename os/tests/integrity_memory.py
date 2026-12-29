@@ -235,11 +235,13 @@ def t_memory_question():
         check("asked", came)
         check("person-with-no-desktop-not-paused", came and s.get("nobody") is False)
         screendump(qsock, "MG2-question")
-        # mpris-proxy is in app.slice as freedesktop-sdk has it, and Files runs with no window.
+        # Files runs with no window.
         others = [path for path, frozen in s.get("units", {}).items()
-                  if frozen and not any(n in path for n in ("com.rougeos.Window", "com.rougeos.Idle", "com.rougeos.Hog", "com.rougeos.Files", "mpris-proxy"))]
+                  if frozen and not any(n in path for n in ("com.rougeos.Window", "com.rougeos.Idle", "com.rougeos.Hog", "com.rougeos.Files"))]
         check("nothing-of-the-desktop-paused", came and not others)
         note(f"paused beside the apps: {others}")
+        # A row that is no app's is a service of the desktop's, which nobody can judge.
+        check("only-apps-are-offered", came and all(r.startswith("app ") for r in s["rows"]))
         # A press that began within half a second of the question does nothing.
         time.sleep(1.5)
         pressed = came and press_on("memory-end-app com.rougeos.Hog", "spc")
