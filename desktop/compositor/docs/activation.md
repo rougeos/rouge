@@ -438,6 +438,11 @@ What is typed meanwhile is dropped. It has gone nowhere, so it does not end the 
 counts, gives the keyboard back. A window that nobody asked for takes it only if nobody had it. Holding those
 keys for the new window is the second landing ([type-ahead.md](proposals/type-ahead.md)).
 
+A press may also open nothing: a row of an app's own menu at its icon in the bar (T2301). The shell asks for that
+token with `can-open-nothing` in the place of an app's id, which no app can have. No wait begins, so what is typed
+next goes to the window in front, and ends the token as any typing does. The token is as good as another. The word
+counts from the shell alone; from anybody else no token begins a wait.
+
 ## The app that a token names (T662)
 
 A token that opens something may name the app it is for, with the protocol's `set_app_id`. The shell's piece that shows
