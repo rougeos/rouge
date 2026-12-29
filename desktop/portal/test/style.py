@@ -61,6 +61,9 @@ def main():
     CONFIG.mkdir(parents=True, exist_ok=True)
     CHOICE.parent.mkdir(exist_ok=True)
     DATA.mkdir(parents=True, exist_ok=True)
+    # As the base system's lines make them before the session: the unit may write these alone.
+    for folder in (*FOLDERS, KDE.parent):
+        folder.mkdir(parents=True, exist_ok=True)
     text = (Path(__file__).parent.parent / "units" / UNIT).read_text()
     shipped = "ExecStart=/usr/libexec/rouge-portal/rouge-gtk-style on\n"
     assert text.count(shipped) == 1
@@ -106,7 +109,7 @@ def main():
             f"[Service]\nType=notify\nNotifyAccess=all\n{said}ExecStopPost=-/usr/bin/systemctl --user stop {SESSION}\n")
         app.write_text(f"[Unit]\nPartOf={SESSION}\nAfter={SESSION}\n[Service]\nType=notify\nNotifyAccess=all\n{said}")
         got = start(f"{program} off")
-        check("off: it makes nothing", got == ("success", "inactive", "in time", "off") and not any(map(os.path.lexists, (*FILES, SWITCH, KDE, *(f for f in FOLDERS if f in made)))), got)
+        check("off: it makes nothing", got == ("success", "inactive", "in time", "off") and not any(map(os.path.lexists, (*FILES, SWITCH, KDE))), got)
         got = start(f"{program} on")
         check("on, as it is shipped: both files and the switch are there before the session's apps start", got == ("success", "inactive", "in time", "on") and all(file.is_file() for file in FILES), got)
         check("and the switch names both", SWITCH.exists() and SWITCH.read_text() == "gtk-3.0\ngtk-4.0\n")
@@ -131,6 +134,10 @@ def main():
         check("however often they change their mind", got == [True, False] * 5 and SWITCH.read_text() == "gtk-3.0\ngtk-4.0\n", got)
         got = start(f"{program} off")
         check("off again: nothing is left", got == ("success", "inactive", "in time", "off") and not any(map(os.path.lexists, (*FILES, SWITCH, KDE))), got)
+        for folder in (*FOLDERS, KDE.parent, KDE.parent.parent):
+            folder.rmdir()
+        got = start(f"{program} on")
+        check("with the three folders not there nothing is written, and the session starts all the same", got == ("exit-code", "failed", "in time", "off") and not any(map(os.path.lexists, (*FOLDERS, KDE.parent.parent, SWITCH))), got)
         got = start(f"/bin/sh -c 'echo no >{ELSEWHERE}'")
         check("it can write nowhere else in the home folder, and the session starts all the same", got == ("exit-code", "failed", "in time", "off") and not ELSEWHERE.exists(), got)
         got = start("/bin/sleep 60")

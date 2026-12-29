@@ -427,6 +427,7 @@ def kde_names(bus):
         bus.put({"colorScheme": "light"})
         until(lambda: heard.kde[-1:] == [(GENERAL, "ColorScheme", "RougeLight-f0b100")])
         until(lambda: False, 0.3)
+<<<<<<< HEAD
         heard.kde.clear()
         heard.signals.clear()
         (look / ".new").write_text("[General]\n")
@@ -435,6 +436,32 @@ def kde_names(bus):
         until(lambda: False, 0.25)
         check("KDE's file of ours replaced: KDE's values told again, and no other", len(heard.kde) == 93 and heard.signals == [], (len(heard.kde), heard.signals))
         shutil.rmtree(look)
+=======
+
+        def written(what):
+            """The writer's file, put in its place with no change of the settings."""
+            heard.kde.clear()
+            heard.signals.clear()
+            (look / ".new").write_text(f"[General]\n# {what}\n")
+            (look / ".new").rename(look / "kdeglobals")
+            until(lambda: len(heard.kde) >= 93)
+            until(lambda: False, 0.25)
+            check(f"KDE's file of ours {what}: KDE's values told again, and no other", len(heard.kde) == 93 and heard.signals == [], (len(heard.kde), heard.signals))
+
+        # Not there as the program starts, nor the folders above it.
+        data = bus.work / "home/.local"
+        shutil.rmtree(data, ignore_errors=True)
+        look = data / "share/icons/rouge-look"
+        look.mkdir(parents=True)
+        written("in a folder made while it runs")
+        look.rename(look.with_name("gone"))
+        look.mkdir()
+        written("in a folder put in the old one's place")
+        shutil.rmtree(data / "share/icons")
+        look.mkdir(parents=True)
+        written("after the icons folder went and came")
+        shutil.rmtree(data)
+>>>>>>> kit/t2534-kde
     bus.put({})
     until(lambda: bus.read(APPEARANCE, "color-scheme") == 0)
     for namespace, key in ((GENERAL, "secret-word"), (KDE + "secret-word", "font"), (KDE + "General", "")):

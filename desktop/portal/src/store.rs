@@ -15,7 +15,7 @@ use rustix::fs::{Mode, OFlags, inotify};
 use rustix::io::Errno;
 use tokio::sync::{Notify, watch};
 
-use crate::appearance::{Appearance, ShortcutKey};
+use crate::appearance::{Appearance, MAX, ShortcutKey};
 use crate::say;
 
 const FILE: &str = "appearance.json";
@@ -23,8 +23,6 @@ const FILE: &str = "appearance.json";
 const KDE: &str = "kdeglobals";
 const KEYS: &str = "keyboard.json";
 const FOLDER: &str = "the folder of the settings";
-/// Four keys are some hundred bytes.
-const MAX: u64 = 16 * 1024;
 /// The shortest time between two reads, however often the file is written.
 const PAUSE: Duration = Duration::from_millis(100);
 /// How often to try again when nothing can be watched.
@@ -155,6 +153,7 @@ impl Watch {
         Ok(Self { queue, names: files.iter().map(|file| file.as_bytes()).chain([name.as_bytes()]).map(Vec::from).collect() })
     }
 
+<<<<<<< HEAD
     /// Watches this folder too, for `file` in it. One that is not there is looked for again at the
     /// next wait.
     fn also(mut self, folder: &Path, file: &str) -> io::Result<Self> {
@@ -164,6 +163,37 @@ impl Watch {
             Err(error) => return Err(error.into()),
         }
         self.names.push(file.as_bytes().to_vec());
+=======
+    /// Watches this folder too, for `file` in it, and the nearest folder above it that is there, for the
+    /// coming of this one or of the way to it. No link in its own place is followed.
+    fn also(mut self, folder: &Path, file: &str) -> io::Result<Self> {
+        // Added to what a folder is watched for already, where it is one of the settings' too.
+        let kept = inotify::WatchFlags::ONLYDIR | inotify::WatchFlags::MASK_ADD;
+        let gone = inotify::WatchFlags::DELETE_SELF | inotify::WatchFlags::MOVE_SELF;
+        let written = inotify::WatchFlags::MOVED_TO | inotify::WatchFlags::CLOSE_WRITE;
+        let came = inotify::WatchFlags::CREATE | inotify::WatchFlags::MOVED_TO;
+        let mut is_missing = match inotify::add_watch(&self.queue, folder, kept | gone | written | inotify::WatchFlags::DONT_FOLLOW) {
+            Ok(_) | Err(Errno::LOOP) => false,
+            Err(Errno::NOENT | Errno::NOTDIR) => true,
+            Err(error) => return Err(error.into()),
+        };
+        self.names.push(file.as_bytes().to_vec());
+        let mut below = folder;
+        while let (Some(above), Some(name)) = (below.parent(), below.file_name()) {
+            match inotify::add_watch(&self.queue, above, kept | gone | came) {
+                Ok(_) => {
+                    self.names.push(name.as_bytes().to_vec());
+                    // Made between the two looks: no event will tell of it.
+                    if is_missing && below.symlink_metadata().is_ok_and(|found| found.is_dir()) {
+                        return self.also(folder, file);
+                    }
+                    break;
+                }
+                Err(Errno::NOENT | Errno::NOTDIR) => (below, is_missing) = (above, true),
+                Err(error) => return Err(error.into()),
+            }
+        }
+>>>>>>> kit/t2534-kde
         Ok(self)
     }
 
