@@ -355,8 +355,9 @@ the check's `server_frames` step proves it on both renderers).
   - Its color is the design's `--color-material` over the blur, tinted by the wallpaper as every
     material is, in the window's appearance: what its app says, or what its picture does (below). Four numbers in `src/fill.rs`
     (`bar_tones`), which a plain test holds equal to `kit/design/theme.css`.
-  - In a frame that draws no blur there it is the opaque `--color-chrome`: the blur off, failing,
-    or given to others. The desktop never shows through a bar sharp.
+  - While the blur is off it is the opaque `--color-chrome`. In a frame that draws no blur there for
+    another reason (it failed, or was given to others) it keeps its color, over the wallpaper's even
+    color (T1608). The desktop never shows through a bar sharp.
   - Bars take part last, after every app's own material (`src/schedule.rs`): past the 32 a frame
     blurs, it is a bar that goes without.
   - It is in front of the app's surfaces, so no app paints over it, and its blur leaves out all that
@@ -843,6 +844,10 @@ button held, a press on a stuck window moves neither kind (S8).
   compositor's and the client takes its size from its own theme, the numbers the painter draws
   with. A later version may tell it.
 - **The reserved key to leave fullscreen** (T263, above) comes with the shortcuts.
+- **A banner past the 32 blurs of a frame shows the desktop sharp through its color** (T1608, T2491). Any
+  other material without a blur has the wallpaper's even color behind it. A surface whose blur follows its
+  own pixels (`set_tint`) has not: the color would be seen where it paints nothing. It would have to be cut
+  by those pixels, as the blur is. Left as it is, because so many blurs at once are rare.
 
 - **Who may be the painter (for sub-stage (iv)).** Today any shell process may bind the painter's
   global, and a new one replaces the painter. Every shell process is declared by a root-owned file,
