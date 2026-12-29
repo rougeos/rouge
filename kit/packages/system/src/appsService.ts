@@ -73,6 +73,9 @@ export interface KeptApp {
   readonly branches: readonly KeptBranch[];
   /** As `InstalledApp.hasData`. */
   readonly hasData: boolean | undefined;
+  /** An older build of it is still open. `undefined`: none was seen and what is open cannot be told,
+   *  which is not "no". */
+  readonly isRunning: boolean | undefined;
 }
 
 /** A branch of a removed app, as it was. */
@@ -142,9 +145,11 @@ export interface AppSource {
 export interface InstalledApps {
   /** One for each id. */
   readonly apps: readonly InstalledApp[];
-  /** Removed apps whose data is kept, none of them in `apps`. Missing: the service does not tell,
-   *  which is never "there are none". */
+  /** Removed apps whose data is kept, none of them in `apps`. Missing: the service does not tell, or
+   *  could not read them and has none to show: never "there are none". */
   readonly kept: Given<readonly KeptApp[], never>;
+  /** Whether the index of the kept apps could be read. With `not-known`, `kept` may lack some. */
+  readonly keptApps: "known" | "not-known";
   /** How many more are kept than `kept` has. */
   readonly keptLeftOut: Given<number, never>;
   /** Whether the apps that come with the system could be read. With `not-known`, `apps` may lack some
@@ -445,11 +450,16 @@ function readInstalled(answer: unknown): InstalledApps {
   const o = fieldsOf(answer);
   // A service older than the field reads as `not-known` too: it cannot say that it saw them all.
   const imageApps = oneOf(o.image_apps, ["known"]);
+  const keptApps = oneOf(o.kept_apps, ["known"]);
+  const isOpenKnown = givenText(o, "open_mark", []).kind === "value";
+  const kept = told(o.kept, (v) => listOf(v, (item) => readKept(item, isOpenKnown)));
+  const isNoneUnread = keptApps === "not-known" && kept.kind === "value" && kept.value.length === 0;
   return {
     apps: firstOfEach(listOf(o.apps, (item) => readApp(item, imageApps === "known"))),
     imageApps,
-    kept: told(o.kept, (v) => listOf(v, readKept)),
-    keptLeftOut: told(o.kept_left_out, countOf),
+    kept: isNoneUnread ? { kind: "missing", reason: "not-known" } : kept,
+    keptApps,
+    keptLeftOut: told(keptApps === "known" ? o.kept_left_out : undefined, countOf),
     sharedDisk: given(o, "shared_disk", countOf, ["not-measured"]),
     sources: listOf(o.sources, readSource),
     openMark: givenText(o, "open_mark", []),
@@ -513,8 +523,9 @@ function hasDataOf(v: unknown): boolean | undefined {
   return word === "not-known" ? undefined : word === "yes";
 }
 
-function readKept(item: unknown): KeptApp {
+function readKept(item: unknown, isOpenKnown: boolean): KeptApp {
   const o = fieldsOf(item);
+  const isRunning = o.running === undefined ? undefined : truthOf(o.running);
   return {
     id: textOf(o.id),
     name: givenText(o, "name", ["not-given"]),
@@ -522,6 +533,7 @@ function readKept(item: unknown): KeptApp {
     removedAt: countOf(o.removed),
     branches: listOf(o.branches, readKeptBranch),
     hasData: hasDataOf(o.has_data),
+    isRunning: isRunning || isOpenKnown ? isRunning : undefined,
   };
 }
 
