@@ -50,7 +50,8 @@
 //!   Flatpak app what the user's own processes may do. It must never give an
 //!   app id something it refuses the user's unsandboxed processes: any of
 //!   them can make a scope with that app's name. This crate has no call that
-//!   would let it.
+//!   would let it. [`is_in_user_unit`] names a unit, and tells no more of
+//!   these apart: it keeps a sandboxed app out, and nobody else.
 //! - Where the caller was when it connected: the control group is read at
 //!   the check. A process in a sandbox cannot move; one outside can.
 //! - A connection handed to another process: the answer is about the
@@ -99,6 +100,7 @@ mod secret;
 mod serve;
 mod sys;
 mod text;
+mod user_unit;
 mod wire;
 
 pub mod screen;
@@ -111,6 +113,7 @@ pub use rule::clean;
 pub use secret::{read_secret, Secret, SecretMemory};
 pub use serve::{listen_activated, listen_activated_named, serve};
 pub use text::one_line;
+pub use user_unit::is_in_user_unit;
 pub use wire::{read_message, write_message, ReadError, Slot, Slots};
 
 use std::fmt;
@@ -287,6 +290,14 @@ pub(crate) fn decide<K: Kernel>(k: &K, cred: io::Result<Cred>, pidfd: io::Result
     if a.euid != cred.uid {
         return Err(refuse("the caller's user ID changed after it connected"));
     }
+    let path = group_of(k, &pidfd, a)?;
+    let kind = rule::classify(&path, cred.uid)?;
+    Ok(Caller { uid: cred.uid, kind })
+}
+
+/// The control group of the process that the pidfd said `a` of: read by its
+/// number, and counted only while the pidfd says the same after it.
+fn group_of<K: Kernel>(k: &K, pidfd: &K::Pidfd, a: Info) -> Result<String, Refused> {
     let text = k.read_cgroup(a.pid, CGROUP_MAX).map_err(|e| refuse(format!("the caller's control group could not be read ({e})")))?;
     let path = rule::cgroup_path(&text).ok_or_else(|| refuse("the caller's control group could not be parsed"))?;
     // The path read by number must be the group the pidfd's process is in...
@@ -295,12 +306,11 @@ pub(crate) fn decide<K: Kernel>(k: &K, cred: io::Result<Cred>, pidfd: io::Result
         return Err(refuse("the caller's control group changed while it was read"));
     }
     // ...and that process must still be the same, in the same group.
-    let b = k.info(&pidfd).map_err(|e| refuse(format!("could not repeat the caller check ({e})")))?;
+    let b = k.info(pidfd).map_err(|e| refuse(format!("could not repeat the caller check ({e})")))?;
     if b != a {
         return Err(refuse("the caller changed while it was checked"));
     }
-    let kind = rule::classify(path, cred.uid)?;
-    Ok(Caller { uid: cred.uid, kind })
+    Ok(path.to_string())
 }
 
 /// The second sign: the caller's mounts must agree with its control group.

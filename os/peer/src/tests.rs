@@ -1451,8 +1451,9 @@ mod has_left {
         assert!(!has_left_within(&ours, Duration::from_millis(30)));
         assert!(from.elapsed() >= Duration::from_millis(30), "it waits");
         drop(theirs);
-        assert!(has_left(&ours));
+        // A test beside this one may have forked, and its child holds that end until it execs.
         assert!(has_left_within(&ours, Duration::from_secs(5)));
+        assert!(has_left(&ours));
     }
 }
 
@@ -1477,5 +1478,122 @@ mod published {
         assert!(!path.exists());
         assert!(remove(&dir).is_err(), "what is not a file is an error");
         std::fs::remove_dir_all(dir).unwrap();
+    }
+}
+
+mod user_unit {
+    use crate::user_unit::judge;
+    use crate::{is_in_user_unit, Info, Kernel};
+    use std::cell::Cell;
+    use std::io;
+    use std::os::fd::{AsFd, FromRawFd, OwnedFd};
+
+    const UNIT: &str = "reader.service";
+    const PATH: &str = "/user.slice/user-1000.slice/user@1000.service/session.slice/reader.service";
+
+    /// One process; `then` is what the second look finds.
+    struct Fake {
+        line: String,
+        now: Option<Info>,
+        then: Option<Info>,
+        group: u64,
+        looks: Cell<u32>,
+    }
+
+    impl Kernel for Fake {
+        type Pidfd = ();
+        fn info(&self, _: &()) -> io::Result<Info> {
+            let n = self.looks.replace(self.looks.get() + 1);
+            if n == 0 { self.now } else { self.then }.ok_or_else(|| io::ErrorKind::NotFound.into())
+        }
+        fn read_cgroup(&self, pid: i32, _: usize) -> io::Result<Vec<u8>> {
+            assert_eq!(pid, 42);
+            Ok(self.line.clone().into_bytes())
+        }
+        fn read_mounts(&self, _: i32, _: usize) -> io::Result<Vec<u8>> {
+            unreachable!()
+        }
+        fn cgroup_id(&self, _: &str) -> io::Result<u64> {
+            Ok(self.group)
+        }
+    }
+
+    const SAME: Info = Info { pid: 42, euid: 1000, cgroup_id: 7 };
+
+    fn at(path: &str) -> Fake {
+        Fake { line: format!("0::{path}\n"), now: Some(SAME), then: Some(SAME), group: 7, looks: Cell::new(0) }
+    }
+
+    fn is(f: Fake) -> bool {
+        judge(&f, &(), 1000, UNIT, || true)
+    }
+
+    #[test]
+    fn the_service_itself() {
+        assert!(is(at(PATH)));
+    }
+
+    #[test]
+    fn no_other_place() {
+        let manager = "/user.slice/user-1000.slice/user@1000.service";
+        for (what, path) in [
+            ("another person's manager", PATH.replace("1000", "1001")),
+            ("another slice", format!("{manager}/app.slice/{UNIT}")),
+            ("a name that only ends the same", format!("{manager}/session.slice/my{UNIT}")),
+            ("a name that only begins the same", format!("{PATH}-2.service")),
+            ("a group below it", format!("{PATH}/child")),
+            ("an app's scope", format!("{manager}/app.slice/app-flatpak-org.example.Reader-1.scope")),
+            ("a system unit of the same name", format!("/system.slice/{UNIT}")),
+            ("a way up", format!("{manager}/session.slice/../session.slice/{UNIT}")),
+        ] {
+            assert!(!is(at(&path)), "{what}: {path}");
+        }
+    }
+
+    #[test]
+    fn only_a_services_one_name() {
+        for unit in ["reader.scope", "below/reader.service"] {
+            let f = at(&PATH.replace(UNIT, unit));
+            assert!(!judge(&f, &(), 1000, unit, || true), "{unit}");
+        }
+    }
+
+    #[test]
+    fn what_cannot_be_judged() {
+        assert!(!is(Fake { now: None, ..at(PATH) }), "no such process");
+        assert!(!is(Fake { now: Some(Info { pid: 0, ..SAME }), then: Some(Info { pid: 0, ..SAME }), ..at(PATH) }) , "not in our numbers");
+        assert!(!is(Fake { now: Some(Info { euid: 1001, ..SAME }), then: Some(Info { euid: 1001, ..SAME }), ..at(PATH) }), "another user's process");
+        assert!(!is(Fake { group: 8, ..at(PATH) }), "not the group the process is in");
+        assert!(!is(Fake { then: None, ..at(PATH) }), "gone during the reading");
+        assert!(!is(Fake { then: Some(Info { pid: 43, ..SAME }), ..at(PATH) }), "another number after the reading");
+        assert!(!judge(&at(PATH), &(), 1000, UNIT, || false), "ended");
+    }
+
+    /// Needs a person's service manager: `cargo test -- --ignored`.
+    #[test]
+    #[ignore]
+    fn a_real_service() {
+        let run = |args: &[&str]| {
+            let out = std::process::Command::new(args[0]).args(&args[1..]).output().unwrap();
+            assert!(out.status.success(), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
+            String::from_utf8(out.stdout).unwrap().trim().to_string()
+        };
+        // SAFETY: it only gives a number.
+        let me = unsafe { libc::geteuid() };
+        let unit = format!("rouge-peer-test-{}.service", std::process::id());
+        run(&["systemd-run", "--user", "--collect", "--slice=session.slice", &format!("--unit={unit}"), "sleep", "60"]);
+        let pid: i32 = run(&["systemctl", "--user", "show", "-P", "MainPID", &unit]).parse().unwrap();
+        // SAFETY: a new descriptor that we own, or an error.
+        let pidfd = unsafe {
+            let fd = libc::syscall(libc::SYS_pidfd_open, pid, 0);
+            assert!(fd >= 0);
+            OwnedFd::from_raw_fd(fd as i32)
+        };
+        let is = |uid, unit: &str| is_in_user_unit(pidfd.as_fd(), uid, unit);
+        let (yes, other_unit, other_user) = (is(me, &unit), is(me, "other.service"), is(me + 1, &unit));
+        run(&["systemctl", "--user", "stop", &unit]);
+        assert!(yes, "the service itself");
+        assert!(!other_unit && !other_user);
+        assert!(!is(me, &unit), "ended");
     }
 }
