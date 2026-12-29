@@ -2186,8 +2186,11 @@ What a client can and cannot do today:
       arrow keys move it by 10 points, with Shift by 1, and nothing holds it at a line then.
     - *No app gets* the press, its release or any key meanwhile. The keys for the desktops, for sound and light,
       the lock and another terminal do as ever; every other key does nothing.
-    - *What ends a drag ends it*, and the window stays where it is, in reach: the lock, the session that goes
-      behind, a screen that goes or changes, a window that closes, is minimized or changes its mode.
+    - *What ends a drag ends it*, and the window stays where it is, in reach: the lock, a question for an
+      administrator, the session that goes behind, a screen that goes or changes, a window that closes, is
+      minimized or changes its mode. So does a
+      surface of the shell that takes the keyboard. A question that comes by itself takes none: it stands beside
+      the move, whose keys these still are, and the press that puts the window down is no answer to it.
     - The window has `"moving":true` in the line while it lasts. The dock's program has a screen reader say that it
       has begun, and the keys that end it.
   - Its last word is `{"dock":"look"}`, for an app that could not open: a dock that hides (below) is shown for
