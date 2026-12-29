@@ -120,6 +120,7 @@ An app of another maker that opens a file through the desktop has that file itse
 Between a press on "Open with" and the app's having the file, nothing may use the drive. So Kit, before it hands a file over, asks for a hold on the socket `$XDG_RUNTIME_DIR/rouge-portal/hold`, and our file dialog holds before it answers.
 
 - **Who may ask:** the person's own programs outside a sandbox (`rouge-peer`). An app in a sandbox cannot reach the socket.
+- **How many at once:** four of one process, 16 in all. One more is not answered, and its files go as they would without a hold.
 - **The words:** one line `{"app":"ID","uris":[…]}`, answered `{"paths":[…]}` with `held`, `closed` (on a volume that is not open any more) or `other` for each; without `app`, nothing is held and only what is closed is told. Then `{"handed":["UNIT",…]}`: the files went out, to an app that these units start; or `{"left":true}`: nothing did. A connection that ends without a word counts as `handed`, with no unit.
 - **How long:** while the caller is connected, ten minutes at most. Then while a unit that was asked to start the app has processes, and 60 s more. An app that is seen running has a hold of its own, by the rule above, beside this one. An app outside Flatpak is never seen: its hold ends with those limits. Only a unit named for the app counts.
 - **`held` is proof:** a handle on a volume that is mounted there.
@@ -143,7 +144,7 @@ Who can reach it: every program of the person, directly; every sandboxed app, th
 
 - **What it can do that its caller cannot:** nothing. It runs as the person, answers everyone the same and holds nothing private: how the desktop looks. It checks no caller because no answer depends on one.
 - **What a caller controls:** the list of namespaces of `ReadAll`, which the front end passes on uncut, and the two names of `Read`. The list is refused past 64 names or 255 bytes a name, and nothing of it is kept.
-- **A flood:** a message is measured by its first bytes. Past 511 KB, its header counted, it is read past and not kept, and its sender gets an error. (The bus library alone would hold up to 128 MB for one, and did: 259 MB at most in a flood of the largest.)
+- **A flood:** a message is measured by its first bytes. Past 511 KB, its header counted (8 MB for the answer to a question of the program's own, such as every document that the document portal has), it is read past and not kept, and its sender gets an error. (The bus library alone would hold up to 128 MB for one, and did: 259 MB at most in a flood of the largest.)
   - Now it holds 11 MB at most in a flood of messages just under that length, and less with longer ones. The longest answer of the file dialogs, 1,000 files with 11 MB of addresses, takes it to 32 MB for a moment. Other callers were answered within 1 ms in the median, and after some 0.2 s at the longest (hosted machines, both architectures).
   - Should it ever pass the unit's limit, the kernel ends it. The calls under way get an error, and the next call starts it again, however often that happens.
   - A program of the person's that never stops can keep the others waiting. It could as well end this program itself.

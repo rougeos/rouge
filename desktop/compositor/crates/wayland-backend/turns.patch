@@ -1,0 +1,80 @@
+--- a/src/rs/server_impl/client.rs
++++ b/src/rs/server_impl/client.rs
+@@ -343,9 +343,11 @@
+         })
+     }
+ 
++    /// `may_read`: whether the socket may be read, which is then done once.
+     #[allow(clippy::type_complexity)]
+     pub(crate) fn next_request(
+         &mut self,
++        may_read: &mut bool,
+     ) -> std::io::Result<(Message<u32, OwnedFd>, Object<Data<D>>)> {
+         if self.killed {
+             return Err(rustix::io::Errno::PIPE.into());
+@@ -360,6 +362,9 @@
+                 Ok(msg) => msg,
+                 Err(MessageParseError::MissingData) | Err(MessageParseError::MissingFD) => {
+                     // need to read more data
++                    if !std::mem::take(may_read) {
++                        return Err(rustix::io::Errno::WOULDBLOCK.into());
++                    }
+                     if let Err(e) = self.socket.fill_incoming_buffers() {
+                         if e.kind() != std::io::ErrorKind::WouldBlock {
+                             self.kill(DisconnectReason::ConnectionClosed);
+--- a/src/rs/server_impl/common_poll.rs
++++ b/src/rs/server_impl/common_poll.rs
+@@ -77,28 +77,22 @@
+         ret
+     }
+ 
++    /// Reads one client's socket once and does what it asked. The kernel goes round those that wait
++    /// (epoll_wait(2)), so each has its turn. 0: nobody waits.
+     #[cfg(any(target_os = "linux", target_os = "android", target_os = "redox"))]
+     pub fn dispatch_all_clients(&self, data: &mut D) -> std::io::Result<usize> {
+         use std::os::unix::io::AsFd;
+ 
+         let poll_fd = self.poll_fd();
+         let mut dispatched = 0;
+-        let mut events = Vec::<epoll::Event>::with_capacity(32);
+-        loop {
+-            let buffer = rustix::buffer::spare_capacity(&mut events);
+-            epoll::wait(poll_fd.as_fd(), buffer, Some(&Timespec::default()))?;
++        let mut events = Vec::<epoll::Event>::with_capacity(1);
++        let buffer = rustix::buffer::spare_capacity(&mut events);
++        epoll::wait(poll_fd.as_fd(), buffer, Some(&Timespec::default()))?;
+ 
+-            if events.is_empty() {
+-                break;
+-            }
+-
+-            for event in events.drain(..) {
+-                let id = InnerClientId::from_u64(event.data.u64());
+-                // remove the cb while we call it, to gracefully handle reentrancy
+-                if let Ok(count) = self.dispatch_events_for(data, id) {
+-                    dispatched += count;
+-                }
+-            }
++        for event in events.drain(..) {
++            let id = InnerClientId::from_u64(event.data.u64());
++            // remove the cb while we call it, to gracefully handle reentrancy
++            dispatched = self.dispatch_events_for(data, id).unwrap_or(0).max(1);
+             let cleanup = self.state.lock().unwrap().cleanup();
+             cleanup(&self.handle(), data);
+         }
+@@ -147,13 +141,14 @@
+         client_id: InnerClientId,
+     ) -> std::io::Result<usize> {
+         let mut dispatched = 0;
++        let mut may_read = true;
+         let handle = self.handle();
+         let mut state = self.state.lock().unwrap();
+         loop {
+             let action = {
+                 let state = &mut *state;
+                 if let Ok(client) = state.clients.get_client_mut(client_id.clone()) {
+-                    let (message, object) = match client.next_request() {
++                    let (message, object) = match client.next_request(&mut may_read) {
+                         Ok(v) => v,
+                         Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                             if dispatched > 0 {

@@ -69,7 +69,10 @@ const MAX_LOOKS: usize = 4;
 /// How often it is asked how far it is.
 const BETWEEN_LOOKS: Duration = Duration::from_secs(1);
 
-const MAX_REQUESTS: usize = 16;
+/// In all. The app's half in Files takes twice as many (`kit_core::file_requests`).
+const MAX_REQUESTS: usize = 64;
+/// Of these, an app that has one open already gets one more only while so few are open.
+const MAX_REQUESTS_SHARED: usize = 16;
 const MAX_REQUESTS_OF_ONE: usize = 8;
 /// An app may ask this often: some at a stroke, and then one in this time.
 const AT_A_STROKE: u32 = 4;
@@ -445,7 +448,7 @@ impl Dialogs {
         let of_one = self.requests.values().filter(|open| open.request.app == request.app).count();
         // A path stands for one request. The front end sees to it, and nothing here rests on that.
         let is_known = self.requests.values().any(|open| open.request.handle == request.handle);
-        self.requests.len() >= MAX_REQUESTS || of_one >= MAX_REQUESTS_OF_ONE || is_known
+        is_known || !has_room(self.requests.len(), of_one)
     }
 
     fn begin(&mut self, request: Request, answer: Builder<'static>, now: Instant) {
@@ -992,6 +995,13 @@ fn look_at(id: u64, choice: Choice, progress: Arc<Progress>, home: PathBuf, tell
     Ok(())
 }
 
+/// Whether an app that has `of_one` requests open gets one more, with `all` open: one that has none does
+/// while there is any room, whatever the others have.
+fn has_room(all: usize, of_one: usize) -> bool {
+    let most = if of_one == 0 { MAX_REQUESTS } else { MAX_REQUESTS_SHARED };
+    all < most && of_one < MAX_REQUESTS_OF_ONE
+}
+
 /// Later than any time that is waited for here, it is that time itself.
 fn after(start: Instant, time: Duration) -> Instant {
     start.checked_add(time).unwrap_or(start)
@@ -1020,6 +1030,13 @@ impl Apps {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_app_with_no_dialog_open_gets_one_whatever_the_others_have() {
+        assert!(has_room(0, 0) && has_room(7, 7) && !has_room(8, 8), "one app by itself");
+        assert!(has_room(15, 1) && !has_room(16, 1), "one more, beside others");
+        assert!(has_room(16, 0) && has_room(63, 0) && !has_room(64, 0), "its first");
+    }
 
     #[test]
     fn made_up_apps_do_not_keep_out_the_others() {

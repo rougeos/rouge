@@ -404,6 +404,10 @@ jobs:
     - name: Clippy
       timeout-minutes: 15
       run: cargo clippy --locked --release --all-targets --features test-hooks -- -D warnings
+    # A few seconds: one file of 80 KB is fetched, from where cargo fetches the others.
+    - name: The crate with a change of ours is its release and that change (T109)
+      timeout-minutes: 5
+      run: python3 -I test/crate-check.py
 
   unit-x86_64:
     name: unit tests and clippy (x86_64)
