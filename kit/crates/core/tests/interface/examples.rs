@@ -88,7 +88,7 @@ pub fn opaque() -> Vec<Opaque> {
         ),
         o(
             "style::values::ColorValue",
-            json!(["#abc", "#aabbcc", "#aabbccdd", {"l": "#ffffff", "d": "#000000"}]),
+            json!(["#abc", "#aabbcc", "#aabbccdd", {"l": "#ffffff", "d": "#000000"}, {"a": "accent-ink", "l": "#ffffff", "d": "#000000"}]),
             |v| json!({"tw": {"fill": v}}),
             &[(VALUES, "pub enum ColorValue {")],
         ),

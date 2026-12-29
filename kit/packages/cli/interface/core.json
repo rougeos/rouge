@@ -255,7 +255,8 @@
       "#abc",
       "#aabbcc",
       "#aabbccdd",
-      {"d":"#000000","l":"#ffffff"}
+      {"d":"#000000","l":"#ffffff"},
+      {"a":"accent-ink","d":"#000000","l":"#ffffff"}
     ],
     "style::values::CornerSmoothing": [0.6],
     "style::values::Insets": [[1.0,2.0],[1.0,2.0,3.0,4.0],["50%",null],[null,null,0.0,0.0],true,false],
