@@ -39,7 +39,7 @@ test("a day's name is said while it is one day alone, and from then on the date"
   // The year where it is another one, and never beside a day's name.
   assert.deepEqual(said([eve("2026-12-28T14:05:00Z"), eve("2026-12-23T12:00:00Z")], { now: "2027-01-01T12:00:00Z" }), [
     "Your password was changed by Eve on Monday at 2:05 PM.",
-    "Your password was changed by Eve on December 23 2026.",
+    "Your password was changed by Eve on December 23, 2026.",
   ]);
 });
 
