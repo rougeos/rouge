@@ -2912,17 +2912,18 @@ def cmd_stopanswers(user):
     """T2027: the service's stop with a request of `user` held by the test hook
     where its lock is dropped and neither its end line nor its answer is
     written. A sign-out held and let go once the stop is under way; then a
-    request that is never let go."""
+    request that is never let go; then a sign-in that waits its turn, and one
+    held with its volume open."""
     res = {}
 
-    def held(op, *args, at_step=f"answer {user} 1"):
+    def held(op, *args, at_step=f"answer {user} 1", env=None):
         for p in (PAUSE, PAUSED):
             if os.path.exists(p):
                 os.unlink(p)
         with open(PAUSE, "w") as f:
             f.write(at_step + "\n")
         got = {}
-        th = threading.Thread(target=lambda: got.update(r=fe(op, *args)))
+        th = threading.Thread(target=lambda: got.update(r=fe(op, *args, env=env)))
         th.start()
         end = time.time() + 120
         while not os.path.exists(PAUSED) and th.is_alive() and time.time() < end:
@@ -3007,6 +3008,32 @@ def cmd_stopanswers(user):
     res["queued_answer"] = queued.get("r", (False, {}, 0))[:2]
     res["open_after_the_stop"] = [_mounted(f"/home/{user}"), sorted(glob.glob(f"/dev/mapper/home-{user}*"))]
     res["stop_queued"] = took
+    start()
+
+    # A sign-in held with its volume open and mounted, not yet the person's
+    # home: it has the account's lock, for which the stop has to wait. Held for
+    # longer than the 2 s that the stop gives any request under way (above): until
+    # then it waits without that lock too.
+    def left():
+        """The folder's mappings, and what is mounted at its places."""
+        places = (f"/home/{user}/", f"/run/rouge/accounts/mnt/{user}/")
+        return mapped(user), [p for p, _ in mountinfo() if f"{p}/".startswith(places)]
+
+    cmd_prep(user, "out")
+    at = len(ops_log())
+    req, got, res["held_opening"] = held("signin", user, at_step=f"signin {user} 1", env={"PASSWORD": S["users"][user]["pw"]})
+    res["left_while_held"] = left()
+    stopping, took = stop()
+    res["all_out_opening"] = begun("signout-all", at)
+    stopping.join(5)
+    res["stop_waits_for_it"] = stopping.is_alive()
+    if os.path.exists(PAUSED):
+        os.unlink(PAUSED)
+    req.join(120)
+    stopping.join(330)
+    res["opening_answer"] = got.get("r", (False, {}, 0))[:2]
+    res["left_after"] = left()
+    res["stop_opening"] = took
     start()
     cmd_prep(user, "out")
     return res

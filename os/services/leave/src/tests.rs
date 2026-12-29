@@ -3,12 +3,15 @@
 //! and a `busctl` of the test's own.
 
 use super::*;
+use std::cell::Cell;
 use std::os::fd::OwnedFd;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixListener;
 use std::sync::atomic::Ordering;
 
 const PAUL: &str = r#"{"parameters":{"context":{"UID":1000,"Class":"user","Remote":false},"runtime":{"Id":"4","State":"active"}}}"#;
+/// The sign-in screen's own session, in front.
+const SIGN_IN: &str = r#"{"parameters":{"context":{"UID":849,"Class":"greeter","Remote":false},"runtime":{"Id":"4","State":"active"}}}"#;
 const PAUL_USER: &str = r#"{"parameters":{"context":{"UID":1000,"Name":"paul"},"runtime":{}}}"#;
 
 /// What the sign-out's unit is like while its job runs.
@@ -17,6 +20,38 @@ const UNDER_WAY: &str = "echo Job=71; echo ActiveState=activating";
 const HANGS: &str = "hangs";
 /// In front of a reply: it comes after 0.7 s.
 const SLOW: &str = "slow ";
+
+/// A program of the sign-in screen's user: its number, and the session it runs
+/// in, by its PAM service, its leader and its state.
+#[derive(Clone, Copy)]
+struct Program {
+    pid: Option<i32>,
+    session: Option<(&'static str, i32, &'static str)>,
+}
+const COMPOSITOR: Program = Program { pid: Some(7), session: Some(("rouge-greeter", 7, "active")) };
+thread_local! {
+    /// Which one makes the calls that this thread serves.
+    static CALLER: Cell<Program> = const { Cell::new(COMPOSITOR) };
+}
+/// What `svc` says to `message` of such a program.
+fn once_by(program: Program, svc: &Service, message: &[u8]) -> Vec<String> {
+    CALLER.set(program);
+    let all = once(svc, SIGN_IN_SCREEN, message);
+    CALLER.set(COMPOSITOR);
+    all
+}
+
+impl session::Peer for Program {
+    fn uid(&self) -> Option<u32> {
+        Some(SIGN_IN_SCREEN)
+    }
+    fn pid(&self) -> Option<i32> {
+        self.pid
+    }
+    fn session(&self) -> Option<session::Session> {
+        self.session.map(|(service, leader, state)| session::Session { id: "4".into(), service: service.into(), uid: SIGN_IN_SCREEN, leader, state: state.into() })
+    }
+}
 
 /// A folder of the test's own, with the login service's socket in it.
 struct Fake {
@@ -88,6 +123,14 @@ impl Fake {
         self.program("systemctl", &format!("if [ \"$1\" = show ]; then {show}; else echo \"$@\" > $0.args; {start}; fi"));
     }
 
+    /// The sign-in screen is in front, and nobody is signed in.
+    fn at_sign_in() -> Fake {
+        let f = Fake::new();
+        f.says(SESSIONS, &[&[SIGN_IN]]);
+        f.says("io.systemd.Login.ListUsers", &[&["{}"]]);
+        f
+    }
+
     /// Marie is signed in too, from afar, beside things that are nobody's.
     fn with_marie(self) -> Fake {
         self.says(
@@ -124,6 +167,7 @@ impl Fake {
             prepared_time: Duration::from_secs(600),
             seats: self.dir.join("seats"),
             is_theirs: |_, _| true,
+            peer: |_| Box::new(CALLER.get()),
             prepared: Mutex::default(),
         }
     }
@@ -209,9 +253,12 @@ fn preparing(call: &Call) -> Vec<u8> {
 }
 /// A connection of Paul's on which `call` is prepared: his end.
 fn prepared(svc: &Arc<Service>, call: &Call) -> UnixStream {
+    prepared_by(1000, svc, call)
+}
+fn prepared_by(uid: u32, svc: &Arc<Service>, call: &Call) -> UnixStream {
     let (mut mine, mut its) = sent(&preparing(call));
     let svc = svc.clone();
-    std::thread::spawn(move || svc.attend(&mut its, 1000, true));
+    std::thread::spawn(move || svc.attend(&mut its, uid, true));
     assert_eq!(read_message(&mut mine, 4096, Duration::from_secs(60)).unwrap(), READY);
     mine
 }
@@ -246,6 +293,7 @@ const BAD_REQUEST: &str = r#"{"error":"com.rougeos.Leave.BadRequest","parameters
 const RESTART: Call = Call::Stop(How::Restart);
 const HELD: &str = r#"{"error":"com.rougeos.Leave.Held","parameters":{"lines":[{"who":"W","why":"Y"}]}}"#;
 const LINES: &str = "io.systemd.Login.ListInhibitors";
+const SESSIONS: &str = "io.systemd.Login.ListSessions";
 
 #[test]
 fn only_the_person_at_the_screen() {
@@ -554,6 +602,28 @@ fn a_line_that_comes_between_is_named() {
     assert_eq!(f.orders().len(), 3);
 }
 
+/// The order took its time, was refused for a line, and is not simply given again.
+#[test]
+fn before_a_second_order_all_is_looked_at_as_before_the_first() {
+    let blocked = r#"{"error":"io.systemd.Shutdown.BlockedByInhibitor","parameters":{}}"#;
+    // Somebody else is in front, and the caller's session is still there.
+    for (caller, session, behind) in [(1000, PAUL, session(1000, "user", "online")), (SIGN_IN_SCREEN, SIGN_IN, session(849, "greeter", "online"))] {
+        let f = Fake::new();
+        f.says("io.systemd.Shutdown.Reboot", &[&[blocked], &["{}"]]);
+        f.says(SESSIONS, &[&[session], &[session], &[session], &[&behind]]);
+        assert_eq!(f.call(caller, RESTART).0, [NOT_ALLOWED], "{caller}");
+        assert_eq!(f.orders().len(), 1);
+    }
+    // The first one's time is not taken from the looks after it.
+    assert!(once_in_five(|| {
+        let f = Fake::new();
+        f.says("io.systemd.Shutdown.Reboot", &[&[&format!("{SLOW}{blocked}")]]);
+        f.says(LINES, &[&["{}"], &[&line(0, r#""shutdown""#, "block")]]);
+        let svc = Service { ask_time: Duration::from_millis(600), ..f.service(3) };
+        replies(&svc, 1000, true, sent(&message(&RESTART))).0 == [HELD]
+    }));
+}
+
 #[test]
 fn a_restart_that_does_not_happen_is_said() {
     let f = Fake::new();
@@ -763,6 +833,8 @@ fn a_prepared_caller_that_is_gone_is_the_end_of_it() {
     let (seat, timer) = (Seat::watch(&svc.seats).unwrap(), timer(Duration::from_secs(600)).unwrap());
     let (mine, its) = sent(&message(&RESTART));
     drop(mine);
+    // A program that another test starts holds a copy of it until it runs.
+    while !is_gone(&its, Duration::from_millis(5)) {}
     assert!(!wait(&its, 1000, &seat, &timer));
     // One that only sends no more is there, and hears its answer.
     let mut mine = prepared(&svc, &RESTART);
@@ -928,4 +1000,253 @@ fn told_to_stop_it_waits_two_seconds_at_most() {
     let (r, t) = told_to_stop(&f, &[&message(&RESTART)[..], b"\0"].concat(), |_| f.has_asked("Shutdown.Reboot"));
     assert!(r.is_empty(), "{r:?}");
     assert!((1900..50_000).contains(&t.as_millis()), "{t:?}");
+}
+
+/// What `uid` hears that sends `message` and no more: so what is prepared ends.
+fn once(svc: &Service, uid: u32, message: &[u8]) -> Vec<String> {
+    let ends = sent(message);
+    ends.0.shutdown(std::net::Shutdown::Write).unwrap();
+    replies(svc, uid, true, ends).0
+}
+
+/// `PAUL`, with another user, class or state.
+fn session(uid: u32, class: &str, state: &str) -> String {
+    PAUL.replace("1000", &uid.to_string()).replace(r#""user""#, &format!("{class:?}")).replace(r#""active""#, &format!("{state:?}"))
+}
+
+#[test]
+fn the_sign_in_screen_restarts_and_shuts_down_while_nobody_is_signed_in() {
+    for call in [RESTART, Call::Stop(How::ShutDown)] {
+        // Alone; with its service manager, root from afar and somebody who has
+        // signed out; and past a line of a program whose person is gone.
+        let around = [more(SIGN_IN), more(&session(849, "manager-early", "active")), more(&session(0, "user-early", "active")), session(1001, "user", "closing")];
+        for (sessions, line, skip) in [
+            (&[SIGN_IN][..], "{}", false),
+            (&around.iter().map(|s| s.as_str()).collect::<Vec<_>>(), "{}", false),
+            (&[SIGN_IN], &line(1001, r#""shutdown""#, "block"), true),
+        ] {
+            let f = Fake::at_sign_in();
+            f.says(SESSIONS, &[&[SIGN_IN], &[SIGN_IN], sessions]);
+            f.says(LINES, &[&[line]]);
+            assert_eq!(f.call(SIGN_IN_SCREEN, call).0[0], begun(), "{sessions:?}");
+            assert_eq!(f.orders().len(), 1);
+            assert!(f.orders()[0].contains(&format!(r#""skipInhibitors":{skip}"#)), "{line}");
+        }
+        // The same, prepared first: nothing is begun before the call itself.
+        let f = Fake::at_sign_in().ends_soon();
+        let mine = prepared_by(SIGN_IN_SCREEN, &Arc::new(f.service(30)), &call);
+        assert!(f.orders().is_empty());
+        assert_eq!(then(mine, &message(&call)), [begun(), failed("takenBack")]);
+        assert_eq!(f.orders().len(), 1);
+    }
+}
+
+/// Its user and its class, both, and in front.
+#[test]
+fn nobody_else_passes_for_the_sign_in_screen() {
+    for (uid, sessions) in [
+        // Its user in a session of another class.
+        (849, vec![session(849, "user", "active")]),
+        (849, vec![session(849, "manager-early", "active")]),
+        (849, vec![session(849, "background", "active")]),
+        // Its class with another user: the setup of a new computer, a person.
+        (855, vec![session(855, "greeter", "active")]),
+        (1000, vec![session(1000, "greeter", "active")]),
+        // Behind somebody's desktop, or ending.
+        (849, vec![PAUL.into()]),
+        (849, vec![session(849, "greeter", "online")]),
+        (849, vec![session(849, "greeter", "closing")]),
+        // Somebody else, while it is in front.
+        (1000, vec![SIGN_IN.into()]),
+        (855, vec![SIGN_IN.into()]),
+        (0, vec![SIGN_IN.into()]),
+    ] {
+        for call in CALLS {
+            let f = Fake::at_sign_in();
+            f.says(SESSIONS, &[&sessions.iter().map(|s| s.as_str()).collect::<Vec<_>>()]);
+            for message in [message(&call), preparing(&call)] {
+                assert_eq!(once(&f.service(3), uid, &message), [NOT_ALLOWED], "{uid} {sessions:?}");
+            }
+            assert!(f.orders().is_empty() && !f.dir.join("systemctl.args").exists());
+            // Nor is anything else asked than who is in front.
+            assert!(!f.has_asked("ListInhibitors") && !f.has_asked("ListUsers"));
+        }
+    }
+}
+
+/// The sign-in screen's compositor leads its session. Another program of that
+/// user's, in that session too, hears no name, and nothing is asked for it.
+#[test]
+fn at_the_sign_in_screen_only_the_leader_of_its_session_is_answered() {
+    let fake = || {
+        let f = Fake::at_sign_in();
+        f.says(SESSIONS, &[&[SIGN_IN], &[SIGN_IN], &[&more(SIGN_IN), &session(1001, "user", "online")]]);
+        f.says("io.systemd.Login.ListUsers", &[&[r#"{"parameters":{"context":{"UID":1001,"Name":"marie"}}}"#]]);
+        f
+    };
+    let messages = [message(&RESTART), preparing(&RESTART), message(&Call::Stop(How::ShutDown)), preparing(&Call::Stop(How::ShutDown))];
+    for message in &messages {
+        assert_eq!(once_by(COMPOSITOR, &fake().service(3), message), [needed(&["marie"])]);
+    }
+    for program in [
+        // In the same session, beside the compositor.
+        Program { pid: Some(8), ..COMPOSITOR },
+        // It leads a session that is not the sign-in screen's, or is ending.
+        Program { session: Some(("rouge-signin", 7, "active")), ..COMPOSITOR },
+        Program { session: Some(("rouge-greeter", 7, "closing")), ..COMPOSITOR },
+        // In none, or it has ended.
+        Program { session: None, ..COMPOSITOR },
+        Program { pid: None, ..COMPOSITOR },
+    ] {
+        for message in &messages {
+            let f = fake();
+            assert_eq!(once_by(program, &f.service(3), message), [NOT_ALLOWED]);
+            assert!(f.asked.lock().unwrap().is_empty());
+        }
+    }
+    // A person's programs lead nothing, and are answered.
+    CALLER.set(Program { session: None, ..COMPOSITOR });
+    assert_eq!(Fake::new().call(1000, RESTART).0[0], begun());
+    CALLER.set(COMPOSITOR);
+}
+
+#[test]
+fn another_program_at_the_sign_in_screen_ends_nothing_that_was_prepared() {
+    let f = Fake::at_sign_in().ends_soon();
+    let svc = Arc::new(f.service(30));
+    let mine = prepared_by(SIGN_IN_SCREEN, &svc, &RESTART);
+    for call in [RESTART, Call::Stop(How::ShutDown)] {
+        assert_eq!(once_by(Program { pid: Some(8), ..COMPOSITOR }, &svc, &preparing(&call)), [NOT_ALLOWED]);
+    }
+    assert_eq!(then(mine, &message(&RESTART)), [begun(), failed("takenBack")]);
+    assert_eq!(f.orders().len(), 1);
+}
+
+#[test]
+fn the_sign_in_screen_signs_nobody_out() {
+    let f = Fake::at_sign_in();
+    let svc = f.service(3);
+    for message in [message(&Call::SignOut), preparing(&Call::SignOut)] {
+        assert_eq!(once(&svc, SIGN_IN_SCREEN, &message), [NOT_ALLOWED]);
+    }
+    assert!(!f.dir.join("systemctl.args").exists() && !f.has_asked("ListUsers"));
+}
+
+/// One person is enough: at the screen behind it, from afar, or with no session
+/// but their service manager's.
+#[test]
+fn at_the_sign_in_screen_anybody_who_is_signed_in_takes_an_administrator() {
+    for theirs in [session(1001, "user", "online"), session(1001, "user", "active"), session(1001, "manager", "active")] {
+        let f = Fake::at_sign_in();
+        f.says(SESSIONS, &[&[SIGN_IN], &[SIGN_IN], &[&more(SIGN_IN), &theirs]]);
+        f.says("io.systemd.Login.ListUsers", &[&[r#"{"parameters":{"context":{"UID":1001,"Name":"marie"}}}"#]]);
+        assert_eq!(f.call(SIGN_IN_SCREEN, RESTART).0, [needed(&["marie"])], "{theirs}");
+        assert!(f.orders().is_empty());
+    }
+    // A list without the screen itself is not one to read "nobody" from.
+    // Nor is one that has its service manager alone.
+    for sessions in ["{}".into(), session(0, "user-early", "active"), session(849, "greeter", "closing"), session(849, "manager-early", "active")] {
+        let f = Fake::at_sign_in();
+        f.says(SESSIONS, &[&[SIGN_IN], &[SIGN_IN], &[&sessions]]);
+        assert_eq!(f.call(SIGN_IN_SCREEN, RESTART).0, [failed("unknown")], "{sessions}");
+        assert!(f.orders().is_empty());
+    }
+}
+
+/// What it has prepared is over once somebody's desktop is in front: whether the
+/// seat's file says so, or only the look at the call.
+#[test]
+fn what_the_sign_in_screen_prepared_ends_when_it_goes_behind() {
+    let f = Fake::at_sign_in();
+    let svc = Arc::new(f.service(30));
+    let mine = prepared_by(SIGN_IN_SCREEN, &svc, &RESTART);
+    f.says(SESSIONS, &[&[PAUL]]);
+    assert_eq!(then(mine, &message(&RESTART)), [NOT_ALLOWED]);
+    f.says(SESSIONS, &[&[SIGN_IN]]);
+    let mut mine = prepared_by(SIGN_IN_SCREEN, &svc, &RESTART);
+    f.writes_the_seat();
+    // Or it is closed already.
+    let _ = write_message(&mut mine, &message(&RESTART), WRITE_TIME);
+    assert!(rest(mine).is_empty());
+    // Signed in since, and not in front yet.
+    let mine = prepared_by(SIGN_IN_SCREEN, &svc, &RESTART);
+    f.says(SESSIONS, &[&[SIGN_IN], &[SIGN_IN], &[&more(SIGN_IN), &session(1001, "user", "online")]]);
+    f.says("io.systemd.Login.ListUsers", &[&[r#"{"parameters":{"context":{"UID":1001,"Name":"marie"}}}"#]]);
+    assert_eq!(then(mine, &message(&RESTART)), [needed(&["marie"])]);
+    assert!(f.orders().is_empty());
+}
+
+/// examples.jsonl, which the desktop's own checks read: each of its lines is
+/// brought about here, for each caller that it names.
+#[test]
+fn every_example_is_what_the_service_says() {
+    let examples: Vec<serde_json::Value> = include_str!("../examples.jsonl").lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+    let ready = String::from_utf8(READY.to_vec()).unwrap();
+    let people = ["marie", "jo", "sam", "ada", "ben", "eve", "kim", "lea", "max", "noa", "pia", "tom"];
+    let mut said = std::collections::HashSet::new();
+    for e in &examples {
+        let (name, is_last) = (e["name"].as_str().unwrap(), e["answer"]["continues"].is_null());
+        for (caller, uid, own) in [("person", 1000, PAUL), ("sign_in_screen", SIGN_IN_SCREEN, SIGN_IN)] {
+            let is_named = e["callers"].as_array().unwrap().iter().any(|c| c == caller);
+            let f = if uid == 1000 { Fake::new() } else { Fake::at_sign_in() }.ends_soon();
+            let svc = f.service(if name == "failed-not-yet-after-begun" { 1 } else { 30 });
+            if let Some(request) = e.get("request") {
+                let first = once(&svc, uid, request.to_string().as_bytes()).swap_remove(0);
+                let good = if request["method"] == "com.rougeos.Leave.Prepare" { ready.clone() } else { begun() };
+                assert_eq!(first, if is_named { good } else { NOT_ALLOWED.into() }, "{name} {caller}");
+                continue;
+            }
+            if !is_named {
+                continue;
+            }
+            let with = |n: usize| {
+                let all: Vec<_> = (0..n).map(|i| more(&session(1001 + i as u32, "user", "online"))).chain([own.into()]).collect();
+                let names: Vec<_> = (0..n).map(|i| format!(r#"{{"parameters":{{"context":{{"UID":{},"Name":"{}"}}}},"continues":{}}}"#, 1001 + i, people[i], i + 1 < n)).collect();
+                f.says(SESSIONS, &[&[own], &[own], &all.iter().map(|s| s.as_str()).collect::<Vec<_>>()]);
+                f.says("io.systemd.Login.ListUsers", &[&names.iter().map(|s| s.as_str()).collect::<Vec<_>>()]);
+            };
+            let held = |all: &[(&str, &str)]| {
+                let line = |(who, why): &(&str, &str)| line(0, r#""shutdown""#, "block").replace(r#""W""#, &format!("{who:?}")).replace(r#""Y""#, &format!("{why:?}"));
+                let lines: Vec<_> = all.iter().enumerate().map(|(i, l)| if i + 1 < all.len() { more(&line(l)) } else { line(l) }).collect();
+                f.says(LINES, &[&lines.iter().map(|s| s.as_str()).collect::<Vec<_>>()]);
+            };
+            let mut call = message(&RESTART);
+            match name {
+                "ready" => call = preparing(&RESTART),
+                "begun" | "failed-taken-back" => {}
+                "administrator-needed-one" => with(1),
+                "administrator-needed-several" => with(3),
+                "administrator-needed-more-than-ten" => with(12),
+                "held" => held(&[("fwupd", "Writing the firmware")]),
+                "held-by-several" => held(&[("fwupd", "Writing the firmware"), ("", "")]),
+                "not-allowed" => f.says(SESSIONS, &[&[&session(1009, "user", "active")]]),
+                "bad-request" => call = b"{}".to_vec(),
+                "failed-unknown" => f.says(LINES, &[&["nonsense"]]),
+                "failed-refused" => f.says("io.systemd.Shutdown.Reboot", &[&[r#"{"error":"io.systemd.System","parameters":{"errno":13}}"#]]),
+                "failed-not-yet" => f.says("io.systemd.Shutdown.Reboot", &[&[]]),
+                "failed-not-yet-after-begun" => f.program("busctl", "echo b true"),
+                "failed-sign-out-failed" => call = message(&Call::SignOut),
+                "failed-still-signed-in" => {
+                    f.signs_out("exit 0", "echo ActiveState=inactive");
+                    call = message(&Call::SignOut);
+                }
+                "no-such-method" => call = br#"{"method":"com.rougeos.Leave.Sleep","more":true}"#.to_vec(),
+                "expected-more" => call = br#"{"method":"com.rougeos.Leave.Restart"}"#.to_vec(),
+                _ => panic!("nothing here brings about {name}"),
+            }
+            let all: Vec<serde_json::Value> = once(&svc, uid, &call).iter().map(|r| serde_json::from_str(r).unwrap()).collect();
+            let is_after = e.get("after").is_some_and(|a| a == "begun");
+            assert_eq!(all.len(), 1 + usize::from(is_after || !is_last), "{name} {caller}: {all:?}");
+            assert_eq!(all[usize::from(is_after)], e["answer"], "{name} {caller}");
+        }
+        said.insert(e["answer"]["parameters"]["reason"].as_str().or(e["answer"]["error"].as_str()).unwrap_or(name).to_string());
+    }
+    // None is missing: a new reason or error does not compile here.
+    let reason = |r: Reason| match r {
+        Reason::Unknown | Reason::Refused | Reason::SignOutFailed | Reason::StillSignedIn | Reason::TakenBack | Reason::NotYet => Answer::Failed { reason: r },
+    };
+    let all = [Reason::Unknown, Reason::Refused, Reason::SignOutFailed, Reason::StillSignedIn, Reason::TakenBack, Reason::NotYet].map(reason);
+    for a in all.iter().map(|a| serde_json::from_slice::<serde_json::Value>(&a.bytes()).unwrap()) {
+        assert!(said.contains(a["parameters"]["reason"].as_str().unwrap()), "{a}");
+    }
 }

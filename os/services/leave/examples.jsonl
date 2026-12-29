@@ -1,0 +1,24 @@
+{"name":"prepare-sign-out","callers":["person"],"request":{"method":"com.rougeos.Leave.Prepare","parameters":{"what":"signOut"},"more":true}}
+{"name":"prepare-restart","callers":["person","sign_in_screen"],"request":{"method":"com.rougeos.Leave.Prepare","parameters":{"what":"restart"},"more":true}}
+{"name":"prepare-shut-down","callers":["person","sign_in_screen"],"request":{"method":"com.rougeos.Leave.Prepare","parameters":{"what":"shutDown"},"more":true}}
+{"name":"sign-out","callers":["person"],"request":{"method":"com.rougeos.Leave.SignOut","more":true}}
+{"name":"restart","callers":["person","sign_in_screen"],"request":{"method":"com.rougeos.Leave.Restart","more":true}}
+{"name":"shut-down","callers":["person","sign_in_screen"],"request":{"method":"com.rougeos.Leave.ShutDown","more":true}}
+{"name":"ready","callers":["person","sign_in_screen"],"answer":{"parameters":{"state":"ready"}}}
+{"name":"begun","callers":["person","sign_in_screen"],"answer":{"parameters":{"state":"begun"},"continues":true}}
+{"name":"administrator-needed-one","callers":["person","sign_in_screen"],"answer":{"error":"com.rougeos.Leave.AdministratorNeeded","parameters":{"people":["marie"],"more":0}}}
+{"name":"administrator-needed-several","callers":["person","sign_in_screen"],"answer":{"error":"com.rougeos.Leave.AdministratorNeeded","parameters":{"people":["marie","jo","sam"],"more":0}}}
+{"name":"administrator-needed-more-than-ten","callers":["person","sign_in_screen"],"answer":{"error":"com.rougeos.Leave.AdministratorNeeded","parameters":{"people":["marie","jo","sam","ada","ben","eve","kim","lea","max","noa"],"more":2}}}
+{"name":"held","callers":["person","sign_in_screen"],"answer":{"error":"com.rougeos.Leave.Held","parameters":{"lines":[{"who":"fwupd","why":"Writing the firmware"}]}}}
+{"name":"held-by-several","callers":["person","sign_in_screen"],"answer":{"error":"com.rougeos.Leave.Held","parameters":{"lines":[{"who":"fwupd","why":"Writing the firmware"},{"who":"","why":""}]}}}
+{"name":"not-allowed","callers":["person","sign_in_screen"],"answer":{"error":"com.rougeos.Leave.NotAllowed","parameters":{}}}
+{"name":"bad-request","callers":["person","sign_in_screen"],"answer":{"error":"com.rougeos.Leave.BadRequest","parameters":{}}}
+{"name":"failed-unknown","callers":["person","sign_in_screen"],"answer":{"error":"com.rougeos.Leave.Failed","parameters":{"reason":"unknown"}}}
+{"name":"failed-refused","callers":["person","sign_in_screen"],"answer":{"error":"com.rougeos.Leave.Failed","parameters":{"reason":"refused"}}}
+{"name":"failed-not-yet","callers":["person","sign_in_screen"],"answer":{"error":"com.rougeos.Leave.Failed","parameters":{"reason":"notYet"}}}
+{"name":"failed-taken-back","callers":["person","sign_in_screen"],"after":"begun","answer":{"error":"com.rougeos.Leave.Failed","parameters":{"reason":"takenBack"}}}
+{"name":"failed-not-yet-after-begun","callers":["person","sign_in_screen"],"after":"begun","answer":{"error":"com.rougeos.Leave.Failed","parameters":{"reason":"notYet"}}}
+{"name":"failed-sign-out-failed","callers":["person"],"after":"begun","answer":{"error":"com.rougeos.Leave.Failed","parameters":{"reason":"signOutFailed"}}}
+{"name":"failed-still-signed-in","callers":["person"],"after":"begun","answer":{"error":"com.rougeos.Leave.Failed","parameters":{"reason":"stillSignedIn"}}}
+{"name":"no-such-method","callers":["person","sign_in_screen"],"answer":{"error":"org.varlink.service.MethodNotFound","parameters":{}}}
+{"name":"expected-more","callers":["person","sign_in_screen"],"answer":{"error":"org.varlink.service.ExpectedMore","parameters":{}}}

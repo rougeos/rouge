@@ -559,7 +559,7 @@ fn take_back_shrink(u: &str, id: u64, to: u64, keep: u64, budget: &dyn Fn() -> D
 pub fn shrink_error_kind(e: &str) -> &'static str {
     if e.contains("ended by a signal") {
         "Failed"
-    } else if e.contains("stopped: ") || e.contains("no answer after") || e.contains("is under way on the folder")
+    } else if e.contains("stopped: ") || e.contains("no answer after") || e.contains(UNDER_WAY)
         || e.contains("cancelled") || e.contains("not ended")
     {
         "Busy"
@@ -983,6 +983,10 @@ pub fn allocate_while(f: &File, from: u64, to: u64, stop: &dyn Fn() -> bool) -> 
 const SETTING_ASIDE: &str = "setting space aside";
 
 fn fallocate(f: &File, at: u64, len: u64) -> std::io::Result<()> {
+    #[cfg(test)]
+    if NO_PIECE.get() {
+        return Err(std::io::Error::from_raw_os_error(libc::ENOSPC));
+    }
     // SAFETY: fallocate on an open descriptor; mode 0 allocates. Its error is
     // read inside the step, whose end makes calls of its own.
     let _c = Changing::begin();
@@ -1010,6 +1014,13 @@ thread_local!(static FAIL_READ: std::cell::Cell<u32> = const { std::cell::Cell::
 // The same, for its nth allocation of an image.
 #[cfg(test)]
 thread_local!(static FAIL_ALLOC: std::cell::Cell<u32> = const { std::cell::Cell::new(0) });
+// The same, for its nth reading of the partition without a commit.
+#[cfg(test)]
+thread_local!(static FAIL_SEEN: std::cell::Cell<u32> = const { std::cell::Cell::new(0) });
+// The partition has no room for any piece that this thread allocates, whatever
+// its free space says.
+#[cfg(test)]
+thread_local!(static NO_PIECE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
 
 /// One of them, until dropped.
 struct Changing;
@@ -1393,6 +1404,10 @@ fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
+/// What is said of a folder that another exclusive operation holds. Who reads an
+/// error for "busy" looks for this.
+pub const UNDER_WAY: &str = "is under way on the folder's file system";
+
 /// Nothing exclusive under way on the file system of `dir`, or an error
 /// that says what is.
 pub fn quiet(dir: &File) -> Res<()> {
@@ -1405,18 +1420,22 @@ pub fn quiet(dir: &File) -> Res<()> {
 fn quiet_at(dir: &File, point: &str) -> Res<()> {
     #[cfg(test)]
     if FAKE_OP.lock().unwrap_or_else(|e| e.into_inner()).as_deref() == Some(point) {
-        return Err("an exclusive operation (balance) is under way on the folder's file system (made by the test)".into());
+        return Err(format!("an exclusive operation (balance) {UNDER_WAY} (made by the test)"));
     }
     let _ = point;
     match exclusive_op(dir)?.as_str() {
         "none" => Ok(()),
-        op => Err(format!("an exclusive operation ({op}) is under way on the folder's file system")),
+        op => Err(format!("an exclusive operation ({op}) {UNDER_WAY}")),
     }
 }
 
 /// (the point at which a test's exclusive operation appears)
 #[cfg(test)]
 static FAKE_OP: Mutex<Option<String>> = Mutex::new(None);
+
+/// Run by the root tests as a growth begins, before it reads the size.
+#[cfg(test)]
+static COMES_BACK: Mutex<Option<Box<dyn FnOnce() + Send>>> = Mutex::new(None);
 
 #[cfg(test)]
 pub fn fake_op_at(point: Option<&str>) {
@@ -1830,6 +1849,7 @@ pub struct Open {
     /// item 6).
     pub failed: std::sync::atomic::AtomicBool,
     pub refusal: Mutex<Refusal>,
+    put_off: Mutex<PutOff>,
     seen: Mutex<Option<Have>>,
 }
 
@@ -1894,7 +1914,40 @@ impl Refusal {
     }
 }
 
+/// How long the passes leave a folder's growth alone after one that failed:
+/// twice as long each time, so that one which always fails is some ten tries
+/// (and commits) in an hour, not one every five seconds.
+pub const GROW_AGAIN: Duration = Duration::from_secs(10);
+pub const GROW_AGAIN_MOST: Duration = Duration::from_secs(600);
+
+/// The passes' growths of a folder that failed, since the last that did not. A
+/// sign-in is not bound by it, and starts a new one.
+#[derive(Clone, Debug, Default)]
+struct PutOff {
+    until: Option<Instant>,
+    wait: Duration,
+    /// Where the partition had no room for the first piece: what it said was
+    /// free. With more than that, the folder is asked at once.
+    full: Option<u64>,
+}
+
+impl PutOff {
+    fn failed(&mut self, now: Instant, full: Option<u64>) {
+        self.wait = (self.wait * 2).clamp(GROW_AGAIN, GROW_AGAIN_MOST);
+        (self.until, self.full) = (Some(now + self.wait), full);
+    }
+
+    /// With `free` on the partition.
+    fn holds(&self, now: Instant, free: u64) -> bool {
+        self.until.is_some_and(|t| now < t) && self.full.is_none_or(|f| free < f + PIECE)
+    }
+}
+
 impl Open {
+    fn put_off(&self) -> MutexGuard<'_, PutOff> {
+        self.put_off.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     pub fn refusal(&self) -> MutexGuard<'_, Refusal> {
         self.refusal.lock().unwrap_or_else(|e| e.into_inner())
     }
@@ -1911,7 +1964,7 @@ impl Open {
     /// Not in the watched list until it is put there.
     fn of(image: File, dir: File, mark: bool) -> Open {
         Open { image: Arc::new(image), dir, leaving: std::sync::atomic::AtomicBool::new(false), failed: std::sync::atomic::AtomicBool::new(false),
-               refusal: Mutex::new(Refusal { mark, ..Refusal::default() }), seen: Mutex::new(None) }
+               refusal: Mutex::new(Refusal { mark, ..Refusal::default() }), put_off: Mutex::default(), seen: Mutex::new(None) }
     }
 
     fn has_failed(&self) -> bool {
@@ -2201,6 +2254,10 @@ fn read_committed(dir: &str) -> Res<(u64, u64)> {
 /// itself (every 30 s at most); before the pass acts on what it sees, it
 /// commits and looks again.
 pub fn partition_seen() -> Res<(u64, u64)> {
+    #[cfg(test)]
+    if FAIL_SEEN.replace(FAIL_SEEN.get().saturating_sub(1)) == 1 {
+        return Err("the read failed (made by the test)".into());
+    }
     commit_changes()?;
     statfs_path(crate::folder::IMAGES)
 }
@@ -2262,12 +2319,7 @@ pub struct Have {
 /// Weights: give each folder a weight `w`, and its share is
 /// `pool * w / sum(w)` instead of `pool / n` (nothing else changes).
 pub fn plan(avail: i64, have: &[Have], band: u64, keep: u64) -> Vec<i64> {
-    let n = have.len() as i64;
-    if n == 0 {
-        return Vec::new();
-    }
-    let pool = avail + have.iter().map(|h| h.free as i64).sum::<i64>();
-    let fair = (pool.max(0) / n) & !(PIECE as i64 - 1);
+    let fair = share(avail, have);
     let mut d: Vec<i64> = have
         .iter()
         .map(|h| {
@@ -2289,6 +2341,142 @@ pub fn plan(avail: i64, have: &[Have], band: u64, keep: u64) -> Vec<i64> {
         budget -= *x;
     }
     d
+}
+
+/// The share that `plan` moves each folder toward: what is free above the
+/// reserve and in all of them, divided equally.
+fn share(avail: i64, have: &[Have]) -> i64 {
+    let pool = avail + have.iter().map(|h| h.free as i64).sum::<i64>();
+    (pool.max(0) / have.len().max(1) as i64) & !(PIECE as i64 - 1)
+}
+
+/// One reading of a pass, on which both its rules plan: the partition, and
+/// every open folder.
+struct Look {
+    floor: Floor,
+    /// Free on the partition.
+    free: u64,
+    band: u64,
+    /// As `pass_plan_measured` takes them.
+    have: Vec<Option<(Option<Have>, bool)>>,
+    /// Of a folder that runs out, what is set aside past its end (`past_end`).
+    past: Vec<u64>,
+    /// Not to be asked now for a shrink, for a growth.
+    not_now: Vec<(bool, bool)>,
+}
+
+/// What a folder that runs out gets.
+#[derive(Clone, Debug)]
+struct Room {
+    /// The folder's place in the list.
+    i: usize,
+    free: u64,
+    past: u64,
+    /// The most it may grow by, and what of that is not set aside yet.
+    most: u64,
+    costs: u64,
+    /// The part of `costs` that it gets.
+    new: u64,
+}
+
+impl Room {
+    fn grows(&self) -> u64 {
+        self.most.min(self.past + self.new)
+    }
+
+    /// With `above` really there: what one before it got can cost more than
+    /// that. None: not worth a growth.
+    fn out_of(self, above: u64) -> Option<Room> {
+        let least = if self.free < STEP { PIECE } else { STEP };
+        Some(Room { new: self.new.min(above), ..self }).filter(|r| r.grows() >= least)
+    }
+}
+
+impl Look {
+    /// What the folders may still get.
+    fn above(&self) -> u64 {
+        self.free.saturating_sub(self.floor.kept())
+    }
+
+    /// A folder with less free than this runs out.
+    fn low(&self) -> u64 {
+        self.band.max(settings().min_free)
+    }
+
+    /// The ordinary moves (`pass_plan`); none where none is worth making.
+    fn moves(&self) -> Vec<i64> {
+        let (mut d, _) = pass_plan_measured(&self.floor, self.free as i64, &self.have, self.band);
+        for (d, not_now) in d.iter_mut().zip(&self.not_now) {
+            if if *d < 0 { not_now.0 } else { not_now.1 } {
+                *d = 0;
+            }
+        }
+        self.worth(d)
+    }
+
+    fn worth(&self, mut d: Vec<i64>) -> Vec<i64> {
+        if !d.iter().any(|d| *d < 0 || growth(*d, self.above()) >= PIECE) {
+            d.fill(0);
+        }
+        d
+    }
+
+    /// What the folders that run out get of the room that the ordinary moves
+    /// left (T2479). `plan` moves nothing smaller than the band, which holds
+    /// back small moves to and fro, and would so refuse a write with up to a
+    /// band free beside it.
+    ///
+    /// For the folders with less free than the band, or than `min_free`: equal
+    /// parts, and what one cannot take goes to the others. Measured now only: a
+    /// busy folder counts with what it last read, and one never measured as if
+    /// it had nothing free.
+    ///
+    /// None gets more than brings it to its share (or to `min_free`), so that
+    /// `plan` never takes back what was given here, and the two do not go round
+    /// for ever. One with `STEP` free waits until there is a whole `STEP` for
+    /// it, so that room freed bit by bit is not a resize at every pass.
+    ///
+    /// What is set aside past a folder's end counts as its own: under `STEP`
+    /// after a shrink, and all of its room where a growth failed after it had
+    /// set that aside.
+    fn last_room(&self) -> Vec<Room> {
+        let all: Vec<Have> = self.have.iter().flatten().map(|h| h.0.unwrap_or(NO_HAVE)).collect();
+        let mut low: Vec<Room> = Vec::new();
+        for (i, h) in self.have.iter().enumerate() {
+            let Some((Some(h), true)) = *h else { continue };
+            if h.free >= self.low() || self.not_now[i].1 {
+                continue;
+            }
+            let past = self.past[i];
+            let to = (share((self.above() + past) as i64, &all) as u64).max(settings().min_free);
+            let most = round_down(h.max.saturating_sub(h.size).min(to.saturating_sub(h.free)));
+            low.push(Room { i, free: h.free, past, most, costs: most.saturating_sub(past), new: 0 });
+        }
+        low.retain(|r| r.most >= PIECE);
+        // Who takes least comes first, so that what it leaves is still shared out.
+        low.sort_by_key(|r| (r.costs, r.free));
+        loop {
+            let (mut left, n) = (self.above(), low.len());
+            for (k, r) in low.iter_mut().enumerate() {
+                r.new = round_down(left / (n - k) as u64).min(r.costs);
+                left -= r.new;
+            }
+            // One that has to wait takes no part, the one with the most free
+            // first: the others share all of it.
+            let waits = (0..n).filter(|k| low[*k].free >= STEP && low[*k].grows() < STEP).max_by_key(|k| low[*k].free);
+            let Some(k) = waits else { break };
+            low.remove(k);
+        }
+        low.retain(|r| r.grows() >= PIECE);
+        low
+    }
+}
+
+/// What a move of `d` bytes grows a folder by, with `above` there for it. Of
+/// one that a shrink is to pay for which does not come, less than `STEP` is not
+/// worth a growth: it would be one at every pass.
+fn growth(d: i64, above: u64) -> u64 {
+    Some(round_down((d.max(0) as u64).min(above))).filter(|by| *by >= STEP).unwrap_or(0)
 }
 
 /// The thresholds of spec 31 section 3, for "space you can still use" on a
@@ -2326,15 +2514,26 @@ fn grow_open(user: &str, o: &Open, by: u64) -> Res<u64> {
 /// target, so that the old size coming back would look like a growth, and the
 /// growth asked for would be a shrink.
 fn grow_within(user: &str, o: &Open, by: u64, budget: Duration, gives_way: &dyn Fn() -> bool) -> Res<u64> {
+    grow_by(user, o, &|_| Ok(by), budget, gives_way).map(|(_, now)| now)
+}
+
+/// The same, by what `by` says once the file system has the size it is told:
+/// what is set aside past the end is read from that size alone. The size before
+/// and after.
+fn grow_by(user: &str, o: &Open, by: &dyn Fn(u64) -> Res<u64>, budget: Duration, gives_way: &dyn Fn() -> bool) -> Res<(u64, u64)> {
     if strays(user) > 0 {
         return Err(EARLIER.into());
+    }
+    #[cfg(test)]
+    if let Some(f) = COMES_BACK.lock().unwrap_or_else(|e| e.into_inner()).take() {
+        f();
     }
     quiet(&o.dir)?;
     let stop = || o.is_leaving() || o.has_failed();
     let (size, _) = dev_info(&o.dir)?;
-    let to = size.saturating_add(by).min(max_fs(&o.image)?);
+    let to = size.saturating_add(by(size)?).min(max_fs(&o.image)?);
     if to <= size || stop() || gives_way() {
-        return Ok(size);
+        return Ok((size, size));
     }
     // A request that comes now stops the setting aside, never what follows:
     // what is set aside is grown into, or no plan would count it again.
@@ -2345,7 +2544,7 @@ fn grow_within(user: &str, o: &Open, by: u64, budget: Duration, gives_way: &dyn 
     }
     let to = round_down(reached - DATA_OFFSET);
     if to <= size || stop() {
-        return Ok(size);
+        return Ok((size, size));
     }
     let r = resize(user, &o.dir, to, budget, &stop);
     let (now, _) = dev_info(&o.dir)?;
@@ -2353,10 +2552,11 @@ fn grow_within(user: &str, o: &Open, by: u64, budget: Duration, gives_way: &dyn 
         // The kernel clears its mark as it grows.
         let mut f = o.refusal();
         (f.mark, f.told) = (false, false);
+        *o.put_off() = PutOff::default();
     }
     r?;
     rouge_peer::log!("{user:?}: grown from {} to {} MiB", size >> 20, now >> 20);
-    Ok(now)
+    Ok((size, now))
 }
 
 /// Whether the resize that ended as `r` was seen to grow the file system: also
@@ -2745,7 +2945,8 @@ fn have_of(o: &Open) -> Have {
 
 fn try_have_of(o: &Open) -> Res<Have> {
     let (size, _) = dev_info(&o.dir)?;
-    let (_, free) = statfs(&o.dir)?;
+    // Never more than its size, whatever a damaged folder says.
+    let free = statfs(&o.dir)?.1.min(size);
     let have = Have { size, free, max: max_fs(&o.image)? };
     *o.seen.lock().unwrap_or_else(|e| e.into_inner()) = Some(have);
     Ok(have)
@@ -2809,8 +3010,13 @@ fn shrink_watched(u: &str, o: &Open, to: u64, keep: u64, budget: Duration, gives
 /// take back is the `Floor`'s, read once (the reserve, or a floor held for an
 /// update: F2, F4, G1, G2).
 ///
+/// What the moves leave above that line goes to the folders that run out
+/// (`Look::last_room`), if the moves are done by then: with one still to make,
+/// it is the next pass's.
+///
 /// It commits the partition only for what the service itself changed there,
-/// and before it changes something (T617): with nothing to do, no commit.
+/// and before it changes something (T617): with nothing to do, no commit, and
+/// every folder looked at once.
 ///
 /// Nobody waits for it, so it ends as soon as a request waits for the space
 /// lock (T1557): what is left is the next pass's.
@@ -2820,38 +3026,19 @@ fn rebalance_pass() -> Vec<String> {
         return done;
     }
     let open = listed(None);
-    let growth = |d: i64, free: i64, line: i64| round_down((d.max(0) as u64).min((free - line).max(0) as u64));
-    let acts = |d: &[i64], free: i64, line: i64| d.iter().any(|d| *d < 0 || growth(*d, free, line) >= PIECE);
-    let look = |p: Res<(u64, u64)>| {
-        let (psize, pfree) = p.ok()?;
-        let (have, refused): (Vec<Option<(Option<Have>, bool)>>, Vec<bool>) = open.iter().map(|(u, id)| {
-            let (now, refused) = with_folder(u, *id, |o| (try_have_of(o).ok(), o.refused_lately())).unwrap_or((None, false));
-            (now.map(|h| (Some(h), true)).or_else(|| fetch(u, *id).map(|_| (last_seen(u, *id), false))), refused)
-        }).unzip();
-        // Each folder keeps min_free, hold or not (G1); grows only from
-        // above the reserve or the floor held (G2).
-        let free = short_in_test(pfree) as i64;
-        let (mut d, line) = pass_plan_measured(&Floor::now(psize), free, &have, band(psize));
-        let asked: Vec<bool> = have.iter().map(|h| h.is_some_and(|h| h.1)).collect();
-        let have: Vec<Have> = have.into_iter().map(|h| h.and_then(|h| h.0).unwrap_or(NO_HAVE)).collect();
-        // Not a folder that refused it lately.
-        for (d, _) in d.iter_mut().zip(refused).filter(|(d, r)| **d < 0 && *r) {
-            *d = 0;
-        }
-        Some((have, d, line, free, asked))
-    };
     // Committed at once after changes of the service's own.
     let fresh = uncommitted();
-    let Some(mut seen) = look(if fresh { partition() } else { partition_seen() }) else { return done };
-    if acts(&seen.1, seen.3, seen.2) && !fresh {
+    let Some(mut now) = look(&open, if fresh { partition() } else { partition_seen() }) else { return done };
+    let mut d = now.moves();
+    if !fresh && (d.iter().any(|d| *d != 0) || !now.last_room().is_empty()) {
         // Something to do, on numbers up to 30 s old: read again, committed.
         if somebody_waits() {
             return done;
         }
-        let Some(now) = look(partition()) else { return done };
-        seen = now;
+        let Some(again) = look(&open, partition()) else { return done };
+        now = again;
+        d = now.moves();
     }
-    let (have, mut d, line, free, _) = seen;
     if d.iter().any(|d| *d < 0) {
         // For a moment after btrfs has removed an empty chunk, the partition
         // reads up to that much short (T922). Nobody waits for this pass: a
@@ -2873,27 +3060,24 @@ fn rebalance_pass() -> Vec<String> {
         }
         #[cfg(test)]
         SECOND_LOOKS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        let Some(again) = look(partition_seen()) else { return done };
-        second_reading(&mut d, &again.1, &again.4);
+        let Some(again) = look(&open, partition_seen()) else { return done };
+        let asked: Vec<bool> = again.have.iter().map(|h| h.is_some_and(|h| h.1)).collect();
+        second_reading(&mut d, &again.moves(), &asked);
+        d = now.worth(d);
     }
-    if !acts(&d, free, line) {
-        if !somebody_waits() {
-            levels();
-        }
-        return done;
-    }
+    let size = |i: usize| now.have[i].and_then(|h| h.0).unwrap_or(NO_HAVE).size;
     for (i, (u, id)) in open.iter().enumerate().filter(|(i, _)| d[*i] < 0) {
         if somebody_waits() {
             return done;
         }
-        let to = have[i].size.saturating_sub(d[i].unsigned_abs());
+        let to = size(i).saturating_sub(d[i].unsigned_abs());
         let shrink = |o: &Open| {
             let r = shrink_watched(u, o, to, settings().min_free, settings().shrink_budget, &somebody_waits);
             let _ = try_have_of(o);
             r
         };
         match with_folder(u, *id, shrink) {
-            Some(Ok(Some(n))) => done.push(format!("{u}: {} -> {} MiB", have[i].size >> 20, n >> 20)),
+            Some(Ok(Some(n))) => done.push(format!("{u}: {} -> {} MiB", size(i) >> 20, n >> 20)),
             Some(Ok(None)) => done.push(format!("{u}: shrink stopped for a request that waits")),
             Some(Err(e)) => done.push(format!("{u}: shrink failed: {e}")),
             None => done.push(format!("{u}: busy or signed out, not shrunk")),
@@ -2904,29 +3088,101 @@ fn rebalance_pass() -> Vec<String> {
             return done;
         }
         // Recomputed: a shrink may have given back less than planned.
-        let Ok((_, f)) = partition_seen() else { break };
-        let by = growth(d[i], f as i64, line);
+        let Ok((_, free)) = partition_seen() else { return done };
+        let by = growth(d[i], free.saturating_sub(now.floor.kept()));
         if by < PIECE {
             continue;
         }
-        let grow = |o: &Open| {
-            let r = grow_within(u, o, by, Duration::from_secs(60), &somebody_waits);
-            if let Err(e) = &r {
-                o.note(u, e);
-            }
-            let _ = try_have_of(o);
-            r
-        };
-        match with_folder(u, *id, grow) {
-            Some(Ok(n)) => done.push(format!("{u}: {} -> {} MiB", have[i].size >> 20, n >> 20)),
-            Some(Err(e)) => done.push(format!("{u}: grow failed: {e}")),
-            None => {}
-        }
+        done.extend(grow_in_pass(u, *id, free, &|_, _| Ok(by)));
+    }
+    // What the moves really left: a shrink that did not happen is no room.
+    let low = now.have.iter().flatten().any(|h| h.0.is_some_and(|h| h.free < now.low()));
+    if low && d.iter().any(|d| *d != 0) && !somebody_waits() {
+        let Some(after) = look(&open, partition_seen()) else { return done };
+        now = after;
+    }
+    if now.moves().iter().all(|d| *d == 0) {
+        done.extend(give_last_room(&open, &now));
     }
     if !somebody_waits() {
         levels();
     }
     done
+}
+
+/// The open folders and the partition as a pass sees them. None: `p` could not
+/// be read.
+fn look(open: &[(String, u64)], p: Res<(u64, u64)>) -> Option<Look> {
+    #[cfg(test)]
+    LOOKED.set(LOOKED.get() + 1);
+    let (psize, pfree) = p.ok()?;
+    // Each folder keeps min_free, hold or not (G1); grows only from above the
+    // reserve or the floor held (G2).
+    let mut l = Look { floor: Floor::now(psize), free: short_in_test(pfree), band: band(psize), have: Vec::new(), past: Vec::new(), not_now: Vec::new() };
+    let low = l.low();
+    for (u, id) in open {
+        let read = with_folder(u, *id, |o| {
+            let h = try_have_of(o).ok();
+            let runs_out = h.filter(|h| h.free < low);
+            let past = runs_out.and_then(|h| past_end(o, h.size).ok()).unwrap_or(0);
+            let grows = !o.is_leaving() && !o.has_failed() && strays(u) == 0 && !o.put_off().holds(Instant::now(), l.free)
+                && (runs_out.is_none() || quiet(&o.dir).is_ok());
+            (h, past, (o.refused_lately(), !grows))
+        });
+        let (h, past, not_now) = read.unwrap_or((None, 0, (false, false)));
+        l.have.push(h.map(|h| (Some(h), true)).or_else(|| fetch(u, *id).map(|_| (last_seen(u, *id), false))));
+        l.past.push(past);
+        l.not_now.push(not_now);
+    }
+    Some(l)
+}
+
+/// One folder's growth in a pass, by what `by` says of its size (`grow_by`).
+/// Its line for the journal; none if it is busy or did not grow. One that
+/// failed, or found no room for its first piece with `free` on the partition,
+/// is put off (`PutOff`); not one that was stopped, or is busy. One that was
+/// stopped for a request which is gone by now counts as failed: ten seconds.
+fn grow_in_pass(u: &str, id: u64, free: u64, by: &dyn Fn(&Open, u64) -> Res<u64>) -> Option<String> {
+    with_folder(u, id, |o| {
+        let r = grow_by(u, o, &|size| by(o, size), Duration::from_secs(60), &somebody_waits);
+        if let Err(e) = &r {
+            o.note(u, e);
+        }
+        let _ = try_have_of(o);
+        match &r {
+            Ok((was, now)) if now > was => return Some(format!("{u}: {} -> {} MiB", was >> 20, now >> 20)),
+            _ if somebody_waits() || o.is_leaving() => {}
+            Err(e) if e == EARLIER || e.contains(UNDER_WAY) => {}
+            _ => o.put_off().failed(Instant::now(), r.is_ok().then_some(free)),
+        }
+        r.err().map(|e| format!("{u}: grow failed: {e}"))
+    })
+    .flatten()
+}
+
+/// The last step of a pass, on the reading `now`.
+fn give_last_room(open: &[(String, u64)], now: &Look) -> Vec<String> {
+    let mut done = Vec::new();
+    for r in now.last_room() {
+        if somebody_waits() {
+            break;
+        }
+        let Ok((_, free)) = partition_seen() else { break };
+        let Some(r) = r.out_of(free.saturating_sub(now.floor.kept())) else { continue };
+        let (u, id) = &open[r.i];
+        done.extend(grow_in_pass(u, *id, free, &|o, size| Ok(Room { past: past_end(o, size)?, ..r }.grows())));
+    }
+    done
+}
+
+/// What is set aside already past the end of a file system of `size` bytes, to
+/// the first hole: a shrink leaves up to `STEP`, a growth that failed all that
+/// it was to grow by. A growth takes it along: it costs the partition nothing,
+/// and room that stays above the line because of it would be given again at the
+/// next pass.
+fn past_end(o: &Open, size: u64) -> Res<u64> {
+    let (end, to) = (DATA_OFFSET + size, file_len(&o.image)?);
+    Ok(holes(&o.image, end, to)?.first().map_or(to, |h| h.0).saturating_sub(end))
 }
 
 /// How long after the first a shrink's second reading of the partition is.
@@ -2954,6 +3210,10 @@ static SECOND_LOOKS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicU
 
 #[cfg(test)]
 static SHORT: Mutex<Option<(u64, Instant)>> = Mutex::new(None);
+
+// How often this thread's passes looked at every folder.
+#[cfg(test)]
+thread_local!(static LOOKED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) });
 
 /// The least free space a sign-in must give a folder whose file system can
 /// be at most `max`: the setting, or a quarter of a small folder.
@@ -4552,6 +4812,403 @@ mod tests {
         assert_eq!(plan(-(4 * G as i64), &[h(4 * G, G)], 64 * M, 256 * M), vec![-(768 * M as i64)]);
     }
 
+    /// Folders as the passes see them, and what is free on the partition
+    /// (T2479), moved with the service's own plans (`Look`).
+    #[derive(Clone, Debug)]
+    struct Shared {
+        /// Free above the floor; below 0, that much of the reserve is gone.
+        left: i64,
+        floor: Floor,
+        have: Vec<Have>,
+        /// What is set aside past the end of each.
+        past: Vec<u64>,
+        reads: Vec<Reads>,
+        /// Of a growth, the part in `n` that each file system keeps for itself
+        /// and never shows as free; 0: none.
+        keeps: Vec<u64>,
+        /// How many more growths of each fail once their room is set aside, or
+        /// find no room for the first piece.
+        fails: Vec<usize>,
+        no_piece: Vec<usize>,
+        put_off: Vec<PutOff>,
+        /// What a growth costs the partition besides.
+        besides: u64,
+        band: u64,
+        now: Instant,
+        /// Resizes asked for, and commits for a second look.
+        asked: usize,
+        commits: usize,
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Reads {
+        Now,
+        Busy,
+        Never,
+        /// Leaving, failed, or a program on it has not ended.
+        CannotGrow,
+    }
+
+    /// The reserve in the model.
+    const KEPT: u64 = 4 * G;
+
+    impl Shared {
+        fn new(left: u64, have: &[Have]) -> Shared {
+            let n = have.len();
+            Shared { left: left as i64, floor: Floor { reserve: KEPT, held: 0 }, have: have.to_vec(), past: vec![0; n], reads: vec![Reads::Now; n],
+                     keeps: vec![0; n], fails: vec![0; n], no_piece: vec![0; n], put_off: vec![PutOff::default(); n], besides: 0, band: G,
+                     now: Instant::now(), asked: 0, commits: 0 }
+        }
+
+        fn free(&self) -> u64 {
+            (self.floor.kept() as i64 + self.left).max(0) as u64
+        }
+
+        fn look(&self) -> Look {
+            let have = self.have.iter().zip(&self.reads).map(|(h, r)| {
+                Some(((*r != Reads::Never).then_some(*h), matches!(r, Reads::Now | Reads::CannotGrow)))
+            });
+            let not_now = self.put_off.iter().zip(&self.reads).map(|(p, r)| (false, *r == Reads::CannotGrow || p.holds(self.now, self.free())));
+            let mut l = Look { floor: self.floor, free: self.free(), band: self.band, have: have.collect(), past: self.past.clone(), not_now: not_now.collect() };
+            for (p, h) in l.past.iter_mut().zip(&self.have) {
+                *p = if h.free < l.band.max(settings().min_free) { *p } else { 0 };
+            }
+            l
+        }
+
+        /// As `grow_by` does it: what is set aside already is used first.
+        fn grow(&mut self, i: usize, by: u64) {
+            self.asked += 1;
+            if self.no_piece[i] > 0 {
+                self.no_piece[i] -= 1;
+                let free = self.free();
+                return self.put_off[i].failed(self.now, Some(free));
+            }
+            let by = by.min(self.have[i].max - self.have[i].size);
+            let new = by.saturating_sub(self.past[i]);
+            assert!(new as i64 <= self.left.max(0), "the reserve, or a floor, was touched: {self:?}");
+            self.left -= (new + self.besides) as i64;
+            self.past[i] += new;
+            if self.fails[i] > 0 {
+                self.fails[i] -= 1;
+                return self.put_off[i].failed(self.now, None);
+            }
+            self.past[i] -= by;
+            self.put_off[i] = PutOff::default();
+            let kept = by.checked_div(self.keeps[i]).unwrap_or(0);
+            let h = &mut self.have[i];
+            (h.size, h.free) = (h.size + by, h.free + by - kept);
+        }
+
+        /// As the punch does it: from the next multiple of `STEP`.
+        fn shrink(&mut self, i: usize, by: u64) {
+            self.asked += 1;
+            let h = &mut self.have[i];
+            let had = h.size + self.past[i];
+            (h.size, h.free) = (h.size - by, h.free - by);
+            let now = had.min(punch_from(DATA_OFFSET + h.size) - DATA_OFFSET);
+            self.left += (had - now) as i64;
+            self.past[i] = now - h.size;
+        }
+
+        /// One pass, and the five seconds after it. What each folder got.
+        fn pass(&mut self) -> Vec<i64> {
+            let was: Vec<i64> = self.have.iter().map(|h| h.size as i64).collect();
+            let mut now = self.look();
+            let d = now.moves();
+            let acts = d.iter().any(|d| *d != 0);
+            self.commits += usize::from(acts || !now.last_room().is_empty());
+            for i in (0..d.len()).filter(|i| d[*i] < 0) {
+                self.shrink(i, d[i].unsigned_abs());
+            }
+            for i in (0..d.len()).filter(|i| d[*i] > 0) {
+                let by = growth(d[i], self.left.max(0) as u64);
+                if by >= PIECE {
+                    self.grow(i, by);
+                }
+            }
+            if acts {
+                now = self.look();
+            }
+            if now.moves().iter().all(|d| *d == 0) {
+                for r in now.last_room() {
+                    assert!(self.reads[r.i] == Reads::Now, "{self:?}");
+                    if let Some(r) = r.out_of(self.left.max(0) as u64) {
+                        self.grow(r.i, r.grows());
+                    }
+                }
+            }
+            self.now += Duration::from_secs(5);
+            self.have.iter().zip(was).map(|(h, was)| h.size as i64 - was).collect()
+        }
+
+        /// The passes that ask for something until one asks for nothing.
+        fn passes(&mut self) -> usize {
+            (0..1000).find(|_| {
+                let was = (self.asked, self.commits);
+                self.pass();
+                (self.asked, self.commits) == was
+            }).unwrap_or_else(|| panic!("never at rest: {self:?}"))
+        }
+    }
+
+    /// Full, or nearly: `free` free, at the end of its image.
+    fn at_its_end(free: u64) -> Have {
+        Have { size: 10 * G, free, max: 10 * G }
+    }
+
+    // Task T2479: the band keeps nothing from a folder that runs out.
+    #[test]
+    fn a_folder_that_runs_out_gets_what_is_left_under_the_band() {
+        let given = |left: u64, have: &[Have]| Shared::new(left, have).pass().iter().map(|d| d / M as i64).collect::<Vec<_>>();
+        // A disk of 200 GB and more: its band is 1 GiB.
+        assert_eq!(given(900 * M, &[h(100 * G, 0)]), [900]);
+        // However little, in whole pieces.
+        assert_eq!(given(3 * M + 7, &[h(100 * G, 0)]), [3]);
+        assert_eq!(given(M - 1, &[h(100 * G, 0)]), [0]);
+        // One that has some waits for a whole 64 MiB; one with enough gets none.
+        assert_eq!(given(63 * M, &[h(100 * G, 64 * M)]), [0]);
+        assert_eq!(given(64 * M, &[h(100 * G, 64 * M)]), [64]);
+        assert_eq!(given(900 * M, &[h(100 * G, G - M)]), [900]);
+        assert_eq!(given(900 * M, &[h(100 * G, G)]), [0]);
+        // Nothing from the reserve.
+        let mut below = Shared::new(0, &[h(100 * G, 0)]);
+        below.left = -5;
+        assert_eq!(below.pass(), [0]);
+        // Of a floor held for an update, only what is above it.
+        let mut held = Shared::new(400 * M, &[h(100 * G, 0)]);
+        held.floor.held = KEPT + 500 * M;
+        assert_eq!((held.pass(), held.left), (vec![400 * M as i64], 0));
+        // Beside a folder with enough: all of it. Nobody shrinks for it.
+        assert_eq!(given(900 * M, &[h(100 * G, 0), h(100 * G, 3 * G / 2)]), [900, 0]);
+        // Two that run out: half each, up to the same free space.
+        assert_eq!(given(900 * M, &[h(100 * G, 0), h(100 * G, 0)]), [450, 450]);
+        assert_eq!(given(900 * M, &[h(100 * G, 0), h(100 * G, 200 * M)]), [550, 350]);
+        // The ordinary moves come first and stay as they were.
+        // A shrink's punch leaves what is under 64 MiB, here 48.
+        assert_eq!(given(0, &[h(30 * G, 20 * G), h(2 * G, 0)]), [-10 * 1024, 10 * 1024 - 48]);
+    }
+
+    // What the ordinary rule would take back at the next pass is not given: the
+    // passes come to rest by themselves, whatever they begin with. Nobody signs
+    // in or out meanwhile, and nobody writes.
+    #[test]
+    fn the_last_room_and_the_share_do_not_go_round_for_ever() {
+        let f = |free: u64| h(100 * G, free * M);
+        for mut w in [
+            Shared::new(0, &[f(1535), f(1023), f(511), at_its_end(0), at_its_end(0), at_its_end(0)]),
+            Shared::new(1024 * M, &[f(1023), at_its_end(0)]),
+            Shared::new(1280 * M, &[f(768), at_its_end(128 * M), at_its_end(128 * M)]),
+            Shared::new(2000 * M, &[f(256), at_its_end(0), at_its_end(0)]),
+            Shared::new(3060 * M, &[f(1023), f(1024), f(1024)]),
+            // One waits for a whole 64 MiB beside one that does not.
+            Shared::new(42 * M, &[f(149), at_its_end(0), Have { max: 10 * G + 53 * M, ..at_its_end(0) }]),
+        ] {
+            let was = w.clone();
+            assert!(w.passes() <= 1, "{was:?} came to rest late, as {w:?}");
+        }
+        // What is set aside past an end is in no share before it is used: a pass
+        // more, for the other's.
+        let mut w = Shared::new(575 * M, &[Have { max: 10 * G + 127 * M, ..at_its_end(0) }, f(449)]);
+        w.past[0] = 63 * M;
+        assert_eq!([w.pass(), w.pass(), w.pass()], [[127, 0], [0, 94], [0, 0]].map(|d| d.map(|d| d * M as i64).to_vec()));
+        // As what a file system keeps of its growth for itself.
+        let mut w = Shared::new(1024 * M, &[f(0), at_its_end(0)]);
+        w.keeps[0] = 4;
+        assert_eq!([w.pass(), w.pass(), w.pass()], [[512, 0], [64, 0], [0, 0]].map(|d| d.map(|d| d * M as i64).to_vec()));
+        // The same for any folders: xorshift, always the same ones.
+        let mut x = 0x9E37_79B9_7F4A_7C15u64;
+        let mut below = |n: u64| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            x % n
+        };
+        let mut rests = [0; RESTS + 1];
+        for _ in 0..50_000 {
+            let at_ends = below(2) == 0;
+            // Whole pieces, or any number of bytes.
+            let grain = [M, 1][below(2) as usize];
+            let have: Vec<Have> = (0..1 + below(4)).map(|_| {
+                let free = if below(4) == 0 { 0 } else { below(3 * G / grain) * grain };
+                let more = if !at_ends { 900 * G } else if below(3) == 0 { 0 } else { below(2 * G / grain) * grain };
+                Have { size: 10 * G, free, max: 10 * G + more }
+            }).collect();
+            let mut w = Shared::new(0, &have);
+            (w.left, w.band) = ((below(5 * G / grain) * grain) as i64 - 3 * G as i64 / 2, [64 * M, 512 * M, G][below(3) as usize]);
+            if below(4) == 0 {
+                w.floor.held = KEPT + below(8 * G);
+            }
+            for i in 0..have.len() {
+                w.past[i] = [0, below(STEP / grain) * grain][below(2) as usize];
+                w.keeps[i] = [0, 0, 8, 4][below(4) as usize];
+                w.reads[i] = [Reads::Now, Reads::Now, Reads::Now, Reads::Now, Reads::Busy, Reads::Never, Reads::CannotGrow][below(7) as usize];
+            }
+            // Those that cannot be asked can be later: also then nothing goes
+            // to and fro.
+            let was = w.clone();
+            for _ in 0..2 {
+                let n = w.passes();
+                assert!(n <= RESTS, "{was:?} came to rest after {n} passes, as {w:?}");
+                rests[n] += 1;
+                // And nobody is left empty beside room.
+                let empty = w.have.iter().zip(&w.reads).any(|(h, r)| *r == Reads::Now && h.free < STEP && h.max - h.size >= PIECE);
+                assert!(!empty || w.left < PIECE as i64, "{was:?} came to rest as {w:?}");
+                w.reads.fill(Reads::Now);
+            }
+        }
+        rouge_peer::log!("passes until nothing is asked for: {rests:?}");
+    }
+
+    /// The most passes that ask for something, with nobody writing.
+    const RESTS: usize = 4;
+
+    // A growth that fails is asked for some ten times in an hour, not at every
+    // pass, each with its commit. One that failed once gets its room soon after,
+    // also what it had set aside, when nothing else is left.
+    #[test]
+    fn a_growth_that_fails_is_put_off() {
+        for (others, gets) in [(vec![], 900), (vec![at_its_end(0)], 450)] {
+            let have = [vec![h(100 * G, 0)], others].concat();
+            for (always, first_piece) in [(true, false), (true, true), (false, false), (false, true)] {
+                let mut w = Shared::new(900 * M, &have);
+                let n = if always { usize::MAX } else { 1 };
+                if first_piece { w.no_piece[0] = n } else { w.fails[0] = n }
+                if always {
+                    let hour = (0..720).map(|_| w.pass()[0]).sum::<i64>();
+                    assert!(hour == 0 && (6..=12).contains(&w.asked) && w.commits <= w.asked, "{} asked for, {} commits", w.asked, w.commits);
+                    // And its room is not lost once it works again.
+                    (w.no_piece[0], w.fails[0]) = (0, 0);
+                }
+                let after = (0..).find(|_| w.pass()[0] > 0).unwrap();
+                assert!(after <= if always { 120 } else { 3 }, "{after} passes later");
+                w.passes();
+                assert_eq!((w.have[0].free, w.past[0]), (gets * M, 0), "always: {always}, no first piece: {first_piece}: {w:?}");
+            }
+        }
+        // A partition that was full, whatever it said, is asked again as soon as
+        // it says more, however long the wait has grown.
+        let mut w = Shared::new(10 * M, &[h(100 * G, 0)]);
+        w.no_piece[0] = 9;
+        while w.no_piece[0] > 0 {
+            w.pass();
+        }
+        assert!(w.put_off[0].wait == GROW_AGAIN_MOST && w.pass() == [0], "{w:?}");
+        w.left += M as i64;
+        assert_eq!(w.pass(), [11 * M as i64]);
+    }
+
+    // What one cannot take goes to the others at once, in whatever order.
+    #[test]
+    fn the_last_room_is_shared_the_same_in_any_order() {
+        // Of those that wait, the one with the most free is the first to.
+        let (near_its_end, other) = (Have { max: 10 * G + 100 * M, ..at_its_end(64 * M) }, h(100 * G, 200 * M));
+        let gets = |have: [Have; 3]| Shared::new(100 * M, &have).pass();
+        assert_eq!(gets([near_its_end, other, h(100 * G, 3 * G / 2)]), [100 * M as i64, 0, 0]);
+        assert_eq!(gets([h(100 * G, 3 * G / 2), other, near_its_end]), [0, 0, 100 * M as i64]);
+        // The share is 812 MiB: one third of these 900 and of 1.5 GiB.
+        for (more, gives) in [(100 * M, [100, 800, 0]), (M / 2, [0, 812, 0]), (0, [0, 812, 0])] {
+            for turned in [false, true] {
+                let mut have = vec![Have { max: 10 * G + more, ..at_its_end(0) }, h(100 * G, 0), h(100 * G, 3 * G / 2)];
+                let mut want = gives.map(|g| g * M as i64).to_vec();
+                if turned {
+                    have.reverse();
+                    want.reverse();
+                }
+                let mut w = Shared::new(900 * M, &have);
+                assert_eq!(w.pass(), want, "{more} bytes to its end, turned: {turned}");
+                assert!(w.pass().iter().all(|d| *d == 0), "{w:?}");
+            }
+        }
+    }
+
+    // A folder that is busy, or was never measured, gets nothing of it, and
+    // keeps nobody else's part back.
+    #[test]
+    fn a_folder_that_cannot_be_asked_holds_no_last_room_back() {
+        for turned in [false, true] {
+            for (reads, left, gets) in [(Reads::Busy, 900 * M, 450 * M), (Reads::Busy, M, M), (Reads::Never, 900 * M, 450 * M), (Reads::Never, M, M),
+                                        (Reads::CannotGrow, 900 * M, 450 * M), (Reads::CannotGrow, M, M)] {
+                let mut w = Shared::new(left, &[h(100 * G, 0), h(100 * G, 0)]);
+                w.reads = vec![Reads::Now, reads];
+                let mut want = vec![gets as i64, 0];
+                if turned {
+                    w.reads.reverse();
+                    want.reverse();
+                }
+                assert_eq!(w.pass(), want, "{reads:?}, turned: {turned}");
+                assert!(w.pass().iter().all(|d| *d == 0), "{w:?}");
+            }
+        }
+    }
+
+    // One that was never measured counts as empty: what is given beside it is not
+    // taken back once it is.
+    #[test]
+    fn what_is_given_beside_an_unmeasured_folder_is_not_taken_back() {
+        for (left, have) in [(10 * G, vec![h(100 * G, 0), h(100 * G, 0)]), (900 * M, vec![h(100 * G, 900 * M), h(100 * G, 0), h(100 * G, 0)])] {
+            let mut w = Shared::new(left, &have);
+            w.reads[1..].fill(Reads::Never);
+            w.passes();
+            w.reads.fill(Reads::Now);
+            for _ in 0..5 {
+                assert!(w.pass().iter().all(|d| *d >= 0), "{w:?}");
+            }
+        }
+    }
+
+    // A shrink that does not happen (its folder is busy) costs the ordinary
+    // growths nothing: the last room is what is there after them.
+    #[test]
+    fn the_last_room_comes_after_every_ordinary_growth() {
+        let mut w = Shared::new(G, &[h(100 * G, 512 * M), h(100 * G, 0), h(100 * G, 2304 * M)]);
+        w.reads[2] = Reads::Busy;
+        assert_eq!(w.pass(), [0, G as i64, 0]);
+    }
+
+    // Two are to get 64 MiB each. The first costs the partition a little more:
+    // the second, which has some, waits then too.
+    #[test]
+    fn a_growth_that_costs_more_leaves_no_small_one_to_the_next() {
+        let mut w = Shared::new(128 * M, &[h(100 * G, 64 * M), h(100 * G, 64 * M)]);
+        w.besides = M;
+        assert_eq!(w.pass(), [64 * M as i64, 0]);
+    }
+
+    // The system frees 1 MiB before every pass, for an hour and a half: a few
+    // growths, not one at each.
+    #[test]
+    fn room_freed_bit_by_bit_is_not_a_growth_at_every_pass() {
+        for (free, most) in [(256 * M, 12), (0, 79)] {
+            let mut w = Shared::new(0, &[h(100 * G, free)]);
+            let grown = (0..1100).filter(|_| {
+                w.left += M as i64;
+                w.pass()[0] > 0
+            }).count();
+            assert!(grown <= most, "{grown} growths from {} MiB free", free >> 20);
+        }
+        // Nor of a folder that does not run out, whose growth a busy one's shrink
+        // was to pay for.
+        let mut w = Shared::new(0, &[h(100 * G, G), h(100 * G, 16 * G)]);
+        w.reads[1] = Reads::Busy;
+        let grown = (0..1100).filter(|_| {
+            w.left += M as i64;
+            w.pass()[0] > 0
+        }).count();
+        assert!((1..=17).contains(&grown), "{grown} growths for a shrink that does not come");
+    }
+
+    // A sign-in plans with the ordinary share alone: with enough free, it sets
+    // nothing aside for what is under the band. The pass at its end gives it.
+    #[test]
+    fn a_sign_in_sets_nothing_aside_for_the_last_room() {
+        let p = 200 * G;
+        let fl = Floor::with(p, 0);
+        let free = (reserve(p) + 900 * M) as i64;
+        let want = pass_plan(&fl, free, &[h(100 * G, 512 * M)], band(p)).0[0].max(0) as u64;
+        assert_eq!(signin_grow(want, 0, signin_rooms(&fl, free), 900 * G), 0);
+    }
+
     #[test]
     fn two_folders_share_equally() {
         // A holds 20 GiB free, B arrives with 1 GiB free and nothing else is
@@ -4892,14 +5549,22 @@ mod root {
     /// runs first, then the real resizer. SIGTERM ends the script with the
     /// status of a cancel; `real BYTES` is the real resizer as a step of it,
     /// `hang SECONDS` a wait that SIGTERM ends.
+    ///
+    /// It starts with the stops blocked (`resizer_start`). python3 unblocks
+    /// them: not every `env --default-signal` does (uutils' only resets the
+    /// handler).
     fn stand_in(base: &std::path::Path, name: &str, what: &str) {
         use std::os::unix::fs::PermissionsExt;
+        // python3 does not start with a folder as its standard input, which
+        // waits on 3 meanwhile; the last two signals it ignores by itself.
+        const UNBLOCK: &str = "import os, signal, sys; os.dup2(3, 0); os.close(3); signal.pthread_sigmask(signal.SIG_SETMASK, []); \
+                               [signal.signal(s, signal.SIG_DFL) for s in (signal.SIGPIPE, signal.SIGXFSZ)]; os.execv(sys.argv[1], sys.argv[1:])";
         let w = base.join(name);
         let real = format!("ROUGE_TEST_RESIZE=$n {{exec}} env --block-signal=TERM,INT,HUP {t} space::root::the_resizer \
                             --exact --ignored --nocapture >/dev/null", t = std::env::current_exe().unwrap().display());
         std::fs::write(&w, format!(
             "#!/bin/sh\n\
-             [ -n \"$UNBLOCKED\" ] || exec env --default-signal=TERM,INT,HUP UNBLOCKED=1 /bin/sh \"$0\" \"$@\"\n\
+             [ -n \"$UNBLOCKED\" ] || UNBLOCKED=1 exec python3 -Ic '{UNBLOCK}' /bin/sh \"$0\" \"$@\" 3<&0 </dev/null\n\
              trap 'exit {c}' TERM\n\
              at=/proc/$$/fd/0\n\
              real() {{ n=$1; {step}; }}\n\
@@ -5867,7 +6532,10 @@ mod root {
         let lo = out(&format!("truncate -s 16M {s} && losetup -f --show {s}", s = stuck.display()));
         assert!(sh(&format!("dmsetup create acc-stuck --table '0 32768 linear {} 0'", lo.trim())));
         suspend("acc-stuck", true);
-        let flag = slow_resize(&base, "trap '' TERM; exec dd if=/dev/mapper/acc-stuck of=/dev/null bs=4096 count=1 iflag=direct 2>/dev/null");
+        // Not dd: uutils' cannot read a block device with O_DIRECT. The folder
+        // stays open in it, on 3.
+        let flag = slow_resize(&base, r#"trap '' TERM; exec python3 -Ic 'import mmap, os
+os.preadv(os.open("/dev/mapper/acc-stuck", os.O_RDONLY | os.O_DIRECT), [mmap.mmap(-1, 4096)], 0)' 3<&0 </dev/null 2>/dev/null"#);
         std::fs::write(&flag, b"").unwrap();
         set_kill_wait(Duration::from_secs(1));
         folder::set_flush_ceiling(Duration::from_secs(2));
@@ -7277,6 +7945,333 @@ mod root {
         let by = free.saturating_sub(reserve(size) + (64 << 20));
         if by > 0 {
             assert!(sh(&format!("mkdir -p {i}/.fill && fallocate -l {by} {i}/.fill/n && sync")));
+        }
+    }
+
+    // Task T2479: a folder filled to its end, with room above the reserve that
+    // is under the band (1 GiB on this 200 GiB partition). The next pass gives
+    // it all of that, and its person can write again.
+    #[test]
+    #[ignore = "root, private mount namespace, dm-crypt and btrfs"]
+    fn a_full_folder_gets_the_room_that_is_under_the_band() {
+        let base = setup("t2479-band", "200G");
+        let _torn = Torn(base.clone());
+        let vk = create("ba", 3 << 30);
+        // Its largest size raised (the image's length, sparse), so that it may
+        // grow; the partition filled before its share could be all of it.
+        let i = folder::IMAGES;
+        assert!(sh(&format!("truncate -s 20G {i}/ba.home")));
+        let (p, free) = partition().unwrap();
+        assert_eq!(band(p), 1 << 30);
+        assert!(sh(&format!("mkdir -p {i}/.fill && fallocate -l {} {i}/.fill/n && fallocate -l 900M {i}/.fill/later && sync",
+                            free - reserve(p) - (4 << 30))));
+        sign_in("ba", &vk).unwrap();
+        rebalance();
+        let home = format!("{}/user", folder::home_of("ba"));
+        assert!(sh(&format!("i=0; while fallocate -l 64M {home}/f$i 2>/dev/null; do i=$((i+1)); done; \
+                             while fallocate -l 1M {home}/m$i 2>/dev/null; do i=$((i+1)); done; sync -f {home}")));
+        let above = |what: &str| {
+            sh(&format!("btrfs filesystem sync {i}"));
+            let above = partition().unwrap().1 as i64 - reserve(p) as i64;
+            rouge_peer::log!("{what}: {} MiB free in the folder, {} MiB above the reserve", statfs_free("ba") >> 20, above >> 20);
+            above
+        };
+        let before = above("full");
+        assert!(sh(&format!("rm {i}/.fill/later; sync")));
+        let t = Instant::now();
+        while above("room made") < before + 850 * M as i64 && t.elapsed() < Duration::from_secs(60) {
+            std::thread::sleep(Duration::from_secs(2));
+        }
+        let room = above("before the pass");
+        assert!((1..band(p) as i64).contains(&room) && statfs_free("ba") < 32 * M, "the case is not set up");
+        let (n, e) = write_until_full(&format!("{home}/refused"), 64 * M);
+        assert!(n < 64 * M && e == Some(libc::ENOSPC), "{n} bytes were taken, {e:?}");
+        let size = dev_info(&opened("ba").dir).unwrap().0;
+        // Not while that room is held for an update.
+        let hold = hold_for_test(reserve(p) + band(p));
+        assert_eq!(rebalance(), Vec::<String>::new());
+        drop(hold);
+        // Of one in the middle of that room, only what is above it.
+        let hold = hold_for_test(reserve(p) + 500 * M);
+        rebalance();
+        let part = dev_info(&opened("ba").dir).unwrap().0 - size;
+        let left = above("with 500 MiB of it held") - 500 * M as i64;
+        assert!((left - 64 * M as i64..=left + room - 500 * M as i64).contains(&(part as i64)) && left > -(8 * M as i64),
+                "{} MiB given, {} MiB left above the hold", part >> 20, left >> 20);
+        assert!(sh(&format!("fallocate -l {part} {home}/held; sync -f {home}")));
+        drop(hold);
+        let done = rebalance();
+        let left = above("after the pass");
+        let grew = dev_info(&opened("ba").dir).unwrap().0 - size;
+        assert!(grew as i64 >= room - 64 * M as i64, "{} of {} MiB given: {done:?}", grew >> 20, room >> 20);
+        assert!(left >= -(64 * M as i64), "{} MiB of the reserve taken", -left >> 20);
+        assert_eq!(rebalance(), Vec::<String>::new(), "the pass after it moved something");
+        let fits = statfs_free("ba") - 32 * M;
+        let (n, e) = write_until_full(&format!("{home}/taken"), fits);
+        assert!(fits > 400 * M && n == fits && e.is_none(), "{n} of {fits} bytes were taken, {e:?}");
+        rule_holds("ba");
+        // Another pass has nothing to do.
+        assert_eq!(rebalance(), Vec::<String>::new());
+        sign_out("ba");
+    }
+
+    // Task T2479: a shrink leaves up to 63 MiB set aside past the end of the
+    // file system. A growth takes them along, or a few MiB above the reserve
+    // would be a resize at every pass until they are used up.
+    #[test]
+    #[ignore = "root, private mount namespace, dm-crypt and btrfs"]
+    fn what_is_set_aside_past_the_end_goes_into_one_growth() {
+        let base = setup("t2479-past", "200G");
+        let _torn = Torn(base.clone());
+        let vk = create("bb", 3 << 30);
+        assert!(sh(&format!("truncate -s 20G {}/bb.home", folder::IMAGES)));
+        let (p, _) = partition().unwrap();
+        leave_free(reserve(p) + (1 << 30));
+        sign_in("bb", &vk).unwrap();
+        rebalance();
+        let o = opened("bb");
+        // 1 MiB past a multiple of 64 MiB, the rest of that piece set aside.
+        let end = || DATA_OFFSET + dev_info(&o.dir).unwrap().0;
+        grow_open("bb", &o, punch_from(end()) + M - end()).unwrap();
+        allocate(&o.image, end(), punch_from(end())).unwrap();
+        let past = || past_end(&o, dev_info(&o.dir).unwrap().0).unwrap();
+        assert_eq!(past(), 63 * M);
+        let home = format!("{}/user", folder::home_of("bb"));
+        write_until_full(&format!("{home}/f"), 8 * G);
+        leave_free(reserve(p) + 20 * M);
+        let left = partition().unwrap().1 as i64 - reserve(p) as i64;
+        assert!((1..60).contains(&(left >> 20)) && statfs_free("bb") < 32 * M, "the case is not set up: {left} bytes above the reserve");
+        let was = end();
+        let done = rebalance();
+        rouge_peer::log!("{} MiB above the reserve, 63 MiB past the end: {done:?}, then {} MiB above", left >> 20,
+                         (partition().unwrap().1 as i64 - reserve(p) as i64) >> 20);
+        assert_eq!(done.len(), 1);
+        let grew = ((end() - was) >> 20) as i64 - (left >> 20);
+        assert!((60..=63).contains(&grew), "{grew} MiB of what was set aside");
+        assert_eq!(rebalance(), Vec::<String>::new(), "another growth for nothing");
+        rule_holds("bb");
+        drop(o);
+        sign_out("bb");
+    }
+
+    // Task T2479: a full folder with 900 MiB above the reserve on a partition of
+    // 200 GiB, whose passes are at rest. Its images' path is `setup`'s.
+    fn full_beside_room(user: &str) -> VolumeKey {
+        let vk = create(user, 3 << 30);
+        assert!(sh(&format!("truncate -s 20G {}/{user}.home", folder::IMAGES)));
+        let (p, _) = partition().unwrap();
+        leave_free(reserve(p) + (1 << 30));
+        sign_in(user, &vk).unwrap();
+        rebalance();
+        write_until_full(&format!("{}/user/f", folder::home_of(user)), 8 * G);
+        leave_free(reserve(p) + 900 * M);
+        assert!(statfs_free(user) < 32 * M, "the case is not set up");
+        vk
+    }
+
+    // Task T2479: a growth that cannot be made is not asked for at every pass,
+    // each with its commit, and what it had set aside is not lost.
+    #[test]
+    #[ignore = "root, private mount namespace, dm-crypt and btrfs"]
+    fn a_growth_that_failed_is_put_off_and_then_gets_all_of_its_room() {
+        let base = setup("t2479-fails", "200G");
+        let _torn = Torn(base.clone());
+        let vk = full_beside_room("bc");
+        let size = || dev_info(&opened("bc").dir).unwrap().0;
+        let (was, asked) = (size(), base.join("asked"));
+        let at_rest = |what: &str| {
+            let commits = COMMITS.get();
+            for _ in 0..4 {
+                assert_eq!(rebalance(), Vec::<String>::new(), "{what}");
+            }
+            assert_eq!((COMMITS.get(), size()), (commits, was), "{what}");
+        };
+        // Leaving, or its storage failed, or a program on it has not ended.
+        for (what, on) in [("leaving", true), ("leaving", false), ("failed", true), ("failed", false)] {
+            let o = opened("bc");
+            if what == "leaving" { &o.leaving } else { &o.failed }.store(on, std::sync::atomic::Ordering::SeqCst);
+            if on {
+                at_rest(what);
+            }
+        }
+        STRAYS.lock().unwrap().push(("bc".into(), std::process::Command::new("sleep").arg("60").spawn().unwrap()));
+        at_rest("a program on it");
+        STRAYS.lock().unwrap().iter_mut().for_each(|(_, c)| c.kill().and_then(|_| c.wait()).map(drop).unwrap());
+        // No room for the first piece, whatever the partition says: no line.
+        NO_PIECE.set(true);
+        assert_eq!(rebalance(), Vec::<String>::new());
+        assert!(opened("bc").put_off().full.is_some(), "no growth was tried");
+        at_rest("no first piece");
+        NO_PIECE.set(false);
+        at_rest("no first piece, a moment later");
+        // Nor what is no failure: another operation on it, or somebody who waits.
+        *opened("bc").put_off() = PutOff::default();
+        fake_op_at(Some(""));
+        at_rest("another operation on it");
+        fake_op_at(None);
+        assert!(opened("bc").put_off().until.is_none());
+        // A resize that fails, once its room is set aside.
+        stand_in(&base, "resizer.fails", &format!("echo x >> {}; echo 'unable to resize: Input/output error' >&2; exit 13", asked.display()));
+        let done = rebalance();
+        assert!(done.len() == 1 && done[0].starts_with("bc: grow failed"), "{done:?}");
+        at_rest("its resize failed");
+        assert_eq!(lines(&asked), 1);
+        let (p, left) = partition().unwrap();
+        assert!(left < reserve(p) + 16 * M, "nothing was set aside: {left}");
+        assert!(opened("bc").put_off().until.is_some());
+        *STAND_IN.lock().unwrap() = None;
+        std::thread::sleep(GROW_AGAIN);
+        let done = rebalance();
+        assert!(size() >= was + 880 * M, "{} -> {} MiB: {done:?}", was >> 20, size() >> 20);
+        assert_eq!(rebalance(), Vec::<String>::new());
+        rule_holds("bc");
+        // The person who signs in again waits for none of it: a new count.
+        opened("bc").put_off().failed(Instant::now(), None);
+        sign_out("bc");
+        sign_in("bc", &vk).unwrap();
+        assert!(opened("bc").put_off().until.is_none() && statfs_free("bc") >= settings().min_free);
+        sign_out("bc");
+    }
+
+    // Task T2479: the size read while another's shrink is ending can be its
+    // target, and the old one come back. What lies between the two is part of
+    // the file system then, not room set aside past its end.
+    #[test]
+    #[ignore = "root, private mount namespace, dm-crypt and btrfs"]
+    fn a_size_that_comes_back_takes_nothing_of_the_reserve() {
+        let base = setup("t2479-back", "200G");
+        let _torn = Torn(base.clone());
+        full_beside_room("bd");
+        let o = opened("bd");
+        let end = || DATA_OFFSET + dev_info(&o.dir).unwrap().0;
+        let (p, _) = partition().unwrap();
+        // 1 MiB past a multiple of 64 MiB, the rest of that piece set aside.
+        grow_open("bd", &o, punch_from(end()) + M - end()).unwrap();
+        allocate(&o.image, end(), punch_from(end())).unwrap();
+        write_until_full(&format!("{}/user/g", folder::home_of("bd")), G);
+        leave_free(reserve(p) + 64 * M);
+        let full = punch_from(end()) - DATA_OFFSET;
+        let dir = o.dir.try_clone().unwrap();
+        *COMES_BACK.lock().unwrap() = Some(Box::new(move || {
+            assert!(matches!(resize_for("bd", &dir, full, Duration::from_secs(10), None, &|| None), Resized::Done));
+        }));
+        let above = partition().unwrap().1 as i64 - reserve(p) as i64;
+        let done = rebalance();
+        assert!(COMES_BACK.lock().unwrap().is_none(), "no growth: {done:?}");
+        let left = partition().unwrap().1 as i64 - reserve(p) as i64;
+        rouge_peer::log!("{} MiB above the reserve, then {}: {done:?}", above >> 20, left >> 20);
+        assert!(left > -(8 * M as i64), "{} MiB of the reserve taken: {done:?}", -left >> 20);
+        rule_holds("bd");
+        drop(o);
+        sign_out("bd");
+    }
+
+    // Task T2479: an idle computer pays nothing for the last room: with nobody
+    // running out, or nothing there for one who does, each folder is looked at
+    // once a pass, and nothing is committed. And with a partition that cannot be
+    // read before an ordinary growth, nobody else gets its room.
+    #[test]
+    #[ignore = "root, private mount namespace, dm-crypt and btrfs"]
+    fn a_pass_with_nothing_to_give_looks_once() {
+        let base = setup("t2479-idle", "200G");
+        let _torn = Torn(base.clone());
+        let users = ["be", "bf"];
+        let keys = users.map(|u| create(u, 3 << 30));
+        let (p, _) = partition().unwrap();
+        let i = folder::IMAGES;
+        leave_free(reserve(p) + 600 * M);
+        for (u, vk) in users.iter().zip(&keys) {
+            assert!(sh(&format!("truncate -s 20G {i}/{u}.home")));
+            sign_in(u, vk).unwrap();
+        }
+        let idle = |what: &str| {
+            for _ in 0..3 {
+                rebalance();
+            }
+            let was = (LOOKED.get(), COMMITS.get());
+            for n in 0..5 {
+                std::fs::write(format!("{i}/.line{n}"), vec![n as u8; 4096]).unwrap();
+                assert_eq!(rebalance(), Vec::<String>::new(), "{what}");
+            }
+            assert_eq!((LOOKED.get() - was.0, COMMITS.get() - was.1), (5, 0), "{what}");
+        };
+        // Both run out, and there is nothing above the reserve.
+        idle("nothing there");
+        // After a change of the service's own, one commit and still one look.
+        let was = (LOOKED.get(), COMMITS.get());
+        CHANGES.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        assert_eq!(rebalance(), Vec::<String>::new());
+        assert_eq!((LOOKED.get() - was.0, COMMITS.get() - was.1), (1, 1));
+        // About 900 and 100 MiB free, and 2 GiB above the reserve: an ordinary
+        // growth for the second alone.
+        for (u, free) in users.iter().zip([900 * M, 256 * M]) {
+            let has = statfs_free(u);
+            leave_free(reserve(p) + 2 * G);
+            grow_open(u, &opened(u), round_up(free.saturating_sub(has))).unwrap();
+        }
+        leave_free(reserve(p) + 2200 * M);
+        let size = |u: &str| dev_info(&opened(u).dir).unwrap().0;
+        let was = users.map(size);
+        rouge_peer::log!("free: {:?} MiB", users.map(|u| statfs_free(u) >> 20));
+        // The first look reads it once, the growth again.
+        FAIL_SEEN.set(2);
+        assert_eq!(rebalance(), Vec::<String>::new());
+        assert_eq!((FAIL_SEEN.get(), users.map(size)), (0, was));
+        let done = rebalance();
+        assert!(done[0].starts_with("bf: "), "{done:?}");
+        // Nobody runs out, with 700 MiB above the reserve.
+        leave_free(reserve(p) + 4 * G);
+        for _ in 0..3 {
+            rebalance();
+        }
+        leave_free(reserve(p) + 700 * M);
+        assert!(users.iter().all(|u| statfs_free(u) >= band(p)), "the case is not set up");
+        idle("nobody runs out");
+        for u in users {
+            rule_holds(u);
+            sign_out(u);
+        }
+    }
+
+    // Task T2479: a shrink that btrfs refuses is no room. What is there goes to
+    // the ordinary growth first, not to a folder that is only low.
+    #[test]
+    #[ignore = "root, private mount namespace, dm-crypt and btrfs"]
+    fn a_shrink_that_is_refused_costs_the_ordinary_growth_nothing() {
+        let base = setup("t2479-refused", "200G");
+        let _torn = Torn(base.clone());
+        let users = ["ca", "cb", "cc"];
+        let keys = users.map(|u| create(u, 3 << 30));
+        for u in users {
+            assert!(sh(&format!("truncate -s 20G {}/{u}.home", folder::IMAGES)));
+        }
+        let (p, _) = partition().unwrap();
+        leave_free(reserve(p) + 800 * M);
+        for (u, vk) in users.iter().zip(&keys) {
+            sign_in(u, vk).unwrap();
+        }
+        // About 650, 256 and 2800 MiB free, and 1100 above the reserve: a share
+        // of 1600. "cc" is asked for a shrink, "cb" gets an ordinary growth, as
+        // much of it as is there without that shrink, and "ca" is only low.
+        assert!(sh(&format!("rm -rf {}/.fill; sync", folder::IMAGES)));
+        for (u, free) in users.iter().zip([650 * M, 256 * M, 2800 * M]) {
+            let o = opened(u);
+            let has = statfs(&o.dir).unwrap().1;
+            grow_open(u, &o, round_up(free.saturating_sub(has))).unwrap();
+        }
+        leave_free(reserve(p) + 1100 * M);
+        let size = |u: &str| dev_info(&opened(u).dir).unwrap().0;
+        let was = users.map(size);
+        rouge_peer::log!("free: {:?} MiB", users.map(|u| statfs_free(u) >> 20));
+        std::fs::write(slow_resize(&base, "echo 'unable to resize: Input/output error' >&2; exit 13"), b"").unwrap();
+        let done = rebalance();
+        let got: Vec<i64> = users.iter().zip(was).map(|(u, was)| (size(u) as i64 - was as i64) >> 20).collect();
+        rouge_peer::log!("got {got:?} MiB: {done:?}");
+        assert!(done.iter().any(|d| d.starts_with("cc: shrink failed")), "{done:?}");
+        assert!(got[0] == 0 && got[1] >= 1024, "{got:?}: {done:?}");
+        for u in users {
+            rule_holds(u);
+            sign_out(u);
         }
     }
 

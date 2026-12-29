@@ -24,6 +24,7 @@ rouge/leave-rights.bst    # what the base lets rouge-leave do (T878): only with 
 services/answers/answers.bst  # what an app may do, each person's answers (T1733): TEST/dev image only until both outside readings are done and the desktop asks
 rouge/answers-rights.bst  # what the base gives rouge-answers (T1733): only with the service
 services/permissions/permissions.bst  # the questions about what an app may do (T1733): TEST/dev image only until both outside readings are done and the desktop asks
+rouge/microphone.bst  # the microphone shut until the person says yes (T2299): TEST/dev image only until the sound server's next version, with the two above
 services/network/network.bst  # the computer's networks (T898): TEST/dev image only until both outside readings are done
 services/bluetooth/bluetooth.bst  # the computer's Bluetooth (T2252): TEST/dev image only until both outside readings are done
 services/online/online.bst  # asks a network whether it wants a sign-in page (T751): only with that service, and both outside readings of its own
@@ -31,6 +32,7 @@ rouge/network-rights.bst  # what the base gives rouge-network (T898): only with 
 rouge/bluetooth-rights.bst  # what the base gives rouge-bluetooth (T2252): only with the service
 services/disks/disks.bst  # external disks (T2034): TEST/dev image only until both outside readings are done
 rouge/disks-rights.bst  # what the base gives rouge-disks and takes from everybody else (T2034): only with the service
+rouge/disk-views.bst  # makes a second person's folder on an external volume for rouge-disks, as root (T2305): only with the service
 services/power/power.bst  # per-user power and brightness service (T601): TEST/dev image only for now
 kit/launcher.bst      # the framework's launcher and the desktop's program (T257, T809): TEST/dev image only for now
 kit/system.bst        # the framework's helper for system values, kit-system (T571), and the reader of the apps' menus (T2454): TEST/dev image only, with the framework
@@ -63,6 +65,7 @@ test/btvirt.bst       # virtual Bluetooth controllers (T896): BlueZ's own test p
 rouge/image-policy.bst  # the policy and public TEST keys for the published TEST/dev image (T1546): no product may trust them
 rouge/setup-rights.bst    # what the base lets the setup screens do, and does around them (T1757): only with them
 test/setup-standin.bst    # a stand-in for the first start's setup program (T1757): TEST image only, never shipped
+test/installer-screen-standin.bst  # a stand-in for the installer's screens (T2512): TEST image only, never shipped
 test/dev.bst          # the TEST image's way in (T216) and 05-rouge-dev-front.rules, which lets dev change the screen in front (T1980)
 test/install.bst      # rouge-install (T214): erases a whole disk by design; TEST/dev image only
 test/session.bst      # the TEST session (T208, T1915): rouge-session, anvil, a compositor that starts open; its person's parts move out of it first

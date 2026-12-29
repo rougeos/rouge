@@ -4,6 +4,7 @@
 //! a change here is a change there first.
 
 use crate::framework::TooOld;
+use crate::reasons::Why;
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 use std::collections::BTreeSet;
@@ -658,6 +659,8 @@ pub struct AboutAnswer {
     pub maker: Maker,
     pub publisher: Option<String>,
     pub running: bool,
+    /// Why it wants what it wants, in its own words.
+    pub reasons: Vec<Why>,
 }
 
 impl Serialize for AboutAnswer {
@@ -676,6 +679,9 @@ impl Serialize for AboutAnswer {
             m.serialize_entry("publisher", publisher)?;
         }
         m.serialize_entry("running", &self.running)?;
+        if !self.reasons.is_empty() {
+            m.serialize_entry("reasons", &self.reasons)?;
+        }
         m.end()
     }
 }
@@ -1158,7 +1164,7 @@ mod tests {
         let what = |name: &str| Permission { kind: PermissionKind::Device, name: name.into(), level: None, only_if: vec![] };
         let folder = Permission { kind: PermissionKind::Folder, level: Some("read".into()), only_if: vec!["has-wayland".into()], ..what("~/x") };
         let gets = vec![Given { what: folder, from: From::Image, asked: false }];
-        let about = AboutAnswer { id: "a".into(), name: Ok("A".into()), is_listed: false, source: "s".into(), title: Err("unknown-source"), maker: Maker::NotConfirmed, publisher: None, running: false };
+        let about = AboutAnswer { id: "a".into(), name: Ok("A".into()), is_listed: false, source: "s".into(), title: Err("unknown-source"), maker: Maker::NotConfirmed, publisher: None, running: false, reasons: vec![] };
         assert_eq!(
             text(answer(&about, false).unwrap()),
             r#"{"parameters":{"id":"a","name":"A","name_from":"app","source":"s","title_missing":"unknown-source","maker":"not_confirmed","running":false}}"#
@@ -1360,6 +1366,7 @@ mod tests {
             first_start: if is_given { Ok(true) } else { Err("answers-not-readable") },
             asks: if is_given { Ok(vec!["files".into()]) } else { Err("not-readable") },
         };
+        let why = || Why { word: "camera".into(), text: "To film".into() };
         let about = |is_given: bool| AboutAnswer {
             id: "a".into(),
             name: if is_given { Ok("A".into()) } else { Err("not-given") },
@@ -1369,6 +1376,7 @@ mod tests {
             maker: Maker::Confirmed,
             publisher: is_given.then(|| "a.b".into()),
             running: true,
+            reasons: is_given.then(why).into_iter().collect(),
         };
         let steps = [Step::Waiting, Step::Asking, Step::Fetching { percent: 1 }, Step::Done { changed: true }];
 
@@ -1385,6 +1393,7 @@ mod tests {
         code.insert("List>".into(), seen(&[json(&list(true)), json(&list(false))]));
         code.insert("Look>".into(), seen(&[json(&look(true)), json(&look(false))]));
         code.insert("Access>".into(), seen(&[json(&access(true)), json(&access(false))]));
+        code.insert("Why".into(), seen(&[json(&why())]));
         code.insert("About>".into(), seen(&[json(&about(true)), json(&about(false))]));
         code.insert("Refresh>".into(), seen(&steps.map(|s| json(&s))));
         code.insert("Other".into(), seen(&[json(&other(true)), json(&other(false))]));

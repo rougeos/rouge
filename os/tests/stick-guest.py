@@ -15,6 +15,7 @@ the disk i16-t, of 62 GB; i16-s has 60 GB, less than what the stick asks for.
 As I17 and I18 (task T2016) it runs on that stick with one damaged byte, in the
 standard system and in the second one, with a disk i17-t or i18-t.
 """
+import fcntl
 import hashlib
 import json
 import mmap
@@ -23,6 +24,7 @@ import pty
 import random
 import re
 import subprocess
+import sys
 import time
 
 from windows_drive import windows_drive
@@ -88,7 +90,9 @@ def units(key="only what may run"):
     say(key, r.returncode == 0 and "rouge-installer.socket" in active and not others,
         f"{len(active)} units active; not in the list: {others}")
     heard = [l.split() for l in sh("ss", "-lxtuHp").stdout.splitlines()]
-    ours = ("/run/systemd/", "/run/udev/", "/run/dbus/", "/run/rouge-installer/")
+    # The screen's own Wayland socket, in its user's folder (T2512).
+    uid = sh("id", "-u", "rouge-setup").stdout.strip()
+    ours = ("/run/systemd/", "/run/udev/", "/run/dbus/", "/run/rouge-installer/", f"/run/user/{uid}/wayland-")
 
     def fine(kind, at):
         if not kind.startswith("u_"):
@@ -243,7 +247,105 @@ def start(disk):
     return call("Start", plan=plan(disk))
 
 
+SCREEN = "rouge-setup-screen.service"
+
+
+def screens(name):
+    """The pids of the screens' user's processes of that name."""
+    return sh("pgrep", "-u", "rouge-setup", "-f", name).stdout.split()
+
+
+def said_by_screen():
+    return sh("journalctl", "-b", "-t", "rouge-setup-screen", "-o", "cat", "--no-pager").stdout
+
+
+def until(holds, seconds):
+    end = time.monotonic() + seconds
+    while not holds() and time.monotonic() < end:
+        time.sleep(0.5)
+    return holds()
+
+
+def terminal():
+    """What stands on terminal 1, its lines as one text."""
+    with open("/dev/vcs1", "rb") as f:
+        return " ".join(f.read().decode("ascii", "replace").split())
+
+
+def text_mode():
+    """Whether terminal 1 shows its letters. vcs1 holds them also while the
+    terminal is in graphics mode, as a killed compositor leaves it until the
+    login service puts it back: KDGETMODE must say KD_TEXT (0)."""
+    # O_NOCTTY: a test with no terminal of its own must not get this one.
+    tty = os.open("/dev/tty1", os.O_RDONLY | os.O_NOCTTY | os.O_CLOEXEC)
+    try:
+        return int.from_bytes(fcntl.ioctl(tty, 0x4B3B, bytes(4)), sys.byteorder) == 0
+    finally:
+        os.close(tty)
+
+
+def screen():
+    """The stick's screen (task T2512): the stand-in's picture, asked for by
+    the harness once "screen ready" is said, in a session with no user service
+    manager."""
+    shown = until(lambda: "still: shown" in said_by_screen() and "Probe: " in said_by_screen(), 120)
+    log = said_by_screen()
+    say("the screen's program asks and is answered", shown and "Watch: state=idle" in log, log.strip()[-500:])
+    sessions = [l.split() for l in sh("loginctl", "list-sessions", "--no-legend").stdout.splitlines()]
+    ours = [l[0] for l in sessions if "rouge-setup" in l]
+    classes = [sh("loginctl", "show-session", s, "-P", "Class").stdout.strip() for s in ours]
+    uid = sh("id", "-u", "rouge-setup").stdout.strip()
+    manager = sh("systemctl", "is-active", f"user@{uid}.service").stdout.strip()
+    say("no user service manager", classes == ["user-light"] and manager != "active",
+        f"sessions of the screens' user: {classes}; user@{uid}: {manager}")
+    print(f"{ID} screen ready", flush=True)
+
+
+def text_started():
+    """When the unit of the text without a screen last started, "0" for never."""
+    return sh("systemctl", "show", "-P", "ExecMainStartTimestampMonotonic", "rouge-setup-screen-failed.service").stdout.strip()
+
+
+def comes_again(what, end):
+    """The program or the compositor, ended while an installation runs, is
+    there again, joins it with Watch and starts nothing. One end is no
+    screen that cannot come: the text for that is not started."""
+    before, run, text = screens(what), state(), text_started()
+    seen = said_by_screen().count("Watch: state=running")
+    end(before)
+    came = until(lambda: screens(what) and not set(screens(what)) & set(before)
+                 and said_by_screen().count("Watch: state=running") > seen, 60)
+    after = state()
+    say(f"{'the program' if what == 'rouge-gfx-client' else 'the compositor'} comes again and joins",
+        bool(before) and came and after["state"] == "running" and after.get("plan") == run.get("plan")
+        and text_started() == text,
+        f"{before} then {screens(what)}; {after['state']}; the text's unit started: {text_started() != text}; "
+        f"{said_by_screen().strip()[-300:]!r}")
+
+
+def cannot_come():
+    """The running compositor killed, and every start after it made to fail: a
+    text on terminal 1, by way of the unit's OnFailure=, on a terminal that
+    shows it."""
+    drop = f"/run/systemd/system/{SCREEN}.d"
+    os.makedirs(drop, exist_ok=True)
+    with open(f"{drop}/50-i9.conf", "w") as f:
+        f.write("[Service]\nExecStart=\nExecStart=/usr/bin/false\n")
+    sh("systemctl", "daemon-reload")
+    drawing = not text_mode()
+    sh("systemctl", "kill", "--kill-whom=main", "-s", "KILL", SCREEN)
+    told = until(lambda: "Nothing on it was changed." in terminal() and text_mode(), 90)
+    say("cannot come: it is said on the terminal", drawing and told and "cannot be shown" in terminal(),
+        f"graphics mode before: {drawing}; text mode after: {text_mode()}; {terminal()[-600:]}")
+    os.unlink(f"{drop}/50-i9.conf")
+    sh("systemctl", "daemon-reload")
+    sh("systemctl", "reset-failed", SCREEN)
+    sh("systemctl", "start", SCREEN)
+
+
 def main():
+    screen()
+    cannot_come()
     units()
     names = by_serial()
     target = names["i9-t"]
@@ -344,6 +446,12 @@ def main():
     say("one at a time", "Busy" in str(why), f"a second Start: {why}")
     s = wait(lambda s: s.get("step") == "installing" or s["state"] != "running", 600)
     say("reached the copy", s.get("step") == "installing", f"{s['state']} {s.get('step')}")
+    comes_again("rouge-gfx-client", lambda pids: sh("kill", "-KILL", *pids))
+    comes_again("rouge-compositor", lambda pids: sh("systemctl", "kill", "--kill-whom=main", "-s", "KILL", SCREEN))
+    # The text while an installation runs, asked for by hand: the screen stays.
+    sh("systemctl", "start", "rouge-setup-screen-failed.service")
+    say("cannot come: a running installation is said",
+        until(lambda: "An installation is running. Leave the computer on." in terminal(), 60), terminal()[-600:])
     time.sleep(5)
     held = engine_mounts()
     sh("systemctl", "kill", "-s", "KILL", "rouge-installer.service")
@@ -356,6 +464,8 @@ def main():
     say("killed: nothing left", held and not left and not mounts,
         f"mounted before: {len(held)}; after, processes: {left!r}, mounts: {mounts}")
     say("killed: unfinished disk", "rouge-incomplete" in labels(target), f"partitions: {labels(target)}")
+    say("cannot come: how it ended is said", until(lambda: "the chosen disk is not installed" in terminal(), 60),
+        terminal()[-600:])
 
     _, why = start(disk)
     s = wait(lambda s: s.get("step") == "installing" or s["state"] != "running", 600)

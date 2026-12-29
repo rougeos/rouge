@@ -710,12 +710,13 @@ def g9_sound(line):
     if set(o) != {"source", "state", "value"} or o["state"] != "value" or not isinstance(o["value"], dict):
         return ""
     val = o["value"]
-    if set(val) != {"isPresent", "name", "volume", "isMuted"}:
+    if set(val) != {"isPresent", "name", "kind", "number", "volume", "isMuted"}:
         return ""
     if val["isPresent"] is False:
-        return "none" if all(val[k] is None for k in ("name", "volume", "isMuted")) else ""
+        return "none" if all(val[k] is None for k in ("name", "kind", "number", "volume", "isMuted")) else ""
     vol = val["volume"]
-    if (val["isPresent"] is True and (val["name"] is None or isinstance(val["name"], str))
+    if (val["isPresent"] is True and all(val[k] is None or isinstance(val[k], str) for k in ("name", "kind"))
+            and (val["number"] is None or type(val["number"]) is int and val["number"] >= 0)
             and (vol is None or (isinstance(vol, (int, float)) and not isinstance(vol, bool) and vol >= 0))
             and (val["isMuted"] is None or isinstance(val["isMuted"], bool))):
         return "output"
@@ -1475,10 +1476,10 @@ def t_play():
              "percentage, state, warning, timeToEmpty, timeToFull, health and chargeCycles null, and no other key: the VM has no "
              "battery, and upower.service runs); `kit-system sound` prints {\"protocol\":1,\"family\":\"sound\"} and then, "
              "within 1 s, either {\"source\":\"sound.output\",\"state\":\"noService\"} or a value with exactly isPresent, "
-             "name, volume and isMuted (false and three nulls, or true with a string or null, a number of at least 0 or "
-             "null, and a boolean or null); a line of another shape, unknown, or no line fails. Each helper ends with exit "
+             "name, kind, number, volume and isMuted (false and five nulls, or true with a string or null for the first two, a whole "
+             "number or null, a number of at least 0 or null, and a boolean or null); a line of another shape, unknown, or no line fails. Each helper ends with exit "
              "status 0 within 3 s of its input being closed; so does <folder>/rouge-menus, started the same way, whose first "
-             "line is {\"protocol\":1}. Recorded: the lines, their times, the helpers' standard error, "
+             "line is {\"family\":\"menus\",\"protocol\":1}. Recorded: the lines, their times, the helpers' standard error, "
              "the binary's size, and the state of upower.service and the user's pipewire and wireplumber units")
     checks9, ev9 = {}, []
     # G10, recorded from the same machine, in G8's second session (task T591,
@@ -2001,7 +2002,8 @@ def t_play():
                 g9_first(lines, fam) and kind in want and len(times) == 2 and times[1] <= 1.0)
             checks9[f"{fam}: ends when its input is closed"] = r.get("ended") is True and r.get("rc") == 0
             ev9.append(f"--- kit-system {fam}, as the user: {kind or 'not a line it may print'}\n{json.dumps(r, indent=1)[:3000]}")
-        # The reader of the apps' menus, by hand: nothing starts it by itself yet (T2454).
+        # The reader of the apps' menus, by hand (T2454): the desktop starts its own for the first window that has
+        # menus, and one that finds the name on the bus taken says its first line all the same.
         _, o = v.run(f"{mgr} python3 -I /run/g7/system.py run '' {os.path.join(os.path.dirname(helper), 'rouge-menus')} 2>&1 | tail -1", timeout=60)
         try:
             r = json.loads(o.strip().splitlines()[-1])
@@ -2009,7 +2011,7 @@ def t_play():
             r = {}
         r = r if isinstance(r, dict) else {}
         checks9["rouge-menus: started in the session it says its first line, and ends when its input is closed"] = (
-            r.get("lines") == ['{"protocol":1}'] and r.get("ended") is True and r.get("rc") == 0)
+            len(r.get("lines") or []) == 1 and g9_first(r["lines"], "menus") and r.get("ended") is True and r.get("rc") == 0)
         ev9.append(f"--- rouge-menus, as the user\n{json.dumps(r, indent=1)[:2000]}")
         _, o = v.run(f"echo upower=$(systemctl is-active upower.service); "
                      f"echo pipewire=$({mgr} systemctl --user is-active pipewire.service pipewire.socket wireplumber.service "

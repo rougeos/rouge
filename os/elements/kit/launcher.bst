@@ -32,7 +32,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: d3b0f05777c7bc0a0d18bb4c3854416834a9716c
+  ref: fbf812412dc6102f30b4af10d1ec495321ed8091
 - kind: local
   path: files/kit-launcher
   directory: os-launcher
@@ -116,14 +116,17 @@ config:
   # line the key switches unseen), its `dock = ` (T2390: kit.dockSurface dock, the surface that shows
   # the person's windows; without the line the dock knows none), its `words = ` (T1922: kit.wordsSurface words, the
   # surface of the words that a typing method offers; without the line a typing method shows none), its `questions = ` (T1734: kit.questionSurface question, what an app
-  # may do, asked at its first start; without the line a question cannot be answered), its `restores = yes` (T1806: the compositor tells it which apps
+  # may do, asked at its first start; without the line a question cannot be answered), its `memory = ` (T2487: kit.memorySurface memory, what to end when memory runs out;
+  # without the line nobody is asked), its `banners = ` (T2431: kit.bannerSurface banners, where
+  # Control-Command-N goes when no question stands; without the line that key does nothing), its `restores = yes` (T1806: the compositor tells it which apps
   # of the last session to start again); `--reserves` its `reserves = yes`, the
   # bar and the dock keeping their bands from windows, and `zones = ` (T780:
   # kit.reservingSurfaces menu-bar and dock, both of which the session's start
   # waits for); `awake = yes` (T868:
   # kit.showsAwakeApps, what keeps the screen on, for the Control Center;
   # without it no app can); `apps = yes` (T662: kit.readsAppStates, how each app
-  # is, for the dock); `may_lock = yes` (kit.locksScreen, Lock Screen in the
+  # is, for the dock); `app_menus = yes` (T741: kit.showsAppMenus, where the menus of the app in front
+  # are, for the launcher; without it the launcher finds apps alone); `may_lock = yes` (kit.locksScreen, Lock Screen in the
   # system menu); and `ends = yes` (T2200: kit.ordersSessionEnd, windows are
   # asked to close before Restart, Shut Down and Sign Out). The lines are checked.
   - |
@@ -139,7 +142,7 @@ config:
                 "reserves = yes" "feed = yes" "keys = system" "restores = yes" "launcher = com.rougeos.Shell.launcher" \
                 "area = com.rougeos.Shell.column" "menu = com.rougeos.Shell.menu-bar" "switcher = com.rougeos.Shell.switcher" \
                 "dock = com.rougeos.Shell.dock" "words = com.rougeos.Shell.words" \
-                "questions = com.rougeos.Shell.question" "awake = yes" "apps = yes" "may_lock = yes" "ends = yes" \
+                "questions = com.rougeos.Shell.question" "memory = com.rougeos.Shell.memory" "banners = com.rougeos.Shell.banners" "awake = yes" "apps = yes" "app_menus = yes" "may_lock = yes" "ends = yes" \
                 "zones = com.rougeos.Shell.menu-bar com.rougeos.Shell.dock"; do
       found=no
       while IFS= read -r line; do [ "$line" = "$want" ] && found=yes; done < ../../../shell.shell

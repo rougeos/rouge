@@ -4,6 +4,8 @@
 //! colour, frame after frame, through one of four paths:
 //!
 //!   shm     shared memory only, no GPU
+//!   still   fills the screen with the colour, draws it once and stays (task
+//!           T2512: the stand-in for the installer's screens)
 //!   egl     OpenGL ES through EGL (wayland-egl)
 //!   vulkan  Vulkan, presenting to the Wayland surface
 //!   wgpu    wgpu (the app framework's renderer library); WGPU_BACKEND and
@@ -51,7 +53,7 @@ pub struct Args {
 
 fn parse_args() -> Result<Args> {
     let mut it = std::env::args().skip(1);
-    let mode = it.next().ok_or("usage: rouge-gfx-client shm|egl|vulkan|wgpu [--color RRGGBB] [--size WxH] [--seconds S] [--present-mode M]")?;
+    let mode = it.next().ok_or("usage: rouge-gfx-client shm|still|egl|vulkan|wgpu [--color RRGGBB] [--size WxH] [--seconds S] [--present-mode M]")?;
     let mut a = Args { mode, color: [0x20, 0x80, 0xe0], width: 480, height: 300, seconds: 10.0, present_mode: "fifo".into(), activates: true };
     while let Some(k) = it.next() {
         let v = it.next().ok_or(format!("{k} needs a value"))?;
@@ -133,7 +135,7 @@ fn main() {
         args.mode, args.color[0], args.color[1], args.color[2], args.width, args.height, args.seconds
     );
     let r = window::Window::new(&args).and_then(|mut win| match args.mode.as_str() {
-        "shm" => shm::run(&mut win, &args),
+        "shm" | "still" => shm::run(&mut win, &args),
         "egl" => egl::run(&mut win, &args),
         "vulkan" => vk::run(&mut win, &args),
         "wgpu" => wg::run(&mut win, &args),
