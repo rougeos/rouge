@@ -5,7 +5,7 @@ status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-29T04:42Z
+updated: 2026-12-29T04:45Z
 parent: T822
 preview: canvas kit/t875-files-design: Apps/Files/Browse Home; Apps/Files/Browse Home: narrow sidebar layout; Apps/Files/Browse Home: hidden sidebar
 ---
@@ -146,6 +146,8 @@ Use the shared split view from Kit T822. A person can drag the sidebar divider, 
 - 2026-12-28T21:05Z checked: Verify the approved behavior on the shared build and on an installed Files launch from main.
 - 2026-12-28T21:05Z done
 - 2026-12-29T04:42Z Owner feedback from Station01 (2026-12-28): 'Not sure I ever validated a collapse sidebar button in the files app.' Verify whether a visible collapse-sidebar button was added without visual approval; remove it unless approved in a design round.
+- 2026-12-29T04:45Z Checked the owner’s question against the design branch and thread. Iteration 1 on 23 December explicitly asked to hide and show the sidebar with the toolbar button. Its FilesToolbar used the panelLeft button. On 26 December the owner replied “That works.” and asked for truncation and per-window widths.
+  - The current button came from that preview in 74461a6c5d. The reply concerned the whole interaction. There was no separate vote on the icon.
 
 ## Result
 

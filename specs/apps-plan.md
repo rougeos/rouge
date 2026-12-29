@@ -19,6 +19,8 @@ While installed checks wait, compare Notes with one editor and the shared sideba
 
 Settings opens on the test PC from the launcher, dock and system menu (T2387). On a clean install, change a live setting and compare Power and Sound with the desktop controls (T498). Check that missing hardware and an unavailable service look different. Ship working pages while the visual review in T372 continues.
 
+Open the matching Settings page from each menu bar status menu (T2533, T498). Kit owns the menu items and shared link names. Apps adds Wi-Fi, Bluetooth and Keyboard in that order and enables each item with its page. Check each link at launch and in an existing window, including when a search hides the destination. Preserve window size and restore the last page on an ordinary launch.
+
 Settings and the sound menu share device names as of desktop 68 (T2492). On an image with T2477 too, compare two outputs of the same kind and a device actually named “Speakers”. Check that the kind and number translate together, an unknown kind keeps the full device name and the selection stays with the same `node.name`.
 
 Review Keyboard with Kit (T1922, T2481). Use Kit’s translated layout names and check how people add, order and switch typing methods and forget learned words. Once Storage is available (T802), open it from both low-space warnings (T1781, T2479). Try with Settings closed and already open.
@@ -37,7 +39,7 @@ On image 22 the dock showed each Files window’s folder name, including the min
 
 Review **Keep in Dock** on the same folder in the Files list and sidebar (T2417). The preview uses a temporary list. Once the wording is settled, connect both menus to the dock’s list (T774, T780). Ship the dock’s removal command with the Files action that can put a folder back. Removing a shortcut must leave the folder and Favorites intact.
 
-Check the [approved folder views](16-files-app.md#folder-views) in the live Files window (T775). Use one selection and search across Large Icons (T777), List and Columns (T776). Check editing names in place (T2382), resizing and two windows restoring different views (T786). Check that Rename keeps the current view and returns keyboard focus to the selected item.
+Check the [approved folder views](16-files-app.md#folder-views) in the live Files window (T775). Use one selection and search across Large Icons (T777), List and Columns (T776). Check editing names in place (T2382), resizing and two windows restoring different views (T786). Remove Rename from the toolbar (T2536). Offer it on the item’s context menu and on Enter. Check that both start editing the intended item in the current view and return keyboard focus to it. Use Kit’s row menus for Table, List and IconGrid.
 
 Use Kit’s folder and file drawings in all three views (T1126, T1907, T2386). Check the first frame, selection in active and inactive windows, and that real thumbnails take precedence.
 
