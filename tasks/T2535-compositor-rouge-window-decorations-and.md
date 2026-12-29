@@ -28,3 +28,5 @@ Fix in compositor (and coordinate with os-coordinator if any Chromium/browser de
   - Two parts: our corners and shadow around every window that draws its own frame, and our title bar on Chrome by default if Chrome can be told so.
 - 2026-12-29T04:47Z A built (46c9d50047): our corners and shadow around a window that says it draws its own frame or draws outside its geometry; neither: left square. The whole compositor suite (arm64, 3 parts) and the neighbors with unit tests, clippy and a frame-cost trial (x86_64) are running.
 - 2026-12-29T05:02Z Owner feedback from Station01 (2026-12-28): 'Same for Firefox: not showing our standard window controls.' Check both Chromium and Firefox so standard Rouge window decorations/controls and rounded corners are handled cleanly.
+- 2026-12-29T05:02Z The owner on the same day: 'Same for Firefox: not showing our standard window controls.' A second agent looks at Firefox: what it takes for our title bar and buttons, and what it looks like with its own.
+  - Both browsers come to the owner in one question, with pictures.

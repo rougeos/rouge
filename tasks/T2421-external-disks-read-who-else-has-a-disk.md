@@ -5,7 +5,7 @@ status: done
 owner: t2421-disk-reader
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T17:17Z
+updated: 2026-12-29T04:43Z
 parent: T2305
 ---
 
@@ -42,6 +42,8 @@ What a person reads in Files about it is a piece of its own, with the apps' coor
   - Hosted job gh-52331131208: disk tests 64 pass, 0 fail, 1 skipped; Files 57 pass. Both faults caught.
 - 2026-12-28T17:17Z checked: On main before the service's change lands (2026-12-30 at the earliest), with its change note, and the apps' coordinator told
 - 2026-12-28T17:17Z done
+- 2026-12-29T04:36Z The last step is ready on kit/t2421-own-examples: the disks' tests read the base's own examples, one copy instead of two. It goes on main right after the base's twenty-fourth joint branch.
+- 2026-12-29T04:43Z The last step is green with the native module too: 68 tests of 68 (gh-52450032114).
 
 ## Result
 

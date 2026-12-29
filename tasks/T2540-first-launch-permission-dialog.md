@@ -5,7 +5,7 @@ status: in-progress
 owner: t2540-first-start
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T05:42Z
+updated: 2026-12-29T06:03Z
 blocked: waiting for the owner's answer
 waiting: the owner
 preview: canvas kit/t2540-first-start: App’s first dialog
@@ -53,3 +53,4 @@ Lean: 2
 - 2026-12-29T04:48Z preview: canvas kit/t2540-first-start: App’s first dialog
 - 2026-12-29T04:56Z Branch 4e6050543f: the card has the material; it is moved by its empty parts (the compositor moves it). The canvas entry draws as before. Hosted runs started on both processors.
 - 2026-12-29T05:42Z priority: high
+- 2026-12-29T06:03Z Material and moving done at 74b26ac154, checked on arm64 and x86_64 (gh-52456380998, gh-52456399180, gh-52459841075, gh-52459859193). Three faults seen red. The canvas entry's Words choice is unchanged since the first push but for the card's new move prop. Reported to kit-coordinator for landing; the words wait for the owner.

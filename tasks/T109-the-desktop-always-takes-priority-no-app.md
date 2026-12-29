@@ -5,7 +5,7 @@ status: in-progress
 owner: t2411-drag-stop
 area: kit
 created: 2026-12-18
-updated: 2026-12-29T03:03Z
+updated: 2026-12-29T06:04Z
 ---
 
 ## Goal
@@ -31,7 +31,7 @@ Each guarantee ends as a check that tries to break it.
 
 - [x] The desktop's share of Q201 is written beside the base system's (specs/32-guarantees-base-system.md, section 2.4): each way an app could crash, stall or take over the compositor or the shell, with what holds against it.
 - [x] A check for each guarantee, run against a deliberately hostile app (spinning, leaking, flooding, grabbing, never answering).
-- [ ] Checked by the coordinator and on main.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -93,3 +93,11 @@ Each guarantee ends as a check that tries to break it.
   - a copy of the portal's service that has not the name says nothing to the compositor.
   - 683 unit tests of the compositor are green, and the steps shares and turns.
   - Still to come: held pictures and all other steps, on the desktop's workflow.
+- 2026-12-29T04:19Z The desktop's workflow is green on both processors with the repairs in it (run 52439447181, at c8bcb202fe): 379 steps each, none unjudged.
+  - Commits that wait for a picture still being drawn are counted right, one by one, on both renderers.
+  - Both branches are one commit now, 4a82e420dc, handed in for the sixty-ninth joint branch.
+  - To be read in the joint run: the part portal-dialogs, and the portal's step disks.
+- 2026-12-29T04:21Z The whole work is read and joined into the desktop's 69th build: turns, shares, bounds, and the table in specs/32. The compositor's workflow is green on both processors.
+- 2026-12-29T04:31Z In the desktop's 69th build (kit/joint-69), which is being tested whole. It waits for that landing.
+- 2026-12-29T06:04Z On main in 74d797e860 (the 69th joint branch); it comes to the test computer with the base's image 25.
+- 2026-12-29T06:04Z checked: Checked by the coordinator and on main.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2539-row-menus
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T04:51Z
+updated: 2026-12-29T06:03Z
 parent: T2536
 ---
 
@@ -17,7 +17,7 @@ Please support the same ContextMenu and CommandContextMenu around either control
 
 ## Done when
 
-- [ ] The menu receives the correct item keys with a pointer and the keyboard, and cannot act on stale selection after scrolling or changing folders.
+- [x] The menu receives the correct item keys with a pointer and the keyboard, and cannot act on stale selection after scrolling or changing folders.
 - [ ] Check secondary press on an unselected item, several selected items, blank space and an active edit in each control, and share the commit with Apps for T2536.
 
 ## Log
@@ -26,3 +26,8 @@ Please support the same ContextMenu and CommandContextMenu around either control
 - 2026-12-29T04:45Z started
 - 2026-12-29T04:48Z Interface pushed on kit/t2539-row-menus (13caed974a): the same menus around List and IconGrid; types and 282 plain tests pass. Next: canvas entries and the behavior check.
 - 2026-12-29T04:51Z Canvas entries, docs and the behavior part row-menu-items are pushed (337c434428); hosted jobs gh-52451848400 (arm64, two faults) and gh-52451872634 (x86_64, pictures).
+- 2026-12-29T06:03Z Finished on kit/t2539-row-menus, head b2cb9a91b8, base be9236cd06.
+  - Behavior parts: 850 pass, 0 fail, 0 unjudged on arm64 (gh-52457717768) and x86_64 (gh-52457735190). Pictures on x86_64: 1419 pass, 0 fail (gh-52457751064).
+  - Seen red: blank space acting on the old selection; the menu's keys kept by position.
+  - Not verified: by hand in a window, macOS, right to left, a screen reader's menu command on List and IconGrid, a whole workflow run. Sharing the commit with Apps is left to the coordinator.
+- 2026-12-29T06:03Z checked: The menu receives the correct item keys with a pointer and the keyboard, and cannot act on stale selection after scrolling or changing folders.

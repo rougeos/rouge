@@ -1,11 +1,11 @@
 ---
 id: T2550
 title: Notifications: open Notification Center with two-finger swipe from right trackpad edge
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t2550-edge-swipe
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T05:52Z
+updated: 2026-12-29T05:58Z
 ---
 
 ## Goal
@@ -22,3 +22,9 @@ Match macOS trackpad behavior:
 - [ ] Two-finger swipe inward from the right trackpad edge opens Notification Center (and swiping back out closes it)
 - [ ] Normal two-finger horizontal scrolling away from the right edge inside apps is unaffected
 - [ ] Covered by compositor gesture/input tests
+
+## Log
+
+- 2026-12-29T05:53Z assigned: t2550-edge-swipe
+- 2026-12-29T05:58Z started
+- 2026-12-29T05:58Z Built on kit/t2550-edge-swipe (6fc7f6714c): src/edge_swipe.rs. The kernel idea holds (EVIOCGMTSLOTS on libinput's fd, read once at a scroll's first event). Hosted jobs running on both processors.

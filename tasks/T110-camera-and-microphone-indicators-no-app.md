@@ -5,7 +5,7 @@ status: in-progress
 owner: t2424-accounts-reset
 area: kit
 created: 2026-12-18
-updated: 2026-12-29T02:02Z
+updated: 2026-12-29T04:31Z
 ---
 
 ## Goal
@@ -56,3 +56,5 @@ For when the shell is built (D66); the design can come earlier.
 - 2026-12-29T01:43Z gh-52425053859: part questions 50 pass; with questions asked while off, and with the bar's calls counted together again, it is red as expected.
 - 2026-12-29T02:02Z gh-52424970703: the lock's sign check green in six runs under load, red with a sign that stays; a bar kept at once differed from the still one in four of six, which was the red line. Handed in: kit/T110-pictures 84f857cf6f.
 - 2026-12-29T02:02Z The dot over a full-screen window and the two checks are read, the pictures of the real desktop looked at by the coordinator, and joined into the desktop's 68th build (branch head 84f857cf6f).
+- 2026-12-29T04:17Z Landed with the desktop's 68th (fbf812412d). Nothing of this task is left on the author's side; its one open line beside it is the menu in the first picture after a rest, which is T2506's and not this task's.
+- 2026-12-29T04:31Z Nobody works on it at the moment: what is left waits for the owner, an image or a later build, and the coordinator holds it.

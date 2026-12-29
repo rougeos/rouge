@@ -5,7 +5,7 @@ status: in-progress
 owner: t1528-wallpaper
 area: kit
 created: 2026-12-18
-updated: 2026-12-29T02:19Z
+updated: 2026-12-29T06:04Z
 ---
 
 ## Goal
@@ -73,3 +73,16 @@ Beside it: an app's window that comes back after a relaunch (T423), and the user
   - With two screens: the main one goes, the menu bar comes to the other, and covers the top of a window that the person had moved there.
   - A window dragged down with its bar behind the dock.
   - One rule repairs them: the edges of a resize stop where a move does, and a window that is out of reach for another reason comes back by as little as that takes. In a hosted run now, with each repair taken out again to see its line go red. The draft of the principles is read by the coordinator, and changed as asked.
+- 2026-12-29T03:30Z Four of the five repairs are seen to be needed: with each taken out, its line goes red (run gh-52436314586). The fifth, an edge that is pulled under the menu bar, was not caught: pulled slowly it is held at the bar's line anyway, so its line pulls fast now.
+  - Two older checks went red and were right to. Where the shell leaves no room for a bar, the whole screen counts, as for a new window. And a window that the bar covers comes out from under it at once, where the check had it stay there until it was opened again.
+  - The second half of that run does not count: it ran on a build with one of the faults still in. It runs again now, on the repaired one (gh-52441452842).
+- 2026-12-29T04:17Z Correction of the entry of 03:30Z: it said that four of the five repairs had their line go red and the fifth did not. All five repairs had at least one line go red in that run. What was not caught was one line of the four for the edges of a resize, the edge pulled under the menu bar.
+  - The run on the clean build is green (gh-52441452842, arm64, the branch's head 3572ad9505): 667 unit tests, 34 neighboring steps with the pixman renderer, the 8 known sequences, and 88 random ones (seeds 1 to 8 and 61 to 140).
+  - With the bounds of a resize taken out, all four of their lines go red now. The other four repairs were taken out on the commit before (dbc9cdd8a4), not again on the head.
+  - Not run yet: x86_64 and OpenGL.
+- 2026-12-29T04:19Z Handed in (head 3572ad9505). The coordinator has read it: right, and one commit for the five repairs is fine. It joins the 69th if the x86_64 run (gh-52447546418, with 11 steps in OpenGL) is green by 05:00Z.
+  - The next part, not this one: when room comes back, a window that the bar or the dock moved goes back to the person's own place, and that place is the one that is kept (promise 5 of the draft).
+  - That a title bar can no longer be put beside the dock is told to the owner by the coordinator.
+- 2026-12-29T04:24Z The piece is with the coordinator now: its author's session has ended, its runs go on, and the coordinator reads their results.
+- 2026-12-29T04:30Z Read by the coordinator and joined into the desktop's 69th build. x86_64 is green too: the placement step, and 11 neighboring steps in OpenGL with 629 lines.
+- 2026-12-29T06:04Z On main in 74d797e860 (the 69th joint branch); it comes to the test computer with the base's image 25.

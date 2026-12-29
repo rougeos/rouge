@@ -5,7 +5,7 @@ status: in-progress
 owner: t2395-grid-frame
 area: kit
 created: 2026-12-26
-updated: 2026-12-29T03:14Z
+updated: 2026-12-29T04:31Z
 ---
 
 ## Goal
@@ -68,3 +68,4 @@ With such a layout alone, a shortcut that names a Latin letter finds none. Contr
 - 2026-12-29T03:13Z checked: A person can have several layouts and change between them by a key and in the menu bar, which shows the one in force; the locked screen and the sign-in screen offer it too
 - 2026-12-29T03:14Z The first item is on main with the desktop's 68th build (T2485: Control-Space, the menu bar's item, the locked screen).
   - The sign-in screen does not offer an account's layouts, by decision: it keeps the computer's layout for everyone, since an account's own would tell something of the person before the password (D421, T1776; settled in T2485).
+- 2026-12-29T04:31Z Nobody works on it at the moment: what is left waits for the owner, an image or a later build, and the coordinator holds it.

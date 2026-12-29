@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T02:58Z
+updated: 2026-12-29T04:31Z
 parent: T1939
 ---
 
@@ -44,3 +44,4 @@ They come last, after the other pieces of both areas.
   - The head differs from the one that ran (0878247f7e) by one number, the step's measured time.
   - Not shown: two real sessions and the base's guard. That is the image check of piece 8, and it waits for pausing to be switched on (T1622). So no item of this task is ticked.
 - 2026-12-29T02:58Z The memory part is read whole by the coordinator and joined into the desktop's 69th build. The product did it right already; what is new are nine checks with two people signed in, and seven faults, each seen red. Left: the check on an image, an administrator's sign-out (T2307) and real screens.
+- 2026-12-29T04:31Z In the desktop's 69th build (kit/joint-69), which is being tested whole. It waits for that landing.

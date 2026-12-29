@@ -1,11 +1,11 @@
 ---
 id: T2327
 title: Renderer: the right button's press keeps its order with the window's activation
-status: in-progress
+status: done
 owner: t614-notch-title
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T03:03Z
+updated: 2026-12-29T06:04Z
 parent: T2239
 ---
 
@@ -48,3 +48,9 @@ The same change for the right button, as a patch of ours. It goes with the next 
 - 2026-12-29T02:58Z The pin (461ca9d0e5) is joined into the desktop's 69th build. Its last six parts on x86_64 (gh-52435009763) are still to be read.
 - 2026-12-29T03:01Z The pin for the 69th is proven: kit/pin-69 at 461ca9d0e5. The six parts that x86_64 had not reached are green (gh-52435009763: launcher, typing-item, held-typing, popup-typing, show-in-files, web-view). Handed in.
 - 2026-12-29T03:03Z The pin is proven on x86_64 too: the last six parts are green (gh-52435009763). Joined into the desktop's 69th build with the accent on top.
+- 2026-12-29T04:31Z In the desktop's 69th build (kit/joint-69), which is being tested whole. It waits for that landing.
+- 2026-12-29T06:04Z done
+
+## Result
+
+A right press on a window behind brings it forward and is taken in its order. On main in 74d797e860.

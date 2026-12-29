@@ -1,12 +1,11 @@
 ---
 id: T1608
 title: Material: a window past the most blurs shows the desktop through it
-status: in-progress
+status: done
 owner: t614-notch-title
 area: kit
 created: 2026-12-26
-updated: 2026-12-29T02:13Z
-blocked: Done and read by the coordinator; waits for the desktop's 69th build.
+updated: 2026-12-29T06:03Z
 parent: T828
 ---
 
@@ -73,3 +72,9 @@ Either the app tells a second, opaque color, or the compositor makes one. The co
 - 2026-12-29T02:13Z The job on the joined head is green: nine steps on both renderers, 671 unit tests and clippy, arm64 (gh-52429788213, on 1d5f373728). The head to land is 5d58cb6b78, which adds four lines to docs/window-frames.md and nothing else.
 - 2026-12-29T02:13Z Read whole by the coordinator, right. It is the first piece on top of the renderer's new version when the desktop's 69th build opens (branch head 5d58cb6b78).
 - 2026-12-29T02:13Z blocked: Done and read by the coordinator; waits for the desktop's 69th build.
+- 2026-12-29T04:31Z In the desktop's 69th build (kit/joint-69), which is being tested whole. It waits for that landing.
+- 2026-12-29T06:03Z done
+
+## Result
+
+A window past the most blurs is opaque, in the tone of one without a blur. On main in 74d797e860.

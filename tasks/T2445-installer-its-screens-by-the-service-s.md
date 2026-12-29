@@ -5,7 +5,7 @@ status: in-progress
 owner: t2424-accounts-reset
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T02:29Z
+updated: 2026-12-29T04:31Z
 parent: T1558
 ---
 
@@ -63,3 +63,6 @@ They are the system's own screens, drawn before there is a desktop, from the sam
   - A program that starts again in the middle joins what runs, and never starts it twice.
 - 2026-12-29T02:27Z started
 - 2026-12-29T02:29Z First piece written on kit/t2445-installer: the service's calls (@rouge-kit/system/installer) and kit/apps/installer (first page, disks, last question, progress, ending, refusal, blocked, lost). Types pass. Not yet run: canvas entries and the check against the stand-in come next.
+- 2026-12-29T04:17Z Third run (gh-52438548429): 8 of 9 pass; the three safety faults are each caught. Left red: the check that a program started again joins the run (the run is not seen to begin there). Diagnosing: gh-52447560077. Nothing is handed in until it is green.
+- 2026-12-29T04:25Z Stopped here (token budget). kit/t2445-installer 71e6e79aa9, not to be joined: 8 of 9 pass. In the red one, one Start leaves the program, the question stays up, and no run is ever said by Watch (gh-52447560077); why is not known. Three of the four faults were seen caught; the one for joining a run is unproven while its check is red.
+- 2026-12-29T04:31Z Nobody works on it at the moment: what is left waits for the owner, an image or a later build, and the coordinator holds it.
