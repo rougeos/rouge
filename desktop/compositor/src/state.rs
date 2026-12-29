@@ -4661,11 +4661,11 @@ impl WlrLayerShellHandler for Comp {
 }
 
 impl XdgDecorationHandler for Comp {
-    // Client-side unless a client asks for server side (decorations.rs):
-    // our apps draw their own chrome.
+    // An app that has not said who draws its frame, or takes back what it said (`unset_mode`),
+    // leaves it to us, and gets ours (docs/window-frames.md, section 2): told to draw its own, it
+    // may have none (T1680). Our own apps say that they draw theirs.
     fn new_decoration(&mut self, toplevel: ToplevelSurface) {
-        self.frame_wanted(toplevel.wl_surface(), false);
-        toplevel.with_pending_state(|state| state.decoration_mode = Some(DecorationMode::ClientSide));
+        self.request_mode(toplevel, DecorationMode::ServerSide);
     }
 
     fn request_mode(&mut self, toplevel: ToplevelSurface, mode: DecorationMode) {
@@ -4699,7 +4699,7 @@ impl XdgDecorationHandler for Comp {
     }
 
     fn unset_mode(&mut self, toplevel: ToplevelSurface) {
-        self.request_mode(toplevel, DecorationMode::ClientSide);
+        self.request_mode(toplevel, DecorationMode::ServerSide);
     }
 
     fn decoration_destroyed(&mut self, toplevel: ToplevelSurface) {
