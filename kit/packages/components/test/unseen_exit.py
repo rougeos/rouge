@@ -17,7 +17,9 @@ is caught up and the digit nearly whole; let go by the frame before, it left its
   and one removed 30 ms into an entrance that has no ink yet are let go at once: at most one frame
   shows them leaving, where the exit would take a second. The first two fail as soon as the
   renderer's rule lets them stay. The third is held by two rules, and fails only without both: the
-  scene also ends an exit whose own look is under one visible step."""
+  scene also ends an exit whose own look is under one visible step.
+- `unseen-exit.rest` (T2506): a plain one is drawn leaving, and is gone once the page comes to rest
+  (`atRest`, with nothing changed by it) 100 ms later, where its exit takes a second."""
 import json, os, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -39,7 +41,7 @@ def check(name, ok, seen):
 
 
 def app(env):
-    a = App(bundle=os.path.join(HERE, "app", "dist", "unseenExit.mjs"), size="640x420", env={"KIT_WATCH_DRAWN": "ue-number-0-*,ue-seen-*,ue-clear-*,ue-inside-*,ue-early-*", **env})
+    a = App(bundle=os.path.join(HERE, "app", "dist", "unseenExit.mjs"), size="640x420", env={"KIT_WATCH_DRAWN": "ue-number-0-*,ue-seen-*,ue-clear-*,ue-inside-*,ue-early-*,ue-rest-*", **env})
     a.wait_first_frame()
     a.wait_sockets()
     a.inspect.idle(5)
@@ -87,19 +89,24 @@ def stood_still():
 def removed():
     a = app({})
     try:
-        for look in ("seen", "clear", "inside", "early"):
+        for look in ("seen", "clear", "inside", "early", "rest"):
             if look == "early":
                 frames = play(a, "ue-early", 0.7)
             else:
                 a.inspect.act(f"ue-swap-{look}", "press")
                 time.sleep(0.5)
                 a.inspect.idle(5)
-                frames = play(a, f"ue-swap-{look}", 0.7)
+                frames = play(a, "ue-rest" if look == "rest" else f"ue-swap-{look}", 0.7)
             name = f"ue-{look}-0"
             there = [f for f in frames if name in f[1]]
             leaving = [f for f in there if f[1][name][1]]
             seen = {"frames": len(frames), "with it": len(there), "leaving": len(leaving), "first of them": leaving[:4], "last before": [f for f in there if not f[1][name][1]][-2:]}
             print(f"MEASURE unseen-exit.{look}: {json.dumps(seen)}", flush=True)
+            if look == "rest":
+                # (A frame of a slow painter may come late, and the 100 ms run on the app's own clock.)
+                seen["ms from its first to its last"] = took = leaving[-1][0] - leaving[0][0] if leaving else None
+                check(look, took is not None and took < 400 and name not in frames[-1][1], seen)
+                continue
             check(look, bool(there) and (len(leaving) > 10 if look == "seen" else len(leaving) <= 1), seen)
     finally:
         a.stop()

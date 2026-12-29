@@ -74,6 +74,12 @@ decided per batch. The rule is in `crates/core/src/motion.rs` (`plan`), with uni
   `range` event (they must not fly in). App code can do the same with `instantly(fn)` from
   `@rouge-kit/react`. What caused the commit (a press, a key, a timer, a live query, a network
   reply) does not matter.
+- **A picture that is to stand** (`rs`, T2506). Motion that an earlier batch started goes on through a batch
+  that lands, so a surface that is given no more frames would keep it half way. With this op everything the
+  program draws is at its end in the frame that draws the batch: what the batch changes, what moved already,
+  and what was leaving, which is gone. `atRest(fn)` from `@rouge-kit/react` sends it after what `fn` changes.
+  Which of the two: `instantly` for a change that is seen and should not move, `atRest` only for one of the
+  desktop's own surfaces as it is covered or put to rest.
 - **Both in one frame** (T2394). Two batches can reach one frame, and one batch can hold changes of
   both kinds (`an`, above). Each change keeps its own: what lands is there at once, with what it
   holds, and what moves goes on its curve, also inside something that lands. Where both change one
@@ -206,6 +212,7 @@ Node ids are unsigned 32-bit integers chosen by the client and never reused. Id 
 | `["fp", id, ask]` | Ask where what has the keyboard's focus inside the node is, in the frame now on screen (`native.focusPlace`). Answered by the event `focusplace`; moves nothing. A dialog asks it once it is open, so that nothing out of view keeps the focus (T915). |
 | `["pi", id, ask]` | Ask to be told once the window that the node is, or is in, shows a frame that holds this batch (`presentedIn`). Answered by the event `presentedin`, by that window alone. It draws a frame for it even if nothing in it changed. |
 | `["hd", ask]` | Ask to be told once every shell surface that is shown has given the display server its picture with this batch (`surfacesHanded`). Answered by the event `handed`. It says nothing of the screen, and draws no frame of its own where nothing changed. |
+| `["rs"]` | The picture is to stand as this batch leaves it: its changes land, and all that moves already is at its end ("Motion", above; `atRest`). In every window and surface of the program, each of which draws a frame for it even if nothing in it changed. |
 | `["rd", id, start, delete, records]` | Splice a `tlist`'s records: remove `delete` records from `start` and insert `records` (JSON objects) there. |
 | `["sv", name, value]` | Set the shared value `name` (a number), the source of `bind`s, as a scroll or a drag sets one: what is bound to it follows in the frame that draws this batch, with no element rebuilt (`native.setValue`). A table's resizable columns bind every cell's width to one (`table.tsx`, T191). |
 | `["st", id, style]` | Define shared style `id` (a style object, as `tw`), below. |
