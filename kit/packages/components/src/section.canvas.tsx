@@ -189,7 +189,7 @@ export const Acting = entry("Section: rows that act and say how they stand", () 
         <SectionRow label="Orchard" isAction forceState={["focus"]} onPress={() => {}} />
         <SectionRow label="Show All" spokenLabel="Show All Networks" onPress={() => {}} />
       </Section>
-      <Section title="Software">
+      <Section title="Software" note="Checked a minute ago." isStatus>
         <SectionRow label="System Update" detail="Downloading" value="42%" isStatus />
         <SectionRow label="Up to date" isStatus><Button size="small">Check Now</Button></SectionRow>
       </Section>

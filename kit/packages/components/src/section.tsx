@@ -25,6 +25,9 @@ export interface SectionProps {
   readonly title?: Text;
   /** Under the panel, in the secondary ink. */
   readonly note?: Text;
+  /** The note says how something stands (what a service did, what is under way): a screen reader
+   *  is told when it changes or comes, once. */
+  readonly isStatus?: boolean;
   readonly testID?: string;
   /** SectionRow and SectionPart elements, or components that draw one of them or a `<SectionRows>`. */
   readonly children: ReactNode;
@@ -67,7 +70,7 @@ const Note = tiwi.text`
 //
 
 export const Section: FC<SectionProps> = props => {
-  const { title, note, testID, children } = props;
+  const { title, note, isStatus, testID, children } = props;
 
   return (
     <Layout role={title === undefined ? "none" : "group"} aria-label={title} testID={testID}>
@@ -78,7 +81,7 @@ export const Section: FC<SectionProps> = props => {
           <SectionRows>{children}</SectionRows>
         </SectionPlaceContext.Provider>
       </Panel>
-      {note !== undefined && <Note testID={testID && `${testID}-note`}>{note}</Note>}
+      {note !== undefined && <Note role={isStatus ? "status" : undefined} testID={testID && `${testID}-note`}>{note}</Note>}
     </Layout>
   );
 };

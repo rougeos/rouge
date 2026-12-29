@@ -24,7 +24,7 @@ And in test/app/sectionParts.tsx (T1630):
   and is pressed.
 - `section.status.*`: what runs beside a status is not announced; the status that changes is
   announced once, in a detail and in a label alone; a line that comes in a switch's row is
-  announced once, and its going is not.
+  announced once, and its going is not; so is the section's note.
 
 Linux, in the headless session: python3 section.py. Exit status: the number of failures."""
 import os, subprocess, sys, time
@@ -137,6 +137,9 @@ def parts(a):
     # (quiet: the switch's own label is not a status).
     came, stayed, gone = announced("save"), announced("save", "step"), announced("saved")
     check("section.status.comes", (came, stayed, gone) == (1, 0, 0), {"came": came, "stayed": stayed, "gone": gone})
+    # The section's note: it comes, changes, stays through another reading and goes.
+    got = [announced("send"), announced("send", "step"), announced("refuse"), announced("clear")]
+    check("section.status.note", got == [1, 0, 1, 0], {"came, stayed, changed, gone": got})
 
 
 def main():

@@ -38,6 +38,7 @@ const App: FC = () => {
   const [done, setDone] = useState("Checking");
   const [acted, setActed] = useState(0);
   const [saving, setSaving] = useState<string>();
+  const [note, setNote] = useState<string>();
   return (
     <Page>
       <Section title="Parts" testID="parts">
@@ -48,7 +49,7 @@ const App: FC = () => {
       <Section title="One" testID="one">
         <SectionPart isMarked testID="only"><Inside testID="only-inside" /></SectionPart>
       </Section>
-      <Section title="Rows" testID="rows">
+      <Section title="Rows" note={note} isStatus testID="rows">
         <SectionRow label="Join Harbor" value="Saved" isAction testID="acts" onPress={() => setActed(n => n + 1)} />
         <SectionRow label="Other Networks" value="Saved" testID="opens" onPress={() => {}} />
         <SectionRow label="System Update" detail={state} value={`${percent}%`} isStatus testID="update" />
@@ -63,6 +64,9 @@ const App: FC = () => {
         <Button testID="state" onPress={() => setState("Installing")}>Go On</Button>
         <Button testID="save" onPress={() => setSaving("Saving…")}>Save</Button>
         <Button testID="saved" onPress={() => setSaving(undefined)}>Saved</Button>
+        <Button testID="send" onPress={() => setNote("Changing output…")}>Change</Button>
+        <Button testID="refuse" onPress={() => setNote("It could not be applied.")}>Refuse</Button>
+        <Button testID="clear" onPress={() => setNote(undefined)}>Clear</Button>
         <Button testID="done" onPress={() => setDone("Up to date")}>Finish</Button>
       </Row>
     </Page>
