@@ -5,7 +5,7 @@ status: in-progress
 owner: t2315-between-people
 area: kit
 created: 2026-12-23
-updated: 2026-12-29T00:02Z
+updated: 2026-12-29T00:07Z
 ---
 
 ## Goal
@@ -35,3 +35,4 @@ What it builds on: virtual desktops and the touchpad's gestures (T629), the moti
 - 2026-12-28T23:20Z Items 1 and 2 only, for the 69th: the study, and layouts in the canvas over invented windows. No compositor work, and no question is sent: the entries are left for the owner. On kit/t801-overview, from kit/joint-68 at 091fa2d28a.
 - 2026-12-29T00:02Z checked: A short study of how other systems lay out such a view and what people say of it, from public sources
 - 2026-12-29T00:02Z checked: Two or three layouts in the canvas over invented windows (few, many, several of one app, several desktops), where windows open and close, so that the owner can judge the grouping and that things stay in place
+- 2026-12-29T00:07Z The study and the layouts are in the 68th's joint tree. The owner looks at "Overview: choose" in the canvas whenever they like; the study recommends the first layout.

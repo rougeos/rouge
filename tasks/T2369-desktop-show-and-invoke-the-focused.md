@@ -5,8 +5,9 @@ status: in-progress
 owner: t741-commands
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T00:01Z
+updated: 2026-12-29T00:07Z
 parent: T1709
+preview: canvas kit/t2369-bar-menus: Menu bar: the app's menus
 ---
 
 ## Goal
@@ -35,3 +36,4 @@ Use two Files windows in different folders. New Window should open another visit
   - The titles, the keys, a check that changes while its menu is open, two windows, an app that does not answer and one without menus passed on both. A menu is there 75 ms after the press
   - Three checks were red on both, each for what the check did itself: it asked for a window in a way that an open menu holds back, it read a mark that menus do not have, and Files' folder was outside Home
   - Corrected in 9871215d5e, which runs now with the faults: gh-52413231779, gh-52413255120, gh-52413276553
+- 2026-12-29T00:07Z preview: canvas kit/t2369-bar-menus: Menu bar: the app's menus

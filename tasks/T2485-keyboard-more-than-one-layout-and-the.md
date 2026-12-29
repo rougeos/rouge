@@ -5,7 +5,7 @@ status: in-progress
 owner: t2219-lock-works
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T23:42Z
+updated: 2026-12-29T00:14Z
 parent: T1797
 ---
 
@@ -58,3 +58,9 @@ The key that goes to the next one, the menu bar's item and the list in the accou
   - A lock begins with the account's own layout, and it holds whenever the plain cover is seen.
   - The whole runs on both processors are under way, on the 68th's tree.
   - Settings' page can add layouts, as a draft on kit/t2485-settings. Its first pictures are being made.
+- 2026-12-29T00:14Z The lock's sign and menu are handed in for the 68th: kit/t2485-lock, 2b1daf333b, on the joint tree 849d063e0d. They wait for both outside readings, as the lock's program has one new word to say.
+  - Compositor: 1,255 lines pass on each processor (gh-52408718974, gh-52408738413). Kit: 238 on arm64 (gh-52408760747).
+  - On x86_64 one Kit line was red (gh-52408778260), a check that took its picture while the time was fading in, since T2220. It waits for the time now, and the lock's parts are green there (gh-52412249147).
+  - 24 faults put back, each seen red at its line (gh-52407841907, gh-52410531699, gh-52409908916, and ten in the plain tests).
+  - The sign-in screen keeps the computer's layout for everyone. An account's own can be read there, but showing it would tell something of the person before the password. The coordinator decides.
+  - Settings' page adds layouts: kit/t2485-settings, d50048bbc4, read by t1922-typing-build, for the 69th. It waits for the owner's look, with no checks written yet.

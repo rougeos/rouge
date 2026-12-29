@@ -5,7 +5,7 @@ status: in-progress
 owner: t2395-grid-frame
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T23:57Z
+updated: 2026-12-29T00:19Z
 parent: T1796
 ---
 
@@ -64,3 +64,6 @@ The compositor gives apps a keymap with one layout. With a Russian one, Control-
   - And 23 of the 230 layouts leave keys empty; those now type the American character (gh-52412224179).
   - Compiling a layout takes 2 ms, one without Latin letters 4 ms.
   - Going: gh-52412713783 on arm64 with four faults, and the same without them on x86_64.
+- 2026-12-29T00:12Z Handed in at 28c11ae6a7 on kit/joint-68 (942c0086d9). Green on that head on both processors: 650 unit tests and 232 lines of eight steps each, none unjudged; four faults seen red (gh-52412713783, gh-52412761261).
+  - Not tried: X11 programs with Command, Electron with a Russian layout, a real keyboard.
+- 2026-12-29T00:19Z In the 68th joint tree.

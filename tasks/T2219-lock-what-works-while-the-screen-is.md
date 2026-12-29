@@ -5,7 +5,7 @@ status: in-progress
 owner: t2219-lock-works
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T23:04Z
+updated: 2026-12-29T00:14Z
 parent: T1276
 preview: canvas kit/t2219-network: The networks that it knows; The network could not be joined; The question before a restart; No restart: apps are still open
 ---
@@ -135,3 +135,4 @@ It needs the lock program first.
   - Nothing of the session: every line to the locked screen's program holds the lock's state, a level or a word of its own list, and nothing else (steps `lock_levels` and `lock_leave`, gh-52400356401).
   - Restart and Shut Down go by the leave service, and Sign Out ends the program's connection (step `lock_leave`, the same run).
   - Left besides the owner's look: the row of the keyboard's layout. It is T2485's third piece.
+- 2026-12-29T00:14Z The table's last row, the keyboard layout, is handed in with T2485 (kit/t2485-lock, 2b1daf333b). After it is joined, what is left here is the owner's look.
