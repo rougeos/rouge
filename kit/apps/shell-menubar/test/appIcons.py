@@ -9,6 +9,7 @@ service manager (kit/system/fake-units).
 - `app-icons.named-by-its-sandbox`: an app that says it is "Files" is called by its own name;
 - `app-icons.none-outside-a-sandbox` and `app-icons.passive-is-not-drawn`;
 - `app-icons.menu`: a press opens a menu that is the app's name, Open and Quit;
+- `app-icons.arrows`: Left goes on from the first of them to the system menu, and Right back to it (T1790);
 - `app-icons.says-that-it-could-not-quit`: with a manager that refuses, the menu's heading says so;
 - `app-icons.quit-ends-nothing-once-a-window-came`: a window opened between the menu and the press on
   Quit; the manager is told nothing;
@@ -17,7 +18,10 @@ service manager (kit/system/fake-units).
 - `app-icons.quit-ends-every-start-of-that-app-alone`: of two starts of an app both are over, and its
   icon is gone; another's stays;
 - `app-icons.one-that-ignores-the-stop-is-killed`: it is told to stop, killed after that, and gone;
-- `app-icons.eight-at-most`;
+- `app-icons.eight-at-most`: of eleven, with an item that says that there are three more;
+- `app-icons.a-row-has-the-icons-own-title-too`: in that item's menu, after its app's name, and cut short;
+- `app-icons.one-with-no-place-is-brought-in`: picked in that item's menu, it is in the bar, and there are
+  three more still;
 - `app-icons.open-starts-the-app`: Open runs the app's own command, with a token to come in front.
 
 The service manager's stand-in only says what it is told. What the real one does then (the process ends,
@@ -45,7 +49,7 @@ FAKES = next((folder for folder in (os.path.join(KIT, "target", "addon"), os.pat
               if os.access(os.path.join(folder, "kit-system-fake-status-app"), os.X_OK)), None)
 CHAT, SYNC = "org.example.Chat", "org.example.Sync"
 SLICE = f"/user.slice/user-{os.getuid()}.slice/user@{os.getuid()}.service/app.slice"
-GREEN, ESC = (40, 200, 80), 1
+GREEN, ESC, LEFT, RIGHT = (40, 200, 80), 1, 105, 106
 
 
 def walk(node):
@@ -78,7 +82,8 @@ class Lines:
 
 
 class Bar:
-    def __init__(self):
+    def __init__(self, *more):
+        """`more`: other apps than the two that are installed, by their ids."""
         self.stand = tempfile.mkdtemp(prefix="t2301-", dir="/tmp")
         self.groups = os.path.join(self.stand, "groups")
         open(self.groups, "w").close()
@@ -93,7 +98,8 @@ class Bar:
         def prepare(desktop):
             command, self.started = desktop.marks(CHAT)
             desktop.install_flatpak("persons", CHAT, "Chat", command)
-            desktop.install_flatpak("persons", SYNC, "Sync", "/bin/true")
+            for id in (SYNC, *more):
+                desktop.install_flatpak("persons", id, id.split(".")[-1], "/bin/true")
         self.d = Desktop(BUNDLE, {
             "DBUS_SESSION_BUS_ADDRESS": self.address, "KIT_SYSTEM_HELPER": os.path.join(FAKES, "kit-system-fake-helper"),
             "KIT_FAKE_UNITS": self.stand, "KIT_FAKE_GROUPS": self.groups,
@@ -225,8 +231,11 @@ def icons():
         x, y, w, h = item["bounds"]
         middle = lambda: pixel(b.d.picture(), round(x + w / 2), round(y + h / 2))
         is_drawn = bool(wait_for(lambda: near(middle(), GREEN, 12), 5, 0.1))
-        check("app-icons.shown", shown and is_drawn and clock() == there and x + w <= there[0],
-              {"item": item, "its_middle": middle(), "clock_before": there, "clock": clock()})
+        # (By the clock's right end: its box is as wide as the time in it, and the minute may turn meanwhile.)
+        now = clock() or [0, 0, 0, 0]
+        has_stayed = bool(there) and abs(now[0] + now[2] - there[0] - there[2]) < 0.5
+        check("app-icons.shown", shown and is_drawn and has_stayed and x + w <= now[0],
+              {"item": item, "its_middle": middle(), "clock_before": there, "clock": now})
         b.keep("one")
 
         sync = b.app(SYNC)
@@ -247,6 +256,17 @@ def icons():
         b.keep("menu")
         check("app-icons.menu", list(rows) == ["open", "quit"] and '"Chat"' in said, {"rows": list(rows), "menu": said[:600]})
         b.close_menu("Chat")
+
+        first = min(b.items(), key=lambda i: i["bounds"][0])
+        is_open = lambda: [id for id in ("menu-bar-system", first["id"]) if b.d.node(f"{id}-menu") is not None]
+        b.press(first)
+        went = [wait_for(lambda: is_open() == [first["id"]], 5, 0.05)]
+        for code, to in ((LEFT, "menu-bar-system"), (RIGHT, first["id"])):
+            b.d.key(code)
+            went.append(wait_for(lambda: is_open() == [to], 5, 0.05))
+        check("app-icons.arrows", all(went), {"went": [bool(w) for w in went], "open": is_open()})
+        b.d.key(ESC)
+        wait_for(lambda: is_open() == [], 5, 0.05)
 
         b.manage({"refuses": "Stop"})
         b.menu("Chat")
@@ -300,9 +320,27 @@ def icons():
         for app in (b.app(CHAT), b.app("org.example.Third")):
             for path in ("/a", "/b", "/c", "/d"):
                 b.icon(app, path=path)
-        many = wait_for(lambda: len(b.items()) >= 8, 8, 0.05) and not wait_for(lambda: len(b.items()) > 8, 1, 0.05)
-        check("app-icons.eight-at-most", bool(many), {"items": len(b.items())})
+        # What an icon says of itself is after its app's name, and cut short.
+        b.icon(sync, path="/last", Title="Work")
+        b.icon(sync, path="/quiet", Title="x" * 41)
+        more = lambda: (b.d.node("menu-bar-app-rest") or {}).get("label")
+        many = wait_for(lambda: more() == "3 more apps", 8, 0.05)
+        names = lambda: [i.get("label") for i in b.items()]
+        before = names()
+        check("app-icons.eight-at-most", bool(many) and len(before) == 8 and "Sync" not in before, {"items": before, "more": more()})
+        b.press(b.d.node("menu-bar-app-rest"))
+        listed = lambda: [n for n in walk(b.d.node("menu-bar-app-rest-menu") or {}) if n.get("role") == "menuitem"]
+        wait_for(listed, 5, 0.05)
         b.keep("eight")
+        rows = listed()
+        if rows:
+            b.d.app.act(rows[-1]["id"], surface="menu-bar")
+        came = wait_for(lambda: names()[:1] == ["Sync"], 5, 0.05)
+        said = sorted(r.get("description") or "" for r in rows)
+        check("app-icons.a-row-has-the-icons-own-title-too", said == ["Files", "Work", "x" * 39 + "…"], {"said": said})
+        check("app-icons.one-with-no-place-is-brought-in", [r.get("label") for r in rows] == ["Sync"] * 3 and bool(came) and len(names()) == 8
+              and more() == "3 more apps", {"rows": [r.get("label") for r in rows], "items": names(), "more": more()})
+        b.keep("brought-in")
 
         # The manager's stand-in starts nothing: with none there the desktop starts the app itself.
         b.manage({"leaves": True})

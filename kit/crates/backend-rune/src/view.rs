@@ -45,7 +45,7 @@ fn curve_hash(c: Option<Curve>) -> u64 {
 
 /// The curve a node asks for itself, from its props and its style before resolution (enough to
 /// tell its siblings what to follow; kit_core::motion::flow).
-fn own_curve(n: &kit_core::tree::Node) -> Option<Curve> {
+pub(crate) fn own_curve(n: &kit_core::tree::Node) -> Option<Curve> {
     let p = &n.props;
     let mut st = Style::default();
     for s in [&p.tw, &p.style].into_iter().flatten() {
@@ -126,6 +126,8 @@ pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Optio
         ver = mix(ver, crate::surface::revision());
         // A scene element is an effect slot or its plain form, by whether scenes are drawn (scene.rs).
         ver = mix(ver, crate::scene::revision());
+        // A zoomed content's box is laid out again (zoom_view.rs).
+        ver = mix(ver, crate::zoom_view::revision());
         // A picture settled or was asked for again (image.rs).
         ver = mix(ver, crate::image::revision());
         // A list's rows are being dragged (reorder.rs).
@@ -151,6 +153,10 @@ pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Optio
             for s in crate::group_press::neighbours(&parent.children, id, |s| tree.nodes.get(&s).is_some_and(|n| is_group(n))) {
                 ver = mix(ver, tree.nodes[&s].props.forced().press as u64 + 1);
             }
+        }
+        // Whether a dialog is told as modal is said by what it stands on.
+        if n.props.role == Some(Role::Dialog) {
+            ver = mix(ver, tree.is_dialog_ground(n.parent) as u64);
         }
         // What stands around a scrolling element inside (corners.rs).
         ver = mix(ver, crate::corners::hash());
@@ -259,14 +265,14 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 .min_h(0.0)
                 .on_scroll_offset(move |pos| {
                     shared().scrolls.insert(id, pos.offset);
-                    crate::rows::scrolled(id, &list_key, pos.offset[1], pos.viewport[1], est, count);
-                    crate::rows::report_range(id, pos.offset[1], pos.viewport[1], est, count);
+                    crate::rows::scrolled(id, &list_key, pos.offset[1], pos.viewport[1], est, None, count);
+                    crate::rows::report_range(id, pos.offset[1], pos.viewport[1], est, None, count);
                 })
                 .child(list)
         }
         Kind::Surface => crate::surface::element(id, &n.key, p.source.as_deref().unwrap_or(""), st.bws.unwrap_or([st.bw.unwrap_or(0.0); 4])),
         Kind::Scene => crate::scene::element(id, p.scene.as_deref(), p.params.as_ref(), p.shape.as_deref()),
-        Kind::TList => crate::template::list(h, id, n.ver, &n.key, &inh2, env),
+        Kind::TList => crate::template::list(h, id, n.ver, &n.key, st.pl.unwrap_or(0.0) + st.pr.unwrap_or(0.0), &inh2, env),
         // A text with runs inside: one paragraph (paragraph.rs). Its runs are drawn by it and
         // never built on their own.
         Kind::Text if kit_core::paragraph::Paragraph::is_paragraph(&tree, id) => {
@@ -274,13 +280,25 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             paint::apply_text(e, &st, &inh2, dark)
         }
         Kind::Text | Kind::Raw => {
-            let t = p.text.clone().unwrap_or_default();
+            // A recovery key is drawn from the framework's own store, which the tree does not have
+            // (kit_core::recovery_keys), and is not selected, whatever its classes say.
+            let t = match p.recovery_key {
+                Some(key) => {
+                    st.select = None;
+                    kit_core::recovery_keys::text(key).map_or_else(String::new, |k| k.as_str().to_owned())
+                }
+                None => p.text.clone().unwrap_or_default(),
+            };
             crate::script_fonts::prepare(&t);
             let mut e = text(t.clone()).font(paint::text_style(&ts));
             // An underlined text: the underline in its own colour, under all of it.
             if inh2.ul == Some(true) && !t.is_empty() {
                 let ink = inh2.color.as_ref().map(|c| c.resolve(dark)).unwrap_or(theme::text(dark));
                 e = e.spans(vec![rune::Span::new(0, t.len()).underline(color(ink))]);
+            }
+            if p.recovery_key.is_some() {
+                // A screen reader says it letter by letter, in its groups.
+                e = e.label(kit_core::recovery_keys::spelled(&t).to_string()).description(kit_core::recovery_keys::MARK.to_owned());
             }
             paint::apply_text(e, &st, &inh2, dark)
         }
@@ -470,6 +488,10 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     }
     // Its part in the material of its window or shell surface on our compositor (material.rs).
     e = crate::material::element(e, h.slot, n, id, plan.layout.is_none() && p.matched.is_none());
+    #[cfg(target_os = "linux")]
+    {
+        e = crate::window_pictures::element(e, h.slot, n, id, plan.layout.is_none() && p.matched.is_none());
+    }
     // UI-thread bindings
     if let Some(binds) = &p.bind {
         let mut sh = shared();
@@ -555,7 +577,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         e = e.live_offset(&offset);
     }
     let is_parent_of_dragged = n.children.iter().any(|c| tree.nodes.get(c).is_some_and(|c| c.props.draggable.is_some()));
-    if p.listens(listen::MEASURE) || p.measure || p.draggable.is_some() || is_parent_of_dragged || p.handle_of.is_some() {
+    if p.listens(listen::MEASURE) || p.measure || p.zoomable.is_some() || p.draggable.is_some() || is_parent_of_dragged || p.handle_of.is_some() {
         let live = shared().rects.entry(id).or_insert_with(|| Live::new([0.0; 4])).clone();
         e = e.drawn_rect_into(&live);
     }
@@ -567,8 +589,15 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     // any other list as an outline, whose rows say their label alone.
     let told = if cfg!(target_os = "macos") { tree.mac_role(id) } else { p.role };
     let is_menu_choice = told == Some(Role::MenuItem) && p.role == Some(Role::Option);
-    if let Some(r) = told {
+    // The renderer tells a modal box without a role as a dialog: what a dialog stands on would be a
+    // second one around it, without a name. It is left out, and the dialog is told as modal instead.
+    if tree.is_dialog_ground(id) {
+        e = e.role(role(Role::None))
+    } else if let Some(r) = told {
         e = e.role(role(r))
+    }
+    if p.role == Some(Role::Dialog) && tree.is_dialog_ground(n.parent) {
+        e = e.a11y_modal()
     }
     if p.assistive_hidden || (cfg!(target_os = "macos") && tree.is_in_mac_row(id)) {
         e = e.a11y_hidden()
@@ -576,7 +605,10 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if let Some(l) = &p.label {
         e = e.label(l.clone())
     }
-    if let Some(d) = &p.description {
+    // A recovery key's description is the framework's own mark, which nothing takes the place of.
+    if let Some(d) = &p.description
+        && p.recovery_key.is_none()
+    {
         e = e.description(d.clone())
     }
     if p.mixed {
@@ -636,7 +668,21 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if p.press_selects && p.selected {
         e = e.a11y_actions(&[])
     }
-    for (n, name) in p.actions.iter().enumerate().filter_map(|(n, name)| Some((n, name.as_ref()?))) {
+    // Asked for here, answered by the element around that refuses, which says why.
+    let is_refused = tree.refuses_assistive(id);
+    if is_refused && (n.takes_focus() || p.listens(listen::PRESS)) {
+        e = e.a11y_actions(&[rune::a11y::Action::Click, rune::a11y::Action::Focus])
+    }
+    if let Some(words) = p.assistive_refusal.clone() {
+        e = e.on_a11y_action(move |h: &mut Host, _, _, tx: &mut Tx| {
+            // What it has heard: a frame late at most, and only the sentence hangs on it.
+            let words = if h.window_in_use { &words.with_keyboard } else { &words.without };
+            tx.announce(words.clone(), rune::LiveRegion::Assertive);
+            tx.live_only();
+            true
+        });
+    }
+    for (n, name) in p.actions.iter().enumerate().filter(|_| !is_refused).filter_map(|(n, name)| Some((n, name.as_ref()?))) {
         e = e.a11y_action(n.to_string(), name.clone(), move |h: &mut Host, tx: &mut Tx| {
             emit(Event::Action { id, n, early: crate::signals::early(h, tx, 0) });
             tx.live_only();
@@ -872,25 +918,34 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         e = crate::group_press::group(e, id);
     }
     if matches!(n.kind, Kind::View | Kind::Scroll | Kind::ShellSurface | Kind::Window | Kind::Image) {
-        let flow = kit_core::motion::flow(&plan, n.children.iter().map(|c| tree.nodes.get(c).and_then(|n| crate::at_once::curve(h, *c, n, own_curve))));
+        let flow = kit_core::motion::flow(&plan, n.children.iter().map(|c| tree.nodes.get(c).and_then(|n| crate::at_once::curve(h, *c, n))));
         if group {
             crate::group_press::enter(id, p.forced().press);
             crate::group_focus::enter(&n.key, p.forced().focus, p.focusable == Some(true), p.selected);
         }
-        let mut holder = held.map(|st| crate::clip_box::holder(&n.key, &st, flow, dark));
         let mark = crate::corners::mark();
         crate::corners::enter(&tree, n, &st);
-        for &c in &n.children {
-            crate::corners::reach(c);
-            // What opens over the window is placed against the element, not against its holder.
-            let is_overlay = tree.nodes.get(&c).is_some_and(|n| n.props.overlay.is_some());
-            match holder.take_if(|_| !is_overlay) {
-                Some(inside) => holder = Some(child(h, inside, c, &inh2, env, flow)),
-                None => e = child(h, e, c, &inh2, env, flow),
+        if let Some(is) = p.zoomable.as_ref().filter(|_| n.kind == Kind::Scroll) {
+            let content = crate::zoom_view::content(id, n, is);
+            let content = n.children.iter().fold(content, |e, &c| {
+                crate::corners::reach(c);
+                child(h, e, c, &inh2, env, flow)
+            });
+            e = crate::zoom_view::view(e, id, content);
+        } else {
+            let mut holder = held.map(|st| crate::clip_box::holder(&n.key, &st, flow, dark));
+            for &c in &n.children {
+                crate::corners::reach(c);
+                // What opens over the window is placed against the element, not against its holder.
+                let is_overlay = tree.nodes.get(&c).is_some_and(|n| n.props.overlay.is_some());
+                match holder.take_if(|_| !is_overlay) {
+                    Some(inside) => holder = Some(child(h, inside, c, &inh2, env, flow)),
+                    None => e = child(h, e, c, &inh2, env, flow),
+                }
             }
-        }
-        if let Some(holder) = holder {
-            e = e.child(holder)
+            if let Some(holder) = holder {
+                e = e.child(holder)
+            }
         }
         crate::corners::leave(mark);
         if group {
@@ -932,6 +987,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         } else {
             crate::scroll_bar::attach(e, &n.key, dark, n.kind == Kind::Scroll && p.horizontal, &st)
         };
+        if p.zoomable.is_some() && n.kind == Kind::Scroll {
+            e = crate::zoom_view::follow_drawn(e, id);
+        }
         e = motion::presence_timing(e, &plan)
     }
     if n.kind == Kind::TList {
@@ -992,6 +1050,39 @@ fn reports_scroll(e: El, id: NodeId, p: &kit_core::props::Props) -> El {
     })
 }
 
+/// After a frame was drawn: the recovery keys that it shows whole count as read from here on
+/// (kit_core::recovery_keys). Asked of what the frame's own elements showed, so a key that its element was
+/// only given since does not, and neither does one that is cut, scrolled or clipped in any part.
+pub(crate) fn keys_drawn(rt: &rune::Runtime<Host>) {
+    if !kit_core::recovery_keys::any_undrawn() {
+        return;
+    }
+    for e in rt.elements() {
+        let Some(shown) = &e.text else { continue };
+        if !e.exiting && e.opacity * e.layer_opacity > 0.0 && is_whole(&e) {
+            kit_core::recovery_keys::drawn(shown);
+        }
+    }
+}
+
+/// Whether all of the element's box is inside its clips, and all of its text inside the box. A number that
+/// is none says no.
+fn is_whole(e: &rune::ElementInfo) -> bool {
+    // Half a point, for what layout and clips round apart.
+    const SLACK: f32 = 0.5;
+    let [x, y, w, h] = e.rect;
+    let [vx, vy, vw, vh] = e.visible;
+    let [left, top, right, bottom] = e.inset;
+    w >= 1.0
+        && h >= 1.0
+        && vx <= x + SLACK
+        && vy <= y + SLACK
+        && vx + vw >= x + w - SLACK
+        && vy + vh >= y + h - SLACK
+        && !e.text_cut
+        && e.text_size.is_some_and(|[tw, th]| tw <= w - left - right + SLACK && th <= h - top - bottom + SLACK)
+}
+
 /// Adds node `c` to `parent`: in place, or as an overlay in the window's overlay layer.
 fn child(h: &Host, parent: El, c: NodeId, inh: &Inherited, env: Env, flow: Option<Curve>) -> El {
     let tree = h.tree();
@@ -1021,7 +1112,7 @@ fn child(h: &Host, parent: El, c: NodeId, inh: &Inherited, env: Env, flow: Optio
 fn content(h: &Host, mut parent: El, env: Env) -> El {
     let tree = h.tree();
     let inh = Inherited::default();
-    let flow = kit_core::motion::flow(&Default::default(), tree.drawn_in(h.root).map(|c| tree.nodes.get(&c).and_then(|n| crate::at_once::curve(h, c, n, own_curve))));
+    let flow = kit_core::motion::flow(&Default::default(), tree.drawn_in(h.root).map(|c| tree.nodes.get(&c).and_then(|n| crate::at_once::curve(h, c, n))));
     for c in tree.drawn_in(h.root) {
         parent = child(h, parent, c, &inh, env, flow)
     }
@@ -1031,6 +1122,7 @@ fn content(h: &Host, mut parent: El, env: Env) -> El {
 pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     // Before the time of the view is counted: the app may answer here (docs/threads.md).
     crate::display_scale::seen(h, cx.env().scale);
+    crate::zoom_view::at_scale(cx.env().scale);
     let t0 = Instant::now();
     h.built.set(0);
     let (width, height) = cx.window_size();
@@ -1049,6 +1141,8 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     };
     // What our compositor draws of its material, and where the window's own background goes.
     let ground = crate::material::before_build(h, cx, &mut env);
+    #[cfg(target_os = "linux")]
+    crate::window_pictures::before_build(h, cx, &env);
     // A test's stand-in for the system's reduced-motion setting (inspect `reduced_motion`): the
     // renderer then drops travel and keeps a short fade, as it does for the real setting.
     if let Some(on) = h.program.reduced_motion_override.get() {
@@ -1140,4 +1234,40 @@ pub fn poll(_h: &mut Host, _now: f64, _tx: &mut Tx) -> bool {
     return crate::popups::poll(_h, _tx);
     #[cfg(not(feature = "overlay-surfaces"))]
     false
+}
+
+#[cfg(test)]
+mod whole_tests {
+    use super::is_whole;
+    use rune::ElementInfo;
+
+    /// A box of 100 by 20 with 2 points of inset at each side, all of it seen, and its text inside.
+    fn seen() -> ElementInfo {
+        ElementInfo {
+            rect: [10.0, 10.0, 100.0, 20.0],
+            visible: [10.0, 10.0, 100.0, 20.0],
+            inset: [2.0; 4],
+            text_size: Some([96.0, 16.0]),
+            ..ElementInfo::default()
+        }
+    }
+
+    #[test]
+    fn a_text_is_whole_with_all_of_its_box_seen_and_all_of_it_in_the_box() {
+        assert!(is_whole(&seen()));
+        for (how, e) in [
+            ("cut off", ElementInfo { text_cut: true, ..seen() }),
+            ("wider than its box", ElementInfo { text_size: Some([97.0, 16.0]), ..seen() }),
+            ("taller than its box", ElementInfo { text_size: Some([96.0, 17.0]), ..seen() }),
+            ("of no measure", ElementInfo { text_size: None, ..seen() }),
+            ("a box of no size", ElementInfo { rect: [10.0, 10.0, 0.0, 20.0], ..seen() }),
+            ("clipped at the left", ElementInfo { visible: [11.0, 10.0, 99.0, 20.0], ..seen() }),
+            ("clipped at the top", ElementInfo { visible: [10.0, 11.0, 100.0, 19.0], ..seen() }),
+            ("clipped at the right", ElementInfo { visible: [10.0, 10.0, 99.0, 20.0], ..seen() }),
+            ("clipped at the foot", ElementInfo { visible: [10.0, 10.0, 100.0, 19.0], ..seen() }),
+            ("a number that is none", ElementInfo { visible: [10.0, 10.0, f32::NAN, 20.0], ..seen() }),
+        ] {
+            assert!(!is_whole(&e), "{how}");
+        }
+    }
 }

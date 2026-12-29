@@ -2,14 +2,14 @@
 //
 // Nothing is kept here of a press: that an app opens, how long it has, and that it does not answer come
 // from the compositor and the service manager (useAppStates).
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { startApp } from "@rouge-kit/apps";
 import { controller, log } from "@rouge-kit/react";
 import { useAppStates } from "@rouge-kit/shell-app-states";
-import { openLauncher } from "@rouge-kit/shell-feed";
+import { openLauncher, showDock } from "@rouge-kit/shell-feed";
 import { noteStart } from "@rouge-kit/shell-launcher/starts";
 import { apps as installedApps, useSystemValue } from "@rouge-kit/system";
-import { dockRow, minimizedWindows, type DockApp, type DockWindow } from "./dockRow.ts";
+import { dockRow, hasEnded, minimizedWindows, type DockApp, type DockWindow } from "./dockRow.ts";
 import { useDockSettings } from "./useDockSettings.ts";
 import { useDockWindows } from "./useDockWindows.ts";
 
@@ -18,7 +18,7 @@ import { useDockWindows } from "./useDockWindows.ts";
 //
 
 export interface DockAppsController {
-  /** In their order. Undefined until the installed apps are known. */
+  /** In their order. Undefined until the installed apps are known, and which of them are kept. */
   readonly apps: readonly DockApp[] | undefined;
   readonly minimized: readonly DockWindow[];
   readonly onLauncher: () => void;
@@ -46,8 +46,8 @@ const PATIENCE_MS = 1000;
 // Controller.
 //
 
-export const useDockApps = controller(function useDockApps(): DockAppsController {
-  const { kept, onKeep } = useDockSettings();
+export const useDockApps = controller(function useDockApps(isHiding: boolean): DockAppsController {
+  const { isRead, kept, onKeep } = useDockSettings();
   const installed = useSystemValue(installedApps.names);
   const { states, focused, ask, dismiss, end } = useAppStates();
   const { windows, onBring } = useDockWindows();
@@ -58,10 +58,24 @@ export const useDockApps = controller(function useDockApps(): DockAppsController
     return () => clearTimeout(timer);
   }, []);
 
-  const names = installed.kind === "value" && (installed.value.isWhole || hasWaited) ? installed.value : undefined;
+  const names = isRead && installed.kind === "value" && (installed.value.isWhole || hasWaited) ? installed.value : undefined;
   const apps = useMemo(() => names && dockRow(kept, names, states, focused, windows), [kept, names, states, focused, windows]);
 
   const minimized = useMemo(() => (names ? minimizedWindows(names, windows) : []), [names, windows]);
+
+  // One that hides is shown for a moment as an app gets its mark: whoever opened it from elsewhere would
+  // hear nothing. Not for a mark that is there as the dock is first drawn.
+  const marked = useRef<ReadonlySet<string> | undefined>(undefined);
+  useEffect(() => {
+    if (!apps) {
+      return;
+    }
+    const before = marked.current;
+    marked.current = new Set(apps.filter(({ condition }) => hasEnded(condition)).map(({ id }) => id));
+    if (isHiding && before && [...marked.current].some(id => !before.has(id))) {
+      showDock();
+    }
+  }, [apps, isHiding]);
 
   const onAsk = ({ state }: DockApp) => {
     if (state !== undefined) {

@@ -19,7 +19,7 @@ export { painter } from "./painter.ts";
 export type { Paint, PieceAnswer, PieceFailure, PieceKind, PieceRequest, ServeOptions } from "./painter.ts";
 export type { ImageProps, ImageSource, ImageFit, ImageAlign, ImageErrorKind } from "./image.tsx";
 export type { ShellSurfaceProps } from "./shellSurface.tsx";
-export type { Binding, Role, CompiledStyle, Intrinsics, ZoomEvent, AccessibleAction, AdjustEvent, TrackEvent, Glyph, KeyDownEvent, PressEvent, IconProps, BaseProps, TextProps, SceneProps, OverlaySpec, ScrollPlace, TextCaret, TextSelection, FocusPlace } from "./elements.ts";
+export type { Binding, Role, CompiledStyle, Intrinsics, Zoom, ZoomEvent, ZoomShown, ZoomTarget, AccessibleAction, AdjustEvent, TrackEvent, Glyph, KeyDownEvent, PressEvent, IconProps, BaseProps, TextProps, SceneProps, OverlaySpec, ScrollPlace, TextCaret, TextSelection, FocusPlace } from "./elements.ts";
 export {
   axis, step, stops, within,
   type DragConstraint, type DragDrives, type DragEvent, type DraggableSpec, type DragLength, type DragLimits, type DragPadding, type DragPlace,
@@ -35,6 +35,7 @@ export { useIsMotionReduced } from "./motionReduced.ts";
 export { addFieldListener } from "./focusedField.ts";
 export { usePassword } from "./password.ts";
 export type { Password, UsePasswordOptions } from "./password.ts";
+export type { RecoveryKey } from "./recoveryKey.ts";
 export type { FieldEdit, FocusedField } from "./focusedField.ts";
 export { SurfaceContext } from "./surfaces.ts";
 export { useViewSize } from "./viewSize.ts";

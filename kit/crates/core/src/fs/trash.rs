@@ -30,7 +30,8 @@ use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::MetadataExt;
 
 use super::moving::is_item;
-use super::{Item, MoveError, OpenError, Which, entry_name, identify_entries, move_without_replacing, open_regular_file};
+use super::{Item, MoveError, OpenError, Which, entry_name, identify_entries, open_regular_file};
+use super::moving::move_as;
 
 const HEAD: &str = "[Trash Info]";
 const PATH: &str = "Path";
@@ -214,7 +215,7 @@ fn move_to(
             Err(e) => return Err(TrashError::Other(e)),
         }
         meanwhile();
-        match move_without_replacing(directory, name, item, files.as_fd(), &there) {
+        match move_as(directory, name, item, files.as_fd(), &there, true) {
             Ok(()) => return Ok(there),
             Err(e) => {
                 // Our own record, of an item that did not come: if it cannot be removed, it is a
@@ -244,7 +245,7 @@ pub fn put_back(
     entry_name(to).ok_or(TrashError::InvalidName(Which::Destination))?;
     let files = part(trash, c"files")?.ok_or(TrashError::NoTrash)?;
     let info = part(trash, c"info")?.ok_or(TrashError::NoTrash)?;
-    move_without_replacing(files.as_fd(), name, item, to_directory, to)?;
+    move_as(files.as_fd(), name, item, to_directory, to, true)?;
     let removed = remove(&info, &record_name(name));
     Ok(removed.is_err_and(|e| e.kind() != io::ErrorKind::NotFound))
 }

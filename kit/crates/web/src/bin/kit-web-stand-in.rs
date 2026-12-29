@@ -57,7 +57,7 @@ mod stand_in {
 
     use kit_core::surface::{Cursor, Input, Layer, SurfaceSize};
     use kit_web::folder::Folder;
-    use kit_web::line::message::{Answer, Asks, Command, Life, ToApp, ToEngine, Want};
+    use kit_web::line::message::{Answer, Asks, Cause, Command, Ended, Life, ToApp, ToEngine, Want};
     use kit_web::line::{Handle, Picture, Pixels, Put, Way};
     use kit_web::serve::{Lender, Served, serve};
 
@@ -225,7 +225,8 @@ mod stand_in {
             let Some(p) = self.pages.get_mut(&page) else { return };
             let text = if p.has("writes") { format!(" [{}|{}]", p.written, p.composed) } else { String::new() };
             p.title = title.unwrap_or_else(|| format!("{} {}{}{text}", std::process::id(), p.steps, p.answers));
-            let state = ToApp::State { page, life, address: Some(p.address.clone()), title: p.title.clone(), loading, can_back: false, can_forward: false };
+            let ended = (life == Life::Crashed).then_some(Ended { cause: Cause::Crashed, code: 11 });
+            let state = ToApp::State { page, life, address: Some(p.address.clone()), title: p.title.clone(), loading, can_back: false, can_forward: false, ended };
             self.say(state);
         }
 

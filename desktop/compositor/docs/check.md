@@ -346,6 +346,12 @@ And the lock's password (T1516), in two steps, with a stand-in for the account s
   system key in the compositor's hand, locks after that key. With no place for a password in memory the cover says that
   none can be checked. With its memory shut, another process of the same user is refused it, and its map.
 
+A session that is behind another one has a step of its own, `session_behind` (T2314): ten apps, the bar and the
+stand-in that draws the locked screen, with `test_lock` in the place of a second session. No picture is made and none begun;
+every app that draws all the time goes on at one word a second, all in one wake-up of ours; once nobody asks there is none; each
+app is told that nobody sees it, one that opens behind too; the login service is told at once; and back in front the first
+picture is timed. On a virtual card, with two real sessions, `test/shown-check.py` counts how often the kernel wakes it.
+
 The sign-in screen has a step of its own, `greeter` (T2326; `test/steps/greeter.py`, whose head lists the faults that
 were seen), with the same stand-in as the service's other socket: the list and its changes, who is chosen, each end of
 a sign-in, one that is given up, also while its connection is still being made, and the limit that begins anew at each
@@ -398,6 +404,11 @@ third of a second and then none, with one blur of its material. Held at its star
 seen, a press and a key are its own. What it draws anew on the way is seen. Closed on the way, it leaves
 from there. A full-screen window comes at once, and so do two of six that open together. With
 `--pictures`, a window entering at five moments, and at rest.
+
+And of a large window at scale 2, on pixman (`large_window`; T2439): on its way to the dock and back, held at
+53 and 100 ms, a column and a row of the screen's pixels are those of a small window at that moment, its
+picture holds a quarter of its pixels, and each pass draws no more than the window's place again. Of two such
+windows the second goes at once.
 
 And the two with a screen's desktops that move (`row_windows`; T629). The same is done with and without
 the animation, and once the row moves the pictures are the same, within 2, half way and at rest again: a
@@ -636,6 +647,25 @@ way. The other steps run with `--wallpaper none`, so that one known color is beh
   going back makes one of the display's.
 - `--wallpaper none` is the plain color, with no picture and no color. Another word is refused.
 
+And a chosen picture (T1528, `test/steps/chosen_wallpaper.py`), on both renderers, with a program in
+the picture helper's place whose pictures say in each pixel where in the original it is from:
+- At 1, 1.25, 2 and 1.25 the shrink way the screen shows the picture's middle, unstretched, in the
+  right order of colors; it was asked for once, at the pass's pixels. The tint is its mean.
+- A second screen of the same size shares it. One of another size shows the middle of the picture
+  there is, then its own, which goes with the screen, also while a picture for another size is made. A
+  size whose picture fails keeps the one it had. A material's blur is of the picture, also after a
+  change.
+- A change is seen whole: with the parts 60 ms apart, no look at the screen finds two pictures.
+  With no pause made, no frame of a window that draws waits for it.
+- Nine answers and copies that are not to be shown give the gradient and its tint, one line in the
+  log each, and are asked for once. A file that names no copy changes nothing. A helper that hangs
+  is ended by the next choice. A choice that fails while the file names another, of which nobody hears,
+  is made when the file is back at it.
+- Locked, the picture is made and changes no pixel, and it is there in the opening's first frame. The opening
+  does not wait for a slow one. The sign-in screen reads no choice.
+
+The picture helper itself is not in it: its own test is G11 (os/docs/picture-helper.md).
+
 Then the focused window's feed (T431, `focus_feed`): a piece whose file says `feed = yes` has a
 feed that starts with `{"feed":1}` and `{"focus":null}`; a piece without the key, a `--shell`
 piece and an ordinary client have none, and the piece cannot write to its own. A window that takes
@@ -794,10 +824,14 @@ Then the machine that sleeps by itself (task T1552, `machine_sleeps`): when the 
 that nobody is there and that somebody is, by the time in the file, by a new one, by `never`, by another word and by
 no file; the wake that nobody follows, a sleep that was called off, an input before the word that the machine woke,
 and a word that is not the login service's; a login service that is there after the compositor, and one that gives
-no answer; a film; and what the unit is told meanwhile. The signs of life come more
-often (`ROUGE_COMPOSITOR_TEST_ALIVE_MS`), and `test_idle` with `slept_ms` is a sleep of that length (both with test
-input only). Not shown here: a real sleep, and a compositor that hangs. The words to the service manager were tried
-with a program of a few lines under a real one.
+no answer; and a film. `test_idle` with `slept_ms` is a sleep of that length (with test input only). Not shown here: a
+real sleep.
+
+In the same step, that the unit is watched (T2425): from `READY=1` on, for 30 s with somebody there and for 5 minutes
+with nobody; that a sign of life goes with a turn that the loop makes anyway, and a timer gives it at rest; and that a
+compositor that is stopped gives none. The signs come more often there (`ROUGE_COMPOSITOR_TEST_ALIVE_MS`, with test
+input only). Not shown here: that a real service manager ends it and starts it anew, locked. That is the base's test of
+the session.
 
 Then the keyboard's layout (task T1774, `keyboard_layout`), with a locale service of the check's own (`LocaleBus`):
 at the start; a change while a window has the keyboard, while Shift and a key are held, with Caps Lock on, and while
@@ -853,7 +887,7 @@ Then the scales between 1 and 2 (`scale_ways`), on a 1200x900 output: at 1.25, 1
 nudged (to 5/3) the exact way, a fractional-scale client is told the exact scale and its buffer is
 shown one for one, a whole-scale client is told 2, and a frame's 1 pt line is the nearest whole
 number of pixels, unbroken across the bar, the content on the next row; at 1.5, two windows side by
-side at odd points meet with no gap and no blended column; in the shrink way at each scale every
+side at odd points meet with no gap, no column shared and none blended; in the shrink way at each scale every
 client is told 2, the picture is the screen's size and a window is where it is; fresh starts at 1.5
 each way give different pictures, and switching the way at run time gives each fresh start's
 picture pixel for pixel; an unknown way is refused. Then what the outside reading of the scale
@@ -888,7 +922,11 @@ resized by its client while fitted keeps that size and is not put back; 900x700 
 width and fits its height, fits at 1.5, is as it was at 1.25 again, and is home at 1; a maximized
 or fullscreen window taken out at 1.5 is fitted and is home at 1, and one taken out at 1 is home;
 a reserving piece added at 1.5 and gone leaves the home, and one that stays gives the window its
-size back in the room left. Then where a window lies at 2 under a bar of the shell (T956), after the
+size back in the room left. Two windows side by side have a step of their own (`side_by_side`, T361;
+`test/steps/side_by_side.py`), on 840x630 at 1.25, 1.5 and 1.75: a window with four others dragged to its sides, 0
+points from it and 1, from four places each, one of them with a bar of ours, has as many pixels to each; the pointer
+on the first pixel of one and on the last but one of the other is told so; the same again after another scale and back, and
+while an edge is dragged; one that goes is seen going from where it was. Then where a window lies at 2 under a bar of the shell (T956), after the
 change, once its client has chosen its size again (a configure that asks for none) and back at 1:
 one whose smallest height is more than the room, not moved and moved, and one whose smallest width
 is; one as wide as the room, and one a little narrower; one the person hung over a corner; one taken out of maximized, with a size of
@@ -900,7 +938,8 @@ the time of a whole frame at 2560x1600 and 3840x2160, 1.5 nudged, each way (MEAS
 checked --bins`: today the rule on owners and modes of the pieces' folders), `cargo clippy -D
 warnings` and this check on
 arm64. The job with the virtual card also builds the program without a feature, runs `test/plain-check.py` and
-clippy on it, and `test/shown-check.py` with it; all of it on
+clippy on it, and `test/shown-check.py` with it, and `test/early-check.py` (from the start-up picture to the
+first frame, T1631); all of it on
 arm64 on pushes to `main` and `kit/` branches that touch this folder, and on x86_64 too on `main`
 and in a run that `kit/tests/tools/ci desktop` starts (T990); on a branch, a first job of
 a few seconds ends the run when the branch changes nothing of the workflow's paths against `main`

@@ -18,6 +18,13 @@ fn apply(t: &mut Tree, ops: &str) {
 }
 
 #[test]
+fn what_is_inside_an_element_that_refuses_assistive_technology_is_known() {
+    let mut t = Tree::default();
+    apply(&mut t, r#"[["c",1,"view",{"id":"card","assistive_refusal":{"with_keyboard":"Go to it with Tab.","without":"Click it."}}],["c",2,"view",{}],["c",3,"view",{"id":"button"}],["c",4,"view",{"id":"beside"}],["a",0,1,0],["a",1,2,0],["a",2,3,0],["a",0,4,1]]"#);
+    assert_eq!([1, 2, 3, 4].map(|id| t.refuses_assistive(id)), [false, true, true, false]);
+}
+
+#[test]
 fn builds_and_reorders_children() {
     let mut t = Tree::default();
     apply(&mut t, r#"[["c",1,"view",{}],["c",2,"view",{"id":"b"}],["c",3,"view",{}],["a",0,1,0],["a",1,2,0],["a",1,3,2]]"#);
@@ -60,6 +67,28 @@ fn patches_merge_and_remove_props() {
     t.apply(Op::Patch { id: 1, changes: props(json!({"id": null})), classes: None }).unwrap();
     assert_eq!(t.nodes[&1].key, "n1");
     assert!(t.apply(Op::Patch { id: 99, changes: Map::new(), classes: None }).is_err());
+}
+
+#[test]
+fn a_dialog_stands_on_a_modal_overlay_that_says_nothing_of_itself() {
+    let ground = |ground: Value, inside: &str| {
+        let mut t = Tree::default();
+        t.apply(Op::Create { id: 1, kind: Kind::View, props: props(ground), classes: None }).unwrap();
+        t.apply(Op::Create { id: 2, kind: Kind::View, props: props(json!({"role": inside, "label": "Erase?"})), classes: None }).unwrap();
+        apply(&mut t, r#"[["a",0,1,0],["a",1,2,0]]"#);
+        assert!(!t.is_dialog_ground(2));
+        t.is_dialog_ground(1)
+    };
+    let modal = json!({"modal": true, "outside": false});
+    assert!(ground(json!({"overlay": modal}), "dialog"));
+    assert!(ground(json!({"overlay": modal, "role": "none"}), "dialog"));
+    // One that is a dialog itself (a popover), one with a name, one that holds no input, no overlay,
+    // and one with something else in it.
+    assert!(!ground(json!({"overlay": modal, "role": "dialog"}), "dialog"));
+    assert!(!ground(json!({"overlay": modal, "label": "Erase"}), "dialog"));
+    assert!(!ground(json!({"overlay": {"modal": false}}), "dialog"));
+    assert!(!ground(json!({}), "dialog"));
+    assert!(!ground(json!({"overlay": modal}), "group"));
 }
 
 #[test]
@@ -437,6 +466,33 @@ fn a_list_of_the_page_is_an_outline_on_macos() {
         rows.rows_of = of;
         assert_eq!(rows.mac_role(1), Some(row));
         assert_eq!([1, 2, 4].map(|id| rows.is_in_mac_row(id)), [false, row == Role::TreeItem, false]);
+    }
+}
+
+#[test]
+fn a_grid_of_items_side_by_side_is_an_outline_on_macos() {
+    use kit_core::role::Role;
+    let mut t = Tree::default();
+    // A grid of items, and one of rows, a table's.
+    apply(&mut t, r#"[["c",1,"view",{"role":"grid"}],["c",2,"view",{}],["c",3,"tlist",{"template":{"kind":"view"},"key":"id","item_width":128}],
+        ["c",4,"view",{"role":"grid"}],["c",5,"tlist",{"template":{"kind":"view"},"key":"id"}],
+        ["a",0,1,0],["a",1,2,0],["a",2,3,0],["a",0,4,1],["a",4,5,0]]"#);
+    assert_eq!([1, 4].map(|id| t.mac_role(id)), [Some(Role::Tree), Some(Role::Grid)]);
+    let around = [3, 5].map(|list| t.mac_list_around(list));
+    assert_eq!(around, [Some(Role::Tree), None]);
+
+    // One the interface draws itself, while its name is edited, is told as the others are.
+    apply(&mut t, r#"[["c",6,"view",{"index":0}],["c",7,"view",{"role":"gridcell"}],["a",3,6,0],["a",6,7,0],
+        ["c",8,"view",{"index":0}],["c",9,"view",{"role":"gridcell"}],["a",5,8,0],["a",8,9,0]]"#);
+    assert_eq!([7, 9].map(|id| t.mac_role(id)), [Some(Role::TreeItem), Some(Role::Cell)]);
+
+    // An item says its label, and nothing inside it is told. A table's cell stays one.
+    let mut rows = Tree::default();
+    apply(&mut rows, r#"[["c",1,"view",{"role":"gridcell","label":"Meadow"}],["c",2,"text",{}],["a",0,1,0],["a",1,2,0]]"#);
+    for (of, told) in around.into_iter().zip([Role::TreeItem, Role::Cell]) {
+        rows.rows_of = of;
+        assert_eq!(rows.mac_role(1), Some(told));
+        assert_eq!([1, 2].map(|id| rows.is_in_mac_row(id)), [false, told == Role::TreeItem]);
     }
 }
 

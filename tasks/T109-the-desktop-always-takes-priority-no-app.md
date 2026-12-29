@@ -1,11 +1,11 @@
 ---
 id: T109
 title: The desktop always takes priority: no app can crash, stall or take over the shell (D86)
-status: queued
-owner: kit coordinator
+status: in-progress
+owner: t2411-drag-stop
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T19:35Z
+updated: 2026-12-28T23:50Z
 ---
 
 ## Goal
@@ -56,3 +56,8 @@ Each guarantee ends as a check that tries to break it.
   - Resource limits are the base system's, so that part is agreed with the OS coordinator.
   - Each guarantee ends as a check that tries to break it.
 - 2026-12-23T19:35Z reworded item 1 of 'Done when'; it was: A design that lists the ways an app could crash, stall or take over the desktop, with what holds against each, put to the owner (Q201).
+- 2026-12-28T23:50Z assigned: t2411-drag-stop
+- 2026-12-28T23:50Z Handed out now that the paused apps (T1485) and their question (T2487) are there: first the list of what holds and what is missing beside the base's, then one check a guarantee.
+- 2026-12-28T23:50Z started
+- 2026-12-28T23:50Z Started: the list first, each way an app could crash, stall or take over the desktop, read in the source with the check that shows it.
+  - On kit/t109-priority, from the tree of the desktop's sixty-eighth build.

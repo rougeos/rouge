@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """The dock (T780) as it ships, in the desktop's one program under our compositor:
 
-- the piece's file names it among the surfaces that keep room, and the windows' area ends 88 points over
-  the screen's bottom, 76 with the small size; its tiles, gaps and place are the settled ones, on whole
-  points;
+- the piece's file names it among the surfaces that keep room, which it asks for with the menu bar's and
+  not after the first frame (T2434), and the windows' area ends 88 points over the screen's bottom, 76
+  with the small size; its tiles, gaps and place are the settled ones, on whole points;
 - the kept apps that are installed, in their order, then the others that run, each for as long;
 - a press starts an app, which gets a token; its dot is there from then on, and after 0.3 s it is said to
   be opening; a press on one that opens, or on the app in front, starts nothing; a press on one behind
@@ -12,6 +12,7 @@
 - the menu of one that runs has its windows by their titles, the one in front checked, and brings the one
   that is chosen; no title is in the program's log (T2390);
 - a minimized window is after the apps, by its title, and a press there or on its app brings it back (T2390);
+  its small picture is in its place, under its app's icon and darker while it is pressed (T2393);
 - one whose window waits is said to take long, one that does not answer to be so, once it was pressed on;
   their menus offer Force Quit in place of Open, and Force Quit ends the start that runs;
 - one that quit by a fault, kept or not, or could not open, is marked and says so, until it is started again
@@ -19,8 +20,17 @@
 - one that the question of its first start kept closed says why, and nothing where the person closed that;
 - the name is over an icon at once, and away while the menu is there, which opens over the icon, also while
   an app opens;
-- Keep in Dock is there after a restart;
+- the strip between the dock and the screen's edge is the item's above it, for its name, a press and a
+  secondary press, and between two items and beside the row's ends it is the window's under it, for a dock
+  that is always there and for one that hides (T2469); as that one comes to a pointer that rests at the
+  edge, the item over it shows its name once and keeps it;
+- Keep in Dock is there after a restart, from the first picture of the dock on;
 - the button opens the launcher, and a press on it while the launcher is there closes it;
+- one that hides, chosen in the menu of that button, keeps no room, from the first start after it too: a
+  zoomed window has the whole height; it is away until the pointer is at the screen's edge over it, stays for
+  its menu, comes at once after the screen's scale changed too, and is shown for a few seconds as an app could
+  not open, once; and while it is away a screen reader reaches an item and presses it, over the accessibility
+  bus;
 - with the compositor's feed cut, the kept apps stay and no dot does; at rest nothing is drawn.
 
 Which app a window is of is said to the compositor by the check (`test_units`), as there is no service
@@ -40,6 +50,8 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 for folder in (("tests", "lib"), ("packages", "components", "test"), ("apps", "shell-launcher", "test"), ("apps", "shell-switcher", "test")):
     sys.path.insert(0, os.path.join(KIT, *folder))
 from kitapp import App, find  # noqa: E402
+from assistive import assistive  # noqa: E402
+from atspi import Client  # noqa: E402
 from checks import check, failures  # noqa: E402
 from painter import COMPOSITOR, ask, near, pixel, wait_for  # noqa: E402
 from launcher import BUNDLE, SCREEN, Desktop  # noqa: E402
@@ -54,6 +66,8 @@ RIGHT = 0x111
 PRIVATE = "Quarterly"
 # How far the surface goes over what the dock keeps, less the 8 points over a window's edge.
 OVER = 36 - 8
+# AT-SPI's states, by number.
+SHOWING, VISIBLE = 25, 30
 STARTED = "5" * 32
 
 # Between the compositor and the program: carries the feed both ways until the file is there, then drops it.
@@ -88,9 +102,10 @@ def within(node):
 
 
 class Dock(Desktop):
-    """The desktop with our apps installed, and the dock's file as `rows` have it, or as `file` is."""
+    """The desktop with our apps installed, and the dock's file as `rows` have it, or as `file` is. With
+    `downloads`, the person has that folder, and the function is given this to fill it before the start."""
 
-    def __init__(self, rows=None, file=None, **more):
+    def __init__(self, rows=None, file=None, downloads=None, bundle=BUNDLE, **more):
         def prepare(desktop):
             for id in KEPT:
                 command, _ = desktop.marks(id)
@@ -102,6 +117,12 @@ class Dock(Desktop):
             open(desktop.at("units", f"app-{SETTINGS}.service"), "w").close()
             more["env"].update(KIT_TEST_IMAGE_UNITS=desktop.at("units"), KIT_TEST_OWNER_UNCHECKED="1")
             os.makedirs(os.path.dirname(desktop.file()))
+            if downloads is not None:
+                os.makedirs(desktop.downloads())
+                more["env"].update(XDG_CONFIG_HOME=desktop.at("home", "config"))
+                with open(desktop.at("home", "config", "user-dirs.dirs"), "w") as f:
+                    f.write('XDG_DOWNLOAD_DIR="$HOME/user/Downloads"\n')
+                downloads(desktop)
             if file is not None:
                 with open(desktop.file(), "wb") as f:
                     f.write(file)
@@ -116,16 +137,45 @@ class Dock(Desktop):
 
         more["through"], more["env"] = [], dict(more.get("env") or {})
         more["compositor_env"] = {"ROUGE_COMPOSITOR_TEST_PING_MS": "500", "ROUGE_COMPOSITOR_TEST_LATE_MS": "1200", **more.get("compositor_env", {})}
-        super().__init__(BUNDLE, prepare=prepare, **more)
+        super().__init__(bundle, prepare=prepare, **more)
         self.windows = []
+        # How tall its surface is, where that cannot be told from the room it keeps; and where its sign is.
+        self.height = self.sign = None
 
     def file(self):
         return self.at("home", "config", "desktop", "desktop.db")
+
+    def downloads(self):
+        return self.at("home", "user", "Downloads")
+
+    def kept_file(self):
+        """What the desktop's file holds now, from a copy: the program has the file for itself."""
+        time.sleep(0.5)
+        os.mkdir(self.at("copy"))
+        for path in glob.glob(self.file() + "*"):
+            shutil.copy(path, self.at("copy"))
+        db = sqlite3.connect(self.at("copy", "desktop.db"))
+        print("MEASURE dock: the file has", db.execute("SELECT count(*) FROM dockApps").fetchone()[0], "kept apps", flush=True)
+        file = db.serialize()
+        db.close()
+        return file
 
     def usable(self):
         """How far the windows' area ends over the screen's bottom."""
         x, y, w, h = ask(self.ctl, {"cmd": "scale"})["outputs"][0]["usable"]
         return SCREEN[1] - (y + h)
+
+    def asked_together(self):
+        """The surfaces that the program asks for before it makes the device for any: later than that the
+        next one waits for the first frame, 2 s here."""
+        asked = []
+        for line in self.text().splitlines():
+            if ": available" in line and "kit: shell trace" in line:
+                return asked
+            m = re.search(r"kit: shell trace \d+ ([\w-]+): show requested", line)
+            if m:
+                asked.append(m[1])
+        return None
 
     def is_there(self):
         return bool(wait_for(lambda: self.node("dock") is not None and self.usable() > 0, 30))
@@ -148,21 +198,22 @@ class Dock(Desktop):
         return [id for _, id in sorted(found)]
 
     def said(self, id):
-        """How the app is, as it is said after its name."""
-        return (self.node(f"dock-{id}") or {}).get("description")
+        """How the app is, as it is said after its name. An answer that did not come is asked for again."""
+        return (find(wait_for(self.tree, 5, 0.02) or {}, f"dock-{id}") or {}).get("description")
 
     def comes(self, id, said, timeout=5):
         wait_for(lambda: self.said(id) == said, timeout, 0.02)
         return self.said(id) == said
 
     def place(self, id):
-        """The middle of an item, on the screen."""
+        """The middle of an item's tile, or of a menu's row, on the screen."""
         # An answer that did not come is asked for again; an answer without the item is a fault.
         node = find(wait_for(self.tree, 5, 0.02) or {}, f"dock-{id}")
         assert node, f"{id} is not in the dock: {self.row()}"
         x, y, w, h = node["bounds"]
-        surface = self.usable() + OVER
-        return x + w / 2, SCREEN[1] - surface + y + h / 2
+        surface = self.height or self.usable() + OVER
+        # (An item's area goes on under its tile, which is square.)
+        return x + w / 2, SCREEN[1] - surface + y + min(w, h) / 2
 
     def still(self, id):
         """An item, once the bar has made room for it and nothing in it moves."""
@@ -172,6 +223,14 @@ class Dock(Desktop):
             now = self.node(f"dock-{id}")
             return now if was and now and was["bounds"] == now["bounds"] else None
         return wait_for(look, 5, 0.02)
+
+    def is_seen(self):
+        """Whether it is on the screen, in its place: by the sign on the launcher's tile. What is behind it
+        here is of one color."""
+        x, y = (round(v) for v in self.sign or self.place("launcher"))
+        rows = self.picture()
+        # (Above its middle, which is between the four squares of the sign.)
+        return any(not near(pixel(rows, x + off, y - 6), pixel(rows, x - 20, y - 6)) for off in range(-18, 20))
 
     def on_mark(self, id):
         """A point of the red mark at a tile's corner, which is drawn and not in the tree, beside its sign."""
@@ -242,12 +301,14 @@ class Dock(Desktop):
 
 
 def as_it_ships():
-    d = Dock()
+    d = Dock(env={"KIT_SHELL_TRACE": "1"})
     try:
         zones = next((l.split("=", 1)[1].split() for l in d.piece if l.startswith("zones")), None)
         check("dock.piece", zones == ["com.rougeos.Shell.menu-bar", "com.rougeos.Shell.dock"], {"zones": zones})
         is_there = d.is_there()
         check("dock.keeps-88-points", is_there and d.usable() == 88, {"there": is_there, "kept": d.usable()})
+        together = d.asked_together()
+        check("dock.keeps-its-room-with-the-bar", {"menu-bar", "dock"} <= set(together or []), {"asked_for_together": together})
         if not is_there:
             print(d.text()[-3000:], flush=True)
             return None
@@ -257,7 +318,7 @@ def as_it_ships():
         tiles = [d.node(f"dock-{id}")["bounds"] for id in ("launcher", *KEPT)]
         lefts = [round(t[0] - bar[0], 1) for t in tiles]
         under = d.usable() + OVER - (bar[1] + bar[3])
-        check("dock.settled-sizes", lefts == [12, 85, 145, 205, 265] and all(t[2:4] == [48, 48] for t in tiles) and bar[3] == 72 and round(under, 1) == 8
+        check("dock.settled-sizes", lefts == [12, 85, 145, 205, 265] and all(t[2:4] == [48, 48 + 12 + 8] for t in tiles) and bar[3] == 72 and round(under, 1) == 8
               and abs(bar[0] + bar[2] / 2 - SCREEN[0] / 2) <= 0.5 and bar[0] == int(bar[0]), {"bar": bar, "tiles_from_its_edge": lefts, "under_it": under})
         rows = d.picture()
         x, y = round(bar[0] + bar[2] / 2), SCREEN[1] - 8 - 4
@@ -340,11 +401,40 @@ def as_it_ships():
         last = max(d.node(f"dock-{id}")["bounds"][0] for id in d.row())
         check("dock.a-minimized-window-is-after-the-apps", item.get("label") == f"{PRIVATE} plans" and item.get("description") == "Minimized window" and item["bounds"][0] > last,
               {"item": {k: item.get(k) for k in ("label", "description", "bounds")}, "the_last_app_starts_at": last})
+
+        # Its small picture, which the compositor draws where the dock says: the window's color in the item's
+        # middle and up to its app's icon at the corner, also while the bar grows, and darker while it is pressed.
+        # (Its window is 300 by 200 and its frame's bar over it, so the picture is as wide as the tile.)
+        x, y = (round(v) for v in d.place(f"window-{first}"))
+        told = lambda: ((d.app.call("window") or {}).get("windowPictures") or {}).get("dock")  # noqa: E731
+        at = lambda x, y: pixel(d.picture(), x, y)[:3]  # noqa: E731
+        seen = wait_for(lambda: near(at(x, y), (0x33, 0x55, 0xAA)), 3)
+        rows = d.picture()
+        line = [pixel(rows, x + off, y)[:3] for off in range(-22, 14)]
+        icon = [pixel(rows, x + off, y + 12)[:3] for off in range(10, 21)]
+        beside = [pixel(rows, x + 5, y + 3)[:3], pixel(rows, x + 4, y + 8)[:3]]
+        check("dock.a-minimized-window-has-its-picture", bool(seen) and all(near(c, (0x33, 0x55, 0xAA)) for c in line + beside) and not any(near(c, (0x33, 0x55, 0xAA), 20) for c in icon),
+              {"middle": at(x, y), "along": sorted(set(line))[:4], "beside": beside, "icon": icon[::3], "bar": (d.app.call("window") or {}).get("material"), "told": told(), "row": d.row()})
+        if files := os.environ.get("KIT_JOB_FILES"):
+            with open(os.path.join(files, "dock.png"), "wb") as f:
+                f.write(ask(d.ctl, {"cmd": "picture"})["png"])
+        ask(d.ctl, {"cmd": "test_button", "x": x, "y": y, "state": "press"})
+        # (Beside the pointer, which is drawn.)
+        dark = wait_for(lambda: near(at(x - 12, y), (0x24, 0x3C, 0x77), 6), 2, 0.02)
+        pressed = at(x - 12, y)
+        # (Not on it any more, so that it brings nothing.)
+        d.over(x, 200)
+        ask(d.ctl, {"cmd": "test_button", "x": x, "y": 200, "state": "release"})
+        light = wait_for(lambda: near(at(x - 12, y), (0x33, 0x55, 0xAA)), 2, 0.02)
+        check("dock.a-press-darkens-the-picture-too", bool(dark and light), {"pressed": pressed, "after": at(x - 12, y)})
+
         back = lambda: focused() == first and d.node(f"dock-window-{first}") is None  # noqa: E731
         if item:
             d.press(f"window-{first}")
         came = wait_for(back, 5)
         check("dock.a-press-on-it-brings-it-back", bool(item and came), {"front": focused(), "meant": first})
+        gone = wait_for(lambda: not told(), 3)
+        check("dock.and-its-picture-goes-with-its-place", bool(gone), {"told": told()})
         again = minimize()
         d.press(NOTES)
         came = wait_for(back, 5)
@@ -458,30 +548,28 @@ def after_a_restart():
         _, rows = first.menu(MAIL)
         first.pick(rows, "Keep in Dock")
         wait_for(lambda: MAIL not in first.row(), 5)
-        time.sleep(0.5)
-        # From a copy: the program has the file for itself.
-        os.mkdir(first.at("copy"))
-        for path in glob.glob(first.file() + "*"):
-            shutil.copy(path, first.at("copy"))
-        db = sqlite3.connect(first.at("copy", "desktop.db"))
-        print("MEASURE dock: the file has", db.execute("SELECT count(*) FROM dockApps").fetchone()[0], "kept apps", flush=True)
-        file = db.serialize()
-        db.close()
+        file = first.kept_file()
     finally:
         first.stop("first")
     second = Dock(file=file)
+    want, shown = [id for id in KEPT if id != MAIL], []
+
+    def look():
+        row = second.row()
+        if row and row not in shown:
+            shown.append(row)
+        return row == want
     try:
-        second.is_there()
-        want = [id for id in KEPT if id != MAIL]
-        wait_for(lambda: second.row() == want, 10)
+        wait_for(look, 40, 0.01)
         time.sleep(0.5)
-        check("dock.kept-over-a-restart", second.row() == want, {"row": second.row()})
+        # Never the first ones, for as long as the file is not read.
+        check("dock.kept-over-a-restart", look() and shown == [want], {"row": second.row(), "shown_since_the_start": shown})
     finally:
         second.stop("second")
 
 
 def small():
-    d = Dock(rows=[("size", "small")])
+    d = Dock(rows=[("size", "small")], env={"KIT_SHELL_TRACE": "1"})
     seen = set()
     try:
         end = time.monotonic() + 30
@@ -491,10 +579,12 @@ def small():
         wait_for(lambda: d.row() == KEPT, 10)
         seen.add(d.usable())
         bar, tile = d.bar()["bounds"], d.node(f"dock-{FILES}")["bounds"]
-        check("dock.small", d.usable() == 76 and bar[3] == 60 and tile[2:4] == [40, 40], {"kept": d.usable(), "bar": bar, "tile": tile})
+        check("dock.small", d.usable() == 76 and bar[3] == 60 and tile[2:4] == [40, 40 + 10 + 8], {"kept": d.usable(), "bar": bar, "tile": tile})
         # Each area the windows had, from the log: a wrong one is over before it can be asked for.
         areas = re.findall(r"the usable area is now \S+ \d+x(\d+)", d.text())
-        check("dock.the-room-is-right-from-the-first", seen <= {0, 76} and set(areas) <= {"772", "696"}, {"kept_meanwhile": sorted(seen), "areas": areas})
+        together = d.asked_together()
+        check("dock.the-room-is-right-from-the-first", seen <= {0, 76} and set(areas) <= {"772", "696"} and "dock" in (together or []),
+              {"kept_meanwhile": sorted(seen), "areas": areas, "asked_for_together": together})
 
         # A menu while an app opens: the press on it ends that, and gives the keyboard back to a window.
         front = d.open(NOTES)
@@ -506,9 +596,276 @@ def small():
         stays = d.node(f"dock-{FILES}-place-menu") is not None
         check("dock.a-menu-while-an-app-opens", bool(given) and len(rows) == 2 and stays, {"token_given": bool(given), "rows": [r.get("label") for r in rows], "stays": stays})
         d.away(FILES)
+
+        # Started from its menu, by the pointer: its token is that press's, and brings a window that opens behind.
+        d.comes(NOTES, "Running")
+        d.menu(FILES)
+        d.press(f"{FILES}-place-menu-open")
+        token = d.token(FILES)
+        files = Unasked(d, FILES)
+        d.windows.append(files)
+        time.sleep(0.3)
+        behind = d.front()
+        answer = files.say(f"activate {token}") if token else None
+        came = wait_for(lambda: d.front() == FILES, 3)
+        check("dock.one-started-from-its-menu-comes-in-front", bool(token and came), {"token_given": bool(token), "answer": answer, "front_before": behind, "front": d.front()})
         front.close()
     finally:
         d.stop("small")
+
+
+def hides():
+    """One that hides: chosen in its menu, with a zoomed window, and in the next start."""
+    if FAKE_UNITS is None:
+        check("dock.hides", False, "no stand-in for the service manager (kit-system-fake-units) beside the system helper")
+        return
+    manager, d = Manager(FAKE_UNITS), None
+    gone = lambda: bool(wait_for(lambda: not d.is_seen(), 3, 0.05))  # noqa: E731
+    came = lambda: bool(wait_for(lambda: d.is_seen(), 3, 0.05))  # noqa: E731
+    top = "dock-launcher-place-menu"
+    try:
+        d = Dock(compositor_env={"DBUS_SESSION_BUS_ADDRESS": manager.address})
+        d.is_there()
+        wait_for(lambda: d.row() == KEPT, 10)
+        d.height = d.usable() + OVER
+        notes = d.open(NOTES)
+        notes.say("maximize")
+        notes.say("frame 500")
+        ends = lambda: next(SCREEN[1] - w["y"] - w["height"] for w in ask(d.ctl, {"cmd": "windows"})["windows"] if w["app_id"] == NOTES)  # noqa: E731
+        before = ends()
+        d.press("launcher", RIGHT)
+        line = wait_for(lambda: d.node(f"{top}-hide"), 5, 0.02) or {}
+        menu = [r.get("label") for r in (d.node(top) or {}).get("children") or [] if r.get("label")]
+        there = d.is_seen()
+        d.press("launcher-place-menu-hide")
+        # The pointer is over the dock then, where the menu was.
+        whole = wait_for(lambda: d.usable() == 0 and notes.say("frame 100") and ends() == 0, 5, 0.02)
+        went = gone()
+        x, y = d.place("launcher")
+        check("dock.hides", before == 88 and line.get("label") == "Hide the Dock Automatically" and there and bool(whole) and went,
+              {"window_ends_over_the_edge": [before, ends()], "kept": d.usable(), "menu": menu, "line": {k: line.get(k) for k in ("label", "states")}, "seen_before": there, "gone_after": went})
+        d.over(x, SCREEN[1] - 1)
+        comes = came()
+        d.press("launcher", RIGHT)
+        line = wait_for(lambda: d.node(f"{top}-hide"), 5, 0.02) or {}
+        d.over(x, 200)
+        time.sleep(1.5)
+        stays = d.is_seen()
+        d.away("launcher")
+        went = gone()
+        check("dock.comes-at-the-edge-and-stays-for-its-menu", comes and "checked" in (line.get("states") or []) and stays and went, {"comes": comes, "states": line.get("states"), "stays": stays, "goes": went})
+
+        # An app that ends before its window, once the dock is away again; and another at once.
+        looks, says = [], []
+        for id, start in ((MAIL, "7" * 32), (FILES, "8" * 32)):
+            d.over(x, SCREEN[1] - 1)
+            came()
+            d.press(id)
+            d.over(x, 200)
+            opening = bool(wait_for(lambda: "open" in (d.said(id) or ""), 2, 0.02)) and gone()
+            manager.tells(id, start)
+            time.sleep(0.3)
+            manager.tells(id, start, "failed", "exit-code", 1, 1)
+            wait_for(lambda: "could not open" in (d.said(id) or ""), 3, 0.02)
+            says.append((opening, d.said(id)))
+            seen = came()
+            time.sleep(1)
+            looks.append((seen, d.is_seen(), gone() if id == FILES else bool(wait_for(lambda: not d.is_seen(), 5, 0.05))))
+        check("dock.is-shown-for-a-mark", says == [(True, "Mail could not open"), (True, "Files could not open")] and looks == [(True, True, True), (False, False, True)],
+              {"away_while_it_opens_and_said": says, "comes_stays_and_goes": looks})
+        file = d.kept_file()
+        notes.close()
+        d.stop("hides")
+        assistive(True)
+        d = Dock(file=file, env={"KIT_SHELL_TRACE": "1"})
+        d.height, d.sign = 88 + OVER, (x, y)
+        wait_for(lambda: d.row() == KEPT, 30)
+        areas = re.findall(r"the usable area is now \S+ \d+x(\d+)", d.text())
+        seen = d.is_seen()
+
+        # What a screen reader does: it is away for the eye alone.
+        client, token, answer, node = None, None, None, None
+        try:
+            client = Client(d.pid())
+            is_told_away(d, client, x)
+            node = next((n for n in client.walk() if n["name"] == "Mail" and "Action" in n["ifaces"]), None)
+            answer = node and client.call(node["path"], "org.a11y.atspi.Action.DoAction", "0")
+            token = d.token(MAIL)
+        except (LookupError, RuntimeError) as e:
+            answer = str(e)
+        said, stays = d.said(MAIL), not d.is_seen()
+        check("dock.away-a-screen-reader-presses-an-item", token is not None and stays,
+              {"item": node and {k: node[k] for k in ("role", "name", "states")}, "answer": answer, "started": token is not None, "said": said, "away_all_the_time": stays})
+
+        d.over(x, SCREEN[1] - 1)
+        comes = came()
+        check("dock.hides-after-a-restart", set(areas) <= {str(SCREEN[1] - 28)} and d.usable() == 0 and not seen and comes, {"areas": areas, "kept": d.usable(), "seen": seen, "comes": comes})
+        comes_at_once(d)
+    finally:
+        if d is not None:
+            d.stop("hides-again")
+        assistive(False)
+        manager.stop()
+
+
+def is_told_away(d, client, x):
+    """What a screen reader is told as the dock comes and goes (T2450), and that nothing else of it changes."""
+    labels = {"Mail", "Notes", "Files", "Settings"}
+    at = lambda down: d.over(x, SCREEN[1] - 1 if down else 200)  # noqa: E731
+    gone = lambda: bool(wait_for(lambda: not d.is_seen(), 3, 0.05))  # noqa: E731
+    all = [n for n in client.walk() if VISIBLE in n["states"]]
+    items = {n["path"]: n["name"] for n in all if n["name"] in labels and "Action" in n["ifaces"]}
+    others = [n for n in all if n["path"] not in items and SHOWING in n["states"]]
+    showing = lambda: sorted(items[p] for p in items if SHOWING in client.node(p)["states"])  # noqa: E731
+    away = showing()
+    with client.events() as heard:
+        at(True)
+        out = bool(wait_for(lambda: d.is_seen() and showing() == sorted(items.values()), 5, 0.05))
+        at(False)
+        went = gone() and bool(wait_for(lambda: showing() == [], 3, 0.05))
+    told = {name: [int(m[1]) for line in heard.lines if line.startswith(path + ":") and (m := re.search(r"StateChanged \('showing', (\d)", line))] for path, name in items.items()}
+    kept = sum(SHOWING in client.node(n["path"])["states"] for n in others)
+    check("dock.a-screen-reader-is-told-that-it-is-away", set(items.values()) == labels and away == [] and out and went and set(map(tuple, told.values())) == {(1, 0)} and len(others) == kept > 0,
+          {"items": sorted(items.values()), "showing_while_away": away, "all_showing_as_it_comes": out, "none_after": went, "told": told, "showing_elsewhere": [len(others), kept]})
+
+    # Brought by a pointer under it, at a scale that came while it was away, once more, and at one that comes
+    # while it is out: the same picture. It is taken as it has been the same for 3.5 s: while the dock is away
+    # its program draws once a second, and takes two of these to lie as the new scale has it.
+    picture = lambda: ask(d.ctl, {"cmd": "picture", "rect": [0, SCREEN[1] - 160, SCREEN[0], 160]})["png"]  # noqa: E731
+
+    def still():
+        seen, since = picture(), time.monotonic()
+        while time.monotonic() - since < 3.5:
+            time.sleep(0.1)
+            now = picture()
+            if now != seen:
+                seen, since = now, time.monotonic()
+            assert time.monotonic() < end, "the dock's picture does not come to rest"
+        return seen
+
+    # (A scale that is set tells it to every surface, also where it is the one there was.)
+    sets = lambda scale: ask(d.ctl, {"cmd": "set_scale", "scale": scale})  # noqa: E731
+
+    def drawn(scale):
+        d.over(x / scale, SCREEN[1] / scale - 1)
+        wait_for(lambda: picture() != without, 3, 0.05)
+        return still()
+    end = time.monotonic() + 90
+    sets(2)
+    without = still()
+    first = drawn(2)
+    d.over(x / 2, 100)
+    is_away = wait_for(lambda: picture() == without, 5, 0.05)
+    # (Its program is told that it left as the movement ends, which is after the last of it was seen, and draws
+    # for that within a second.)
+    time.sleep(2.5)
+    again = drawn(2)
+    sets(1)
+    one = drawn(1)
+    sets(2)
+    out = drawn(2)
+    sets(1)
+    at(False)
+    went = gone()
+    check("dock.away-its-scale-is-the-screen-s", bool(is_away) and first == again == out and without != out != one and went,
+          {"away_between": bool(is_away), "at_the_scale_that_came_while_away": first == out, "once_more": again == out, "it_is_in_the_picture": without not in (first, out), "another_at_scale_1": one != out, "gone_after": went})
+
+
+def comes_at_once(d):
+    """Called right after a scale that came while it was away, where it did not lie before (T2470)."""
+    sets = lambda scale: ask(d.ctl, {"cmd": "set_scale", "scale": scale})  # noqa: E731
+    middle = lambda: ask(d.ctl, {"cmd": "picture", "rect": [560, SCREEN[1] - 60, 40, 8]})["png"]  # noqa: E731
+    d.over(600, 200)
+    time.sleep(2.5)
+    empty, waits = middle(), []
+    for _ in range(3):
+        sets(2)
+        time.sleep(2.5)
+        sets(1)
+        since = time.monotonic()
+        d.over(600, SCREEN[1] - 1)
+        came = wait_for(lambda: middle() != empty, 4, 0.01)
+        waits.append(came and round(time.monotonic() - since, 2))
+        d.over(600, 200)
+        wait_for(lambda: middle() == empty, 5, 0.05)
+    check("dock.away-it-comes-at-once-after-another-scale", all(waits) and min(waits) < 0.8, {"seconds": waits})
+
+
+def strip():
+    """The strip between the dock and the screen's edge, with a window under all of it."""
+    d, edge = Dock(), SCREEN[1] - 1
+    tip = lambda: next((n["id"] for n in within(d.tree() or {}) if (n.get("id") or "").endswith("-name-tip")), None)  # noqa: E731
+    try:
+        d.is_there()
+        wait_for(lambda: d.row() == KEPT, 10)
+        d.height = d.usable() + OVER
+        d.names("under")
+        under = Tall(d, "under")
+        d.windows.append(under)
+        at = lambda: next((w["x"], w["x"] + w["width"], w["y"] + w["height"]) for w in ask(d.ctl, {"cmd": "windows"})["windows"])  # noqa: E731
+        pressed = lambda: int(under.say("pointer").split()[3])  # noqa: E731
+        shows = lambda id: bool(wait_for(lambda: tip() == f"dock-{id}-name-tip", 1, 0.01))  # noqa: E731
+
+        def looks(kind, starts):
+            window, was = at(), pressed()
+            places = {id: d.place(id)[0] for id in KEPT}
+            d.over(places[NOTES], edge)
+            named = shows(NOTES)
+            d.press(starts, at=(places[starts], edge))
+            token = d.token(starts)
+            d.press(NOTES, RIGHT, at=(places[NOTES], edge))
+            menu = bool(wait_for(lambda: d.node(f"dock-{NOTES}-place-menu"), 3, 0.02))
+            d.away(NOTES)
+            leaked = pressed() - was
+            check(f"dock.under-an-item-the-edge-is-its-own{kind}", window[2] >= SCREEN[1] and named and bool(token) and menu and leaked == 0,
+                  {"window": window, "named": named, "started": bool(token), "menu": menu, "heard_by_the_window": leaked})
+            x, _, width, _ = d.bar()["bounds"]
+            got = {}
+            for where, point in (("before_the_first", x + 5), ("between_two", (places[MAIL] + places[NOTES]) / 2), ("after_the_last", x + width - 5)):
+                was = pressed()
+                d.over(point, edge)
+                time.sleep(0.3)
+                name = tip()
+                d.press(None, at=(point, edge))
+                got[where] = name, bool(wait_for(lambda: pressed() > was, 1, 0.02))
+            check(f"dock.beside-the-items-the-edge-is-the-window-s{kind}", window[0] < x and x + width < window[1] and set(got.values()) == {(None, True)},
+                  {"window": window, "dock": [x, x + width], "name_and_heard_by_the_window": got})
+        looks("", FILES)
+
+        d.press("launcher", RIGHT)
+        wait_for(lambda: d.node("dock-launcher-place-menu-hide"), 5, 0.02)
+        d.press("launcher-place-menu-hide")
+        d.over(600, 200)
+        hides = bool(wait_for(lambda: d.usable() == 0 and not d.is_seen(), 5, 0.05))
+        d.over(d.place(NOTES)[0], edge)
+        shown, end = [], time.monotonic() + 1.5
+        while time.monotonic() < end:
+            name = tip()
+            if shown[-1:] != [name]:
+                shown.append(name)
+        check("dock.as-it-comes-one-name-that-stays", hides and d.is_seen() and [name for name in shown if name] == shown[-1:] == [f"dock-{NOTES}-name-tip"], {"hides": hides, "names": shown})
+        looks("-of-one-that-hides", MAIL)
+    finally:
+        d.stop("strip")
+
+
+class Tall(Window):
+    """A window that goes from over the dock to under the screen's edge."""
+
+    def say(self, line):
+        return super().say(line.replace("toplevel 300 200", "toplevel 1000 790"))
+
+
+class Unasked(Window):
+    """A window that opens as one the person did not ask for, until its token is used."""
+
+    def say(self, line):
+        if line.startswith("toplevel"):
+            super().say("asked off")
+        return super().say(line)
+
+
+FAKE_UNITS = next((f for f in (os.path.join(KIT, "target", "addon", "kit-system-fake-units"), os.path.join(KIT, "system", "target", "release", "kit-system-fake-units")) if os.access(f, os.X_OK)), None)
 
 
 class Manager:
@@ -548,11 +905,10 @@ class Manager:
 
 def with_a_manager():
     """What the service manager is asked for Force Quit, and what it tells of an app that ended."""
-    fake = next((f for f in (os.path.join(KIT, "target", "addon", "kit-system-fake-units"), os.path.join(KIT, "system", "target", "release", "kit-system-fake-units")) if os.access(f, os.X_OK)), None)
-    if fake is None:
+    if FAKE_UNITS is None:
         check("dock.force-quit", False, "no stand-in for the service manager (kit-system-fake-units) beside the system helper")
         return
-    manager, d = Manager(fake), None
+    manager, d = Manager(FAKE_UNITS), None
     fault = lambda id: bool(wait_for(lambda: d.is_marked(id), 1, 0.05))  # noqa: E731
     try:
         manager.tells(NOTES, STARTED)
@@ -637,7 +993,7 @@ def main():
         required = os.path.exists(os.path.join(KIT, "target", "compositor", "required"))
         print(f"{'FAIL' if required else 'UNJUDGED'} dock: no compositor at {COMPOSITOR}", flush=True)
         return int(required)
-    for part in (as_it_ships, after_a_restart, small, with_a_manager):
+    for part in (as_it_ships, after_a_restart, small, strip, hides, with_a_manager):
         part()
     return len(failures)
 

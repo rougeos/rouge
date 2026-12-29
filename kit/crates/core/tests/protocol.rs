@@ -154,6 +154,10 @@ fn each_windows_commands_are_kept_whole_for_the_inspect_interface() {
     // Two windows publish in one batch: each has its own, until it is gone.
     apply(&mut t, r#"[["c",1,"window",{}],["a",0,1,0],["c",2,"window",{}],["a",0,2,0],["cm",{"menus":["one"]},1],["cm",{"menus":["two"]},2]]"#);
     assert_eq!((t.commands_in(1), t.commands_in(2)), (&json!({"menus": ["one"]}), &json!({"menus": ["two"]})));
+    // One that has none any more says so.
+    apply(&mut t, r#"[["cm",null,2]]"#);
+    assert_eq!((t.commands_in(2), t.commands_kept(2).as_deref()), (&json!({"commands": []}), Some(&json!({"commands": []}))));
+    apply(&mut t, r#"[["cm",{"menus":["two"]},2]]"#);
     // One that was taken out has its own for as long as it stays on the screen.
     apply(&mut t, r#"[["d",0,1]]"#);
     assert_eq!(t.commands_in(1), &json!({"menus": ["one"]}));
@@ -222,7 +226,8 @@ fn encodes_events_as_the_interface_reads_them() {
     assert_eq!(v(Event::Hover { id: 2, on: false }), json!({"t": "hover", "id": 2, "on": false}));
     assert_eq!(v(Event::Scroll { id: 2, x: 0.0, y: 12.5 }), json!({"t": "scroll", "id": 2, "x": 0.0, "y": 12.5}));
     assert_eq!(v(Event::Size { id: 2, w: 300.0, h: 200.5 }), json!({"t": "size", "id": 2, "w": 300.0, "h": 200.5}));
-    assert_eq!(v(Event::Range { id: 2, first: 3, last: 40 }), json!({"t": "range", "id": 2, "first": 3, "last": 40}));
+    assert_eq!(v(Event::Range { id: 2, first: 3, last: 40, columns: None }), json!({"t": "range", "id": 2, "first": 3, "last": 40}));
+    assert_eq!(v(Event::Range { id: 2, first: 5, last: 40, columns: Some(5) }), json!({"t": "range", "id": 2, "first": 5, "last": 40, "columns": 5}));
     assert_eq!(v(Event::Rows { id: 2, first: 3, last: 40, req: 7 }), json!({"t": "rows", "id": 2, "first": 3, "last": 40, "req": 7}));
     assert_eq!(v(Event::FocusedFirst { ask: 3, found: true }), json!({"t": "focusedfirst", "ask": 3, "found": true}));
     assert_eq!(v(Event::FocusPlace { ask: 4, rect: None, visible: None }), json!({"t": "focusplace", "ask": 4}));
@@ -246,6 +251,7 @@ fn encodes_events_as_the_interface_reads_them() {
     assert_eq!(v(Event::Launch { launch: kit_core::launch::Launch::Activate, ask: None, is_by_press: true }), json!({"t": "launch", "kind": "activate", "isByPress": true}));
     assert_eq!(v(Event::ActivationToken { req: 3, environment: [("A", "t".into())].into() }), json!({"t": "activationtoken", "req": 3, "environment": {"A": "t"}}));
     assert_eq!(v(Event::ActivationToken { req: 4, environment: [].into() }), json!({"t": "activationtoken", "req": 4, "environment": {}}));
+    assert_eq!(v(Event::Copied { req: 2, taken: false }), json!({"t": "copied", "req": 2, "taken": false}));
     // None that is held, and nobody knows: never the same.
     assert_eq!(v(Event::HeldWindows { req: 4, windows: Some(vec![]) }), json!({"t": "heldwindows", "req": 4, "windows": []}));
     assert_eq!(v(Event::HeldWindows { req: 4, windows: None }), json!({"t": "heldwindows", "req": 4}));
@@ -308,6 +314,9 @@ fn decodes_requests() {
     );
     assert!(Request::decode(r#"{"op":"cutText","req":5,"id":7}"#).is_err());
     assert!(Request::decode(r#"{"op":"cutText","id":7,"at":[1,2]}"#).is_err());
+    assert_eq!(Request::decode(r#"{"op":"copy","req":2,"text":"84"}"#).unwrap(), Request::Copy { req: 2, text: "84".into() });
+    assert!(Request::decode(r#"{"op":"copy","text":"84"}"#).is_err());
+    assert!(Request::decode(r#"{"op":"copy","req":2}"#).is_err());
     assert!(Request::decode(r#"{"op":"nope"}"#).is_err());
     assert!(Request::decode(r#"{"op":"scrolling","mode":"own"}"#).is_err());
     assert_eq!(Request::decode(r#"{"op":"launch","launch":"native"}"#).unwrap(), Request::Launch { launch: GlideLaunch::Native });

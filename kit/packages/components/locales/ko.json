@@ -53,6 +53,14 @@
       "state": "draft",
       "translation": "열기"
     },
+    "G-MtI5Zn": {
+      "source": "{$at} of {$of}",
+      "where": [
+        "src/menu-row.ts:106"
+      ],
+      "state": "draft",
+      "translation": "{$of}개 중 {$at}번째"
+    },
     "UxKoFfFM": {
       "source": "Navigation",
       "where": [

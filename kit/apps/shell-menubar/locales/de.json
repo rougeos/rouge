@@ -4,7 +4,7 @@
     "BkLXeJvV": {
       "source": "{$title}, wants attention",
       "where": [
-        "src/appStatusItem.tsx:67"
+        "src/appStatusItem.tsx:58"
       ],
       "state": "draft",
       "translation": "{$title}, braucht Aufmerksamkeit"
@@ -12,7 +12,8 @@
     "iFPxU4ve": {
       "source": "Wants attention",
       "where": [
-        "src/appStatusItem.tsx:67"
+        "src/appStatusItem.tsx:58",
+        "src/appStatusRest.tsx:72"
       ],
       "state": "draft",
       "translation": "Braucht Aufmerksamkeit"
@@ -56,6 +57,34 @@
       ],
       "state": "draft",
       "translation": "Beenden"
+    },
+    "f3RjzgYF": {
+      "source": {
+        "match": [
+          "count"
+        ],
+        "one": "{$count} more app",
+        "other": "{$count} more apps"
+      },
+      "where": [
+        "src/appStatusRest.tsx:62"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "count"
+        ],
+        "one": "{$count} weitere App",
+        "other": "{$count} weitere Apps"
+      }
+    },
+    "2SobbIWo": {
+      "source": "+{$count}",
+      "where": [
+        "src/appStatusRest.tsx:73"
+      ],
+      "state": "draft",
+      "translation": "+{$count}"
     },
     "7rM91dac": {
       "source": "Battery {$level}%, charging",
@@ -180,7 +209,7 @@
     "O_44acap": {
       "source": "{$date}  {$time}",
       "where": [
-        "src/clock.tsx:70"
+        "src/clock.tsx:82"
       ],
       "state": "draft",
       "translation": "{$date}  {$time}"
@@ -188,7 +217,7 @@
     "YtWZv3Sq": {
       "source": "Do Not Disturb is on",
       "where": [
-        "src/clock.tsx:74"
+        "src/clock.tsx:92"
       ],
       "state": "draft",
       "translation": "„Nicht stören“ ist aktiv"
@@ -196,7 +225,7 @@
     "1dPuqti2": {
       "source": "Controls and Notifications",
       "where": [
-        "src/clock.tsx:76"
+        "src/clock.tsx:95"
       ],
       "state": "draft",
       "translation": "Steuerung und Benachrichtigungen"
@@ -204,7 +233,7 @@
     "FmVxc3hk": {
       "source": "{$words}, new notifications",
       "where": [
-        "src/clock.tsx:76"
+        "src/clock.tsx:95"
       ],
       "state": "draft",
       "translation": "{$words}, neue Benachrichtigungen"
@@ -302,7 +331,7 @@
     "r6Rj5KMQ": {
       "source": "Position, {$time} of {$total}",
       "where": [
-        "src/nowPlayingPosition.tsx:179"
+        "src/nowPlayingPosition.tsx:198"
       ],
       "state": "draft",
       "translation": "Position, {$time} von {$total}"
@@ -310,7 +339,7 @@
     "p_78dYRA": {
       "source": "Position",
       "where": [
-        "src/nowPlayingPosition.tsx:189"
+        "src/nowPlayingPosition.tsx:208"
       ],
       "state": "draft",
       "translation": "Position"
@@ -927,7 +956,7 @@
     "H09FjAtE": {
       "source": "Menu bar",
       "where": [
-        "src/topBar.tsx:105"
+        "src/topBar.tsx:110"
       ],
       "state": "draft",
       "translation": "Menüleiste"
@@ -935,10 +964,42 @@
     "uAQUqIoZ": {
       "source": "Status",
       "where": [
-        "src/topBar.tsx:113"
+        "src/topBar.tsx:119"
       ],
       "state": "draft",
       "translation": "Status"
+    },
+    "h6S9YzEq": {
+      "source": "Korean",
+      "where": [
+        "src/typingStatus.tsx:33"
+      ],
+      "state": "draft",
+      "translation": "Koreanisch"
+    },
+    "jOXOEFoJ": {
+      "source": "Pinyin",
+      "where": [
+        "src/typingStatus.tsx:35"
+      ],
+      "state": "draft",
+      "translation": "Pinyin"
+    },
+    "1CXDzdf6": {
+      "source": "{$appName} Can’t Take {$name}",
+      "where": [
+        "src/typingStatus.tsx:55"
+      ],
+      "state": "draft",
+      "translation": "{$name} in {$appName} nicht möglich"
+    },
+    "S1R8oScm": {
+      "source": "Keyboard, {$name}",
+      "where": [
+        "src/typingStatus.tsx:56"
+      ],
+      "state": "draft",
+      "translation": "Tastatur, {$name}"
     },
     "K6b1KSgf": {
       "source": "Not responding. It closes without saving.",

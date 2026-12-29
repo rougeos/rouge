@@ -72,6 +72,9 @@
 //!   {"cmd":"hold_entering","ms":53}  each of them held as it is that long
 //!                       after its first frame; null: let run from its start.
 //!                       Only with test input on
+//!   {"cmd":"window_pictures"}  the small pictures of the minimized windows
+//!                       (pictures.rs): their sizes in pixels, the bytes of them all,
+//!                       and how long the last one took to make
 //!   {"cmd":"hold_leaving","ms":53}  each of them held as it is that long
 //!                       after it went; null: let run. Only with test input on
 //!   {"cmd":"set_scrolling","gain":1,"v_half":130,"top":2.5,"v_grow":5000}
@@ -104,9 +107,13 @@
 //!                       both set now: a radius in points (0: off;
 //!                       "default": the windows' radius), "all" or "top"
 //!   {"cmd":"wallpaper"} what is behind everything (wallpaper.rs): `shows`
-//!                       ("gradient" or "none"), its mean `color`, the kept
-//!                       picture's `size` in pixels, how many were made
-//!                       (`makes`) and what the last took (`made_ms`)
+//!                       ("picture", "gradient" or "none"), its mean `color`
+//!                       and the `size` in pixels on the first screen; how many
+//!                       gradients its frames made (`makes`, the last in
+//!                       `made_ms`); of a chosen picture (chosen.rs) the sizes
+//!                       held (`pictures`), how many came (`loads`, the last in
+//!                       `load_ms`) or did not (`failures`), and the `parts`
+//!                       the renderer was given, the longest in `part_ms`
 //!   {"cmd":"feed"}      the focused window's feed (feed.rs): `built`, the
 //!                       state lines built so far, and the `pieces` that
 //!                       have one
@@ -220,6 +227,8 @@ enum Request {
     SetTint { color: Option<String> },
     /// The popups and windows that have gone and are still seen (leaving.rs), and what they cost.
     Leaving,
+    /// The small pictures of the minimized windows (pictures.rs): their sizes, and what they cost.
+    WindowPictures,
     /// Every one drawn as it is `ms` after it went, and held there; null: let run. The check's alone.
     HoldLeaving { ms: Option<u64> },
     /// The windows on their way in (entering.rs).
@@ -301,6 +310,8 @@ enum Request {
     Launcher,
     /// The row of apps while one is chosen (switcher_row.rs): how it stands. No app in it.
     Switcher,
+    /// The list of the words that a typing method offers (word_list.rs): how it stands. No word in it.
+    WordList,
     /// The screen locked, opened, and how the lock stands (lock.rs).
     Lock,
     Unlock,
@@ -308,11 +319,11 @@ enum Request {
     /// For the check: the app with the keyboard asked for its field, or no more (`ask`); a text put
     /// in the field of a number (text_input.rs, `Put`); and what that answers, with the field in use.
     TestText { ask: Option<bool>, field: Option<u64>, #[serde(default)] finished: String, #[serde(default)] unfinished: String, marked: Option<[usize; 2]> },
-    /// A typing method added for the person (`Typing::is_added`); a small one (small_method.rs) turned
-    /// on or off, and what it does with the next questions; `without_sequences`: from now on as on a
-    /// system that has none of dead keys. Answers how many were started and asked, what waits, and what
-    /// it still owes.
-    TestTyping { added: Option<bool>, #[serde(default)] without_sequences: bool, on: Option<bool>, how: Option<crate::small_method::How> },
+    /// A typing method added for the person (`Typing::is_added`); one turned on or off, the small one
+    /// (small_method.rs) where none is named, and what that does with the next questions; `without_sequences`: from now on as on a
+    /// system that has none of dead keys. Answers whether it types already, how many were started and
+    /// asked, what waits, and what it still owes.
+    TestTyping { added: Option<bool>, list: Option<Vec<crate::typing::Method>>, #[serde(default)] without_sequences: bool, on: Option<bool>, method: Option<crate::typing::Method>, how: Option<crate::small_method::How>, saves_ms: Option<u64> },
     /// For the check: `event` sleep, away or front.
     TestLock { event: String },
     /// Test input, refused unless the check turned it on (headless only).
@@ -860,6 +871,10 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 "shortcut_key": format!("{:?}", state.shortcut_key).to_lowercase(),
                 // The core's speed asked for the thread that draws (speed.rs).
                 "speed": {"full": state.speed.is_full, "calls": state.speed.calls, "wakes": state.speed.wakes},
+                // Another session is in front, and how often who asked for a frame was answered then (unseen.rs).
+                "behind": {"is": state.is_behind(), "wakes": state.unseen.wakes},
+                // The signs of life that the service manager had (alive.rs).
+                "alive": state.alive.report(),
                 "grabs": {
                     "pointer": state.seat.get_pointer().is_some_and(|p| p.is_grabbed()),
                     "keyboard": state.seat.get_keyboard().is_some_and(|k| k.is_grabbed()),
@@ -1039,13 +1054,17 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::Wallpaper => {
             let (w, s) = (&state.wallpaper, state.backend.wallpaper_stats());
             json!({"ok": true, "wallpaper": {
-                "shows": w.source.name(), "color": w.color.map(|[r, g, b]| format!("#{r:02x}{g:02x}{b:02x}")),
+                "shows": w.shows(), "color": w.color.map(|[r, g, b]| format!("#{r:02x}{g:02x}{b:02x}")),
                 "size": [s.size.0, s.size.1], "makes": s.makes, "made_ms": s.made_ms,
+                "pictures": w.pictures.iter().map(|p| [p.size.0, p.size.1]).collect::<Vec<_>>(),
+                "loads": w.chosen.loads, "load_ms": w.chosen.load_ms, "failures": w.chosen.failures,
+                "parts": w.parts, "part_ms": w.part_ms,
             }})
         }
         Request::Feed => json!({"ok": true, "feed": state.feed_report()}),
         Request::Launcher => json!({"ok": true, "launcher": state.launcher_report()}),
         Request::Switcher => json!({"ok": true, "switcher": state.switcher_row_report()}),
+        Request::WordList => json!({"ok": true, "word_list": state.word_list_report()}),
         // Where the tool may open it, it needs no other way to be opened.
         Request::Lock if state.test_input || state.lock.opens_by_tool() => {
             state.lock_on(crate::lock::Event::Order, "the test tool asks for it");
@@ -1083,6 +1102,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             }
         }
         Request::Leaving => json!({"ok": true, "leaving": state.leaving.report()}),
+        Request::WindowPictures => json!({"ok": true, "window_pictures": state.window_pictures.report()}),
         Request::Entering => json!({"ok": true, "entering": state.entering.report()}),
         Request::HoldEntering { .. } if !state.test_input => json!({"ok": false, "error": "test input is off"}),
         Request::HoldEntering { ms } => {
@@ -1304,19 +1324,25 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             });
             json!({"ok": true, "put": is_put, "field": field, "inputs": state.text.count()})
         }
-        Request::TestTyping { added, without_sequences, on, how } => {
+        Request::TestTyping { added, list, without_sequences, on, method, how, saves_ms } => {
             state.typing.is_added = added.unwrap_or(state.typing.is_added);
+            state.typing.saves_within = saves_ms.map(std::time::Duration::from_millis).or(state.typing.saves_within);
+            if let Some(list) = list {
+                state.typing_lists(list);
+            }
             if without_sequences {
                 state.typing.accents = Default::default();
             }
             if let Some(on) = on {
-                state.typing_turns(on);
+                state.typing_turns(on.then_some(method.unwrap_or(crate::typing::Method::Small)));
             }
-            if let (Some(how), Some(method)) = (how, state.typing.method.as_mut()) {
-                method.how = how;
+            if let (Some(how), Some(crate::typing::AskedOf::Small(small))) = (how, state.typing.asked_of.as_mut()) {
+                small.how = how;
             }
             let t = &state.typing;
-            json!({"ok": true, "on": t.is_on(), "starts": t.starts, "asked": t.asked, "waiting": t.waiting(), "is_busy": t.is_busy(), "is_late": t.is_late()})
+            let is_ready = !t.is_starting();
+            let words = json!({"rows": t.words().rows, "marked": t.words().marked, "before": t.words().has_before, "after": t.words().has_after});
+            json!({"ok": true, "on": t.is_on(), "method": t.on(), "is_ready": is_ready, "starts": t.starts, "asked": t.asked, "waiting": t.waiting(), "is_busy": t.is_busy(), "is_late": t.is_late(), "is_app_reading": t.is_app_reading(), "runs": t.asked_of.is_some(), "words": words})
         }
         Request::TestLock { event } => {
             let event = match event.as_str() {

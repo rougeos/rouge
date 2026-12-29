@@ -4,7 +4,7 @@
 // a general binding to the bus.
 import type { WriteResult } from "./family.ts";
 import { automaticBrightness, displayBrightness } from "./powerService.ts";
-import { observeCopies, ownPlaces, type AppCopies, type StartedRun } from "./appCopies.ts";
+import { isScope, observeCopies, ownPlaces, type AppCopies, type StartedRun } from "./appCopies.ts";
 import { current as valueNow, watch } from "./family.ts";
 import { observeRunningApps, type RunningApp } from "./runningApps.ts";
 import { observeStandardFolders, type StandardFolders } from "./standardFolders.ts";
@@ -407,12 +407,20 @@ export interface StatusIcon {
   readonly picture: MediaArtworkPixels | undefined;
 }
 
+export interface StatusIcons {
+  /** The oldest first. */
+  readonly icons: readonly StatusIcon[];
+  /** False for the first seconds after the desktop has come back, while an app that is not here may still
+   *  have an icon. Nothing may be decided by an icon's absence before it is true. */
+  readonly isWhole: boolean;
+}
+
 const ICON_STATES: readonly StatusIcon["state"][] = ["active", "attention", "passive"];
 
-function readStatusIcons(json: unknown): readonly StatusIcon[] {
+function readStatusIcons(json: unknown): StatusIcons {
   const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
   const rows = (Array.isArray(o.icons) ? o.icons : []) as readonly (Record<string, unknown> | null)[];
-  return rows.flatMap((row): StatusIcon[] => {
+  const icons = rows.flatMap((row): StatusIcon[] => {
     const id = numberOf(row?.id);
     const state = ICON_STATES.find((s) => s === row?.state);
     if (id === undefined || typeof row?.app !== "string" || state === undefined) {
@@ -421,11 +429,12 @@ function readStatusIcons(json: unknown): readonly StatusIcon[] {
     const picture = (row.picture ?? {}) as Record<string, unknown>;
     return [{ id, appId: row.app, title: typeof row.title === "string" ? row.title : undefined, state, picture: readMediaArtworkPixels(picture.side, picture.pixels) }];
   });
+  return { icons, isWhole: o.isWhole === true };
 }
 
-const items: HelperSource<readonly StatusIcon[]> = { family: "statusIcons", name: "statusIcons.items", read: readStatusIcons, isAbsentWithoutHelper: true };
+const items: HelperSource<StatusIcons> = { family: "statusIcons", name: "statusIcons.items", read: readStatusIcons, isAbsentWithoutHelper: true };
 
-/** The statusIcons family: the icons of the apps that ask for one, the oldest first. For the desktop's
+/** The statusIcons family: the icons of the apps that ask for one. For the desktop's
  *  bar alone: while it is watched, this session tells its apps that there is a place for them.
  *  `unknown` while another program has that name. */
 export const statusIcons = { items } as const;
@@ -449,6 +458,9 @@ export interface AppRun {
   /** The service manager's own id of this start, which no other start ever has (`forceQuit`). */
   readonly start: string;
   readonly state: "starting" | "running" | "ending";
+  /** It is Flatpak's sandbox that runs, by the name of its unit. A start from here has a unit of its own too,
+   *  which ends with it. */
+  readonly isSandboxed: boolean;
 }
 
 /** A start that ended by itself. One that somebody asked for is never told: a stop, or a signal
@@ -513,7 +525,7 @@ function readAppRuns(json: unknown): AppRuns {
     // What `apps.copies` reads beside it.
     const { unit, since, pid } = row;
     return [{
-      id: row.id, start: row.start, state,
+      id: row.id, start: row.start, state, isSandboxed: typeof unit === "string" && isScope(unit),
       ...(typeof unit === "string" && { unit }), ...(typeof since === "number" && { since }), ...(typeof pid === "number" && { pid }),
     }];
   });
@@ -664,30 +676,43 @@ const settings: WritableSource<AppearanceSettings, AppearanceWrite> = {
  *  the settings portal. `noService` where there is no helper: in a sandbox, and on a Mac. */
 export const appearance = { settings } as const;
 
-/** The key the person has chosen for shortcuts (D257). Undefined is not set: the default, Command. */
+/** A way to type that the person has added: a typing method (`korean`, `pinyin`), or a layout. */
+export type AddedMethod = { readonly typing: string } | { readonly layout: string; readonly variant?: string };
+
 export interface KeyboardSettings {
+  /** The key the person has chosen for shortcuts (D257). Undefined is not set: the default, Command. */
   readonly shortcutKey: "command" | "control" | undefined;
+  /** In their order. The account's own layout comes before them, always, and is not one of them. */
+  readonly methods: readonly AddedMethod[];
+  /** From the time that it is asked for until what the methods learned from the person is gone. */
+  readonly isForgettingWords: boolean;
 }
 
-/** Undefined puts it back to the default. */
-export interface KeyboardWrite {
-  readonly shortcutKey: KeyboardSettings["shortcutKey"];
-}
+/** A write changes one setting; undefined puts it back to the default. */
+export type KeyboardWrite =
+  | { readonly shortcutKey: KeyboardSettings["shortcutKey"] }
+  | { readonly methods: KeyboardSettings["methods"] | undefined }
+  | { readonly isForgettingWords: true };
 
-function readShortcutKey(json: unknown): KeyboardSettings {
+function readKeyboardSettings(json: unknown): KeyboardSettings {
   const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
-  return { shortcutKey: o.shortcutKey === "command" || o.shortcutKey === "control" ? o.shortcutKey : undefined };
+  return {
+    shortcutKey: o.shortcutKey === "command" || o.shortcutKey === "control" ? o.shortcutKey : undefined,
+    // (The helper passes on none that is not as it should be.)
+    methods: Array.isArray(o.methods) ? (o.methods as readonly AddedMethod[]) : [],
+    isForgettingWords: o.isForgettingWords === true,
+  };
 }
 
 const keyboardSettings: WritableSource<KeyboardSettings, KeyboardWrite> = {
   family: "keyboard",
   name: "keyboard.settings",
-  read: readShortcutKey,
-  write: (value) => ({ shortcutKey: value.shortcutKey ?? null }),
+  read: readKeyboardSettings,
+  write: (value) => Object.fromEntries(Object.entries(value).map(([key, set]) => [key, set ?? null])),
   isAbsentWithoutHelper: true,
 };
 
-/** The keyboard family: which key is for shortcuts. `noService` where there is no helper: in a
+/** The keyboard family: which key is for shortcuts, and the added ways to type. `noService` where there is no helper: in a
  *  sandbox, and on a Mac. */
 export const keyboard = { settings: keyboardSettings } as const;
 
@@ -718,6 +743,55 @@ const screenFile: WritableSource<ScreenSettings, ScreenWrite> = {
 /** The screen family: when it locks by itself. `noService` where there is no helper: in a sandbox,
  *  and on a Mac. */
 export const screenLock = { settings: screenFile } as const;
+
+/** The desktop's wallpaper: the desktop's own copy of the picture chosen, by its path, to show it.
+ *  Undefined is the desktop's gradient. */
+export interface WallpaperSettings {
+  readonly picture: string | undefined;
+}
+
+/** The picture to take, by its path from the root: text, or the path's bytes where they are not
+ *  UTF-8. The desktop keeps a copy, so the file can be moved or removed afterwards. Undefined is
+ *  the gradient. */
+export interface WallpaperWrite {
+  readonly picture: string | Uint8Array | undefined;
+}
+
+/** Why a picture is not taken: the `detail` of a refused write. The wallpaper there was stays. */
+export type WallpaperRefusal =
+  /** Nothing is at that path. */
+  | "notFound"
+  /** A folder, or something else that is no file. */
+  | "notAFile"
+  /** It may not be read, or could not be to its end. */
+  | "notReadable"
+  /** The disk has no room for the copy. */
+  | "noSpace"
+  /** The file, or the picture in it, is over the limits of the desktop's decoder. */
+  | "tooLarge"
+  /** Not a kind of picture that is taken. */
+  | "unsupported"
+  | "damaged"
+  /** It took too long to decode. */
+  | "outOfTime";
+
+function readWallpaper(json: unknown): WallpaperSettings {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  return { picture: typeof o.picture === "string" ? o.picture : undefined };
+}
+
+const wallpaperSettings: WritableSource<WallpaperSettings, WallpaperWrite> = {
+  family: "wallpaper",
+  name: "wallpaper.settings",
+  read: readWallpaper,
+  write: ({ picture }) => ({ picture: picture instanceof Uint8Array ? [...picture] : picture ?? null }),
+  isAbsentWithoutHelper: true,
+};
+
+/** The wallpaper family: the picture behind everything. `noService` where there is no helper: in a
+ *  sandbox, and on a Mac. A write is `done` once the copy is made and is the choice, which takes as
+ *  long as the file takes to be read; a later one ends it, `superseded`. */
+export const wallpaper = { settings: wallpaperSettings } as const;
 
 /** Whether the desktop looks for a sign-in page after joining a network. */
 export interface NetworkSettings {

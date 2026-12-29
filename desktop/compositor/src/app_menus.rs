@@ -11,8 +11,9 @@
 //! - **It is a claim.** Any program can name another's menus. Whoever reads them first asks the bus
 //!   whether that connection is this client's.
 //! - **Which counts:** the one given last for the surface, before or after it became a window. Qt
-//!   gives one, takes it back and gives another while its window opens. It ends when the object
-//!   that gave it goes, unless another has given one since.
+//!   gives one, takes it back and gives another while its window opens. One of no form that the bus
+//!   knows is none, and the one before it counts no more either. It ends when the object that gave
+//!   it goes, unless another has given one since.
 //! - **Bounds:** one address for each surface, of a form the bus knows and of at most `LONGEST`
 //!   bytes for each part; any other is none.
 //!
@@ -20,16 +21,20 @@
 //! there. The piece says so (`Say`), and is told when its word to the app may go, which goes over
 //! the bus. In this order:
 //!
-//! 1. The person's last press went to that piece and gave nothing yet (`Presses::take`), and the
-//!    window is the one in front, of an app that answers. Else it is refused.
-//! 2. The shell's menu and the launcher's panel go, and the window has the keyboard.
-//! 3. The press counts as one in that app (`Presses::hand`): it is given what is copied, and what
-//!    it opens comes forward.
-//! 4. The app answers a ping that was sent after all that, so it has read it. The keyboard comes by
+//! 1. No other item waits for its app. The person's last press went to that piece and gave nothing
+//!    yet (`Presses::take`), and the window is the one in front, of an app that answers and is not
+//!    the piece itself. Else it is refused, and an item that waits goes on.
+//! 2. The shell's menu and the launcher's panel go, and the window has the keyboard. The app is
+//!    offered what is copied again, if it asked too early.
+//! 3. The app answers a ping that was sent after all that, so it has read it. The keyboard comes by
 //!    one connection and the item by another: without this the item could come first, and Paste
 //!    find no field.
-//! 5. The window has the keyboard still, and the piece is told `now`. If the answer takes longer
-//!    than `WITHIN` it is told `refused`: what runs long after the press is a surprise.
+//! 4. The press counts as one in that app (`Presses::hand`), so it is given what is copied, and
+//!    what it opens comes forward. The piece is told `now`.
+//!
+//! Until then it is `refused`, and nothing of it is left, as soon as the keyboard leaves the window
+//! (also if it comes back), the window goes, the screen is locked, or `WITHIN` has passed: what
+//! runs long after the press is a surprise.
 
 use std::{
     cell::RefCell,
@@ -117,13 +122,20 @@ pub fn menus_of(surface: &WlSurface) -> Option<Menus> {
     with_states(surface, |s| s.data_map.get::<Given>()?.borrow().as_ref().map(|(_, m)| m.clone()))
 }
 
-/// What `by` says now of the surface's menus: whether another address counts since.
-fn says(given: &mut Option<(ObjectId, Menus)>, by: &ObjectId, menus: Option<Menus>) -> bool {
+/// What an object does to the surface's address.
+enum Does {
+    /// It gives this one, or none, whoever gave the one before.
+    Gives(Option<Menus>),
+    /// It goes, and with it what it gave.
+    Goes,
+}
+
+/// Whether another address counts since.
+fn does(given: &mut Option<(ObjectId, Menus)>, by: &ObjectId, does: Does) -> bool {
     let before = given.as_ref().map(|(_, m)| m.clone());
-    match menus {
-        Some(m) => *given = Some((by.clone(), m)),
-        None if given.as_ref().is_some_and(|(o, _)| o == by) => *given = None,
-        None => {}
+    match does {
+        Does::Gives(menus) => *given = menus.map(|m| (by.clone(), m)),
+        Does::Goes => _ = given.take_if(|(o, _)| o == by),
     }
     before.as_ref() != given.as_ref().map(|(_, m)| m)
 }
@@ -162,6 +174,10 @@ pub struct Chosen {
     n: u64,
     window: WlSurface,
     client: ClientId,
+    /// The number of the press that chose it (`Presses::number`).
+    press: u64,
+    /// It is refused from then on, also if the loop was held up and the answer is read first.
+    until: Instant,
     /// The ping that is waited for was sent for this. (Not while an earlier one is.)
     is_asked: bool,
     /// None once it has gone off.
@@ -171,7 +187,6 @@ pub struct Chosen {
 impl Comp {
     /// The person chose an item of a window's menus in piece `i`.
     pub fn app_menu_said(&mut self, i: usize, generation: u64, said: &Say) {
-        self.app_menu_over(false);
         if let Err(why) = self.app_menu_begins(i, generation, said) {
             // (No louder, as a piece can say it as often as it likes.)
             tracing::debug!("shell process `{}`: an item of an app's menus is refused: {why}", self.shell[i].name());
@@ -180,13 +195,21 @@ impl Comp {
     }
 
     fn app_menu_begins(&mut self, i: usize, generation: u64, said: &Say) -> Result<(), &'static str> {
+        if self.app_menu.is_some() {
+            return Err("another waits for its app");
+        }
         let piece = self.shell[i].client.clone();
         if !piece.as_ref().is_some_and(|c| self.activation.presses.take(c)) {
             return Err("no press on the piece");
         }
+        let press = self.activation.presses.number();
         let surface = self.feed_focused().cloned().ok_or("no window is in front")?;
         let window = self.window_for_surface(&surface).filter(|w| win_id(w) == said.window).ok_or("another window is in front")?;
-        let client = client_id(&window).filter(|c| !self.client_stuck(c)).ok_or("the app does not answer")?;
+        // (The piece's own window: the press it is given would be one more on the piece.)
+        let client = client_id(&window).filter(|c| piece.as_ref() != Some(c)).ok_or("the window is the piece's own")?;
+        if self.client_stuck(&client) {
+            return Err("the app does not answer");
+        }
         if let Some(root) = self.client_grab.as_ref().filter(|g| piece.as_ref() == Some(&g.client)).and_then(|g| g.popup_root.clone()) {
             self.end_menus_of(&root);
         }
@@ -197,8 +220,7 @@ impl Comp {
         if !self.app_menu_reaches(&surface) {
             return Err("something else keeps the keyboard");
         }
-        self.copy_again(&client);
-        self.activation.presses.hand(client.clone(), Instant::now(), crate::launched::step_now());
+        let until = Instant::now() + WITHIN;
         let timer = Timer::from_duration(WITHIN);
         let timer = self
             .handle
@@ -210,15 +232,34 @@ impl Comp {
                 TimeoutAction::Drop
             })
             .map_err(|_| "its timer cannot be set")?;
-        self.app_menu = Some(Chosen { piece: i, generation, n: said.n, window: surface, client, is_asked: false, timer: Some(timer) });
+        self.copy_again(&client);
+        self.app_menu = Some(Chosen { piece: i, generation, n: said.n, window: surface, client, press, until, is_asked: false, timer: Some(timer) });
         self.app_menu_asks();
         Ok(())
     }
 
     /// Whether what the person types goes to this window.
     fn app_menu_reaches(&self, window: &WlSurface) -> bool {
-        let focus = self.seat.get_keyboard().and_then(|k| k.current_focus());
-        focus.and_then(|f| self.window_of(&f)).is_some_and(|w| w.toplevel().is_some_and(|t| t.wl_surface() == window))
+        self.app_menu_is_in(window, self.seat.get_keyboard().and_then(|k| k.current_focus()).as_ref())
+    }
+
+    fn app_menu_is_in(&self, window: &WlSurface, surface: Option<&WlSurface>) -> bool {
+        surface.and_then(|s| self.window_of(s)).is_some_and(|w| w.toplevel().is_some_and(|t| t.wl_surface() == window))
+    }
+
+    /// The keyboard went there. Away from the window an item waits for, that one is over: when it
+    /// comes back, the app has not read so.
+    pub fn app_menu_keyboard(&mut self, focused: Option<&WlSurface>) {
+        if self.app_menu.as_ref().is_some_and(|c| !self.app_menu_is_in(&c.window, focused)) {
+            self.app_menu_over(false);
+        }
+    }
+
+    /// That window is no longer shown.
+    pub fn app_menu_window_gone(&mut self, surface: &WlSurface) {
+        if self.app_menu.as_ref().is_some_and(|c| c.window == *surface) {
+            self.app_menu_over(false);
+        }
     }
 
     /// Asks the app, unless an answer to an earlier ping is still to come.
@@ -235,8 +276,9 @@ impl Comp {
     pub fn app_menu_answered(&mut self, client: &ClientId) {
         match self.app_menu.as_ref().filter(|c| c.client == *client).map(|c| c.is_asked) {
             Some(true) => {
-                let has_keyboard = self.app_menu.as_ref().is_some_and(|c| self.app_menu_reaches(&c.window));
-                self.app_menu_over(has_keyboard);
+                let now = Instant::now();
+                let may_run = self.app_menu.as_ref().is_some_and(|c| now < c.until && self.app_menu_reaches(&c.window));
+                self.app_menu_over(may_run);
             }
             Some(false) => self.app_menu_asks(),
             None => {}
@@ -244,12 +286,15 @@ impl Comp {
     }
 
     /// What was chosen may run now, or does not.
-    fn app_menu_over(&mut self, may_run: bool) {
+    pub fn app_menu_over(&mut self, may_run: bool) {
         let Some(c) = self.app_menu.take() else { return };
         if let Some(t) = c.timer {
             self.handle.remove(t);
         }
         if self.feed_stands(c.piece, c.generation) {
+            if may_run {
+                self.activation.presses.hand(c.client, c.press, Instant::now(), crate::launched::step_now());
+            }
             self.app_menu_tell(c.piece, c.n, may_run);
         }
     }
@@ -269,12 +314,12 @@ pub fn offer(dh: &DisplayHandle) {
 }
 
 impl Object {
-    fn says(&self, state: &mut Comp, by: &ObjectId, menus: Option<Menus>) {
+    fn does(&self, state: &mut Comp, by: &ObjectId, what: Does) {
         // (Of a surface that has gone nothing is kept.)
         let Ok(surface) = self.0.upgrade() else { return };
         let is_another = with_states(&surface, |s| {
             s.data_map.insert_if_missing(Given::default);
-            says(&mut s.data_map.get::<Given>().unwrap().borrow_mut(), by, menus)
+            does(&mut s.data_map.get::<Given>().unwrap().borrow_mut(), by, what)
         });
         if is_another {
             state.feed_menus_changed(&surface);
@@ -301,13 +346,13 @@ impl Dispatch2<OrgKdeKwinAppmenuManager, Comp> for Manager {
 impl Dispatch2<OrgKdeKwinAppmenu, Comp> for Object {
     fn request(&self, state: &mut Comp, _: &Client, object: &OrgKdeKwinAppmenu, req: menus::Request, _: &DisplayHandle, _: &mut DataInit<'_, Comp>) {
         if let menus::Request::SetAddress { service_name, object_path } = req {
-            self.says(state, &object.id(), Menus::new(service_name, object_path));
+            self.does(state, &object.id(), Does::Gives(Menus::new(service_name, object_path)));
         }
     }
 
     /// By its request, or with its client.
     fn destroyed(&self, state: &mut Comp, _: ClientId, object: &OrgKdeKwinAppmenu) {
-        self.says(state, &object.id(), None);
+        self.does(state, &object.id(), Does::Goes);
     }
 }
 

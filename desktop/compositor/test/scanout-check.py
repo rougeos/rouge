@@ -319,6 +319,8 @@ def main():
     args.add_argument("--target", default="target/checked")
     args.add_argument("--only", help="one variant")
     a = args.parse_args()
+    if a.only:
+        hc.only_known([a.only], [name for name, *_ in VARIANTS], "variant")
     card = next((c for c in sorted(glob.glob("/dev/dri/card*"))
                  if "vkms" in os.path.realpath(f"/sys/class/drm/{os.path.basename(c)}/device")), None)
     if card is None:

@@ -141,6 +141,9 @@ export interface PasswordCallAnswer {
   readonly reason?: "noPassword" | "notSame" | "tooLong" | "noConnection";
   /** Of `noConnection`: the system's own number, positive. */
   readonly errno?: number;
+  /** Of a call that makes a recovery key: its one answer, read by the native part, with the key's number in
+   *  the key's place. Empty: it is not known what was done. */
+  readonly answer?: string;
 }
 
 export interface NativeHost {
@@ -250,7 +253,7 @@ export interface NativeHost {
     readonly areFolders: boolean;
     readonly mayBeNew: boolean;
   }, holds: readonly (NativeHold | undefined)[], places: readonly number[]): Promise<{
-    readonly kind: "pinned" | "changed" | "noAnswer" | "folderUnavailable" | "notAllowed" | "superseded";
+    readonly kind: "pinned" | "changed" | "noAnswer" | "folderUnavailable" | "notAllowed" | "superseded" | "nameRefused" | "noRoom" | "roomUnknown";
     readonly items?: readonly number[];
     readonly attempt?: number;
   }>;
@@ -368,7 +371,16 @@ export interface NativeHost {
   /** Sends a call of the system's services that takes passwords, with what `fields` hold: of each password its
    *  field, and after it all that have to hold the same. `others` is a JSON object (D248; absent from older
    *  modules). */
-  callWithPasswords?(method: string, others: string, fields: Readonly<Record<string, readonly PasswordFieldName[]>>): Promise<PasswordCallAnswer>;
+  callWithPasswords?(method: string, others: string, fields: Readonly<Record<string, readonly PasswordFieldName[]>>, wait: number): Promise<PasswordCallAnswer>;
+  /** Ends the wait of the call that was given `wait`, and its connection (absent from older modules). */
+  cancelPasswordCall?(wait: number): void;
+  /** Whether a frame has been drawn with recovery key `key` (absent from older modules). */
+  recoveryKeyDrawn?(key: number): boolean;
+  /** A number for a call that is about to be made with `callWithPasswords` (absent from older modules,
+   *  which cannot make one that keeps a recovery key from the app). */
+  passwordCallWait?(): number;
+  /** Wipes recovery key `key`, or with none all of them (absent from older modules). */
+  forgetRecoveryKey?(key?: number): void;
   /** Dev setting (T343): the English word list stands in for the dictionary where the platform's checker
    *  cannot be asked (macOS; absent from older modules). Set by the canvas only. */
   devAutocorrectStandIn?(on: boolean): void;
@@ -570,13 +582,30 @@ function loadOwn(raw: any, entry: string) {
 export async function readUserVersion(path: string, options?: OpenOptions): Promise<number | undefined> {
   const { existsSync } = process.getBuiltinModule("node:fs");
   if (!existsSync(path)) return undefined;
-  const mod: any = isBun ? await import("bun:sqlite" as string) : await import("node:sqlite");
+  return readAndLeave(isBun ? await import("bun:sqlite" as string) : await import("node:sqlite"), path, userVersion, options);
+}
+
+/** What `read` takes from the database at `path` in the caller's pass, for what a first picture needs
+ *  before the app opens the file: as `readUserVersion` leaves it, and undefined where there is no file.
+ *  Throws where it cannot be read, at once with `openWaitMs: 0` where another process has it. Never
+ *  while this process has the file open: as this closes it, the system takes away the lock that keeps
+ *  other processes out. */
+export function peekSqlite<T>(path: string, read: (all: SyncDb["all"]) => T, options?: OpenOptions): T | undefined {
+  const { existsSync } = process.getBuiltinModule("node:fs");
+  if (!existsSync(path)) return undefined;
+  const mod = createRequire(import.meta.url)(isBun ? "bun:sqlite" : "node:sqlite");
+  return readAndLeave(mod, path, raw => read((sql, params = []) => raw.prepare(sql).all(...params)), options);
+}
+
+/** What `read` takes from the database at `path`, with the file, its log and their folder left as they are. */
+function readAndLeave<T>(mod: any, path: string, read: (raw: any) => T, options?: OpenOptions): T {
+  const { existsSync } = process.getBuiltinModule("node:fs");
   const raw = isBun ? new mod.Database(path) : new mod.DatabaseSync(options?.isShared ? path : forOneProcess(path), { allowExtension: true });
   try {
     // A log that is there is left: the close would write it into the file.
     if (!isBun && existsSync(`${path}-wal`)) loadOwn(raw, "sqlite3_kit_leave_log");
     raw.exec(`PRAGMA busy_timeout = ${options?.openWaitMs ?? LAST_START_MS}`);
-    return userVersion(raw);
+    return read(raw);
   } finally {
     raw.close();
   }

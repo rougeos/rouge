@@ -37,6 +37,7 @@ A new document goes under the heading of its kind (records in `records/`, propos
 | [drags.md](drags.md) | Elements the user drags (`Draggable`): the constraints they declare, how the interface thread draws them ahead of the app and how the app keeps the last word, the checks | `crates/core/src/drag.rs`, `crates/backend-rune/src/draggable.rs`, `drags.rs`, `packages/react/src/drag.ts`, `packages/components/src/draggable.tsx` |
 | [scenes.md](scenes.md) | Scenes: moving pictures drawn on the GPU by our own code, as an element (`SceneView`) | `packages/react/src/sceneView.tsx`, `crates/backend-rune/src/scene.rs`, `scene/` |
 | [scrolling.md](scrolling.md) | Our scrolling against AppKit: the physics, the scroll bar, the checks | `crates/backend-rune/src/platform.rs`, `scroll_bar.rs`, `scroll_record.rs` |
+| [zoom.md](zoom.md) | A view that zooms and pans what is in it (`ZoomView`): using it, what moves how, why each drawn frame is within the edges, its check | `crates/core/src/zoom_view.rs`, `crates/backend-rune/src/zoom_view.rs` |
 | [caret.md](caret.md) | The text caret as measured on macOS, and ours | `crates/core/src/theme.rs` (caret tokens), `design/theme.css` |
 | [web-view.md](web-view.md) | The web view prototype: surfaces, the engine interface, the stand-in engine | `crates/core/src/surface.rs`, `crates/web`, `crates/web-cef`, `crates/node-host/src/web.rs` |
 | [canvas-control.md](canvas-control.md) | The canvas's control API, the protocol under the agents' guide | `packages/canvas/node/control`, `packages/inspect` |

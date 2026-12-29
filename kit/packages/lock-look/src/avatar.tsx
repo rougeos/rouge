@@ -1,6 +1,8 @@
 // A person's picture on the lock screen (T205): a disc of their color with their initials in white.
 // The account card (D111) would give a real picture.
 import type { FC } from "react";
+import { Icon, initialsOf } from "@rouge-kit/components";
+import { user } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
 
 //
@@ -17,10 +19,6 @@ export interface AvatarMeasure {
 //
 // Constants.
 //
-
-/** The first letter of the first and last names. */
-const initialsOf = (name: string): string =>
-  name.split(" ").filter(w => w.length > 0).map(w => w[0]!).slice(0, 2).join("").toUpperCase();
 
 /** `color`, `#rrggbb`, 30% toward black: the foot of the disc. */
 const foot = (color: string): string =>
@@ -56,16 +54,26 @@ const Initials = tiwi.text`
   font-semibold
 `;
 
+// For a name with no letter to draw.
+const Nobody = tiwi.view`
+  text-white
+`;
+
 //
 // Component.
 //
 
 export const Avatar: FC<AvatarProps> = props => {
   const { name, color, size } = props;
+  const initials = initialsOf(name);
 
   return (
     <Disc role="none" style={{ w: size.d, h: size.d, grad: { a: 180, s: [[0, color], [1, foot(color)]] } }}>
-      <Initials role="none" style={{ size: size.text, lh: size.line }}>{initialsOf(name)}</Initials>
+      {initials !== "" ? (
+        <Initials role="none" style={{ size: size.text, lh: size.line }}>{initials}</Initials>
+      ) : (
+        <Nobody role="none"><Icon icon={user} size={size.d / 2} /></Nobody>
+      )}
     </Disc>
   );
 };

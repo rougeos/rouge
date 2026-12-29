@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T09:30Z
+updated: 2026-12-28T19:14Z
 parent: T1600
 ---
 
@@ -22,3 +22,7 @@ Two things to weigh first: that way also puts the address right, which would und
 - [ ] What happens to a mirror that a person has set is decided and written down
 - [ ] A test shows a changed key reaching an account that had the old one, with its apps still updating and a switched-off source still off
 - [ ] The check for keys near their end covers Flathub's, and says when to act
+
+## Log
+
+- 2026-12-28T19:14Z Flatport's keys now reach accounts that exist with a system update (T1600, c679471ad). The same way is there for Flathub's.

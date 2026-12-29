@@ -222,6 +222,10 @@ pub(super) const HOLDING: [u32; 6] = [
 pub(super) const MSDOS: u32 = 0x4d44;
 #[cfg(target_os = "linux")]
 pub(super) const EXFAT: u32 = 0x2011_BAB0;
+/// The kernel's `ntfs3` driver (`fs/ntfs3/super.c`), which the base mounts NTFS with. Nothing is held
+/// there; the rules for names and room know it by this.
+#[cfg(target_os = "linux")]
+pub(crate) const NTFS: u32 = 0x7366_746E;
 
 /// What the holds of a process share. The app has one; the checks that release a volume or reach the
 /// limit have their own, so that they leave the other checks' holds alone.

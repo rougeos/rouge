@@ -1,11 +1,11 @@
 ---
 id: T1534
 title: Title bar: the bar of an app that cannot say it is dark matches the app
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t1528-wallpaper
 area: kit
 created: 2026-12-25
-updated: 2026-12-25T08:25Z
+updated: 2026-12-29T00:16Z
 parent: T828
 ---
 
@@ -53,3 +53,21 @@ It waits for the owner's answer on T828, which is about the look of that bar.
   - The setting, together with what the app's toolkit is known to do.
   - The app's own picture: whether its top edge is dark. What that costs, and when it is read again.
   - It waits for the owner's answer on T828, which is about the look of that bar.
+- 2026-12-28T23:50Z assigned: t1528-wallpaper
+- 2026-12-28T23:50Z T828 is settled, so this can begin: first which way tells a dark app from a light one, with what it costs, then the bar.
+- 2026-12-28T23:50Z started
+- 2026-12-28T23:55Z Begun on kit/t1534-bar, from the 68th's joint tree. Two trials run on hosted runners before anything is built:
+  - what one read of a window's top edge costs, with each of our painters, at two sizes
+  - what real apps of Qt 6, Qt 5 and GTK 3 have at their top edge, from their very first picture on and as the setting turns
+  - Read so far: KDE's protocol is spoken by KDE's own theme plugin only, and Qt loads that one by the desktop's name, which here is ours. So a KDE app from the store does not speak it on our desktop.
+- 2026-12-29T00:10Z The app's own picture decides. Two trials on hosted runners (gh-52412192919, gh-52413374263), and the plan is with the coordinator.
+  - real apps: in the top 4 points every sample was on one side, 239 to 245 of 255 in light and 35 to 53 in dark; further down it is not so clear
+  - the setting alone is wrong: Mousepad (GTK 3) stays light in dark, and two Qt 6 apps did not follow it while running
+  - the five apps with our bar had their final tone at the top edge in their very first picture
+  - a read costs 2 to 3 us with the processor's painter and 55 us with the card's painter in software; a real card is not measured
+  - no flicker: after the first picture the edge is read only once it has stood still for 150 ms, and the bar changes at most once a second
+- 2026-12-29T00:16Z The way is agreed with the coordinator and written on kit/t1534-bar (e0556805c5), not compiled yet:
+  - the bar of an app that says nothing is read from the first 4 points of its picture, once as it opens and then only when nothing was drawn there for 150 ms, with a second between two changes
+  - the graphics card is never waited for, also not for the first frame: until it answers, the bar has the person's setting; an answer that does not come is asked for again a second later
+  - an app that says what it is, and one with its own header, are never read; nothing of the picture is told but light, dark or not known
+  - a build with lint, the unit tests, a new check (bar_tone) and the 20 steps that have windows under our bar are running (gh-52415473965)

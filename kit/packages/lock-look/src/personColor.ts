@@ -1,5 +1,6 @@
 // The color of a person's picture, which is also the gold's behind it, while no account keeps one: one of
-// the approved ones (T205), by the account's id, so that it is the same each time and on each computer.
+// the approved ones (T205), by the sign-in name. The sign-in screen knows nothing else of a person that stays
+// (T2398), and the same person has the same color there, on their own locked screen and on each computer.
 
 //
 // Constants.
@@ -13,5 +14,5 @@ const COLORS = [
 // Color.
 //
 
-export const personColor = (id: string): string =>
-  COLORS[[...id].reduce((sum, c) => (sum * 31 + c.codePointAt(0)!) % 65_521, 0) % COLORS.length]!;
+export const personColor = (user: string): string =>
+  COLORS[[...user].reduce((sum, c) => (sum * 31 + c.codePointAt(0)!) % 65_521, 0) % COLORS.length]!;

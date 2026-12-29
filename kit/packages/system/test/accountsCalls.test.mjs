@@ -6,12 +6,16 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import fsp from "node:fs/promises";
 import { current, watch } from "../src/family.ts";
-import { startFakeAccounts } from "../src/testing.ts";
+import { inspect } from "node:util";
+import { showRecoveryKey, startFakeAccounts } from "../src/testing.ts";
 import { readInterface } from "./interfaceFile.mjs";
 
 const INTERFACE = new URL("../../../../os/accounts/com.rougeos.Accounts.varlink", import.meta.url);
 const examples = readFileSync(new URL("accounts-examples.jsonl", import.meta.url), "utf8").trim().split("\n").map(JSON.parse);
 const LISTS = Object.fromEntries(examples.filter((line) => line.list).map((line) => [line.name, line.list]));
+// The base's examples of what is ahead of its file on main (accountsList.test.mjs).
+const NEXT = Object.fromEntries(readFileSync(new URL("accounts-next-examples.jsonl", import.meta.url), "utf8").trim().split("\n")
+  .map((line) => JSON.parse(line)).map((line) => [line.name, line]));
 const ADMINISTRATOR = LISTS["list-administrator"];
 const [, BEN] = ADMINISTRATOR.accounts;
 const password = {}, other = {};
@@ -99,11 +103,189 @@ test("each call names the parameters of the base's interface", { skip: !existsSy
     const fields = methods[name].parameters.fields;
     assert.deepEqual(Object.keys(given.parameters).sort(), Object.keys(fields).sort(), name);
   }
+  // Ahead of the base on this branch, or its own: on with every field, off with all but the password.
+  if (methods.SetDevMode) {
+    await fake.setList(NEXT["list-administrator-dev-mode-off"].list);
+    for (const [call, names] of [
+      [() => fake.service.turnOnDevMode({ revision: 7, password }), Object.keys(methods.SetDevMode.parameters.fields)],
+      [() => fake.service.turnOffDevMode({ revision: 8 }), Object.keys(methods.SetDevMode.parameters.fields).filter((name) => name !== "password")],
+    ]) {
+      assert.equal((await call()).kind, "done");
+      assert.deepEqual(Object.keys(sent.at(-1).parameters).sort(), names.sort(), "SetDevMode");
+    }
+  }
   assert.deepEqual(methods.Change.parameters.fields.more_languages.optional, { list: { name: "string" } });
   assert.deepEqual(methods.Change.parameters.fields.formats.optional, { name: "string" });
   assert.equal(methods.Change.answer.fields.revision.name, "int");
   assert.equal(methods.SetAppDataChanges.parameters.fields.app_data_changes.name, "bool");
   assert.equal(methods.SetAppDataChanges.answer.fields.revision.name, "int");
+});
+
+const ANNS = NEXT["list-administrator-stage-6"].list;
+const BENS = NEXT["list-own-stage-6"].list;
+/** The parameters of an example's request, without the passwords, which no stand-in gets as text. */
+const sentAs = (name) => Object.entries(NEXT[name].request.parameters).filter(([key]) => !/^(.+_)?password$/.test(key));
+
+/** A stand-in with `list`, and the calls it was sent. */
+async function recorded(t, list) {
+  const sent = [];
+  const fake = await start(t, list, (call, serve) => {
+    sent.push(call);
+    void serve();
+  });
+  return { fake, sent, page: await show(t, fake) };
+}
+const without = (parameters) => Object.entries(parameters).filter(([key]) => !/^(.+_)?password$/.test(key));
+
+test("an administrator gives another a new password, and the list shows it done", async (t) => {
+  const { fake, sent, page } = await recorded(t, ANNS);
+  const end = await fake.service.resetPassword({ password, id: BEN.account, revision: 3, newPassword: other });
+  assert.deepEqual(end, { kind: "done", revision: 4 });
+  assert.equal(sent[0].method, "ResetPassword");
+  assert.deepEqual(without(sent[0].parameters), sentAs("reset-password"));
+  assert.equal(page.value().others[0].revision, 4);
+});
+
+test("dev mode goes on with a password and off with none, at any revision", async (t) => {
+  const { fake, sent, page } = await recorded(t, NEXT["list-administrator-dev-mode-off"].list);
+  assert.deepEqual(await fake.service.turnOnDevMode({ revision: 7, password }), { kind: "done", revision: 8 });
+  assert.equal(sent[0].method, "SetDevMode");
+  assert.deepEqual(without(sent[0].parameters), sentAs("set-dev-mode-on"));
+  assert.equal(page.value().own.hasDevMode, true);
+  // On already: done, with the same revision. From an older one, it is not.
+  assert.deepEqual(await fake.service.turnOnDevMode({ revision: 8, password }), { kind: "done", revision: 8 });
+  assert.deepEqual(await fake.service.turnOnDevMode({ revision: 7, password }), { kind: "refused", reason: "changed" });
+  assert.deepEqual(await fake.service.turnOffDevMode({ revision: 3 }), { kind: "done", revision: 9 });
+  assert.deepEqual(sent.at(-1).parameters, { revision: 3, dev_mode: false });
+  assert.equal(page.value().own.hasDevMode, false);
+});
+
+test("dev mode is an administrator's, and goes with the right", async (t) => {
+  const bens = await recorded(t, BENS);
+  assert.deepEqual(await bens.fake.service.turnOnDevMode({ revision: 7, password }), { kind: "refused", reason: "notAllowed" });
+  const list = NEXT["list-administrator-dev-mode-on"].list;
+  const { fake, page } = await recorded(t, list);
+  const own = list.accounts[0];
+  await fake.service.setAdministrator({ password, id: own.account, revision: 7, isAdministrator: false });
+  assert.deepEqual([page.value().own.isAdministrator, page.value().own.hasDevMode], [false, undefined]);
+});
+
+test("advanced protection goes on with a key that counts from confirm, and off again", async (t) => {
+  const { fake, sent, page } = await recorded(t, BENS);
+  const offer = await fake.service.protect({ revision: 7, password });
+  assert.equal(offer.kind, "key");
+  assert.equal(page.value().own.hasAdvancedProtection, false, "nothing until the key is kept");
+  showRecoveryKey(offer.recoveryKey);
+  assert.deepEqual(await offer.confirm(), { kind: "done", revision: 8 });
+  assert.deepEqual(without(sent[0].parameters), sentAs("protect"));
+  const on = page.value().own;
+  assert.deepEqual([on.hasAdvancedProtection, on.events[0].what, on.events[0].isNew, on.eventCounts[0].count], [true, "protectionOn", true, 1]);
+
+  assert.deepEqual(await fake.service.unprotect({ revision: 8, password }), { kind: "done", revision: 9 });
+  assert.deepEqual(without(sent.at(-1).parameters), [["revision", 8]]);
+  const off = page.value().own;
+  assert.deepEqual([off.hasAdvancedProtection, off.events.map((event) => event.what)], [false, ["protectionOff", "protectionOn"]]);
+  // Off already: done, with the same revision.
+  assert.deepEqual(await fake.service.unprotect({ revision: 9, password }), { kind: "done", revision: 9 });
+  assert.equal(page.value().own.events.length, 2);
+});
+
+test("advanced protection is not on when the page closes before the key is kept", async (t) => {
+  const { fake, page } = await recorded(t, BENS);
+  const offer = await fake.service.protect({ revision: 7, password });
+  offer.leave();
+  showRecoveryKey(offer.recoveryKey);
+  assert.deepEqual(await offer.confirm(), { kind: "refused", reason: "lapsed" });
+  assert.equal(page.value().own.hasAdvancedProtection, false);
+});
+
+test("a password of one's own after an administrator's adds what happened, once", async (t) => {
+  const bens = NEXT["list-own-new-password-by-an-administrator"].list;
+  const { fake, page } = await recorded(t, bens);
+  assert.equal(page.value().own.isPasswordKnownToAdministrator, true);
+  assert.deepEqual(await fake.service.setPassword({ revision: 7, password, newPassword: other }), { kind: "done", revision: 8 });
+  const { own } = page.value();
+  assert.deepEqual([own.isPasswordKnownToAdministrator, own.events[0].what, own.events[0].isNew], [false, "ownPassword", true]);
+  assert.deepEqual(await fake.service.setPassword({ revision: 8, password, newPassword: other }), { kind: "done", revision: 9 });
+  assert.equal(page.value().own.events.filter((event) => event.what === "ownPassword").length, 1);
+});
+
+test("each refusal of the examples is a typed end of each call that can have it", async (t) => {
+  const ends = {
+    "refused-needs-sign-in": { reason: "needsSignIn", accountId: BEN.account },
+    "refused-protected": { reason: "protected" },
+    "refused-own-keys": { reason: "ownKeys" },
+    "refused-another-administrator": { reason: "anotherAdministrator" },
+    "refused-own-password": { reason: "ownPassword" },
+  };
+  assert.deepEqual(Object.keys(ends), Object.keys(NEXT).filter((name) => name.startsWith("refused-")));
+  const calls = {
+    ResetPassword: (service) => service.resetPassword({ password, id: BEN.account, revision: 3, newPassword: other }),
+    Protect: (service) => service.protect({ revision: 7, password }),
+    Unprotect: (service) => service.unprotect({ revision: 7, password }),
+    SetAdministrator: (service) => service.setAdministrator({ password, id: BEN.account, revision: 3, isAdministrator: true }),
+    RemoveOwn: (service) => service.removeOwn({ revision: 7, password }),
+  };
+  for (const [name, end] of Object.entries(ends)) {
+    const { parameters } = NEXT[name].answer;
+    const fake = await start(t, ANNS, (call) => call.fail("Refused", parameters));
+    for (const [method, call] of Object.entries(calls)) {
+      assert.deepEqual(await call(fake.service), { kind: "refused", ...end }, `${method} ${name}`);
+    }
+  }
+  // A recovery key where it does not work is only wrong.
+  const fake = await start(t, ANNS, (call) => call.fail("Refused", { reason: "wrong", seconds: 0 }));
+  assert.deepEqual(await calls.ResetPassword(fake.service), { kind: "refused", reason: "wrong", seconds: 0 });
+});
+
+test("leave after confirm does nothing: the answer is waited for", async (t) => {
+  for (const [name, call, list] of [
+    ["add", (service) => service.add(ADD), ADMINISTRATOR],
+    ["newRecoveryKey", (service) => service.newRecoveryKey({ revision: 7, password }), ADMINISTRATOR],
+    ["protect", (service) => service.protect({ revision: 7, password }), BENS],
+  ]) {
+    const { fake } = await recorded(t, list);
+    const offer = await call(fake.service);
+    showRecoveryKey(offer.recoveryKey);
+    const end = offer.confirm();
+    offer.leave();
+    assert.equal((await end).kind, "done", name);
+  }
+});
+
+test("a refused field is named as the page gave it", async (t) => {
+  const given = [
+    ["change", { revision: 7, displayName: "A", language: "de", moreLanguages: [], formats: "de", keyboard: { layout: "ch", variant: "" } }],
+    ["setAppDataChanges", { id: BEN.account, revision: 3, hasAppDataChanges: true }],
+    ["setPassword", { revision: 7, password, newPassword: other }],
+    ["remove", { password, id: BEN.account, revision: 3, isSignedIn: false }],
+    ["setAdministrator", { password, id: BEN.account, revision: 3, isAdministrator: true }],
+    ["add", ADD],
+    ["resetPassword", { password, id: BEN.account, revision: 3, newPassword: other }],
+  ];
+  for (const [name, argument] of given) {
+    // Each parameter that goes out is refused in turn.
+    let parameters, field;
+    const fake = await start(t, ADMINISTRATOR, (call) => {
+      parameters = Object.keys(call.parameters);
+      call.fail("Refused", { reason: "value", field });
+    });
+    await fake.service[name](argument);
+    const named = [];
+    for (field of parameters) named.push((await fake.service[name](argument)).field);
+    assert.deepEqual(named.sort(), Object.keys(argument).sort(), name);
+  }
+});
+
+test("a refused Confirm of a protection leaves no key in its end", async (t) => {
+  const { recovery_key: key } = NEXT["protect-key-to-show"].answer.parameters;
+  const fake = await start(t, BENS, (call) => (call.method === "Confirm" ? call.fail("Refused", { reason: "own_password" }) : call.answer({ recovery_key: key })));
+  const offer = await fake.service.protect({ revision: 7, password });
+  assert.deepEqual(offer.recoveryKey.wire(), { text: key });
+  showRecoveryKey(offer.recoveryKey);
+  const end = await offer.confirm();
+  assert.deepEqual(end, { kind: "refused", reason: "ownPassword" });
+  assert.ok(!JSON.stringify(end).includes(key));
 });
 
 test("Change sends the saved order and separate formats, then leaves both alone on other edits", async (t) => {
@@ -255,6 +437,7 @@ test("when a call ends, the list shows what it did", async (t) => {
   assert.equal(page.value().others[0].isAdministrator, true);
   const offer = await fake.service.add({ password, signInName: "cat", displayName: "Cat", firstPassword: other, isAdministrator: false });
   assert.equal(page.value().others.some((one) => one.signInName === "cat"), false, "no account before the key is kept");
+  showRecoveryKey(offer.recoveryKey);
   const added = await offer.confirm();
   assert.equal(page.value().others.at(-1).id, added.id);
   assert.deepEqual(await fake.service.remove({ password, id: BEN.account, revision: 4, isSignedIn: false }), { kind: "done" });
@@ -391,7 +574,8 @@ test("a recovery key is given once, and counts from confirm on the same connecti
   const page = await show(t, fake);
   const offer = await fake.service.add(ADD);
   assert.equal(offer.kind, "key");
-  assert.match(offer.recoveryKey, /^([b-z]{8}-){7}[b-z]{8}$/);
+  assert.match(offer.recoveryKey.wire().text, /^([b-z]{8}-){7}[b-z]{8}$/);
+  showRecoveryKey(offer.recoveryKey);
   const [first, second] = [offer.confirm(), offer.confirm()];
   const added = await first;
   assert.deepEqual([added.kind, await second === added], ["done", true]);
@@ -401,8 +585,51 @@ test("a recovery key is given once, and counts from confirm on the same connecti
 
   const mine = await fake.service.newRecoveryKey({ revision: 7, password });
   assert.equal(page.value().own.revision, 7);
+  showRecoveryKey(mine.recoveryKey);
   assert.deepEqual(await mine.confirm(), { kind: "done", revision: 8 });
   assert.equal(page.value().own.revision, 8);
+});
+
+test("confirm is refused until the key has been drawn, and nothing is sent", async (t) => {
+  const fake = await start(t);
+  const offer = await fake.service.newRecoveryKey({ revision: 7, password });
+  assert.equal(offer.recoveryKey.isShown, false);
+  assert.deepEqual(await offer.confirm(), { kind: "refused", reason: "notShown" });
+  assert.deepEqual(fake.calls, ["NewRecoveryKey"]);
+  showRecoveryKey(offer.recoveryKey);
+  assert.equal(offer.recoveryKey.isShown, true);
+  assert.deepEqual(await offer.confirm(), { kind: "done", revision: 8 });
+});
+
+test("a key is wiped once its offer is over, however it ends, and prints as nothing", async (t) => {
+  for (const how of ["confirm", "refused confirm", "leave", "signal", "signal before", "the service ends it"]) {
+    let theirs;
+    const fake = await start(t, ADMINISTRATOR, (call, serve) => {
+      theirs ??= call;
+      if (how === "refused confirm" && call.method === "Confirm") return call.fail("Refused", { reason: "changed" });
+      void serve();
+    });
+    const stop = new AbortController();
+    if (how === "signal before") {
+      stop.abort();
+      assert.equal((await fake.service.add(ADD, { signal: stop.signal })).kind, "refused", how);
+      continue;
+    }
+    const offer = await fake.service.add(ADD, { signal: stop.signal });
+    const key = offer.recoveryKey;
+    let told = 0;
+    key.subscribe(() => told++);
+    showRecoveryKey(key);
+    const text = key.wire().text;
+    assert.ok(![inspect(offer, { showHidden: true, depth: 9 }), JSON.stringify(offer)].some((said) => said.includes(text)), how);
+    assert.equal(key.isForgotten, false, how);
+    if (how === "confirm" || how === "refused confirm") await offer.confirm();
+    if (how === "leave") offer.leave();
+    if (how === "signal") stop.abort();
+    if (how === "the service ends it") theirs.close();
+    await until(() => key.isForgotten, `wiped, ${how}`);
+    assert.deepEqual([key.wire(), key.isShown, told], [{}, false, 1], how);
+  }
 });
 
 test("a key that is given up, by leave or by the signal, changes nothing", async (t) => {
@@ -417,6 +644,7 @@ test("a key that is given up, by leave or by the signal, changes nothing", async
     if (how === "leave") offer.leave();
     else stop.abort();
     await until(() => ends === 1, `the connection closed, ${how}`);
+    showRecoveryKey(offer.recoveryKey);
     assert.deepEqual(await offer.confirm(), { kind: "refused", reason: "lapsed" }, how);
     assert.deepEqual(fake.calls, ["Add"], how);
     assert.equal(await lapses(offer), false, how);
@@ -432,6 +660,7 @@ test("an offer that the service ends is told as lapsed, and nothing is sent afte
   const offer = await fake.service.add(ADD);
   theirs.close();
   assert.equal(await lapses(offer), true);
+  showRecoveryKey(offer.recoveryKey);
   assert.deepEqual(await offer.confirm(), { kind: "refused", reason: "lapsed" });
   assert.deepEqual(fake.calls, ["Add"]);
 });
@@ -446,6 +675,7 @@ test("the end of confirm is the service's own word, and a lost reply is not know
   ]) {
     const fake = await start(t, ADMINISTRATOR, (call, serve) => (call.method === "Confirm" ? answer(call) : void serve()));
     const offer = await fake.service.add(ADD);
+    showRecoveryKey(offer.recoveryKey);
     assert.deepEqual(await offer.confirm(), expected, name);
     assert.deepEqual(fake.calls, ["Add", "Confirm"], name);
   }

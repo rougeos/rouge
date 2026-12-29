@@ -1,6 +1,6 @@
-import { useContext, useLayoutEffect, useRef, useState, type FC, type RefObject } from "react";
+import { useContext, useLayoutEffect, useRef, useState, type FC, type ReactNode, type RefObject } from "react";
 import { SelectAll, useCommandHandler } from "@rouge-kit/commands";
-import { Column, Icon, Row, type TableSort } from "@rouge-kit/components";
+import { Column, Icon, Row, type ItemEdit, type TableSort } from "@rouge-kit/components";
 import { useLocale, type Text } from "@rouge-kit/intl";
 import { Image, native, useDisplayScale, useViewSize, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -34,8 +34,9 @@ export interface FilesColumnsProps {
   readonly selected: readonly string[];
   readonly entry: FolderEntry | undefined;
   readonly sort: TableSort;
+  readonly edit: ItemEdit | undefined;
   readonly isBusy?: boolean;
-  readonly emptyText: Text;
+  readonly emptyContent: ReactNode;
   readonly activePaneRef: RefObject<HostNode | null>;
   readonly testID: string;
   readonly onSelect: (keys: string[]) => void;
@@ -97,7 +98,7 @@ const Name = tiwi.text`
 
 export const FilesColumns: FC<FilesColumnsProps> = props => {
   const {
-    path, contentKey, title, snapshot, rows, byName, selected, entry, sort, isBusy, emptyText,
+    path, contentKey, title, snapshot, rows, byName, selected, entry, sort, edit, isBusy, emptyContent,
     activePaneRef, testID, onSelect, onOpen, onVisit,
   } = props;
   const { direction } = useLocale();
@@ -137,9 +138,10 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
       onVisit(target, keys);
     }
   };
+  const canAct = !edit && !isBusy;
   const move = (index: number) => {
     const target = paths[index];
-    if (isBusy || target === undefined) {
+    if (!canAct || target === undefined) {
       return;
     }
     if (target === path) {
@@ -153,8 +155,8 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
       neighbors.get(target)?.();
     }
   };
-  useCommandHandler(Open, () => move(parts.length + 1), { isEnabled: !isBusy && !!folder });
-  useCommandHandler(SelectAll, () => onSelect(rows.map(row => row.name)), { isEnabled: !isBusy && rows.length > 0 });
+  useCommandHandler(Open, () => move(parts.length + 1), { isEnabled: canAct && !!folder });
+  useCommandHandler(SelectAll, () => onSelect(rows.map(row => row.name)), { isEnabled: canAct && rows.length > 0 });
 
   // A selection reveals the next pane without taking focus. Only an
   // accepted visit moves it, once, even when the listing arrives later.
@@ -194,7 +196,7 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
               ref={place === path ? activePaneRef : index > parts.length ? last : undefined}
               role="none"
               testID={`${testID}-${index}-pane`}
-              keys={["ArrowLeft", "ArrowRight"]}
+              keys={edit ? undefined : ["ArrowLeft", "ArrowRight"]}
               onKeyDown={event => {
                 if (!event.shift && !event.cmd && !event.ctrl && !event.alt) {
                   const next = direction === "rtl" ? "ArrowLeft" : "ArrowRight";
@@ -208,8 +210,9 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
                   title={title}
                   rows={rows}
                   selected={selected}
+                  edit={edit}
                   shouldAutoFocus
-                  emptyText={emptyText}
+                  emptyContent={emptyContent}
                   testID={`${testID}-${index}`}
                   onSelect={isBusy ? undefined : onSelect}
                 />

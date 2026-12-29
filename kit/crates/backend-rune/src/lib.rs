@@ -55,6 +55,8 @@ mod keys;
 mod launches;
 mod live;
 mod material;
+#[cfg(target_os = "linux")]
+mod menu_address;
 mod min_size;
 mod motion;
 mod motion_reduced;
@@ -108,9 +110,12 @@ mod view;
 mod view_size;
 mod window;
 mod window_names;
+#[cfg(target_os = "linux")]
+mod window_pictures;
 mod windows;
 #[cfg(target_os = "linux")]
 mod work_line;
+mod zoom_view;
 
 use std::rc::Rc;
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
@@ -504,6 +509,7 @@ pub use graphics_drivers::keep_graphics_drivers;
 pub use own_svg::draw_own_svg;
 
 fn run_loop(w: WindowSpec) {
+    kit_core::surface::set_painter(kit_core::surface::Painter::NotYet);
     // First: a start that hangs is ended too.
     #[cfg(target_os = "linux")]
     if w.ends_when_hung {
@@ -624,6 +630,8 @@ impl Backend for RuneBackend {
         // SAFETY: set before the thread that reads it starts; nothing else reads the
         // environment concurrently at this point of start-up.
         unsafe { std::env::set_var("RUNE_ANY_THREAD", "1") };
+        // Before the app's first page, which may ask before the drawing thread runs.
+        kit_core::surface::set_painter(kit_core::surface::Painter::NotYet);
         std::thread::Builder::new()
             .name("kit-ui".into())
             .spawn(move || {
@@ -836,6 +844,7 @@ impl Backend for RuneBackend {
                 let r = r.map(|r| crate::popups::rect_in_window(id, r));
                 json!(r)
             }
+            Request::Zoom { id } => zoom_view::target(id),
             Request::Scroll { id } => json!(live::shared().scrolls.get(&id)),
             Request::Caret { id } => {
                 let sh = live::shared();
@@ -892,6 +901,13 @@ impl Backend for RuneBackend {
             Request::CloseWindow { root } => {
                 HANDLE.get().ok_or("not running")?.app.update_if(move |_, _| {
                     windows::ask_close(root);
+                    false
+                });
+                json!(true)
+            }
+            Request::Copy { req, text } => {
+                HANDLE.get().ok_or("not running")?.app.update_if(move |_, tx| {
+                    tx.copy_then(text, move |_: &mut Host, result, _| emit(Event::Copied { req, taken: result.is_ok() }));
                     false
                 });
                 json!(true)

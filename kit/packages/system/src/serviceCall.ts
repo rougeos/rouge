@@ -52,8 +52,9 @@ export interface ServiceMethod<P extends object, R> {
    *  (crates/core/src/password_calls.rs), which says where it goes. With `callService` only.
    *
    *  It goes out once or not at all: what the fields hold a moment later is not what the person confirmed. It
-   *  has no time limit. Once it is done the fields it took are emptied. A service that closes without an
-   *  answer is `closed` here, whether it had read the call or not. */
+   *  has no time limit. Once it is done the fields it took are emptied, and so they are where its wait was
+   *  given up while it was going out. A service that closes without an answer is `closed` here, whether it
+   *  had read the call or not. */
   readonly passwords?: PasswordCalls;
   /** It answers each time something changes, which may be never: followed, only its first answer is
    *  waited for. A source reads it (serviceSource.ts). */
@@ -271,6 +272,15 @@ function exchange<P extends object, R>(
     let isUntaken = false;
     let isOver = false;
     let clearPasswords: (() => void) | undefined;
+    /** Wipes the recovery key that came and has no owner yet: the call's end as done hands it on. */
+    let dropKey: (() => void) | undefined;
+    const emptyFields = (clear: (() => void) | undefined) => {
+      try {
+        clear?.();
+      } catch (error) {
+        console.error("the fields of a call's passwords were not emptied:", error);
+      }
+    };
 
     const end = (settle: () => void, isKept = false) => {
       if (isOver) return;
@@ -280,19 +290,17 @@ function exchange<P extends object, R>(
       signal?.removeEventListener("abort", stop);
       if (!isKept) socket?.destroy();
       settle();
+      dropKey?.();
     };
     const finish = (result: ServiceResult<R>) => {
       const isKept = !isOver && keep !== undefined && result.kind === "done" && socket !== undefined;
       if (isKept) keep(socket!);
+      if (result.kind === "done" && !isOver) dropKey = undefined;
       end(() => {
         resolve(result);
         if (result.kind !== "done") return;
         // Before the caller goes on, which is after this turn. The call is done whatever comes of this.
-        try {
-          clearPasswords?.();
-        } catch (error) {
-          console.error("the fields of a call's passwords were not emptied:", error);
-        }
+        emptyFields(clearPasswords);
       }, isKept);
     };
     // Without an answer, a call that was never taken is not one that may have been acted on.
@@ -371,8 +379,13 @@ function exchange<P extends object, R>(
     const connectWithPasswords = async (calls: PasswordCalls) => {
       // From here on it may go out: whoever stops waiting now does not know.
       isSent = true;
-      const { connection, reason, errno, clear } = await calls.send(name, parameters);
+      const { connection, reason, errno, clear, drop, answer } = await calls.send(name, parameters, signal);
+      // Nobody waits any more: what came has no owner.
+      if (isOver) drop();
+      else dropKey = drop;
       if (connection === undefined) {
+        // Of a call that makes a key, an answer with none comes without the connection, which is closed.
+        if (answer !== undefined) return onData(Buffer.from(`${answer}\0`));
         const code = errno ? process.getBuiltinModule("node:util").getSystemErrorName(-errno) : undefined;
         return finish({ kind: "notSent", reason: reason && reason !== "noConnection" ? reason : notSentReason(code) });
       }
@@ -383,11 +396,17 @@ function exchange<P extends object, R>(
         process.getBuiltinModule("node:fs").close(connection, () => {});
         return lose("closed");
       }
-      if (isOver) return void socket.destroy();
+      if (isOver) {
+        // It went out, and nobody waits for it any more.
+        emptyFields(clear);
+        return void socket.destroy();
+      }
       clearPasswords = clear;
       socket.on("data", onData);
       socket.on("error", () => lose("closed"));
       socket.on("close", () => lose("closed"));
+      // Of a call that makes a recovery key, the native part has read the answer.
+      if (answer !== undefined) onData(Buffer.from(`${answer}\0`));
     };
 
     const connect = () => {

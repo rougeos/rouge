@@ -5,7 +5,7 @@ status: in-progress
 owner: Video library agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-26T18:45Z
+updated: 2026-12-29T00:05Z
 blocked: Local playback comes first in T504 and T1749. The browsing example is available for design work. Both live libraries, account access and offline playback still need verification.
 parent: T504
 ---
@@ -39,3 +39,4 @@ Start with browsing. Decide separately how a selected title should play and whet
 - 2026-12-26T18:45Z I replayed the sample and matched the recorded results exactly. Both servers call themselves Studio and report the same number. Choosing a film by those labels alone would confuse the 93-minute and 105-minute versions.
   - The example distinguishes them by separate in-memory references. Identifying each real source across launches still needs a check with both services.
 - 2026-12-26T18:45Z blocked: Local playback comes first in T504 and T1749. The browsing example is available for design work. Both live libraries, account access and offline playback still need verification.
+- 2026-12-29T00:05Z Image 22 gives networked apps and containers a shared localhost for each person (T2143). Check a known server address independently of finding servers automatically. Image 22 omits discovery traffic. T2333 covers the relay trial.

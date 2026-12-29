@@ -71,7 +71,7 @@ use zbus::zvariant::OwnedFd;
 
 use crate::{
     letters,
-    lock_program::SETTLES,
+    lock_program::{BACKTAB, SETTLES, TAB, named},
     login::Say,
     password::Did,
     screens::{SCREENS_MAX, ScreenId},
@@ -894,6 +894,8 @@ impl Comp {
                 self.take_from_all(had);
             }
             (true, false) => {
+                self.leave_over();
+                self.join_over();
                 self.give_back_to_all();
                 self.between_opened();
             }
@@ -914,6 +916,8 @@ impl Comp {
         // (The piece that draws the system's questions is told whether it may show one.)
         if matches!(event, Event::Away | Event::Front) {
             self.feed_area();
+            self.unseen_moved();
+            self.typing_runs();
         }
         if was_shut != self.lock.is_shut() {
             self.unused_lock_moved();
@@ -1027,10 +1031,19 @@ impl Comp {
     /// `key_input`; `lock_typed` follows): `syms`, as a rule one. While a check
     /// runs, only Escape is taken.
     pub fn lock_key(&mut self, syms: &[Keysym], held: &ModifiersState) -> Did {
-        if self.lock_program.key(syms, held) {
+        let is = |key: u32| syms == [Keysym::new(key)] && !(held.ctrl || held.alt || held.logo);
+        let name = named(syms, held);
+        self.lock_program.any_key(name);
+        if self.leave_key(syms, held) {
             return Did::Nothing;
         }
-        let is = |key: u32| syms == [Keysym::new(key)] && !(held.ctrl || held.alt || held.logo);
+        // (On a dark screen it only lights it.)
+        if matches!(name, Some(TAB | BACKTAB)) && !self.lock.is_greeter && self.lock_program_is_free() {
+            self.lock_program.bar_opens();
+        }
+        if name.is_some_and(|name| self.lock_program.key(name)) {
+            return Did::Nothing;
+        }
         if self.between.changes() {
             return if is(keysyms::KEY_Escape) { Did::Emptied } else { Did::Nothing };
         }
@@ -1075,6 +1088,9 @@ impl Comp {
         }
         let did = self.password.key(syms, held);
         self.lock_program.typed(&did);
+        if did != Did::Nothing {
+            self.leave_asks_no_more();
+        }
         did
     }
 
@@ -1194,6 +1210,7 @@ impl Comp {
     /// here gives it to nobody.
     fn take_from_all(&mut self, had: Option<WlSurface>) {
         let by = "the screen is locked";
+        self.app_menu_over(false);
         self.switcher_cancel();
         self.copy_late_ends();
         self.opening_ends();

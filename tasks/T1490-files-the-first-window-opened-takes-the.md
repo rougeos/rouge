@@ -1,12 +1,11 @@
 ---
 id: T1490
 title: Files: the first window opened takes the place of the one closed last
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-28T11:57Z
-blocked: OS scheduled both close orders and both windows after a fresh sign-in on joint image 18. The seventeenth predates the new launcher.
+updated: 2026-12-28T21:05Z
 parent: T423
 ---
 
@@ -23,8 +22,8 @@ Waits for the owner's answer on T423, question 1. The framework needs no change:
 ## Done when
 
 - [x] Files is closed with its last window and opened again: the window is where it was, with the size it had
-- [ ] With two windows closed one after the other, the first new one takes the place of the last closed; the next is placed as new
-- [ ] After a restart with windows open, each still comes back at its own place
+- [x] With two windows closed one after the other, the first new one takes the place of the last closed; the next is placed as new
+- [x] After a restart with windows open, each still comes back at its own place
 
 ## Log
 
@@ -79,3 +78,17 @@ Waits for the owner's answer on T423, question 1. The framework needs no change:
 - 2026-12-28T11:54Z T1709 landed at b34265fc0. Both Linux desktop jobs in 52288476355 restored Work and Home at their original positions with independent selections. Both orders of closing passed at the controller level. Still need to measure the actual bounds after both orders and on sign-in on the installed image.
 - 2026-12-28T11:54Z blocked: Waiting for the installed image containing b34265fc0 to measure both close orders and both windows on a fresh sign-in with T1706 and T1709.
 - 2026-12-28T11:57Z blocked: OS scheduled both close orders and both windows after a fresh sign-in on joint image 18. The seventeenth predates the new launcher.
+- 2026-12-28T15:32Z blocked: Waiting for the installed Files run after OS moves the test PC from image 17 to 19. Check both close orders, reopen from the launcher and restore both windows after sign-in with T1709 and T1706.
+- 2026-12-28T19:16Z blocked: Waiting for the installation through image 21 at c679471ad. Compare both close orders and the position on reopening from the launcher with T1709 and T1706.
+- 2026-12-28T21:00Z Compared full desktop pictures before sign-out, after sign-in and after relaunch on 1.20261228.8253 (Kit 64). Both 980 × 600 windows returned once at their original positions. Documents was at (246, 139) and Downloads at (1242, 527).
+  - After closing Documents and then Downloads, Home opened at (1242, 527). OS has the request to reverse the close order and open a second window.
+- 2026-12-28T21:00Z checked: After a restart with windows open, each still comes back at its own place
+- 2026-12-28T21:00Z blocked: Waiting for T1706 to close Downloads first and Documents last, reopen from the launcher and check that Ctrl+N places the next window separately.
+- 2026-12-28T21:05Z Reversing the close order on image 8253 put Home at the Documents position (254, 205). Ctrl+N placed the next window at (822, 405). The first stayed put.
+  - The OS coordinator also confirmed that a restart from the system menu restored an open Files window at (1282, 546). T1706 records the measured bounds.
+- 2026-12-28T21:05Z checked: With two windows closed one after the other, the first new one takes the place of the last closed; the next is placed as new
+- 2026-12-28T21:05Z done
+
+## Result
+
+Files opens Home at the last closed window’s position and size. The next window gets a separate position. Both orders passed with the installed launcher. Open windows kept their own positions across sign-out.

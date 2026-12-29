@@ -1,7 +1,7 @@
 // The menu bar's band (T430), as the Desktop prototype's black bar draws it (T133;
 // apps/prototypes/desktop/desktop.tsx, `TopBar` with the `black` look): 28 pt of black, the
-// system menu's mark and the focused app's name at the start, Bluetooth, Wi-Fi, sound, the battery and the clock at the
-// end, in the dark appearance's primary ink (white at 90%). Its first and last ink stand 16 pt
+// system menu's mark and the focused app's name at the start, how the person types (for one who has several ways),
+// Bluetooth, Wi-Fi, sound, the battery and the clock at the end, in the dark appearance's primary ink (white at 90%). Its first and last ink stand 16 pt
 // from the screen's edges: the band's 8 pt of padding and each end item's own 8. Before the status, a
 // dot for each desktop while there are several (T629).
 //
@@ -9,8 +9,11 @@
 // name, once the command system publishes them, T094) and what the system menu holds.
 // The clock opens the Control Center (apps/shell-controls), where the compositor can make room. The
 // two rows are laid out to take them.
+//
+// With one of its menus open, Left and Right go along them, the clock's Control Center among them, and
+// round at the ends (T1790). What opens nothing is passed by.
 import { useContext, useEffect, useState, type FC, type ReactNode } from "react";
-import { Row } from "@rouge-kit/components";
+import { MenuRow, Row } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
 import { addKeyListener, SurfaceContext } from "@rouge-kit/react";
 import { useDesktopEdge } from "@rouge-kit/shell-controls/edge";
@@ -26,6 +29,7 @@ import { FocusedAppName } from "./focusedAppName.tsx";
 import { SessionWaitingItem } from "./sessionWaitingItem.tsx";
 import { SoundStatus } from "./soundStatus.tsx";
 import { SystemMenu } from "./systemMenu.tsx";
+import { TypingStatus } from "./typingStatus.tsx";
 import { WifiStatus } from "./wifiStatus.tsx";
 
 //
@@ -89,7 +93,7 @@ const End = tiwi(Row)`
 
 export const TopBar: FC<TopBarProps> = props => {
   const { shape, status, isSystemMenuOpen, systemMenuRequest } = props;
-  const { isAvailable, isWanted, toggle } = useDesktopEdge();
+  const { isAvailable, isWanted, toggle, openFrom, leave } = useDesktopEdge();
   const { isOn: isDoNotDisturb } = useDoNotDisturb();
   const hasNewNotices = useHasNewNotices();
   // The key into the bar, Control-Escape: the compositor gives the bar the keyboard and then the
@@ -104,22 +108,32 @@ export const TopBar: FC<TopBarProps> = props => {
 
   return (
     <Band role="group" aria-label={t`Menu bar`} testID="menu-bar" takesPointer style={{ h: shape.height }}>
-      <Start role="none">
-        <SystemMenu isInitiallyOpen={isSystemMenuOpen} openRequest={systemMenuRequest ?? keyRequest} />
-        <FocusedAppName />
-      </Start>
-      <Spacer role="none" />
-      <SessionWaitingItem />
-      <DesktopDots />
-      <End role="group" aria-label={t`Status`}>
-        {status}
-        <AppStatusItems />
-        <BluetoothStatus />
-        <WifiStatus />
-        <SoundStatus />
-        <BatteryStatus />
-        <Clock isDoNotDisturb={isDoNotDisturb} hasNewNotices={hasNewNotices} isOpen={isWanted} onPress={isAvailable ? toggle : undefined} />
-      </End>
+      <MenuRow>
+        <Start role="none">
+          <SystemMenu isInitiallyOpen={isSystemMenuOpen} openRequest={systemMenuRequest ?? keyRequest} />
+          <FocusedAppName />
+        </Start>
+        <Spacer role="none" />
+        <SessionWaitingItem />
+        <DesktopDots />
+        <End role="group" aria-label={t`Status`}>
+          {status}
+          <AppStatusItems />
+          <TypingStatus />
+          <BluetoothStatus />
+          <WifiStatus />
+          <SoundStatus />
+          <BatteryStatus />
+          <Clock
+            isDoNotDisturb={isDoNotDisturb}
+            hasNewNotices={hasNewNotices}
+            isOpen={isWanted}
+            onPress={isAvailable ? toggle : undefined}
+            onArrive={openFrom}
+            onLeave={leave}
+          />
+        </End>
+      </MenuRow>
     </Band>
   );
 };

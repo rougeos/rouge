@@ -96,6 +96,8 @@ pub enum Effect {
     Show(String, NodeId, crate::props::ScrollPlace),
     /// Insert this text at an input's caret, over its selection.
     InsertText(NodeId, String),
+    /// Zoom this zoomable scroll area, about a place of it or its middle.
+    ZoomTo(NodeId, crate::zoom_view::Zoom, Option<[f32; 2]>),
     /// Do this edit in an input, as its key does.
     Edit(NodeId, FieldEdit),
     /// Empty this password field.
@@ -170,7 +172,7 @@ pub struct Tree {
     /// Bumped on every change.
     pub rev: u64,
     effects: Vec<(About, Effect)>,
-    /// The keys of the nodes this batch has deleted ([`Tree::has_lost`]).
+    /// The keys of the nodes deleted since [`Tree::take_lost_keys`].
     lost_keys: HashSet<String>,
     /// The roots whose content changed since [`Tree::take_touched`], and [`ROOT`] for what is at
     /// the top in no root.
@@ -196,17 +198,19 @@ pub struct Tree {
     /// Set once any node has had a style with window-relative lengths: from then on, what a
     /// backend built depends on the window's exact size, not only on its breakpoint.
     pub window_relative: bool,
+    /// Set once any node has had an `assistive_refusal`: until then nobody looks for one.
+    has_assistive_refusal: bool,
     /// Template lists: their template and records (`template.rs`).
     pub lists: HashMap<NodeId, ListData>,
     /// In the tree of a template list's rows, which are kept apart from the list: what the list box
-    /// around it is told as on macOS ([`Tree::mac_list_around`]).
+    /// or the grid of items around it is told as on macOS ([`Tree::mac_list_around`]).
     pub rows_of: Option<Role>,
     /// Paragraphs whose content the core gives in place of the interface's words
     /// ([`crate::paragraph`], for localization).
     pub arrangements: HashMap<NodeId, crate::paragraph::Arrangement>,
     /// The commands of each window as last published, by its node ([`ROOT`]: the app's one window,
     /// with no node; `Op::Commands`, `docs/commands.md`).
-    commands: HashMap<NodeId, Value>,
+    commands: HashMap<NodeId, Arc<Value>>,
 }
 
 /// How a node changed: by a batch that moves, or by one that lands at once ([`crate::motion`]). The last
@@ -247,6 +251,7 @@ impl Tree {
             self.warnings.push("only a field that asks for a password can show its letters (`revealed`)".into());
         }
         self.window_relative |= props.uses_window();
+        self.has_assistive_refusal |= props.assistive_refusal.is_some();
         props
     }
 
@@ -654,6 +659,17 @@ impl Tree {
                 }
                 Ok(takes)
             }
+            Op::ZoomTo { id, zoom, about } => {
+                let is_zoomable = self.nodes.get(&id).is_some_and(|n| n.props.zoomable.is_some());
+                if is_zoomable {
+                    self.ask(id, Effect::ZoomTo(id, zoom, about));
+                    // What is scrolled is laid out again.
+                    if let Some(top) = self.top_of(id) {
+                        self.touch(top);
+                    }
+                }
+                Ok(is_zoomable)
+            }
             Op::ClearPassword { id } => {
                 let clears = self.inputs.get(&id).is_some_and(|i| i.password.is_some());
                 if clears {
@@ -706,8 +722,10 @@ impl Tree {
                 Ok(false)
             }
             Op::Commands { root, doc } => {
-                if root == ROOT || self.nodes.contains_key(&root) {
-                    self.commands.insert(root, doc);
+                if doc.is_null() {
+                    self.commands.remove(&root);
+                } else if root == ROOT || self.nodes.contains_key(&root) {
+                    self.commands.insert(root, Arc::new(doc));
                 }
                 Ok(false)
             }
@@ -745,15 +763,10 @@ impl Tree {
         self.bump(id);
     }
 
-    /// A new batch of ops starts: what the one before deleted is forgotten.
-    pub fn start_batch(&mut self) {
-        self.lost_keys = HashSet::new();
-    }
-
-    /// Whether this batch deleted what was keyed `key`, and nothing is keyed so now: the focus
-    /// still names it until the next frame, and is on nothing.
-    pub fn has_lost(&self, key: &str) -> bool {
-        self.lost_keys.contains(key) && self.find_key(key).is_none()
+    /// The keys of the nodes deleted since the last call. Until the next frame the focus still names
+    /// one of them that had it, and is on nothing, if nothing else is keyed so now.
+    pub fn take_lost_keys(&mut self) -> HashSet<String> {
+        std::mem::take(&mut self.lost_keys)
     }
 
     /// The effects queued since the last call, in order, for a program that draws one root.
@@ -851,7 +864,12 @@ impl Tree {
     /// The commands that the window of `root` has published, or else those published in no window;
     /// `Null` before there are any.
     pub fn commands_in(&self, root: NodeId) -> &Value {
-        self.commands.get(&root).or_else(|| self.commands.get(&ROOT)).unwrap_or(&Value::Null)
+        self.commands.get(&root).or_else(|| self.commands.get(&ROOT)).map_or(&Value::Null, |doc| &**doc)
+    }
+
+    /// The same, to keep: another one each time they are published. None where there are none.
+    pub fn commands_kept(&self, root: NodeId) -> Option<Arc<Value>> {
+        [root, ROOT].iter().find_map(|root| self.commands.get(root).cloned())
     }
 
     /// Whether `root` has something to draw: the node of a window, or of a surface, is nothing alone.
@@ -1040,7 +1058,8 @@ impl Tree {
         None
     }
 
-    /// The role a node is told with on macOS: its own, but for list boxes and their options.
+    /// The role a node is told with on macOS: its own, but for list boxes and their options, and for
+    /// a grid of items side by side.
     ///
     /// - A list box that is an overlay (a select's list) is a menu there, and its options menu
     ///   items, as in the system's own pop-up button. Told as a list, VoiceOver's press goes to the
@@ -1049,6 +1068,8 @@ impl Tree {
     /// - One over a template list is an outline, and its options rows, as the system's own lists
     ///   are. Only the rows near the view are told, and VoiceOver finds the next of rows that come
     ///   and go by the index each states, which it asks of a table's and an outline's (T1121).
+    /// - A grid over a template list with an `item_width` is such an outline too, and its cells rows.
+    ///   VoiceOver finds a grid's cells by its rows, and here no element stands for one (T2395).
     pub fn mac_role(&self, id: NodeId) -> Option<Role> {
         match self.nodes.get(&id)?.props.role {
             Some(Role::ListBox) => Some(self.mac_list_box(id)),
@@ -1060,14 +1081,35 @@ impl Tree {
                     _ => Role::Option,
                 })
             }
+            Some(Role::Grid) if self.lists.keys().any(|list| self.item_grid_around(*list) == Some(id)) => Some(Role::Tree),
+            // An item the interface draws itself is in this tree, not in the one of the list's rows.
+            Some(Role::Cell) if self.rows_of == Some(Role::Tree) || self.is_item_of_grid(id) => Some(Role::TreeItem),
             role => role,
         }
     }
 
-    /// What the list box around template list `list` is told as on macOS, for the tree of its rows
-    /// ([`Tree::rows_of`]).
+    /// Whether node `id` is what a dialog stands on: a modal overlay that says nothing of itself, with
+    /// the dialog directly in it. It holds the input; the dialog is the one of the two that assistive
+    /// technology is told of, as modal (T2476).
+    pub fn is_dialog_ground(&self, id: NodeId) -> bool {
+        self.nodes.get(&id).is_some_and(|n| {
+            n.props.overlay.as_ref().is_some_and(|o| o.modal)
+                && matches!(n.props.role, None | Some(Role::None))
+                && n.props.label.is_none()
+                && n.children.iter().any(|c| self.nodes.get(c).is_some_and(|c| c.props.role == Some(Role::Dialog)))
+        })
+    }
+
+    /// Whether node `id` is inside one that refuses what assistive technology asks (`assistive_refusal`).
+    pub fn refuses_assistive(&self, id: NodeId) -> bool {
+        let above = |id: NodeId| self.nodes.get(&id).map(|n| n.parent);
+        self.has_assistive_refusal && std::iter::successors(above(id), |id| above(*id)).any(|id| self.nodes.get(&id).is_some_and(|n| n.props.assistive_refusal.is_some()))
+    }
+
+    /// What the list box around template list `list`, or the grid of its items, is told as on macOS, for
+    /// the tree of its rows ([`Tree::rows_of`]).
     pub fn mac_list_around(&self, list: NodeId) -> Option<Role> {
-        self.list_box_around(list).map(|l| self.mac_list_box(l))
+        self.list_box_around(list).map(|l| self.mac_list_box(l)).or_else(|| self.item_grid_around(list).map(|_| Role::Tree))
     }
 
     /// Whether node `id` is inside a list's row that is told as an outline's on macOS. VoiceOver
@@ -1075,7 +1117,7 @@ impl Tree {
     /// inside it (T1121).
     pub fn is_in_mac_row(&self, id: NodeId) -> bool {
         self.rows_of == Some(Role::Tree)
-            && self.nodes.get(&id).and_then(|n| self.nodes.get(&n.parent)).is_some_and(|row| row.props.role == Some(Role::Option) && row.props.label.is_some())
+            && self.nodes.get(&id).and_then(|n| self.nodes.get(&n.parent)).is_some_and(|row| matches!(row.props.role, Some(Role::Option | Role::Cell)) && row.props.label.is_some())
     }
 
     fn mac_list_box(&self, id: NodeId) -> Role {
@@ -1090,8 +1132,27 @@ impl Tree {
 
     /// The nearest list box around node `id`.
     fn list_box_around(&self, id: NodeId) -> Option<NodeId> {
+        self.nearest_around(id, Role::ListBox)
+    }
+
+    /// The nearest grid around template list `list`, when its items stand side by side.
+    fn item_grid_around(&self, list: NodeId) -> Option<NodeId> {
+        self.nodes.get(&list)?.props.item_width?;
+        self.nearest_around(list, Role::Grid)
+    }
+
+    fn is_item_of_grid(&self, id: NodeId) -> bool {
+        self.around(id).find(|id| self.lists.contains_key(id)).is_some_and(|list| self.item_grid_around(list).is_some())
+    }
+
+    fn nearest_around(&self, id: NodeId, role: Role) -> Option<NodeId> {
+        self.around(id).find(|id| self.nodes.get(id).is_some_and(|n| n.props.role == Some(role)))
+    }
+
+    /// The nodes around `id`, the nearest first.
+    fn around(&self, id: NodeId) -> impl Iterator<Item = NodeId> + '_ {
         let above = |id: NodeId| self.nodes.get(&id).map(|n| n.parent);
-        std::iter::successors(above(id), |id| above(*id)).find(|id| self.nodes.get(id).is_some_and(|n| n.props.role == Some(Role::ListBox)))
+        std::iter::successors(above(id), move |id| above(*id))
     }
 
     /// The node with this key, if any (keys are unique when the interface gives unique ids). In an app

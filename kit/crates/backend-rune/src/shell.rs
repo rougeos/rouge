@@ -368,8 +368,11 @@ fn spec(overlay: &'static str, slot: Slot, s: &ShellSurface) -> OverlaySpec<Host
         })
         .on_frame_drawn(move |rt: &rune::Runtime<Host>| {
             crate::caret::drawn(rt);
+            crate::view::keys_drawn(rt);
             crate::rows::frame_drawn(rt);
             crate::material::frame_drawn(slot);
+            #[cfg(target_os = "linux")]
+            crate::window_pictures::frame_drawn(slot);
         })
         .options(options)
         .keyboard_dispatch(crate::platform::INPUT_AT_ONCE.0)
@@ -476,6 +479,8 @@ fn on_availability(h: &mut Host, a: Availability, tx: &mut Tx) {
     let slot = h.slot;
     match a {
         Availability::Available => {
+            // As a window of the app is called: else a screen reader says the display server's name for it.
+            tx.set_title(crate::window::app_name());
             let (handle, wants_keys, is_first) = {
                 let mut table = table();
                 table.is_ever_shown = true;
@@ -598,6 +603,7 @@ pub(crate) fn after_batch(program: &Rc<Program>, batch: Left) {
             let Some(s) = s else { continue };
             share.is_animated = batch.is_animated && share.is_changed;
             share.landing.push(batch.landing.clone());
+            share.lost.push(batch.lost.clone());
             if share.is_changed && share.closes.is_none() && s.is_requested() && let Some(p) = &batch.presenting {
                 share.presenting.push(p.clone());
                 is_shown_by_one = true;

@@ -11,6 +11,7 @@ import { AppStatusItems } from "./appStatusItems.tsx";
 import { BluetoothStatus } from "./bluetoothStatus.tsx";
 import { pictureOnBlack } from "./pictureOnBlack.ts";
 import { AppStatusItem } from "./appStatusItem.tsx";
+import { AppStatusRest } from "./appStatusRest.tsx";
 import type { AppMenuRows } from "./appStatusMenu.ts";
 import { useAppStatusIcons, type AppStatusIcon } from "./useAppStatusIcons.ts";
 import { useAppStatusMenu, type AppStatusMenuController } from "./useAppStatusMenu.ts";
@@ -57,6 +58,11 @@ const every = () => [
   icon(3, "Night Radio", drawn("disc", DARK)),
   icon(2, "Signal Meter", drawn("bars", WHITE)),
   icon(1, "No Picture", undefined),
+];
+
+const severalOfOne = () => [
+  icon(-1, "Mail Box", undefined, { title: "Work" }),
+  icon(-2, "Mail Box", undefined, { title: "The archive of everything that was ever sent to this address" }),
 ];
 
 const ROWS: AppMenuRows = {
@@ -139,6 +145,17 @@ const MenuCase: FC<MenuCaseProps> = props => {
   );
 };
 
+const RestCase: FC = () => {
+  const [icons] = useState(() => [...every(), ...severalOfOne()]);
+  return (
+    <Preview>
+      <Bar role="none" appearance="dark">
+        <AppStatusRest icons={icons} isMenuInitiallyOpen onPick={() => undefined} />
+      </Bar>
+    </Preview>
+  );
+};
+
 //
 // Entries.
 //
@@ -164,3 +181,5 @@ export const Silent = entry("Menu: an app that is not answering", () => <MenuCas
 export const WithWindow = entry("Menu: an app with a window", () => <MenuCase app={{ kind: "none" }} hasWindow />, MENU);
 
 export const QuitFailed = entry("Menu: an app that goes on", () => <MenuCase app={{ kind: "none" }} hasQuitFailed />, MENU);
+
+export const Rest = entry("Menu: those with no place", () => <RestCase />, MENU);

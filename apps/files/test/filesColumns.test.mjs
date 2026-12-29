@@ -30,7 +30,7 @@ await build({
       export { Open } from "./src/commands.ts";
       export { LiveDb } from "@rouge-kit/live-query";
       export { CommandWindow, SelectAll } from "@rouge-kit/commands";
-      export { drawnIcons, Icon, List } from "@rouge-kit/components";
+      export { drawnIcons, EmptyState, Icon, List } from "@rouge-kit/components";
       export { Image, native } from "@rouge-kit/react";`,
     resolveDir: app,
   },
@@ -46,7 +46,7 @@ await build({
 });
 const {
   Files, FilesToolbar, FilesWindowContext, FilesWindows, FolderCache, FolderCacheContext,
-  Open, LiveDb, CommandWindow, SelectAll, drawnIcons, Icon, List, Image, native,
+  Open, LiveDb, CommandWindow, SelectAll, drawnIcons, EmptyState, Icon, List, Image, native,
 } = await import(pathToFileURL(bundle).href);
 
 async function mount(t, cache, initial) {
@@ -82,7 +82,7 @@ async function mount(t, cache, initial) {
   const column = index => lists()[index].props;
   const toolbar = () => tree.root.findByType(FilesToolbar).props;
   return {
-    tree, toolbar, column, state: browser.get,
+    tree, toolbar, column, host, state: browser.get,
     columns: () => lists().map(node => String(node.props.label)),
     focused: () => focus.mock.calls.map(call => call.arguments[0].id),
     revealed: () => reveal.mock.calls.at(-1).arguments[0].id,
@@ -105,8 +105,9 @@ test("Columns keeps search in the active folder, visits siblings and restores Ba
   const loaded = async (...paths) => {
     for (let attempt = 0; attempt < 300; attempt++) {
       const labels = ui.columns();
-      if (paths.every((path, index) => cache.get(path) && labels[index]
-        && String(ui.column(index).emptyText) !== "Opening folder…")) {
+      if (!ui.tree.root.findAllByType(EmptyState).some(node => node.props.isLoading)
+        && paths.every((path, index) => cache.get(path) && labels[index]
+          && String(ui.column(index).emptyText) !== "Opening folder…")) {
         for (const path of paths) assert.equal(cache.get(path).error, undefined);
         return;
       }
@@ -207,7 +208,7 @@ test("a slow child gets focus on entry only, and an ancestor survives a missing 
   assert.equal(String(ui.toolbar().title), "Drafts");
   assert.deepEqual(ui.focused(), ["files-columns-1-pane"]);
   await cache.publish("Drafts", { entries: [], error: "ENOENT" });
-  assert.equal(String(ui.column(1).emptyText), "Can’t open this folder");
+  assert.equal(String(ui.host("files-columns-1-empty")["aria-label"]), "Can’t Open This Folder");
   await cache.publish("", { entries: [{ name: "Drafts", kind: "file" }] });
   assert.deepEqual(ui.column(0).selected, []);
   await ui.arrow(1, "ArrowLeft");
@@ -215,6 +216,35 @@ test("a slow child gets focus on entry only, and an ancestor survives a missing 
   assert.deepEqual(ui.state().selected, []);
   assert.deepEqual(ui.columns(), ["Home"]);
   assert.equal(cache.readers("Drafts"), 0);
+});
+
+test("Rename holds the active column until the edited item disappears", async t => {
+  const folders = () => ({ entries: [{ name: "Work", kind: "directory" }] });
+  const cache = listings([["", folders()], ["Work", folders()], ["Work/Work", folders()]]);
+  const prepareRename = t.mock.fn(async () => assert.fail);
+  cache.edits = { prepareRename };
+  const ui = await mount(t, cache, { path: "Work", selected: ["Work"] });
+  await act(() => ui.toolbar().actions.onRename());
+  assert.equal(ui.column(0).edit, undefined);
+  assert.equal(ui.column(1).edit.item, "Work");
+  assert.equal(ui.column(2).edit, undefined);
+  await ui.command(Open, false);
+  await ui.command(SelectAll, false);
+  await ui.arrow(1, "ArrowLeft");
+  await ui.arrow(1, "ArrowRight");
+  assert.equal(ui.state().path, "Work");
+  assert.equal(ui.toolbar().canGoBack, false);
+  await act(() => ui.host("files-columns-1-edit").onChangeText("Draft"));
+  await ui.select(0, "Work");
+  assert.equal(ui.column(1).edit.text, "Draft");
+  await cache.publish("Work", { entries: [] });
+  assert.equal(prepareRename.mock.calls[0].arguments[3].aborted, true);
+  assert.equal(ui.column(1).edit, undefined);
+  assert.deepEqual(ui.column(1).selected, []);
+  assert.deepEqual(ui.columns(), ["Home", "Work"]);
+  await ui.arrow(1, "ArrowLeft");
+  assert.equal(ui.state().path, "");
+  assert.deepEqual(ui.state().selected, ["Work"]);
 });
 
 test("neighbor visits reject changed listings and preserve distinct byte names", async t => {
@@ -244,6 +274,7 @@ test("neighbor visits reject changed listings and preserve distinct byte names",
   await ui.arrow(1, "ArrowRight");
   assert.equal(ui.state().path, `Work/${raw.name}`);
   assert.equal(String(ui.column(2).label), raw.label);
+  assert.equal(String(ui.host("files-columns-2-empty")["aria-label"]), "This Folder Is Empty");
   await act(() => ui.toolbar().onStep(-1));
   await act(() => ui.toolbar().onStep(-1));
   await act(() => retired([literal.name]));

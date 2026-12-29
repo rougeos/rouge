@@ -5,7 +5,7 @@ status: in-progress
 owner: t2301-status-icons
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T17:35Z
+updated: 2026-12-28T22:49Z
 ---
 
 ## Goal
@@ -103,3 +103,86 @@ It belongs to the rule that no app runs in the background unseen (D85), and to t
 - 2026-12-28T17:35Z Both outside readings of the kept icons are received and judged; one round of repairs follows, for the 66th.
   - The icons with no place go alone into the 65th: kit/t2301-ninth, 752360916, made from main. Its check runs.
   - The trial of T486 comes with the 66th. All seven of its faults are seen red now; an app whose window is minimized is added to its check.
+- 2026-12-28T17:48Z For the 65th: kit/t2301-ninth, 752360916, is green (gh-52348980623): app-icons 14, the bar's part 67, 66 canvas entries, no failure; four faults each caught.
+  - For the 66th: the repairs of the kept icons are written and run on the private machine.
+- 2026-12-28T18:05Z The one round of repairs of the kept icons is written (7ab3251f4 to ddc59e89e). On the private machine: clippy, 176 unit tests, six unit faults each caught, and every new check red with the helper as it was before.
+  - Three clean rounds of the final head run now, and the whole check of the branch beside them.
+  - In the menu of the icons with no place, a row has the icon's own title after its app's name (5402336de).
+- 2026-12-28T18:33Z Ready to be joined for the 66th: kit/t2301-status-icons at ac3dee0c7, told to the coordinator.
+  - It has the one round on the kept icons, the icon's own title in the menu of those with no place, and the trial of T486, which only writes log lines.
+  - Job gh-52355467965: clippy, 176 unit tests, types, 595 package tests, status_icons.py 84/0, app_states 42/0, apps-left 8/0, app-icons 15/0, menubar 67/0, system-menu-key 12/0, sound-menu 12/0, 66 canvas entries with 0 failed.
+  - The end itself waits on kit/t2301-let-go (358ce0e4b, gh-52355488495: left 6/0, app-icons 15/0) until the trial on the image is read.
+  - Not run: x86_64, and the image with real apps. Still to come: the app's own rows, once T741's reader is in the helper.
+- 2026-12-28T18:35Z The coordinator has accepted ac3dee0c7 for the 66th. Once the 65th is on main: main merged once, and the checks again on the merged head, before heads close at 03:00Z.
+  - Meanwhile, with T741: what an icon's menu needs of its reader, for the app's own rows. A draft is sent; nothing is built before both are on main.
+- 2026-12-28T18:37Z The app's own rows in its icon's menu (T2301 with T741): agreed between t741-commands and t2301-status-icons. Nothing is built before the reader is on main.
+  - HOW IT IS USED
+  - One icon's menu is open at a time, and nothing is read before the person opens it.
+  - It is read from the icon's own connection (:1.x), at the path its `Menu` property has then, over a second bus connection that has no name and answers nobody.
+  - It is dropped as the menu closes, as the icon goes, or as it is registered anew.
+  - A press is sent once, and only for the opening it was made in.
+  - T741: one commit of its own, after the registrar and the export; both outside readers see that form only
+  - 1. menu.rs and reader.rs move to kit/system/helper/src/menus/.
+  - 2. A menu can begin with its top as the one that opens: AboutToShow(0), `opened`, GetLayout(0) with all levels, `closed` at the end.
+  - 3. The lines go to a function that the caller gives.
+  - 4. The stand-in's menu object is a library.
+  - 5. Later, with its build order 7: our menu component says that a submenu opens. Until then I use Ask::All where one came empty.
+  - I hear of the commit before the readers get it, to say what is missing.
+  - T2301, once that is on main
+  - 6. The `Menu` property, the second connection, the source `statusIcons.menu` with open, close and press.
+  - 7. The type of a row in `@rouge-kit/system`: id, title, isSeparator, isDisabled, mark (checkmark or radio), isMarked, shortcut, isMenu, items.
+  - 8. The function from rows to our menu's entries in `@rouge-kit/components`, not in system as I first said: components depends on system. The bar and the launcher use both.
+  - 9. In 8 a shortcut's key names become our notation, and one that the notation does not know is left out. `parseStroke` throws on it, and a menu formats its shortcuts as it is drawn, so an app could end the bar otherwise. It gets a check of its own.
+  - Not settled: a radio mark is drawn as a check, since our menus have no other.
+- 2026-12-28T18:39Z The page on the app's own rows is agreed by the coordinator as written.
+  - A radio mark is drawn as a check; no new mark in our menus without a design.
+  - The check of the shortcuts has a key name that the notation does not know, and an empty one: the row stays, without its shortcut.
+  - The order: T741's registrar, its export, then the reader's move. If the move has not been to both outside readers by 02:00Z it is for the 67th, and this task's side comes after it.
+- 2026-12-28T19:04Z Read T741's move of the menu reader into the helper (kit/t741-menu-reader, 49b468055) for the app's own rows. The form fits; two small changes are asked for by message, before the outside readings.
+- 2026-12-28T19:05Z For the app's own rows: how much of a menu goes to the bar.
+  - 60 rows of a menu and 300 in all, the outer menus first, cut in the helper before the line is sent, and at most ten lines a second. The shell passes over a line of more than 1,048,576 characters, and a menu within the reader's bounds can be longer than that.
+  - Measured with plain Node on an Apple M5: 300 rows are read and made into entries in 0.05 ms, 2,000 in 0.8 ms at the most. Drawing them is not measured yet.
+  - T741 changes three things in its reader with the points of the outside readings: a function that can hold something, reads that end with the menu, and 250 ms between two readings of an open menu.
+- 2026-12-28T19:05Z Correction to the entry before: 0.8 ms is the median for the longest line of 2,000 rows; its 99th percentile is 1.9 ms.
+- 2026-12-28T19:14Z In the test and development images since c679471ad (run 52346729081). No test of the base covers the icons yet: they are looked at on a real computer with an app from the store.
+- 2026-12-28T19:16Z Settled with T741 for the app's own rows: a submenu that an app fills only as it opens is asked for once in an opening, after the first rows have come.
+- 2026-12-28T19:35Z The 65th's joint branch (1c167502b) is merged into kit/t2301-status-icons: fa32205f73. The whole check runs on it (gh-52369916502), with the bar's new arrow-key part.
+  - Here: types, translations, and the tests of the bar, the desktop's program and its feed pass. Five of packages/system fail in this worktree alone, where the password module is there twice; the job decides on those.
+- 2026-12-28T19:45Z Agreed with T741: it writes the shared type of a menu's row and its reading in @rouge-kit/system now, for the launcher; this task uses them. The function from rows to our menu's entries stays here.
+- 2026-12-28T19:56Z On main with the 65th build (3d698d72c). The icons with no place are in a menu of their own. Left: icons kept over a restart, the app's own menu, a trial with real apps on an image.
+- 2026-12-28T20:04Z The head for the 66th is fa32205f73: the accepted one with the 65th merged. Job gh-52369916502, all as expected.
+  - clippy, 180 unit tests, types, 615 package tests, status_icons.py 84/0, app_states 42/0, apps-left 8/0, app-icons 16/0, menubar 68/0, bar-walk 11/0, system-menu-key 12/0, sound-menu 12/0, 66 canvas entries with 0 failed, both faults of the trial caught.
+  - Not run: x86_64, and the image with real apps.
+- 2026-12-28T20:05Z Joined to the tree of the 66th build (fa32205f73): icons that stay over a new start of the bar, and the trial that only writes to the journal.
+- 2026-12-28T21:41Z app-icons.shown was red once on x86_64 (kit run 52382327383) with nothing wrong in the bar: it wants the clock's box equal at two readings, and the minute turned in between.
+  - It compares the clock's right end now: kit/t2301-clock, 1754e4ab03, on kit/joint-66 at c7e90c504e, for the 67th.
+  - Running: that part on both processors (gh-52391444103, gh-52391460325), and a job that waits for the minute to turn between the two readings, with the check as it was and as it is (gh-52391373897).
+- 2026-12-28T21:46Z The check of the clock's place goes into the 66th build as a change of the check alone: the turning minute made one of its runs red (52387375717). The bar was right.
+- 2026-12-28T21:57Z The clock's repair of app-icons.shown is ready: kit/t2301-clock, 1754e4ab03, for the 66th at the coordinator's word.
+  - app-icons 16/0 on arm64 (gh-52391444103) and on x86_64 (gh-52391460325).
+  - With the minute turned between the two readings the new check passes and the old one is red; icons drawn after the clock are still caught (gh-52391373897).
+- 2026-12-28T21:59Z Two pieces for the 67th's tree, begun.
+  - The end of apps that are left: kit/t2301-let-go is merged with it (1859172645), and its check runs (gh-52394287806). Whether it waits for the trial's log on the image is asked of the coordinator.
+  - The app's own menu, the plan: the helper reads one icon's menu at a time with T741's reader, on the icon's own connection; the shell draws the rows with T741's type; a press goes once and only to a row that was shown in that opening.
+  - What an app gains by lying: any words in rows of its own, under its name from the store. It cannot name another's menu, move our Open and Quit once they are first, or have a press meant for another.
+  - Open: how a window that such a row opens comes to the front.
+- 2026-12-28T21:59Z Settled by the coordinator (#17347).
+  - The end of apps that are left waits for the first day's log of the 66th on the test PC. It is handed in when green and noted as waiting.
+  - What decides: an app that "would be ended now" and "is seen again" with the same start, though nobody opened it. One such case means more than 10 s, or another sign than time. If the longest gap is over 5 s, twice the longest is proposed.
+  - The app's own menu: our section (name, Open, Quit) first, the app's rows under it, so that rows that come late cannot move Quit. The menu waits for them 100 ms at most.
+  - The token that lets a row's window come to the front is a piece of its own after this.
+- 2026-12-28T22:13Z The app's own menu is written, both halves, on kit/t2301-own-rows (821f8add5a). It needs T741's launcher branch to land first.
+  - The helper reads one icon's menu at a time on a connection of its own, 60 rows a menu and 300 in all. Its check, with seven faults put back, runs as gh-52395433479.
+  - The bar draws its own section first and the app's rows under it. The open menu waits up to 100 ms for the rows. Its check, with four faults, runs as gh-52396176058.
+  - The prompt for the two outside readers is prepared and goes to the coordinator once both runs are green.
+  - How a row's window comes to the front was read: the bar can ask for a token at the press and name the app, so that piece needs no change to the compositor or the renderer.
+- 2026-12-28T22:15Z The end of apps that are left is handed in on the 67th's tree (kit/t2301-let-go 1859172645) and waits for the trial's log.
+  - gh-52394287806 on arm64: clippy, types, 198 unit tests, 644 package tests, left 6/0, app-icons 16/0, none unjudged. Three faults put back were each caught.
+  - Not proven: the image with real apps and the real service manager, x86_64, and the 10 seconds.
+- 2026-12-28T22:16Z The end of apps that are left without a window or an icon is built and proved (kit/t2301-let-go 1859172645, gh-52394287806). It waits for the first day's log of the 66th build on the test PC, as the 10 s it goes by are a guess until then.
+- 2026-12-28T22:48Z The app's own menu, checked in part (kit/t2301-own-rows).
+  - The helper: gh-52399370861, 200 unit tests, status_icons.py 99/0, menus.py 99/0. Seven faults put back were each caught, five of them in gh-52395433479.
+  - The bar: gh-52397930326, app-icons 21/0, apps-left 8/0, menubar 73/0, bar-walk 11/0, system-menu-key 12/0, sound-menu 12/0, 69 canvas entries. Three of four faults were caught. The case that missed the fourth is repaired and runs again (gh-52402326450).
+  - The menu waits 100 ms at most for the app's rows. One press each on the hosted machine: 56 ms with no rows of an app's, 114 ms for an app that takes 60 ms, 141 ms for one that is too late.
+  - The prompt for both outside readers is with the coordinator.
+- 2026-12-28T22:49Z On main with the desktop's sixty-sixth build (a936014a4), 2026-12-28.

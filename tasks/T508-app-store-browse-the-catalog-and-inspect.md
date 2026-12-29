@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T16:34Z
-blocked: Waiting for the installed package and service grant in T2397, T515 and T516. Verify the installed catalog through T2069. Kit 63 failed the launcher picture on both architectures. Follow the T2396 correction in Kit 64.
+updated: 2026-12-29T00:03Z
+blocked: Waiting for the signed Software package and apps service grant (T2397, T515 and T516). Check the installed catalog on both architectures in T2069.
 parent: T118
 preview: canvas kit/t508-software-design: Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
 ---
@@ -436,3 +436,22 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-28T16:23Z blocked: Waiting for the installed package and service grant in T2397, T515 and T516. Verify the installed catalog through T2069. Kit 63 failed the launcher picture on both architectures. Follow the T2396 correction in Kit 64.
 - 2026-12-28T16:34Z Reviewed the Software part of T2330 at 3cc963add for Kit 65. Icon data still comes only from the service. Checked cancellation, the two-reader limit and both decode sizes.
   - The six-app comparison, narrow catalog and missing-icon tile use the shared control. These are sample screens. T2397 still tests the installed package and grant.
+- 2026-12-28T17:30Z OS plans to include the questions an app will ask at first launch in the permission report before installation (T1733). The current Kit reader only exposes them after installation (T2156). Asked for an example with access to files awaiting an answer and a separate refusal.
+  - When the new fields are readable, explain what the app will ask without labelling that same request refused. Keep unrelated refusals visible. Older systems retain their current display. Waiting for the service examples and reader.
+- 2026-12-28T17:31Z Kit has T2441 for the offered package reader after build 65. It keeps the complete list of refused requests and gives Software the first-start questions separately. An older service without this field means the questions are unknown. OS examples are pending.
+- 2026-12-28T17:34Z The launcher picture correction (T2396) landed with Kit 64 at 642944739. Kit reported six successful trials. In main run 52345559535 both unit jobs passed. The launcher checks in shard 7 are still running. Desktop 52345565233 passed all eight parts on both architectures.
+  - Verified Software on main still matches 88b55d0eb. OS has the package entry, build details and size. The signed installation remains separate from the Kit landing.
+- 2026-12-28T17:34Z blocked: Waiting for the signed Software package and apps service grant (T2397, T515 and T516). Check the installed catalog on both architectures in T2069.
+- 2026-12-28T17:40Z Rechecked the production browse mode against the T516 service on image 20’s branch. It uses List, Watch, Text and Art only. It omits permission reports and management actions. Work on the Look reader in T2441 does not grant that call.
+  - Kit 64 on main passed in 52345559535. Both launcher jobs in shard 7 are green, resolving the failure in Kit 63. The installed test still needs T2397.
+- 2026-12-28T17:53Z Read the three T1733 examples and the T2441 draft for image 22. Show a permission that appears in both lists as a question on first opening. Keep unrelated refusals visible. Missing fields or an unreadable list leave the questions unknown.
+  - An empty list rules out permission questions only. A publisher that has yet to be confirmed may still prompt the person. Keep the report hidden until Software has permission to call Look.
+- 2026-12-28T19:16Z The read-only apps service landed on main at c679471ad. The F31 check used a stand-in. The signed Software package still needs T515 and T2397.
+  - Read source names and order from the service. Verify Flatport before Flathub and check the installed sandbox gets the catalogue connection under T2403. Keep installation and removal off.
+- 2026-12-28T20:10Z The file access check in T2410 waits for the image trial. OS reports the x86_64 image took 45 minutes to build. Its tests started at 20:03 UTC. Wait for the result before considering any change to the app.
+- 2026-12-28T20:21Z Reviewed image 22’s About and first-launch tests for T515 and T1733. A bundled app reports maker ours even without a source title. That alone triggers no warning. A copy running from the account uses its own source. Keep permission requests separate from source warnings.
+  - Software’s current read-only catalog does not call About. No change to the running catalog is needed.
+- 2026-12-28T20:26Z OS tested a bundled app on the x86_64 test image from 52366986088 (T2410). Both folder queries returned hidden with exit code 0. I checked the portal reader. It recognizes this as no direct write access. No app change is needed for this case.
+  - A writable folder, arm64 and the Save dialog itself were outside the trial. Image 22 includes T2441 and T1733 for first-launch questions. Software still lacks permission to request that report.
+- 2026-12-29T00:03Z Image 22 landed at 463cddb27f with both the service and the Kit reader for first-launch questions (T1733, T2441). Confirmed the two commits are on main. The read-only Software app still uses List, Watch, Text and Art. It cannot call Look or Access and keeps the permission report hidden.
+  - When Look is authorized, show the questions beside the matching requests and keep unrelated refusals visible. A missing list leaves the questions unknown. An empty list still permits a publisher check. T515 adds the image’s own installation, but the signed Software package and grant still need T2397.

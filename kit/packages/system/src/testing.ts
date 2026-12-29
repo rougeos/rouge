@@ -8,6 +8,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
+import type { RecoveryKey as RecoveryKeyHandle } from "@rouge-kit/react";
+import { RecoveryKey } from "@rouge-kit/react/recovery-key";
 import { listAt, type Accounts } from "./accountsList.ts";
 import { accountsServiceOver, type AccountsService } from "./accountsService.ts";
 import { networkAt, type Network } from "./network.ts";
@@ -420,6 +422,10 @@ export async function startFakeNetwork(options: FakeNetworkStart = {}): Promise<
   const serve = async (call: FakeCall) => {
     const { on, name, network: savedId } = call.parameters;
     if (call.method === "Look") return call.progress({ networks: seen, is_looking: false, is_complete: true });
+    if (call.method === "ListSaved") {
+      const networks = seen.filter((one) => one.network !== undefined);
+      return call.answer({ networks: networks.map(({ network, security }) => ({ network, security, join_by_itself: true })), revision: 1 });
+    }
     const wifi = now.wifi as Readonly<Record<string, unknown>> | undefined;
     const change = (changed: object) => setState({ ...now, wifi: { ...wifi, ...changed } });
     if (call.method === "SetWifi") {
@@ -464,6 +470,17 @@ export async function startFakeNetwork(options: FakeNetworkStart = {}): Promise<
   };
 }
 
+/** A recovery key that is made up, for a canvas entry that shows one (`RecoveryKeyText`). */
+export function fakeRecoveryKey(text: string): RecoveryKeyHandle {
+  return new RecoveryKey(text);
+}
+
+/** As a page that draws the key: a test with no window says so before `confirm`, which is refused as
+ *  `notShown` for a key that was never on screen. Of a stand-in's key alone. */
+export function showRecoveryKey(key: RecoveryKeyHandle): void {
+  key.wire();
+}
+
 export interface FakeAccounts {
   /** `accounts`, read from this stand-in's file. */
   readonly accounts: Accounts;
@@ -494,7 +511,12 @@ function isLocale(value: unknown): boolean {
  *
  *  A call ends as `changed` for another revision than the row has. SetAppDataChanges follows the
  *  pre-prompt rules for permission, unchanged values and older revisions. Change checks the languages
- *  and formats and keeps the revision when nothing changes. Other calls check no rights.
+ *  and formats and keeps the revision when nothing changes. `Protect` and `Unprotect` switch the row's
+ *  `advanced_protection` and add the event to its own. `SetPassword` where an administrator had or may have
+ *  had the password ends that and adds `own_password`, as for the password before: the recovery key in its
+ *  place is not told apart. Other calls check no rights: a test gives the
+ *  refusals of a new password and of advanced protection (`protected`, `own_keys`, `needs_sign_in` with its
+ *  `account`, `wrong` for a recovery key) by `call.fail`, and what Ann or Ben sees by its list.
  *  A test that wants another end takes the call in `onCall`: `call.fail`
  *  (`Refused` with its `reason`, `NotKnown`, `NotYet`), `call.close`, nothing at all for an end that never
  *  comes, or `serve` for the usual one.
@@ -552,6 +574,15 @@ export async function startFakeAccounts(
       });
     }
     const row = rows.find((one) => (given.account === undefined ? one.own === true : one.account === given.account));
+    if (call.method === "SetDevMode") {
+      if (row?.administrator !== true) return refuse("not_allowed");
+      // Off takes any revision.
+      if (given.dev_mode === true && row.revision !== given.revision) return refuse("changed");
+      if ((row.dev_mode ?? false) === given.dev_mode) return answer({ revision: row.revision });
+      const revision = (row.revision as number) + 1;
+      await put(rows.map((one) => (one === row ? { ...row, revision, dev_mode: given.dev_mode } : one)));
+      return answer({ revision });
+    }
     if (call.method === "SetAppDataChanges") {
       const admin = rows.some((one) => one.own && one.administrator);
       const on = given.app_data_changes;
@@ -566,15 +597,37 @@ export async function startFakeAccounts(
       return answer({ revision });
     }
     if (row === undefined || row.revision !== given.revision) return refuse("changed");
-    if (call.method === "NewRecoveryKey") {
+    // The row with what happened, as the service notes it.
+    const noted = (own: AccountRow, what: string) => {
+      const time = Math.floor(Date.now() / 1000);
+      const events = (own.events ?? []) as readonly AccountRow[];
+      const counts = (own.event_counts ?? []) as readonly AccountRow[];
+      const count = counts.find((one) => one.what === what);
+      return {
+        ...own,
+        events: [{ what, time, new: true }, ...events],
+        event_counts: [...counts.filter((one) => one !== count), { what, count: ((count?.count ?? 0) as number) + 1, last: time }],
+      };
+    };
+    const protection = (own: AccountRow, isOn: boolean) => ({
+      ...noted(own, isOn ? "protection_on" : "protection_off"),
+      revision: (own.revision as number) + 1, advanced_protection: isOn,
+    });
+    if (call.method === "NewRecoveryKey" || call.method === "Protect") {
       return offer(async () => {
         const rows = (now as { readonly accounts: readonly AccountRow[] }).accounts;
         const own = rows.find((one) => one.own === true);
         if (own === undefined || own.revision !== given.revision) return "changed";
-        const revision = (own.revision as number) + 1;
-        await put(rows.map((one) => (one === own ? { ...own, revision } : one)));
-        return { account: own.account as string, revision };
+        const next = call.method === "Protect" ? protection(own, true) : { ...own, revision: (own.revision as number) + 1 };
+        await put(rows.map((one) => (one === own ? next : one)));
+        return { account: own.account as string, revision: next.revision };
       });
+    }
+    if (call.method === "Unprotect") {
+      if (row.advanced_protection !== true) return answer({ revision: row.revision });
+      const next = protection(row, false);
+      await put(rows.map((one) => (one === row ? next : one)));
+      return answer({ revision: next.revision });
     }
     if (call.method === "RemoveOwn") return answer({});
     if (call.method === "Remove") {
@@ -582,7 +635,15 @@ export async function startFakeAccounts(
       return answer({});
     }
     const next: Record<string, unknown> = { ...row, revision: (given.revision as number) + 1 };
-    if (call.method === "SetAdministrator") next.administrator = given.administrator;
+    const known = (row.known_to_administrator ?? []) as readonly string[];
+    if (call.method === "SetPassword" && known.some((word) => word !== "recovery_key")) {
+      const left = known.filter((word) => word === "recovery_key");
+      Object.assign(next, noted(next, "own_password"), { known_to_administrator: left.length ? left : undefined });
+    }
+    if (call.method === "SetAdministrator") {
+      next.administrator = given.administrator;
+      if (given.administrator === false) delete next.dev_mode;
+    }
     if (call.method === "Change") {
       const { display_name: displayName, language, more_languages: moreLanguages, formats, keyboard } = given as {
         display_name?: string; language?: string; more_languages?: readonly string[]; formats?: string; keyboard?: { layout: string };

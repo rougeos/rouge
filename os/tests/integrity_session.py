@@ -7,10 +7,12 @@ import os
 import re
 import shutil
 import tempfile
+import threading
 import time
 import traceback
 
 from integrity_lib import *  # noqa: E402,F401,F403
+from integrity_play import press_key  # noqa: E402
 import vmtest  # noqa: E402
 import person_times  # noqa: E402
 
@@ -841,7 +843,7 @@ def t_session():
              "to clients across a restart. (h) The menu bar, a piece of the shell and ours' child, is one process "
              "before the kill and one again after it, a new one, the new compositor's child. In a new session, the "
              "third death within "
-             "120 seconds (StartLimitBurst=3 counts the first start) leaves the unit failed, the session unit ended, no "
+             "180 seconds (StartLimitBurst=3 counts the first start) leaves the unit failed, the session unit ended, no "
              "display session for the user, the screen on virtual terminal 1, no Wayland socket, no menu bar process "
              "and nothing in any session's cgroup of the user, and sign-out exits 0 "
              "and unmounts. (f) Ours failing before ready on its first start (given a DRM device that does not "
@@ -1794,6 +1796,85 @@ except (ValueError, KeyError, TypeError):
     record("G24", title24, crit24, ok24, f"checks: {checks24}\n" + "\n".join(ev24))
     ok31 = verdict(checks31, lost and len(checks31) < 13) if lost else all(checks31.values()) and len(checks31) == 13
     record("G31", title31, crit31, ok31, f"checks: {checks31}\n" + "\n".join(ev31))
+
+
+def t_desktop_watch():
+    """G42 (tasks T2442, T2425; spec 34): a desktop that hangs in front of a
+    person, stood in for by SIGSTOP to its compositor, in a VM with the sign-in
+    screen (os/tests/desktop-watch-guest.py). The password is typed on the
+    machine's keyboard. After a hang that nothing ends, the test ends too."""
+    title = "A desktop that hangs is ended by its unit's watch and starts again locked; three in a row end at the sign-in screen"
+    crit = ("The session runs the product's own command line with the control socket added, so it starts locked. Unlocked, its "
+            "compositor is stopped by SIGSTOP and nothing is pressed or moved: the process is gone 19.5 to 32 s later (30 s after its "
+            "last sign of life, which may be 10 s old) and the unit's Result is `watchdog`; systemd says killed by ABRT, not dumped, "
+            "and coredumpctl and /var/lib/systemd/coredump have nothing of it. The unit starts again (NRestarts one higher, a new "
+            "process, a new login session), `lock_state` says locked, the account service says that it checks the password, and "
+            "the password opens it. Two more, each stopped 10 s after its start, are ended the same way; the fourth start is "
+            "refused (StartLimitBurst=3 within 180 s) and the sign-in screen is in front. Written down: the seconds from the "
+            "stop to the end, to READY=1 and to the password's check, from the signal to the end of the process, the whole "
+            "course, and each other picture on the screen meanwhile (G42-*.png)")
+    here = os.path.dirname(os.path.abspath(__file__))
+    folder = tempfile.mkdtemp(prefix="g42-")
+    qsock = os.path.join(folder, "qmp.sock")
+    args = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", "-qmp", f"unix:{qsock},server=on,wait=off",
+            *smbios_cred("rouge.test.greeter", "1")]
+    # No account and no developer's key: it would show the first start's setup.
+    for unit in ("rouge-screen.service", "rouge-screen@.service", "rouge-screen-late.service", "rouge-screen-ended.service"):
+        args += smbios_cred(f"systemd.unit-dropin.{unit}~90-g42", "[Service]\nEnvironment=ROUGE_SETUP_UNLESS=/usr\n")
+    ev, checks = [], {}
+    t0 = time.time()
+    v = vm(overlay("G42"), "G42", extra_args=args)
+
+    def look(name, over):
+        """What a person sees meanwhile: the seconds at which the screen shows another picture, each kept."""
+        begin, last = time.time(), None
+        while not over.wait(0.5):
+            now = person_times.screen(qsock, folder)
+            if last is None or person_times.changed(last, now):
+                ev.append(f"--- {name}: a new picture on the screen after {time.time() - begin:.1f} s")
+                person_times.keep(now, A.out, f"G42-{name}")
+            last = now
+
+    def phase(name):
+        """Whether all was well."""
+        over = threading.Event()
+        looks = threading.Thread(target=look, args=(name, over), daemon=True)
+        looks.start()
+        rc, out = v.run(f"python3 -I /run/g42/desktop-watch-guest.py {name} 2>&1", timeout=300)
+        over.set()
+        looks.join(30)
+        out = out.replace("\r", "")
+        got = {n: ok == "True" for n, ok in re.findall(r"^check (.+?): (True|False)", out, re.M)}
+        checks.update(got)
+        if rc != 0 or not got or not re.search(rf"^end {name}$", out, re.M):
+            checks[f"the guest ran to its end: {name}"] = False
+        ev.append(f"--- {name}  [{time.time() - t0:.0f} s]\n{out[-6000:]}")
+        print(ev[-1], flush=True)
+        return all(checks.values())
+
+    def typed():
+        for key in (*"g42trial12345", "ret"):
+            press_key(qsock, key)
+        return True
+
+    try:
+        v.start()
+        v.login(300)
+        v.run("mkdir -p /run/g42 && chmod 755 /run/g42", check=True)
+        for name in ("desktop-watch-guest.py", "greeter-guest.py"):
+            push_file(v, os.path.join(here, name), f"/run/g42/{name}")
+        # Each only if all was well before it.
+        _ = phase("setup") and typed() and phase("opened") and phase("first") and typed() and phase("again") and phase("row")
+        v.poweroff()
+    except (vmtest.Timeout, RuntimeError, IndexError) as e:
+        ev.append(f"--- the test ended early: {type(e).__name__}: {e}\n{tail(v)}")
+        checks["ran to its end"] = False
+    finally:
+        v.stop()
+    ev.insert(0, f"--- G42 took {time.time() - t0:.0f} s")
+    record("G42", title, crit, bool(checks) and all(checks.values()), f"checks: {checks}\n" + "\n".join(ev))
+
+
 def t_session_anvil():
     """G6 (tasks T240, T301; spec 34): the TEST compositor (anvil) in a user's
     session, chosen for one session with `rouge-session start USER
@@ -2424,7 +2505,9 @@ def t_two_people():
     image's own. Checked: a terminal for each session, held by root's
     rouge-terminal@N, the sign-in screen at the end of the session in front,
     nothing at the end of one behind, and no way for a person to change what
-    is in front (os/tests/two-people-guest.py)."""
+    is in front (os/tests/two-people-guest.py). Last, the account service's
+    change from one to the other, with a stand-in for both desktops
+    (os/tests/change-guest.py, T1940): it says what that does not show."""
     title = "Two people signed in at once: a terminal for each, and the account service alone changes who is in front"
     crit = ("Two people who sign in at the sign-in screen have their sessions on terminals 8 and 9, each told so, and "
             "each terminal is root's once the desktop is up and held by rouge-terminal@N from before the compositor's start, "
@@ -2434,7 +2517,12 @@ def t_two_people():
             "with the session of a compositor that is killed; one that dies in front starts again in front, and past its limit the sign-in screen comes; the end of a session behind changes nothing and frees its terminal; the end of the one in front "
             "brings the sign-in screen and leaves the other behind it; a terminal with a text login is skipped and the "
             "login left; a machine with no developer's key has no rule that lets anybody switch. PLAYED BY THE TEST: "
-            "the word that a frame is shown (T1934) and, where no session has ended, the sign-in screen coming forward")
+            "the word that a frame is shown (T1934) and, where no session has ended, the sign-in screen coming forward. "
+            "The account service's change between the two (T1940; switched on for this test alone): the other comes "
+            "forward and `done` is heard, there and back; one behind is refused; the other drawing nothing, showing "
+            "nothing, or its session ending leaves or brings back the one who asked. PLAYED BY THE TEST there: BOTH "
+            "desktops, so it is no proof that the locked screen is what is seen, of the time to a real first frame, or "
+            "of where the keys go")
     here = os.path.dirname(os.path.abspath(__file__))
     args = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800",
             # With the sign-in screen (os/tools/vmtest.py).
@@ -2447,8 +2535,8 @@ def t_two_people():
     t0 = time.time()
     v = vm(overlay("G27"), "G27", memory=6144, extra_args=args)
 
-    def phase(name):
-        rc, out = v.run(f"python3 -I /run/g27/two-people-guest.py {name} 2>&1", timeout=600)
+    def phase(name, script="two-people-guest.py"):
+        rc, out = v.run(f"python3 -I /run/g27/{script} {name} 2>&1", timeout=600)
         out = out.replace("\r", "")
         for n, ok in re.findall(r"^check (.+?): (True|False)", out, re.M):
             checks[n] = ok == "True" and checks.get(n, True)
@@ -2465,12 +2553,13 @@ def t_two_people():
             record("G27", title, crit, "recorded", "this image has no sign-in screen")
             return
         v.run("mkdir -p /run/g27 && chmod 755 /run/g27", check=True)
-        for name in ("two-people-guest.py", "greeter-guest.py"):
+        for name in ("two-people-guest.py", "greeter-guest.py", "change-guest.py"):
             push_file(v, os.path.join(here, name), f"/run/g27/{name}")
         v.run("chmod 644 /run/g27/*.py", check=True)
         for name in ("setup", "both", "refusals", "restart-behind", "locked-mark", "crash-front", "end-behind", "end-front",
-                     "text-login", "another"):
+                     "text-login", "another", "hang-front"):
             phase(name)
+        phase("change", "change-guest.py")
         checks["ran to its end"] = True
         v.poweroff()
     except (vmtest.Timeout, RuntimeError, IndexError) as e:
@@ -2482,6 +2571,54 @@ def t_two_people():
     record("G27", title, crit, bool(checks) and all(checks.values()), f"checks: {checks}\n" + "\n".join(head + ev))
 
 
+def t_person_net():
+    """G35 (task T2143): the network of a signed-in person's apps and
+    containers (os/tests/person-net-guest.py)."""
+    title = "A person's apps and containers have a network of their own"
+    crit = ("Two signed-in people each have one. From a sandboxed app with the right to use the network: outside is "
+            "reached over IPv4 and IPv6, TCP and UDP, by a datagram larger than a packet too; no address of this computer is, nor the other person's "
+            "listeners, over TCP, UDP (alone or to many) or by an echo, and nothing sent to many leaves by the line; two apps of one person reach each other; names "
+            "the computer knows are answered, and by the forwarder over UDP and TCP one that only a resolver outside "
+            "knows; one app runs across the network's coming, going and changing, with a long transfer unchanged; neither the "
+            "app nor a child it has made by the portal's Spawn can change an address, a route or a rule. A container "
+            "of Podman's service is in the same network and reaches nothing of the computer either. The holder ended, "
+            "an app and a container that run keep their network; stopped by hand, it makes a new one, which the helper "
+            "takes up. The computer starting with no network, the helper or pasta alone ended, the computer's rules "
+            "flushed, a helper without either of its restrictions, no holder or one that does not answer, and every "
+            "fault of the launcher's file end in no network or no start, never in the computer's network, and no "
+            "start waits longer than its bound. A person without subordinate numbers has a network. With IPv6 alone an IPv4 "
+            "connection fails at once")
+    here = os.path.dirname(os.path.abspath(__file__))
+    ev, checks = [], {}
+    t0 = time.time()
+    v = vm(overlay("G35"), "G35", memory=4096)
+    try:
+        v.start()
+        v.login(300)
+        v.run("mkdir -p /run/g35 && chmod 755 /run/g35", check=True)
+        for name, there in (("person-net-guest.py",) * 2, ("person-net-probe.py",) * 2, ("flatpak-repo.sh",) * 2,
+                            ("flatpak-guest.py", "fg.py")):  # its allow(), for the first start's question
+            push_file(v, os.path.join(here, name), f"/run/g35/{there}")
+        v.run("chmod 644 /run/g35/*.py /run/g35/*.sh", check=True)
+        for part in ("setup", "look", "broken", "containers", "ipv6"):
+            rc, out = v.run(f"python3 -I /run/g35/person-net-guest.py {part} 2>&1", timeout=1800)
+            out = out.replace("\r", "")
+            for n, ok in re.findall(r"^check (.+?): (True|False)", out, re.M):
+                checks[n] = ok == "True" and checks.get(n, True)
+            if rc != 0 or not re.search(rf"^end {part}$", out, re.M):
+                checks[f"the guest ran to its end: {part}"] = False
+            ev.append(f"--- {part}  [{time.time() - t0:.0f} s]\n{out[-8000:]}")
+            print(ev[-1], flush=True)
+        v.poweroff()
+    except (vmtest.Timeout, RuntimeError, IndexError) as e:
+        ev.append(f"--- the test ended early: {type(e).__name__}: {e}\n{tail(v)}")
+        checks["ran to its end"] = False
+    finally:
+        v.stop()
+    record("G35", title, crit, bool(checks) and all(checks.values()),
+           f"checks: {checks}\n" + "\n".join(ev))
+
+
 def t_app_view():
     """G28 (task T1983): with two people signed in as in G27, what an app of one
     can learn about the other's programs, and a dev environment's container too
@@ -2489,8 +2626,8 @@ def t_app_view():
     title = "Two people signed in at once: an app of one learns nothing about the other's programs"
     crit = ("A sandboxed app with the permissions of an ordinary app but the right to use the network, and a container "
             "without a network, of one of two signed-in people: neither sees anything of the other person's programs or "
-            "of the system's services that is not in its list. What comes with the right to use the network is counted "
-            "here and decided in T2143. The same look finds the other's program where nothing hides it and for root, and "
+            "of the system's services that is not in its list, and nor does an app with the right to use the network, "
+            "which is in its person's own network (T2143). The same look finds the other's program where nothing hides it and for root, and "
             "is red for an app once the image's permission ceiling gives it the system bus")
     here = os.path.dirname(os.path.abspath(__file__))
     args = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", *smbios_cred("rouge.test.greeter", "1")]
