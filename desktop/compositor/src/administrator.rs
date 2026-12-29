@@ -48,7 +48,8 @@ use smithay::{
     desktop::LayerSurface,
     input::keyboard::{Keysym, ModifiersState},
     output::Output,
-    reexports::calloop::RegistrationToken,
+    reexports::{calloop::RegistrationToken, wayland_server::Resource},
+    utils::IsAlive,
 };
 
 use crate::{
