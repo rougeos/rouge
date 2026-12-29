@@ -1,5 +1,8 @@
 # Trial only (T2657): on a hosted runner, from the repository's root.
 set -e
+python3 -m venv --system-site-packages /var/tmp/venv && /var/tmp/venv/bin/pip install -q --no-deps virt-firmware==26.12
+export PATH="$PATH:/var/tmp/venv/bin"
+sudo apt-get install -y -qq python3-pefile python3-cryptography >/dev/null
 keys=$(mktemp -d /var/tmp/keys.XXXXXX)
 sudo mkdir -p /var/tmp/seal-tools
 zstd -d -c "$OS_JOB_IMAGE/seal-tools-x86_64.tar.zst" | sudo tar -C /var/tmp/seal-tools -xf -
