@@ -3,7 +3,8 @@
 # socket; rouge-session starts and ends one from a root shell, with ours
 # (rouge/compositor.bst) by default or anvil (test/anvil.bst) when asked; the
 # sign-in screen comes only when asked for, and a start without a screen ends at
-# the text login.
+# the text login. The account service makes changes between two people here
+# (T1940), which no image for people does yet.
 # License texts: none. Only our own files (GPL-3.0-only): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
@@ -34,6 +35,8 @@ config:
   - install -Dm644 61-rouge-test-status.conf "%{install-root}%{indep-libdir}/systemd/system.conf.d/61-rouge-test-status.conf"
   - install -Dm644 40-rouge-test-open.conf "%{install-root}%{indep-libdir}/systemd/system/rouge-session@.service.d/40-rouge-test-open.conf"
   - install -Dm644 51-rouge-test-screen.conf "%{install-root}%{indep-libdir}/systemd/system/getty@tty1.service.d/51-rouge-test-screen.conf"
+  # Changes between two people, switched on here and in no image for people.
+  - install -Dm644 41-rouge-test-between.conf "%{install-root}%{indep-libdir}/systemd/system/rouge-accounts.service.d/41-rouge-test-between.conf"
   # Two marks rouge-screen reads: the text login in the sign-in screen's
   # place where asked for, and kept where no screen comes (T1540), the tests' way in.
   - install -Dm644 /dev/null "%{install-root}%{libexecdir}/rouge/session/text-login-when-asked"

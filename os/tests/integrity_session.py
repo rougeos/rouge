@@ -3180,7 +3180,7 @@ def t_two_people():
             "brings the sign-in screen and leaves the other behind it; a terminal with a text login is skipped and the "
             "login left; a machine with no developer's key has no rule that lets anybody switch. PLAYED BY THE TEST: "
             "the word that a frame is shown (T1934) and, where no session has ended, the sign-in screen coming forward. "
-            "The account service's change between the two (T1940; switched on for this test alone): the other comes "
+            "The account service's change between the two (T1940; as the TEST image switches it on): the other comes "
             "forward and `done` is heard, there and back; one behind is refused; the other drawing nothing, showing "
             "nothing, or its session ending or being signed out leaves or brings back the one who asked; a sleep in the middle gives the "
             "change up before the computer sleeps. PLAYED BY THE TEST there: BOTH "

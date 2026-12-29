@@ -3,7 +3,7 @@
 image's own desktop, and the ways from one to the other by the sign-in screen.
 
 Nothing is played by the test but the hands. What is real: the account service
-with its switch on (ROUGE_BETWEEN_PEOPLE=on, for this test alone), the sign-in
+with its switch on (ROUGE_BETWEEN_PEOPLE=on, as the TEST image has it), the sign-in
 screen, both desktops, the three programs that draw them, the press on the
 button, and what is typed. What each did is read from its own lines in the
 journal and from the socket that tells the lock's state (--control).
@@ -133,7 +133,8 @@ def setup(*people):
     # The TEST image opens its dev apps in every new session, late on a slow machine and over
     # the window by which a desktop is known here. A product image has no such unit.
     p.sh("mkdir -p /run/systemd/user && ln -sfn /dev/null /run/systemd/user/rouge-dev-apps.service")
-    g.drop_in("rouge-accounts.service", "g45", "[Service]\nEnvironment=ROUGE_BETWEEN_PEOPLE=on\n")
+    p.check("the image itself has changes between people switched on",
+            "ROUGE_BETWEEN_PEOPLE=on" in p.out("systemctl show -p Environment rouge-accounts"))
     # Nobody is signed in: a planned stop of the service signs everybody out.
     p.sh("systemctl restart rouge-accounts")
     p.wait(lambda: p.sh("rouge-accounts list")[0] == 0, 30)
