@@ -208,10 +208,11 @@ static void two_at_once(void)
 }
 
 /* In a stream. The second is SIGBUS: a SIGSYS sent just as a request is being handed back would take
-   that signal's place (README). */
+   that signal's place (README). The stream has an end of its own: where a signal costs more than the pause
+   between two, the thread that gets them does nothing else while they come, on the kernel too. */
 static void *both(void *unused)
 {
-    while (!gone) {
+    for (int n = 0; n < 20000 && !gone; n++) {
         syscall(SYS_tgkill, getpid(), main_thread, SIGUSR1);
         syscall(SYS_tgkill, getpid(), main_thread, SIGBUS);
         for (volatile int i = 0; i < 2000; i++) ;
