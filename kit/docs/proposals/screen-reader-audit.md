@@ -123,7 +123,7 @@ What the first round and the later listening left, heard with Orca 50.3 **with i
 compositor on hosted machines, and repaired in the library and the desktop's programs. Said is what Orca gave
 to speech, on arm64 before the repairs (hosted jobs 52593492210 and 52596686007) and after (52598688425 and
 52602151094; the question card and the control center as they are now, 52606405018 on arm64 and 52606532639 on
-x86_64).
+x86_64; the dock, grids and the notice for one thing asked alone on x86_64, 52612123601).
 
 | Place | Said before | Needed | Said now | Left |
 | --- | --- | --- | --- | --- |
