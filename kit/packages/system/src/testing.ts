@@ -738,6 +738,9 @@ export interface FakeDisks {
   readonly loseReply: () => void;
   /** The next call is left alone until `release`, then done. */
   readonly holdCall: () => { readonly release: () => void };
+  /** What follows `disks.state` is told nothing until `release`, then how things are by then: a watch
+   *  that is late. The file goes on, and so do the calls. */
+  readonly holdState: () => { readonly release: () => void };
   /** `soon`: the open volume is about to be closed. `closed`: it was closed for that. `undefined`:
    *  the rest is given up. Any other word is a newer service's. It throws at `soon` where an `open` of
    *  the opening did not say `canRest`. */
@@ -930,8 +933,22 @@ export async function startFakeDisks(
     return { promise, release };
   };
 
+  const real = disksAt({ file, socket: join(folder, "disks"), isMountRoot });
+  let isStateHeld = false;
+  /** By follower, the last that it was not told. */
+  const untold = new Map<object, () => void>();
+  const observe: Disks["state"]["observe"] = (onValue, onNoService, onUnknown) => {
+    const follower = {};
+    const tell = (told: () => void) => void (isStateHeld ? untold.set(follower, told) : told());
+    const end = real.state.observe((value) => tell(() => onValue(value)), () => tell(onNoService), () => tell(onUnknown));
+    return () => {
+      untold.delete(follower);
+      end();
+    };
+  };
+
   return {
-    disks: disksAt({ file, socket: join(folder, "disks"), isMountRoot }),
+    disks: { ...real, state: { ...real.state, observe } },
     folder,
     calls: service.calls,
     plugIn: ({ name, kind = "stick", size = 16_000_000_000, volumes = [{}] } = {}) => {
@@ -985,6 +1002,15 @@ export async function startFakeDisks(
       const { promise, release } = hold();
       held = promise;
       return { release };
+    },
+    holdState: () => {
+      isStateHeld = true;
+      return { release: () => {
+        isStateHeld = false;
+        const late = [...untold.values()];
+        untold.clear();
+        for (const told of late) told();
+      } };
     },
     setRest: (id, rest) => {
       const volume = now.disks.flatMap((d) => d.volumes).find((v) => v.volume === id);
