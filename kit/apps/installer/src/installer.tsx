@@ -1,0 +1,103 @@
+// The installer's pages (T2445): which one is shown. What is done with the service is the controller's
+// (useInstaller.ts); what was chosen on the first page, and every word, is here and in the pages.
+import { useState, type FC } from "react";
+import { Button, Column, Spinner, Text, WindowFrame } from "@rouge-kit/components";
+import { t, Tr } from "@rouge-kit/intl";
+import { tiwi } from "@rouge-kit/style";
+import type { InstallAnswers } from "@rouge-kit/system/installer";
+import { ConfirmPage } from "./confirmPage.tsx";
+import { DiskRow } from "./diskRow.tsx";
+import { EndPage } from "./endPage.tsx";
+import { InstallerPage } from "./installerPage.tsx";
+import { noteWords } from "./noteWords.ts";
+import { ProgressPage } from "./progressPage.tsx";
+import { useInstaller } from "./useInstaller.ts";
+import { WelcomePage } from "./welcomePage.tsx";
+
+//
+// Props.
+//
+
+export interface InstallerProps {
+  /** In the program's own window; else a drawn frame, as on the canvas. */
+  readonly isAppWindow?: boolean;
+}
+
+//
+// Style.
+//
+
+const Line = tiwi.text`
+  text-primary
+`;
+
+const Disks = tiwi(Column)`
+  gap-2
+`;
+
+//
+// Component.
+//
+
+export const Installer: FC<InstallerProps> = props => {
+  const { isAppWindow } = props;
+  const { page, choosing, choose, back, start, restart } = useInstaller();
+  const [answers, setAnswers] = useState<InstallAnswers>({});
+  const [isWelcomed, setIsWelcomed] = useState(false);
+  const startWindows = <Line><Tr>Start Windows once, and look that the protection is on for every drive (manage-bde -status).</Tr></Line>;
+
+  const shown = () => {
+    switch (page.is) {
+      case "looking": return (
+        <InstallerPage testID="installer-looking" title={t`Looking at this computer`}>
+          <Spinner label={t`Looking at this computer`} />
+        </InstallerPage>
+      );
+      case "lost": return (
+        <InstallerPage testID="installer-lost" title={t`The installer does not answer`}>
+          <Line><Tr>Whether an installation is running, or how one ended, is not known. Do not switch the computer off yet. This page changes when the installer answers again.</Tr></Line>
+        </InstallerPage>
+      );
+      case "running": return <ProgressPage state={page.state} />;
+      case "ended": return <EndPage state={page.state} onRestart={restart} />;
+      case "refused": return (
+        <InstallerPage
+          testID="installer-refused"
+          title={t`Rouge cannot be installed on this computer`}
+          buttons={<Button testID="installer-restart" onPress={() => restart("system")}><Tr>Restart</Tr></Button>}
+        >
+          <Line>{noteWords(page.note)}</Line>
+          <Line><Tr>Nothing was changed.</Tr></Line>
+          {page.shouldStartWindows ? startWindows : undefined}
+        </InstallerPage>
+      );
+      case "blocked": return (
+        <InstallerPage testID="installer-blocked" title={t`This disk cannot be used yet`} buttons={<Button testID="installer-back" onPress={back}><Tr>Go Back</Tr></Button>}>
+          <Line><Tr>A drive of Windows needs steps that this stick cannot take you through yet. Nothing was changed.</Tr></Line>
+        </InstallerPage>
+      );
+      case "confirm": return <ConfirmPage key={page.plan.plan} plan={page.plan} isStarting={page.isStarting} onBack={back} onStart={() => start(answers)} />;
+      case "disks": return !isWelcomed ? (
+        <WelcomePage answers={answers} onAnswer={setAnswers} onContinue={() => setIsWelcomed(true)} />
+      ) : (
+        <InstallerPage
+          testID="installer-disks"
+          title={t`Where should Rouge go?`}
+          buttons={<Button testID="installer-back" onPress={() => setIsWelcomed(false)}><Tr>Go Back</Tr></Button>}
+        >
+          {page.hasChanged ? <Line role="status">{page.note ? noteWords(page.note) : <Tr>The disks are not as they were. Choose again.</Tr>}</Line> : undefined}
+          <Disks>
+            {page.disks.map(disk => <DiskRow key={disk.id} disk={disk} isBusy={choosing !== undefined} onChoose={choose} />)}
+          </Disks>
+          {page.shouldStartWindows ? startWindows : undefined}
+        </InstallerPage>
+      );
+    }
+  };
+
+  return (
+    <WindowFrame title={t`Install Rouge`} isAppWindow={isAppWindow} width={720} height={600} testID="installer">
+      {shown()}
+    </WindowFrame>
+  );
+};

@@ -15,7 +15,8 @@
     "./disks": "./src/disks.ts",
     "./dock-folders": "./src/dockFolders.ts",
     "./first-account": "./src/firstAccount.ts",
-    "./first-account/testing": "./src/firstAccountTesting.ts"
+    "./first-account/testing": "./src/firstAccountTesting.ts",
+    "./installer": "./src/installer.ts"
   },
   "dependencies": {
     "@rouge-kit/fs": "*",
