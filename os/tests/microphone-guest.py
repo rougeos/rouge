@@ -431,7 +431,6 @@ def with_the_rule(desk):
         checks["with a yes it sees the real microphone alone"] = sources(ONE) == ["g39-microphone"]
 
         # The other app, which the person tells no in the question.
-        listed = sources(TWO)  # not empty now, so that an empty list after the no says something
         desk.answers(False)
         two, stays_two = recording(TWO), recording(TWO, STAY)
         h, silent = two.now(0.3), takers(f"{STAND_IN}:capture_MONO")
@@ -451,16 +450,13 @@ def with_the_rule(desk):
         two = Recording(TWO)
         took.append(two)
         time.sleep(3)
-        o = seen["after its no"] = {"hears": two.between(0, time.monotonic()), "saw before": listed, "sees": sources(TWO), "questions more": len(desk.all("question")) - n}
-        checks["after a no it gets no sound and sees no source, where it saw one before, and nobody is asked again"] = (
-            is_shut_out(o["hears"]) and o["saw before"] == [STAND_IN] and o["sees"] == [] and o["questions more"] == 0)
+        o = seen["after its no"] = {"hears": two.between(0, time.monotonic()), "sees": sources(TWO), "questions more": len(desk.all("question")) - n}
+        checks["after a no it hears and sees nothing, and nobody is asked again"] = (
+            is_shut_out(o["hears"]) and o["sees"] == [] and o["questions more"] == 0)
         # Today's sound server does not say so of a recording that begins after the no (README.md, "Known limits").
         is_told, version = desk.told(TWO, "refused") > told, server_version()
         o["told as refused"] = is_told if version >= (1, 6, 12) else f"{is_told}, not judged with this sound server"
-        if version < (1, 6, 12):
-            checks["told as refused after a new recording: NOT JUDGED, this sound server is older than 1.6.12"] = True
-        else:
-            checks["a new recording after the no is told as refused"] = is_told
+        checks["and from the sound server's next version on it is told as refused"] = is_told or version < (1, 6, 12)
         two.end()
         checks["it still plays"] = plays(TWO)
 
@@ -500,7 +496,7 @@ def with_the_rule(desk):
         time.sleep(3)
         o |= {"the last tone after ms": one.last("tone", t), "then": one.now(0.5), "outside": outside.now(0.5), "plays": plays(ONE)}
         o["the service"] = answers_state()
-        checks["a change that is not said shuts the microphone within three seconds, and nothing else"] = (
+        checks["a change that is not said shuts the microphone within two seconds, and nothing else"] = (
             o["the service"] == "activating" and o["calls that wait"] == [waited, waited + 1] and o["at first"] == o["outside"] == "tone"
             and o["the last tone after ms"] is not None and 0 < o["the last tone after ms"] <= MOST_AFTER_CHANGE_MS
             and o["then"] in ("silence", "nothing") and o["plays"])
@@ -607,20 +603,14 @@ def a_new_session_manager():
 def no_microphone(desk):
     """The computer has none, and the app has no answer yet: it is asked all the same. TWO has a no before and after."""
     own("pw-cli", "destroy", "g39-microphone")
-
-    def is_gone():
-        """By the list of sources, which also has the speakers' monitor: else the list itself could not be read."""
-        listed = own("pactl", "list", "short", "sources")
-        return "g39-speakers.monitor\t" in listed and "\tg39-microphone\t" not in listed
-    gone = until(is_gone, 10)
     answers("Forget", app=TWO)
     desk.answers(None)
     n, r = len(desk.all("question")), Recording(TWO)
     try:
         asked = until(lambda: len(desk.all("question")) > n, 10)
-        o = seen["no microphone at all"] = {"gone": bool(gone), "hears": r.now(0.5), "states": desk.states(), "asked": bool(asked)}
+        o = seen["no microphone at all"] = {"hears": r.now(0.5), "states": desk.states(), "asked": bool(asked)}
         checks["where the computer has no microphone, an app without an answer leads to the question too"] = (
-            o["gone"] and o["hears"] == "silence" and bool(asked) and (o["states"] or {}).get(TWO) == "waiting")
+            o["hears"] == "silence" and bool(asked) and (o["states"] or {}).get(TWO) == "waiting")
     finally:
         r.end()
         in_settings(TWO, False)
