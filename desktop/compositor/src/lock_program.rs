@@ -1004,9 +1004,12 @@ impl Comp {
         }
     }
 
-    /// Another session comes to the front, or a sleep: what was begun on it counts no more after that.
+    /// Another session comes to the front, or a sleep: what was begun on it counts no more after that. (But for a
+    /// restart that nobody can take back: leave_service.rs.)
     pub fn lock_program_forgets(&mut self) {
-        self.leave_over();
+        if !self.leave_is_sent() {
+            self.leave_over();
+        }
         self.join_forgets();
         self.lock_program.menu_closes();
         self.lock_program.bar_closes();

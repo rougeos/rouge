@@ -24,6 +24,8 @@ export type LockBarItem = Named & (
       readonly trigger: IconData | string;
       /** The trigger's name where it says more than the menu's: "Wi-Fi: Home". */
       readonly triggerLabel?: Label;
+      /** The trigger is there, and opens nothing now. */
+      readonly isDisabled?: boolean;
       readonly entries: MenuEntry[];
       readonly onAction: (value: string) => void;
     }
@@ -99,8 +101,8 @@ export const LockBarItems: FC<LockBarItemsProps> = props => {
         }
         const name = item.triggerLabel ?? item.label;
         const trigger = typeof item.trigger === "string"
-          ? <Button isPill label={name}>{item.trigger}</Button>
-          : <IconButton icon={item.trigger} label={name} isRound />;
+          ? <Button isPill label={name} isDisabled={item.isDisabled}>{item.trigger}</Button>
+          : <IconButton icon={item.trigger} label={name} isRound isDisabled={item.isDisabled} />;
         return isResting ? <Fragment key={item.testID}>{trigger}</Fragment> : (
           <Menu
             key={item.testID}

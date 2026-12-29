@@ -19,26 +19,60 @@
       "state": "draft",
       "translation": "({$user})"
     },
+    "fvg2KTA4": {
+      "source": "Restarting…",
+      "where": [
+        "src/lockGoing.tsx:39",
+        "src/lockLeave.tsx:123"
+      ],
+      "state": "draft",
+      "translation": "재시동 중…"
+    },
+    "XfjWYGc4": {
+      "source": "Shutting down…",
+      "where": [
+        "src/lockGoing.tsx:39",
+        "src/lockLeave.tsx:123"
+      ],
+      "state": "draft",
+      "translation": "시스템 종료 중…"
+    },
     "kqX_TGv3": {
       "source": "Some apps are still open. Unlock the screen first.",
       "where": [
-        "src/lockLeave.tsx:20"
+        "src/lockLeave.tsx:21"
       ],
       "state": "draft",
       "translation": "일부 앱이 아직 열려 있습니다. 먼저 화면 잠금을 해제하십시오."
     },
+    "CiH_eYx-": {
+      "source": "Everybody has to sign out first. Still signed in:",
+      "where": [
+        "src/lockLeave.tsx:24"
+      ],
+      "state": "draft",
+      "translation": "먼저 모두 로그아웃해야 합니다. 아직 로그인되어 있는 사람:"
+    },
     "OPRGkqKw": {
       "source": "Other people are signed in. Unlock the screen first.",
       "where": [
-        "src/lockLeave.tsx:23"
+        "src/lockLeave.tsx:24"
       ],
       "state": "draft",
       "translation": "다른 사람이 로그인되어 있습니다. 먼저 화면 잠금을 해제하십시오."
     },
+    "-DtJ4W68": {
+      "source": "The computer has to finish something first. Try again in a few minutes.",
+      "where": [
+        "src/lockLeave.tsx:27"
+      ],
+      "state": "draft",
+      "translation": "컴퓨터가 먼저 끝내야 할 작업이 있습니다. 몇 분 후 다시 시도하십시오."
+    },
     "9yqusutl": {
       "source": "The computer could not go to sleep.",
       "where": [
-        "src/lockLeave.tsx:25"
+        "src/lockLeave.tsx:29"
       ],
       "state": "draft",
       "translation": "컴퓨터를 잠자기 상태로 전환할 수 없습니다."
@@ -46,7 +80,7 @@
     "aYZy0131": {
       "source": "The computer could not be restarted.",
       "where": [
-        "src/lockLeave.tsx:26"
+        "src/lockLeave.tsx:30"
       ],
       "state": "draft",
       "translation": "컴퓨터를 재시동할 수 없습니다."
@@ -54,7 +88,7 @@
     "xVRuq6_o": {
       "source": "The computer could not be shut down.",
       "where": [
-        "src/lockLeave.tsx:27"
+        "src/lockLeave.tsx:31"
       ],
       "state": "draft",
       "translation": "컴퓨터를 종료할 수 없습니다."
@@ -62,7 +96,7 @@
     "bTcgQgXA": {
       "source": "The network could not be joined.",
       "where": [
-        "src/lockLeave.tsx:90"
+        "src/lockLeave.tsx:101"
       ],
       "state": "draft",
       "translation": "네트워크에 연결할 수 없습니다."
@@ -70,8 +104,8 @@
     "ADctrKOY": {
       "source": "Restart?",
       "where": [
-        "src/lockLeave.tsx:96",
-        "src/lockLeave.tsx:99"
+        "src/lockLeave.tsx:108",
+        "src/lockLeave.tsx:111"
       ],
       "state": "draft",
       "translation": "재시동하겠습니까?"
@@ -79,8 +113,8 @@
     "4cRu0Drf": {
       "source": "Shut Down?",
       "where": [
-        "src/lockLeave.tsx:96",
-        "src/lockLeave.tsx:99"
+        "src/lockLeave.tsx:108",
+        "src/lockLeave.tsx:111"
       ],
       "state": "draft",
       "translation": "시스템을 종료하겠습니까?"
@@ -88,7 +122,7 @@
     "Sq_3-RoA": {
       "source": "Open apps will be closed.",
       "where": [
-        "src/lockLeave.tsx:100"
+        "src/lockLeave.tsx:112"
       ],
       "state": "draft",
       "translation": "열려 있는 앱이 닫힙니다."
@@ -96,7 +130,7 @@
     "dEgA5A3C": {
       "source": "Cancel",
       "where": [
-        "src/lockLeave.tsx:103"
+        "src/lockLeave.tsx:115"
       ],
       "state": "draft",
       "translation": "취소"
@@ -104,7 +138,7 @@
     "6z9W13KB": {
       "source": "Restart",
       "where": [
-        "src/lockLeave.tsx:106",
+        "src/lockLeave.tsx:118",
         "src/lockStatus.tsx:148"
       ],
       "state": "draft",
@@ -113,32 +147,32 @@
     "ptoeFx-w": {
       "source": "Shut Down",
       "where": [
-        "src/lockLeave.tsx:106",
+        "src/lockLeave.tsx:118",
         "src/lockStatus.tsx:149"
       ],
       "state": "draft",
       "translation": "시스템 종료"
     },
-    "fvg2KTA4": {
-      "source": "Restarting…",
+    "Zgf7O5cS": {
+      "source": "Somebody else",
       "where": [
-        "src/lockLeave.tsx:111"
+        "src/lockLeave.tsx:128"
       ],
       "state": "draft",
-      "translation": "재시동 중…"
+      "translation": "다른 사람"
     },
-    "XfjWYGc4": {
-      "source": "Shutting down…",
+    "1tz1L0HQ": {
+      "source": "Other people",
       "where": [
-        "src/lockLeave.tsx:111"
+        "src/lockLeave.tsx:128"
       ],
       "state": "draft",
-      "translation": "시스템 종료 중…"
+      "translation": "다른 사람들"
     },
     "c-BHuTSt": {
       "source": "Some apps may have been closed.",
       "where": [
-        "src/lockLeave.tsx:115"
+        "src/lockLeave.tsx:129"
       ],
       "state": "draft",
       "translation": "일부 앱이 닫혔을 수 있습니다."
@@ -443,7 +477,7 @@
       "source": "Sign In",
       "where": [
         "src/lockPassword.tsx:146",
-        "src/lockScreen.tsx:74"
+        "src/lockScreen.tsx:75"
       ],
       "state": "draft",
       "translation": "로그인"
@@ -451,7 +485,7 @@
     "TVjQaWt2": {
       "source": "Lock Screen",
       "where": [
-        "src/lockScreen.tsx:74"
+        "src/lockScreen.tsx:75"
       ],
       "state": "draft",
       "translation": "잠금 화면"
@@ -459,7 +493,7 @@
     "YQsxQBYC": {
       "source": "{$time}, {$date}",
       "where": [
-        "src/lockScreen.tsx:79"
+        "src/lockScreen.tsx:80"
       ],
       "state": "draft",
       "translation": "{$time}, {$date}"

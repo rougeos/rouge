@@ -78,7 +78,7 @@ one more in `keys`, which is answered as any other: so a program that hangs with
 **A menu, the bar and a question are closed** as a password is checked, as somebody else is asked for, and before the
 screen goes dark. So the key that lights it again finds nothing open.
 
-**Tab goes from the password's field to the bar** (T2219), but for the sign-in screen, whose bar has nothing for the keys. The program is told of that Tab, or `backtab`, and
+**Tab goes from the password's field to the bar** (T2219). The program is told of that Tab, or `backtab`, and
 from there on of the same keys as in a menu, until `{"bar":"closed"}`:
 
 - The first character that is typed is the password's, as if nothing had been, and closes the bar. So the Return
@@ -115,6 +115,17 @@ of a percent.
 The last three stand until the next key, or for 10 s. `closed` says that apps were asked to close before that. No
 name and no number of anything is told.
 
+**At the sign-in screen** (T2455) there is `restart` and `shutDown` alone, and the compositor asks the leave service
+itself, as there is no desktop (`leave_service.rs`):
+
+- The question is the same, with no apps to speak of.
+- `goes` is from yes on. As soon as the call itself is out, no key and no press counts, also those on the program.
+- `begun`: the computer goes, and nobody can take that back. The program shows the time and what happens, and no
+  field, nobody and no bar. It ends with `failed`, by the service's word or after 35 s.
+- `people` has two more with it: `"people":["tom"],"others":1`. Those are the ones who are signed in and on this
+  screen, by the sign-in name, and how many others there are, whom the screen has no name for.
+- `held`: the system has to finish something first. What and whose is not told.
+
 `join` is there after a saved network was chosen here: `goes` while the desktop's program joins it, for 100 s at most,
 and `failed` until the next key, or for 10 s. Nothing says which network, and nothing is said of one that was joined.
 
@@ -131,7 +142,7 @@ these, the one that it has is the last, and choosing it does nothing.)
 | `{"submit":"now"}` | Return. After a press on it, once for each press, and not with an empty field, but for somebody who is signed in |
 | `{"choose":"tom"}` | At the sign-in screen: this person is chosen, by the sign-in name. After a press on it, once for each press, and only one of `people`. It empties the field and gives up a sign-in that runs. **On a person's own locked screen**, with `others`: the service is asked to bring that person forward. It empties the field and ends a check. Null is somebody else, who is then picked at the sign-in screen. While `change` is true it counts nowhere |
 | `{"menu":"open"}`, `{"menu":"closed"}` | `open` after a press on it, once for each press; else, and while it rests or a password is checked, it is answered with `closed`. After one that comes while it rests it is told a state anew, and is at rest once it has drawn that: the menu may be on the picture before |
-| `{"start":"restart"}` | One of the list above. After a press on it, once for each press, not while a password is checked, and never at the sign-in screen, which has no desktop to do it. Sleep goes on at once, and the others have the question first |
+| `{"start":"restart"}` | One of the list above. After a press on it, once for each press, and not while a password is checked, or somebody signs in. At the sign-in screen there is no `sleep`. Sleep goes on at once, and the others have the question first |
 | `{"join":"7f3a90c2"}` | A saved network, by the network service's id for it: 1 to 64 letters and digits, and anything else ends the program. As `start`, and 5 s after the last one at the earliest. (One with no password is joined only while the computer is on no network: lock-and-sign-in.md, section 8) |
 | `{"layout":0}` | The keyboard layout to type with, by its place in the state's `layouts`; one that is not there does nothing, and none does before a state with these `layouts` is drawn. As `start`. It holds until the way in, a sleep or another session, or until the cover is seen on the main screen |
 | `{"answer":"yes"}`, `{"answer":"no"}` | To that question. `yes` after a press on it that began when the question was drawn |

@@ -19,26 +19,60 @@
       "state": "draft",
       "translation": "({$user})"
     },
+    "fvg2KTA4": {
+      "source": "Restarting…",
+      "where": [
+        "src/lockGoing.tsx:39",
+        "src/lockLeave.tsx:123"
+      ],
+      "state": "draft",
+      "translation": "Reiniciando…"
+    },
+    "XfjWYGc4": {
+      "source": "Shutting down…",
+      "where": [
+        "src/lockGoing.tsx:39",
+        "src/lockLeave.tsx:123"
+      ],
+      "state": "draft",
+      "translation": "Desligando…"
+    },
     "kqX_TGv3": {
       "source": "Some apps are still open. Unlock the screen first.",
       "where": [
-        "src/lockLeave.tsx:20"
+        "src/lockLeave.tsx:21"
       ],
       "state": "draft",
       "translation": "Alguns apps ainda estão abertos. Desbloqueie a tela primeiro."
     },
+    "CiH_eYx-": {
+      "source": "Everybody has to sign out first. Still signed in:",
+      "where": [
+        "src/lockLeave.tsx:24"
+      ],
+      "state": "draft",
+      "translation": "Todas as pessoas precisam encerrar a sessão primeiro. Ainda com a sessão iniciada:"
+    },
     "OPRGkqKw": {
       "source": "Other people are signed in. Unlock the screen first.",
       "where": [
-        "src/lockLeave.tsx:23"
+        "src/lockLeave.tsx:24"
       ],
       "state": "draft",
       "translation": "Há outras pessoas com a sessão iniciada. Desbloqueie a tela primeiro."
     },
+    "-DtJ4W68": {
+      "source": "The computer has to finish something first. Try again in a few minutes.",
+      "where": [
+        "src/lockLeave.tsx:27"
+      ],
+      "state": "draft",
+      "translation": "O computador precisa concluir algo primeiro. Tente novamente em alguns minutos."
+    },
     "9yqusutl": {
       "source": "The computer could not go to sleep.",
       "where": [
-        "src/lockLeave.tsx:25"
+        "src/lockLeave.tsx:29"
       ],
       "state": "draft",
       "translation": "Não foi possível colocar o computador em repouso."
@@ -46,7 +80,7 @@
     "aYZy0131": {
       "source": "The computer could not be restarted.",
       "where": [
-        "src/lockLeave.tsx:26"
+        "src/lockLeave.tsx:30"
       ],
       "state": "draft",
       "translation": "Não foi possível reiniciar o computador."
@@ -54,7 +88,7 @@
     "xVRuq6_o": {
       "source": "The computer could not be shut down.",
       "where": [
-        "src/lockLeave.tsx:27"
+        "src/lockLeave.tsx:31"
       ],
       "state": "draft",
       "translation": "Não foi possível desligar o computador."
@@ -62,7 +96,7 @@
     "bTcgQgXA": {
       "source": "The network could not be joined.",
       "where": [
-        "src/lockLeave.tsx:90"
+        "src/lockLeave.tsx:101"
       ],
       "state": "draft",
       "translation": "Não foi possível conectar-se à rede."
@@ -70,8 +104,8 @@
     "ADctrKOY": {
       "source": "Restart?",
       "where": [
-        "src/lockLeave.tsx:96",
-        "src/lockLeave.tsx:99"
+        "src/lockLeave.tsx:108",
+        "src/lockLeave.tsx:111"
       ],
       "state": "draft",
       "translation": "Reiniciar?"
@@ -79,8 +113,8 @@
     "4cRu0Drf": {
       "source": "Shut Down?",
       "where": [
-        "src/lockLeave.tsx:96",
-        "src/lockLeave.tsx:99"
+        "src/lockLeave.tsx:108",
+        "src/lockLeave.tsx:111"
       ],
       "state": "draft",
       "translation": "Desligar?"
@@ -88,7 +122,7 @@
     "Sq_3-RoA": {
       "source": "Open apps will be closed.",
       "where": [
-        "src/lockLeave.tsx:100"
+        "src/lockLeave.tsx:112"
       ],
       "state": "draft",
       "translation": "Os apps abertos serão fechados."
@@ -96,7 +130,7 @@
     "dEgA5A3C": {
       "source": "Cancel",
       "where": [
-        "src/lockLeave.tsx:103"
+        "src/lockLeave.tsx:115"
       ],
       "state": "draft",
       "translation": "Cancelar"
@@ -104,7 +138,7 @@
     "6z9W13KB": {
       "source": "Restart",
       "where": [
-        "src/lockLeave.tsx:106",
+        "src/lockLeave.tsx:118",
         "src/lockStatus.tsx:148"
       ],
       "state": "draft",
@@ -113,32 +147,32 @@
     "ptoeFx-w": {
       "source": "Shut Down",
       "where": [
-        "src/lockLeave.tsx:106",
+        "src/lockLeave.tsx:118",
         "src/lockStatus.tsx:149"
       ],
       "state": "draft",
       "translation": "Desligar"
     },
-    "fvg2KTA4": {
-      "source": "Restarting…",
+    "Zgf7O5cS": {
+      "source": "Somebody else",
       "where": [
-        "src/lockLeave.tsx:111"
+        "src/lockLeave.tsx:128"
       ],
       "state": "draft",
-      "translation": "Reiniciando…"
+      "translation": "Outra pessoa"
     },
-    "XfjWYGc4": {
-      "source": "Shutting down…",
+    "1tz1L0HQ": {
+      "source": "Other people",
       "where": [
-        "src/lockLeave.tsx:111"
+        "src/lockLeave.tsx:128"
       ],
       "state": "draft",
-      "translation": "Desligando…"
+      "translation": "Outras pessoas"
     },
     "c-BHuTSt": {
       "source": "Some apps may have been closed.",
       "where": [
-        "src/lockLeave.tsx:115"
+        "src/lockLeave.tsx:129"
       ],
       "state": "draft",
       "translation": "Alguns apps podem ter sido fechados."
@@ -457,7 +491,7 @@
       "source": "Sign In",
       "where": [
         "src/lockPassword.tsx:146",
-        "src/lockScreen.tsx:74"
+        "src/lockScreen.tsx:75"
       ],
       "state": "draft",
       "translation": "Entrar"
@@ -465,7 +499,7 @@
     "TVjQaWt2": {
       "source": "Lock Screen",
       "where": [
-        "src/lockScreen.tsx:74"
+        "src/lockScreen.tsx:75"
       ],
       "state": "draft",
       "translation": "Tela de Bloqueio"
@@ -473,7 +507,7 @@
     "YQsxQBYC": {
       "source": "{$time}, {$date}",
       "where": [
-        "src/lockScreen.tsx:79"
+        "src/lockScreen.tsx:80"
       ],
       "state": "draft",
       "translation": "{$time}, {$date}"
