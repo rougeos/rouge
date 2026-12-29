@@ -4897,6 +4897,55 @@ def t_trial_no_entry():
            "marked good", "pass" if ok else "fail", "\n".join(ev))
 
 
+def t_trial_odd_entry():
+    """G10 (task T2626): bootc cannot be asked while a start entry is one it
+    cannot read. The updater moves aside what is not this system's, keeps and
+    names a damaged one of ours, and goes back once it is whole again."""
+    tid = "G10"
+    ev, ok = [], False
+    m = Machine(tid, overlay(tid))
+    v = m.start()
+    try:
+        v.login(300)
+        v.run(INSECURE)
+        a, verity = image_digest(v), booted_digest(v)
+        x = first_version(v, ev)
+        kept = v.run(f"ls /boot >/dev/null; grep -l {verity} /boot/loader/entries/*.conf")[1].strip().splitlines()[-1]
+        v.run("cd /boot/loader/entries && printf 'title Another system\\nefi /EFI/other.efi\\n' >zz-other.conf && "
+              ": >empty.conf && sync && cd /", check=True)
+        rc, out = v.run("bootc status >/dev/null 2>&1")
+        rs, said = v.run("rouge-update status 2>&1", timeout=300)
+        there = entry_names(v)
+        ev.append(f"a foreign and an empty entry: bootc status {rc}; rouge-update status {rs}, entries {there}:\n{said}")
+        ok = rc != 0 and rs != 0 and "zz-other.conf" in said and {"zz-other.conf", "empty.conf"} <= set(there)
+        v.run(f"sed -i '/^version /d' {kept} && sync", check=True)
+        before = v.run(f"sha256sum {kept}")[1].strip()
+        rb, said = v.run("rouge-update back 2>&1", timeout=900)
+        after = v.run(f"sha256sum {kept}")[1].strip()
+        aside = v.run("ls /boot/loader/entries.aside")[1].split()
+        ev.append(f"our older entry without its version line: rouge-update back {rb}; aside {aside}; "
+                  f"that entry unchanged: {before == after}:\n{said}")
+        ok &= (rb != 0 and "is damaged" in said and before == after and {"zz-other.conf", "empty.conf"} <= set(aside)
+               and not {"zz-other.conf", "empty.conf"} & set(entry_names(v)))
+        v.run(f"echo 'version 1' >>{kept} && sync", check=True)
+        rb, said = v.run("rouge-update back 2>&1", timeout=900)
+        ran = reboot_until_login(v)[0]
+        now = image_digest(v) if ran else None
+        ev.append(f"the line added: rouge-update back {rb}; after the restart runs {now} (before the update {a}, "
+                  f"after it {x}); entries {entry_names(v)}:\n{said}")
+        ok &= rb == 0 and now == a
+        v.poweroff()
+    except Exception as e:  # noqa: BLE001
+        ok = False
+        ev.append(f"harness error: {e!r}")
+    finally:
+        m.stop()
+    record(tid, "A start entry that bootc cannot read does not stop going back",
+           "`status` names it and writes nothing; `back` moves aside the entries that are not ours and deletes none; "
+           "our own damaged entry stays as it is and is named; with its line added, the computer goes back",
+           "pass" if ok else "fail", "\n".join(ev))
+
+
 def t_trial_never():
     """G3: a version that comes up and never gets good (multi-user.target is
     never reached; the deadline cut to 60 s in this image) is left after three
@@ -5347,7 +5396,7 @@ TABLE = [
     Part("ST", ("--between", "between,newest,later"), numbered("ST", 1, 3)),
     # A version on trial, and signatures (task T1546), in a part with room
     # that every run has.
-    Part("G", ("--trial", "good", "--signature", "two"), ("G1", "G8") + numbered("TS", 1, 4)),
+    Part("G", ("--trial", "good", "--signature", "two"), ("G1", "G8", "G10") + numbered("TS", 1, 4)),
     Part("GF", ("--trial", "failed"), numbered("G", 4, 7) + ("G9",)),
     Part("GP", ("--trial", "panic"), ("G2",)),
     Part("GN", ("--trial", "never"), ("G3",)),
@@ -5566,6 +5615,7 @@ def main():
         if A.trial == "good":
             t_trial_good()
             t_trial_no_entry()
+            t_trial_odd_entry()
         if A.trial == "failed":
             t_trial_failed()
             t_trial_failed("G5", "D")

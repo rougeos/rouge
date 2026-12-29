@@ -1131,7 +1131,92 @@ def readable_entry(path):
             t = f.read(65536).decode()
     except (OSError, UnicodeDecodeError):
         return False
-    return all(re.search(rf"^(?:{k})[ \t]+\S", t, re.M) for k in ("version", "uki|efi|linux"))
+    # bootc takes a space, and only a space, between a key and its value.
+    return all(re.search(rf"^[ \t]*(?:{k}) +\S", t, re.M) for k in ("version", "uki|efi|linux"))
+
+
+# A file in the loader's entries that is not one of this system's stops bootc
+# from saying anything: no update, no going back. It is moved, never deleted,
+# to a folder beside them that neither the loader nor bootc reads (bootc
+# removes what else lies in the entries' own folder when it writes new ones).
+ASIDE = "entries.aside"
+# Set while the lock is held by a run that changes versions: bootc_status()
+# may then move such a file. `status` writes nothing.
+MAY_MOVE = False
+
+
+def odd_entries(folder):
+    """[(name, ours)] of the .conf files in `folder` that are not ours, or are
+    ours and cannot be read. "Ours", when in doubt: bootc's name for its
+    entries, a mention of composefs, or a content that cannot be looked at."""
+    try:
+        names = sorted(n for n in os.listdir(folder) if n.endswith(".conf"))
+    except OSError:
+        return []
+    out = []
+    for name in names:
+        path = os.path.join(folder, name)
+        data = b""
+        try:
+            if stat.S_ISREG(os.lstat(path).st_mode):
+                with open(path, "rb") as f:
+                    data = f.read(65536)
+            regular = True
+        except OSError:
+            regular = False
+        ours = (name.lower().startswith("bootc_") or b"composefs" in data.lower() or not regular
+                or len(data) == 65536)
+        if not ours or os.path.isdir(path) or not readable_entry(path):
+            out.append((name, ours))
+    return out
+
+
+def set_aside_strangers():
+    """Move the entries that are not ours out of the loader's folders. True
+    when one was moved."""
+    moved = False
+    for folder in (ENTRIES, STAGED_ENTRIES):
+        for name, ours in odd_entries(folder):
+            if ours:
+                continue
+            loader = os.path.dirname(folder)
+            aside = os.path.join(loader, ASIDE)
+            try:
+                fd = os.open(loader, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+                try:
+                    os.makedirs(aside, exist_ok=True)
+                    to, n = os.path.join(aside, name), 0
+                    while os.path.lexists(to):
+                        n += 1
+                        to = os.path.join(aside, f"{name}.{n}")
+                    os.rename(os.path.join(folder, name), to)
+                    moved = True
+                    sync_folder(fd)
+                finally:
+                    os.close(fd)
+            except OSError as e:
+                say(4, f"a start entry that is not this system's cannot be moved aside ({str(e)[:TEXT_MAX]})")
+                continue
+            say(4, f"{text(name)} in {folder} is not a start entry of this system and kept the system's state from "
+                   f"being read; it was moved to {aside}, nothing was deleted")
+    return moved
+
+
+def entry_notes():
+    """What a person can do about the entries bootc may have failed on, a line
+    each, to follow its own words."""
+    out = []
+    for folder in (ENTRIES, STAGED_ENTRIES):
+        for name, ours in odd_entries(folder):
+            path = os.path.join(folder, text(name) or "?")
+            if ours:
+                out.append(f"The start entry {path} is damaged. It is left as it is, as this computer may need it to "
+                           f"start. If it has no line that begins with 'version ', add the line 'version 1'; if it is "
+                           f"empty, move it out of that folder.")
+            else:
+                out.append(f"The start entry {path} is not one of this system's and may be the reason: the next "
+                           f"update or `rouge-update back` moves it aside.")
+    return "".join("\n" + line for line in out)
 
 
 def drop_broken_staged(folder=STAGED_ENTRIES, staged_mark="/run/composefs/staged-deployment", broken=False):
@@ -1752,8 +1837,11 @@ def step_good(c):
 def bootc_status():
     """bootc's status as an object."""
     r, out, err = bounded([BOOTC, "status", "--format", "json"])
+    if r and MAY_MOVE and set_aside_strangers():
+        r, out, err = bounded([BOOTC, "status", "--format", "json"])
     if r:
-        raise Stop(1, f"Cannot read the system's state: {tail(err) or tail(out.decode(errors='replace'))}")
+        raise Stop(1, f"Cannot read the system's state: {tail(err) or tail(out.decode(errors='replace'))}"
+                      f"{entry_notes()}")
     try:
         return json_object(out, "the system's state")
     except SHAPE_ERRORS as e:
@@ -2926,11 +3014,14 @@ def run_then(records=None, sleep=time.sleep, lock=None, update=None, current=Non
 
 @contextlib.contextmanager
 def held_lock():
+    global MAY_MOVE
     fd = open_lock(LOCK)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
+        MAY_MOVE = True
         yield
     finally:
+        MAY_MOVE = False
         os.close(fd)
 
 
@@ -3411,6 +3502,7 @@ def open_lock(path):
 
 
 def main():
+    global MAY_MOVE
     parsed = parse_args(sys.argv[1:])
     if parsed is None:
         print(__doc__.split("\n\n")[1], file=sys.stderr)
@@ -3451,6 +3543,7 @@ def main():
         lock = open_lock(LOCK)
         if what == "boot":
             fcntl.flock(lock, fcntl.LOCK_EX)
+            MAY_MOVE = True
             drop_broken_staged()
             fallback_once_good(lock)
             return 0
@@ -3461,6 +3554,7 @@ def main():
                 code, message = when_busy(what)
                 print(message, file=sys.stderr if code else sys.stdout)
                 return code
+        MAY_MOVE = True
         if what == "back":
             run_back()
         elif what == "again":
