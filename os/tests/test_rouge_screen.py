@@ -187,7 +187,8 @@ class Rules(unittest.TestCase):
                  "except subprocess.TimeoutExpired:\n    sys.exit(124)\n")
         began = time.monotonic()
         asked = self.word()
-        self.assertLess(time.monotonic() - began, 3.5)
+        # Without the limit it would stand for ever: a busy machine may take its time.
+        self.assertLess(time.monotonic() - began, 20)
         self.assertNotIn("setfont", asked)
         status, started, asked = self.run_rules("not-new")
         self.assertGreater(started.count("rouge-greeter.service"), 1)

@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-29T11:51Z
-blocked: Waiting for the first image with D478 speech and the T2607 grid review. Listen for the selected item and folder count, compare Alt+Left with the primary Back shortcut and check focus on the installed desktop. Hosted transcripts cover neither voice output nor devices.
+updated: 2026-12-29T13:05Z
+blocked: Repeat the Files keyboard route with the desktop 72 binaries, then listen on the first image with D478 speech. Check the new Linux list role, Shift selection, folder counts, the Back shortcut and focus.
 parent: T118
 ---
 
@@ -79,3 +79,7 @@ Use an isolated Linux desktop, a private session bus and generated Home. Leave t
   - The sampled routes are an estimated 8–18 active engineering hours with focused retests. Allow 2–4 for the silent grid, 1–3 for view confirmation, 4–8 for stale counts, and 1–2.5 for the shortcut and repeated names. Count shared changes once.
   - If the shipping reader handles counts, the estimate falls to about 4–10 hours. This excludes other workflows, full build waits and installed speech.
 - 2026-12-29T11:51Z blocked: Waiting for the first image with D478 speech and the T2607 grid review. Listen for the selected item and folder count, compare Alt+Left with the primary Back shortcut and check focus on the installed desktop. Hosted transcripts cover neither voice output nor devices.
+- 2026-12-29T12:12Z Kit T2602 traced the wrong row count to the reader’s cache when focus and replacement rows arrive together. The first test used Orca 50.3. The same behavior in 51.2 is a source reading only. OS is weighing a shared repair. Keep the one-row and five-row cases for the shipping reader.
+- 2026-12-29T13:05Z Kit T2607 is in the desktop 72 candidate at 98b52d0e38. Checked the two revised Files test lines against IconGrid. Linux exposes the view as a list with options and macOS keeps the grid.
+  - Kit’s Orca 50.3 trial heard the name and position on entry and arrow presses, and the selected segment on Space. Extending with Shift is still silent. Repeat the actual Files route with the matching desktop build and retain the one-row and five-row counts.
+- 2026-12-29T13:05Z blocked: Repeat the Files keyboard route with the desktop 72 binaries, then listen on the first image with D478 speech. Check the new Linux list role, Shift selection, folder counts, the Back shortcut and focus.
