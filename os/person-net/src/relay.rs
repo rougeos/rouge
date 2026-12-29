@@ -86,10 +86,11 @@ fn in_net(who: IpAddr, (net, bits): (IpAddr, u32)) -> bool {
 }
 
 impl Computer {
-    /// Whether the network of `home` is still there, with the address `at`:
-    /// the same interface, not lost since. Other addresses may come and go.
-    pub fn still(&self, home: &Home, at: IpAddr) -> bool {
-        self.homes.iter().any(|h| (h.link, &h.lost) == (home.link, &home.lost) && h.addresses().any(|a| a == at))
+    /// The network of `home` as it is now, where it is still there with the
+    /// address `at`: the same interface, not lost since. Other addresses may
+    /// come and go.
+    pub fn current(&self, home: &Home, at: IpAddr) -> Option<&Home> {
+        self.homes.iter().find(|h| (h.link, &h.lost) == (home.link, &home.lost) && h.addresses().any(|a| a == at))
     }
 
     /// Whether an answer that came by `home` may be a device's there. What

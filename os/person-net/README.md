@@ -156,7 +156,8 @@ for that app (D454): the word `reached` in
 - **Nothing runs** while no app has a yes. With one, the service sleeps until
   such an app runs, and then looks once a second.
 - **Not reached:** a device that uses an `fe80::` address; a second person's app
-  on a port that another person's already has.
+  on a port that another person's already has; a server that waits for data
+  before it takes a connection (`TCP_DEFER_ACCEPT`).
 - **A port is the computer's too.** While it is offered, a program of the
   computer's gets it on the loopback and on other addresses, but cannot take it
   on all addresses at once.

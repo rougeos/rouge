@@ -87,7 +87,7 @@ fn allowed() -> Res<BTreeSet<String>> {
 /// the ID's `-` as `\x2d`.
 fn app_of(scope: &str) -> Option<String> {
     let (id, n) = scope.strip_prefix("app-flatpak-")?.strip_suffix(".scope")?.rsplit_once('-')?;
-    n.bytes().all(|c| c.is_ascii_digit()).then(|| id.replace("\\x2d", "-"))
+    (!n.is_empty() && n.bytes().all(|c| c.is_ascii_digit())).then(|| id.replace("\\x2d", "-"))
 }
 
 /// The control groups of the person's apps that run, by the number that the
@@ -192,6 +192,8 @@ impl Diag {
                 }
                 is_whole &= head[6] & 0x10 == 0; // NLM_F_DUMP_INTR
                 match u16::from_ne_bytes([head[4], head[5]]) {
+                    // A list that could not be finished says so at its end.
+                    3 if body.get(..4).is_some_and(|b| number(b) != 0) => return Err("sock_diag does not finish its list".into()),
                     3 => return Ok(is_whole.then_some(all)),
                     2 => {
                         let why = body.get(..4).map_or(0, |b| (number(b) as i32).wrapping_neg());
@@ -277,6 +279,12 @@ fn is_device(computer: &Computer, home: &Home, inside: &BTreeSet<IpAddr>, who: I
     !link_local && !who.is_loopback() && !inside.contains(&who) && computer.takes(home, who)
 }
 
+/// A new socket, closed in what is started.
+fn socket(family: libc::c_int, kind: libc::c_int, protocol: libc::c_int) -> Res<OwnedFd> {
+    let fd = ok("socket", unsafe { libc::socket(family, kind | libc::SOCK_CLOEXEC, protocol) } as i64)?;
+    Ok(unsafe { OwnedFd::from_raw_fd(fd as RawFd) })
+}
+
 /// Sizes and patience of a socket of ours; a listener hands them on to what it
 /// takes.
 fn set_up(s: &OwnedFd) -> Res<()> {
@@ -289,21 +297,13 @@ fn set_up(s: &OwnedFd) -> Res<()> {
 fn transparent(from: IpAddr) -> Res<OwnedFd> {
     let six = from.is_ipv6();
     let family = if six { libc::AF_INET6 } else { libc::AF_INET };
-    let kind = libc::SOCK_STREAM | libc::SOCK_NONBLOCK | libc::SOCK_CLOEXEC;
-    let fd = ok("socket", unsafe { libc::socket(family, kind, 0) } as i64)?;
-    let s = unsafe { OwnedFd::from_raw_fd(fd as RawFd) };
+    let s = socket(family, libc::SOCK_STREAM | libc::SOCK_NONBLOCK, 0)?;
     let (level, name) = if six { (libc::IPPROTO_IPV6, libc::IPV6_TRANSPARENT) } else { (libc::IPPROTO_IP, libc::IP_TRANSPARENT) };
     sys::set(&s, level, name, &1)?;
     sys::set(&s, libc::SOL_SOCKET, libc::SO_MARK, &MARK)?;
     set_up(&s)?;
     sys::bind(&s, SocketAddr::new(from, 0))?;
     Ok(s)
-}
-
-fn diag_socket() -> Res<OwnedFd> {
-    let kind = libc::SOCK_RAW | libc::SOCK_CLOEXEC;
-    let fd = ok("netlink", unsafe { libc::socket(libc::AF_NETLINK, kind, libc::NETLINK_SOCK_DIAG) } as i64)?;
-    Ok(unsafe { OwnedFd::from_raw_fd(fd as RawFd) })
 }
 
 fn ip_command(words: &[&str]) -> bool {
@@ -359,7 +359,10 @@ fn serve_inside(line: &mut UnixStream, ns: &Namespaces) -> Res<()> {
                     }
                 }
             }
-            [b'd'] => sys::send_files(line.as_raw_fd(), b"d", &[diag_socket()?.as_raw_fd()])?,
+            [b'd'] => {
+                let diag = socket(libc::AF_NETLINK, libc::SOCK_RAW, libc::NETLINK_SOCK_DIAG)?;
+                sys::send_files(line.as_raw_fd(), b"d", &[diag.as_raw_fd()])?;
+            }
             _ => sys::say_addresses(line, &crate::relay::addresses()?.into_iter().map(|a| a.2).collect::<Vec<_>>())?,
         }
     }
@@ -434,9 +437,7 @@ fn listen(link: u32, at: IpAddr, port: u16) -> Res<TcpListener> {
         return Err("no interface to listen on".into());
     }
     let family = if at.is_ipv6() { libc::AF_INET6 } else { libc::AF_INET };
-    let kind = libc::SOCK_STREAM | libc::SOCK_NONBLOCK | libc::SOCK_CLOEXEC;
-    let fd = ok("socket", unsafe { libc::socket(family, kind, 0) } as i64)?;
-    let s = unsafe { OwnedFd::from_raw_fd(fd as RawFd) };
+    let s = socket(family, libc::SOCK_STREAM | libc::SOCK_NONBLOCK, 0)?;
     if at.is_ipv6() {
         sys::set(&s, libc::IPPROTO_IPV6, libc::IPV6_V6ONLY, &1)?;
     }
@@ -517,6 +518,23 @@ impl Way {
         }
         Ok(())
     }
+
+    /// Before a reset: passes on what was already said, as far as that goes
+    /// without waiting. No end is told that all was said.
+    fn last(&mut self, mut from: &TcpStream, mut to: &TcpStream) {
+        for _ in 0..64 {
+            if self.at == self.end {
+                match from.read(&mut self.held) {
+                    Ok(n @ 1..) => (self.at, self.end) = (0, n),
+                    _ => return,
+                }
+            }
+            match to.write(&self.held[self.at..self.end]) {
+                Ok(n) => self.at += n,
+                Err(_) => return,
+            }
+        }
+    }
 }
 
 /// One connection from a device, and its other half inside. It is ended with a
@@ -561,22 +579,24 @@ impl Conn {
         (if is_out { -1 } else { self.ends[end].as_raw_fd() }, wants)
     }
 
-    /// After a wait: passes what can be passed. False when it is done or broken.
+    /// After a wait: passes what can be passed. False when it is done or broken;
+    /// of a broken one, what was said before still goes on.
     fn carry(&mut self) -> bool {
+        let mut is_broken = false;
         for end in 0..2 {
-            if self.seen[end] & (libc::POLLERR | libc::POLLNVAL) != 0 {
-                return false;
-            }
+            is_broken |= self.seen[end] & (libc::POLLERR | libc::POLLNVAL) != 0;
             self.is_hung[end] |= self.seen[end] & libc::POLLHUP != 0 && self.wants(end) == 0;
         }
         if self.seen != [0; 2] {
             let [outer, inner] = &self.ends;
             let [up, down] = &mut self.ways;
-            if up.flow(outer, inner).is_err() || down.flow(inner, outer).is_err() {
-                return false;
+            is_broken = is_broken || up.flow(outer, inner).is_err() || down.flow(inner, outer).is_err();
+            if is_broken {
+                up.last(outer, inner);
+                down.last(inner, outer);
             }
         }
-        !self.is_done()
+        !is_broken && !self.is_done()
     }
 
     fn is_done(&self) -> bool {
@@ -684,12 +704,17 @@ pub fn reached() -> Res<()> {
     // When to look at what listens and at the networks again.
     let mut look = Some(Instant::now());
     loop {
-        if look.is_some_and(|at| at <= Instant::now()) {
+        let is_looking = look.is_some_and(|at| at <= Instant::now());
+        if is_looking {
             let is_running = scopes(&slice).values().any(|app| yes.contains(app));
             let listeners = if is_running { inside.listening()? } else { Vec::new() };
             computer = if is_running { Computer::now(Path::new("/sys/class/net"))? } else { Computer::default() };
             let wanted = offered(&listeners, app_at(&yes));
-            doors.retain(|d| wanted.contains(&(d.port, d.at.is_ipv6())) && computer.still(&d.home, d.at));
+            // A door's network is as it is now: what is at home on it changes.
+            doors.retain_mut(|d| {
+                let now = computer.current(&d.home, d.at).filter(|_| wanted.contains(&(d.port, d.at.is_ipv6())));
+                now.map(|h| d.home = h.clone()).is_some()
+            });
             for home in &computer.homes {
                 for at in home.addresses() {
                     for &(port, _) in wanted.iter().filter(|w| w.1 == at.is_ipv6()) {
@@ -711,7 +736,7 @@ pub fn reached() -> Res<()> {
             // and what is being made for a port that is no longer offered.
             conns.retain(|c| {
                 let is_wanted = c.app.as_ref().map_or_else(|| wanted.contains(&(c.port, c.from.is_ipv6())), |app| yes.contains(app));
-                is_wanted && computer.still(&c.home, c.at)
+                is_wanted && computer.current(&c.home, c.at).is_some()
             });
             let pause = if is_running { Some(LOOK) } else { holder.is_none().then_some(10 * LOOK) };
             look = pause.map(|p| Instant::now() + p);
@@ -720,12 +745,14 @@ pub fn reached() -> Res<()> {
         let mut watched: Vec<(RawFd, libc::c_short)> =
             vec![(answers.0.as_raw_fd(), libc::POLLIN), (apps.0.as_raw_fd(), libc::POLLIN)];
         watched.push((holder.as_ref().map_or(-1, |s| s.as_raw_fd()), libc::POLLIN));
+        // The child speaks only when asked: else it has ended.
+        watched.push((inside.child.line.as_raw_fd(), libc::POLLIN));
         watched.extend(doors.iter().map(|d| (d.socket.as_raw_fd(), libc::POLLIN)));
         watched.extend(conns.iter().flat_map(|c| [c.watched(0), c.watched(1)]));
         let until = conns.iter().filter(|c| c.app.is_none()).map(|c| c.until).chain(look).min();
         let got = sys::poll(&watched, sys::ms_until(until))?;
-        doors.iter_mut().zip(&got[3..]).for_each(|(d, got)| d.is_knocked = *got != 0);
-        let of_conns = got[3 + doors.len()..].chunks(2);
+        doors.iter_mut().zip(&got[4..]).for_each(|(d, got)| d.is_knocked = *got != 0);
+        let of_conns = got[4 + doors.len()..].chunks(2);
         conns.iter_mut().zip(of_conns).for_each(|(c, got)| c.seen = [got[0], got[1]]);
 
         // What the person says, before anything else is done.
@@ -741,7 +768,17 @@ pub fn reached() -> Res<()> {
             apps.read("");
             look = Some(Instant::now());
         }
-        join::keep(uid, &ns, &mut holder, got[2] != 0)?;
+        if got[3] != 0 {
+            return Err("the child inside has ended".into());
+        }
+        // A holder that is gone is asked for when a look is due, not after
+        // every wait: each try may take a moment, in which nothing is passed.
+        if got[2] != 0 && look.is_none() {
+            look = Some(Instant::now() + 10 * LOOK);
+        }
+        if got[2] != 0 || is_looking {
+            join::keep(uid, &ns, &mut holder, got[2] != 0)?;
+        }
 
         let mut i = 0;
         while i < conns.len() {
@@ -805,11 +842,13 @@ fn join_inside(
     if !is_device || !has_place(conns.iter().map(|c| c.from), from) {
         return Ok(None);
     }
+    // Made first: as little as possible lies between the question and the
+    // connection.
+    let inner = TcpStream::from(inside.socket(from)?);
     if !offered(&inside.listening()?, app_at).contains(&(door.port, from.is_ipv6())) {
         return Ok(None);
     }
     let to = SocketAddr::new(if from.is_ipv4() { INSIDE4.into() } else { INSIDE6.into() }, door.port);
-    let inner = TcpStream::from(inside.socket(from)?);
     start(&inner, to)?;
     Ok(Some(inner))
 }
@@ -835,7 +874,7 @@ mod tests {
     fn the_app_of_a_scope() {
         assert_eq!(app_of("app-flatpak-org.a.B-12.scope"), Some("org.a.B".into()));
         assert_eq!(app_of(r"app-flatpak-org.a.Hy\x2dPhen-12.scope"), Some("org.a.Hy-Phen".into()));
-        for no in ["app-org.a.B-12.scope", "app-flatpak-org.a.B.scope", "app-flatpak-org.a.B-x.scope", "app-flatpak-org.a.B-1.service"] {
+        for no in ["app-org.a.B-12.scope", "app-flatpak-org.a.B.scope", "app-flatpak-org.a.B-x.scope", "app-flatpak-org.a.B-.scope", "app-flatpak-org.a.B-1.service"] {
             assert_eq!(app_of(no), None, "{no}");
         }
     }
@@ -943,6 +982,8 @@ mod tests {
         assert!(asked(&[(20, 2 | 0x10, 1, message(LISTENING)), done.clone()], None).unwrap().is_none(), "interrupted");
         let why = |e: i32| (2, 0, 1, (-e).to_ne_bytes().to_vec());
         assert!(asked(&[why(libc::EPERM)], None).is_err());
+        let failed = (3, 2, 1, (-libc::ENOMEM).to_ne_bytes().to_vec());
+        assert!(asked(&[good(1, LISTENING), failed], None).is_err(), "a list that ends in an error");
         let of = Some(("192.0.0.2:5000".parse().unwrap(), "10.0.0.9:4000".parse().unwrap()));
         assert_eq!(asked(&[why(libc::ENOENT)], of).unwrap(), Some(Vec::new()));
     }
@@ -1080,6 +1121,31 @@ mod tests {
         assert!(c.carry());
         device.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
         assert_eq!(device.read(&mut [0; 1]).unwrap(), 0);
+    }
+
+    /// An app that answers and closes with some of the request unread resets the
+    /// connection: its answer still reaches the device, before the reset.
+    #[test]
+    fn what_an_app_said_before_it_reset_reaches_the_device() {
+        let (mut c, mut device, mut app) = carried();
+        device.write_all(b"request").unwrap();
+        c.seen = [libc::POLLIN, 0];
+        sys::poll(&[c.watched(0)], 5000).unwrap();
+        assert!(c.carry());
+        assert_ne!(sys::poll(&[(app.as_raw_fd(), libc::POLLIN)], 5000).unwrap(), [0]);
+        app.write_all(b"too much").unwrap();
+        drop(app); // with the request unread: a reset
+        std::thread::sleep(Duration::from_millis(100));
+        let got = sys::poll(&[c.watched(1)], 5000).unwrap();
+        assert_ne!(got[0] & libc::POLLERR, 0);
+        c.seen = [0, got[0]];
+        assert!(!c.carry());
+        drop(c);
+        let mut said = [0; 8];
+        device.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        device.read_exact(&mut said).unwrap();
+        assert_eq!(&said, b"too much");
+        assert_eq!(device.read(&mut said).unwrap_err().kind(), ErrorKind::ConnectionReset);
     }
 
     /// A connection that is let go before it is done ends with a reset.

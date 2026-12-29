@@ -4,7 +4,9 @@
 # of their answers.
 [Unit]
 Description=Apps that other devices at home may reach
-After=rouge-person-net.service
+# app.slice, which is watched, is there only once something is in it.
+Wants=app.slice
+After=rouge-person-net.service app.slice
 StartLimitIntervalSec=0
 
 [Service]

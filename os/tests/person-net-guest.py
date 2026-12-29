@@ -1164,6 +1164,15 @@ def reached():
     got = dial(REACH4, 6000, netns="")
     check("nor from this computer", got == "refused", got)
 
+    # An address that the cable gets after a port is offered there is of that
+    # network too.
+    here, there_too = "10.99.40.1", "10.99.40.2"
+    sh(f"ip -n t2334 addr add {there_too}/24 dev {far}")
+    sh(f"ip addr add {here}/24 dev {cable}")
+    got = wait(lambda: dial(REACH4, 6000, there_too) == f"first {there_too}", 10)
+    check("a subnet that the home network gets later is at home at every address", got, dial(REACH4, 6000, there_too))
+    sh(f"ip addr del {here}/24 dev {cable}; ip -n t2334 addr del {there_too}/24 dev {far}")
+
     set_up = marks(A)
     check("one rule for each family leads what is marked back, whatever its port",
           len(set_up[0]) == 2 and all("fwmark 0x4545 lookup 4545" in r for r in set_up[0]) and set_up[1] == ["1"] * 3, set_up)
@@ -1177,6 +1186,11 @@ def reached():
     check("a sandbox cannot put our mark on a socket", rc != 0 and "PermissionError" in o, o[-200:])
     sh(f"{person(A)} systemctl --user restart rouge-person-reached.service")
     check("a second start sets nothing differently", wait(lambda: dial(REACH4, 6000) != "refused", 20) and marks(A) == set_up, marks(A))
+
+    pid = service(A, "MainPID")
+    sh(f"pkill -KILL -P {pid}")
+    back = wait(lambda: service(A, "MainPID") not in (pid, "0") and dial(REACH4, 6000) == f"first {DEVICE4}", 20)
+    check("when the child inside is gone the service starts again", back, f"{pid} {service(A, 'MainPID')} {dial(REACH4, 6000)}")
 
     bound = " ".join(line.split()[3] for line in sh("ss -Hltn 'sport = :6000'")[1].splitlines())
     check("it listens on the computer's addresses at home, not on all",
@@ -1339,6 +1353,26 @@ def reached():
     wait(lambda: dial(REACH4, 6000) != "refused", 20)
     got = dial(REACH4, 6000)
     check("the second app is reached after a yes of its own", got == f"other {DEVICE4}", got)
+
+    # The second person's holder is away for a while: what passes goes on at its pace.
+    sh(f"{person(B)} systemctl --user stop rouge-person-net.socket rouge-person-net.service")
+    time.sleep(2)
+    began = time.time()
+    got = sh(f"ip netns exec t2334 /usr/bin/python3 -I {RUN}/pump.py {REACH4} 6002 4", 120)[1]
+    took = time.time() - began
+    check("while the holder is away connections pass as fast as before", got == "whole" and took < 15, f"{got[-200:]} {took:.1f} s")
+    sh(f"{person(B)} systemctl --user start rouge-person-net.socket rouge-person-net.service")
+
+    # Nothing has been started in app.slice yet, as right after signing in.
+    managed(B, f"/usr/bin/flatpak kill {APP}")
+    sh(f"{person(B)} systemctl --user stop rouge-person-reached.service app.slice")
+    sh(f"{person(B)} systemctl --user start rouge-person-reached.service")
+    time.sleep(3)
+    said = [service(B), service(B, "NRestarts"), service(B, "Result")]
+    check("it starts before anything is in app.slice", said == ["active", "0", "success"], said)
+    # The person's bus went with the slice.
+    sh(f"systemctl restart user@{uid(B)}.service")
+    time.sleep(3)
 
     fact("the units' lines", sh("journalctl -b -o cat --no-pager -t rouge-person-net | grep -v '^$' | tail -12")[1][-900:])
     for user in (A, B):
