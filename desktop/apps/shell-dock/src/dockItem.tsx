@@ -120,7 +120,11 @@ const Shade = tiwi.view`
   group-active:bg-black/30
 
   ${{
-    keyed: "ring-2 ring-focus-ring ring-inset",
+    keyed: `
+      ring-2
+      ring-focus-ring
+      ring-inset
+    `,
   }}
 `;
 
