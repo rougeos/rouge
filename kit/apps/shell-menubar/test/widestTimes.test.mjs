@@ -22,9 +22,9 @@ const widest = (time, language, formats) => {
 };
 const TEN = [...Array(10).keys()];
 
-test("a 12-hour clock: both halves of the day, and the hour's figures as they are", () => {
+test("a 12-hour clock: both halves of the day, and the 1 that ten, eleven and twelve all begin with", () => {
   assert.deepEqual(widest("4:09 PM", "en", "en_US"), TEN.flatMap((n) => [`${n}:${n}${n} AM`, `${n}:${n}${n} PM`]));
-  assert.deepEqual(widest("12:09 PM", "en", "en_US"), TEN.flatMap((n) => [`${n}${n}:${n}${n} AM`, `${n}${n}:${n}${n} PM`]));
+  assert.deepEqual(widest("12:09 PM", "en", "en_US"), TEN.flatMap((n) => [`1${n}:${n}${n} AM`, `1${n}:${n}${n} PM`]));
 });
 
 test("a 24-hour clock", () => {
