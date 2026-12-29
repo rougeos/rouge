@@ -56,6 +56,10 @@ from painter import COMPOSITOR, ask, near, pixel, png_rows, wait_for  # noqa: E4
 from launcher import BUNDLE, Desktop, ask_ok  # noqa: E402
 from switcher import Window  # noqa: E402
 
+# The clock moves the items before it only as its hour gains or loses a figure, or the date changes: a zone in
+# which the hour goes on for half an hour at least.
+ZONE = "UTC" if time.gmtime().tm_min < 30 else "Asia/Kolkata"
+
 FAKES = next((folder for folder in (os.path.join(KIT, "target", "addon"), os.path.join(KIT, "system", "target", "release"))
               if os.access(os.path.join(folder, "kit-system-fake-status-app"), os.X_OK)), None)
 CHAT, SYNC = "org.example.Chat", "org.example.Sync"
@@ -113,7 +117,7 @@ class Bar:
                 desktop.install_flatpak("persons", id, id.split(".")[-1], "/bin/true")
         self.d = Desktop(BUNDLE, {
             "DBUS_SESSION_BUS_ADDRESS": self.address, "KIT_SYSTEM_HELPER": os.path.join(FAKES, "kit-system-fake-helper"),
-            "KIT_FAKE_UNITS": self.stand, "KIT_FAKE_GROUPS": self.groups,
+            "KIT_FAKE_UNITS": self.stand, "KIT_FAKE_GROUPS": self.groups, "TZ": ZONE,
         }, prepare=prepare)
 
     def app(self, id, sandboxed=True):
@@ -273,9 +277,8 @@ def icons():
         x, y, w, h = item["bounds"]
         middle = lambda: pixel(b.d.picture(), round(x + w / 2), round(y + h / 2))
         is_drawn = bool(wait_for(lambda: near(middle(), GREEN, 12), 5, 0.1))
-        # (By the clock's right end: its box is as wide as the time in it, and the minute may turn meanwhile.)
         now = clock() or [0, 0, 0, 0]
-        has_stayed = bool(there) and abs(now[0] + now[2] - there[0] - there[2]) < 0.5
+        has_stayed = now == there
         check("app-icons.shown", shown and is_drawn and has_stayed and x + w <= now[0],
               {"item": item, "its_middle": middle(), "clock_before": there, "clock": now})
         b.keep("one")
@@ -355,19 +358,15 @@ def icons():
         check("app-icons.a-menu-is-not-seen-to-grow", tried[-1][1] == ALL, {"ms_and_first_seen_with": tried, "ms_with_no_menu": round(without * 1000)})
 
         def opens_late(slow, rows, picture):
-            """The menu opened while the app takes so long, until these rows are there. The clock moves the items as its
-            minute turns, and the open menu with them: then it is opened once more."""
+            """The menu opened while the app takes so long, until these rows are there."""
             chat.tell({"menuAt": "/menu", "slow": slow}, "set")
-            while True:
-                at = clock()
-                took, seen, before = b.opens("Chat")
-                came = wait_for(lambda: b.all_rows("Chat") == rows, 5, 0.05)
-                whole, after, then = b.whole_after("Chat"), b.places("Chat"), b.all_rows("Chat")
-                b.keep(picture)
-                b.close_menu("Chat")
-                if clock() == at:
-                    return seen == ["open", "quit"] and bool(came) and before == after and whole is not None, {
-                        "first_seen_with": seen, "then": then, "ms": round(took * 1000), "places": [before, after], "ms_until_it_is_drawn_whole": whole}
+            took, seen, before = b.opens("Chat")
+            came = wait_for(lambda: b.all_rows("Chat") == rows, 5, 0.05)
+            whole, after, then = b.whole_after("Chat"), b.places("Chat"), b.all_rows("Chat")
+            b.keep(picture)
+            b.close_menu("Chat")
+            return seen == ["open", "quit"] and bool(came) and before == after and whole is not None, {
+                "first_seen_with": seen, "then": then, "ms": round(took * 1000), "places": [before, after], "ms_until_it_is_drawn_whole": whole}
         check("app-icons.one-that-is-late-moves-nothing", *opens_late(300, ALL, "late"))
         check("app-icons.one-that-does-not-answer", *opens_late(60_000, ["open", "quit", "silent"], "not-answering"))
         chat.tell({"menuAt": "/menu", "slow": 0}, "set")

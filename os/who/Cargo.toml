@@ -1,0 +1,17 @@
+[package]
+name = "rouge-who"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Which of a person's own apps holds a folder or a disk (os/who/README.md)"
+publish = false
+
+# Each feature is named, and nothing else is on. All of it is in kit/system's lock file, which takes
+# this crate in.
+[dependencies]
+rustix = { version = "1", default-features = false, features = ["std", "fs", "process"] }
+tokio = { version = "1", default-features = false, features = ["net", "rt", "time"] }
+zbus = { version = "5", default-features = false, features = ["tokio"] }
+
+[lints.rust]
+unsafe_code = "forbid"

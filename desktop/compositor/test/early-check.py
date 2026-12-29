@@ -271,8 +271,25 @@ def setup(target, renderer, image, order):
     check(first is not None and first >= asked, f"{name}: the picture stood until its program drew ({said}; {((first or 0) - asked) * 1e3:.0f} ms after it was told to)")
     shown = next((what for what in c.shows() if what.startswith("other")), "nothing")
     check("#30a060" in shown, f"{name}: its first picture is there whole, not on its way in: {shown}")
+    ready = (c.at("READY=1") or 0) - c.began
+    check(1.9 < ready < 3, f"{name}: ready at the limit of 2 s all the same ({ready:.1f} s after the start)")
     commits = [t for t in c.since("commits") if t < asked]
     check(len(commits) == 2, f"{name}: and it was not drawn again and again meanwhile ({len(commits)} commits: a second buffer is always filled)")
+
+    # Its window comes at once, as on the stick that installs: ready as that is on the screen (T2522).
+    name = f"{renderer}, setup with a window"
+    with listener("program") as (s, path, _):
+        with Start(target, renderer, image, how="open", args=("--no-shell-folders", "--shell", f"{probe} --connect {path}")) as c:
+            program = hc.ShellProbe(s, 20)
+            said = program(f"toplevel {RIGHT[0]} {RIGHT[1]} 30a060 fullscreen")
+            c.has("READY=1")
+            time.sleep(0.5)
+        program.close()
+    is_ready_with_frame(c, name)
+    first = next((what for what in c.shows() if what != "picture"), "nothing")
+    check("#30a060" in first, f"{name}: that frame is its window: {first}")
+    why = [line[-90:] for line in c.log().splitlines() if "READY=1 " in line]
+    check(len(why) == 1 and "every shell process is in" in why[0], f"{name}: and that is why it is ready, not the bound: {why} ({said})")
 
     name = f"{renderer}, setup with nothing to show"
     with Start(target, renderer, image, how="open", args=("--no-shell-folders", "--shell", "sleep 600"), ROUGE_COMPOSITOR_TEST_SETUP_DRAWS_MS="3000") as c:

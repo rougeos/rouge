@@ -3723,6 +3723,9 @@ impl Comp {
         if !drawn {
             self.screens[screen].pace.drew_nothing();
             self.lock.unchanged(screen);
+            // (The screen has it already: a window that another covers brings nothing new.)
+            self.ready_queued(screen);
+            self.ready_on_screen(screen);
             self.unused_shown();
         } else {
             self.hold_speed();
