@@ -1060,6 +1060,11 @@ Both need a `gh` token with the `read:packages` and `delete:packages` scopes
   packages and versions (sway 1.11, Mesa's software renderers, Node 26.15.0 from nodejs.org,
   Rust 1.99.1), 4 vCPU and 16 GB, no GPU. The container needs the `SYS_NICE` capability, because
   Fedora's sway binary carries it as a file capability.
+- Without a GPU, what a program draws for the first time is compiled on the processor, by a thread of
+  the graphics driver. Meanwhile the program draws nothing and answers no reading of its tree: 0.3 s
+  as the desktop's first window opens on x86_64, up to 1.1 s at its first blur on arm64 (T2517). That
+  thread is called as the main one is, for on Linux a thread starts with the name of the one that made
+  it. So a profile tells threads apart by number (the main one has the process's), not by name.
 - Fonts: the same Fedora font packages as the build machine plus Inter and Fira Code from `kit/fonts/files`.
 - The session's `stop` prints "Permission denied" for the container's own processes, which run
   as another user; it is harmless.
