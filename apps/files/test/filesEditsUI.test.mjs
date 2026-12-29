@@ -30,7 +30,7 @@ await build({
       export { FilesToolbar } from "./src/filesToolbar.tsx";
       export { CommandWindow } from "@rouge-kit/commands";
       export { native } from "@rouge-kit/react";
-      export { Button, ContextMenu, Dialog, EmptyState, IconGrid, List, Table } from "@rouge-kit/components";`,
+      export { Button, ContextMenu, Dialog, EmptyState, IconGrid, List, Sidebar, Table } from "@rouge-kit/components";`,
     resolveDir: app,
   },
   outfile: bundle,
@@ -45,7 +45,7 @@ await build({
 });
 const {
   Actions, Columns, Files, FilesWindowContext, FilesWindows, FolderCacheContext, FolderCache, LiveDb,
-  FilesToolbar, CommandWindow, Button, ContextMenu, Dialog, EmptyState, IconGrid, List, Table, native,
+  FilesToolbar, CommandWindow, Button, ContextMenu, Dialog, EmptyState, IconGrid, List, Sidebar, Table, native,
 } = await import(pathToFileURL(bundle).href);
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -88,6 +88,7 @@ async function preview(t, screen = Actions.render()) {
   const focusedFirst = () => native.focusFirst.mock.calls.map(call => call.arguments[0].id);
   return {
     table, field, host, focus: native.focus, registry, focusPane,
+    sidebar: () => tree.root.findByType(Sidebar).props,
     menu: () => tree.root.findByType(ContextMenu).props,
     hasHost: testID => tree.root.findAll(node => typeof node.type === "string" && node.props.testID === testID).length > 0,
     recoveryActions: () => tree.root.findAllByType(EmptyState)
@@ -115,20 +116,66 @@ async function preview(t, screen = Actions.render()) {
   };
 }
 
-async function browserPreview(t, cache, path) {
+async function browserPreview(t, cache, path, disks) {
   const db = await LiveDb.open(":memory:");
   const windows = new FilesWindows(db);
   const browser = windows.open();
   browser.activate();
   browser.update({ path });
   const ui = await preview(t, createElement(FolderCacheContext.Provider, { value: cache },
-    createElement(FilesWindowContext.Provider, { value: browser }, createElement(Files, { testID: "files" }))));
+    createElement(FilesWindowContext.Provider, { value: browser }, createElement(Files, { testID: "files", disks }))));
   t.after(() => {
     browser.finish("ended");
     db.raw.close();
   });
   return { windows, browser, ui };
 }
+
+test("a slow drive leaves Home selectable and cannot interrupt a new search or folder draft", async t => {
+  const listing = { entries: [] };
+  const cache = {
+    get: () => listing,
+    subscribe: () => () => {},
+    edits: { prepareCreateFolder: async () => assert.fail },
+  };
+  const requests = [];
+  let show;
+  const { ui } = await browserPreview(t, cache, "", {
+    state: {
+      family: "files-test", name: "disks",
+      observe(read) { show = read; return () => {}; },
+    },
+    open(_, { signal }) {
+      const { promise, resolve } = Promise.withResolvers();
+      requests.push({ signal, resolve });
+      return promise;
+    },
+  });
+  await act(async () => {
+    show({ disks: [{
+      attachment: "d", number: 1, kind: "disk", size: 1024, alsoOpenFor: [],
+      takingOut: { now: "notSafe", since: 1 },
+      volumes: [{ volume: "v", name: { text: "Studio" }, number: 1, size: 1024, state: "closed" }],
+    }], ejected: [], vanished: [] });
+  });
+  const choose = id => act(() => ui.sidebar().onSelect(id));
+  await choose("disk-v");
+  assert.equal(ui.sidebar().selected, "disk-v");
+  await choose("/");
+  assert.equal(ui.sidebar().selected, "/");
+  assert.ok(requests[0].signal.aborted);
+  await choose("disk-v");
+  await act(() => ui.toolbar().onSearch("Notes"));
+  assert.ok(requests[1].signal.aborted);
+  assert.equal(ui.toolbar().search, "Notes");
+  await act(() => ui.toolbar().onSearch(""));
+  await choose("disk-v");
+  assert.equal(await ui.createFolder(), true);
+  assert.ok(requests[2].signal.aborted);
+  await act(async () => requests.forEach(request => request.resolve({ kind: "notKnown" })));
+  assert.equal(ui.sidebar().selected, "/");
+  assert.equal(String(ui.dialog().title), "New Folder");
+});
 
 test("Retry survives an identical failed read and keeps the search until Clear Search", async t => {
   // A deep visit keeps Home's watcher from discovering the new folder before Retry.
@@ -139,7 +186,9 @@ test("Retry survives an identical failed read and keeps the search until Clear S
   const { browser, ui } = await browserPreview(t, cache, path);
   t.after(() => cache.close());
   await act(async () => { await Promise.all([cache.preload(""), cache.preload(path)]); });
-  const failure = cache.get(path);
+  // A late Home watcher event for creating Work can already be
+  // refreshing this folder. Read what the mounted browser sees.
+  const failure = cache.get(path, true);
   assert.equal(failure.error, "ENOENT");
   await act(() => ui.toolbar().onSearch("draft"));
   const status = () => ui.host("files-table-empty");
@@ -154,7 +203,7 @@ test("Retry survives an identical failed read and keeps the search until Clear S
     await preload.mock.calls.at(-1).result;
   });
   await retry();
-  assert.equal(cache.get(path), failure);
+  assert.equal(cache.get(path, true), failure);
   assert.equal(String(status()["aria-label"]), "Can’t Open This Folder");
   await mkdir(join(home, path));
   await writeFile(join(home, path, "Minutes.txt"), "");
