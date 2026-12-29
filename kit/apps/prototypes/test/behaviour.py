@@ -2440,11 +2440,13 @@ def edge_verdict_checks():
           {n: [v, s.get("spring", {}).get("slack needed (ms)"), (s.get("faults") or [""])[0][:90]] for n, (v, s) in results.items()})
 
 
-# The share of real time at which the column's motions are recorded (inspect `motion_scale`). At
-# real time a hosted runner drew 4 to 7 frames of a fade of 0.25 s, under the 8 that `edge_verdict`
-# needs, so six checks were never judged (T2600); at this scale each motion, and the wait before
-# one, takes 3.3 times as long and has 3.3 times as many frames. A spring is judged over the
-# time it takes on that clock (`standard(name) / ON_BLACK_SCALE`), with the same slack in wall time.
+# The share of real time at which the column's coming and going, and what leaves as a notice
+# arrives, are recorded (inspect `motion_scale`). At real time a hosted runner drew 4 to 7 frames of
+# a fade of 0.25 s, under the 8 that `edge_verdict` needs, so five checks were never judged (T2600);
+# at this scale each motion, and the wait before one, takes 3.3 times as long and has 3.3 times as
+# many frames. A spring is judged over the time it takes on that clock (`standard(name) /
+# ON_BLACK_SCALE`), with the same slack in wall time. Such a recording ends after the motion's own
+# time, not at rest: the renderer asks for frames long after there is anything left to see.
 ON_BLACK_SCALE = 0.3
 
 
@@ -2479,18 +2481,24 @@ def on_black_checks(a):
     inside = lambda: {n.get("id") for n in walk(node(a, "ob-panel"))}
     is_open = lambda: bool(node(a, "ob-shield"))
 
-    def record(act):
-        """Each frame drawn while `act` runs and what it starts settles, on the slowed clock:
-        (time, {id: node})."""
+    def record(act, slowed=None):
+        """Each frame drawn while `act` runs and what it starts settles: (time, {id: node}). With
+        `slowed`, on the slowed clock, for so many seconds of it: all that is judged of the motion."""
         a.inspect.idle(5)
-        a.inspect.call("motion_scale", scale=ON_BLACK_SCALE)
+        if slowed:
+            a.inspect.call("motion_scale", scale=ON_BLACK_SCALE)
         a.inspect.call("lists", record=True)
         act()
-        # For the app to answer the press: from then on the motion is what `idle` waits for.
-        time.sleep(0.3)
-        a.inspect.idle(10)
+        # For the app to answer the press: from then on the motion is what is waited for.
+        if slowed:
+            time.sleep(slowed / ON_BLACK_SCALE + 0.4)
+        else:
+            time.sleep(0.3)
+            a.inspect.idle(5)
         drawn = a.inspect.call("lists", record=False).get("drawn") or []
-        a.inspect.call("motion_scale", scale=None)
+        if slowed:
+            a.inspect.call("motion_scale", scale=None)
+            a.inspect.idle(5)
         return [(f.get("at"), f.get("nodes") or {}) for f in drawn]
 
     def on_clock(name):
@@ -2561,9 +2569,9 @@ def on_black_checks(a):
     check("onblack.clear-one", "Calendar: Design review" in was and "Calendar: Design review" not in now
           and len(now) == len(was) - 1, [was, now])
     # It leaves where it is, on Appear with its blur, and the next one follows on Resize.
-    judge("onblack.a-cleared-notice-fades-and-blurs", *fade_verdict(fades(frames, "ob-panel-event"), 0, on_clock("motion-appear-out"), max(2, min(12, min(size[2:]) / 8))))
+    judge("onblack.a-cleared-notice-fades-and-blurs", *fade_verdict(fades(frames, "ob-panel-event"), 0, standard("motion-appear-out"), max(2, min(12, min(size[2:]) / 8))))
     tops = [(t, n["ob-panel-c-b2"]["rect"][1]) for t, n in frames if (n.get("ob-panel-c-b2") or {}).get("rect")]
-    judge("onblack.the-rest-closes-the-gap", *edge_verdict(tops, size[1], on_clock("motion-resize")))
+    judge("onblack.the-rest-closes-the-gap", *edge_verdict(tops, size[1], standard("motion-resize")))
 
     # Cropped, not moved: the window behind keeps its place and size.
     after = list(node(a, "ob-messages-cover").get("bounds") or [])
@@ -2624,7 +2632,7 @@ def on_black_checks(a):
     # finish first.
     a.inspect.idle(5)
     width = lambda frames: [(t, n["ob-area"]["rect"][2]) for t, n in frames if (n.get("ob-area") or {}).get("rect")]
-    opening = record(lambda: click(a, "ob-clock"))
+    opening = record(lambda: click(a, "ob-clock"), 1.6 * standard("motion-move"))
     edge_in, edge_seen = edge_verdict(width(opening), 1440 - 392, on_clock("motion-move"))
     judge("onblack.edge-opens-on-the-standard", edge_in, edge_seen)
     content_in, content_seen = fade_verdict(fades(opening, "ob-reveal"), 1, on_clock("motion-appear"), 12)
@@ -2651,7 +2659,7 @@ def on_black_checks(a):
             not_judged("onblack.content-starts-40-ms-behind", "the frames allow a start with the edge too", seen)
         else:
             check("onblack.content-starts-40-ms-behind", least <= 40 <= most, seen)
-    closing = record(lambda: click(a, "ob-clock"))
+    closing = record(lambda: click(a, "ob-clock"), 1.6 * standard("motion-move-out"))
     judge("onblack.edge-closes-on-the-standard", *edge_verdict(width(closing), 1440, on_clock("motion-move-out")))
     judge("onblack.content-goes-with-its-blur", *fade_verdict(fades(closing, "ob-reveal"), 0, on_clock("motion-appear-out"), 12))
 
@@ -2663,8 +2671,8 @@ def on_black_checks(a):
     going = record(lambda: a.inspect.act("banner-ob-open", "press"))
     at = banner.get("bounds") or [0, 0, 0, 0]
     blur = max(2, min(12, min(at[2:]) / 8))
-    judge("onblack.banner-comes-with-its-blur", *fade_verdict(fades(coming, "banner-ob"), 1, on_clock("motion-appear"), blur))
-    judge("onblack.banner-goes-with-its-blur", *fade_verdict(fades(going, "banner-ob"), 0, on_clock("motion-appear-out"), blur))
+    judge("onblack.banner-comes-with-its-blur", *fade_verdict(fades(coming, "banner-ob"), 1, standard("motion-appear"), blur))
+    judge("onblack.banner-goes-with-its-blur", *fade_verdict(fades(going, "banner-ob"), 0, standard("motion-appear-out"), blur))
     starts = [n["banner-ob"]["rect"][0] for _, n in coming + going if (n.get("banner-ob") or {}).get("rect")]
     check("onblack.banner-stays-in-its-place", at[0] + at[2] == 1440 - 8 and len(starts) > 1 and at[0] - 0.5 <= min(starts) and max(starts) <= at[0] + 0.04 * at[2] + 0.5
           and not node(a, "banner-ob"), {"its place": at, "its start edge": [round(min(starts), 1), round(max(starts), 1)] if starts else None})
@@ -2686,7 +2694,7 @@ def on_black_checks(a):
     wait_for(lambda: node(a, "ob-panel-empty"))
     time.sleep(0.3)
     a.inspect.idle(5)
-    arriving = record(lambda: a.inspect.act("ob-post", "press"))
+    arriving = record(lambda: a.inspect.act("ob-post", "press"), 1.6 * standard("motion-appear"))
     empty = next((n["ob-panel-empty"]["rect"] for _, n in arriving if n.get("ob-panel-empty")), [0, 0, 0, 0])
     between = lambda id: sum(0.02 < n[id]["opacity"] < 0.98 for _, n in arriving if n.get(id))
     if between("banner-ob") >= 3 and not between("ob-panel-empty"):
