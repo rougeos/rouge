@@ -1,11 +1,11 @@
 ---
 id: T2438
 title: Web view: the journal says why a page's process ended
-status: in-progress
+status: done
 owner: t2418-web-door
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T20:50Z
+updated: 2026-12-29T00:03Z
 parent: T2435
 ---
 
@@ -21,8 +21,8 @@ Asked for by the base system's coordinator on 2026-12-28, beside T2435.
 
 ## Done when
 
-- [ ] When a page's process ends, the app's journal has one line with the engine's status and error code, and no address of the page
-- [ ] Seen on Linux with a page's process ended by a check, for an end by itself and for a kill
+- [x] When a page's process ends, the app's journal has one line with the engine's status and error code, and no address of the page
+- [x] Seen on Linux with a page's process ended by a check, for an end by itself and for a kill
 
 ## Log
 
@@ -53,3 +53,18 @@ Asked for by the base system's coordinator on 2026-12-28, beside T2435.
 - 2026-12-28T19:10Z A page is drawn without shared textures: 4929649496 builds and costs nothing measurable on a hosted runner (both processors), where pictures already came as memory either way; the image run decides.
 - 2026-12-28T20:50Z Waiting on OS's image run of 4929649496 (a page drawn without shared textures against as it is today); nothing to do on this side until its answer. The journal lines (9ad3242e3) are accepted and ready to land.
 - 2026-12-28T20:50Z Joined for the 66th build of the desktop: the journal's lines on why a page's process ended. Nobody works on it until that build is on main; what the journal then says decides the next step.
+- 2026-12-28T21:03Z The image's trial is read: a page is drawn without shared textures where the computer draws in software. It is made for real now, for the 67th build.
+- 2026-12-28T21:05Z The real change (a page is drawn without shared textures where the computer draws in software): kit/t2438-software-pages c79de0d0ed; checks running (gh-52385488225, gh-52385503994 and the branch's kit run).
+- 2026-12-28T21:45Z Both steps on kit/t2438-software-pages b4a37465d4, proven with the real engine on hosted runners (gh-52385488225, gh-52385503994, gh-52389907414); the branch's kit run 52389895490 is going.
+- 2026-12-28T22:01Z Both steps are on the tree of the 67th build (b4a37465d4), read by the coordinator. One line of the macOS job is still to be explained (os.window.hover), and is run again.
+- 2026-12-28T22:45Z The one red on the Mac (a menu's hover, no web view in it) was green on the rerun of the same commit.
+- 2026-12-28T23:09Z In the 67th's joint tree (kit/joint-67), whose whole runs are going; closed once it is on main.
+- 2026-12-29T00:03Z checked: When a page's process ends, the app's journal has one line with the engine's status and error code, and no address of the page
+- 2026-12-29T00:03Z checked: Seen on Linux with a page's process ended by a check, for an end by itself and for a kill
+- 2026-12-29T00:03Z done
+
+## Result
+
+On main with the sixty-seventh build (d3b0f05777). When a page's process or the engine ends, the app's journal has one line with the status and the code, and nothing of the page.
+
+Pages are drawn without shared textures where the computer draws in software. The base's trial on an image chose this.

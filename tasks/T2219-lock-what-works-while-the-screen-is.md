@@ -5,8 +5,9 @@ status: in-progress
 owner: t2219-lock-works
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T20:58Z
+updated: 2026-12-29T00:14Z
 parent: T1276
+preview: canvas kit/t2219-network: The networks that it knows; The network could not be joined; The question before a restart; No restart: apps are still open
 ---
 
 ## Goal
@@ -18,8 +19,8 @@ It needs the lock program first.
 ## Done when
 
 - [ ] Each row of the page's table "While locked" has a line in the check: volume, brightness, media keys with their pill, battery, network, keyboard layout, sleep, restart, shut down
-- [ ] Nothing of the session is shown: no notification, no title of the music, no name of an app
-- [ ] Restart and Shut Down go by the leave service; Sign Out is not offered
+- [x] Nothing of the session is shown: no notification, no title of the music, no name of an app
+- [x] Restart and Shut Down go by the leave service; Sign Out is not offered
 
 ## Log
 
@@ -112,3 +113,26 @@ It needs the lock program first.
 - 2026-12-28T20:50Z The round: 16 faults of the compositor's part put back, 14 seen by their named lines so far, two checks repaired and running again. One more fault found by the new check and repaired: a menu that was open as the screen was left stood in the first picture afterwards (bed1ee672). The wakes of the lock's program after its start are a task of their own now (T2471). The network's piece: compositor and Kit lines green, 9 faults of 10 seen.
 - 2026-12-28T20:56Z Pieces 2 and 3 are ready for the 67th: kit/t2219-bar, da618e856. Compositor 1206/0 on arm64 and 586/0 on x86_64, lock with sign-in and between 75/0 on both. 16 of 16 faults of the compositor's part seen.
 - 2026-12-28T20:58Z The bar and what it starts (kit/t2219-bar da618e856): the changed parts are read by the coordinator and right. Joined for the 66th build of the desktop. The network's piece follows with the 67th.
+- 2026-12-28T21:35Z The deciding run of the 66th build stopped once in this piece's check, at the line that a forbidden word ends the program: the check itself could not bear that its stand-in was ended while it was being asked. The desktop did as it should. Repaired in the check, and the window system's checks run again.
+- 2026-12-28T21:37Z Piece 4, joining a saved network, is ready for the outside readers: kit/t2219-network, 8ace02b28.
+  - Compositor 1223/0 on arm64 and 603/0 on x86_64; lock with sign-in and between 77/0 on both. All 15 faults put back were seen.
+  - One plain test of packages/system is red in the x86_64 job, on the branch below this one too: it reads the job's own library folder.
+- 2026-12-28T21:39Z preview: canvas kit/t2219-network: The networks that it knows; The network could not be joined; The question before a restart; No restart: apps are still open
+- 2026-12-28T21:40Z Merged with the 66th's joint tree (kit/t2219-network, f50da2c14); the whole runs on both processors go. The preview shows the open menu of networks and the three sentences.
+  - The keyboard layout's row waits for several layouts in the compositor (T1797, first item).
+- 2026-12-28T21:49Z The network menu at the lock: both outside readings are received and with the author. Decided meanwhile: a saved network without a password is offered at the lock only while the computer is connected to nothing.
+- 2026-12-28T22:06Z Network at the lock: both outside readings received, judged; one round, 1923a373b0. The whole runs of the merge before it (f50da2c14b) are green on both processors.
+  - Now running at 1923a373b0: the compositor and the Kit parts on both processors, and the round's faults (gh-52395537725, gh-52395548678, gh-52395559541, gh-52395572761, gh-52395588562, gh-52395600121).
+- 2026-12-28T22:49Z On main with the desktop's sixty-sixth build (a936014a4), 2026-12-28.
+- 2026-12-28T22:57Z Piece 4, a known network joined at the lock, is handed in: kit/t2219-network, b5844f5cd8.
+  - Both outside readings received, judged; one round.
+  - Compositor at the head: gh-52400356401 (arm64) and gh-52400366558 (x86_64), no FAIL.
+  - Kit at 1923a373b0: gh-52395559541 (arm64) and gh-52395572761 (x86_64), no FAIL. Since then only one of Kit's checks changed, and the lock's parts ran again: gh-52398039829 and gh-52398053371.
+  - Not proven: real keys, a real sleep or restart from the lock, both programs real in one run, a real radio.
+- 2026-12-28T23:04Z checked: Nothing of the session is shown: no notification, no title of the music, no name of an app
+- 2026-12-28T23:04Z checked: Restart and Shut Down go by the leave service; Sign Out is not offered
+- 2026-12-28T23:04Z Two of the three items are ticked, by the runs of the piece that is in kit/joint-67.
+  - Nothing of the session: every line to the locked screen's program holds the lock's state, a level or a word of its own list, and nothing else (steps `lock_levels` and `lock_leave`, gh-52400356401).
+  - Restart and Shut Down go by the leave service, and Sign Out ends the program's connection (step `lock_leave`, the same run).
+  - Left besides the owner's look: the row of the keyboard's layout. It is T2485's third piece.
+- 2026-12-29T00:14Z The table's last row, the keyboard layout, is handed in with T2485 (kit/t2485-lock, 2b1daf333b). After it is joined, what is left here is the owner's look.

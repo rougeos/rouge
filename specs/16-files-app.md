@@ -59,6 +59,10 @@ The current service gives the disk to the first person who opens it. Shared use 
 - **Windows in hibernation (T2467).** When Kit reports `readOnly: "hibernated"`, explain why the volume is read-only. Proposed wording for Files and Save As is “Windows saved its session on this drive. You can open files and copy them elsewhere. To make changes here, start Windows from this drive and choose Restart.” Fast Startup can leave this state even after Shut Down. The service protects every NTFS volume on that disk.
 - **Uncertain disk state.** `notClean` also covers a disk the service could not check for hibernation. Say “You can open files and copy them elsewhere. The system couldn’t confirm that it was safe to make changes on this drive.” Avoid diagnosing damage or assuming Windows is present. For `other`, explain only that the volume is read-only. Use the current status of each volume after reopening.
 - **Use a file.** Use the same volume in Files and the Open and Save dialogs. A sandboxed editor receives the chosen document through the existing handoff ([D239](../decisions/D239-a-file-given-to-an-app.md), D521). A read-only volume can be a copy source. Never offer it as a writable destination.
+- **Names on NTFS (T2459, T2468).** The lead coordinator chose to check new names in the library. The driver option could remove an existing file before rejecting the name. Explain a refused destination in the name field. Allow opening an existing file with such a name and renaming it to a valid one.
+- **Replace on NTFS (T2031, T2468, T2479, under test).** OS observed the old file disappear in 3 to 14 of 200 replacements on a completely full test volume. At Replace, ask Kit to check the space available to the caller on the same open destination folder. If the volume is full or the check cannot establish space, keep the draft, explain which happened and withhold the choice. Check again on a fresh confirmation.
+
+  Files gives the requesting app a destination. The app writes later. A temporary file or another writer can consume the remaining space in between. The trial with 4 KB free lost no files, but established no safe minimum. Test the actual write separately. Rename, Copy and Move continue to refuse an occupied name.
 - **Eject.** Identify the whole disk and all volumes affected. Release idle previews and folder handles. If a transfer is running, keep its progress visible. When another app holds the disk, the system can name the app and offer a retry ([D88](../decisions/D088-in-use-messages-name-the-responsible-app.md), D173, T111). Show that it is safe to unplug only after the system confirms the entire device is ready. A timeout, partial unmount or disappearance cannot establish that.
 - **Disconnect.** Retire the old listings, previews and pending actions in every affected window and dialog. Keep the user’s work on other disks intact. If the disk vanished during a copy, explain what may be incomplete. An interrupted move keeps the original under [D548](../decisions/D548-files-verified-move.md). A replacement with the same label or mount location must never receive a pending write.
 
@@ -75,9 +79,13 @@ The current service gives the disk to the first person who opens it. Shared use 
 
 **Today** only a confirmed eject qualifies. **Under study in T2305** the system could close idle volumes after writing everything out and confirm safety without an explicit eject. No timer, missing activity or empty list of apps can substitute for that confirmation.
 
-**Agreed interface, awaiting integration (T2305).** Kit will expose the service’s `taking_out` field as `takingOut` for the whole disk. Only `now: "safe"` for the current connection and its latest `since` number can authorize the label. The service advances the number on a change or restart and withdraws safety before any account opens a volume. An open for reading also counts as `notSafe`. A missing, unfamiliar or stale value and a lost service all count as `notKnown`.
+**Connected drives (T2031, T2305).** Before showing “Safe to unplug”, read the [disk state](../os/docs/external-disks.md) again through Kit. Check that the same attachment still has `takingOut.now === "safe"` and the same `since` number. A queued notice expires when that number changes. Closing every volume alone gives no assurance. Another account opening a volume, even for reading, ends the previous confirmation. Treat a missing, unfamiliar or stale value and a lost service as `notKnown`.
 
-Clear the label when Files asks to open a volume. Discard stale replies and refresh the state on resuming a session. For an open from another app, measure the delay from the service changing its report to Files redrawing the sidebar. A disk that leaves the list still needs its own matching eject result.
+**Before displaying the label (T2497).** Until the new Kit call is available, withhold the label for a connected drive without a confirmed eject. When the watch reports `safe`, call `disks.isSafeNow(attachment, since)` and leave the label hidden until it returns true for the current display. Keep watching `disks.state` to withdraw the label. A disk that leaves the list still needs its own matching eject result.
+
+Give the status component a key containing the attachment and `since`. Unmount it when hidden, when the reading becomes uncertain or when Files asks to open a volume. Discard late replies. Recheck on returning to the sidebar or resuming a session, even if the watch still shows the old number.
+
+Test by confirming drive A, switching to B and opening A elsewhere while the watch is delayed. On returning to A, the label must stay hidden both while the new reading is pending and after it returns false. Also measure how long the sidebar takes to withdraw a visible label after another app opens the drive.
 
 **Idle close trial (T2031, T2035, T2036, T2305, T2325).** If every opener opted in, the service can try closing a volume after a few quiet seconds. It waits longer when the drive sees repeated use. Files follows the service’s report and shows no countdown.
 
@@ -107,15 +115,21 @@ Kit 58 returns [one result per file](../kit/packages/apps/README.md#what-a-reque
 
 Repeat the trial on an installed image containing Kit 58 or later during the last second before idle close. All 50 handoffs must succeed before automatic closing can be enabled. Check that cancelling or failing to start an app releases its hold without affecting other recipients. Wait through the idle warning before the first read, then read and save. Repeat with the portal delayed and again after a portal restart. After a refused eject, save on the same opening. In Preview, turn the page after the idle warning and check that closing the document releases the volume.
 
-Check a drive still mounted in a development environment after the desktop closes its view. A second mount blocks “Safe to unplug” even after an explicit eject. If the service cannot account for every view, the status stays unknown. On a slow drive, measure copy progress and the final wait for writes separately (T2323).
+Check a drive still mounted in a development environment after the desktop closes its view. A second mount blocks “Safe to unplug” even after an explicit eject. If the service cannot account for every view, the status stays unknown.
 
-**When eject is blocked (T111, T2305).** Release idle previews, watchers and search work first. They must never reopen the disk behind a removal notice. Files passes the connection identity and the eject request to the desktop. Files learns only whether the disk was ejected, the person cancelled or the operation failed.
+**Finishing a copy (T2323).** Wait for `fsync` to succeed before reporting a completed copy. On slow drives up to 16 MiB per disk can still be waiting in memory after the progress bar reaches the last byte. The limit excludes Btrfs and USB disks at 10 Gb/s or faster. Measure the final wait separately and report a failed write even if every byte was copied.
+
+**When eject is blocked (T111, T2305, under review).** Release idle previews, watchers and search work first. They must never reopen the disk behind a removal notice. Files calls `disks.eject(attachment)` once. The desktop watches the disk service for a new `busy` result from this person’s eject request, even if the request came from another app.
+
+For `kind: "busy"`, Files refreshes its volumes silently. The desktop alone names the apps using the disk (D173), shows the dialog and handles retries on the same attachment. Files keeps its own messages for `failed` and other outcomes. The existing call gives Files neither a list of apps nor a separate reply from the dialog.
+
+The desktop can offer to show an app, ask one or all to quit normally and eject, or cancel. It never forces an app to quit. If an app has no windows and cannot be asked to quit normally, leave it running and offer Try Again. An unknown holder, another account or a system task never gets an app quit action.
+
+**Check on an installed system.** With two Files windows and a chooser open, expect one desktop dialog. If Files itself holds the disk, it handles a request to close as it would an ordinary Quit. Check that a background copy can finish even when its last window has closed.
+
+If an app has unsaved changes, its save question comes to the front. Cancel there or in the desktop notice must stop the eject, even if the person later closes the window. After a successful quit and retry, check the new eject number before showing removal advice.
 
 **Proposed for review in T111.** Before requesting eject, the desktop warns if a running app received a file from the drive and might still need to save. A grant alone does not prove the file is open or prevent the person from continuing. Cancelling here must preserve access without sending an eject request.
-
-Under D173 the desktop alone names the apps still using the drive. It offers to show an app, ask one or all to quit normally and eject, or cancel. An unknown holder, another account or a system task never gets an app quit action. Forced quit remains an open suggestion outside this flow.
-
-If an app has unsaved changes, its save question comes to the front. Cancel there ends the entire eject request without retry, even when Files itself is saving. Otherwise, once all holders release the drive, the desktop retries eject on the same connection and checks the result.
 
 **Integration plan (OS T2034, Kit T2035).** The system reports which disks this account can use. Each connection has a new identity. Each mount of a volume gets a fresh identity and folder, even when the disk has stayed connected. Files gets that folder from the current system state. Kit checks the mount before and after opening the root folder. Files starts at that open folder for browsing, the chooser and each end of a transfer. Kit T2045 opens a folder beneath it without crossing onto another volume. A retry starts from that same root. A fresh document at the chosen name in the same folder can qualify under D532. A different mount cannot. [D504](../decisions/D504-files-refused-folder-requests.md) still applies when another app asks Files to show an arbitrary path outside Home.
 
@@ -135,8 +149,8 @@ If the result is `busy`, some volumes may already be closed. Read the remaining 
 
 | What Files receives | What Files can tell the person |
 | --- | --- |
-| `Unavailable` with reason `busy` | This request did nothing. The service already has eight requests for this person. Offer to try later. |
-| `NotEjected` with reason `busy` and an eject number | The system tried to eject the disk. Some volumes were still held. Check the current list before identifying them because other volumes may have closed. |
+| `Unavailable` with reason `busy` | The service already has eight requests for this person. No eject started. Files offers to try later. |
+| `NotEjected` with reason `busy` and an eject number | The system tried to eject the disk. Some volumes may have closed. Refresh the list and leave the explanation and retry to the desktop (T111). |
 | `NotKnown` or no reply | The outcome is uncertain. A connection may close before a request starts or while an eject continues. Read the current list before offering another action. |
 
 For a lost Open reply, check the volume and its opening. For a lost Eject reply, look for a pending eject or a newer result for the same attachment. Even when a reply arrives, Kit can return a later result for that attachment. Its number describes the disk and cannot identify which window asked. An earlier success cannot confirm this eject. The service clears `ejected` and `vanished` when it restarts. If the evidence is missing, keep the outcome unknown.
@@ -525,7 +539,7 @@ All 16 replacements under the same name produced a fresh page. None of the 48 in
 
 ## New Folder and Rename
 
-In Home on Linux, use **New Folder** (Ctrl-Shift-N) in the current folder or select one file or folder and press Return to rename it in the list. Both actions are also available in the toolbar and File menu. Return accepts the draft and Escape cancels. The owner approved this interaction in T634. T081 records the keyboard shortcuts.
+In Home on Linux, use **New Folder** (Ctrl-Shift-N) in the current folder or select one file or folder and press Return to rename it in place in Large Icons, List or Columns. Both actions are also available in the toolbar and File menu. Return accepts the draft and Escape cancels. The owner approved this interaction in T634. T081 records the keyboard shortcuts.
 
 Neither operation replaces an existing item (T635). After Files checks the changed entry in the refreshed listing, it selects the item and returns keyboard focus to the list. Up and Down continue from the new position after sorting. If Files cannot confirm the result, it tells the person to check the folder before trying again. A late result cannot take focus in a different folder.
 
@@ -533,7 +547,7 @@ In T1182, another empty directory took the new folder’s name while Files refre
 
 **Decided ([D527](../decisions/D527-confirm-extension-changes.md)).** Before renaming a file to a different extension, ask for confirmation. Compare the proposed name with the complete original name, even when the list shows a shorter one. If `file.jpg` appears as `file` and the person enters `file.png`, show the change from `.jpg` to `.png`. Changing only the stem needs no such confirmation. Cancelling leaves the file untouched.
 
-**Decided ([D560](../decisions/D560-files-rename-visible-name.md), T634).** Start the field with the name shown in the list. If the list shows `Lake` for `Lake.jpg`, select `Lake` and preserve the hidden `.jpg` on an ordinary rename. If two names would both read `Map`, show `Map.jpg` and `Map.pdf` in the list and in the field. Check the whole folder even when a search hides one of them. Select only `Map` when editing starts.
+**Decided ([D560](../decisions/D560-files-rename-visible-name.md), T634).** Start the field with the displayed name. Large Icons and Columns show the full name and select only the part before the extension. If the list shows `Lake` for `Lake.jpg`, select `Lake` and preserve the hidden `.jpg` on an ordinary rename. If two names would both read `Map`, show `Map.jpg` and `Map.pdf` in the list and in the field. Check the whole folder even when a search hides one of them. Select only `Map` when editing starts.
 
 When someone adds a new extension, show both complete names. Offer **Use “.png”** and **Keep “.png.jpg”** whether they type `Lake.png` over `Lake` or type `Map.png` over the selected part of `Map.jpg`. Cancel returns to the draft. Show a forbidden character or an existing name in the same tooltip beside the field (T634, T887). Keep the draft and focus in place.
 

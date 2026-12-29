@@ -5,7 +5,7 @@ status: in-progress
 owner: t1619-beside
 area: os
 created: 2026-12-26
-updated: 2026-12-28T20:49Z
+updated: 2026-12-29T02:02Z
 parent: T1558
 ---
 
@@ -180,3 +180,27 @@ Lean: 1
 - 2026-12-28T20:42Z On an image (I19, run 52377389149): the other system's files are as before in every state, also after a power cut in the middle, an update, a version that fails and going back. Only our own folder is added on its start-up partition.
 - 2026-12-28T20:49Z Update run 52377389149 is green on the branch's own image (d978218bd): I1 to I3, I15 to I19 and the three looks at the times.
   - The new I19 has run for the first time: installing beside another system, a power cut on the way, updates, going back and a withdrawn key leave the other system's files as they were.
+- 2026-12-28T21:15Z The last outside reading found points to repair before it lands.
+- 2026-12-28T21:23Z An installation typed by hand beside another system, possible only on a development image, can remove that system's start entries after an unfinished try. Repaired before this is offered to anybody.
+- 2026-12-28T22:14Z The points of the last reading are being repaired, on both branches, each with a trial.
+- 2026-12-28T23:23Z Review points repaired, on the branch and not pushed yet: the coordinator reads them first.
+  - Each repair has a check that was seen red without it. The unit tests and the source checks pass on the Mac and on Linux.
+  - With made-up disks and a power cut before every step: 115 of 115 cuts of a first installation right, 384 of 384 of the runs after it. The other system's files were as before each time.
+  - Next: read, then the parts IW, IG and I on a new image.
+- 2026-12-28T23:50Z The repaired installer and the repaired loader are read and approved by the coordinator. One piece comes first: our start no longer checks and repairs the start-up partition that belongs to the other system.
+  - Then a run on an image, and both outside readers once more.
+- 2026-12-29T00:33Z The check at our start now passes over the start-up partition that stays the other system's. Seen with the real systemd in a virtual computer, with the mark of a partition that was not unmounted on both: ours is mended, the other is byte for byte as it was.
+  - A computer with one start-up partition has it checked as before.
+  - Our loader there is replaced only where a look that writes nothing finds no damage; else it is said and the loader stays. 175 cuts and 465 partial writes again: ours whole each time, and 257 next runs right.
+  - The installer's question now says that whatever was put since into a root that only our record names is lost too.
+  - Source checks: 37 passed on the Mac, 41 on Linux. One commit, not pushed: the coordinator reads it first.
+- 2026-12-29T00:34Z The start-up partition that stays another system's is no longer checked or repaired by our start, and our loader there is replaced only where nothing is damaged. Read by the coordinator; both outside readers have the whole of it now. Next: an image and its three update groups.
+- 2026-12-29T00:48Z One of the two outside readings is back. Its points are being judged and repaired before the image is built; the second reading is still under way.
+- 2026-12-29T00:52Z Both outside readings are back. They agree on several weak places, most of them about a disk that was changed by somebody between two attempts to install.
+  - The answer is less code that decides by itself: one strict rule for a damaged start-up partition, a question where the installer used to assume, and a refusal that names the file where it is not clear whose it is.
+  - It is offered to nobody before it was tried beside a real Windows.
+- 2026-12-29T01:26Z Review points repaired in the working tree, each seen red once with its repair taken out; the trials with the real tools run next.
+- 2026-12-29T02:02Z Review points repaired: three commits on the merge of main, ending at e192769c7f, not pushed; for the coordinator to read.
+  - Each repair was taken out once and its test seen red. The source checks pass on the Mac (37) and on Linux (41), 0 failed.
+  - The start check, the seed and the loader's update were tried on a real systemd in a small VM, with one and with two start-up partitions.
+  - Not run yet: I15 and I19 with their new texts, which need an image.

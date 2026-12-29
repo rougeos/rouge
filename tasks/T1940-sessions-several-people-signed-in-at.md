@@ -5,7 +5,7 @@ status: in-progress
 owner: t1940-between
 area: os
 created: 2026-12-27
-updated: 2026-12-28T20:56Z
+updated: 2026-12-29T01:58Z
 blocked: At work: a change of person, first by the account service alone, then with both people's programs going on (pieces 4a and 4b, which land together after both outside readings). The trial with a desktop that hangs is done: the next person comes forward in 0.14 s.
 parent: T1939
 ---
@@ -28,9 +28,9 @@ What is missing:
 ## Done when
 
 - [ ] The page (T1939) is agreed, with what belongs to the base system in spec 34 and spec 26
-- [ ] Two people signed in on an image: each comes to the front with their own password only, and neither sees the other's screen
+- [x] Two people signed in on an image: each comes to the front with their own password only, and neither sees the other's screen
 - [ ] The camera, the microphone and the sound follow the session in front, seen in a test
-- [ ] The time from one person's locked screen to the other's desktop has a limit in the tests
+- [x] The time from one person's locked screen to the other's desktop has a limit in the tests
 
 ## Log
 
@@ -164,3 +164,60 @@ What is missing:
   - Every request was within its limit. Slower than in the last run: space 1.00 s (limit 2, 0.07 s before), update 0.63 s (limit 3, 0.15 s before), two sign-ins at once 4.52 s (limit 8, 3.48 s before).
   - No "Done when" item is ticked by this run: the change is still made with stand-ins, so neither the locked screen nor the time to a real desktop is shown, and no camera, microphone or sound was tried.
 - 2026-12-28T20:56Z From T2143: G35, the network of a person's apps and containers, is green on an image (run 52377679034, branch base/home-relay). It is not on main yet.
+- 2026-12-28T21:25Z The figure for aarch64, from the image of the twenty-second branch (run 52378108775), G27 in a virtual machine on the Mac: 0.09 s and 0.10 s from the press to the other's first picture, with stand-ins for the desktops.
+  - Two lines of that run are red.
+  - One is the machine's own: its disk carries a developer's key, and the line wants none.
+  - The other: a change was answered with busy, as the one before it was probably still being given up. So the case after it, the other's session killed once in front, was not tried. Not settled yet; on x86_64 the same line is green in run 52366927466 (0.25 s).
+- 2026-12-28T21:45Z The red line of the aarch64 run is settled: the test asked too early.
+  - Where somebody's session crashes in the middle of a change, their new one can be in front before that change is over, and the service answers busy meanwhile. The test now waits for the service's word that it is over, 0.1 s in this run, and asks then.
+  - Run again on the same image: the one who asked is in front again 0.24 s after the other's session was killed. The change itself took 0.11 s both ways.
+  - Left red there is only the line about the developer's key, which the disk of that machine always has.
+  - The repair is one commit on base/between-people, for the next joint branch.
+- 2026-12-28T21:56Z The repair of the test is pushed on base/between-people at 5df4e7d1d3, read and approved, for the next joint branch. It starts no run.
+  - The two-people test on x86_64 is read in the run of the final tree of the twenty-second branch; run 52378108775 is cancelled.
+- 2026-12-28T21:56Z The run of the final tree is 52393649404.
+- 2026-12-28T22:18Z The reading of run 52393649404 is prepared. It ticks no "Done when" item here by itself: the change is still played by stand-ins.
+  - A test with two real desktops looks possible with the desktop that is on main, before the sign-in screen is one of the two sides. That is read in the source and not tried.
+  - The first item waits for a few lines in spec 34: what goes with the session in front, and that each session has a terminal of its own.
+- 2026-12-28T22:23Z The lines in spec 34 are written and approved: what goes with the session in front, and a terminal for each session. They are for the twenty-third joint branch.
+  - Begun: a test with two real desktops, G45. Each comes to the front with its own password only, nothing of the other's desktop is seen, and the change has a limit from the press to the other's first picture.
+- 2026-12-28T22:57Z G27 is green on x86_64 in the twenty-second's run (52393649404, 40764c5b9d): 74 rows, 174 s.
+  - A change between two people, with stand-ins for the desktops: 0.11 s each way, from the asking to the other's first picture. Two real desktops, the one in front stopped: 0.16 s.
+  - Back after a failed change: 0.25 and 0.35 s. The sign-in screen where nobody is left: 5.3 s.
+  - No "Done when" item is ticked by it. The same change with two real desktops (G45) is written and on trial.
+- 2026-12-28T23:47Z The test with two real desktops, G45, is green on the aarch64 image of the twenty-second branch: 40 rows, 111 s, a virtual machine with 2 GB. It is on base/two-desktops, for the coordinator to read, and not pushed yet.
+  - From the press on one person's locked screen to the first picture of the other's: 0.17 and 0.20 s. The limit in the test is 4 s.
+  - The password of the one who asked is refused on the other's locked screen, and the other's own opens it, both ways.
+  - The screen was read 366 times between the lock and the right password: no window of either was on it.
+  - Seen red on purpose, with one password for both: the four rows on the password and on what is seen, and no other.
+  - Played by the test: the sign-in screen, and the name in the button's word, until the sign-in screen can be one of the two sides.
+  - Not shown yet: x86_64. The items on it are ticked after a hosted run.
+- 2026-12-28T23:50Z The two commits are read and pushed: the lines in spec 34 (base/between-people) and G45 (base/two-desktops). G45 gets a hosted run on the twenty-third's image next.
+  - Begun: the sign-in screen as one of the two sides. What it says and hears is written down first, for the coordinator; no code yet.
+- 2026-12-28T23:57Z The sign-in screen's side of a change between two people is begun: base/sign-in-screen-side, on top of base/two-desktops.
+  - Written, not yet compiled: the words on the sign-in screen's socket, the sign-in screen as either side of a change, a sign-in as a change, the refusal where there is no room for another desktop.
+- 2026-12-29T00:54Z The sign-in screen's side stands, local, not pushed: 463 unit tests pass, and each new one was seen red with its piece taken out.
+  - G45 is rewritten for the real sign-in screen, with no stand-in. It has not run yet: it needs a machine of 4096 MB, and the Mac has no room for one at the moment.
+  - Next: the coordinator reads the range.
+- 2026-12-29T01:19Z The range is ready to be read: 6b31f975f8..d2422934ab, local. G45 as rewritten has still not run: no room on the Mac between 00:25 and 01:20Z.
+- 2026-12-29T01:22Z The sign-in screen can now be one side of a change between two people. The code is written and read, and is with the outside readers.
+  - A second person can sign in beside the first only while about 1.5 GB of memory is free, so on a computer with 2 GB never. That is a first limit, from a virtual machine.
+  - The test with two real desktops was rewritten for it: only the hands are the test's now. It has not run yet.
+- 2026-12-29T01:31Z checked: Two people signed in on an image: each comes to the front with their own password only, and neither sees the other's screen
+- 2026-12-29T01:31Z checked: The time from one person's locked screen to the other's desktop has a limit in the tests
+- 2026-12-29T01:31Z Two people with real desktops, tried on the twenty-third's image, and green (run 52424107719).
+  - From the press on one person's locked screen to the other's locked screen: 0.42 s one way, 0.40 s the other. The test's limit is 4 s.
+  - Each desktop opens with its own password only. The password of the one who asked is refused there.
+  - About 190 pictures of the screen were read each way, none with a window of either person before the right password.
+  - With the second desktop 2.1 of 3.9 GB of memory were still free, 770 MB less than with one.
+  - Left: the sign-in screen in between was played by the test. With the real one it runs next, on the branch of that part.
+- 2026-12-29T01:33Z Both outside readers have answered on the sign-in screen's half. Neither found a way in without the password, or two steps that wait for each other.
+  - To repair: a desktop could still be told to open when the person at the sign-in screen had left in that moment. It is that person's own desktop and their password was right, but it is not what we promise.
+  - To try: at the end of a change the one set of rules for the screen decides whether the sign-in screen is stopped, and no longer the account service too.
+  - Smaller points and four tests that judged too little are repaired with it.
+- 2026-12-29T01:58Z The points of both outside readers are repaired; the repeated tests still run, then it is committed.
+  - At the end of a change the rules for the screen decide alone whether the sign-in screen is stopped, and nothing else changes the screen until they have. That took a line out instead of adding one, and it also covers a third person who has come forward meanwhile.
+  - A desktop is told to open only while somebody waits at the sign-in screen, looked at right before.
+  - The memory limit counts desktops and no longer everybody who is signed in: a small computer keeps nobody out because somebody is signed in from afar.
+  - Checked: 467 tests of the account service passed, and the source checks. Two of the new tests could fail by chance on a busy machine; that is repaired, and they are run thirty times.
+  - Left: the test with the real sign-in screen in between has not run yet. It runs on a hosted machine after the push.

@@ -402,6 +402,13 @@ impl Comp {
                 }
             }
         }
+        for (w, since) in &seen.waiting {
+            if let Which::App(id) = w
+                && let Some(app) = apps.get_mut(id)
+            {
+                app["waiting"] = (since.as_millis() as u64).into();
+            }
+        }
         for l in &self.apps.launches {
             let app = apps.entry(l.id.clone()).or_insert_with(|| serde_json::json!({"id": l.id, "windows": 0, "answers": true}));
             app["opening"] = serde_json::json!({"since": l.since.as_millis() as u64, "late": l.is_late});

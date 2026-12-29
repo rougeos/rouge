@@ -5,7 +5,7 @@ status: in-progress
 owner: t2308-korean
 area: os
 created: 2026-12-28
-updated: 2026-12-28T20:42Z
+updated: 2026-12-29T01:42Z
 parent: T1922
 ---
 
@@ -81,3 +81,7 @@ The Chinese word list is the one that comes with fcitx5 (owner, 2026-12-28, in T
 - 2026-12-28T20:23Z In the twenty-second joint branch, whose full run is 52378108775 since 20:22Z. Its rows are read when that run's tests have ended.
 - 2026-12-28T20:42Z Green on an image with both languages (run 52364629023): Korean and pinyin are typed, the list of 38 files is exact, about 64 MB of memory with both on x86_64.
   - The TEST image is about 37 MB larger packed; the product images are unchanged, byte for byte. Not booted on ARM. It goes out with the twenty-second joint branch.
+- 2026-12-28T22:22Z Both languages are done and waiting: they land with the twenty-second joint branch, whose whole run is 52393649404.
+  - Nobody works on this until then. After it: one start of the ARM image, then zhuyin.
+- 2026-12-29T00:02Z On main (463cddb27f, full run 52404729987). Korean and Chinese by pinyin are in the development image, for the desktop to start.
+- 2026-12-29T01:42Z Nobody works on this now. Next: one start of the ARM image with Korean and pinyin, then zhuyin.

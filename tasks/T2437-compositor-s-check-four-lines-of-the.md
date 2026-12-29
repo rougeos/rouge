@@ -5,7 +5,7 @@ status: done
 owner: t2413-popup-check
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T19:56Z
+updated: 2026-12-28T21:20Z
 ---
 
 ## Goal
@@ -44,6 +44,14 @@ The four lines were green in the compositor's last whole runs. Whether the fault
 - 2026-12-28T19:47Z Probe's other answers, second step: the repair is committed on kit/t2437-probe (4b7f85ba67): the round trip before maximize, unmaximize, toggle-maximize, fullscreen, decoration, the cursor commands and the copy commands too. Its trial (old and new probe, compositor 30 ms late) and the affected steps are running on hosted runners.
 - 2026-12-28T19:56Z checked: The step `dialogs` is green 64 times in a row on the machine where it was red, with no longer time limit and no sleep added
 - 2026-12-28T19:56Z done
+- 2026-12-28T21:08Z The probe's other answers, done (kit/t2437-probe, 4b7f85ba67).
+  - Can be stale, repaired: maximize, unmaximize, toggle-maximize, fullscreen, decoration, decoration-toggle, cursor, cursor-shape, cursor-xcursor, cursor-hot, cursor-hide, cursor-tree, copy, copy-own, copy-none, copy-picture, keep-offers.
+  - Trial (gh-52385086344, compositor 30 ms late): the old probe had older state than it had been sent for every one of them but cursor-xcursor, not trialed; the new none. Wrong answers seen with the old: maximize and fullscreen said 'configures 2' where 1 was sent, 6 of 6 (gh-52378735812). The cursor and copy commands sent an older serial and the compositor took it: nothing wrong was seen there.
+  - Cannot: commands that read after a wait; popup-xy and popup-ack (what popup or popup-reposition waited for); first-configure (written once); pasted and pasted-all (pipes an earlier paste asked for); hold, pinch, accept, noack, nopong (the probe's own doing).
+  - Read only, not trialed, left alone: the commands that take a count first and then wait for their own frames or configures (paced, damages, regions, frames and floods, popup-reposition, popup-blink, popup-ask).
+  - Run: 63 steps with all painters, 569 unit tests and clippy (gh-52372022055, -032457, -041466). One red, held_pictures, red the same way with the unchanged probe (gh-52376408618).
+- 2026-12-28T21:09Z The probe hears what was sent before it answers or sends something back, for 17 commands (4b7f85ba67). Read and accepted by the coordinator for the 67th build of the desktop.
+- 2026-12-28T21:20Z Joined for the 66th build of the desktop, which was still open.
 
 ## Result
 

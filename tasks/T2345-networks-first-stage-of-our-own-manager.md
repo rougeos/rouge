@@ -5,7 +5,7 @@ status: in-progress
 owner: t2345-cable
 area: os
 created: 2026-12-28
-updated: 2026-12-28T21:03Z
+updated: 2026-12-29T01:58Z
 parent: T1901
 ---
 
@@ -23,11 +23,11 @@ Whoever builds it has not read NetworkManager's code (D411).
 
 ## Done when
 
-- [ ] The design stands in specs/ as its own page, with the stages, the tests and what networkd cannot do
+- [x] The design stands in specs/ as its own page, with the stages, the tests and what networkd cannot do
 - [ ] The tests that the design asks for before this stage pass on an image, on both architectures
   - Still open among them: that the state file says the cables, seen on an image. It waits for the switch that lets both managers run
 - [ ] The way back works after a start without a network, shown by a test
-- [ ] Both outside readers have read what runs with a right over the network, and their points are repaired
+- [x] Both outside readers have read what runs with a right over the network, and their points are repaired
 - [ ] The test PC has run on it, and came back by itself when the change was not confirmed
 
 ## Log
@@ -90,3 +90,16 @@ Whoever builds it has not read NetworkManager's code (D411).
 - 2026-12-28T20:34Z New test NC12 (router away 3 min beside a second computer, the service's real units, the word coming and going): all 7 checks pass in a container, not yet on an image. Local commits with it and state.cable; not pushed.
 - 2026-12-28T20:34Z reworded item 2 of 'Done when'; it was: The tests that the design asks for before this stage pass on an image, on both architectures
 - 2026-12-28T21:03Z Run 52376380312 (x86_64) green. Rows read: NC1, NC2, NC4-NC11 (NC10b recorded), NW4-NW7, NW19-NW23, NW25, NW26, G7-G19, G21, G22 pass. C1A-D and NC12 were not in it. No item ticked: aarch64 is not run.
+- 2026-12-28T21:37Z Pushed base/networkd-service at 2ec86312dc, run 52390783920 with the lint and NC12, for the twenty-third. Not judged yet; the next session reads it.
+- 2026-12-28T22:15Z The decisions check of the last push was red for D472's missing row in the index; repaired in a local commit, not pushed. accounts-root was red only in the one test that is red on every branch.
+- 2026-12-28T23:18Z Run 52390783920: the image and both lints pass. NC12 is red in one of 7 checks, a fault of the test: it looked for the cable's place in the first of eight, which the test machine's own card holds there. The place was written within 0.4 s of the service's start; the other six pass. NC1 to NC11 were not in this run.
+  - The repair is a local commit, to be run on this run's image; nothing ticked.
+- 2026-12-28T23:19Z NC12's one red check was the test's own: it looked for the cable's file in the first place, and on an image the machine's own card has that one.
+  - Repaired (dcf65daaa0) and running by hand on the same image: 52407055428.
+- 2026-12-28T23:36Z NC12 is green on the image with the repaired test (52407055428, by hand): all seven checks.
+- 2026-12-28T23:36Z aarch64: the stage does depend on the processor in one place, the kernel: its general aarch64 kernel still lacks the option for a route table per link (and the one for router preference), which comes with T1917's change.
+  - After that, NC1, NC2 and NC4 to NC12 run by hand on a Mac on an aarch64 image would show it (specs/42-networks.md, section 6). Nothing ticked.
+- 2026-12-28T23:37Z checked: The design stands in specs/ as its own page, with the stages, the tests and what networkd cannot do
+- 2026-12-28T23:37Z The first item is ticked: the design page is specs/42-networks.md on main, with the stages (5), the tests (6) and what networkd cannot do (7).
+- 2026-12-29T00:18Z checked: Both outside readers have read what runs with a right over the network, and their points are repaired
+- 2026-12-29T01:58Z The first stage is in the twenty-third joint branch. Its first full run had one red row of this task, NC12, whose repair was already green by hand (52407055428) and is in the second full run (52427324947). The next stage waits for that branch to land.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t2305-disks
 area: os
 created: 2026-12-28
-updated: 2026-12-28T20:55Z
+updated: 2026-12-29T02:04Z
 parent: T2034
 ---
 
@@ -29,7 +29,7 @@ First a design with a trial, at most one page: when a drive at rest can honestly
 - [ ] The service says for each drive: safe to pull out, being written to, or in use, and by which app or program, with the name a person knows
 - [ ] What it costs in speed is measured: many small files and one large one, with and without it
 - [ ] An app that holds the drive can be asked to close, and the eject goes on after it; nothing is ended without the person's yes, and what an app has not saved is said first
-- [ ] The interface is agreed with Apps and Kit before it is built; read by both outside readers before it merges
+- [x] The interface is agreed with Apps and Kit before it is built; read by both outside readers before it merges
 
 ## Log
 
@@ -192,3 +192,16 @@ First a design with a trial, at most one page: when a drive at rest can honestly
 - 2026-12-28T20:32Z The 33 faults put in by hand about two people are sorted: 26 noticed, 7 not. For one of the seven a test is added: a second person's refused opening must not make the first one's eject end as failed. One more test: an opening waits until what a sign-out closes is closed. Both are red with the fault and green without. The other faults lose nothing for a person.
   - The small program for a second person's view is being written.
 - 2026-12-28T20:55Z Saving to a full disk is being tried.
+- 2026-12-28T21:12Z G29 was red in the image run 52367461543, by the test and not by the service: a stand-in disk that the runner made otherwise than described, and a row older than the service's own rule. The repair (d2b3ac2ca5) is read and pushed; run 52385946786 tries it.
+- 2026-12-28T21:17Z The small program for a second person's view is being written; the service's side of it is written too. Handed over for the next session.
+- 2026-12-28T22:13Z started
+- 2026-12-28T22:16Z Taken up again. The repairs of the external disks' test, and the disks of a sleeping Windows, are merged into the work on a second person's view: 134 and 13 tests and clippy are green. Review points on the small program are being repaired.
+- 2026-12-28T22:52Z The small program for a second person's view is being written; what there is waits for the coordinator's reading.
+- 2026-12-29T00:02Z checked: The interface is agreed with Apps and Kit before it is built; read by both outside readers before it merges
+- 2026-12-29T00:02Z On main (463cddb27f, full run 52404729987). The sign that a drive can be taken out is on main. Closing by itself is built and waits for the desktop's word.
+- 2026-12-29T00:37Z Review points repaired.
+- 2026-12-29T00:51Z The repairs of the small program for a second person's folder are read and accepted. A fresh outside reader has it now. Next it is brought together with main and tried on an image.
+- 2026-12-29T00:51Z The branch is being brought up to date with main; tests again after it.
+- 2026-12-29T01:35Z Waits for the memory of a virtual machine, which two others use at the moment.
+- 2026-12-29T01:56Z Review points repaired, on the local branch. A trial in a virtual machine is still to come.
+- 2026-12-29T02:04Z Taking over the last check: trying the small program with its latest, stricter system settings in a virtual machine before it goes in.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t-settings-image
 area: os
 created: 2026-12-28
-updated: 2026-12-28T20:16Z
+updated: 2026-12-29T01:46Z
 parent: T2446
 ---
 
@@ -43,3 +43,7 @@ The account is made for the test and goes with the machine. The page comes with 
 - 2026-12-28T18:46Z The test is written and has not run yet: in the installed Settings, two different new passwords, a wrong current one, then a right change; sign out, the old one is refused and the new one opens the account and its folder.
   - It waits for the page, which comes with the desktop's sixty-sixth version.
 - 2026-12-28T20:16Z Settings' own password page is finished on the apps' side (T2446, green on arm64 and x86_64) and goes into the desktop's sixty-sixth version. This task's rows are written against that version, for the twenty-third joint branch, and run in a throw-away test machine only.
+- 2026-12-28T21:56Z Waits for the twenty-second joint version, whose final run is under way (base run 52393649404). The desktop's group with the packed programs runs by hand on its image beside it (integrity run 52393862984).
+- 2026-12-28T22:20Z base/t2447 now holds Task Manager's checks too: the password row runs after them, as its sign-out ends their session. Local only; parsed, check-sources passed before this last merge, not run in a machine.
+- 2026-12-29T00:06Z Finished and read; waits for the twenty-third joint branch, whose second round takes the desktop's sixty-seventh version. Nobody works on it until then.
+- 2026-12-29T01:46Z The test of a password changed in the installed Settings is in the twenty-third joint branch's second full run (52427324947), which tests an image with the desktop's sixty-seventh version. Its result is read when that run ends.

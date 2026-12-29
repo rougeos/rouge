@@ -5,7 +5,8 @@ status: in-progress
 owner: t2424-accounts-reset
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T19:48Z
+updated: 2026-12-29T00:29Z
+blocked: On main. What is left is a try against the real account service on an installed image.
 parent: T1830
 ---
 
@@ -19,8 +20,8 @@ It begins when the base has stage 4, and after the owner has said who sees a new
 
 ## Done when
 
-- [ ] The key is drawn by the native part from the service's answer, and is in no state, log or inspect output of the app
-- [ ] The confirmation goes out by its own call, and an end that is not known is said as such
+- [x] The key is drawn by the native part from the service's answer, and is in no state, log or inspect output of the app
+- [x] The confirmation goes out by its own call, and an end that is not known is said as such
 - [ ] Tried against the real service on an image
 
 ## Log
@@ -36,3 +37,9 @@ It begins when the base has stage 4, and after the owner has said who sees a new
 - 2026-12-28T18:19Z Third round passed the hosted run: 468 unit tests, 110 behaviour checks, none failing. The faults put back were each caught where a check can catch them. Head 04d573408 on kit/t1984-65.
 - 2026-12-28T18:20Z Both outside readings and two rounds after them are done; accepted for the 66th. Without a check, and staying so: a read that cannot be given a second handle, and no thread to read on.
 - 2026-12-28T19:48Z Head for the 66th is 56a8a8274 on kit/t1984-65, with the 65th's joint tree merged. 495 unit tests and 111 behaviour checks pass on it; clippy is clean but for a lint that is not this task's.
+- 2026-12-28T21:28Z Waiting for the 66th to be on main; nothing else is left to build. Then apps-coordinator is told what Settings can offer.
+- 2026-12-28T22:49Z On main with the desktop's sixty-sixth build (a936014a4), 2026-12-28. What is left is what an image shows.
+- 2026-12-28T22:49Z checked: The key is drawn by the native part from the service's answer, and is in no state, log or inspect output of the app
+- 2026-12-28T22:49Z checked: The confirmation goes out by its own call, and an end that is not known is said as such
+- 2026-12-28T22:49Z Ticked the first two items on what the checks show: the recovery-key behaviour part with its faults put back (gh-52342261511, gh-52371764128) and the Node tests of the confirmation's ends. Left: a try against the real service on an image.
+- 2026-12-29T00:29Z blocked: On main. What is left is a try against the real account service on an installed image.

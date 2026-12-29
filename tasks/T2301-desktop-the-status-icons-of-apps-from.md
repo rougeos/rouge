@@ -5,7 +5,7 @@ status: in-progress
 owner: t2301-status-icons
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T20:05Z
+updated: 2026-12-29T01:11Z
 ---
 
 ## Goal
@@ -19,6 +19,8 @@ It belongs to the rule that no app runs in the background unseen (D85), and to t
 ## Done when
 
 - [ ] The icon of a chat app and of a sync app from Flathub stands in the menu bar, with its menu, and goes when the app ends
+  - Its Quit asks an app that has a window to quit first, as a person would (the compositor's word `{"apps":"quit","id":…}` of T111), and ends it as today where it has none
+  - Blocked by T111: that word is not on main yet
 - [ ] The icon is shown as the app's, known by its sandbox, and can not be taken for one of the system's
 - [ ] An app sees its own icon only, not the list of the others
 
@@ -154,3 +156,52 @@ It belongs to the rule that no app runs in the background unseen (D85), and to t
   - clippy, 180 unit tests, types, 615 package tests, status_icons.py 84/0, app_states 42/0, apps-left 8/0, app-icons 16/0, menubar 68/0, bar-walk 11/0, system-menu-key 12/0, sound-menu 12/0, 66 canvas entries with 0 failed, both faults of the trial caught.
   - Not run: x86_64, and the image with real apps.
 - 2026-12-28T20:05Z Joined to the tree of the 66th build (fa32205f73): icons that stay over a new start of the bar, and the trial that only writes to the journal.
+- 2026-12-28T21:41Z app-icons.shown was red once on x86_64 (kit run 52382327383) with nothing wrong in the bar: it wants the clock's box equal at two readings, and the minute turned in between.
+  - It compares the clock's right end now: kit/t2301-clock, 1754e4ab03, on kit/joint-66 at c7e90c504e, for the 67th.
+  - Running: that part on both processors (gh-52391444103, gh-52391460325), and a job that waits for the minute to turn between the two readings, with the check as it was and as it is (gh-52391373897).
+- 2026-12-28T21:46Z The check of the clock's place goes into the 66th build as a change of the check alone: the turning minute made one of its runs red (52387375717). The bar was right.
+- 2026-12-28T21:57Z The clock's repair of app-icons.shown is ready: kit/t2301-clock, 1754e4ab03, for the 66th at the coordinator's word.
+  - app-icons 16/0 on arm64 (gh-52391444103) and on x86_64 (gh-52391460325).
+  - With the minute turned between the two readings the new check passes and the old one is red; icons drawn after the clock are still caught (gh-52391373897).
+- 2026-12-28T21:59Z Two pieces for the 67th's tree, begun.
+  - The end of apps that are left: kit/t2301-let-go is merged with it (1859172645), and its check runs (gh-52394287806). Whether it waits for the trial's log on the image is asked of the coordinator.
+  - The app's own menu, the plan: the helper reads one icon's menu at a time with T741's reader, on the icon's own connection; the shell draws the rows with T741's type; a press goes once and only to a row that was shown in that opening.
+  - What an app gains by lying: any words in rows of its own, under its name from the store. It cannot name another's menu, move our Open and Quit once they are first, or have a press meant for another.
+  - Open: how a window that such a row opens comes to the front.
+- 2026-12-28T21:59Z Settled by the coordinator (#17347).
+  - The end of apps that are left waits for the first day's log of the 66th on the test PC. It is handed in when green and noted as waiting.
+  - What decides: an app that "would be ended now" and "is seen again" with the same start, though nobody opened it. One such case means more than 10 s, or another sign than time. If the longest gap is over 5 s, twice the longest is proposed.
+  - The app's own menu: our section (name, Open, Quit) first, the app's rows under it, so that rows that come late cannot move Quit. The menu waits for them 100 ms at most.
+  - The token that lets a row's window come to the front is a piece of its own after this.
+- 2026-12-28T22:13Z The app's own menu is written, both halves, on kit/t2301-own-rows (821f8add5a). It needs T741's launcher branch to land first.
+  - The helper reads one icon's menu at a time on a connection of its own, 60 rows a menu and 300 in all. Its check, with seven faults put back, runs as gh-52395433479.
+  - The bar draws its own section first and the app's rows under it. The open menu waits up to 100 ms for the rows. Its check, with four faults, runs as gh-52396176058.
+  - The prompt for the two outside readers is prepared and goes to the coordinator once both runs are green.
+  - How a row's window comes to the front was read: the bar can ask for a token at the press and name the app, so that piece needs no change to the compositor or the renderer.
+- 2026-12-28T22:15Z The end of apps that are left is handed in on the 67th's tree (kit/t2301-let-go 1859172645) and waits for the trial's log.
+  - gh-52394287806 on arm64: clippy, types, 198 unit tests, 644 package tests, left 6/0, app-icons 16/0, none unjudged. Three faults put back were each caught.
+  - Not proven: the image with real apps and the real service manager, x86_64, and the 10 seconds.
+- 2026-12-28T22:16Z The end of apps that are left without a window or an icon is built and proved (kit/t2301-let-go 1859172645, gh-52394287806). It waits for the first day's log of the 66th build on the test PC, as the 10 s it goes by are a guess until then.
+- 2026-12-28T22:48Z The app's own menu, checked in part (kit/t2301-own-rows).
+  - The helper: gh-52399370861, 200 unit tests, status_icons.py 99/0, menus.py 99/0. Seven faults put back were each caught, five of them in gh-52395433479.
+  - The bar: gh-52397930326, app-icons 21/0, apps-left 8/0, menubar 73/0, bar-walk 11/0, system-menu-key 12/0, sound-menu 12/0, 69 canvas entries. Three of four faults were caught. The case that missed the fourth is repaired and runs again (gh-52402326450).
+  - The menu waits 100 ms at most for the app's rows. One press each on the hosted machine: 56 ms with no rows of an app's, 114 ms for an app that takes 60 ms, 141 ms for one that is too late.
+  - The prompt for both outside readers is with the coordinator.
+- 2026-12-28T22:49Z On main with the desktop's sixty-sixth build (a936014a4), 2026-12-28.
+- 2026-12-29T00:29Z The app's own menu at its icon, on the 68th's tree (kit/t2301-own-rows, 0963974756): both outside readings received and judged by kit-coordinator, one round of repairs made. Green on aarch64; x86_64 is running.
+  - (Entries of 23:15Z and 00:15Z were refused by the tool for a wrong option, and I had not seen it. This one has what they said.)
+  - The helper: clippy, unit tests, status_icons.py 105/0, menus.py 99/0 (gh-52409387681); its faults each seen red (gh-52405771991). The helper alone on x86_64 was green before the merge (gh-52406763713).
+  - The bar: app-icons 22/0, menubar 78/0, 13 more parts of the bar and the shared menu with no failure, 71 canvas entries (gh-52409404304).
+  - One test of the typed source was red in that run: its stand-in did what the helper never does. Repaired; passes here, and runs on x86_64 now (gh-52413885277).
+  - A menu of 60 rows is there after 86 ms, one of 4 after 64 ms.
+  - The check of a menu's place went red once as the clock turned to a narrower minute; it measures from the icon now.
+  - The token before a row's press, agreed with kit-coordinator for the 68th, is on top (kit/t2301-row-token-68, 944fc675e4). Its first whole run was green on aarch64, 8 of 9 faults caught (gh-52411439570).
+  - The check that missed the ninth is repaired and runs again (gh-52416231980); x86_64 runs too (gh-52416254561).
+- 2026-12-29T01:06Z Handed in for the 68th, both green on both processors: the app's own rows in its icon's menu (kit/t2301-own-rows, 19d5cf9eff) and the token before a row's press (kit/t2301-row-token-68, d062a27ee2).
+  - The rows on x86_64: status_icons.py 105/0, menus.py 99/0, app-icons 22/0, menubar 78/0, 13 more parts with no failure, 71 canvas entries (gh-52413885277). On aarch64: gh-52409387681 and gh-52409404304.
+  - The token: the compositor's steps 599/0, status_icons.py 106/0, app-icons 23/0 (aarch64 gh-52411439570 and gh-52416231980, x86_64 gh-52416254561 and gh-52419557406). Nine faults, each seen red, among them a wait that starts all the same.
+  - The check app-icons went red by chance as the bar's clock turned to or from a narrow 1, which moves the icon. A case in which the clock moved is done once more now. The old check's counter-proof runs again (gh-52422341602).
+  - Not proven: the image, with a real app from the store. Still waiting: the end of apps that are left (kit/t2301-let-go), for the first day's log of the 66th.
+- 2026-12-29T01:09Z Two pieces are read by the coordinator and joined into the desktop's 68th build: the app's own rows in its icon's menu (branch head 19d5cf9eff), and what lets a window come forward that such a row opens (branch head d062a27ee2).
+  - Not proven yet: the image, with a real app from the store.
+- 2026-12-29T01:11Z reworded item 1 of 'Done when'; it was: The icon of a chat app and of a sync app from Flathub stands in the menu bar, with its menu, and goes when the app ends

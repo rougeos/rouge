@@ -1,11 +1,11 @@
 ---
 id: T1917
 title: Kernel: the virtual Wi-Fi radio only in the test images
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-28T19:14Z
+updated: 2026-12-29T00:01Z
 parent: T898
 ---
 
@@ -33,3 +33,8 @@ It goes with the next change of the kernel, because a change of that element reb
 - 2026-12-28T12:40Z One more option for the base's next kernel change: IPV6_ROUTER_PREF, off in both of our kernels. Without it a cable that is put back may not become the first way out again for IPv6, on networks whose router does not name its card's address (seen in T2345's trial). Its test has such a router.
 - 2026-12-28T13:44Z The Mac kernel takes the same option for IPv6 routes now, in its next batch. The base follows in one of the next joint branches.
 - 2026-12-28T19:14Z The Mac's kernel has the options for routing (revision 8, on main c679471ad), and leaves out the network over a Thunderbolt cable between two computers. The generic kernel's change is still to come.
+- 2026-12-28T23:37Z started
+- 2026-12-28T23:54Z On base/kernel-options, a local commit for the twenty-fourth, not run yet. The shared kernel recipe now asks for the route tables on both processors and the router preference; nothing of ours offers a network over a cable between two computers, so it leaves the kernel; the virtual radio is in the test images alone; the build and the image check stop where one of these is not so.
+  - Tried: the recipe's configure steps on Linux 7.4 for both processors, before and after. Only the intended settings change. The match by control group and the rules by person for IPv6 were on already.
+  - Size: about 0.35 MB smaller in modules, unpacked, by another kernel's module sizes; the route tables add a little on aarch64.
+- 2026-12-29T00:01Z The Mac's and the 16 KiB page kernels' configure steps with the change: every option is there, and the radio's module is built at the same place. On a branch on top (base/kernel-options-nc10b), NC10b judges where the running kernel has the router preference.

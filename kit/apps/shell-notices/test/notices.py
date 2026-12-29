@@ -16,7 +16,8 @@ And the apps' (T1832), given by a stand-in for the portal's receiver on its sock
   app; one of an app that is not installed is not shown; none is while the screen is locked;
 - one that is to be kept nowhere is in no file; the others are there after the program ended, also of an app
   that is not the image's, whose name comes later than the image's;
-- they come again after the receiver was away, and go as their app is removed.
+- they come again after the receiver was away, and go as their app is removed;
+- a screen reader is told of the first, whose surface comes with it, and of the next.
 
 The desktop is the launcher's check's (apps/shell-launcher/test/launcher.py). The services are the
 system helper's own stand-ins, on buses of this check's: kit-system-fake-helper, -fake-units and
@@ -32,6 +33,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 for folder in (("tests", "lib"), ("packages", "components", "test"), ("apps", "shell-launcher", "test")):
     sys.path.insert(0, os.path.join(KIT, *folder))
+from atspi import Client, said  # noqa: E402
 from checks import check, failures  # noqa: E402
 from painter import COMPOSITOR, ask, near, pixel, png_rows, wait_for  # noqa: E402
 from shell import window  # noqa: E402
@@ -131,12 +133,17 @@ class Receiver:
 class Notices:
     """The desktop with its services' stand-ins, and what makes each thing happen."""
 
-    def __init__(self):
+    def __init__(self, is_read=False):
+        """`is_read`: a screen reader is there before the desktop is."""
         self.stand = tempfile.mkdtemp(prefix="t1781-", dir="/tmp")
         for name in ("units", "space", "notices"):
             os.mkdir(os.path.join(self.stand, name))
         self.buses = []
         session, system = self.bus("session"), self.bus("system")
+        self.session = session
+        if is_read:
+            subprocess.run(["gdbus", "call", "--address", session, "--dest", "org.a11y.Bus", "--object-path", "/org/a11y/bus", "--method",
+                            "org.freedesktop.DBus.Properties.Set", "org.a11y.Status", "IsEnabled", "<true>"], capture_output=True, text=True, check=True, timeout=10)
         self.fakes = {
             "units": self.fake("kit-system-fake-units", session, "fake-units: ready"),
             "power": self.fake("kit-system-fake-power", system, "fake-power: ready"),
@@ -167,8 +174,10 @@ class Notices:
 
     def bus(self, name):
         address = f"unix:path={os.path.join(self.stand, name)}"
+        # What a bus starts has its files and its settings here: an accessibility bus of its own would else take
+        # the place of the test session's, and take the file with it as it ends.
         daemon = subprocess.run(["dbus-daemon", "--session", "--fork", "--print-pid=1", f"--address={address}"],
-                                capture_output=True, text=True, check=True)
+                                env=dict(os.environ, XDG_RUNTIME_DIR=self.stand, GSETTINGS_BACKEND="memory"), capture_output=True, text=True, check=True)
         self.buses.append(int(daemon.stdout.split()[0]))
         return address
 
@@ -609,6 +618,27 @@ def checks_of_apps(n):
     check("notices.no-words-of-an-apps-in-the-log", not any(word in d.text() for word in words), {"log": len(d.text())})
 
 
+def heard():
+    """What a screen reader is told of an app's notices."""
+    n = Notices(is_read=True)
+    try:
+        up = bool(wait_for(lambda: n.d.node("menu-bar-clock"), 30))
+        reader, told = Client(n.d.pid(), session=n.session), []
+        for id, title, body in (("1", "Mia", "Lunch?"), ("2", "Ben", "Are you there?")):
+            with reader.events() as e:
+                n.receiver.send(CHAT, id, title, body)
+                came = bool(n.says(body))
+                wait_for(lambda: said(e.lines), 5)
+                time.sleep(0.5)
+            told.append((came, said(e.lines)))
+        check("notices.heard.the-first", up and told[0] == (True, ["Chat: Mia"]), {"told": told[0]})
+        check("notices.heard.the-next", told[1][0] and told[1][1][:1] == ["Chat: Ben"], {"told": told[1]})
+    except (LookupError, RuntimeError) as e:
+        check("notices.heard.run", False, {"error": repr(e)})
+    finally:
+        n.stop()
+
+
 def main():
     needed = [os.path.join(FAKES, f"kit-system-fake-{name}") for name in ("helper", "units", "power")]
     if not os.path.exists(BUNDLE):
@@ -630,6 +660,7 @@ def main():
                 print(n.d.text()[-3000:], flush=True)
                 n.keep("at-the-end")
             n.stop()
+        heard()
     print(f"{len(failures)} failures", flush=True)
     return len(failures)
 

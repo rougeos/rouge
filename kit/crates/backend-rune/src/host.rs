@@ -70,6 +70,8 @@ pub(crate) struct Share {
     pub root: Option<NodeId>,
     /// In order.
     pub effects: Vec<Effect>,
+    /// The keys of what the batches deleted, wherever it was ([`Tree::take_lost_keys`]).
+    pub lost: Vec<Rc<HashSet<String>>>,
     /// What it draws may have changed.
     pub is_changed: bool,
     /// The change moves as each element's motion asks (`Batch::animate`).
@@ -92,6 +94,7 @@ impl Share {
     pub(crate) fn add(&mut self, later: Share) {
         self.root = later.root.or(self.root);
         self.effects.extend(later.effects);
+        self.lost.extend(later.lost);
         self.is_changed |= later.is_changed;
         self.is_animated |= later.is_animated;
         self.landing.extend(later.landing);
@@ -182,6 +185,7 @@ pub(crate) struct Left {
     pub effects: Vec<(Place, Effect)>,
     /// The roots whose content changed.
     pub touched: Vec<NodeId>,
+    pub lost: Rc<HashSet<String>>,
     pub is_animated: bool,
     pub landing: Rc<Landing>,
     pub presenting: Option<Rc<Presenting>>,
@@ -209,7 +213,6 @@ impl Program {
         let mut tree = self.tree.borrow_mut();
         let mut problems = Vec::new();
         let mut created = Vec::new();
-        tree.start_batch();
         for op in ops {
             if let Op::Create { id, .. } = &op {
                 created.push(*id);
@@ -446,12 +449,14 @@ impl Host {
         }
         // Drawn even if nothing in it changed: it is waited for.
         let is_awaited = share.effects.iter().any(|e| matches!(e, Effect::PresentedIn(..)));
-        self.carry_out(share.effects, tx);
+        self.carry_out(share.effects, &share.lost, tx);
         match share.closes {
             Some(Drawer::Surface(o)) => {
                 #[cfg(feature = "overlay-surfaces")]
                 crate::popups::surface_closing(self);
                 crate::material::forget(self.slot);
+                #[cfg(target_os = "linux")]
+                crate::window_pictures::forget(self.slot);
                 o.close();
                 return false;
             }
@@ -615,10 +620,15 @@ impl Host {
                 effect => self.effect(effect, tx),
             }
         }
-        let touched = self.program.tree.borrow_mut().take_touched();
-        let left = Left { effects, touched, is_animated, landing: landing.clone(), presenting: b.notify.then(|| Rc::new(Presenting::new(b.seq))) };
+        let (touched, lost) = {
+            let mut tree = self.program.tree.borrow_mut();
+            (tree.take_touched(), Rc::new(tree.take_lost_keys()))
+        };
+        let left = Left { effects, touched, lost, is_animated, landing: landing.clone(), presenting: b.notify.then(|| Rc::new(Presenting::new(b.seq))) };
         let is_drawn_again = if let Some(moves) = moves {
             crate::windows::after_batch(self, left, moves);
+            #[cfg(target_os = "linux")]
+            crate::menu_address::after_batch(self);
             self.take_share(tx)
         } else {
             crate::shell::after_batch(&self.program, left);
@@ -641,12 +651,12 @@ impl Host {
         tree.nodes.iter().any(|(id, n)| n.props.follows_size && tree.root_of(*id).is_some_and(|root| self.draws(root)))
     }
 
-    /// Does what a batch asked of the backend, in the root that holds the elements: the focus, the
-    /// scrolling and the editors are each root's own.
-    fn carry_out(&mut self, effects: Vec<Effect>, tx: &mut Tx) {
+    /// Does what the batches asked of the backend, in the root that holds the elements: the focus, the
+    /// scrolling and the editors are each root's own. `lost`: the keys of what they deleted.
+    fn carry_out(&mut self, effects: Vec<Effect>, lost: &[Rc<HashSet<String>>], tx: &mut Tx) {
         // A field that asks for the focus (`autoFocus`) takes it as it appears, as a web page's
-        // does, when nothing in the window has the focus and the app moves none in this batch
-        // (the first such field the batch creates), unless it is inside an element that ignores
+        // does, when nothing in the window has the focus and the app moves none in these batches
+        // (the first such field that is still there), unless it is inside an element that ignores
         // focus at start (a preview, `ignoresAutoFocus`). The renderer's own `autofocus` acts
         // only when a modal opens; a window's first field would otherwise wait for a click (T353).
         // A focusable element that asks (a list, the panel a window starts in) follows the same
@@ -672,8 +682,8 @@ impl Host {
             }
             self.effect(fx, tx);
         }
-        // The focus on an element this batch removed is on nothing: what takes its place may ask.
-        let is_free = tx.focused().is_none_or(|key| self.tree().has_lost(key));
+        // The focus on an element that these batches removed is on nothing: what takes its place may ask.
+        let is_free = tx.focused().is_none_or(|key| lost.iter().any(|keys| keys.contains(key)) && self.tree().find_key(key).is_none());
         if !moves_focus && is_free && let Some(key) = asks_focus.and_then(|id| self.key(id)) {
             // Once the field is shown: a window that is not drawing yet, or a field that comes
             // in with its motion, takes it when it does.

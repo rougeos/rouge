@@ -1,11 +1,11 @@
 ---
 id: T1889
 title: Notices: a title that runs from right to left begins on the other side than its body
-status: in-progress
+status: done
 owner: t2382-name-edit
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T20:07Z
+updated: 2026-12-28T22:49Z
 ---
 
 ## Goal
@@ -36,3 +36,12 @@ Seen in the pictures of the check for apps' notifications (T1832).
 - 2026-12-28T20:07Z Read and joined to the tree of the 66th build (32f0949b6a).
 - 2026-12-28T20:07Z Joined to the 66th by the coordinator.
   - Offered and not done: the same look at other places where an app's words stand beside ours (dock names, the menu bar's song, the question at an app's first start), after the 66th, one canvas entry each in Hebrew, no change before the coordinator has read it.
+- 2026-12-28T21:47Z blocked: Done and on the tree of the 66th build; it waits for the landing alone.
+- 2026-12-28T22:49Z unblocked
+- 2026-12-28T22:49Z done
+
+## Result
+
+On main with the desktop's sixty-sixth build (a936014a4), 2026-12-28.
+
+Words that run from right to left begin where a notice's other words do, title and body alike.

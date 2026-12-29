@@ -1,11 +1,11 @@
 ---
 id: T2394
 title: Motion: a change made with instantly moves after all when another change shares its frame
-status: in-progress
+status: done
 owner: t614-notch-title
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T19:56Z
+updated: 2026-12-28T21:57Z
 ---
 
 ## Goal
@@ -53,7 +53,7 @@ The way around it until then: give the element no spring until it is to move, as
 - [x] An `instantly` change lands at once whatever else reaches the renderer in its frame, and the ordinary change beside it still moves
 - [x] A behavior check sends the two batches back to back, in both orders, and fails without the repair
 - [x] The same is tried for a second window and a surface, and for the two changes in one batch of the React renderer
-- [ ] The title under the notch is looked at again: whether its way around is still needed
+- [x] The title under the notch is looked at again: whether its way around is still needed
 
 ## Log
 
@@ -124,3 +124,18 @@ The way around it until then: give the element no spring until it is to move, as
 - 2026-12-28T19:19Z In the 65th's joint tree (kit/joint-65), on main with that build, about 22:30Z. The compositor's run of that tree is green on both processors.
 - 2026-12-28T19:56Z checked: An `instantly` change lands at once whatever else reaches the renderer in its frame, and the ordinary change beside it still moves
 - 2026-12-28T19:56Z On main with the 65th build (3d698d72c). Left: the title under the notch is looked at again.
+- 2026-12-28T21:37Z The title's way around is looked at again, now that the repair is on main (3d698d72c).
+  - It is not on main nor on kit/joint-66: only the version posted for the owner on T614 has it. So a trial branch, kit/t2394-title, from kit/joint-66 (c7e90c504e): one commit brings the title as posted, the next takes the way around out.
+  - Two hosted jobs: gh-52390883330 (types, the title's numbers in its motion, real frames against held ones) and gh-52390891837 (wrong starts counted without and with the way around, busy and quiet).
+- 2026-12-28T21:56Z The title under the notch no longer needs its way around, now that the repair is on main.
+  - Without it, on the framework of kit/joint-66: 0 of 270 songs start at a wrong width (180 on a busy machine, 90 on a quiet one, three speeds); with it, 0 of 270 as well (gh-52390891837). Before the last repair it was 20 of 135 on a busy machine.
+  - Its numbers in motion are within their limits in two runs, the title as wide as the black at every reading; seven real frames match the held ones, and were looked at (gh-52390883330).
+  - Nothing of this lands by itself: the title is still only on T614, which waits for the owner. The change is fbb0eee353 on kit/t2394-title, a trial branch, not to land.
+- 2026-12-28T21:56Z checked: The title under the notch is looked at again: whether its way around is still needed
+- 2026-12-28T21:57Z done
+
+## Result
+
+A change that is to land at once does so whatever else reaches the renderer in its frame, and the ordinary change beside it still moves. On main since the 65th build (3d698d72c).
+
+The title under the notch no longer needs its way around: 0 of 270 songs began at a wrong width without it, 180 of them on a busy machine (gh-52390891837). It comes out of T614's branch once the owner has answered there.

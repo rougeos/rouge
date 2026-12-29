@@ -1,11 +1,11 @@
 ---
 id: T109
 title: The desktop always takes priority: no app can crash, stall or take over the shell (D86)
-status: queued
-owner: kit coordinator
+status: in-progress
+owner: t2411-drag-stop
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T19:35Z
+updated: 2026-12-29T01:26Z
 ---
 
 ## Goal
@@ -56,3 +56,18 @@ Each guarantee ends as a check that tries to break it.
   - Resource limits are the base system's, so that part is agreed with the OS coordinator.
   - Each guarantee ends as a check that tries to break it.
 - 2026-12-23T19:35Z reworded item 1 of 'Done when'; it was: A design that lists the ways an app could crash, stall or take over the desktop, with what holds against each, put to the owner (Q201).
+- 2026-12-28T23:50Z assigned: t2411-drag-stop
+- 2026-12-28T23:50Z Handed out now that the paused apps (T1485) and their question (T2487) are there: first the list of what holds and what is missing beside the base's, then one check a guarantee.
+- 2026-12-28T23:50Z started
+- 2026-12-28T23:50Z Started: the list first, each way an app could crash, stall or take over the desktop, read in the source with the check that shows it.
+  - On kit/t109-priority, from the tree of the desktop's sixty-eighth build.
+- 2026-12-29T01:02Z The portal, on the build machine (run 20261229-005901-88ed): its clippy, unit tests and both of its checks pass.
+  - Started again in the middle of a film, it goes on with the requests that were open, and with none of another front end's.
+  - Each of the three was seen to fail: the open requests not kept, another front end's kept, long answers cut short.
+  - The compositor's check of damage without end (run 20261229-005359-7e07): it grew by 0 MB, and by 95 MB with the fault (limit 20).
+  - kit/joint-68 as it is now is merged into the branch (cbcb2698ca).
+- 2026-12-29T01:26Z The workflow desktop on both processors (run 52422180342): build, clippy, unit tests, scanout and touchpad pass, and both of the new steps, turns and shares, on both renderers.
+  - Red for three reasons, all of this branch, now repaired (5c8a302900) and being proven:
+  - an older check with 6,000 surfaces in one app, more than the 2,048 an app may now have;
+  - the same in the check of who holds many descriptors;
+  - and the vendored crate was not on the list of notices.

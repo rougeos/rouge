@@ -79,7 +79,7 @@ function render(el) {
 test("with nothing given, a control's element takes its own props only", () => {
   // As the pressable() helper that usePressable replaced made them (checked equal while both existed).
   const press = () => {};
-  const none = { "aria-pressed": undefined, "aria-expanded": undefined, "aria-haspopup": undefined, disabled: undefined, defaultAction: undefined, cancelAction: undefined, isDestructive: undefined, onTrack: undefined, onFocus: undefined, onBlur: undefined, forceState: undefined, testID: undefined, pressHold: undefined };
+  const none = { "aria-pressed": undefined, "aria-expanded": undefined, "aria-haspopup": undefined, disabled: undefined, defaultAction: undefined, cancelAction: undefined, isDestructive: undefined, onTrack: undefined, onFocus: undefined, onBlur: undefined, forceState: undefined, readerFocus: undefined, testID: undefined, pressHold: undefined };
   assert.deepEqual(hostOf({ label: "Save", onPress: press }, undefined), { ...none, role: "button", "aria-label": "Save", focusable: true, onPress: press });
   assert.deepEqual(hostOf({ label: "Save", isDisabled: true, onPress: press }, undefined), { ...none, role: "button", "aria-label": "Save", disabled: true, focusable: false, onPress: undefined });
   assert.deepEqual(hostOf({ label: "Save", isDisabled: false, isDefault: true, testID: "save" }, undefined), { ...none, role: "button", "aria-label": "Save", disabled: false, focusable: true, defaultAction: true, onPress: undefined, testID: "save" });
@@ -123,6 +123,12 @@ test("the control's own press runs, then the parent's; the same for a held point
   // Either alone is passed as it is.
   const parentOnly = () => {};
   assert.equal(hostOf({ label: "Edit" }, { onPress: parentOnly }).onPress, parentOnly);
+});
+
+test("where the surface never has the keyboard the parent says which control the keys are on: it has the ring", () => {
+  const host = (hasKeys) => hostOf({ label: "Restart" }, { hasKeys });
+  assert.deepEqual([host(true).forceState, host(true).readerFocus], [["focus"], true]);
+  assert.deepEqual([host(false).forceState, host(false).readerFocus], [undefined, false]);
 });
 
 test("a disabled control fires neither, whichever of the two disabled it", () => {

@@ -1,11 +1,11 @@
 ---
 id: T1908
 title: Style: a transition's time and its curve in two variants, and one overwrites the other
-status: in-progress
+status: done
 owner: t2330-app-icon
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T20:58Z
+updated: 2026-12-29T00:03Z
 parent: T614
 ---
 
@@ -23,9 +23,9 @@ The owner says whether the panel then takes 0.3 s or keeps the 0.15 s that they 
 
 ## Done when
 
-- [ ] A style that sets a transition's time in one variant and its curve in another draws both, or is refused at build with the two names; the same in the TypeScript and the Rust half, with a test seen red
-- [ ] Every such style of the library, the shells and the apps is listed, and what each plays before and after
-- [ ] The now playing panel beside the notch takes the time the owner names
+- [x] A style that sets a transition's time in one variant and its curve in another draws both, or is refused at build with the two names; the same in the TypeScript and the Rust half, with a test seen red
+- [x] Every such style of the library, the shells and the apps is listed, and what each plays before and after
+- [x] The now playing panel beside the notch takes the time the owner names
 
 ## Log
 
@@ -41,3 +41,23 @@ The owner says whether the panel then takes 0.3 s or keeps the 0.15 s that they 
   - Not built.
 - 2026-12-28T20:58Z assigned: t2330-app-icon
 - 2026-12-28T20:58Z started
+- 2026-12-28T21:03Z On the coordinator's word (#17176), with T2348. Built: two variants that can both be on, each with a part of one value, are refused in both halves, naming both classes ($ variants of a component, and CSS variants in one list).
+  - The values made of parts: a transition's time and curve (and an entrance's), a position's edges, a border's widths, the corners, a shadow or ring and its color, a gradient, an offset, a line height.
+  - Found on the way: a CSS variant's border widths or corners dropped the base's (border-2 dark:border-l-4 was 0 on three sides); it keeps them now.
+  - Search of the library, shells, apps and prototypes, two places:
+  - Section's only row: rounded its lower corners alone, now all four.
+  - The now playing prototype's Mover: played 0.15 s for 0.2, 0.3 or 0.4; now says duration-150. The 'Panel's time' switch is gone.
+  - gh-52385071533 runs the tests, both resolvers against each other, and each half with its check taken out.
+- 2026-12-28T21:28Z Head 363cf6eda0 on kit/t1908-style-parts (one commit over kit/joint-66). gh-52387220968: types ok; 3547 tests, 3540 pass, 0 fail, 7 skipped; both resolvers equal on 908 class lists and 84 component cases; with the check taken out the TS test, the Rust test and the compile_fail case are each red.
+  - The first run also found one true case in our own comparison components: an extension's shadow against its base's shadow color; both halves now compare across tiwi(Base).
+  - The Mover keeps the 0.15 s the owner saw, written in it; the 'Panel's time' switch is gone.
+- 2026-12-28T21:28Z checked: A style that sets a transition's time in one variant and its curve in another draws both, or is refused at build with the two names; the same in the TypeScript and the Rust half, with a test seen red
+- 2026-12-28T21:28Z checked: Every such style of the library, the shells and the apps is listed, and what each plays before and after
+- 2026-12-28T21:28Z checked: The now playing panel beside the notch takes the time the owner names
+- 2026-12-28T21:29Z Accepted for the 67th build of the desktop: 363cf6eda0.
+- 2026-12-28T23:09Z In the 67th's joint tree (kit/joint-67), whose whole runs are going; closed once it is on main.
+- 2026-12-29T00:03Z done
+
+## Result
+
+On main with the sixty-seventh build (d3b0f05777). A style whose two variants each set a part of one value is refused at build, with both names, in TypeScript and in Rust.

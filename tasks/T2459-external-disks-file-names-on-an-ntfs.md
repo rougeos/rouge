@@ -5,7 +5,7 @@ status: in-progress
 owner: t2305-disks
 area: os
 created: 2026-12-28
-updated: 2026-12-28T20:37Z
+updated: 2026-12-29T01:35Z
 parent: T2305
 ---
 
@@ -43,3 +43,7 @@ A name that was already saved garbled stays as it is: the stick has the wrong le
   - Refusing names that Windows does not allow: not set yet. Tried by hand, the driver's option for it loses files. When an app saves over an old file that already has such a name, the driver deletes the old file first and refuses the name after that. Asked the coordinator again, with another way: Files refuses such names itself, as it does on FAT and exFAT.
 - 2026-12-28T20:36Z The option that refuses names is NOT set, against what was decided at 20:34Z. Tried: an app that saves over an old file with such a name would lose the old file, since the driver removes it before it looks at the name. Files refuses such names itself instead, as on FAT and exFAT; another app can still save them, as today. The lead coordinator is told.
 - 2026-12-28T20:37Z Decided anew by the lead coordinator, 2026-12-28 20:37Z: the option stays off, so that saving over a file can never lose it; Files refuses such names itself (T2468).
+- 2026-12-28T22:17Z Read and approved. It waits for the twenty-third joint branch, after which its last item is read on an image.
+- 2026-12-29T00:02Z Nothing to do on it for now: it waits for the twenty-third joint branch. Meanwhile the work is on T2305 and T2467.
+- 2026-12-29T00:38Z Nothing to do on it for now: it still waits for the twenty-third joint branch. The work on T2305 meanwhile is ready to be read.
+- 2026-12-29T01:35Z At work on the points of the last review, in T2305. The code and its tests are ready; a trial in a virtual machine comes next, when there is memory for one.

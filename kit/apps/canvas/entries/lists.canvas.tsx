@@ -2,7 +2,7 @@
 // every record, with no JavaScript while scrolling. Fake data: 2,000 records per list. The rows
 // follow today's components: a table's 24 pt row, a checkbox's box and a small icon button.
 import { entry } from "@rouge-kit/canvas";
-import { Icon } from "@rouge-kit/components";
+import { Icon, initialsOf } from "@rouge-kit/components";
 import { check, file, folder, star, trash2 } from "@rouge-kit/icons";
 import { TemplateList, plural, when } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -33,7 +33,7 @@ const files: File[] = Array.from({ length: 2000 }, (_, i) => {
 
 const messages: Message[] = Array.from({ length: 2000 }, (_, i) => {
   const from = PEOPLE[i % PEOPLE.length]!;
-  return { id: i + 1, from, initials: from.split(" ").map((w) => w[0]).join(""), hue: (["a", "b", "c"] as const)[i % 3]!,
+  return { id: i + 1, from, initials: initialsOf(from), hue: (["a", "b", "c"] as const)[i % 3]!,
     subject: `Re: ${NAMES[(i * 5) % 8]} (${i + 1})`, preview: "Here is where we landed after the call; two things are still open.",
     at: NOW - i * 37 * 60_000, unread: i % 4 === 0 };
 });

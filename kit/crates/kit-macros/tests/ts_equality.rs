@@ -14,7 +14,7 @@ tiwi! {
         size: { small: "p-3 text-sm", large: "p-5 text-xl" },
         defaults: { size: small },
     }
-    BigCard = Card "rounded-xl corner-continuous" { glow: "shadow-xl" }
+    BigCard = Card "rounded-xl corner-continuous" { glow: "ring-4 ring-red-300" }
 
     Button = view "flex items-center justify-center h-8 px-3 rounded-lg transition duration-150 active:scale-95
         focus-visible:ring-2 ring-accent disabled:opacity-40" {

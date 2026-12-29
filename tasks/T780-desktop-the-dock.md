@@ -5,7 +5,8 @@ status: in-progress
 owner: t061-frost
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T20:13Z
+updated: 2026-12-29T01:06Z
+blocked: On main. What is left is a look at the dock on an installed image; the coordinator does it with the next image on the test computer.
 preview: canvas kit/t780-dock: Dock: choose; Dock: the folder card with few files; Dock: the folder card
 ---
 
@@ -522,3 +523,17 @@ Lean: 1
   - Plain tests 19, 22, 14, 8, 9 and 1; keep-folder 13, folders 20, dock 53; none failed.
   - The six faults of the last repairs are each caught, and the runs without one are green. The x86_64 run is still going.
 - 2026-12-28T20:13Z Keep in Dock on x86_64, at the merged head (e6e168fc4c): passed (gh-52373198038), with the same counts as on aarch64. With that both processors are green for what goes into the 66th build.
+- 2026-12-28T21:53Z The dock that hides and its repairs (T2450) are on the tree of the 66th build; the strip under an item and the quick coming after another scale (T2469, T2470) on that of the 67th. The windows' pictures in the dock are being worked on in T2393. This task stays open for the parts that wait for the owner's look.
+- 2026-12-28T21:53Z Piece 8 (the dock that hides) is on the tree of the 66th. The work since then is in tasks of its own:
+  - T2450, a screen reader is told that a hidden dock is away: in the 66th.
+  - T2469, the strip under an item is that item's, and T2470, a hidden dock comes at once after another scale: both proved, for the 67th (kit/t2469-strip, 28b611ec30).
+  - Open in the dock itself: T1941, a window that is minimized while the dock is away.
+- 2026-12-28T22:49Z On main with the desktop's sixty-sixth build (a936014a4), 2026-12-28.
+- 2026-12-29T00:29Z Nothing is being built here at the moment, and nothing is stuck. T2469 and T2470 are done and on main with the sixty-seventh build (d3b0f05777).
+  - Left of this task: the dock seen in the image, which is the coordinator's look.
+  - Left in tasks of its own: T1941 (a window minimized while the dock is away) and T774 (folders; the owner's word on Downloads from the start).
+  - Its agent is on T1394 meanwhile.
+- 2026-12-29T00:29Z blocked: On main. What is left is a look at the dock on an installed image; the coordinator does it with the next image on the test computer.
+- 2026-12-29T01:03Z "Remove from Dock" is on a branch of its own from today's main: kit/t780-remove-line, 16556885f4, green on aarch64 (gh-52418865969).
+  - It lands with Files' line for putting a folder back (T2417), after the owner has seen the words.
+- 2026-12-29T01:06Z The two faults put back for "Remove from Dock" were both seen red, in the folders' part and in the kept folders' (gh-52420538691).

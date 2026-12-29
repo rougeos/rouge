@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-28T16:48Z
-blocked: Waiting for Kit 65 to include 299a272b0 and pass its combined checks. Verify the launcher, resource readings, reopening and the active account’s list after a clean install on main in T853. Quit and Force Quit remain disabled pending T1151 and T662.
+updated: 2026-12-29T00:03Z
+blocked: Waiting for T853 on image 23 to compare installed and bundled apps, children and helpers, and check account separation. Verify reopening, search and sorting on a clean installation. Quit and Force Quit remain disabled.
 parent: T118
 preview: canvas kit/t506-disclosure: Apps/Task Manager/Running apps
 ---
@@ -262,3 +262,20 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
   - Four of five window captures were identical. The last caught one CPU reading at different times. One showed a dash before the second sample, the other 0.0% once it measured idle. The search, one match and Memory sort matched across architectures.
   - Sent only 299a272b0 for Kit 65. The installation check on main is still open.
 - 2026-12-28T16:48Z blocked: Waiting for Kit 65 to include 299a272b0 and pass its combined checks. Verify the launcher, resource readings, reopening and the active account’s list after a clean install on main in T853. Quit and Force Quit remain disabled pending T1151 and T662.
+- 2026-12-28T17:51Z The running app list (T2412) landed in Kit 64. The entire Task Manager folder on the Kit 65 branch at 7d9a3a3fc matches the version tested on both architectures at 299a272b0. The combined run and installed trial are still ahead.
+- 2026-12-28T17:51Z blocked: Waiting for Kit 65 to pass its combined checks and land. On the first image carrying it (T853), verify launch, resource readings, reopening and the active account’s list. Quit and Force Quit remain disabled pending T1151 and T662.
+- 2026-12-28T18:43Z Checked the Kit 65 tree at a7e91d848 against 299a272b0. Task Manager is unchanged. It keeps the app total and hides the count and detail rows if Kit cannot identify each launch. Unknown readings show a dash.
+  - Asked OS and Kit in #16860 to include a helper started by the Flatpak portal in T853 on the installed image. The hosted trial in T2412 used a different Flatpak version and never observed that case.
+- 2026-12-28T18:44Z OS agreed to check both an ordinary child and a portal helper on joint image 22 after Kit 65 lands. T853 now records the expected totals and the two-launch check that makes a hidden count visible.
+- 2026-12-28T19:59Z Kit 65 landed on main at 3d698d72c. The Task Manager directory matches 299a272b0, with its launcher entry and icon. T853 covers the image trial.
+- 2026-12-28T19:59Z blocked: Waiting for the installed Task Manager on image 22 (T853). Check the signed-in account, totals, reopen and both kinds of child process. Keep Quit and Force Quit disabled.
+- 2026-12-28T20:03Z OS is preparing Task Manager for image 22, or 23 if packaging finishes after the cutoff. The installed test opens and closes the app, checks the process exits, then compares two launches with the desktop’s list. The helper check may follow separately in T853.
+- 2026-12-28T20:06Z OS has now included the Task Manager package and launch check in the image 22 tree. T853 records the remaining checks. The image has yet to run.
+- 2026-12-28T20:19Z Image 22 includes Task Manager and its launch and exit check in the TEST image (T2453, T853). OS plans a separate run of the resource check on that image. The helper and two-account checks follow later.
+  - Reproduced a false pass in the proposed comparison at b0a3e909f7 with synthetic figures. Both rows could use the first launch’s measurements. Asked OS to use two distinct memory loads and require a separate match for each launch. This is a test issue. The installed app’s results are still pending.
+- 2026-12-28T20:19Z blocked: Waiting for T853 to check launch and exit on image 22, then confirm separate resource readings for two launches, helper accounting and the signed-in account’s list. Quit and Force Quit stay disabled.
+- 2026-12-28T20:25Z Checked the repaired T853 comparison at 0f544d853a with six synthetic cases. It accepted both row orders for 64 and 128 MiB launches and rejected a copy of either reading, a repeated row ID and a missing start time.
+  - The check still needs a run against Task Manager on the installed image. OS is running image 22 under 52378108775 and plans the separate resource trial there.
+- 2026-12-29T00:03Z OS landed the development image’s Task Manager in 463cddb27f (T2453). T853 reports a successful launch and exit in image 22. Its separate G7 trial 52398988542 on the image from 52393649404 passed 67 checks.
+  - The two test launches showed 70.7 MB and 137.9 MB separately and 208.6 MB together. The combined CPU reading was 39.9%, matching the service manager. These were test units. An installed app, a bundled app and two signed-in accounts still need the comparison.
+- 2026-12-29T00:03Z blocked: Waiting for T853 on image 23 to compare installed and bundled apps, children and helpers, and check account separation. Verify reopening, search and sorting on a clean installation. Quit and Force Quit remain disabled.

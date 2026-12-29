@@ -5,7 +5,7 @@ status: in-progress
 owner: t1118-zoom
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T20:57Z
+updated: 2026-12-29T00:30Z
 parent: T643
 preview: canvas kit/t1118-zoom-view: Zoom view: a large picture; Zoom view: a page; Zoom view: a small picture
 ---
@@ -294,3 +294,24 @@ Give apps a shared Kit primitive using T1025 and T134. Keep zoom about the gestu
 - 2026-12-28T20:57Z The three patches of the 66th's pin together, on arm64: green in questions (44), description (12), several-surfaces (25), shell-menus (30), menus (50), assistive (18) and the backend's 139 tests (gh-52380096989), folders (20) and the dock's line for a screen reader (gh-52380106881), paste-surfaces (28) and wifi-question (13) (gh-52380181461).
   - notices and launcher judged nothing: my job built no system helper. They run again in gh-52384130263.
   - The dock's line on its scale is red, as it is without the patch; it is T2450's own to settle.
+- 2026-12-28T21:14Z The 66th's renderer pin is pushed: tag pin-2026-12-28f (f69051a1), and its kit half on kit/t1118-pin-66 (f7d2312988).
+  - notices (46) and launcher (56) are green with the three patches too (gh-52384130263).
+  - The whole run on arm64, x86_64 and macOS is started.
+- 2026-12-28T21:17Z The 66th's pin, pin-2026-12-28f, is on the joint tree.
+- 2026-12-28T21:18Z The 66th's pin is in the joint tree (593ecf1bf9) with its three pieces. My own whole run is cancelled, as the joint's (52387375717) holds the same and more.
+  - The pin's parts run on x86_64 in gh-52387543499.
+- 2026-12-28T21:30Z The 67th's renderer pin is cut: tag pin-2026-12-28g (91a69c6a), T1797's commit on the 66th's pin, with the kit's three files on kit/t1118-pin-67 (4df09eb877).
+  - It is not compiled yet: T1797's own checks run on it next.
+- 2026-12-28T21:53Z The 66th's renderer pin on x86_64 (gh-52387543499, the joint tree at 593ecf1bf9): notices 46, questions 44, dock 55, paste-surfaces 28, several-surfaces 25, launcher 56, assistive 18 and menus 50 are green.
+  - wifi-question is red in two new lines about a copy out of a password's field, on both processors: the check counts the pastes wrong, and its author repairs it.
+  - The joint tree's run on arm64 and macOS (52387375717) shows nothing red that is the renderer's.
+- 2026-12-28T21:59Z The 67th's renderer pin (pin-2026-12-28g) builds and T1797's checks are green on it on both processors: gh-52389852369 (x86_64) and gh-52389870728 (arm64, with 12 neighboring parts). A whole run of it is still to come.
+- 2026-12-28T22:09Z The renderer's pins from here: the 66th's is in the joint tree, whose deciding run the coordinator reads. The 67th's has T1797, and T1603 if it is proved by 07:00Z. The 68th's has T2195.
+- 2026-12-28T23:01Z The 66th is on main with the renderer at pin-2026-12-28f. The fork's branch `patched` moved to it, 6dc0e9b9 to f69051a1, a plain fast-forward of three commits, at the coordinator's word.
+- 2026-12-28T23:06Z The 68th's pin, with T1603 alone: tag pin-2026-12-28h = 59caf08a (the accepted commit itself, on 91a69c6a), pushed. Kit's three files: kit/t1118-pin-68 e6ffa8dd77 on joint-67 3307f01894; T1603's half on it, its README line filled in: kit/t1603-68 08e358b011. Proof on both processors: gh-52405085011 (arm64, with the backend's tests) and gh-52405108547 (x86_64).
+- 2026-12-28T23:31Z The last pin of the 68th has two candidates, T2195 and T2346, each its own commit on top of pin-2026-12-28h. The coordinator names its contents at 07:00Z, and the tag is made then.
+- 2026-12-28T23:44Z The proof of pin-2026-12-28h ran the wrong parts: gh-52405085011 and gh-52405108547 are green, but on the list of the 67th, as a line of the old script overrode the new one. They show that the pin builds and that those nine parts hold, nothing about T1603, and the backend's tests did not run.
+  - The right parts and those tests run now: gh-52410761618 (arm64), gh-52410785553 (x86_64). The coordinator is told.
+- 2026-12-28T23:59Z The 68th's last pin: pin-2026-12-28i (04443baa), on h: T2195's four commits and T2346's one. kit/pin-68 13d70901fc, on kit/joint-68 942c0086d9, with both framework halves. Runs: gh-52412940524 (arm64), gh-52412957952 (x86_64).
+- 2026-12-29T00:06Z pin-2026-12-28h (T1603) with the right parts, green on both processors: gh-52410761618 (arm64), gh-52410785553 (x86_64). truncate-middle and seven other parts, and the backend's 142 tests.
+- 2026-12-29T00:30Z The 68th's last pin (pin-2026-12-28i, kit/pin-68 13d70901fc) is green on both processors: gh-52412940524 (arm64), gh-52412957952 (x86_64). Nine parts and the backend's 144 tests.

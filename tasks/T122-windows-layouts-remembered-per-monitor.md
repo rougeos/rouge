@@ -1,11 +1,11 @@
 ---
 id: T122
 title: Windows: layouts remembered per monitor, never off screen, snapping, a tiling mode (D172)
-status: queued
-owner: kit coordinator
+status: in-progress
+owner: t1528-wallpaper
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T19:35Z
+updated: 2026-12-29T01:45Z
 ---
 
 ## Goal
@@ -61,3 +61,8 @@ Beside it: an app's window that comes back after a relaunch (T423), and the user
   - a tiling mode.
   - Open points are Q167. Created by the OS coordinator from the owner's message; the kit coordinator owns it.
 - 2026-12-23T19:35Z reworded item 4 of 'Done when'; it was: Snapping, and a tiling mode
+- 2026-12-29T01:44Z assigned: t1528-wallpaper
+- 2026-12-29T01:44Z Two parts begin now; neither builds what the owner has not agreed to.
+  - A trial of today's placement with random sequences: screens that come, go, turn or change their scale, windows moved, minimized, on other desktops, in full screen, a sleep and a wake. It looks for a window that is fully off every screen, or whose bar cannot be reached. What it finds is repaired.
+  - The core principles of window placement as a draft of one or two pages, with a recommendation for the open points (Q167), for the owner to agree or change.
+- 2026-12-29T01:45Z started

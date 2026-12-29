@@ -171,6 +171,21 @@ impl Backend {
         }
     }
 
+    /// The small picture of a window: `part` of the one its fade has (pictures.rs).
+    pub fn small_picture(&mut self, from: &crate::leaving::Picture, part: smithay::utils::Rectangle<f64, smithay::utils::Buffer>, side: i32) -> Result<crate::leaving::Picture, String> {
+        use crate::{leaving::Picture, pictures::{shrink_gles, shrink_pixman}};
+        match (self, from) {
+            (Backend::Headless(Headless { gfx: HeadlessGfx::Gles { renderer: r, .. }, .. }), Picture::Gles(tex)) => shrink_gles(r, tex, part, side),
+            (Backend::Headless(Headless { gfx: HeadlessGfx::Pixman { renderer: r }, .. }), Picture::Pixman(tex)) => shrink_pixman(r, tex, part, side),
+            (Backend::Udev(u), from) => match (&mut u.renderer, from) {
+                (ScreenRenderer::Gles(r), Picture::Gles(tex)) => shrink_gles(r, tex, part, side),
+                (ScreenRenderer::Pixman(r), Picture::Pixman(tex)) => shrink_pixman(r, tex, part, side),
+                _ => Err("another renderer made it".into()),
+            },
+            _ => Err("another renderer made it".into()),
+        }
+    }
+
     /// Whether the processor draws.
     pub fn is_pixman(&self) -> bool {
         match self {
@@ -809,6 +824,7 @@ impl Comp {
                 tracing::warn!("layer surface: {e}");
             }
         }
+        crate::kept_room::settle(&mut layer_map_for_output(&main_output), &self.shell);
         // Those to its right close the gap, and then its windows come to the main one.
         let kept: Vec<(Window, ScreenId)> = windows_on.into_iter().filter(|(_, on)| *on != screen).collect();
         self.line_up_screens(&kept);
@@ -853,6 +869,7 @@ impl Comp {
         }
         self.lock.screen_goes(screen);
         self.let_go_head(screen, true);
+        self.ready_unseen("no screen is lit");
         let tick = Timer::from_duration(crate::render::FRAME_THROTTLE);
         self.screens[screen].dark_timer = self
             .handle
@@ -965,6 +982,7 @@ impl Comp {
         if !self.pass_draws(screen) {
             return;
         }
+        self.early_look();
         self.cost_step("before (callbacks)", t);
         let t = Instant::now();
         let pointer = self.scene_pointer(screen);

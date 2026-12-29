@@ -146,7 +146,7 @@ const AppStateCell: FC<AppStateCellProps> = props => {
   const { app, state, badge, title, children } = props;
   return (
     <StateCell name={APPS[app].name} title={title} meaning={children}>
-      <DockPicture path={APPS[app].icon} tile={M.tile} />
+      <DockPicture of={APPS[app].icon} tile={M.tile} />
       <DockAppMarks tile={M.tile} inset={M.inset} state={state} badge={badge} testID={`state-${state}`} />
     </StateCell>
   );

@@ -1,15 +1,19 @@
 // The locked screen on the canvas, as its program draws it, over fakes of what it reads: each state the
 // compositor can tell it of. The approved design beside it is the prototypes' "Lock screen: one person, a
 // bar at the top right". Every value is made up.
-import type { FC } from "react";
+import { useEffect, useRef, useState, type FC } from "react";
 import { entry, isSnapshot } from "@rouge-kit/canvas";
+import { Preview } from "@rouge-kit/components";
 import { fake, Fakes } from "@rouge-kit/react";
+import type { WifiRow } from "@rouge-kit/shell-controls/wifiModel";
 import type { SystemChange } from "@rouge-kit/shell-menubar/overlay";
 import type { Between, LockState } from "./lockLine.ts";
 import { LockScreen } from "./lockScreen.tsx";
 import { lockTimeAt } from "./lockTimeAt.ts";
+import { SCREEN, useBarKeys, type BarKeysController } from "./useBarKeys.ts";
 import { useBattery } from "./useBattery.ts";
 import { useFieldHint } from "./useFieldHint.ts";
+import { useKnownNetworks, type KnownNetworksController } from "./useKnownNetworks.ts";
 import { useLockTime } from "./useLockTime.ts";
 import { useLevel } from "./useLevel.ts";
 import { useNetwork } from "./useNetwork.ts";
@@ -28,11 +32,25 @@ const H = 900;
 
 const LOCKED: LockState = {
   number: 1, stage: "locked", isResting: false, screens: ["eDP-1"], typed: 0, typings: 0, isCapsLockOn: false, layout: "English (US)", check: "ready", until: undefined,
-  signIn: undefined, between: undefined,
+  leave: undefined, join: undefined, signIn: undefined, between: undefined,
 };
 const BETWEEN: Between = { hasField: true, hasOthers: true, isChanging: false, why: undefined };
 
 const noop = () => undefined;
+
+const row = (name: string, bars: WifiRow["bars"], more?: Partial<WifiRow>): WifiRow => ({
+  key: name, name: { text: name, bytes: name }, security: "password", bars, savedId: name, hasWrongPassword: false, isJoined: false, isGone: false, ...more,
+});
+const KNOWN: KnownNetworksController = { rows: [row("Harbor", 3, { isJoined: true }), row("Lantern Studio", 2), row("Ferry", 1, { isGone: true })], look: "done" };
+const ALIKE: KnownNetworksController = { rows: [row("Lantern Studio", 3), { ...row("Lantern Studio", 2), key: "open", security: "open" }], look: "done" };
+
+/** The bar as the keys have opened that menu. */
+const useOpened = (menu: string): BarKeysController => {
+  const menuKeys = useRef(null);
+  const [number, setNumber] = useState(0);
+  useEffect(() => setNumber(1), []);
+  return { keys: { stop: menu, request: { stop: menu, number }, menuKeys, room: SCREEN, onOpenChange: noop }, menu };
+};
 
 const fakes = [
   fake(usePerson, () => ({ person: { user: "ada", name: "Ada Brennan", color: "#3b82c4", isNameShared: false, isSignedIn: true, isSigningOut: false, hasUnsaved: false } })),
@@ -56,6 +74,8 @@ interface ScreenProps {
   /** Given: there is a way to another person. */
   readonly between?: Partial<Between>;
   readonly isOther?: boolean;
+  /** Given: the menu of the networks is open, with these. */
+  readonly networks?: KnownNetworksController;
 }
 
 //
@@ -63,11 +83,14 @@ interface ScreenProps {
 //
 
 const Screen: FC<ScreenProps> = props => {
-  const { state, change, between, isOther } = props;
+  const { state, change, between, isOther, networks } = props;
+  const opened = networks ? [fake(useKnownNetworks, () => networks), fake(useBarKeys, () => useOpened("lock-network"))] : [];
 
   return (
-    <Fakes fakes={[...fakes, fake(useLevel, () => ({ change, isShown: change !== undefined }))]}>
-      <LockScreen w={W} h={H} state={{ ...LOCKED, ...state, between: between && { ...BETWEEN, ...between } }} isMain={!isOther} onSubmit={noop} onChoose={noop} />
+    <Fakes fakes={[...fakes, fake(useLevel, () => ({ change, isShown: change !== undefined })), ...opened]}>
+      <Preview>
+        <LockScreen w={W} h={H} state={{ ...LOCKED, ...state, between: between && { ...BETWEEN, ...between } }} isMain={!isOther} onSubmit={noop} onChoose={noop} />
+      </Preview>
     </Fakes>
   );
 };
@@ -89,6 +112,17 @@ export const Busy = entry("Busy with another check", () => <Screen state={{ chec
 export const Volume = entry("Volume, after its key", () => <Screen change={{ kind: "volume", level: 0.5625, isMuted: false }} />, OPTIONS);
 export const Muted = entry("Volume, muted", () => <Screen change={{ kind: "volume", level: 0.5625, isMuted: true }} />, OPTIONS);
 export const Brightness = entry("Brightness, after its key", () => <Screen change={{ kind: "brightness", level: 0.75 }} />, OPTIONS);
+export const AskRestart = entry("The question before a restart", () => <Screen state={{ leave: { what: "restart", is: "asks", hasClosed: false } }} />, OPTIONS);
+export const AskShutDown = entry("The question before a shutdown", () => <Screen state={{ leave: { what: "shutDown", is: "asks", hasClosed: false } }} />, OPTIONS);
+export const Restarting = entry("Restarting", () => <Screen state={{ leave: { what: "restart", is: "goes", hasClosed: false } }} />, OPTIONS);
+export const UnsavedWork = entry("No restart: apps are still open", () => <Screen state={{ leave: { what: "restart", is: "work", hasClosed: true } }} />, OPTIONS);
+export const OthersSignedIn = entry("No shutdown: others are signed in", () => <Screen state={{ leave: { what: "shutDown", is: "people", hasClosed: false } }} />, OPTIONS);
+export const NoSleep = entry("It could not sleep", () => <Screen state={{ leave: { what: "sleep", is: "failed", hasClosed: false } }} />, OPTIONS);
+export const Networks = entry("The networks that it knows", () => <Screen networks={KNOWN} />, OPTIONS);
+export const NoNetworks = entry("It knows no network near by", () => <Screen networks={{ rows: [], look: "done" }} />, OPTIONS);
+export const AlikeNetworks = entry("Two networks of one name", () => <Screen networks={ALIKE} />, OPTIONS);
+export const Joining = entry("Joining a network", () => <Screen state={{ join: "goes" }} />, OPTIONS);
+export const NotJoined = entry("The network could not be joined", () => <Screen state={{ join: "failed" }} />, OPTIONS);
 export const Resting = entry("Nobody sees it: no time", () => <Screen state={{ isResting: true }} />, OPTIONS);
 export const OtherDisplay = entry("Another display", () => <Screen isOther />, OPTIONS);
 

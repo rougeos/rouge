@@ -716,6 +716,14 @@ pub trait MaterialDraw: Renderer + Sized {
 
     /// A popup's kept picture (leaving.rs) as this renderer's texture; None: another drew it.
     fn kept(picture: &crate::leaving::Picture) -> Option<&Self::TextureId>;
+
+    /// What is drawn from now on is enlarged smoothly whatever the pass enlarges by; or as the pass has
+    /// it again.
+    fn enlarge_smoothly(frame: &mut Self::Frame<'_, '_>, is_on: bool) -> Result<(), Self::Error>;
+}
+
+fn enlarging(is_smooth: bool) -> TextureFilter {
+    if is_smooth || !crate::render::is_sharp() { TextureFilter::Linear } else { TextureFilter::Nearest }
 }
 
 /// pixman: the picture holds the coverage already (`cpu`), drawn as it is.
@@ -760,6 +768,10 @@ impl MaterialDraw for PixmanRenderer {
     fn kept(picture: &crate::leaving::Picture) -> Option<&PixmanTexture> {
         if let crate::leaving::Picture::Pixman(t) = picture { Some(t) } else { None }
     }
+
+    fn enlarge_smoothly(frame: &mut Self::Frame<'_, '_>, is_on: bool) -> Result<(), Self::Error> {
+        frame.renderer().as_mut().upscale_filter(enlarging(is_on))
+    }
 }
 
 /// The most parts the cutting program takes at once (the protocol's bound on a surface's
@@ -792,7 +804,7 @@ impl MaterialDraw for GlesRenderer {
         let is_level_one = tex.size().w < at.size.w;
         let sat = if is_level_one { SATURATION } else { 1.0 };
         if is_level_one {
-            frame.renderer().as_mut().upscale_filter(TextureFilter::Linear)?;
+            Self::enlarge_smoothly(frame, true)?;
         }
         let saturating = frame.egl_context().user_data().get::<Programs>().filter(|_| is_level_one).map(|p| p.sat.clone());
         let inputs: Vec<_> = saturating.as_ref().map(|_| Uniform::new("sat", sat)).into_iter().collect();
@@ -809,8 +821,8 @@ impl MaterialDraw for GlesRenderer {
                 None => frame.render_texture_from_to(tex, src, at, &edges, &[], Transform::Normal, 1.0, None, &[]),
             };
         }
-        if is_level_one && crate::render::is_sharp() {
-            frame.renderer().as_mut().upscale_filter(TextureFilter::Nearest)?;
+        if is_level_one {
+            Self::enlarge_smoothly(frame, false)?;
         }
         drawn
     }
@@ -838,6 +850,10 @@ impl MaterialDraw for GlesRenderer {
 
     fn kept(picture: &crate::leaving::Picture) -> Option<&GlesTexture> {
         if let crate::leaving::Picture::Gles(t) = picture { Some(t) } else { None }
+    }
+
+    fn enlarge_smoothly(frame: &mut Self::Frame<'_, '_>, is_on: bool) -> Result<(), Self::Error> {
+        frame.renderer().as_mut().upscale_filter(enlarging(is_on))
     }
 }
 

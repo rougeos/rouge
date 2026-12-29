@@ -5,7 +5,7 @@ status: in-progress
 owner: t104-shares
 area: os
 created: 2026-12-17
-updated: 2026-12-28T19:18Z
+updated: 2026-12-29T01:56Z
 ---
 
 ## Goal
@@ -135,3 +135,36 @@ The work, in the coordinator's reading:
 - 2026-12-28T18:24Z A correction to the entry of 18:20Z: 67 checks were right, not 68. The one taken out was to show that letting go of a folder first sends what still waits. It did not show that, because the program had sent everything already. It is tried anew, and the small part is changed so that it sends first by itself.
 - 2026-12-28T19:14Z Decided by the lead coordinator and recorded as D470 (c679471ad): the first version is for using folders on a server. Opening folders of a Rouge computer from others, and signing in with a company account, come later.
 - 2026-12-28T19:18Z The second reading's points are being repaired.
+- 2026-12-28T22:14Z started
+- 2026-12-28T23:54Z Review points repaired, in two local commits: the small part and the service.
+  - The last round on our kernel with a test server: every part right on the small part as committed. The round before it found one more small fault, which is repaired too.
+  - The service's own trial went through to its end for the first time, and its three elements build.
+  - Now: the checks of the sources once more on the committed tree, then the report to the coordinator.
+  - Waiting for nothing. The coordinator reads the repairs next.
+- 2026-12-28T23:55Z review points repaired
+- 2026-12-28T23:56Z The coordinator has read and approved the repairs of the small part.
+  - Next, in this order: what the service still lacks (names of places across a restart of the computer first), every part of the trial once more on the program as committed, then a guest test.
+- 2026-12-29T00:01Z Begun on what the service still lacks.
+  - Every part of the trial runs meanwhile on the small part as committed, in one go (about an hour).
+  - Names of places are to be kept in the machine's encrypted area, as other services keep a person's state. So a folder has the same path after a restart, and a path never leads to another share.
+- 2026-12-29T00:11Z Names of places outlast a restart of the computer: written, with a test that was red before.
+  - In the machine's encrypted area lie only numbers, no list of anybody's servers.
+  - Next in the service: a new password that the system takes only after a while, and an app that is still in a folder after disconnecting.
+- 2026-12-29T00:21Z Two more parts of the service are written, each with a test that fails without it.
+  - A new password that is right is asked for once, also while the system has not used it yet.
+  - An app that still has a folder after disconnecting is named, and nobody is told before it quits that the folder is disconnected.
+  - Every part of the trial is running once more meanwhile: no failure so far, two thirds done. Next: shutting down while something is not saved yet.
+- 2026-12-29T00:31Z Every part of the trial has run once more in one go on the small part as committed: 18 parts, no failure.
+  - In the service: a shutdown is held while something is not saved, and calls are ended by force only when it is certain at that moment that nothing waits. Tests first, each seen red.
+  - Next: the service's own trial on the machine, then the guest test.
+- 2026-12-29T01:13Z The four open points of the service are written and committed locally, each with a test that fails without it. The service's older trial on the machine has passed whole with them; the new checks are running on the final program.
+  - The machine also corrected one step in how a new password is answered.
+  - Next: the guest test on an image with the service laid over it.
+- 2026-12-29T01:30Z The coordinator has read the four points and approved them with two changes. Both are written and committed locally, each with a test that fails without it: what is not saved yet holds a shutdown only for whoever is at the screen, and a process that cannot be read counts as one that still has the folder.
+  - On the machine the switch between two people was right in both directions.
+  - Now: the elements are built again from the committed state, for the guest test.
+- 2026-12-29T01:37Z The service's new checks on the machine, on the final program: all right, the switch between two people at the screen included. The elements are built from the committed state, and their paths and sources pass the checks.
+  - Next: the older trial once more on the final program, then the guest test on a freshly started machine.
+- 2026-12-29T01:56Z The guest test has run its first half on an image with the elements laid over it. It found two faults in the service, both repaired and committed locally, each with a test that fails without the repair: an address of four numbers with a port was refused, and what waits for a server was shown as not known after half a minute when a second share had been open.
+  - Nothing that an app had been told was saved got lost in it.
+  - Now: the elements once more from the committed state, then both halves on a freshly started machine.

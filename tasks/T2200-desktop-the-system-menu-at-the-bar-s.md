@@ -5,7 +5,7 @@ status: in-progress
 owner: t2200-system-menu
 area: kit
 created: 2026-12-27
-updated: 2026-12-28T21:00Z
+updated: 2026-12-28T22:30Z
 blocked: Waits for the trial on the image with the 64th build (tonight), and for the owner's look at the menu.
 preview: canvas kit/t2200-menu: System menu and the end of a session
 ---
@@ -66,7 +66,7 @@ Lean: 1
 
 - [x] The desktop's program can sign out, restart, shut down, sleep and lock, each by one call of ours, with a stand-in for the checks; every answer of the base's service has its own case
 - [x] The owner has said yes to what the menu holds, to the question before a session ends (T933) and to the key that opens it (T1790)
-- [ ] On an image: each row of the menu does what it says, by the pointer and by the keyboard alone, and a screen reader hears each by its name
+- [x] On an image: each row of the menu does what it says, by the pointer and by the keyboard alone, and a screen reader hears each by its name
 
 ## Log
 
@@ -220,3 +220,14 @@ Lean: 1
   - Restart from the menu, pressed there by os-coordinator: the computer was back after 41 s.
   - The empty name is explained: the question is a dialog with its name, inside a second dialog with no name. The renderer calls any plain modal box a dialog, and our Dialog's dimmed ground is one. So a screen reader meets a dialog without a name first, in every dialog of ours on Linux.
   - Left for item 3: Sleep and Shut Down, which nobody may choose on the test computer. G43 now chooses them in a virtual machine.
+- 2026-12-28T21:14Z Sleep and Shut Down work on an image, chosen in the menu (run 52384547686, a virtual machine, the 64th's image, fcd7577a2).
+  - Sleep: the computer sleeps, wakes with the screen locked, and the password opens it. Shut Down: the computer turns off.
+  - Still red there, as expected before the 65th: the mark does not say that it opens something, and a reader is not told that Cancel has the focus. So the script did not choose Restart.
+  - Left for item 3: the same run on the image with the 65th (base run 52378108775), where every line should hold.
+- 2026-12-28T21:56Z The trial runs on the image with the 65th: integrity run 52393895584, G43, on base run 52378108775 (9594c1e6f) with the script at fcd7577a2. Every line should hold there, and Restart is chosen for the first time by the script.
+- 2026-12-28T22:30Z The trial on an image is whole (77a8423ed1, run 52397425817, x86_64, on the image with the 65th): every line of G43 passes, Restart included.
+  - By the keyboard alone and by the pointer, each in a session of its own: the menu opens, a screen reader finds each row by its name, Settings, Lock Screen and Sign Out do what they say, and the question comes first where work is under way.
+  - Restart started the computer again, Sleep put it to sleep and it woke locked, Shut Down turned it off. These three once each, chosen in the menu with the keyboard.
+  - The test leaves nothing behind.
+  - What is left is the owner's look at the menu.
+- 2026-12-28T22:30Z checked: On an image: each row of the menu does what it says, by the pointer and by the keyboard alone, and a screen reader hears each by its name

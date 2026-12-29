@@ -23,7 +23,7 @@ use std::fmt;
 use std::io;
 use std::os::fd::{AsRawFd, BorrowedFd};
 
-use super::{Identity, IdentityError, Item, Still, Which, entry_name, identify_entries, is_refused, stat_at, sys};
+use super::{Identity, IdentityError, Item, Still, Which, entry_name, identify_entries, is_refused, is_refused_as_kept, stat_at, sys};
 
 /// Why an entry was not moved. Nothing was changed in each case.
 #[derive(Debug)]
@@ -86,6 +86,18 @@ pub fn move_without_replacing(
     to_directory: BorrowedFd<'_>,
     to: &OsStr,
 ) -> Result<(), MoveError> {
+    move_as(from_directory, from, item, to_directory, to, from == to)
+}
+
+/// [`move_without_replacing`]; `is_kept` where the item only keeps or gets back a name that it had.
+pub(super) fn move_as(
+    from_directory: BorrowedFd<'_>,
+    from: &OsStr,
+    item: Option<Item<'_>>,
+    to_directory: BorrowedFd<'_>,
+    to: &OsStr,
+    is_kept: bool,
+) -> Result<(), MoveError> {
     let name = from;
     let from = entry_name(from).ok_or(MoveError::InvalidName(Which::Source))?;
     let to = entry_name(to).ok_or(MoveError::InvalidName(Which::Destination))?;
@@ -98,6 +110,7 @@ pub fn move_without_replacing(
         None => {}
     }
     let (from_directory, to_directory) = (from_directory.as_raw_fd(), to_directory.as_raw_fd());
+    let is_refused = if is_kept { is_refused_as_kept } else { is_refused };
     if is_refused(to_directory, &to) {
         return Err(MoveError::NameRefused(Which::Destination));
     }

@@ -17,8 +17,10 @@ def step(hc, renderer, target, work):
         os.makedirs(folder, 0o700)
         with open(os.path.join(folder, "keyboard.json"), "w") as f:
             json.dump({"shortcutKey": chosen}, f)
+        # (With Control the layout is Russian, which types a letter in the period's place.)
         comp, ctl, cenv, log = hc.start(renderer, target, rt, f"wayland-switcher-{chosen}", {
-            "ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_SHORTCUT_KEY_FOLDER": folder})
+            "ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_SHORTCUT_KEY_FOLDER": folder,
+            "XKB_DEFAULT_LAYOUT": "us" if chosen == "command" else "ru"})
         probes = []
         try:
             hc.wait_for(lambda: hc.ask(ctl, {"cmd": "info"}).get("shortcut_key") == chosen)
@@ -315,6 +317,8 @@ def control(hc, renderer, target, ctl, cenv, log, probes):
     say(d.on() == "a", f"Alt-Tab switches: {d.on()}")
     d.chord(META, TAB)
     say(d.on() == "b", f"and Windows-Tab: {d.on()}")
+    d.chord(ALT, TAB, DOT)
+    say(d.on() == "b", f"the key in the period's place takes it back with a Russian layout: {d.on()}")
     many = d.app("many", windows=2)
     was = d.focused()["id"]
     d.chord(ALT, GRAVE)
