@@ -1,11 +1,11 @@
 ---
 id: T2592
 title: Checks: a person's service has one command where its network is private, and names its slice
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T16:35Z
+updated: 2026-12-29T18:12Z
 ---
 
 ## Goal
@@ -28,3 +28,6 @@ Both were seen in image 25's full run (G22 and MG2).
 - 2026-12-29T14:46Z The desktop's unit has one command now, so our addition to it is gone, in image 29.
 - 2026-12-29T15:39Z Built and in image 28, whose full run is going. It closes when that image is on main.
 - 2026-12-29T16:35Z Image 28's full run: one row red so far, about a router that is away for three minutes. The network did what it should; the test counted a step from before the router went away. The test is repaired in image 29, and that one job runs again when the run has ended.
+- 2026-12-29T17:25Z Image 28's second full run is in its tests, none red at 17:25Z; the task goes on when that image is on main.
+- 2026-12-29T18:12Z On main with images 27 and 28 (5388602ded), after a green full run on both architectures.
+- 2026-12-29T18:12Z done

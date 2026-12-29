@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-29T15:23Z
+updated: 2026-12-29T16:12Z
 parent: T504
 ---
 
@@ -45,6 +45,12 @@ Lean: 2
   - That decoder runs as a program of its own, so no GPL code gets into the framework or into the app.
   - I read your "on processor when available" as the video chip. Tell me if you meant something else.
   - The word of a lawyer on patents is still needed before the first release.
+- 2026-12-29T15:35Z agent: One thing that my question left out: the sound. Most videos from phones and cameras carry it in the format AAC, which is covered by patents too in some countries.
+  - I treat it as you decided for the picture: the system decodes it, in the same separate program, and nothing under the GPL is loaded into an app.
+  - Until that program is built, videos from most phones do not play yet, also on a computer with a video chip.
+  - The player itself works in its checks, with sound and picture together: play, pause, seek and the end. The part that apps use is started now.
+- 2026-12-29T16:12Z agent: A correction, from the base's study of the decoder: the parts of FFmpeg that decode H.264, H.265 and AAC are not under the GPL when they are built alone. So the system's program needs no GPL code at all.
+  - Your decision stays as it is: a separate program of the system, because a damaged or hostile video then meets something that can reach nothing. Passing the pictures to the app was measured and costs almost nothing.
 
 ## Done when
 

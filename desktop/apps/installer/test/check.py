@@ -6,7 +6,8 @@ call, can say of the disks what the stand-in does not, and can end.
 - only the stick's own start draws anything;
 - the first page, then the disks with what is on each; a disk that cannot be used has no button;
 - each disk's button is told to a screen reader with the disk's name and what is on it, and a new page's
-  title is announced;
+  title is announced; with it, once, what the page says: what the last question erases, what the progress
+  asks of the person and how it ended (T2644);
 - the last question names the disk, and Return alone starts nothing;
 - a disk that comes or goes asks the choice again, before the question is answered and as it is;
 - Start is sent once; a program that was killed and started again shows the run and sends none;
@@ -183,7 +184,7 @@ def heard():
     assistive(True)
     s = None
     try:
-        s = Stick()
+        s = Stick(seconds=8)
         reader = Client(s.a.p.pid)
         with reader.events() as events:
             s.press("installer-continue")
@@ -197,6 +198,25 @@ def heard():
               names[11].startswith("Choose ") and "Empty disk" in names[11] and "Disk with other systems" in names[12]
               and all(w in about for w in ("Has Windows on it", "Has a Linux system on it", "STANDIN12")),
               {"names": names, "about": about})
+
+        def once(event, title, words):
+            """The announcements that `event` brings: one of them begins with the title and has all the words,
+            and no other has any of them."""
+            with reader.events() as events:
+                event()
+                wait_for(lambda: any(words[-1] in w for w in said(events.lines)), 200)
+                time.sleep(0.5)
+            told = said(events.lines)
+            having = [w for w in told if any(x in w for x in words)]
+            return len(having) == 1 and having[0].startswith(title) and all(x in having[0] for x in words), {"told": told}
+
+        check("installer.heard.the-last-question-says-what-it-erases",
+              *once(lambda: s.press("installer-choose-11"), "Erase this disk?",
+                    ["Empty disk", "STANDIN11", "will be deleted", "start-up keys will be set"]))
+        check("installer.heard.the-progress-says-what-not-to-do",
+              *once(lambda: s.press("installer-erase"), "Installing Rouge", ["take the stick out"]))
+        check("installer.heard.the-end-says-how-it-went",
+              *once(lambda: None, "Rouge is installed", ["Take the stick out, then restart", "start-up keys are set"]))
     finally:
         if s:
             s.stop()

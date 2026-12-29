@@ -1,11 +1,11 @@
 ---
 id: T2467
 title: External disks: the disk of a Windows computer that is hibernated is opened for reading only
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T05:19Z
+updated: 2026-12-29T19:09Z
 parent: T2305
 ---
 
@@ -25,7 +25,7 @@ Tried with a file that begins as a hibernation file does, in a virtual machine. 
 
 - [x] A volume with a hibernated Windows on it, or one that Windows left with Fast Startup, is opened read-only, and the disk's state says why, with a word that Files and Settings can show
 - [x] Nothing is written to such a volume before that is known, not by the opening either
-- [ ] A row on an image has a volume with a hibernation file that is in use and one with an old, empty one: the first is read-only, the second opens as any other; seen red without the rule
+- [x] A row on an image has a volume with a hibernation file that is in use and one with an old, empty one: the first is read-only, the second opens as any other; seen red without the rule
 
 ## Log
 
@@ -55,3 +55,6 @@ Tried with a file that begins as a hibernation file does, in a virtual machine. 
 - 2026-12-29T05:03Z assigned: os-coordinator
 - 2026-12-29T05:03Z The work is done and in the twenty-third joint branch, whose full run is 52448023589. The coordinator reads it and lands it.
 - 2026-12-29T05:19Z On main with the twenty-third joint branch (145881156f), after its full run 52448023589. The points still open above stay open.
+- 2026-12-29T19:09Z checked: A row on an image has a volume with a hibernation file that is in use and one with an old, empty one: the first is read-only, the second opens as any other; seen red without the rule
+- 2026-12-29T19:09Z Closed: shown by row G29 with a stick that holds a sleeping system, and with one whose file is used up. No real Windows was used.
+- 2026-12-29T19:09Z done

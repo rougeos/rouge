@@ -5,8 +5,8 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-28T01:38Z
-blocked: The laptop: one look at rounded corners there, together with T431's trial. Everything else is on main.
+updated: 2026-12-29T18:53Z
+blocked: The laptop: one look at rounded windows there. Everything else is on main.
 ---
 
 ## Goal
@@ -149,3 +149,4 @@ It is the look of every window on the first machine the owner tries.
   - The bound stays. A round over it is now taken again, twice at most: what a corner costs would be there in each of them. In the fifth tree.
 - 2026-12-23T22:44Z The check takes a round over its bound again, on main in 7460894b9.
 - 2026-12-28T01:38Z blocked: The laptop: one look at rounded corners there, together with T431's trial. Everything else is on main.
+- 2026-12-29T18:53Z blocked: The laptop: one look at rounded windows there. Everything else is on main.

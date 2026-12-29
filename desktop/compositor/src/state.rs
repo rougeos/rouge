@@ -2554,6 +2554,13 @@ impl Comp {
         self.key_presses.insert(code, serial);
     }
 
+    /// Done once the loop has done what is in hand, also where it is asked for after the loop's turn (main.rs):
+    /// an idle callback alone would wait there for the next event.
+    pub fn soon(&self, what: impl FnOnce(&mut Self) + 'static) {
+        self.handle.insert_idle(what);
+        self.loop_signal.wakeup();
+    }
+
     /// A key that is held and was kept for a typing method goes to the focused client after all, as a
     /// key, and so will its release.
     pub fn key_goes_on(&mut self, key: crate::typing::Key) {
@@ -4976,8 +4983,7 @@ impl SeatHandler for Comp {
         } else {
             // Where the pointer is, is not to be asked here: the library may hold the pointer
             // while it says this, and would wait for itself.
-            self.handle.insert_idle(|state| state.schedule_redraw_on(state.pointer_screen().bit()));
-            self.loop_signal.wakeup();
+            self.soon(|state| state.schedule_redraw_on(state.pointer_screen().bit()));
         }
     }
 

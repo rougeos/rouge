@@ -171,7 +171,7 @@
 //!   shows a list of them: whether they answer is looked at then. And
 //!   `{"apps":"end","program":3}` for a Force Quit: that program is ended. And
 //!   `{"apps":"quit","by":"disk","ids":["…"]}`, at a press, for those apps' windows to be
-//!   asked to close (closing.rs).
+//!   asked to close (closing.rs, with what is said back).
 //! - **The apps of the last session** (T426, restore.rs): for a piece whose file
 //!   also says `restores = yes`, the state line carries
 //!   `"restore":{"on":true,"start":["org.example.Mail"],"offer":[]}`: the
@@ -1209,10 +1209,10 @@ impl Comp {
     /// away.)
     fn feed_unheard(&self, i: usize) {
         if self.shell[i].questions.is_some() {
-            self.handle.insert_idle(|state| state.question_over());
+            self.soon(|state| state.question_over());
         }
         if self.shell[i].area.is_some() {
-            self.handle.insert_idle(|state| state.edge_back(edge::Why::Surface));
+            self.soon(|state| state.edge_back(edge::Why::Surface));
         }
     }
 
@@ -1377,7 +1377,7 @@ impl Comp {
             // The lock takes the keyboard, and a key may be in hand here (`feed_is_open`):
             // it goes where it was going, and the lock comes after it. The press is
             // taken now, as that key may be the next one. (Refused, it says so in the log.)
-            self.handle.insert_idle(|state| _ = state.lock_order("the shell's menu"));
+            self.soon(|state| _ = state.lock_order("the shell's menu"));
         }
     }
 
@@ -1465,9 +1465,6 @@ impl Comp {
     pub fn feed_restore(&mut self) {
         if self.feed.conns.values().any(|c| c.restores) {
             self.feed_update();
-            // (It is said after a turn of the loop, whose idle would only come with the
-            // next event.)
-            self.loop_signal.wakeup();
         }
     }
 
@@ -1791,7 +1788,7 @@ impl Comp {
                 })
                 .is_ok();
         if !timed {
-            self.handle.insert_idle(|state| state.feed_send());
+            self.soon(|state| state.feed_send());
         }
     }
 

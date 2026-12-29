@@ -926,9 +926,9 @@ impl Backend for RuneBackend {
                 json!(true)
             }
             Request::QuitCopies { req, copies, within } => {
-                let tell = move |(said, copy)| emit(Event::QuitCopies { req, said, copy });
+                let tell = move |(said, copy, answers)| emit(Event::QuitCopies { req, said, copy, answers });
                 if !quit::ask(copies, std::time::Duration::from_millis(within), tell) {
-                    tell((QuitWord::Done, None));
+                    tell((QuitWord::Done, None, None));
                 }
                 json!(true)
             }

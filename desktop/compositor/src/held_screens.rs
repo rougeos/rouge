@@ -86,7 +86,7 @@ impl Comp {
         });
         if self.is_holding() {
             // A new monitor waited for this. (Not from here: a screen being added lights too.)
-            self.handle.insert_idle(|state| state.sync_screens(true));
+            self.soon(|state| state.sync_screens(true));
         }
     }
 

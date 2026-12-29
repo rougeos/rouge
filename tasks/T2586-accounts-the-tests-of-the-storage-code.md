@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T16:17Z
+updated: 2026-12-29T19:05Z
 ---
 
 ## Goal
@@ -25,3 +25,5 @@ It starts when no open branch changes that file (T1389's review).
 - 2026-12-29T13:15Z started
 - 2026-12-29T14:16Z The storage code's tests are in two files of their own, the same 626 names before and after. One other test that reads the source folder needed a line. On a work branch.
 - 2026-12-29T16:17Z The storage tests are in files of their own: the same 626 names before and after, 530 unit tests pass. Read and in image 29.
+- 2026-12-29T17:25Z In image 29. Its first build is ending; the full run comes right after.
+- 2026-12-29T19:05Z In image 29, whose full run began at 18:34Z; it goes on with that run's result.

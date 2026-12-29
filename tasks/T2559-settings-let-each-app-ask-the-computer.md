@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-29T14:19Z
-blocked: Check that image 27 enables the question from T2530 and T2558. With OS and Kit, verify the first question, changing the answer in Settings, reopening and updating an app.
+updated: 2026-12-29T18:30Z
+blocked: Waiting for image 28 on the test PC to check the first-launch permission, changing it in Settings, reopening and updating the app. T2530 tracks the separate password prompt.
 parent: T2530
 ---
 
@@ -58,3 +58,9 @@ Use the current Settings layout while T372 is in review. Kit supplies the permis
 - 2026-12-29T09:55Z Desktop 70 landed at 321a7949e8 with 6368c8c8af. Compared the Settings source with the reviewed bd4afefdff candidate. It matches.
 - 2026-12-29T09:55Z blocked: Waiting for image 26 with T2530 and T2558. Verify the first question, changing its answer, reopening and updating an app.
 - 2026-12-29T14:19Z blocked: Check that image 27 enables the question from T2530 and T2558. With OS and Kit, verify the first question, changing the answer in Settings, reopening and updating an app.
+- 2026-12-29T18:15Z Images 27 and 28 landed together at 5388602ded. Both the standard and test Flatpak configurations request reauthentication for eligible packages. The first-launch dialog and Settings at the pinned desktop revision 5d1470103d both say “Ask you to confirm it’s you”.
+  - This checks the shipped configuration. The answer still needs to be exercised on the installed system.
+- 2026-12-29T18:15Z blocked: Waiting for image 28 on the test PC. Verify the first question, change the answer in Settings, reopen the app and check the choice after an update with OS and Kit.
+- 2026-12-29T18:30Z OS clarified the scope of T2530 and D475. Images 27 and 28 include the permission switch and its saved choice. The desktop password prompt is still missing, so an app cannot yet receive an identity check result.
+  - The installed Settings trial can proceed independently. Verify that changing the permission preserves the choice across launch and update. A saved yes does not establish anyone’s identity.
+- 2026-12-29T18:30Z blocked: Waiting for image 28 on the test PC to check the first-launch permission, changing it in Settings, reopening and updating the app. T2530 tracks the separate password prompt.

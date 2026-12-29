@@ -1,11 +1,11 @@
 ---
 id: T2529
 title: The updater's tests move out of the program
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T15:39Z
+updated: 2026-12-29T18:24Z
 ---
 
 ## Goal
@@ -18,8 +18,8 @@ When: after the twenty-fourth joint branch, the kernel's branch and the boot loa
 
 ## Done when
 
-- [ ] The tests are in os/tests and load the program as it is; the program has none
-- [ ] The same checks by name and number before and after, and one planted fault is found
+- [x] The tests are in os/tests and load the program as it is; the program has none
+- [x] The same checks by name and number before and after, and one planted fault is found
 
 ## Log
 
@@ -28,3 +28,8 @@ When: after the twenty-fourth joint branch, the kernel's branch and the boot loa
 - 2026-12-29T11:00Z Done on a local branch: the tests are in os/tests, the same 701 check names on Linux, planted faults found, check-sources green. Not pushed.
 - 2026-12-29T11:06Z The updater's tests are a file of their own and no longer in the image. The same 701 checks run as before, in about half the time on Linux. Read and merged into image 26's branch.
 - 2026-12-29T15:39Z Built and in image 28, whose full run is going. It closes when that image is on main.
+- 2026-12-29T17:25Z Image 28's second full run is in its tests, none red at 17:25Z; the task goes on when that image is on main.
+- 2026-12-29T18:24Z checked: The tests are in os/tests and load the program as it is; the program has none
+- 2026-12-29T18:24Z checked: The same checks by name and number before and after, and one planted fault is found
+- 2026-12-29T18:24Z Each point is shown by image 28's green run (52568480452) or by the code on main (5388602ded).
+- 2026-12-29T18:24Z done

@@ -1,11 +1,11 @@
 ---
 id: T2570
 title: Repo org (D477): move desktop shell, lock, system helper, and internal tools out of kit/
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T13:53Z
+updated: 2026-12-29T18:29Z
 ---
 
 ## Goal
@@ -21,8 +21,8 @@ Sequence `T2563` (D477 root/kit/desktop license flip) right behind these two sta
 
 ## Done when
 
-- [ ] Stage 1: kit/system/ moved cleanly to desktop/system/ with all manifests, CI workflows, settings-notices.toml, and os/elements/ updated and green (behaviour unchanged)
-- [ ] Stage 2: kit/apps/shell, kit/apps/shell-*, and kit/apps/lock moved to desktop/, and kit/apps/tasks and kit/apps/website-shots moved to tools/ (keeping SDK tools/examples canvas, demo, template, prototypes, dev-strip, web-demo in kit/), with all workspace/CI/os/elements paths green
+- [x] Stage 1: kit/system/ moved cleanly to desktop/system/ with all manifests, CI workflows, settings-notices.toml, and os/elements/ updated and green (behaviour unchanged)
+- [x] Stage 2: kit/apps/shell, kit/apps/shell-*, and kit/apps/lock moved to desktop/, and kit/apps/tasks and kit/apps/website-shots moved to tools/ (keeping SDK tools/examples canvas, demo, template, prototypes, dev-strip, web-demo in kit/), with all workspace/CI/os/elements paths green
 - [x] kit/ contains zero GPL-3.0-only desktop shell or system-helper folders, unblocking a clean D477 license flip in T2563
 
 ## Log
@@ -58,3 +58,11 @@ Sequence `T2563` (D477 root/kit/desktop license flip) right behind these two sta
   - One part, the debug check, was cancelled at the end and says nothing; the 72nd's run has it.
   - Left: the base's own elements name the new folders with image 28.
 - 2026-12-29T13:53Z checked: kit/ contains zero GPL-3.0-only desktop shell or system-helper folders, unblocking a clean D477 license flip in T2563
+- 2026-12-29T18:29Z checked: Stage 1: kit/system/ moved cleanly to desktop/system/ with all manifests, CI workflows, settings-notices.toml, and os/elements/ updated and green (behaviour unchanged)
+- 2026-12-29T18:29Z checked: Stage 2: kit/apps/shell, kit/apps/shell-*, and kit/apps/lock moved to desktop/, and kit/apps/tasks and kit/apps/website-shots moved to tools/ (keeping SDK tools/examples canvas, demo, template, prototypes, dev-strip, web-demo in kit/), with all workspace/CI/os/elements paths green
+- 2026-12-29T18:29Z done
+
+## Result
+
+The desktop's folders are under desktop/ and the tools under tools/ on main, and the old folders are gone there.
+Image 28 builds every element from the new folders on both processors, as the base system's coordinator reports.

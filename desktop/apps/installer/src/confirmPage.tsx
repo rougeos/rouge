@@ -43,11 +43,21 @@ export const ConfirmPage: FC<ConfirmPageProps> = props => {
   const { disk } = plan;
   const [isAgreed, setIsAgreed] = useState(false);
   const isShared = disk.verdict === "erase_shared";
+  const name = diskName(disk);
+  const holds = diskHolds(disk);
+  const lines = [
+    t`Everything on this disk will be deleted. This cannot be undone.`,
+    ...(disk.note ? [noteWords(disk.note)] : []),
+    ...(plan.willSetKeys ? [t`This computer's start-up keys will be set too. It then starts only software that it trusts, Rouge among it. You can change that later in the computer's own settings.`] : []),
+    ...(plan.isSecureBootOff ? [t`This computer trusts Rouge already, but Secure Boot is switched off. Switch it on in the computer's own settings to protect how it starts.`] : []),
+    ...plan.warnings.map(warningWords),
+  ];
 
   return (
     <InstallerPage
       testID="installer-confirm"
       title={t`Erase this disk?`}
+      said={[name, ...holds, ...lines]}
       buttons={(
         <>
           <Button isCancel isDisabled={isStarting} testID="installer-back" onPress={onBack}><Tr>Go Back</Tr></Button>
@@ -55,13 +65,9 @@ export const ConfirmPage: FC<ConfirmPageProps> = props => {
         </>
       )}
     >
-      <Line>{diskName(disk)}</Line>
-      {diskHolds(disk).map((words, place) => <Detail key={place}>{words}</Detail>)}
-      <Line><Tr>Everything on this disk will be deleted. This cannot be undone.</Tr></Line>
-      {disk.note ? <Line>{noteWords(disk.note)}</Line> : undefined}
-      {plan.willSetKeys ? <Line><Tr>This computer's start-up keys will be set too. It then starts only software that it trusts, Rouge among it. You can change that later in the computer's own settings.</Tr></Line> : undefined}
-      {plan.isSecureBootOff ? <Line><Tr>This computer trusts Rouge already, but Secure Boot is switched off. Switch it on in the computer's own settings to protect how it starts.</Tr></Line> : undefined}
-      {plan.warnings.map(warning => <Line key={warning.code}>{warningWords(warning)}</Line>)}
+      <Line>{name}</Line>
+      {holds.map((words, place) => <Detail key={place}>{words}</Detail>)}
+      {lines.map((words, place) => <Line key={place}>{words}</Line>)}
       {isShared ? <Checkbox isChecked={isAgreed} testID="installer-agree" onChange={setIsAgreed}>{t`Erase it, although other disks can lose data`}</Checkbox> : undefined}
     </InstallerPage>
   );

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-24
-updated: 2026-12-29T08:48Z
+updated: 2026-12-29T19:50Z
 parent: T1389
 ---
 
@@ -30,3 +30,6 @@ When: on a day with no other branch editing base.yml.
 - 2026-12-29T04:21Z Accepted by the coordinator. Test table row of os/README.md put right. Heads: base/lint-images bcfbad293e, base/lint-images-red d698892510 (its head names the x86_64 lint; waits for the coordinator's push). The green side has no run of its own: the branch goes into the twenty-fourth joint branch, and compare.sh then runs its reports against the twenty-third's.
 - 2026-12-29T04:22Z Both branches are read: base/lint-images bcfbad293e (the move) goes with the twenty-fourth, whose full run lints both images; its reports are then compared with the twenty-third's. base/lint-images-red d698892510 (a planted fault) is pushed once the twenty-third is on main.
 - 2026-12-29T08:48Z The image checks run from a program of their own since the twenty-fourth image. Their reports on x86_64 say the same as before it, apart from what the image itself gained. Left: the same comparison on aarch64 from main's run, and a run in which a planted fault turns the lint red.
+- 2026-12-29T18:55Z Trial prepared: the scratch branch is brought up to main and now installs the TEST image's install command without its run bit.
+- 2026-12-29T18:56Z Trial pushed with the lint word alone (c4c5a50d17, base/lint-images-red); the run's lint step is expected to stop at the install command.
+- 2026-12-29T19:50Z The trial's run 52590972145 was still building the images at 19:50Z, so its lint step has not run; the line that fails it is still to be read.

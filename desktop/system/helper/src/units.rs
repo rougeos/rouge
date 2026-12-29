@@ -3,7 +3,9 @@
 //!
 //! What the app is told, one line each time it changes, ten a second at most:
 //! - `runs`: each start of an app that is not over: the app's id, `start` (the manager's own id of
-//!   that start, which no other ever has), and `starting`, `running` or `ending`;
+//!   that start, which no other ever has), and `starting`, `running` or `ending`. A start of a
+//!   Flatpak whose sandbox is not there yet is `starting` too, and has `waits` (`is_not_started`,
+//!   which goes by the file of the process's program);
 //! - `ends`: each start that ended by itself while this helper ran, until the app's next start:
 //!   by a `fault` (a crash, the memory guard, the watchdog), or `exited` with its `status`. An end
 //!   that somebody asked for is not there: a stop, or a signal that is a program's normal end or
@@ -18,6 +20,10 @@
 //! connection is heard. A unit's name says whose it is; a program outside a sandbox can take any
 //! name (D183), so this is for showing.
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::fs::File;
+use std::os::fd::AsRawFd;
+use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -66,6 +72,9 @@ const LINE_GAP: Duration = Duration::from_millis(100);
 const MAX_WAITING: usize = 64;
 /// The longest refusal passed on.
 const MAX_DETAIL: usize = 400;
+/// How often, and how far apart, the arguments of a `flatpak` that is up are looked for: 50 ms at most.
+const EXEC_LOOKS: u32 = 50;
+const EXEC_LOOK_GAP: Duration = Duration::from_millis(1);
 /// The signals of a program's own fault: ILL, TRAP, ABRT, BUS, FPE, SEGV, XCPU, XFSZ, SYS.
 const FAULTS: [i32; 9] = [4, 5, 6, 7, 8, 11, 24, 25, 31];
 /// Those that end a program in good order, or are somebody's word: HUP, INT, KILL, PIPE, TERM.
@@ -74,6 +83,19 @@ const ASKED: [i32; 5] = [1, 2, 9, 13, 15];
 type Properties = HashMap<String, OwnedValue>;
 /// A process's control group, by its number (`Outside`).
 type GroupOf = fn(i32) -> Option<String>;
+/// Where the processes are read, and the folder that the image's programs are in.
+struct Programs {
+    proc: PathBuf,
+    usr: PathBuf,
+}
+
+impl Programs {
+    /// `KIT_SYSTEM_IMAGE` stands for `/usr`, for the checks, as for the other families.
+    fn of_the_session() -> Programs {
+        let usr = std::env::var_os("KIT_SYSTEM_IMAGE").map(PathBuf::from).filter(|p| p.is_absolute());
+        Programs { proc: "/proc".into(), usr: usr.unwrap_or_else(|| "/usr".into()) }
+    }
+}
 
 enum Event {
     /// A line of the app's; none once it has closed the input.
@@ -196,7 +218,7 @@ async fn follow(
     let (tx, mut events) = channel(MAX_WAITING);
     let subscribed = Arc::new(OnceCell::new());
     // It wants the list, as after a reload.
-    let mut model = Model { group_of: Some(group_of), ..Model::default() };
+    let mut model = Model { group_of: Some(group_of), programs: Some(Programs::of_the_session()), ..Model::default() };
     model.reloading(false);
     // The number of the list asked for last, who reads it, and how long to wait before the next.
     let (mut asked, mut listing, mut pause) = (0, None::<JoinHandle<()>>, Duration::ZERO);
@@ -523,6 +545,8 @@ struct Run {
     pid: u32,
     /// Of a service: the Flatpak app whose sandbox its main process was seen in.
     sandbox: Option<String>,
+    /// Of a service: what it is for has not been started (`is_not_started`).
+    waits: bool,
 }
 
 struct End {
@@ -560,6 +584,7 @@ struct List {
 #[derive(Default)]
 struct Model {
     group_of: Option<GroupOf>,
+    programs: Option<Programs>,
     units: HashMap<String, Unit>,
     /// In the order they were seen.
     runs: Vec<Run>,
@@ -728,16 +753,20 @@ impl Model {
             let is_asked = state == "ending" && has_job;
             match at {
                 Some(at) => {
+                    let has_come_up = self.runs[at].state == "starting" && state != "starting";
                     self.runs[at].state = state;
                     self.runs[at].is_asked |= is_asked;
                     if since != 0 {
                         self.runs[at].since = since;
                     }
+                    if has_come_up {
+                        self.look_at_processes();
+                    }
                 }
                 None => {
                     self.ends.retain(|end| end.app != app);
-                    self.runs.push(Run { path: path.to_string(), app, start, state, is_asked, since, pid, sandbox: None });
-                    self.find_sandboxes();
+                    self.runs.push(Run { path: path.to_string(), app, start, state, is_asked, since, pid, sandbox: None, waits: false });
+                    self.look_at_processes();
                 }
             }
             return;
@@ -766,15 +795,24 @@ impl Model {
         }
     }
 
-    /// Which starts run a Flatpak's sandbox (T2545). A start's unit is named after the desktop entry,
-    /// and what it runs shows its windows under the sandbox's id, which may be another. `flatpak run`
-    /// moves itself into a scope of its own before it starts the sandbox, and stays the unit's main
-    /// process: so it is there as the scope's unit appears, which is when a run is new.
-    fn find_sandboxes(&mut self) {
+    /// Which starts run a Flatpak's sandbox (T2545), and which of the others have not started it yet
+    /// (T2649). A start's unit is named after the desktop entry, and what it runs shows its windows
+    /// under the sandbox's id, which may be another. `flatpak run` moves itself into a scope of its
+    /// own before it starts the sandbox, and stays the unit's main process: so it is there as the
+    /// scope's unit appears, which is when a run is new. Before that it may wait, for as long as the
+    /// person takes to answer what the app may do, with no signal of the manager's. So it is looked
+    /// at when a run is new and when one comes up, and at no other time.
+    fn look_at_processes(&mut self) {
         let Some(group_of) = self.group_of else { return };
         for run in self.runs.iter_mut().filter(|run| run.sandbox.is_none() && run.path.ends_with("_2eservice")) {
             let pid = self.units.get(&run.path).map_or(0, |unit| unit.pid);
-            run.sandbox = i32::try_from(pid).ok().filter(|pid| *pid > 0).and_then(group_of).and_then(|group| sandbox_of(&group));
+            let pid = i32::try_from(pid).ok().filter(|pid| *pid > 0);
+            run.sandbox = pid.and_then(group_of).and_then(|group| sandbox_of(&group));
+            // A start from here or at sign-in, whose unit is one start's own.
+            let is_instance = unit_of_path(&run.path).is_some_and(|unit| unit.contains('@'));
+            let is_being_run = run.state == "starting" && is_instance;
+            let programs = self.programs.as_ref().filter(|_| run.sandbox.is_none());
+            run.waits = programs.zip(pid).is_some_and(|(programs, pid)| is_not_started(programs, pid, is_being_run));
         }
     }
 
@@ -785,7 +823,12 @@ impl Model {
     fn value(&self) -> Json {
         // `unit`, `since` and `pid` are for `apps.copies` (packages/system/src/appCopies.ts).
         let runs = self.runs.iter().map(|run| {
-            let mut row = json!({ "id": run.app, "start": run.start, "state": run.state });
+            // The manager calls a unit up whose program waits for the person.
+            let state = if run.waits && run.state == "running" { "starting" } else { run.state };
+            let mut row = json!({ "id": run.app, "start": run.start, "state": state });
+            if run.waits {
+                row["waits"] = true.into();
+            }
             if let Some(unit) = unit_of_path(&run.path) {
                 row["unit"] = unit.into();
             }
@@ -826,6 +869,50 @@ fn how(result: &str, code: i32, status: i32) -> Option<(bool, i32)> {
         // The others (a limit of the manager's own, a program that is not there) end no better.
         _ => Some((false, status)),
     }
+}
+
+/// Whether this main process has not started its app: the image's own `flatpak`, told to `run`,
+/// outside a sandbox's scope, where it asks the person and waits. And, with `is_being_run`, the
+/// image's program of the manager's that goes on to run the unit's: such a unit is not up yet, and
+/// is looked at again once it is.
+///
+/// While a program is being run, its file is there before its arguments are (8 of 100 starts, at the
+/// first look). A unit that is not up is then not started, and looked at again as it comes up. The
+/// manager can call it up in that same moment, and nothing follows: so then the arguments are looked
+/// for again, `EXEC_LOOKS` times at most.
+///
+/// It goes by the program's file and never by what the process calls itself, which any program can
+/// write: one that is left out of the apps that run is one that the person cannot see or quit.
+/// Whatever cannot be told is no.
+fn is_not_started(programs: &Programs, pid: i32, is_being_run: bool) -> bool {
+    // Held open, so that all that is read is of one process: once it is gone nothing is read
+    // through this, though its number is another's.
+    let Ok(process) = File::open(programs.proc.join(pid.to_string())) else { return false };
+    let process = PathBuf::from(format!("/proc/self/fd/{}", process.as_raw_fd()));
+    // The file a path leads to, whatever name it has where it is asked.
+    let file = |path: &Path| std::fs::metadata(path).ok().map(|file| (file.dev(), file.ino()));
+    let program = file(&process.join("exe"));
+    let is = |image: &str| program.is_some() && program == file(&programs.usr.join(image));
+    if is("lib/systemd/systemd-executor") {
+        return is_being_run;
+    }
+    if !is("bin/flatpak") {
+        return false;
+    }
+    let arguments = || std::fs::read(process.join("cmdline")).unwrap_or_default();
+    let mut command = arguments();
+    for _ in 0..EXEC_LOOKS {
+        if is_being_run || !command.is_empty() {
+            break;
+        }
+        std::thread::sleep(EXEC_LOOK_GAP);
+        command = arguments();
+    }
+    if command.is_empty() {
+        return is_being_run;
+    }
+    // It may have gone on to run another program in between.
+    command.split(|byte| *byte == 0).nth(1) == Some(b"run".as_slice()) && program == file(&process.join("exe"))
 }
 
 /// The app of the Flatpak scope that a control group is, by its last name.
@@ -1202,6 +1289,187 @@ mod tests {
         assert_eq!(value["runs"][1].get("sandbox"), None, "a scope has none: its id is the sandbox's");
         m.says(CALC, ("success", 1, 0), ("inactive", "dead", start, 0));
         assert_eq!(m.model.value()["ends"][0]["sandbox"], "org.example.Office");
+    }
+
+    /// What a start's main process is, at each step of a Flatpak's (T2649).
+    const FLATPAK_RUN: &[u8] = b"/usr/bin/flatpak\0run\0--branch=stable\0org.example.Office\0";
+    const FLATPAK: &str = "usr/bin/flatpak";
+    const EXECUTOR: &str = "usr/lib/systemd/systemd-executor";
+
+    /// An image's programs and the processes, laid out as they are.
+    struct Computer(PathBuf);
+
+    impl Computer {
+        fn new(name: &str) -> Computer {
+            let root = std::env::temp_dir().join(format!("kit-units-{name}-{}", std::process::id()));
+            for program in [FLATPAK, EXECUTOR, "home/flatpak"] {
+                std::fs::create_dir_all(root.join(program).parent().unwrap()).unwrap();
+                std::fs::write(root.join(program), "").unwrap();
+            }
+            Computer(root)
+        }
+
+        fn programs(&self) -> Programs {
+            Programs { proc: self.0.join("proc"), usr: self.0.join("usr") }
+        }
+
+        /// The process `pid` runs the file `program`, and calls itself `command`.
+        fn runs(&self, pid: u32, program: &str, command: &[u8]) {
+            let process = self.0.join("proc").join(pid.to_string());
+            std::fs::create_dir_all(&process).unwrap();
+            let _ = std::fs::remove_file(process.join("exe"));
+            std::os::unix::fs::symlink(self.0.join(program), process.join("exe")).unwrap();
+            std::fs::write(process.join("cmdline"), command).unwrap();
+        }
+    }
+
+    impl Drop for Computer {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn main_process(pid: u32) -> Properties {
+        Properties::from([("MainPID".into(), owned(Value::from(pid)))])
+    }
+
+    fn told(m: &Manager, at: usize) -> (&'static str, bool) {
+        let row = &m.model.value()["runs"][at];
+        let state = ["starting", "running", "ending"].into_iter().find(|state| row["state"] == *state).unwrap();
+        (state, row["waits"] == true)
+    }
+
+    #[test]
+    fn a_flatpak_start_is_starting_until_its_sandbox_has_its_scope() {
+        const SCOPE: &str = "app-flatpak-org.example.Photos-7.scope";
+        static HAS_MOVED: AtomicBool = AtomicBool::new(false);
+        let group_of: GroupOf = |_| HAS_MOVED.load(Ordering::Relaxed).then(|| format!("/user.slice/app.slice/{SCOPE}"));
+        let computer = Computer::new("scope");
+        computer.runs(42, FLATPAK, FLATPAK_RUN);
+        let mut m = Manager { model: Model { has_listed: true, group_of: Some(group_of), programs: Some(computer.programs()), ..Model::default() }, count: 0 };
+        m.model.changed(&path(PHOTOS), place(), SERVICE, &main_process(42));
+        let start = m.starts(PHOTOS);
+        assert_eq!(told(&m, 0), ("starting", true), "up, and it waits for the answer");
+        // A copy of an app that is no Flatpak, meanwhile.
+        const NOTES: &str = "app-org.example.Notes@2.service";
+        m.model.changed(&path(NOTES), place(), SERVICE, &main_process(43));
+        m.says(NOTES, ("success", 0, 0), ("active", "running", 50, 0));
+        assert_eq!((told(&m, 0), told(&m, 1)), (("starting", true), ("running", false)), "still, however much else starts");
+        HAS_MOVED.store(true, Ordering::Relaxed);
+        m.says(SCOPE, ("success", 0, 0), ("active", "running", 100, 0));
+        assert_eq!(told(&m, 0), ("running", false));
+        m.says(PHOTOS, ("success", 1, 0), ("inactive", "dead", start, 0));
+        assert_eq!(m.runs().len(), 2);
+    }
+
+    /// The person said no, or closed the question: `flatpak run` ends with 193 and was never up.
+    #[test]
+    fn a_waiting_start_that_ends_was_never_running() {
+        let computer = Computer::new("ends");
+        computer.runs(42, FLATPAK, FLATPAK_RUN);
+        let mut m = Manager { model: Model { has_listed: true, group_of: Some(|_| None), programs: Some(computer.programs()), ..Model::default() }, count: 0 };
+        m.model.changed(&path(PHOTOS), place(), SERVICE, &main_process(42));
+        let start = m.starts(PHOTOS);
+        m.says(PHOTOS, ("success", 0, 0), ("deactivating", "stop-sigterm", start, 8));
+        assert_eq!(told(&m, 0), ("ending", true), "stopped while it waits, it is still not one that runs");
+        m.says(PHOTOS, ("exit-code", 1, 193), ("failed", "failed", start, 0));
+        assert!(m.runs().is_empty());
+        let start = m.starts(PHOTOS);
+        assert_eq!(told(&m, 0), ("starting", true));
+        m.says(PHOTOS, ("exit-code", 1, 193), ("failed", "failed", start, 0));
+        assert_eq!((m.runs(), m.ends()), (vec![], vec![(hex(start), false, 193)]), "a no is a status, and no fault");
+    }
+
+    #[test]
+    fn what_a_start_waits_in_is_the_images_flatpak_told_to_run_or_what_has_not_run_it_yet() {
+        let computer = Computer::new("what");
+        let waits = |program: &str, command: &[u8], is_being_run| {
+            computer.runs(7, program, command);
+            is_not_started(&computer.programs(), 7, is_being_run)
+        };
+        assert!(waits(FLATPAK, FLATPAK_RUN, false));
+        assert!(waits(FLATPAK, b"flatpak\0run\0org.example.Office\0", false));
+        for other in [&b"flatpak\0update\0"[..], b"flatpak\0"] {
+            assert!(!waits(FLATPAK, other, true), "{other:?}");
+        }
+        // It is being run, and its arguments are not there yet.
+        assert!(waits(FLATPAK, b"", true));
+        assert!(!waits(FLATPAK, b"", false), "none ever came");
+        let cmdline = computer.0.join("proc/7/cmdline");
+        let comes = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(5));
+            std::fs::write(cmdline, FLATPAK_RUN).unwrap();
+        });
+        assert!(is_not_started(&computer.programs(), 7, false), "up, and they come a moment later");
+        comes.join().unwrap();
+        assert!(!waits("home/flatpak", FLATPAK_RUN, true), "what a program calls itself says nothing");
+        assert!(waits(EXECUTOR, b"/usr/lib/systemd/systemd-executor\0", true));
+        assert!(!waits(EXECUTOR, b"", false), "nothing would look at it again");
+        assert!(!waits("home/flatpak", b"/usr/lib/systemd/systemd-executor\0", true));
+        // What cannot be read: no such process, a program that is gone, an image with none.
+        assert!(!is_not_started(&computer.programs(), 8, true));
+        assert!(!waits("home/nothing", FLATPAK_RUN, true));
+        let none = Programs { usr: computer.0.join("elsewhere"), ..computer.programs() };
+        computer.runs(7, "home/nothing", FLATPAK_RUN);
+        assert!(!is_not_started(&none, 7, true), "two files that are not there are not one");
+    }
+
+    /// Such a one would be left out of Task Manager for as long as it ran.
+    #[test]
+    fn a_program_that_calls_itself_flatpak_run_is_running_at_once() {
+        let computer = Computer::new("calls");
+        computer.runs(42, "home/flatpak", FLATPAK_RUN);
+        let mut m = Manager { model: Model { has_listed: true, group_of: Some(|_| None), programs: Some(computer.programs()), ..Model::default() }, count: 0 };
+        m.model.changed(&path(PHOTOS), place(), SERVICE, &main_process(42));
+        m.starts(PHOTOS);
+        assert_eq!(told(&m, 0), ("running", false));
+    }
+
+    /// The first that is told of a start, as recorded (T2649): the unit is activating, and its main
+    /// process is in the middle of running `flatpak`. With a copy of the app that runs, and without.
+    #[test]
+    fn the_first_that_is_told_of_a_flatpak_start_is_that_it_waits() {
+        const COPY: &str = "app-org.example.Photos@2.service";
+        let group_of: GroupOf = |pid| (pid == 41).then(|| "/user.slice/app.slice/app-flatpak-org.example.Photos-7.scope".into());
+        let computer = Computer::new("first");
+        computer.runs(41, FLATPAK, FLATPAK_RUN);
+        for has_copy in [false, true] {
+            computer.runs(42, FLATPAK, b"");
+            let mut m = Manager { model: Model { has_listed: true, group_of: Some(group_of), programs: Some(computer.programs()), ..Model::default() }, count: 0 };
+            if has_copy {
+                m.model.changed(&path(COPY), place(), SERVICE, &main_process(41));
+                m.starts(COPY);
+            }
+            let at = usize::from(has_copy);
+            m.model.changed(&path(PHOTOS), place(), SERVICE, &main_process(42));
+            m.says(PHOTOS, ("success", 0, 0), ("activating", "start", 9, 7));
+            assert_eq!(told(&m, at), ("starting", true), "with a copy: {has_copy}");
+            computer.runs(42, FLATPAK, FLATPAK_RUN);
+            m.says(PHOTOS, ("success", 0, 0), ("active", "running", 9, 0));
+            assert_eq!(told(&m, at), ("starting", true));
+            if has_copy {
+                assert_eq!(told(&m, 0), ("running", false));
+            }
+        }
+    }
+
+    #[test]
+    fn a_start_is_not_shown_as_started_while_the_manager_still_runs_its_program() {
+        let computer = Computer::new("executor");
+        computer.runs(42, EXECUTOR, b"");
+        computer.runs(43, EXECUTOR, b"");
+        let mut m = Manager { model: Model { has_listed: true, group_of: Some(|_| None), programs: Some(computer.programs()), ..Model::default() }, count: 0 };
+        m.model.changed(&path(PHOTOS), place(), SERVICE, &main_process(42));
+        m.says(PHOTOS, ("success", 0, 0), ("activating", "start", 1, 7));
+        assert_eq!(told(&m, 0), ("starting", true));
+        computer.runs(42, "home/flatpak", b"/usr/bin/notes\0");
+        m.says(PHOTOS, ("success", 0, 0), ("active", "running", 1, 0));
+        assert_eq!(told(&m, 0), ("running", false));
+        // The image's own unit of an app is up when the app says so, and is as before until then.
+        const OWN: &str = "app-com.rougeos.Files.service";
+        m.model.changed(&path(OWN), place(), SERVICE, &main_process(43));
+        m.says(OWN, ("success", 0, 0), ("activating", "start", 2, 7));
+        assert_eq!(told(&m, 1), ("starting", false));
     }
 
     #[test]
