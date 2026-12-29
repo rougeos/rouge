@@ -11,7 +11,10 @@ First the image's own such source, Flatport, as the sign-in gave it to USER's
 account. Its server is not asked for anything: the machine has no network, and
 its name leads to the machine itself. Then a made-up one, `made`, with throwaway
 keys, in the image's place: a bind mount over the files that name the sources.
-It has the tests' app and a runtime, which another source has as well.
+It has the tests' app and a runtime, which another source has as well. Last,
+Flathub, of which the image keeps the key alone (T2343): the image's key is
+changed and then withdrawn under an account that has the real one and that the
+person has made their own. Nothing is asked of Flathub's servers.
 
 Its last line is JSON: {"checks": {name: bool}, "evidence": text}.
 """
@@ -19,6 +22,7 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import shutil
 import sys
 import time
@@ -243,7 +247,79 @@ def run(user, password):
     fg.as_user(user, f"flatpak remote-modify --user --enable {MADE}")
     ended, app = a.job("Update", {"id": APP}), a.app(APP)
     note("switched on by the person, it updates its app", ended == "done" and app.get("commit") == third and app.get("source") == MADE, (ended, app, third))
+    flathub(a)
     evidence.append("--- the step's own words (recorded, not judged)\n" + fg.sh(f"journalctl -q -b -o cat _UID={a.s.uid} -t rouge-flatpak-remotes -t flatpak-remotes | tail -20")[1])
+
+
+# Whoever calls this machine in Flathub's place, a line each: whether it named
+# it, as a request's first bytes do, secured or not.
+EARS = r"""
+import selectors, socket, sys
+s = selectors.DefaultSelector()
+for port in (80, 443):
+    l = socket.create_server(("127.0.0.1", port))
+    s.register(l, selectors.EVENT_READ)
+while True:
+    for key, _ in s.select():
+        c = key.fileobj.accept()[0]
+        c.settimeout(5)
+        try:
+            said = c.recv(4096)
+        except OSError:
+            said = b""
+        c.close()
+        with open(sys.argv[1], "a") as f:
+            f.write("flathub\n" if b"flathub" in said else "other\n")
+"""
+
+
+def calls():
+    with open(f"{WORK}/calls") as f:
+        return f.read().split()
+
+
+def flathub_key(a, key):
+    """A system update while nobody is signed in: the image's Flathub has this
+    key, or none."""
+    a.sign_out()
+    path = f"{WORK}/image/remotes/flathub.flatpakrepo"
+    with open(path) as f:
+        text = re.sub(r"(?m)^GPGKey=.*$", lambda _: f"GPGKey={key}", f.read())
+    with open(path, "w") as f:
+        f.write(text)
+    signed_in = a.sign_in()
+    config, keys = a.has("flathub")
+    return signed_in, config, keys
+
+
+def flathub(a):
+    user, own = a.user, f"{a.repo}/flathub.trustedkeys.gpg"
+    must(f"systemd-run --unit=kept-ears python3 -c {shlex.quote(EARS)} {WORK}/calls; touch {WORK}/calls")
+    # That they hear: one call of this test's own.
+    fg.sh("for _ in $(seq 50); do ss -ltn | grep -q ':443 ' && break; sleep 0.2; done; "
+          "python3 -c \"import urllib.request as u; u.urlopen('https://dl.flathub.org/', timeout=5)\"")
+    heard = calls()
+    must(f": > {WORK}/calls; cp {own} {WORK}/flathub.kept")
+    image = fingerprints(f"{WORK}/flathub.kept")
+    before = a.has("flathub")
+
+    must(f"echo 'deny *' > /home/{user}/user/kept-filter && chown {user}: /home/{user}/user/kept-filter")
+    person = fg.as_user(user, f"flatpak remote-modify --user --url={URL}/mirror/ --filter=/home/{user}/user/kept-filter --disable flathub")
+    mine = a.has("flathub")[0]
+    is_mine = (person[0] == 0 and mine.get("url") == f"{URL}/mirror/" and mine.get("xa.disable") == "true"
+               and mine.get("xa.filter", "").endswith("kept-filter"))
+    signed_in, config, keys = flathub_key(a, must(f"base64 -w0 {WORK}/{NEW[0]}.gpg").strip())
+    note("Flathub's key replaced: the account that had the old one has the new one alone, and the person's mirror, filter and switch stay",
+         len(image) == 1 and before[1] == image and signed_in["well"] and keys == [KEYS[NEW[0]]] and is_mine and config == mine,
+         (image, before, person, mine, signed_in, config, keys))
+    signed_in, config, keys = flathub_key(a, "")
+    empty = fg.sh(f"stat -c '%s %F' {own}")
+    note("Flathub's key withdrawn: it is gone from the account, and the person's settings stay",
+         signed_in["well"] and keys == [] and empty == (0, "0 regular empty file") and config == mine, (signed_in, config, keys, empty))
+    note("nothing is asked of Flathub's servers for it", "flathub" in heard and "flathub" not in calls(), (heard, calls()))
+    # As the sign-in had made it, for the tests that come after.
+    must(f"cp {WORK}/flathub.kept {own}")
+    fg.as_user(user, f"flatpak remote-modify --user --url=https://dl.flathub.org/repo/ --no-filter --enable flathub; rm /home/{user}/user/kept-filter")
 
 
 def leave(user):
@@ -251,7 +327,7 @@ def leave(user):
         f14.Service(user).one("SetUpdates", {"on": True}),
         fg.as_user(user, f"flatpak uninstall --user -y --noninteractive --delete-data {APP}; flatpak uninstall --user -y --noninteractive --unused; "
                          f"flatpak remote-delete --user --force {MADE}; flatpak remote-delete --user --force {OTHER}; systemctl --user stop rouge-apps.service"),
-        fg.sh(f"for n in remotes keys order; do umount {SHARE}/$n; done; cat {WORK}/hosts > /etc/hosts; systemctl stop kept-web")]))
+        fg.sh(f"for n in remotes keys order; do umount {SHARE}/$n; done; cat {WORK}/hosts > /etc/hosts; systemctl stop kept-web kept-ears")]))
     shutil.rmtree(WORK, ignore_errors=True)
 
 
