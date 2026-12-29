@@ -18,6 +18,9 @@
 //!   anything behind a surface (blur.rs).
 //! - **Its color** (`mean`): one for the whole picture, averaged in light and not in sRGB
 //!   values, for what the compositor tints by it (T816). No client is told it.
+//! - **Its colors by place** (`Coarse`, `Ground`): the mean of each cell of a grid over it, made
+//!   once with the picture, for what is to look as if a blur of the wallpaper were behind it
+//!   where none is made (T1608; fill.rs). A blur is never read back for it, nor a picture.
 //! - **A renderer that cannot take the picture**: the gradient in place of a chosen one; in the
 //!   gradient's, the plain color every pass is cleared to (render.rs, `BG`), said once, and it is tried
 //!   again at another size.
@@ -40,8 +43,9 @@ use smithay::{
 };
 
 use crate::{
+    blur::{SATURATION, cpu::saturated, sigma_px},
     chosen::{Chosen, Loaded},
-    render::FullElement,
+    render::{BG, FullElement},
 };
 
 /// The gradient's three colors, sRGB: the top left's, the middle's and the bottom right's.
@@ -55,6 +59,10 @@ const STEPS: usize = 4096;
 /// 0.9 ms with pixman and 1.7 ms with OpenGL ES on the processor (a hosted machine), which is less
 /// than a frame leaves free (pace.rs, `MARGIN`).
 const PART: usize = 2 << 20;
+
+/// The cells of `Coarse`, across and down: on a laptop's display one is about as large as what a
+/// blur mixes at a place.
+const CELLS: usize = 16;
 
 /// What the wallpaper shows (`--wallpaper`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -86,8 +94,9 @@ pub struct Wallpaper {
     pub source: Source,
     /// The mean of what is shown, sRGB; None with no wallpaper.
     pub color: Option<[u8; 3]>,
-    /// The gradient's.
+    /// The gradient's, and its colors by place; with no wallpaper, those of what is seen then.
     plain: Option<[u8; 3]>,
+    plain_coarse: Coarse,
     pub chosen: Chosen,
     /// The pictures shown, all of one choice, one for each size. None: the gradient of `Kept`.
     pub pictures: Vec<Picture>,
@@ -108,6 +117,7 @@ pub struct Picture {
     /// Its own size: the pass's, or as large as the picture helper makes one.
     pub size: (i32, i32),
     color: [u8; 3],
+    coarse: Coarse,
     /// Its element's: a new picture is a new element, drawn whole.
     id: Id,
     held: Held,
@@ -168,12 +178,22 @@ impl Holds for PixmanTexture {
 
 impl Wallpaper {
     pub fn new(source: Source) -> Wallpaper {
-        // The gradient's mean does not depend on the display's size: worked out on a small one.
-        let color = (source == Source::Gradient).then(|| mean(&gradient(256, 256)));
+        // The gradient's colors do not depend on the display's size: worked out on a small one.
+        let (color, plain_coarse) = match source {
+            Source::Gradient => {
+                let px = gradient(256, 256);
+                (Some(mean(&px)), Coarse::of(&px, (256, 256)))
+            }
+            Source::None => {
+                let [r, g, b, _] = BG.map(|v| (v * 255.0).round() as u8);
+                (None, Coarse::of(&[b, g, r, 0xff], (1, 1)))
+            }
+        };
         Wallpaper {
             source,
             color,
             plain: color,
+            plain_coarse,
             chosen: Chosen::default(),
             pictures: Vec::new(),
             coming: None,
@@ -207,6 +227,16 @@ impl Wallpaper {
         self.at(px).filter(|p| p.name.is_some()).map(|p| p.color).or(self.plain)
     }
 
+    /// What such a pass shows, by place. `scale`: the pass's.
+    pub fn ground(&self, px: Size<i32, Physical>, scale: f64) -> Ground<'_> {
+        let whole = Rectangle::from_size((1.0, 1.0).into());
+        let (coarse, shown) = self.at(px).filter(|p| p.name.is_some()).map_or((&self.plain_coarse, whole), |p| {
+            let (part, (w, h)) = (cover(p.size, px), (p.size.0 as f64, p.size.1 as f64));
+            (&p.coarse, Rectangle::new((part.loc.x / w, part.loc.y / h).into(), (part.size.w / w, part.size.h / h).into()))
+        });
+        Ground { coarse, shown, px, reach: sigma_px(scale) }
+    }
+
     /// Gives the renderer the next part of the picture that is coming. Once it has all of it, the
     /// picture takes the place of those of another choice, and what it was made of is given back.
     pub fn part<T: Holds>(&mut self, r: &mut T::By) -> Result<Option<Loaded>, String> {
@@ -228,7 +258,7 @@ impl Wallpaper {
         }
         let Some(Coming { loaded, held: Some(held), .. }) = self.coming.take() else { return Ok(None) };
         self.pictures.retain(|p| p.name == loaded.name);
-        self.pictures.push(Picture { name: loaded.name.clone(), px: loaded.px, size: loaded.size, color: loaded.color, id: Id::new(), held });
+        self.pictures.push(Picture { name: loaded.name.clone(), px: loaded.px, size: loaded.size, color: loaded.color, coarse: loaded.coarse.clone(), id: Id::new(), held });
         Ok(Some(loaded))
     }
 }
@@ -319,6 +349,72 @@ pub fn mean(px: &[u8]) -> [u8; 3] {
         (encoded(light) * 255.0).round() as u8
     };
     [of(&seen[2]), of(&seen[1]), of(&seen[0])]
+}
+
+/// A picture's colors by place, row by row: each cell the mean of its pixels as a blur mixes them,
+/// in sRGB values, with a blur's saturation (blur.rs), 0 to 1.
+#[derive(Clone, Debug)]
+pub struct Coarse(Vec<[f32; 3]>);
+
+impl Coarse {
+    /// Of a picture of `size` (XRGB8888). One with fewer pixels than cells has a pixel in several.
+    pub fn of(px: &[u8], size: (usize, usize)) -> Coarse {
+        let (w, h) = (size.0.max(1), size.1.max(1));
+        let pixels = |i: usize, n: usize| (i * n / CELLS)..((i + 1) * n / CELLS).max(i * n / CELLS + 1);
+        let rows: Vec<&[u8]> = px.chunks_exact(w * 4).collect();
+        let cell = |i: usize| {
+            let (mut sum, mut n) = ([0u64; 3], 0u64);
+            for row in rows.get(pixels(i / CELLS, h)).unwrap_or_default() {
+                for p in row[pixels(i % CELLS, w).start * 4..pixels(i % CELLS, w).end * 4].as_chunks::<4>().0 {
+                    sum = [sum[0] + u64::from(p[2]), sum[1] + u64::from(p[1]), sum[2] + u64::from(p[0])];
+                    n += 1;
+                }
+            }
+            saturated(sum.map(|v| (v as f64 / (n.max(1) * 255) as f64) as f32), SATURATION)
+        };
+        Coarse((0..CELLS * CELLS).map(cell).collect())
+    }
+
+    /// The mean of a part of it, given in shares of its width and of its height. It follows the
+    /// part: each cell counts by how much of it the part has.
+    fn mean(&self, across: (f64, f64), down: (f64, f64)) -> [f32; 3] {
+        let had = |(from, to): (f64, f64)| {
+            // (Never nothing, however thin the part or far out.)
+            let from = (from * CELLS as f64).clamp(0.0, CELLS as f64 - 0.01);
+            let to = (to * CELLS as f64).clamp(from + 0.01, CELLS as f64);
+            move |i: usize| ((to.min(i as f64 + 1.0) - from.max(i as f64)).max(0.0) / (to - from)) as f32
+        };
+        let (across, down) = (had(across), had(down));
+        self.0.iter().enumerate().fold([0.0; 3], |sum, (i, cell)| {
+            let share = across(i % CELLS) * down(i / CELLS);
+            [sum[0] + cell[0] * share, sum[1] + cell[1] * share, sum[2] + cell[2] * share]
+        })
+    }
+}
+
+/// What a pass shows of the wallpaper, by place.
+#[derive(Clone, Copy, Debug)]
+pub struct Ground<'a> {
+    coarse: &'a Coarse,
+    /// The part of the picture that covers the pass, in shares of the picture.
+    shown: Rectangle<f64, BufferCoords>,
+    /// The pass's pixels, and how far a blur reaches there.
+    px: Size<i32, Physical>,
+    reach: f64,
+}
+
+impl Ground<'_> {
+    /// The one color nearest to a blur of the wallpaper over `at` (0 to 1): the mean of what lies
+    /// there and as far round it as a blur reaches. So what moves a little changes a little, and
+    /// however thin it is there is no jump as it goes from one cell to the next.
+    pub fn even(&self, at: Rectangle<i32, Physical>) -> [f32; 3] {
+        let part = |from: i32, len: i32, px: i32, shown: (f64, f64)| {
+            let share = |v: f64| shown.0 + (v / f64::from(px.max(1))).clamp(0.0, 1.0) * shown.1;
+            (share(f64::from(from) - self.reach), share(f64::from(from) + f64::from(len) + self.reach))
+        };
+        let (loc, size) = (self.shown.loc, self.shown.size);
+        self.coarse.mean(part(at.loc.x, at.size.w, self.px.w, (loc.x, size.w)), part(at.loc.y, at.size.h, self.px.h, (loc.y, size.h)))
+    }
 }
 
 /// sRGB's curve, from a value to light and back (0 to 1).
@@ -490,6 +586,70 @@ mod tests {
             assert_eq!(mean(&px), c);
         }
         assert_eq!(mean(&[]), [0, 0, 0]);
+    }
+
+    /// A picture of `w` by `h` pixels, each as `of` says (R, G, B).
+    fn picture(w: usize, h: usize, of: impl Fn(usize, usize) -> [u8; 3]) -> Vec<u8> {
+        (0..w * h).map(|i| of(i % w, i / w)).flat_map(|[r, g, b]| [b, g, r, 0xff]).collect()
+    }
+
+    fn part(x: i32, y: i32, w: i32, h: i32) -> Rectangle<i32, Physical> {
+        Rectangle::new((x, y).into(), (w, h).into())
+    }
+
+    /// One color, by place: that color with a blur's saturation, wherever and however large the part.
+    #[test]
+    fn the_even_color_over_one_color_is_that_of_its_blur() {
+        let c = [0x40, 0x70, 0xa0];
+        for (w, h) in [(1, 1), (5, 3), (64, 40), (321, 97)] {
+            let coarse = Coarse::of(&picture(w, h, |_, _| c), (w, h));
+            let shown = Rectangle::from_size((1.0, 1.0).into());
+            let ground = Ground { coarse: &coarse, shown, px: (1280, 800).into(), reach: 30.0 };
+            let want = saturated(c.map(|v| f32::from(v) / 255.0), SATURATION);
+            for at in [part(0, 0, 1280, 800), part(100, 100, 300, 24), part(-500, 0, 20, 20), part(5000, 5000, 1, 1), part(640, 400, 0, 0)] {
+                let got = ground.even(at);
+                assert!(got.iter().zip(want).all(|(a, b)| (a - b).abs() < 0.002), "{w}x{h}, {at:?}: {got:?} for {want:?}");
+            }
+        }
+    }
+
+    /// Black at the left and white at the right: the color is of the part's own place, and as the part
+    /// goes across, each step of a point changes it by little, a thin one too.
+    #[test]
+    fn the_even_color_follows_its_place_with_no_jump() {
+        let coarse = Coarse::of(&picture(640, 400, |x, _| if x < 320 { [0; 3] } else { [255; 3] }), (640, 400));
+        let shown = Rectangle::from_size((1.0, 1.0).into());
+        let ground = Ground { coarse: &coarse, shown, px: (1280, 800).into(), reach: 30.0 };
+        for (w, most) in [(300, 0.004), (24, 0.013)] {
+            let over = |x: i32| ground.even(part(x, 200, w, 100))[0];
+            assert!(over(0) < 0.001 && over(1280 - w) > 0.999);
+            assert!((over(640 - w / 2) - 0.5).abs() < 0.001);
+            for x in 0..1280 - w {
+                assert!((-0.0001..most).contains(&(over(x + 1) - over(x))), "{w} wide at {x}: {} then {}", over(x), over(x + 1));
+            }
+        }
+    }
+
+    /// A picture wider than the screen: what is cut away does not count.
+    #[test]
+    fn the_even_color_is_of_what_the_screen_shows() {
+        // Its middle half is seen, white; red beside it.
+        let (w, h) = (640, 160);
+        let mut wallpaper = Wallpaper::new(Source::Gradient);
+        let gradient = wallpaper.ground((320, 160).into(), 1.0).even(part(0, 0, 320, 160));
+        let px = picture(w, h, |x, _| if (160..480).contains(&x) { [255; 3] } else { [255, 0, 0] });
+        let held = Held::Pixman(pixman::Image::new(pixman::FormatCode::X8R8G8B8, 1, 1, false).unwrap().into());
+        let own = Picture { name: Some("it".into()), px: (320, 160).into(), size: (w as i32, h as i32), color: [0; 3], coarse: Coarse::of(&px, (w, h)), id: Id::new(), held };
+        wallpaper.pictures.push(own);
+        let white = |c: [f32; 3]| c.iter().all(|v| (v - 1.0).abs() < 0.001);
+        for at in [part(0, 0, 320, 160), part(0, 0, 10, 10), part(310, 150, 10, 10)] {
+            let got = wallpaper.ground((320, 160).into(), 1.0).even(at);
+            assert!(white(got), "{at:?}: {got:?}");
+        }
+        assert!(!white(wallpaper.ground((640, 160).into(), 1.0).even(part(0, 0, 640, 160))));
+        // The gradient, once it is back in the picture's place.
+        wallpaper.pictures[0].name = None;
+        assert_eq!(wallpaper.ground((320, 160).into(), 1.0).even(part(0, 0, 320, 160)), gradient);
     }
 
     /// What `Wallpaper::new` takes from a small gradient holds for a display's.

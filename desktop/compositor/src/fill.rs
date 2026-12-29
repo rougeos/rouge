@@ -6,8 +6,13 @@
 //! - **In the scene** a fill is one element (`FillElement`), right behind the surface and in
 //!   front of its blur (blur.rs). It is an element of its own because the client painted
 //!   nothing there: a fill not drawn is a hole in the window. None of the blur's reasons to
-//!   draw nothing (off, failing, past its caps, no programs) touches it, and no cap leaves one
-//!   out.
+//!   draw nothing (off, failing, past its caps, no programs) leaves one out, and no cap does.
+//! - **With no blur behind it** (`Even`; T1608) a see-through fill would show the desktop sharp.
+//!   In each such frame (`Cache::settle`) it is opaque: its color over the one color nearest to a
+//!   blur of the wallpaper there (wallpaper.rs, `Ground::even`). It follows the window's place, a
+//!   little at a time, with no frame of its own. A client that paints its material itself has that
+//!   color alone, under its own. While the blur is off for the whole desktop its clients know, and
+//!   give an opaque fill, or paint their opaque form: there is nothing to add to either.
 //! - **Its cut** is the material's: the same parts, the same outline, the same coverage rule.
 //!   Inside, a plain color. At the corners, OpenGL ES draws one white pixel, stretched, through
 //!   the blur's cutting program, which gives it the color; pixman draws small pictures made once
@@ -25,9 +30,8 @@
 //! - **What a frame does for a fill** depends on what its client set, on what is in front of it
 //!   and on when the tint changed, never on the color it comes to (`Look`): the client is not
 //!   told that color, nor can it count it out.
-//! - **A bar's** (decorations.rs; T828) is the compositor's own, in our windows' colors
-//!   (`bar_tones`): the material's over its blur, and the opaque one in every frame that draws no
-//!   blur there (`Cache::settle`), so that the desktop never shows through it sharp.
+//! - **A bar's** (decorations.rs; T828) is the compositor's own, in our windows' colors, the
+//!   see-through one and the opaque one (`bar_tone`).
 //! - **At rest** nothing is drawn: a fill is damage only when its color or its shape changes.
 
 use std::{
@@ -50,10 +54,11 @@ use smithay::{
     utils::{Buffer as BufferCoords, Physical, Point, Rectangle, Scale, Size},
 };
 
-use crate::blur::{Key, MaterialDraw, PIECES_MAX, PxPart, clip, covered, cpu, cut_to, guard_of, once, pieces, rects, rows, usual};
+use crate::blur::{Key, MaterialDraw, PIECES_MAX, PxPart, clip, covered, cpu, cut_to, guard_of, merge, once, pieces, rects, rows, usual};
 use crate::damage::{App, Claims};
 use crate::render::{OutElem, OutElems, RoundDraw};
 use crate::state::Comp;
+use crate::wallpaper::Ground;
 
 type Rect = Rectangle<i32, Physical>;
 
@@ -92,6 +97,13 @@ impl Tone {
         Tone { rgb: from_oklab([l, a + (ta - a) * TINT_SHARE, b + (tb - b) * TINT_SHARE]), a: self.a }
     }
 
+    /// Opaque, over a color (0 to 1).
+    fn over(self, under: [f32; 3]) -> Tone {
+        let a = f32::from(self.a) / 255.0;
+        let mix = |k: usize| (f32::from(self.rgb[k]) * a + under[k] * 255.0 * (1.0 - a)).round() as u8;
+        Tone { rgb: [mix(0), mix(1), mix(2)], a: 255 }
+    }
+
     /// Premultiplied, as every painter draws it.
     fn premultiplied(self) -> [u8; 4] {
         let m = |v: u8| ((u32::from(v) * u32::from(self.a) + 127) / 255) as u8;
@@ -108,9 +120,15 @@ const MATERIAL_DARK: Tone = Tone { rgb: [27, 27, 27], a: 217 };
 const CHROME: Tone = Tone { rgb: [229, 229, 229], a: 255 };
 const CHROME_DARK: Tone = Tone { rgb: [24, 24, 24], a: 255 };
 
-/// What a bar is filled with, over its blur and where nothing is blurred.
-pub fn bar_tones(is_dark: bool) -> (Tone, Tone) {
-    if is_dark { (MATERIAL_DARK, CHROME_DARK) } else { (MATERIAL, CHROME) }
+/// What a bar is filled with, as our own windows are: the material, or where clients are told that
+/// nothing is blurred its opaque form.
+pub fn bar_tone(is_dark: bool, is_offered: bool) -> Tone {
+    match (is_offered, is_dark) {
+        (true, false) => MATERIAL,
+        (true, true) => MATERIAL_DARK,
+        (false, false) => CHROME,
+        (false, true) => CHROME_DARK,
+    }
 }
 
 /// Oklab from sRGB (Björn Ottosson's published matrices).
@@ -153,8 +171,26 @@ fn from_oklab([l, a, b]: [f32; 3]) -> [u8; 3] {
 pub struct Tint {
     /// The wallpaper's color; None: no tint.
     pub by: Option<[u8; 3]>,
-    /// How many times it has changed.
+    /// How many times it has changed, or the wallpaper has.
     turn: u64,
+}
+
+/// What a pass's fills are colored by.
+#[derive(Clone, Copy, Debug)]
+pub struct Colors<'a> {
+    pub tint: Tint,
+    /// The wallpaper, by place.
+    pub ground: Ground<'a>,
+    /// Whether clients are told that materials are blurred (material.rs, `drawn`).
+    pub is_offered: bool,
+}
+
+/// What a fill is in a frame with no blur behind it.
+#[derive(Clone, Copy, Debug)]
+struct Even {
+    /// The nearest color to that blur (0 to 1), and the place it is the color of.
+    under: [f32; 3],
+    of: Rect,
 }
 
 impl Comp {
@@ -163,9 +199,14 @@ impl Comp {
     /// changes in one frame (T810).
     pub fn set_tint(&mut self, by: Option<[u8; 3]>) {
         if self.tint.by != by {
-            self.tint = Tint { by, turn: self.tint.turn.wrapping_add(1) };
-            self.schedule_redraw();
+            self.set_tint_anew(by);
         }
+    }
+
+    /// The wallpaper is another, maybe of the same color.
+    pub fn set_tint_anew(&mut self, by: Option<[u8; 3]>) {
+        self.tint = Tint { by, turn: self.tint.turn.wrapping_add(1) };
+        self.schedule_redraw();
     }
 }
 
@@ -173,10 +214,12 @@ impl Comp {
 /// only then.
 #[derive(Clone, PartialEq, Debug)]
 struct Look {
-    /// The client's own color, and the tint's turn: not the color they come to, which would
-    /// make the same work or none by how two colors fall together once tinted.
-    fill: Tone,
+    /// The client's own color, the tint's turn, and with no blur the place whose color is under
+    /// it: not the color they come to, which would make the same work or none by how two colors
+    /// fall together once tinted.
+    fill: Option<Tone>,
     turn: u64,
+    even_of: Option<Rect>,
     size: Size<i32, Physical>,
     /// From the fill's top-left.
     parts: Vec<PxPart>,
@@ -198,9 +241,11 @@ pub struct FillElement<T> {
     /// Whom it is counted with, and what is looked at of where it is opaque (damage.rs).
     pub app: App,
     pub claims: Claims,
-    fill: Tone,
-    /// A bar's: its tone while nothing is blurred behind it, and whether that is so.
-    unblurred: Option<Tone>,
+    /// None: its client paints its own.
+    fill: Option<Tone>,
+    /// What is under it while nothing is blurred behind it, unless it needs nothing; and whether
+    /// that is so.
+    even: Option<Even>,
     is_unblurred: bool,
     tint: Tint,
     parts: Vec<PxPart>,
@@ -218,18 +263,20 @@ pub struct FillElement<T> {
 
 impl<T> FillElement<T> {
     /// A surface's fill over its material's `parts`, cut by its window's outline when it has
-    /// one; None when it has none. `fill`: the tone asked for (material.rs, `fill_of`), or a
-    /// frame's.
-    pub fn new(surface: &WlSurface, fill: Option<Tone>, parts: Vec<PxPart>, outline: Option<PxPart>, tint: Tint) -> Option<FillElement<T>> {
-        let fill = fill?;
-        (!parts.is_empty()).then(|| FillElement {
+    /// one; None where nothing is ever filled. `fill`: the tone asked for (material.rs, `fill_of`),
+    /// or a frame's.
+    pub fn new(surface: &WlSurface, fill: Option<Tone>, parts: Vec<PxPart>, outline: Option<PxPart>, colors: &Colors<'_>) -> Option<FillElement<T>> {
+        let of = parts.iter().map(|p| p.rect).reduce(merge)?;
+        let is_needed = fill.map_or(colors.is_offered, |f| f.a < 255);
+        let even = is_needed.then(|| Even { under: colors.ground.even(of), of });
+        (fill.is_some() || even.is_some()).then(|| FillElement {
             key: Key::of(surface),
             app: App::of(surface),
             claims: Claims::default(),
             fill,
-            unblurred: None,
+            even,
             is_unblurred: false,
-            tint,
+            tint: colors.tint,
             parts,
             outline,
             geo: Rect::default(),
@@ -241,15 +288,14 @@ impl<T> FillElement<T> {
         })
     }
 
-    /// The fill of the bar above that surface, not the surface's own. `unblurred`: its tone in a
-    /// frame that draws no blur behind it, where its material is in the scene (blur.rs).
-    pub fn of_bar(self, unblurred: Option<Tone>) -> FillElement<T> {
-        FillElement { key: self.key.bar(), unblurred, ..self }
+    /// The fill of the bar above that surface, not the surface's own.
+    pub fn of_bar(self) -> FillElement<T> {
+        FillElement { key: self.key.bar(), ..self }
     }
 
-    /// The color asked for, before the tint.
-    fn asked(&self) -> Tone {
-        self.unblurred.filter(|_| self.is_unblurred).unwrap_or(self.fill)
+    /// What is under it in this frame, if its blur is not.
+    fn under(&self) -> Option<Even> {
+        self.even.filter(|_| self.is_unblurred)
     }
 
     /// Cut to `guard`, where it enters the prepass (blur.rs, `cut_to`); false: none of it left.
@@ -261,22 +307,24 @@ impl<T> FillElement<T> {
     }
 
     /// Where it is opaque, relative to its place. (In steps it may be many rows: nothing claimed
-    /// of them, only more drawn behind. Nor of a bar that has two tones: which one it has comes
-    /// from which materials are given a blur, and what is claimed here decides on that.)
+    /// of them, only more drawn behind. Nor where it is only for want of a blur: which materials
+    /// are given one is decided on what is claimed here.)
     pub fn claimed(&self) -> &[Rect] {
-        if self.fill.a == 255 && self.unblurred.is_none() && self.inside.len() <= PIECES_MAX { &self.inside } else { &[] }
+        if self.fill.is_some() && self.even.is_none() && self.inside.len() <= PIECES_MAX { &self.inside } else { &[] }
     }
 
     /// The color it comes to, premultiplied.
     fn tone(&self) -> [u8; 4] {
-        self.asked().tinted(self.tint.by).premultiplied()
+        let fill = self.fill.map_or(Tone { rgb: [0; 3], a: 0 }, |f| f.tinted(self.tint.by));
+        self.under().map_or(fill, |even| fill.over(even.under)).premultiplied()
     }
 
     fn look(&self, cuts: bool) -> Look {
         let back = Point::from((self.geo.loc.x.saturating_neg(), self.geo.loc.y.saturating_neg()));
         Look {
-            fill: self.asked(),
+            fill: self.fill,
             turn: self.tint.turn,
+            even_of: self.under().map(|even| even.of),
             size: self.geo.size,
             parts: self.parts.iter().map(|p| p.shifted(back)).collect(),
             outline: self.outline.map(|o| o.shifted(back)),
@@ -391,7 +439,7 @@ fn work(edges: &[Rect], shapes: usize) -> u64 {
 /// The fills across frames, by surface; one that is not in the scene is dropped.
 pub struct Cache<T> {
     entries: HashMap<Key, Entry<T>>,
-    /// The bars that nothing was blurred behind when last settled.
+    /// Those that nothing was blurred behind when last settled, of the ones to which it matters.
     unblurred: HashSet<Key>,
     /// Another frame is wanted: a fill's corners wait.
     refresh: bool,
@@ -425,20 +473,20 @@ pub struct Stats {
 }
 
 impl<T> Cache<T> {
-    /// Which bars have a blur behind them in this frame (`has`). True: some are to be filled with
-    /// the other tone than their prepass gave them, which is to be run again.
+    /// Which have a blur behind them in this frame (`has`). True: some are to be filled with
+    /// another color than their prepass gave them, which is to be run again.
     pub fn settle<R>(&mut self, elems: &[OutElem<R>], has: impl Fn(&Key) -> bool) -> bool
     where
         R: Renderer<TextureId = T> + ImportAll + ImportMem + RoundDraw + MaterialDraw,
         T: Clone + Texture + Send + 'static,
     {
-        let bars = || elems.iter().filter_map(|e| if let OutElems::Fill(f) = e { Some(f) } else { None }).filter(|f| f.unblurred.is_some());
-        self.unblurred = bars().filter(|f| !has(&f.key)).map(|f| f.key.clone()).collect();
-        bars().any(|f| f.is_unblurred != self.unblurred.contains(&f.key))
+        let fills = || elems.iter().filter_map(|e| if let OutElems::Fill(f) = e { Some(f) } else { None }).filter(|f| f.even.is_some());
+        self.unblurred = fills().filter(|f| !has(&f.key)).map(|f| f.key.clone()).collect();
+        fills().any(|f| f.is_unblurred != self.unblurred.contains(&f.key))
     }
 
     /// For a picture of what a frame drew (leaving.rs), `elems` being its parts, with no material but
-    /// those that had their blur in it: a bar that had none is as it was then.
+    /// those that had their blur in it: a fill that had none is as it was then.
     pub fn as_drawn<R>(elems: &[OutElem<R>]) -> Cache<T>
     where
         R: Renderer<TextureId = T> + ImportAll + ImportMem + RoundDraw + MaterialDraw,
@@ -610,7 +658,12 @@ fn prepass<R>(
     for (i, e) in elems.iter_mut().enumerate() {
         let OutElems::Fill(f) = e else { continue };
         // As it was last settled: the same again but in a frame that changes it.
-        f.is_unblurred = f.unblurred.is_some() && cache.unblurred.contains(&f.key);
+        f.is_unblurred = f.even.is_some() && cache.unblurred.contains(&f.key);
+        if f.fill.is_none() && !f.is_unblurred {
+            // Its client's color is over its blur: nothing of ours, and no place in the scene.
+            (f.geo, f.inside, f.edges, f.pics) = Default::default();
+            continue;
+        }
         if !f.enter(guard) || cache.entries.contains_key(&f.key) {
             continue;
         }
@@ -731,8 +784,33 @@ mod tests {
         assert_eq!(Tone::of(0xffffffcc).unwrap().premultiplied(), [0xcc; 4]);
     }
 
+    /// Over an even color a fill is what a painter would make of the two, and opaque.
+    #[test]
+    fn a_fill_over_an_even_color_is_opaque() {
+        for (fill, under, want) in [
+            (Tone { rgb: [0xff; 3], a: 0xcc }, [0.0, 0.5, 1.0], [204, 230, 255]),
+            (MATERIAL_DARK, [1.0; 3], [61; 3]),
+            (MATERIAL, [0.0; 3], [203; 3]),
+            (Tone { rgb: [0; 3], a: 0 }, [0.2, 0.4, 0.6], [51, 102, 153]),
+        ] {
+            assert_eq!(fill.over(under), Tone { rgb: want, a: 255 }, "{fill:?} over {under:?}");
+        }
+    }
+
+    /// The bar over an app of another maker is as our windows are: see-through while clients are
+    /// told of a blur, and opaque when they are not.
+    #[test]
+    fn a_bar_is_filled_as_our_windows_are() {
+        for is_dark in [false, true] {
+            assert!(bar_tone(is_dark, true).a < 255 && bar_tone(is_dark, false).a == 255);
+            for is_offered in [false, true] {
+                assert_eq!(bar_tone(is_dark, is_offered).rgb[0] < 128, is_dark);
+            }
+        }
+    }
+
     fn look(parts: Vec<PxPart>, outline: Option<PxPart>) -> Look {
-        Look { fill: Tone { rgb: [0xff; 3], a: 0xcc }, turn: 0, size: (240, 160).into(), parts, outline, cuts: true }
+        Look { fill: Some(Tone { rgb: [0xff; 3], a: 0xcc }), turn: 0, even_of: None, size: (240, 160).into(), parts, outline, cuts: true }
     }
 
     /// How many times each pixel of an `n` by `n` square is in one of `rects`.
@@ -846,7 +924,7 @@ mod tests {
         let faint = |v: u8| Tone { rgb: [v; 3], a: 1 };
         let by = Some([0x5f, 0x50, 0x64]);
         assert_eq!(faint(10).tinted(by).premultiplied(), faint(11).tinted(by).premultiplied());
-        let with = |fill: Tone| Look { fill, ..look(vec![PxPart::new(rect(0, 0, 20, 20), [4.0; 4])], None) };
+        let with = |fill: Tone| Look { fill: Some(fill), ..look(vec![PxPart::new(rect(0, 0, 20, 20), [4.0; 4])], None) };
         assert_ne!(with(faint(10)), with(faint(11)));
     }
 }
