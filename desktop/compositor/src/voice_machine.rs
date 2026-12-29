@@ -275,10 +275,9 @@ impl Machine {
             }
             return;
         }
-        let Some(due) = link.due.pop_front() else { return self.fail(ErrorKind::InvalidData, acts) };
-        if code != due.code() {
-            return self.fail(ErrorKind::InvalidData, acts);
-        }
+        // (A refused request is still due as it fails: something was asked, so it is said.)
+        let Some(&due) = link.due.front().filter(|due| due.code() == code) else { return self.fail(ErrorKind::InvalidData, acts) };
+        link.due.pop_front();
         if due == Due::Notify {
             link.is_notified = true;
         }

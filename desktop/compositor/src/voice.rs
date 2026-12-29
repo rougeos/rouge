@@ -197,13 +197,13 @@ fn start(is_nobodys: bool, stick: Option<PathBuf>) -> Option<Arc<Post>> {
         wake.set_nonblocking(true)?;
         woken.set_nonblocking(true)?;
         let post = Arc::new(Post { mail: Mutex::default(), wake });
-        // One line in the log for as long as it goes on failing, whichever thread sees it.
-        let is_told = Arc::new(AtomicBool::new(false));
+        // Whether the target's orders fail: that has its line, and the voice that is then missing needs no other.
+        let is_unit_failing = Arc::new(AtomicBool::new(false));
         let (units, wanted) = unbounded_channel();
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
-        let told = is_told.clone();
+        let failing = is_unit_failing.clone();
         let units_run = move || {
-            runtime.block_on(orders_units(wanted, is_systems, &told));
+            runtime.block_on(orders_units(wanted, is_systems, &failing));
             // (Not waiting for what a bus that hangs still has under way.)
             runtime.shutdown_background();
         };
@@ -215,7 +215,8 @@ fn start(is_nobodys: bool, stick: Option<PathBuf>) -> Option<Arc<Post>> {
             socket,
             is_persons: !is_nobodys,
             units,
-            is_told,
+            is_unit_failing,
+            is_told: false,
             machine: Machine::new(is_nobodys, now),
             stream: None,
             read: Vec::new(),
@@ -259,12 +260,7 @@ async fn order(bus: &mut Option<Connection>, is_systems: bool, member: &str, uni
 }
 
 /// The one thread that gives the manager orders: what is wanted and what it took are two things.
-async fn orders_units(mut wanted: UnboundedReceiver<Unit>, is_systems: bool, is_told: &AtomicBool) {
-    let tells = |why: String| {
-        if !is_told.swap(true, Ordering::Relaxed) {
-            tracing::warn!("the voice's unit is not ordered: {why}");
-        }
-    };
+async fn orders_units(mut wanted: UnboundedReceiver<Unit>, is_systems: bool, is_failing: &AtomicBool) {
     let mut bus = None;
     // None: an order failed, and nothing is known.
     let (mut target, mut took, mut tries) = (false, Some(false), 0);
@@ -280,21 +276,23 @@ async fn orders_units(mut wanted: UnboundedReceiver<Unit>, is_systems: bool, is_
         };
         match asked {
             Ok(Some(Unit::Target(is_wanted))) => (target, tries) = (is_wanted, 0),
-            Ok(Some(Unit::Socket)) => {
-                if let Err(why) = order(&mut bus, is_systems, "StartUnit", UNIT).await {
-                    tells(why);
-                }
-            }
+            // (Its failure says nothing: the voice may run already, and if not, that has its line.)
+            Ok(Some(Unit::Socket)) => _ = order(&mut bus, is_systems, "StartUnit", UNIT).await,
             Ok(None) => return,
             Err(_) => {
                 let member = if target { "StartUnit" } else { "StopUnit" };
                 match order(&mut bus, is_systems, member, TARGET).await {
-                    Ok(()) => (took, tries) = (Some(target), 0),
+                    Ok(()) => {
+                        (took, tries) = (Some(target), 0);
+                        is_failing.store(false, Ordering::Relaxed);
+                    }
                     // (There is nothing to stop.)
                     Err(why) if !target && why == "org.freedesktop.systemd1.NoSuchUnit" => (took, tries) = (Some(false), 0),
                     Err(why) => {
                         (took, tries) = (None, tries + 1);
-                        tells(why);
+                        if !is_failing.swap(true, Ordering::Relaxed) {
+                            tracing::warn!("the voice's unit is not ordered: {why}");
+                        }
                     }
                 }
             }
@@ -309,7 +307,9 @@ struct Speaker {
     socket: PathBuf,
     is_persons: bool,
     units: UnboundedSender<Unit>,
-    is_told: Arc<AtomicBool>,
+    is_unit_failing: Arc<AtomicBool>,
+    /// The log has the line for the failure that goes on.
+    is_told: bool,
     machine: Machine,
     stream: Option<UnixStream>,
     /// Of a reply that is not whole yet.
@@ -377,9 +377,9 @@ impl Speaker {
                         self.unsent.clear();
                     }
                     Act::Target(is_wanted) => _ = self.units.send(Unit::Target(is_wanted)),
-                    Act::Heard => self.is_told.store(false, Ordering::Relaxed),
+                    Act::Heard => self.is_told = false,
                     Act::Failed(kind) => {
-                        if !self.is_told.swap(true, Ordering::Relaxed) {
+                        if !self.is_unit_failing.load(Ordering::Relaxed) && !std::mem::replace(&mut self.is_told, true) {
                             tracing::warn!("the voice does not say it: {kind}");
                         }
                     }

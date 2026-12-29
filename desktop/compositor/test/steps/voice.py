@@ -62,6 +62,15 @@ def person(hc, renderer, target, work, say):
         last = lambda: voice.conns[-1]
         gone = lambda conn, within=3: bool(hc.wait_for(lambda: conn["gone"], within, 0.02))
         failed = lambda: logged().count("the voice does not say it")
+
+        # The compositor's end of a connection is closed, also where the stand-in does not read just then.
+        def closed(conn):
+            try:
+                return conn["conn"].recv(1, socket.MSG_PEEK | socket.MSG_DONTWAIT) == b""
+            except BlockingIOError:
+                return False
+            except OSError:
+                return True
         # The one thread that speaks, and how often it was woken.
         def wakes():
             for task in os.listdir(f"/proc/{comp.pid}/task"):
@@ -115,7 +124,7 @@ def person(hc, renderer, target, work, say):
             is_held = bool(hc.wait_for(lambda: voice.asked("SPEAK") > asked, 3, 0.01))
             conn = last()
             does()
-            let_go = gone(conn, 0.5)
+            let_go = bool(hc.wait_for(lambda: closed(conn), 0.5, 0.01))
             voice.held.set()
             time.sleep(0.5)
             say(is_held and let_go and old.encode() not in voice.told(), f"held at SPEAK, then {what}: the sentence never leaves, and its connection goes at once: {is_held}, {let_go}")

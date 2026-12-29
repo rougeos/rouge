@@ -236,7 +236,7 @@ fn an_event_is_no_answer() {
     // The farewell's connection is used for nothing after it.
     let mut walk = Walk::new(true);
     walk.up_to("off", false, 0);
-    assert_eq!(walk.say("on"), [Act::Target(true), line("CANCEL self"), Act::Drop, Act::Connect]);
+    assert_eq!(walk.say("on"), [line("CANCEL self"), Act::Drop, Act::Connect]);
     // Where none was asked for, an event ends the connection.
     let mut walk = Walk::new(false);
     walk.up_to("one", true, 225);
