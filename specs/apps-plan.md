@@ -17,7 +17,7 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 
 Settings opens on the test PC from the launcher, dock and system menu (T2387). On a clean install, change a live setting and compare Power and Sound with the desktop controls (T498). Check that missing hardware and an unavailable service look different. Ship working pages while the visual review in T372 continues.
 
-Use Kit’s shared sound names in Settings with desktop 68 (T2492, T2477). Translate the device kind and optional number together. Preserve the full device name if the kind is missing or unknown. Keep the selection by `node.name`. On an image with both changes, compare the menu and Settings with two outputs of the same kind and a device actually named “Speakers”.
+Settings and the sound menu share device names as of desktop 68 (T2492). On an image with T2477 too, compare two outputs of the same kind and a device actually named “Speakers”. Check that the kind and number translate together, an unknown kind keeps the full device name and the selection stays with the same `node.name`.
 
 Review Keyboard with Kit (T1922, T2481). Use Kit’s translated layout names and check how people add, order and switch typing methods and forget learned words. Once Storage is available (T802), open it from both low-space warnings (T1781, T2479). Try with Settings closed and already open.
 
@@ -27,7 +27,7 @@ Desktop 66 lets the signed-in person change their password (T2446). On image 23,
 
 Try Kit’s protected recovery key display against the installed service (T1984) for adding a person, replacing a key and turning on advanced protection. Confirm only after the whole key has appeared. Dismissing the page must end the offer.
 
-For Files New Window (T1709), select a different file in each of two overlapping windows. After sign-in, minimize only the windows opened by the test image. Compare the selections and overlap before activating either Files window. Check desktop menu invocation with Kit in T2369.
+For Files New Window (T1709), select a different file in each of two overlapping windows. After sign-in, minimize only the windows opened by the test image. Compare the selections and overlap before activating either Files window. Then try New Window from the launcher and Command-? list (T741). Check the menu bar separately with Kit in T2369.
 
 On image 22 the dock showed each Files window’s folder name, including the minimized window (T2451, T2390). The app switcher showed Files once. Command or Alt with the key above Tab cycles through its windows directly ([D264](../decisions/D264-a-row-of-icons-switches-between-apps.md)).
 
@@ -49,7 +49,9 @@ Check Preview’s transition from pinching to scrolling on a trackpad in T643 it
 
 For a new install, follow the system’s source order ([D459](../decisions/D459-three-sources-of-apps-in-one-order.md), T1600, T851). On consumer machines that means Rouge, Flatport, then Flathub. Keep updates on the installed source. Refresh the catalog and verify the chosen source before installing. Carry the Flatport hardware test details through the reader and search index. Check them against the matching system catalog and bundle on both architectures (T2069).
 
-Try the first click on an installed system and decide what happens after power loss during sleep (T2036). Review the proposal for app and agent requests with OS and Kit (T2332). Check removal advice against the [eject comparison](files-comparison.md#when-can-i-unplug-a-drive) and the idle drive trial (T2305). Before showing “Safe to unplug” without an eject, verify a fresh reading even when the sidebar missed a change (T2497). Measure how quickly Files clears “Safe to unplug” when another app opens a drive. Check the status on returning to a session (T2031, T2032).
+Try the first click on an installed system and decide what happens after power loss during sleep (T2036). Review the proposal for app and agent requests with OS and Kit (T2332). Check removal advice against the [eject comparison](files-comparison.md#when-can-i-unplug-a-drive) and the idle drive trial (T2305).
+
+Each time the sidebar would show “Safe to unplug” for an idle drive, require a fresh yes from [`disks.isSafeNow(attachment, since)`](../kit/docs/changes/2026-12-29-T2497.md). Keep watching `disks.state` to withdraw the notice. Measure how quickly it clears when another app or account opens the drive. Hide and return to the sidebar and switch sessions to check that an earlier yes never reappears while the new reading is pending (T2031, T2032).
 
 With a disk in use, check that only the desktop asks to quit apps and eject. Cancel in Save, close the window later and confirm the disk stays mounted. Try a background copy with no windows open. Separately, fill the request queue and check that Files offers to try later (T2031, T111).
 
