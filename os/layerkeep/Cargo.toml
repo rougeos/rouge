@@ -2,7 +2,7 @@
 name = "layerkeep"
 version = "0.1.0"
 edition = "2021"
-license = "MIT"
+license = "GPL-3.0-only"
 description = "Cut a one-layer OCI image into layers by file owner, keeping the previous build's layout"
 publish = false
 

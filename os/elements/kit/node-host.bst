@@ -165,7 +165,7 @@ config:
   # Autocorrect's word lists (T343), where kit-autocorrect reads them
   # (crates/autocorrect/src/load.rs: /usr/share/rouge-kit/autocorrect), each
   # checked against the folder's SHA256SUMS. They are not under the
-  # repository's MIT licence: their notice (D221) goes with this element's
+  # licence of our own code: their notice (D221) goes with this element's
   # licences, as data/<set>/NOTICE. The test sample (tests/data) is not
   # installed: it is used only by the crate's own checks.
   - |

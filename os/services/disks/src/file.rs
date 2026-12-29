@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! /run/rouge/disks/<user ID>/state.json: one State, replaced whole, for that
 //! person alone. No file means "not known". The folder above is the base's,
 //! there from the start of the computer; those in it are made once and stay, so

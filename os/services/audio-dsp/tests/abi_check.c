@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-3.0-only */
 /* Compile-time Linux LP64 ALSA Control + PCM UAPI ABI verification (src/alsa.rs, src/alsa_linux.rs, src/pcm_linux.rs). */
 #define _GNU_SOURCE
 #include <errno.h>

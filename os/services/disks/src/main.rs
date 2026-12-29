@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! rouge-disks: external disks, for the person at the screen
 //! (os/services/disks/README.md). As its own user, with no capability and no
 //! network. udisks does the mounting.

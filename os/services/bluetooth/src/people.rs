@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! Who paired which device first (D465), in one small file of the service's own
 //! folder: it may be forgotten by that person and by an administrator. A device
 //! that is not in it was paired by nobody knows whom.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! The two things that the program does. Whatever it has begun when it ends is either nothing,
 //! an empty folder, or a view that is on the kernel's list.
 

@@ -59,7 +59,7 @@ name = "Rouge's rule on programs from outside the system, its one file in the ke
 license = "MIT OR GPL-2.0-only"
 used = "every image"
 keeper = "os"
-text = ["os/system-programs/NOTICE", "os/system-programs/COPYING"]
+text = ["os/system-programs/NOTICE", "os/system-programs/COPYING", "os/system-programs/LICENSE-MIT"]
 files = ["os/system-programs/rule.bpf.c"]
 decision = "D438"
 

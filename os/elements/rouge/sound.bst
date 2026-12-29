@@ -8,7 +8,7 @@
 # and its script, checked here to be packed together.
 # Integrity tests G3, G24 and G32. Listed by rouge/system.bst.
 # Outputs and inputs have names that people know (os/docs/sound.md, T2477).
-# License texts: none. Our own files are MIT, and that text is in the image with
+# License texts: none. Our own files are GPL-3.0-only, and that text is in the image with
 # rouge/memory-guard.bst; the changed copy of one script of WirePlumber's stays
 # under its MIT licence, whose text comes with WirePlumber's own element.
 kind: manual

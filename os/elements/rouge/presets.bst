@@ -109,7 +109,7 @@
 #
 # And rtkit's limits for one person, above what a session's sound asks in one
 # window (T1717). Integrity test G3.
-# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
+# License texts: none. Only our own files (GPL-3.0-only): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

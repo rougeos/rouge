@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! Who is at the screen, for the rule on who may call (rouge_peer::may_call).
 //! Whatever cannot be read is a no.
 //!

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! Whom it asks when, and what the replies say together. The servers are words
 //! here: each question gets what its server is said to do, and when.
 

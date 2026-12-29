@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! `com.rougeos.Sleep` (com.rougeos.Sleep.varlink): the idle times, read by
 //! anyone and set by an administrator. One call a connection; the threads are
 //! rouge-peer's and do nothing else.

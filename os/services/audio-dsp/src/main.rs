@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! `rouge-audio-dsp` CLI & Stage 1 Signal-Path Speaker Protection Service Entrypoint (`T600`).
 
 use std::path::PathBuf;
