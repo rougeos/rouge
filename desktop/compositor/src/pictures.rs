@@ -34,7 +34,7 @@ use smithay::{
             utils::CommitCounter,
         },
     },
-    desktop::{LayerSurface, Window},
+    desktop::{LayerSurface, Window, layer_map_for_output},
     reexports::{
         calloop::timer::{TimeoutAction, Timer},
         wayland_server::{
@@ -56,7 +56,9 @@ use crate::{
     damage::{App, Counted},
     leaving::{CLEAR, LeavingElement, Picture, Rect, image_of},
     render::{OutElem, OutElems, RoundClip, RoundDraw, Rounded, dark_layer},
+    screens::ScreenId,
     state::{Comp, win_id},
+    to_dock::Ways,
 };
 
 #[allow(non_upper_case_globals, non_camel_case_types, dead_code, unused_imports, clippy::all)]
@@ -188,6 +190,30 @@ fn whole_of(size: Size<i32, Physical>) -> Rectangle<f64, BufferCoords> {
     Rectangle::from_size((f64::from(size.w), f64::from(size.h)).into())
 }
 
+/// A picture half as large; none of one that is as small as a picture in the dock already.
+pub fn half_gles(r: &mut GlesRenderer, from: &GlesTexture) -> Option<GlesTexture> {
+    let (size, half) = half_of(from.width(), from.height())?;
+    match shrink_gles(r, from, whole_of(size), half) {
+        Ok(Picture::Gles(tex)) => Some(tex),
+        _ => None,
+    }
+}
+
+/// `half_gles` for pixman.
+pub fn half_pixman(r: &mut PixmanRenderer, from: &PixmanTexture) -> Option<PixmanTexture> {
+    let (size, half) = half_of(from.width(), from.height())?;
+    match shrink_pixman(r, from, whole_of(size), half) {
+        Ok(Picture::Pixman(tex)) => Some(tex),
+        _ => None,
+    }
+}
+
+/// The size of a picture, and the longer side of one half as large.
+fn half_of(w: u32, h: u32) -> Option<(Size<i32, Physical>, i32)> {
+    let half = w.max(h) as i32 / 2;
+    (half > TILE as i32 / 2).then_some(((w as i32, h as i32).into(), half))
+}
+
 /// `part` of a picture, its longer side `side` at most.
 pub fn shrink_gles(r: &mut GlesRenderer, from: &GlesTexture, part: Rectangle<f64, BufferCoords>, side: i32) -> Result<Picture, String> {
     let (mut now, mut part, size) = (from.clone(), part, size_of(part));
@@ -255,6 +281,10 @@ impl WindowPictures {
         self.held.values().map(|s| s.picture.pixels() * 4).sum()
     }
 
+    pub fn is_dock(&self, surface: &WlSurface) -> bool {
+        self.dock.as_ref().is_some_and(|l| l.wl_surface() == surface)
+    }
+
     pub fn report(&self) -> serde_json::Value {
         let sizes: serde_json::Map<_, _> = self.held.iter().map(|(w, s)| (w.to_string(), serde_json::json!(s.picture.size()))).collect();
         serde_json::json!({ "bytes": self.bytes(), "last_us": self.last_us as u64, "sizes": sizes })
@@ -271,8 +301,8 @@ impl WindowPictures {
     }
 
     /// What is over the pixels of `surface`, front to back, whose corner is at `at` in the pass's pixels.
-    /// Nothing for one that is not the dock.
-    pub fn elements<R>(&self, r: &mut R, surface: &WlSurface, size: Size<i32, Logical>, at: Point<i32, Physical>, scale: f64) -> Vec<OutElem<R>>
+    /// Nothing for one that is not the dock, and of a window that is on its way.
+    pub fn elements<R>(&self, r: &mut R, ways: &Ways, surface: &WlSurface, size: Size<i32, Logical>, at: Point<i32, Physical>, scale: f64) -> Vec<OutElem<R>>
     where
         R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
         R::TextureId: Clone + Texture + Send + 'static,
@@ -288,7 +318,7 @@ impl WindowPictures {
         };
         let mut fronts = Vec::new();
         for place in places_of(surface) {
-            let Some(small) = self.held.get(&place.window) else { continue };
+            let Some(small) = self.held.get(&place.window).filter(|_| !ways.has(place.window)) else { continue };
             if !Rectangle::from_size(size.to_f64()).contains_rect(place.at) {
                 continue;
             }
@@ -369,6 +399,30 @@ impl Comp {
         if set.is_err() {
             self.window_pictures.held.remove(&win_id(w));
         }
+    }
+
+    /// The dock's surface, its screen, and its corner there now.
+    fn dock_corner(&self) -> Option<(&WlSurface, ScreenId, Point<f64, Logical>)> {
+        let l = self.window_pictures.dock.as_ref()?;
+        let screen = self.surface_screen(l.wl_surface());
+        let place = layer_map_for_output(&self.screens[screen].output).layer_geometry(l)?;
+        Some((l.wl_surface(), screen, place.loc.to_f64() + Point::from((0.0, self.hiding.below(l.wl_surface())))))
+    }
+
+    /// Where the dock says that the picture of a window belongs: the screen, and in points from its corner.
+    pub fn dock_slot(&self, window: u64) -> Option<(ScreenId, Points)> {
+        let (surface, screen, corner) = self.dock_corner()?;
+        let place = places_of(surface).into_iter().find(|p| p.window == window)?;
+        Some((screen, Rectangle::new(corner + place.at.loc, place.at.size)))
+    }
+
+    /// About where the dock will have the next one: at the end of its bar.
+    pub fn dock_end(&self) -> Option<(ScreenId, Points)> {
+        let (surface, screen, corner) = self.dock_corner()?;
+        let bar = crate::material::rects_of(surface)?.first().map(|p| [p.x0, p.y0, p.x1, p.y1].map(|v| v as f64))?;
+        let [_, y0, x1, y1] = bar;
+        let room = (y1 - y0) / 6.0;
+        Some((screen, Rectangle::new(corner + Point::from((x1 - 5.0 * room, y0 + room)), (4.0 * room, 4.0 * room).into())))
     }
 
     /// The layer surfaces are others: which is the dock's. From `layers_changed`.
