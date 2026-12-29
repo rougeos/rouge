@@ -28,6 +28,11 @@ libc = "0.2"
 kit-web = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
 
+# Video files (src/video.rs, crates/video): in every build for Linux, as it links nothing: GStreamer is
+# loaded when the first video is opened.
+[target.'cfg(target_os = "linux")'.dependencies]
+kit-video.workspace = true
+
 [features]
 default = ["hunspell", "overlay-surfaces"]
 # Spell checking in the renderer (crates/backend-rune/Cargo.toml); off in the image's build.

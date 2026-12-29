@@ -208,6 +208,14 @@
       "state": "draft",
       "translation": "지우기"
     },
+    "vSJd18Xk": {
+      "source": "Video",
+      "where": [
+        "src/video.tsx:41"
+      ],
+      "state": "draft",
+      "translation": "비디오"
+    },
     "yz7wBucq": {
       "source": "Close",
       "where": [
