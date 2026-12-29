@@ -1,7 +1,7 @@
 import { useContext, useLayoutEffect, useRef, useState, type ContextType } from "react";
 import { addWindowSignalListener, controller, SurfaceContext } from "@rouge-kit/react";
 import { current, watch } from "@rouge-kit/system";
-import { diskName, volumeName, type Disk, type Disks, type DisksState, type Volume } from "@rouge-kit/system/disks";
+import { diskName, volumeName, type Disk, type Disks, type DisksState, type OpenedVolume, type Volume } from "@rouge-kit/system/disks";
 import { VolumeFolders } from "./folderCache.ts";
 import type { FolderCacheContext } from "./useFolder.ts";
 import { FilesWindowContext } from "./useWindowState.ts";
@@ -23,12 +23,22 @@ export interface ExternalDisk {
   readonly volumes: readonly ExternalVolume[];
 }
 
+// Only a live New Window command carries this. The saved window row
+// always describes a location in Home.
+export interface VolumeLocation {
+  readonly volume: string;
+  readonly path: string;
+  readonly opening: number;
+  readonly again: OpenedVolume["again"];
+}
+
 export interface ExternalDisksController {
   readonly disks: readonly ExternalDisk[];
   readonly opening?: string;
   readonly active: {
     readonly volume: string;
     readonly folders: NonNullable<ContextType<typeof FolderCacheContext>>;
+    readonly initial?: VolumeLocation;
   } | undefined;
   readonly problem?: { readonly id: string; readonly kind: "open" | "eject" | "busy" | "unknown" | "write" };
   readonly open: (volume: string) => void;
@@ -93,11 +103,12 @@ function lastEject(state: DisksState, attachment: string) {
 }
 
 export const useExternalDisks = controller(function useExternalDisks(
-  isVisible: boolean, source?: Disks,
+  isVisible: boolean, source?: Disks, initialVolume?: VolumeLocation,
 ): ExternalDisksController | undefined {
   const surface = useContext(SurfaceContext);
   const closed = useContext(FilesWindowContext)?.closed;
   const [page, setPage] = useState<ExternalDisksController>();
+  const initial = useRef(initialVolume);
   const visibility = useRef<((isVisible: boolean) => void) | undefined>(undefined);
 
   useLayoutEffect(() => {
@@ -120,7 +131,7 @@ export const useExternalDisks = controller(function useExternalDisks(
     let problem: ExternalDisksController["problem"];
     let latest: Request | undefined;
     let pending: (Visit & Request) | undefined;
-    let active: (Visit & { folders: VolumeFolders; closing: AbortSignal }) | undefined;
+    let active: (Visit & { folders: VolumeFolders; closing: AbortSignal; initial: VolumeLocation }) | undefined;
 
     function leave() {
       pending?.stop.abort();
@@ -236,7 +247,8 @@ export const useExternalDisks = controller(function useExternalDisks(
         problem = undefined;
       }
       const next: ExternalDisksController = {
-        disks, opening: pending?.volume, active: active && { volume: active.volume, folders: active.folders }, problem,
+        disks, opening: pending?.volume, problem,
+        active: active && { volume: active.volume, folders: active.folders, initial: active.initial },
         open: volume => {
           if (shown !== next) {
             return;
@@ -278,7 +290,7 @@ export const useExternalDisks = controller(function useExternalDisks(
       refreshAll();
     }
 
-    async function open(state: DisksState, attachment: string, volume: string) {
+    async function open(state: DisksState, attachment: string, volume: string, from?: VolumeLocation) {
       leave();
       const request = {
         attachment, volume, stop: new AbortController(), previousEject: lastEject(state, attachment),
@@ -287,7 +299,9 @@ export const useExternalDisks = controller(function useExternalDisks(
       pending = request;
       begin(state, request);
       try {
-        const answer = await service.open(volume, { signal: request.stop.signal });
+        // A second window must never mount the disk again. Kit checks
+        // the original opening and eject number before and after the read.
+        const answer = from ? await from.again() : await service.open(volume, { signal: request.stop.signal });
         if (answer.kind !== "opened") {
           if (pending === request && latest === request) {
             problem = { id: volume, kind: "open" };
@@ -302,7 +316,8 @@ export const useExternalDisks = controller(function useExternalDisks(
           await answer.folder.close();
           return;
         }
-        active = { ...request, opening: answer.opening, folders: new VolumeFolders(answer), closing };
+        const location = { volume, opening: answer.opening, again: answer.again, path: from?.path ?? "" };
+        active = { ...request, opening: answer.opening, folders: new VolumeFolders(answer), closing, initial: location };
         closing.addEventListener("abort", refresh, { once: true });
       } catch {
         if (pending === request && latest === request) {
@@ -342,6 +357,19 @@ export const useExternalDisks = controller(function useExternalDisks(
 
     const stop = watch(service.state, refresh);
     shared.refresh.add(refresh);
+    const from = initial.current;
+    initial.current = undefined;
+    if (from) {
+      const reading = current(service.state);
+      if (reading.kind === "value") {
+        const disk = reading.value.disks.find(d => !d.closing && !d.isUsedByAnother && d.volumes.some(
+          v => v.volume === from.volume && v.state === "open" && v.opening === from.opening,
+        ));
+        if (disk && !Array.from(shared.requests).some(r => r.attachment === disk.attachment && !r.volume)) {
+          void open(reading.value, disk.attachment, from.volume, from);
+        }
+      }
+    }
     const unlisten = surface && addWindowSignalListener(({ kind }) => {
       if (kind !== "shown") {
         hasFocus = kind === "focus";

@@ -141,7 +141,7 @@
     "4M97H7Gj": {
       "source": "Go to it with Tab, then press Space.",
       "where": [
-        "src/diskQuestion.tsx:59",
+        "src/diskQuestion.tsx:60",
         "src/memoryQuestion.tsx:34",
         "src/questions.tsx:54"
       ],
@@ -484,16 +484,24 @@
     "qbBDg1Zo": {
       "source": "Not saved. Try again.",
       "where": [
-        "src/questionCard.tsx:180",
+        "src/questionCard.tsx:182",
         "src/questionNotice.tsx:98"
       ],
       "state": "draft",
       "translation": "Nicht gesichert. Erneut versuchen."
     },
+    "rXGUnqLF": {
+      "source": "Packaged by {$source}.",
+      "where": [
+        "src/questionCard.tsx:190"
+      ],
+      "state": "draft",
+      "translation": "Paketiert von {$source}."
+    },
     "OrOk7wt_": {
       "source": "From {$source}.",
       "where": [
-        "src/questionCard.tsx:188"
+        "src/questionCard.tsx:190"
       ],
       "state": "draft",
       "translation": "Von {$source}."
@@ -501,23 +509,15 @@
     "CR_YbTWR": {
       "source": "Published by {$publisher}, confirmed.",
       "where": [
-        "src/questionCard.tsx:189"
+        "src/questionCard.tsx:191"
       ],
       "state": "draft",
       "translation": "Herausgegeben von {$publisher}, bestätigt."
     },
-    "STlVuKOj": {
-      "source": "Publisher confirmed.",
-      "where": [
-        "src/questionCard.tsx:190"
-      ],
-      "state": "draft",
-      "translation": "Herausgeber bestätigt."
-    },
     "wVp7Rkbx": {
       "source": "Asks for no permissions.",
       "where": [
-        "src/questionCard.tsx:191"
+        "src/questionCard.tsx:192"
       ],
       "state": "draft",
       "translation": "Möchte keine Berechtigungen."
@@ -525,7 +525,7 @@
     "QIif0z7M": {
       "source": "Its ID is {$appId}.",
       "where": [
-        "src/questionCard.tsx:192"
+        "src/questionCard.tsx:193"
       ],
       "state": "draft",
       "translation": "Ihre ID ist {$appId}."
@@ -533,7 +533,7 @@
     "vkQaoOdi": {
       "source": "This app can use your files the next time you open it.",
       "where": [
-        "src/questionCard.tsx:193"
+        "src/questionCard.tsx:194"
       ],
       "state": "draft",
       "translation": "Diese App kann deine Dateien beim nächsten Öffnen verwenden."
@@ -541,7 +541,7 @@
     "6jcTK3Fa": {
       "source": "The app calls itself {$name}.",
       "where": [
-        "src/questionCard.tsx:194",
+        "src/questionCard.tsx:195",
         "src/questionNotice.tsx:105"
       ],
       "state": "draft",
@@ -550,7 +550,7 @@
     "vPGvwLVU": {
       "source": "This App Asks for More",
       "where": [
-        "src/questionCard.tsx:196"
+        "src/questionCard.tsx:197"
       ],
       "state": "draft",
       "translation": "Diese App möchte mehr"
@@ -558,15 +558,23 @@
     "hNuXh_ME": {
       "source": "Open New App",
       "where": [
-        "src/questionCard.tsx:196"
+        "src/questionCard.tsx:197"
       ],
       "state": "draft",
       "translation": "Neue App öffnen"
     },
+    "HjrY_s-5": {
+      "source": "Packaged by {$source}",
+      "where": [
+        "src/questionCard.tsx:210"
+      ],
+      "state": "draft",
+      "translation": "Paketiert von {$source}"
+    },
     "EdYkfkUc": {
       "source": "From {$source}",
       "where": [
-        "src/questionCard.tsx:209"
+        "src/questionCard.tsx:210"
       ],
       "state": "draft",
       "translation": "Von {$source}"
@@ -574,18 +582,10 @@
     "n5SCNUEL": {
       "source": "Published by {$publisher}, confirmed",
       "where": [
-        "src/questionCard.tsx:210"
-      ],
-      "state": "draft",
-      "translation": "Herausgegeben von {$publisher}, bestätigt"
-    },
-    "VFaTveGF": {
-      "source": "Publisher confirmed",
-      "where": [
         "src/questionCard.tsx:211"
       ],
       "state": "draft",
-      "translation": "Herausgeber bestätigt"
+      "translation": "Herausgegeben von {$publisher}, bestätigt"
     },
     "HXzdwiyU": {
       "source": "{$name} can use your files the next time you open it.",

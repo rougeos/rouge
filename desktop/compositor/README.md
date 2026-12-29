@@ -450,7 +450,7 @@ shares no build with the renderer.
   - A card that refuses that commit is asked once more with an empty one, which is black: a start is not lost for a picture.
   - Not done: a fade from the picture; the picture on a second screen.
   - `test/early-check.py` checks it on virtual cards, where every buffer that the card shows is read and the
-    kernel counts the commits beside it; a step of the workflow's `scanout` job.
+    kernel counts the commits beside it; a step of the workflow's `starts` job.
 - **Protocols**: compositor, subcompositor, shm, xdg-shell (toplevels, and popups with grabs),
   seat (keyboard, pointer), data device, viewporter, fractional scale,
   presentation time, cursor-shape and xdg-decoration, plus xdg-output; layer-shell for the
@@ -2085,7 +2085,9 @@ shares no build with the renderer.
   checks it on virtual cards, the lock on screens that come and go included (the same feature; no
   password can be typed there). It is a step of the workflow's `scanout` job (137 s with 162 checks,
   2026-12-26). The step ends green where no virtual card can be made and nothing was checked: read
-  its line in the job's summary (`UNJUDGED`), not its color. The lights of Caps Lock and Num Lock go to
+  its line in the job's summary (`UNJUDGED`), not its color. Among
+  them (T121), a second monitor comes and goes while the first shows moving content; what that holds,
+  and what a virtual card cannot show, is in section 5 of that page. The lights of Caps Lock and Num Lock go to
   every keyboard (T1795), also one connected later; `test/lights-check.py` checks them on such a card with keyboards
   made in software (uinput) and the console's keyboard switched off, a step of the same job. The check's `test_click`, `test_key`, `test_motion`,
   `test_scroll`, `test_axis` (one axis frame sent as given, past the feel: the toolkit check's,

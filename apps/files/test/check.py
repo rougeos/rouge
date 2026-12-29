@@ -14,7 +14,7 @@ from PIL import Image, ImageStat
 APP = Path(__file__).resolve().parents[1]
 KIT = APP.parents[1] / "kit"
 sys.path.insert(0, str(KIT / "tests/lib"))
-from kitapp import App, CLI, NODE, centre, pointer, window_rect
+from kitapp import App, CLI, NODE, centre, find, pointer, window_rect
 from checks import check, failures
 from driving import click, key, typed, wait_for
 from reading import focused, in_view, node, walk
@@ -651,6 +651,32 @@ def disk_scenes(root):
         click(app, "files-table-Photos")
         pointer("click")
         check("files-disks.child", wait_for(lambda: rows(app) == ["Harbor.jpg"], 60), rows(app))
+        # D556 also applies to disk folders. Home has a different Photos.
+        from reopen import opened
+
+        click(app, "files-table-Harbor.jpg")
+        first, = app.inspect.call("window")["windows"]
+        key("ctrl+n")
+
+        def pair():
+            ids = app.inspect.call("window")["windows"]
+            if len(ids) != 2 or first not in ids:
+                return False
+            for window in ids:
+                tree = app.inspect.call("tree", surface=window)
+                row = find(tree, "files-table-Harbor.jpg")
+                if not row or ("selected" in row.get("states", [])) != (window == first):
+                    return False
+            return True
+
+        check("files-disks.new-window", wait_for(pair, 50), app.inspect.call("window")["windows"])
+        saved = opened(trial)
+        check("files-disks.transient", len(saved) == 2 and all(row[1:] == ("", "[]") for row in saved), saved)
+        if len(saved) != 2:
+            return
+        key("ctrl+w")
+        check("files-disks.original", wait_for(lambda: app.inspect.call("window")["windows"] == [first]
+              and rows(app) == ["Harbor.jpg"] and selected("files-table-Harbor.jpg")), app.inspect.call("window")["windows"])
         click(app, archive + "-eject")
         check("files-disks.retired", wait_for(lambda: selected(side + "/") and rows(app) == ["Photos"]
               and not node(app, toolbar) and not node(app, archive + "-eject"), 60), [title(), rows(app)])

@@ -7,6 +7,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { BANNERS_AT_ONCE, createNotices, groupsOf, KEPT_AN_APP, KEPT_IN_ALL, KEPT_MS, NOTICE_TABLES } from "../src/rules.ts";
 import { sqlite, store } from "../../shell-db/test/sqlite.mjs";
+import { startFakeDisks } from "../../../../kit/packages/system/src/testing.ts";
+import { noticeView } from "../src/noticeView.ts";
 
 const folders = [];
 after(() => folders.forEach(folder => rmSync(folder, { recursive: true, force: true })));
@@ -816,4 +818,104 @@ test("behind the lock there is no banner of the offer; it comes at the unlock, u
   quiet.notices.setLocked(false);
   assert.deepEqual(quiet.banners(), []);
   assert.equal(offerOf(quiet.rows).length, 1);
+});
+
+//
+// External disks (T2580).
+//
+
+const former = (changed = {}) => ({ attachment: "b-1", name: { text: "Atlas" }, kind: "stick", size: 16e9, number: 1, volumes: [], ...changed });
+const volume = (state, changed = {}) => ({ volume: "b-1-p1", state, opening: state === "open" ? 7 : undefined, readOnly: undefined, ...changed });
+const disksNow = ({ attached = [], ejected = [], vanished = [] }) => ({ disks: attached, ejected, vanished });
+const failed = (eject, isAfterSleep = false) => former({ eject, end: "failed", isAfterSleep });
+const gone = (vanished, wasWriting) => former({ vanished, wasOpen: true, wasWriting, isDuringSleep: false });
+const words = rows => rows().map(row => {
+  const { title, body } = noticeView(row, new Map(), new Map(), row.posted);
+  return `${title} | ${body}`.replace(/[\u2066-\u2069]/g, "");
+});
+
+test("a volume that stopped taking writes is one notice; read-only for another reason is none", async () => {
+  const { notices, rows, banners } = await make();
+  notices.disks(disksNow({ attached: [former({ volumes: [volume("open", { readOnly: "switch" })] })] }));
+  assert.deepEqual(rows(), []);
+  const state = disksNow({ attached: [former({ volumes: [volume("open", { readOnly: "fault" })] })] });
+  notices.disks(state);
+  notices.disks(state);
+  assert.deepEqual(words(rows), ["Couldn’t write to “Atlas” | The drive reported a problem. The latest changes may be missing."]);
+  assert.deepEqual(banners(), ["disk"]);
+});
+
+test("a disk that vanished is told where something was written or may have been", async () => {
+  for (const wasWriting of ["yes", "notKnown", "no"]) {
+    const { notices, rows } = await make();
+    notices.disks(disksNow({ vanished: [gone(3, wasWriting)] }));
+    assert.deepEqual(words(rows), wasWriting === "no" ? [] : ["“Atlas” was disconnected | The latest changes may be missing."], wasWriting);
+  }
+});
+
+test("one notice a disk, told once: not again by a program started again, also once it was cleared", async () => {
+  const first = await make();
+  first.notices.disks(disksNow({ ejected: [failed(2)] }));
+  assert.deepEqual(words(first.rows), ["Couldn’t eject “Atlas” | Not everything may have been written to it. Check your latest changes."]);
+  const after = disksNow({ ejected: [failed(2)], vanished: [gone(3, "notKnown")] });
+  first.notices.disks(after);
+  assert.deepEqual(words(first.rows), ["“Atlas” was disconnected | The latest changes may be missing."]);
+  const second = await make(first.at, first.clock);
+  second.notices.disks(after);
+  assert.equal(second.rows().length, 1);
+  assert.deepEqual(second.notices.banners(), []);
+  second.notices.clear(second.rows().map(row => row.id));
+  const third = await make(first.at, first.clock);
+  third.notices.disks(after);
+  assert.deepEqual(third.rows(), []);
+});
+
+test("after a sleep the advice to eject again goes once the disk is opened again, and a late success adds nothing", async () => {
+  const closed = disksNow({ attached: [former({ volumes: [volume("closed")] })], ejected: [failed(2, true)] });
+  const { notices, rows } = await make();
+  notices.disks(closed);
+  assert.deepEqual(words(rows), ["Couldn’t eject “Atlas” after sleep | Changes may be missing. If it is still connected, open it and eject it again."]);
+  notices.disks(disksNow({ attached: [former({ volumes: [volume("open")] })], ejected: [failed(2, true)] }));
+  assert.deepEqual(words(rows), ["Couldn’t eject “Atlas” after sleep | The latest changes may be missing."]);
+  notices.disks(disksNow({ ejected: [former({ eject: 4, end: "done", isAfterSleep: false })] }));
+  assert.deepEqual(words(rows), ["Couldn’t eject “Atlas” after sleep | The latest changes may be missing."]);
+
+  // Its success is the first that is read of the disk since.
+  const late = await make();
+  late.notices.disks(closed);
+  late.notices.disks(disksNow({ ejected: [former({ eject: 4, end: "done", isAfterSleep: false })] }));
+  assert.deepEqual(words(late.rows), ["Couldn’t eject “Atlas” after sleep | The latest changes may be missing."]);
+  const never = await make();
+  never.notices.disks(disksNow({ ejected: [former({ eject: 4, end: "done", isAfterSleep: false })] }));
+  assert.deepEqual(never.rows(), []);
+});
+
+test("an eject that two windows ask for and that fails is one notice", async () => {
+  const service = await startFakeDisks();
+  const { notices, rows, banners } = await make();
+  let seen;
+  const stop = service.disks.state.observe(state => {
+    seen = state;
+    notices.disks(state);
+  }, () => {}, () => {});
+  try {
+    const attachment = service.plugIn({ name: "Atlas" });
+    service.failNextEject();
+    const held = service.holdEject();
+    const windows = [service.disks.eject(attachment), service.disks.eject(attachment)];
+    for (let i = 0; i < 100 && service.calls.length < 2; i++) {
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    held.finish();
+    const ends = await Promise.all(windows);
+    assert.deepEqual(ends.map(end => end.kind), ["failed", "failed"]);
+    for (let i = 0; i < 100 && !seen?.ejected.length; i++) {
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    assert.equal(rows().length, 1);
+    assert.deepEqual(banners(), ["disk"]);
+  } finally {
+    stop();
+    await service.stop();
+  }
 });

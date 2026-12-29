@@ -955,7 +955,7 @@ function openFeed(): void {
     if (typeof message.app_menu === "string" && typeof message.n === "number") {
       endHandOver(message.n, message.app_menu === "now");
     }
-    if (message.quit === "refused" || message.quit === "kept") {
+    if (message.quit === "refused" || message.quit === "kept" || message.quit === "pressed") {
       const said = { word: message.quit, by: message.by as QuitSender, appId: typeof message.id === "string" ? message.id : undefined } as const;
       quitListeners.forEach((listener) => listener(said));
     }
@@ -1225,10 +1225,11 @@ export function showHiddenApps(): void {
 }
 
 /** What the compositor says of an order of `by`: it was not taken, or a window of the app `appId` stays
- *  (its question was answered with no, or it did not close). */
+ *  (its question was answered with no, or it did not close), or, to the disk's order alone, the person
+ *  pressed something that was no dialog of those apps, so that a window may go by their own hand. */
 export interface QuitSaid {
   readonly by: QuitSender;
-  readonly word: "refused" | "kept";
+  readonly word: "refused" | "kept" | "pressed";
   readonly appId: string | undefined;
 }
 

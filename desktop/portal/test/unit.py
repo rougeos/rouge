@@ -218,15 +218,19 @@ def dies_at_every_start(unit, address, call, add):
     except OSError as error:
         seen = type(error).__name__
     after = time.monotonic() - started
-    portal.check("it dies at every start: the call that waits is ended", seen == "closed" and after < 10, f"{seen} after {after:.1f} s")
-    portal.until(lambda: unit.show("ActiveState", unit.socket) == "failed", 5)
-    starts = unit.show("NRestarts"), unit.show("Result", unit.socket)
-    portal.check("by the socket's own limit on starts", starts[1] == "trigger-limit-hit", starts)
+    # (Closed with what it had sent unread, a connection is reset.)
+    ended = ("closed", "ConnectionResetError")
+    portal.check("it dies at every start: the call that waits is ended", seen in ended and after < 10, f"{seen} after {after:.1f} s")
+    last_start = lambda: unit.show("ExecMainStartTimestampMonotonic")
+    tried = last_start()
+    time.sleep(2)
+    state = unit.show("ActiveState", unit.socket), last_start() == tried
+    portal.check("with nobody waiting nothing is tried, and the socket stays", state == ("active", True), state)
     try:
         seen = call()[1]()
     except OSError as error:
         seen = type(error).__name__
-    portal.check("the next call hears at once that nobody is there", seen == "ConnectionRefusedError", seen)
+    portal.check("the next call is one new try, and is ended too", seen in ended and last_start() != tried, (seen, tried, last_start()))
     seconds = portal.timed(lambda: portal.refused(lambda: add("c")))
     portal.check("and so does the front end", seconds < 6, f"after {seconds:.1f} s")
     unit.write(("WatchdogSec=30", "WatchdogSec=2"))

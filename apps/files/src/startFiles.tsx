@@ -18,6 +18,7 @@ import { FolderCacheContext } from "./useFolder.ts";
 import { FilesWindowContext } from "./useWindowState.ts";
 import { matchItem, noAnswer } from "./showItem.ts";
 import type { VisitHandler } from "./useNavigation.ts";
+import type { VolumeLocation } from "./useExternalDisks.ts";
 import type { thumbnailStore } from "./thumbnailStore.ts";
 import { TransferRequests } from "./transferRequests.ts";
 import { VisibleDetails } from "./visibleDetails.ts";
@@ -319,7 +320,7 @@ export async function startFiles(
     };
     // Render only the changed window. A sibling keeps its navigation, cache
     // subscription and any delivery still waiting for React to commit.
-    const frame = (browser: Browser, visit?: VisitHandler) => {
+    const frame = (browser: Browser, visit?: VisitHandler, initialVolume?: VolumeLocation) => {
       const { instance, active, id } = browser;
       const current = () => !finished && browser.instance === instance && browsers.has(browser);
       const row = active?.key ?? browser.saved;
@@ -346,8 +347,9 @@ export async function startFiles(
                 <Files
                   isAppWindow
                   disks={disks}
+                  initialVolume={initialVolume}
                   testID="files"
-                  onNewWindow={() => newWindow(active)}
+                  onNewWindow={location => newWindow(active, location)}
                   onVisit={deliver}
                   onSearch={() => cancelShow(browser)}
                 />
@@ -357,12 +359,12 @@ export async function startFiles(
         </FilesWindow>
       );
     };
-    const show = (browser: Browser, visit?: VisitHandler) => {
-      frame(browser, visit);
+    const show = (browser: Browser, visit?: VisitHandler, initialVolume?: VolumeLocation) => {
+      frame(browser, visit, initialVolume);
       provisional = undefined;
       draw();
     };
-    const newWindow = (origin: Controller) => {
+    const newWindow = (origin: Controller, location?: VolumeLocation) => {
       if (finished || !origin.isOpen) {
         return;
       }
@@ -371,10 +373,10 @@ export async function startFiles(
       let browser: Browser | undefined;
       let row: string | undefined;
       try {
-        row = windows.create(origin.get().path);
+        row = windows.create(location ? "" : origin.get().path);
         browser = reserve(row);
         openBrowser(browser, row);
-        show(browser);
+        show(browser, undefined, location);
       } catch {
         if (browser) {
           browsers.delete(browser);

@@ -4,7 +4,7 @@
     "DXyUul3I": {
       "source": "Notification banners",
       "where": [
-        "src/bannerList.tsx:63"
+        "src/bannerList.tsx:82"
       ],
       "state": "draft",
       "unsure": "Said by a screen reader only: the area where banners show.",
@@ -13,7 +13,7 @@
     "Thry0Gri": {
       "source": "{$appName}: {$title}",
       "where": [
-        "src/noticeCard.tsx:405"
+        "src/noticeCard.tsx:419"
       ],
       "state": "draft",
       "translation": "{$appName}: {$title}"
@@ -21,7 +21,7 @@
     "bUW6N8vR": {
       "source": "Open {$appName}: {$title}",
       "where": [
-        "src/noticeCard.tsx:424"
+        "src/noticeCard.tsx:439"
       ],
       "state": "draft",
       "translation": "Apri {$appName}: {$title}"
@@ -29,7 +29,7 @@
     "hzS5fUmf": {
       "source": "{$title}. {$body}",
       "where": [
-        "src/noticeCard.tsx:428"
+        "src/noticeCard.tsx:443"
       ],
       "state": "draft",
       "translation": "{$title}. {$body}"
@@ -37,8 +37,8 @@
     "OtVxO6BY": {
       "source": "Close {$title}",
       "where": [
-        "src/noticeCard.tsx:436",
-        "src/noticeCard.tsx:446"
+        "src/noticeCard.tsx:451",
+        "src/noticeCard.tsx:461"
       ],
       "state": "draft",
       "translation": "Chiudi {$title}"
@@ -46,8 +46,8 @@
     "0HkRiw7K": {
       "source": "Clear {$title}",
       "where": [
-        "src/noticeCard.tsx:436",
-        "src/noticeCard.tsx:446"
+        "src/noticeCard.tsx:451",
+        "src/noticeCard.tsx:461"
       ],
       "state": "draft",
       "translation": "Cancella {$title}"
@@ -106,11 +106,75 @@
       "state": "draft",
       "translation": "Nessuna notifica"
     },
+    "0Y_STfbd": {
+      "source": "The latest changes may be missing.",
+      "where": [
+        "src/noticeView.ts:52"
+      ],
+      "state": "draft",
+      "translation": "Le ultime modifiche potrebbero mancare."
+    },
+    "7U3XUnJM": {
+      "source": "Couldn’t eject “{$disk}”",
+      "where": [
+        "src/noticeView.ts:55"
+      ],
+      "state": "draft",
+      "translation": "Impossibile espellere “{$disk}”"
+    },
+    "Wm0Ly5Qq": {
+      "source": "Not everything may have been written to it. Check your latest changes.",
+      "where": [
+        "src/noticeView.ts:55"
+      ],
+      "state": "draft",
+      "translation": "Forse non è stato scritto tutto. Controlla le ultime modifiche."
+    },
+    "8Cm0Ndo_": {
+      "source": "Couldn’t eject “{$disk}” after sleep",
+      "where": [
+        "src/noticeView.ts:58"
+      ],
+      "state": "draft",
+      "translation": "Impossibile espellere “{$disk}” dopo lo stop"
+    },
+    "3PKyRA_e": {
+      "source": "Changes may be missing. If it is still connected, open it and eject it again.",
+      "where": [
+        "src/noticeView.ts:59"
+      ],
+      "state": "draft",
+      "translation": "Modifiche forse mancanti. Se è collegato, aprilo ed espellilo di nuovo."
+    },
+    "k9ePOtss": {
+      "source": "Couldn’t write to “{$disk}”",
+      "where": [
+        "src/noticeView.ts:62"
+      ],
+      "state": "draft",
+      "translation": "Impossibile scrivere su “{$disk}”"
+    },
+    "SJLPh_lJ": {
+      "source": "The drive reported a problem. The latest changes may be missing.",
+      "where": [
+        "src/noticeView.ts:62"
+      ],
+      "state": "draft",
+      "translation": "L’unità ha segnalato un problema. Le ultime modifiche potrebbero mancare."
+    },
+    "ba5kSZX8": {
+      "source": "“{$disk}” was disconnected",
+      "where": [
+        "src/noticeView.ts:64"
+      ],
+      "state": "draft",
+      "translation": "“{$disk}” è stato scollegato"
+    },
     "UPyNTsP_": {
       "source": "MB",
       "note": "Megabytes, after a number",
       "where": [
-        "src/noticeView.ts:52"
+        "src/noticeView.ts:72"
       ],
       "state": "draft",
       "translation": "MB"
@@ -119,7 +183,7 @@
       "source": "GB",
       "note": "Gigabytes, after a number",
       "where": [
-        "src/noticeView.ts:52"
+        "src/noticeView.ts:72"
       ],
       "state": "draft",
       "translation": "GB"
@@ -127,7 +191,7 @@
     "xpTvIvId": {
       "source": "{$appName} quit unexpectedly",
       "where": [
-        "src/noticeView.ts:57"
+        "src/noticeView.ts:77"
       ],
       "state": "draft",
       "translation": "{$appName} si è chiusa in modo imprevisto"
@@ -135,7 +199,7 @@
     "2GDiKY8b": {
       "source": "You can open it again.",
       "where": [
-        "src/noticeView.ts:57"
+        "src/noticeView.ts:77"
       ],
       "state": "draft",
       "translation": "Puoi riaprirla."
@@ -143,7 +207,7 @@
     "QVa1p0NX": {
       "source": "Recent changes may be missing",
       "where": [
-        "src/noticeView.ts:59"
+        "src/noticeView.ts:79"
       ],
       "state": "draft",
       "translation": "Le ultime modifiche potrebbero mancare"
@@ -151,7 +215,7 @@
     "Z9cSpehq": {
       "source": "The computer lost power before everything was saved. Check your latest work.",
       "where": [
-        "src/noticeView.ts:59"
+        "src/noticeView.ts:79"
       ],
       "state": "draft",
       "translation": "Il computer è rimasto senza alimentazione prima di salvare tutto. Controlla il lavoro recente."
@@ -159,7 +223,7 @@
     "2lQmByug": {
       "source": "Disk space is low",
       "where": [
-        "src/noticeView.ts:61"
+        "src/noticeView.ts:81"
       ],
       "state": "draft",
       "translation": "Spazio su disco in esaurimento"
@@ -167,7 +231,7 @@
     "RgQ4zkLx": {
       "source": "{$size} {$unit} is left. Delete files you no longer need.",
       "where": [
-        "src/noticeView.ts:61"
+        "src/noticeView.ts:81"
       ],
       "state": "draft",
       "translation": "Spazio rimasto: {$size} {$unit}. Elimina i file che non ti servono più."
@@ -175,7 +239,7 @@
     "oEUXedFT": {
       "source": "The disk is almost full",
       "where": [
-        "src/noticeView.ts:63"
+        "src/noticeView.ts:83"
       ],
       "state": "draft",
       "translation": "Il disco è quasi pieno"
@@ -183,7 +247,7 @@
     "vcme4tBV": {
       "source": "{$size} {$unit} is left. Apps may not be able to save your work.",
       "where": [
-        "src/noticeView.ts:63"
+        "src/noticeView.ts:83"
       ],
       "state": "draft",
       "translation": "Spazio rimasto: {$size} {$unit}. Le app potrebbero non riuscire a salvare il tuo lavoro."
@@ -191,7 +255,7 @@
     "cjnsGXQI": {
       "source": "1 of the {$total} apps that were open is still here.",
       "where": [
-        "src/noticeView.ts:66"
+        "src/noticeView.ts:86"
       ],
       "state": "draft",
       "translation": "Resta 1 delle {$total} app che erano aperte."
@@ -199,7 +263,7 @@
     "Y-2pC7jb": {
       "source": "{$count} of the {$total} apps that were open are still here.",
       "where": [
-        "src/noticeView.ts:66"
+        "src/noticeView.ts:86"
       ],
       "state": "draft",
       "translation": "Restano {$count} delle {$total} app che erano aperte."
@@ -213,7 +277,7 @@
         "other": "Open your apps again?"
       },
       "where": [
-        "src/noticeView.ts:68"
+        "src/noticeView.ts:88"
       ],
       "state": "draft",
       "translation": {
@@ -234,7 +298,7 @@
         "other": "{$count} apps were open last time."
       },
       "where": [
-        "src/noticeView.ts:69"
+        "src/noticeView.ts:89"
       ],
       "state": "draft",
       "translation": {
@@ -249,7 +313,7 @@
     "ZaDIp0z1": {
       "source": "Couldn’t Join {$name}",
       "where": [
-        "src/noticeView.ts:73"
+        "src/noticeView.ts:95"
       ],
       "state": "draft",
       "translation": "Impossibile collegarsi a {$name}"
@@ -257,7 +321,7 @@
     "QPLsRm1j": {
       "source": "Battery is low",
       "where": [
-        "src/noticeView.ts:76"
+        "src/noticeView.ts:98"
       ],
       "state": "draft",
       "translation": "Batteria quasi scarica"
@@ -265,7 +329,7 @@
     "Qze32pjS": {
       "source": "Plug in the power adapter.",
       "where": [
-        "src/noticeView.ts:77"
+        "src/noticeView.ts:99"
       ],
       "state": "draft",
       "translation": "Collega l’alimentatore."
@@ -278,7 +342,7 @@
         "other": "{$percent}% is left. Plug in the power adapter."
       },
       "where": [
-        "src/noticeView.ts:77"
+        "src/noticeView.ts:99"
       ],
       "state": "draft",
       "translation": {
@@ -293,7 +357,7 @@
     "D-NlUCFN": {
       "source": "System",
       "where": [
-        "src/noticeView.ts:90"
+        "src/noticeView.ts:112"
       ],
       "state": "draft",
       "translation": "Sistema"
@@ -301,7 +365,7 @@
     "n7laGhbv": {
       "source": "Open Again",
       "where": [
-        "src/noticeView.ts:95"
+        "src/noticeView.ts:117"
       ],
       "state": "draft",
       "translation": "Riapri"
@@ -309,7 +373,7 @@
     "1TNIigcr": {
       "source": "Open",
       "where": [
-        "src/noticeView.ts:96"
+        "src/noticeView.ts:118"
       ],
       "state": "draft",
       "translation": "Apri"
@@ -317,7 +381,7 @@
     "3_XRacQ5": {
       "source": "Not Now",
       "where": [
-        "src/noticeView.ts:96"
+        "src/noticeView.ts:118"
       ],
       "state": "draft",
       "translation": "Non ora"

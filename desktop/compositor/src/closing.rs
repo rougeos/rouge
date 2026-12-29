@@ -52,6 +52,11 @@
 //! that stands as an end begins. The lock, such an end and the feed going take
 //! every order back.
 //!
+//! An app's question may be answered inside its window, where none of this sees the answer, and a
+//! window that was kept may be closed by the person before the times above run out. So the disk's order
+//! is also told, once, of the first press of the person's that is not on a dialog of its windows:
+//! `{"quit":"pressed","by":"disk"}`. From then on a window that goes may have gone by their hand.
+//!
 //! **Task Manager** (T1151, D541) says the same of running copies, by `rouge_quit_v1`
 //! (quit_orders.rs), from the image's Task Manager alone and with a press on it. A copy is
 //! one launch, named by the starts of its units: a window is asked where the unit that its
@@ -108,6 +113,9 @@ pub struct Quitting {
     answering: Vec<Window>,
     /// Those of both that stand with no dialog, and since when.
     quiet: Vec<(Window, Duration)>,
+    /// The number of the last press that was looked at, and whether the piece was told of one.
+    press: u64,
+    is_pressed: bool,
 }
 
 /// Who gave an order to quit, and where it is answered.
@@ -214,7 +222,8 @@ impl Comp {
         let was_minimized: Vec<Window> = of.iter().filter(|w| self.quitting.iter().any(|q| q.asked.minimized.contains(w))).cloned().collect();
         let mut asked = self.ask_from_now(of);
         asked.minimized.extend(was_minimized);
-        self.quitting.push(Quitting { from, ids: ids.to_vec(), names, asked, answering: Vec::new(), quiet: Vec::new() });
+        let press = self.activation.presses.number();
+        self.quitting.push(Quitting { from, ids: ids.to_vec(), names, asked, answering: Vec::new(), quiet: Vec::new(), press, is_pressed: false });
         self.closing_follow();
     }
 
@@ -277,6 +286,8 @@ impl Comp {
             // (What another order holds is that one's to take back.)
             let held: Vec<Window> = others().flat_map(|q| q.asked.windows.iter().map(|(w, _)| w).chain(&q.answering)).cloned().collect();
             let order = &mut orders[k];
+            // (Before the windows that have gone are dropped: a press may be what closed one.)
+            self.quit_pressed(order);
             for (w, is_asked) in &mut order.asked.windows {
                 *is_asked |= sent.contains(w);
             }
@@ -307,6 +318,24 @@ impl Comp {
             stands
         });
         self.quitting = orders;
+    }
+
+    /// Tells the disk's notice of the first press of the person's since its order that is not on a
+    /// dialog of the order's windows: an answer in such a dialog is the app's to act on.
+    fn quit_pressed(&mut self, order: &mut Quitting) {
+        let press = self.activation.presses.number();
+        let From::Piece { i, by: by @ Asker::Disk, .. } = order.from else { return };
+        if order.is_pressed || press == order.press {
+            return;
+        }
+        order.press = press;
+        // (Looked at in the turn of the press, before its app can have read it: the dialog still stands.)
+        let focused = self.seat.get_keyboard().and_then(|k| k.current_focus()).and_then(|s| self.window_of(&s));
+        if focused.is_some_and(|w| parent_of(&w).is_some() && order.holds(&root_of(&w))) {
+            return;
+        }
+        order.is_pressed = true;
+        self.feed_event(i, &serde_json::json!({"quit": "pressed", "by": by}));
     }
 
     /// Gives up the windows of `order` that stand with no dialog for too long, and tells its piece.

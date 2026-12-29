@@ -2,7 +2,7 @@
 // the keys, type-select, keeping the cursor's row in view, and the focus flag that picks the
 // selection's look. The rows are a template list's (the core builds them); this is the part
 // that runs on a press or a key, never per row while scrolling.
-import { native, passKey, type HostNode, type KeyDownEvent, type ScrollPlace } from "@rouge-kit/react";
+import { native, passKey, type FocusEvent, type HostNode, type KeyDownEvent, type ScrollPlace } from "@rouge-kit/react";
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { EMPTY, hold, isSame, key, press, prune, take, tell, typeSelect, type Mods, type Rows, type SelectionMode, type SelectionState } from "./selection.ts";
 
@@ -25,6 +25,9 @@ export interface SelectableOptions {
   /** Items side by side, in a grid: how many stand in a line now, which only a key asks, and whether
    *  a line reads from the right. `rowHeight` is then a line's. */
   grid?: { readonly columns: RefObject<number>; readonly isRtl: boolean };
+  /** With no row chosen the keyboard stands on the first one that can be (T2571): where the ring is
+   *  drawn on a row. */
+  hasFirstSpot?: boolean;
   mode: SelectionMode;
   selected?: readonly string[];
   defaultSelected?: readonly string[];
@@ -91,6 +94,12 @@ export function useSelectable(o: SelectableOptions) {
     keepRow(k, o.inset && line === 0 ? "start" : o.inset && line === lines() - 1 ? "end" : undefined);
   };
 
+  // With nothing chosen and no cursor, the keyboard is on the first row that can be chosen.
+  const first = o.hasFirstSpot && st.cursor === null && st.selected.size === 0 ? o.order.find((k) => !o.disabled.has(k)) ?? null : null;
+  const arrive = (e: FocusEvent) => {
+    if (first !== null && e.isFromKeyboard) keep(first);
+  };
+
   const commit = (next: SelectionState) => {
     const keys = o.order.filter((k) => next.selected.has(k));
     // An app that answers late still shows the selection before: it hears of a move back to it.
@@ -123,6 +132,11 @@ export function useSelectable(o: SelectableOptions) {
   const typed = useRef(NOTHING_TYPED);
   const onKey = (e: KeyDownEvent) => {
     const mods: Mods = { shift: e.shift, cmd: e.cmd, alt: e.alt };
+    // Return, and a space that does not go on a typed name, choose the row the keyboard came to.
+    if (first !== null && (e.key === "Enter" || (e.key === " " && Date.now() - typed.current.at >= TYPEAHEAD_MS))) {
+      commit({ selected: new Set([first]), anchor: first, cursor: first });
+      return keep(first);
+    }
     switch (e.key) {
       case "Home": return void scroll("top");
       case "End": return void scroll("end");
@@ -184,7 +198,7 @@ export function useSelectable(o: SelectableOptions) {
   live.current = pressRow;
 
   return {
-    state: st, focused, setFocused, listRef, bodyRef, wrapRef, onKey, live, commit, keep, pressEmpty,
+    state: st, first, spot: first ?? st.cursor, arrive, focused, setFocused, listRef, bodyRef, wrapRef, onKey, live, commit, keep, pressEmpty,
   };
 }
 

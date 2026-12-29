@@ -205,6 +205,9 @@ export interface AppAbout {
   readonly maker: "ours" | "confirmed" | "not_confirmed";
   /** The website or account the source checked. Only given for a confirmed maker. */
   readonly publisher: string | undefined;
+  /** True: the source made the package and the maker has not verified the app. False: the maker did.
+   *  `undefined`: not known. Only given for a confirmed maker. */
+  readonly isPackagedBySource: boolean | undefined;
   /** False also when the service cannot tell. */
   readonly isRunning: boolean;
   /** Empty when its package gives none. A permission that is missing here may still be asked for. */
@@ -558,6 +561,7 @@ function readAbout(answer: unknown): AppAbout {
     title: givenText(o, "title", ["unknown-source"]),
     maker: maker === "ours" || maker === "confirmed" ? maker : "not_confirmed",
     publisher: maker === "confirmed" && o.publisher !== undefined ? textOf(o.publisher) : undefined,
+    isPackagedBySource: maker === "confirmed" && o.is_packaged_by_source !== undefined ? truthOf(o.is_packaged_by_source) : undefined,
     isRunning: truthOf(o.running),
     reasons: o.reasons === undefined ? [] : listOf(o.reasons, readReason),
   };

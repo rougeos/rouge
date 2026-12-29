@@ -759,26 +759,23 @@ impl Comp {
         self.activation.judge.ask(process, app, number, press)
     }
 
-    /// The person answered the question that held up the start with this token, with `press`:
-    /// the token counts from now on as one made for it, and the app opens again as after a press
-    /// in the launcher (questions.rs).
-    pub fn renew(&mut self, token: &XdgActivationToken, app: String, press: u64) {
-        let Some(data) = self.activation.state.data_for_token(token) else { return };
-        let Some(grant) = data.user_data.get::<Grant>() else { return };
-        {
+    /// The person answered the question that held up a start of `app`, with `press`: that press
+    /// opens the app, as one in the launcher does (questions.rs). The start's `token`, if it had
+    /// one that is remembered, counts from now on as one made for it. A start with no token
+    /// (a command, another program) shows none: the app's first window takes the press.
+    pub fn open_answered(&mut self, token: Option<&XdgActivationToken>, app: String, press: u64) {
+        if let Some(grant) = token.and_then(|t| self.activation.state.data_for_token(t)).and_then(|d| d.user_data.get::<Grant>()) {
             let mut later = grant.later();
             (later.is_held, later.renewed) = (false, Some((press, Instant::now(), app.clone())));
         }
         self.activation.for_app = Some(press);
         self.opening_begins(press);
         let launch = self.launch_begins(app.clone(), true);
-        if let Some(grant) = self.activation.state.data_for_token(token).and_then(|d| d.user_data.get::<Grant>()) {
+        if let Some(grant) = token.and_then(|t| self.activation.state.data_for_token(t)).and_then(|d| d.user_data.get::<Grant>()) {
             grant.later().launch = launch;
         }
         // (An app that shows no token takes the press with its first window.)
-        if launch.is_some() {
-            self.activation.named = Some((press, app));
-        }
+        self.activation.named = Some((press, app));
     }
 
     /// For a service that asks (press_asked.rs): an activation token made for the person's last
