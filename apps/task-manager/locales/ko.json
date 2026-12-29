@@ -294,13 +294,13 @@
       "state": "draft",
       "translation": "‘{$name}’ 앱이 아직 열려 있습니다. 작업을 저장하고 있을 수 있습니다."
     },
-    "AFIuajaj": {
-      "source": "“{$name}” has no open window. Use Force Quit to stop it.",
+    "wl10ZUkz": {
+      "source": "Couldn’t ask “{$name}” to quit.",
       "where": [
         "src/taskManager.tsx:240"
       ],
       "state": "draft",
-      "translation": "‘{$name}’ 앱에 열린 윈도우가 없습니다. ‘강제 종료’를 선택하십시오."
+      "translation": "‘{$name}’ 앱에 종료를 요청할 수 없었습니다."
     },
     "r7MmTGVN": {
       "source": "The selected processes of “{$name}” are no longer running.",
