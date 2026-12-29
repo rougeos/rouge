@@ -22,6 +22,7 @@ used = "everything we ship but the app framework"
 keeper = "kit"
 text = [
     "LICENSE",
+    "apps/LICENSE",
     "hardware/apple/biometrics/LICENSE",
     "hardware/apple/fwextract/LICENSE",
     "hardware/apple/hil/LICENSE",
