@@ -63,7 +63,8 @@ mod tests {
             );
 
             let server = tokio::spawn(async move {
-                // The one that waited above, one closed without a word, then one answered.
+                // The one that waited above and one closed without a word, then one
+                // answered: the same question, asked again.
                 drop(listener.accept().await.unwrap());
                 drop(listener.accept().await.unwrap());
                 let (mut stream, _) = listener.accept().await.unwrap();
@@ -71,9 +72,20 @@ mod tests {
                 stream.write_all(&VERSION).await.unwrap();
                 listener
             });
-            assert!(!answers(&socket, LIMIT).await, "closed without a word");
-            assert!(answers(&socket, LIMIT).await, "answered");
-            drop(server.await.unwrap());
+            assert!(
+                answers(&socket, Duration::from_secs(5)).await,
+                "answered after it was closed"
+            );
+            let listener = server.await.unwrap();
+
+            let server = tokio::spawn(async move {
+                loop {
+                    drop(listener.accept().await.unwrap());
+                }
+            });
+            assert!(!answers(&socket, LIMIT).await, "closed every time");
+            server.abort();
+            let _ = server.await;
             assert!(!answers(&socket, LIMIT).await, "a socket nobody listens on");
             let _ = std::fs::remove_file(&socket);
         });
