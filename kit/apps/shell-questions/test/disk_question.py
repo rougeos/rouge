@@ -243,7 +243,9 @@ def run():
         nothing = bool(wait_for(says("Nothing is using “Atlas” any more."), 8, 0.1))
         time.sleep(2.5)
         by_itself = list(disks.ejects)
-        click("disk-question-confirm")
+        # A dialog that has gone must not break the run: the line below says what was seen.
+        if there("disk-question"):
+            click("disk-question-confirm")
         ejected = bool(wait_for(lambda: disks.ejects, 8, 0.02))
         check("disk.files-with-a-copy-is-named-and-a-press-ejects-after",
               came and waiting and still and runs and not early and nothing and not by_itself and ejected and disks.ejects == ["a"],
