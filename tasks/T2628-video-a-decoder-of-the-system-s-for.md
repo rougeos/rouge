@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T19:21Z
+updated: 2026-12-29T20:13Z
 parent: T1749
 ---
 
@@ -63,3 +63,4 @@ It begins with a page: how an app reaches it, what one app can use up, how the p
   - Its image run is 52595149341, not read yet.
   - Review points are repaired, each with a test.
   - Before third-party apps may use it, one more point of its design is settled.
+- 2026-12-29T20:13Z A follow-up on the decoder's protocol is being worked on a local branch

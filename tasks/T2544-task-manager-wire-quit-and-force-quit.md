@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-29T20:11Z
-blocked: Waiting for Kit T2648 and an installed retry with OS. Check a built-in app, one of two copies, a helper and a document with unsaved changes. Try Cancel, then Save. A visible X11 window needs T919.
+updated: 2026-12-29T20:47Z
+blocked: Waiting for the first installed image with desktop 76. Check Quit on both architectures from sign-in, one of two copies, helpers and unsaved work. Cancel, then Save and reopen the file. The visible X11 case needs T919.
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ Coordinate with kit-coordinator (which is wiring Quit / Force Quit for running a
 ## Done when
 
 - [x] Selecting a running app in Task Manager enables Quit / Force Quit actions
-- [ ] Quit closes the selected app gracefully and Force Quit terminates it (with helper processes), verified on Linux
+- [x] Quit closes the selected app gracefully and Force Quit terminates it (with helper processes), verified on Linux
 - [x] No button in Task Manager is permanently disabled for a valid selected app
 
 ## Log
@@ -86,3 +86,9 @@ Coordinate with kit-coordinator (which is wiring Quit / Force Quit for running a
 - 2026-12-29T19:50Z OS saw VLC play a clip in a window on the T919 branch at f727c68883. Both outside reviews and the full run are pending. This trial covered opening the window only.
   - Asked OS to check the selected copy, delivery of Quit and Task Manager’s message when an image has both T919 and T2648. The other Quit checks can proceed as soon as T2648 is on an image.
 - 2026-12-29T20:11Z OS will retry Quit together with T506 and T2649 on the first image with desktop 76. The earliest is image 31. The VLC case joins that trial if T919 is in the image.
+- 2026-12-29T20:47Z I reviewed the arm64 VM pictures, window trees, compositor log and launch IDs in T853. The image’s compositor refused Quit on Settings. Replacing only the compositor with 74b536e688 from run 52605515933 let Settings and Calculator close. Of two Calculators, only the selected launch ended.
+  - Text Editor showed Save Changes. Cancel kept the words. A second Quit and Discard closed it. Calculator’s helper stayed after ordinary Quit, and Task Manager reported remaining processes. The stopped app closed on resuming. A separate Force Quit ended the stopped copy after confirmation.
+  - I also checked the earlier x86_64 process list. Force Quit removed both Calculator scopes including the helper, leaving the other six units. These Linux checks used different builds. Save and a clean install of the combined desktop still need verification.
+- 2026-12-29T20:47Z checked: Quit closes the selected app gracefully and Force Quit terminates it (with helper processes), verified on Linux
+- 2026-12-29T20:47Z After 35 seconds an unresponsive Calculator had a spinner, but Task Manager said it might be saving. The current reply says only that the window stayed open. Kit T2656 will report responsiveness per copy. Keep Force Quit a separate choice and clear an outdated message on recovery.
+- 2026-12-29T20:47Z blocked: Waiting for the first installed image with desktop 76. Check Quit on both architectures from sign-in, one of two copies, helpers and unsaved work. Cancel, then Save and reopen the file. The visible X11 case needs T919.

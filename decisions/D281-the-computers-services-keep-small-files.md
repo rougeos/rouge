@@ -77,4 +77,5 @@ Files of other projects, in their formats:
 ## Links
 
 - [Spec 04](../specs/04-state-model.md): what is kept where
+- [What the computer's services keep](../os/docs/what-services-keep.md): each service, what it keeps and who may change it
 - [D261](D261-a-persons-settings-are-one-readable-file.md): a person's own settings, which are not a service's
