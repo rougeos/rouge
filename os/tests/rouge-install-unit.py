@@ -694,6 +694,7 @@ class FakeInstall:
         self.doing, self.work, self.phase, self.unmounted = "erase the disk", None, "nothing written", False
         self.lock = None
         self.protection = None
+        self.entry = None
 
     def run(self):
         ri.SIGNALS["hold"] = True
@@ -817,7 +818,7 @@ def drive(tool=lambda name, args: None, flush=lambda named: None, patches=(), gi
                                         "take_given", "mounted_at", "only_one", "can_start", "stored_layer", "windows_here")}
     patched = {n: getattr(ri.Install, n) for n, _ in patches}
     methods = {n: getattr(ri.Install, n, None) for n in ("same", "table", "part", "discard", "wipe_signatures",
-                                                          "written_back", "kernel_reads", "node")}
+                                                          "written_back", "kernel_reads", "node", "start_entry")}
     ri.sh, ri.describe, ri.REPORT, ri.journal = sh, described, Heard(), lambda msg: None
     ri.stored_layer = layer
     ri.windows_here = lambda: seen.append(("windows", ())) or {n: (f"sd{n}", states.split()) for n, states in (windows or {}).items()}
@@ -3333,6 +3334,187 @@ if version >= (1, 14):
     check("and takes what it accepts", answers["insecureAcceptAnything"] is None, answers)
 else:
     print(f"skip  the policy asked of the real skopeo (Linux, 1.14 or later; here {version[0]}.{version[1]})")
+
+# -- our entry in the firmware's start list (task T2624) ---------------------------
+import struct
+import uuid
+
+LIST = tempfile.mkdtemp(prefix="ri-efivars-")
+ri.COMPATIBLE = os.path.join(LIST, "no-such-compatible")
+PART = {"number": 1, "start": 2048, "size": 2097152, "uuid": "11111111-AAAA-4BBB-8CCC-0123456789AB"}
+OTHER_PART = {**PART, "uuid": "99999999-AAAA-4BBB-8CCC-0123456789AB"}
+AT = "EFI/systemd/systemd-bootx64.efi"
+OURS_OPTION = ri.load_option(PART, AT)
+
+
+def windows_option(part):
+    return ri.load_option(part, "EFI/Microsoft/Boot/bootmgfw.efi").replace(
+        "Rouge\0".encode("utf-16-le"), "Windows Boot Manager\0".encode("utf-16-le"))
+
+
+def numbers(*n):
+    return struct.pack(f"<{len(n)}H", *n)
+
+
+def variables(folder):
+    out = {}
+    for f in sorted(os.listdir(folder)):
+        with open(f"{folder}/{f}", "rb") as h:
+            data = h.read()
+        out[f.split("-")[0]] = data[4:]
+        if data[:4] != struct.pack("<I", 7):
+            check(f"{f} has the attributes of a variable that stays", False, data[:4])
+    return out
+
+
+def firmware(**had):
+    folder = tempfile.mkdtemp(dir=LIST)
+    for name, data in had.items():
+        with open(f"{folder}/{name}-{ri.FIRMWARE_GLOBAL}", "wb") as f:
+            f.write(struct.pack("<I", 7) + data)
+    return folder
+
+
+# As UEFI writes a load option: active, a hard drive node by the partition's
+# id (GPT), a file node, the end.
+words = "\\EFI\\systemd\\systemd-bootx64.efi\0".encode("utf-16-le")
+where = (b"\x04\x01" + struct.pack("<HIQQ", 42, 1, 2048, 2097152) + uuid.UUID(PART["uuid"]).bytes_le + b"\x02\x02"
+         + b"\x04\x04" + struct.pack("<H", 4 + len(words)) + words + b"\x7f\xff\x04\x00")
+check("the entry is as the firmware reads one", OURS_OPTION == struct.pack("<IH", 1, len(where))
+      + "Rouge\0".encode("utf-16-le") + where, OURS_OPTION.hex())
+check("its place is read back from it", ri.option_place(OURS_OPTION) == (uuid.UUID(PART["uuid"]).bytes_le,
+      "\\efi\\systemd\\systemd-bootx64.efi"), ri.option_place(OURS_OPTION))
+check("what is no such entry is nobody's place", [ri.option_place(x) for x in (b"", b"\1\0\0\0\4\0x\0\0\0ab",
+      OURS_OPTION[:-7], windows_option(PART)[:20])] == [None] * 4)
+
+had = {"Boot0000": windows_option(PART), "Boot0001": b"\1\0\0\0\0\0x\0\0\0", "Boot0003": ri.load_option(OTHER_PART, AT),
+       "BootOrder": numbers(3, 0, 1), "BootNext": numbers(1)}
+box = firmware(**had)
+name = ri.add_start_entry(box, PART, AT)
+now = variables(box)
+check("a new entry takes a free number", name == "Boot0002" and now[name] == OURS_OPTION, (name, sorted(now)))
+check("ours is first, and the others keep their order", now["BootOrder"] == numbers(2, 3, 0, 1), now["BootOrder"])
+check("no other variable is changed or removed", {n: d for n, d in now.items() if n not in (name, "BootOrder")}
+      == {n: d for n, d in had.items() if n != "BootOrder"}, sorted(now))
+ri.add_start_entry(box, PART, AT)
+check("again on the same partition: no second entry", variables(box) == now, sorted(variables(box)))
+# A person, or the firmware, put another first and renamed and disabled ours.
+box = firmware(**{**had, "Boot0007": b"\0\0\0\0" + OURS_OPTION[4:].replace("Rouge".encode("utf-16-le"), "My own system".encode("utf-16-le")),
+                  "BootOrder": numbers(0, 7, 1)})
+name = ri.add_start_entry(box, PART, AT)
+now = variables(box)
+check("our own entry keeps its number, is written anew and goes first", name == "Boot0007" and now[name] == OURS_OPTION
+      and now["BootOrder"] == numbers(7, 0, 1) and "Boot0002" not in now, (name, now["BootOrder"], sorted(now)))
+for what, option in (("another partition", ri.load_option(OTHER_PART, AT)),
+                     ("another file", ri.load_option(PART, "EFI/BOOT/BOOTX64.EFI"))):
+    box = firmware(Boot0000=option, BootOrder=numbers(0))
+    ri.add_start_entry(box, PART, AT)
+    now = variables(box)
+    check(f"an entry for {what} is not ours: it stays", now["Boot0000"] == option and now["BootOrder"] == numbers(1, 0), now)
+box = firmware(BootOrder=numbers(0, 1))
+ri.add_start_entry(box, PART, AT)
+check("a number that only the order names is not taken", variables(box)["BootOrder"] == numbers(2, 0, 1), variables(box))
+box = firmware(Boot0000=windows_option(PART))
+ri.add_start_entry(box, PART, AT)
+check("with no order at all, the order is ours alone", variables(box)["BootOrder"] == numbers(1), variables(box))
+
+
+def raised(fn):
+    try:
+        fn()
+    except (OSError, ValueError) as e:
+        return e
+    return None
+
+
+box = firmware(Boot0000=windows_option(PART), BootOrder=numbers(0))
+real_write, wrote = ri.write_variable, []
+
+
+def cut_at_order(folder, name, payload):
+    wrote.append(name)
+    if name == "BootOrder":
+        raise OSError("the power went")
+    real_write(folder, name, payload)
+
+
+ri.write_variable = cut_at_order
+raised(lambda: ri.add_start_entry(box, PART, AT))
+ri.write_variable = real_write
+check("the entry is written first, the order last", wrote == ["Boot0001", "BootOrder"], wrote)
+check("a cut between the two leaves the order as it was", variables(box)["BootOrder"] == numbers(0))
+ri.add_start_entry(box, PART, AT)
+check("  and the next run takes that entry", sorted(variables(box)) == ["Boot0000", "Boot0001", "BootOrder"]
+      and variables(box)["BootOrder"] == numbers(1, 0), variables(box))
+# A firmware that answers a write with success and does not keep it.
+box = firmware(Boot0000=windows_option(PART), BootOrder=numbers(0))
+real_read = ri.rouge_signer.read
+ri.rouge_signer.read = lambda path, limit: (real_read(path, limit) or b"")[:-1] if "Boot0001" in path else real_read(path, limit)
+e = raised(lambda: ri.add_start_entry(box, PART, AT))
+ri.rouge_signer.read = real_read
+check("an entry that does not read back is told, and the order is not written", "read back" in str(e)
+      and variables(box)["BootOrder"] == numbers(0), (e, variables(box)))
+box = firmware(Boot0000=windows_option(PART), BootOrder=b"\0\0\1")
+check("an order that is no list is left", raised(lambda: ri.add_start_entry(box, PART, AT)) is not None
+      and sorted(variables(box)) == ["Boot0000", "BootOrder"])
+check("no variables at all: nothing is written", raised(lambda: ri.add_start_entry(firmware(), PART, AT)) is not None)
+
+
+def entry_of(given=None, shared=None, rows=(PART,), folder=None, write=None):
+    """Install.start_entry on stand-ins -> (what it says, the variables)."""
+    inst = ri.Install.__new__(ri.Install)
+    inst.given, inst.shared, inst.arch, inst.seq = given, shared, "x86_64", "seq"
+    inst.same = lambda: None
+    box = folder or firmware(Boot0000=windows_option(PART), BootOrder=numbers(0))
+    kept = ri.EFIVARS, ri.read_table, ri.journal, ri.write_variable
+    ri.EFIVARS, ri.read_table, ri.journal = box, lambda seq: {"partitions": list(rows)}, lambda msg: None
+    if write:
+        ri.write_variable = write
+    try:
+        return inst.start_entry(), box
+    finally:
+        ri.EFIVARS, ri.read_table, ri.journal, ri.write_variable = kept
+
+
+said, box = entry_of()
+check("a whole disk: our loader on its first partition", said == "added"
+      and ri.option_place(variables(box)["Boot0001"]) == ri.option_place(ri.load_option(PART, ri.LOADER["x86_64"])))
+five = {**PART, "number": 5, "uuid": "55555555-AAAA-4BBB-8CCC-0123456789AB"}
+said, box = entry_of(given={"esp": {"number": 5}, "root": {}}, rows=(PART, five))
+check("a given start-up partition of ours: its own loader", said == "added"
+      and ri.option_place(variables(box)["Boot0001"]) == ri.option_place(ri.load_option(five, ri.LOADER["x86_64"])))
+said, box = entry_of(given={"esp": {"number": 1}, "boot": {"number": 5}, "root": {}}, shared="node", rows=(PART, five))
+check("beside Windows: our own folder's loader on the shared partition", said == "added"
+      and ri.option_place(variables(box)["Boot0001"]) == ri.option_place(ri.load_option(PART, ri.OWN_LOADER["x86_64"])),
+      variables(box))
+for what, number in (("a full variable store", errno.ENOSPC), ("read-only variables", errno.EROFS),
+                     ("a firmware that refuses", errno.EIO)):
+    def refuses(folder, name, payload, number=number):
+        raise OSError(number, what)
+    said, box = entry_of(write=refuses)
+    check(f"{what}: not added, and nothing raised", said == "not_added" and variables(box)["BootOrder"] == numbers(0), said)
+check("no folder of variables: not added", entry_of(folder=os.path.join(LIST, "none"))[0] == "not_added")
+check("no table: not added", entry_of(rows=())[0] == "not_added")
+mac = os.path.join(LIST, "compatible")
+with open(mac, "wb") as f:
+    f.write(b"apple,j314s\0apple,t6000\0apple,arm-platform\0")
+ri.COMPATIBLE, kept_ = mac, ri.COMPATIBLE
+said, box = entry_of()
+ri.COMPATIBLE = kept_
+check("a Mac's list is left alone", said is None and sorted(variables(box)) == ["Boot0000", "BootOrder"], said)
+
+# The last step of each way of installing, and what the run says.
+for what, more in (("a whole disk", {}), ("given partitions", {"given": two, "esp": card})):
+    happened = []
+    r, seen = drive(lambda n, a: happened.append(n) if n in ("btrfs", "umount", "sfdisk") else None,
+                    flush=lambda named: happened.append("flush"),
+                    patches=[("start_entry", lambda self: happened.append("ENTRY") or "not_added")], **more)
+    check(f"{what}: the entry comes after all that makes the system whole", told(r, failed=False, start_entry="not_added")
+          and happened[-1] == "ENTRY" and happened.count("ENTRY") == 1, (r, happened[-6:]))
+    r, seen = drive(failing((lambda n, a: n == "unshare", ri.ToolFailed("bootc install failed"))),
+                    patches=[("start_entry", lambda self: happened.append("LATE"))], **more)
+    check(f"{what}: none where the installation failed", told(r, failed=True) and "LATE" not in happened, r)
+shutil.rmtree(LIST)
 
 print(f"{fails} failed")
 sys.exit(1 if fails else 0)

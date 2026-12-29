@@ -2807,6 +2807,9 @@ class Install:
         self.shared, self.theirs, self.loader = None, {}, None
         # What became of the start-up keys, where they were asked for.
         self.protection = None
+        # Whether the firmware's list has our entry: "added", "not_added", or
+        # None where the computer has no such list of ours to write.
+        self.entry = None
         self._phase = "nothing written"
         # What is being done, for the sentence that says it could not be.
         self.doing = "lock the disk"
@@ -3084,6 +3087,7 @@ class Install:
                 errors.append(str(e))
             if errors:
                 journal("not released: " + "; ".join(errors))
+            self.entry = self.start_entry()
             return t1 - t0, t2 - t1, deployed[0]
         for d in (target, esp, top, work):
             os.rmdir(d)
@@ -3105,6 +3109,7 @@ class Install:
         if self.o.get("protect"):
             self.protection = self.protect(p1)
             journal(f"start-up protection: {json.dumps(self.protection)}")
+        self.entry = self.start_entry()
         self.phase = "done"
         return t1 - t0, t2 - t1, deployed[0]
 
@@ -3372,6 +3377,25 @@ class Install:
         except Exception as e:  # noqa: BLE001 (the installation is done)
             journal(f"start-up protection: {e}: {getattr(e, 'detail', '')}")
             return protection(state, "not_known")
+
+    def start_entry(self):
+        """Our entry in the firmware's start list, once the installation is
+        whole. Nothing here fails the installation."""
+        if apple_mac():
+            return None
+        try:
+            self.same()
+            if self.shared:
+                number, path = shared_esp(self.given)["number"], OWN_LOADER[self.arch]
+            else:
+                number = images_on(self.given)["number"] if self.given else 1
+                path = LOADER[self.arch]
+            row = next(p for p in read_table(self.seq)["partitions"] if p["number"] == number)
+            journal(f"the firmware's start list: {add_start_entry(EFIVARS, row, path)} is ours, and first")
+            return "added"
+        except Exception as e:  # noqa: BLE001 (the installation is done)
+            journal(f"the firmware's start list was not changed: {e!r} {getattr(e, 'detail', '')}")
+            return "not_added"
 
     def written_back(self, top, esp, p1):
         """Whether what was written is on the disk, before it says it is
@@ -3714,6 +3738,132 @@ def protection(state=None, why=None, wrote=(), setup_mode=None):
     return {"state": state, "why": why, "wrote": list(wrote), "setup_mode": setup_mode}
 
 
+# The firmware's start list (task T2624, D463): our entry, first in BootOrder,
+# written as the last step of a whole installation. No other entry is changed,
+# removed or renumbered. The entry's variable goes first and the order then: a
+# cut between the two leaves the order as it was, and an entry that no order
+# names, which the next run on that partition takes again.
+EFIVARS = "/sys/firmware/efi/efivars"
+FIRMWARE_GLOBAL = "8be4df61-93ca-11d2-aa0d-00e098032b8c"
+# Non-volatile, boot and run time.
+ENTRY_ATTRIBUTES = 7
+ENTRY_NAME = "Rouge"
+VARIABLE_MAX = 64 << 10
+# An Apple Silicon Mac has its own way of choosing what starts.
+COMPATIBLE = "/proc/device-tree/compatible"
+
+
+def load_option(partition, path):
+    """A Boot#### that starts `path` on `partition` (a row of read_table),
+    named by the partition's id alone (UEFI's short form)."""
+    where = b"\x04\x01" + struct.pack("<HIQQ", 42, partition["number"], partition["start"], partition["size"]) \
+        + uuid.UUID(partition["uuid"]).bytes_le + b"\x02\x02"
+    words = ("\\" + path.replace("/", "\\") + "\0").encode("utf-16-le")
+    where += b"\x04\x04" + struct.pack("<H", 4 + len(words)) + words + b"\x7f\xff\x04\x00"
+    # LOAD_OPTION_ACTIVE
+    return struct.pack("<IH", 1, len(where)) + (ENTRY_NAME + "\0").encode("utf-16-le") + where
+
+
+def option_place(data):
+    """(partition id, file) of an entry whose path is a partition and a file on
+    it and nothing else, the file in small letters as FAT compares it; None for
+    every other entry."""
+    if len(data) < 6:
+        return None
+    size = struct.unpack_from("<H", data, 4)[0]
+    at = 6
+    while at + 2 <= len(data) and data[at:at + 2] != b"\0\0":
+        at += 2
+    where = data[at + 2:at + 2 + size]
+    nodes = []
+    while len(where) >= 4:
+        length = struct.unpack_from("<H", where, 2)[0]
+        if length < 4 or length > len(where):
+            return None
+        nodes.append((where[:2], where[4:length]))
+        where = where[length:]
+    if where or [n for n, _ in nodes] != [b"\x04\x01", b"\x04\x04", b"\x7f\xff"]:
+        return None
+    disk, name = nodes[0][1], nodes[1][1]
+    if len(disk) != 38 or disk[36:] != b"\x02\x02":
+        return None
+    return disk[20:36], name.decode("utf-16-le", errors="replace").rstrip("\0").lower()
+
+
+def start_list_plan(variables, option):
+    """What to write for `option`: (the entry's variable, the new BootOrder).
+    variables: {Boot#### or BootOrder: its contents}. An entry that is ours
+    already (the same partition and file) keeps its number."""
+    order = variables.get("BootOrder", b"")
+    if len(order) % 2:
+        raise ValueError("the firmware's BootOrder is not a list of numbers")
+    order = [order[i:i + 2] for i in range(0, len(order), 2)]
+    entries = {int(name[4:], 16): name for name in variables if name != "BootOrder"}
+    listed = [struct.unpack("<H", n)[0] for n in order]
+    place = option_place(option)
+    ours = [n for n, name in entries.items() if option_place(variables[name]) == place]
+    if ours:
+        number = min(ours, key=lambda n: (listed.index(n) if n in listed else len(listed), n))
+        name = entries[number]
+    else:
+        number = next((n for n in range(0x10000) if n not in entries and n not in listed), None)
+        if number is None:
+            raise ValueError("the firmware's list has no number left")
+        name = f"Boot{number:04X}"
+    first = struct.pack("<H", number)
+    return name, first + b"".join(n for n in order if n != first)
+
+
+def read_start_list(folder):
+    found = {}
+    names = os.listdir(folder)
+    if not names:
+        raise ValueError("there are no firmware variables")
+    for file in names:
+        m = re.fullmatch(f"(Boot[0-9A-Fa-f]{{4}}|BootOrder)-{FIRMWARE_GLOBAL}", file)
+        if m:
+            data = rouge_signer.read(f"{folder}/{file}", VARIABLE_MAX)
+            # An empty file is no variable: a write of a new one that failed.
+            if data:
+                found[m[1]] = data[4:]
+    return found
+
+
+def write_variable(folder, name, payload):
+    """One SetVariable, read back."""
+    path = f"{folder}/{name}-{FIRMWARE_GLOBAL}"
+    rouge_signer.writable(path)
+    whole = struct.pack("<I", ENTRY_ATTRIBUTES) + payload
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_CLOEXEC, 0o600)
+    try:
+        if os.write(fd, whole) != len(whole):
+            raise OSError(f"{name} was written in part")
+    finally:
+        os.close(fd)
+    if rouge_signer.read(path, VARIABLE_MAX) != whole:
+        raise OSError(f"{name} does not read back as written")
+
+
+def add_start_entry(folder, partition, path):
+    """Our entry in the firmware's list, first in its order."""
+    variables = read_start_list(folder)
+    option = load_option(partition, path)
+    name, order = start_list_plan(variables, option)
+    if variables.get(name) != option:
+        write_variable(folder, name, option)
+    if variables.get("BootOrder") != order:
+        write_variable(folder, "BootOrder", order)
+    return name
+
+
+def apple_mac():
+    try:
+        with open(COMPATIBLE, "rb") as f:
+            return b"apple," in f.read()
+    except OSError:
+        return False
+
+
 def execute(t, o, keys, arch, image):
     """Install what plan_for described. Never raises: the result says whether
     it failed, with its one sentence ("why") and whether anything was written."""
@@ -3756,7 +3906,11 @@ def execute(t, o, keys, arch, image):
             os.close(lock)
     SIGNALS["hold"] = False
     return {"failed": False, "seconds": time.time() - started, "image_seconds": pull, "install_seconds": install,
-            "verity": verity, "nothing_written": False, "protection": inst.protection}
+            "verity": verity, "nothing_written": False, "protection": inst.protection, "start_entry": inst.entry}
+
+
+PICK_IT = ("This computer's start list could not be changed, so pick Rouge in the computer's own start menu (often "
+           "F12, F11, F9 or Esc right after switching on).")
 
 
 def confirm_windows(windows, t):
@@ -3846,6 +4000,8 @@ def by_hand(argv, windows):
         if r.get("protection") is not None:
             out(f"  start-up protection: {json.dumps(r['protection'], sort_keys=True)}")
         out("Power off, remove the stick, then start from the disk.")
+        if r.get("start_entry") == "not_added":
+            out(PICK_IT)
     if SIGNALS["held"]:
         say(f"signal {SIGNALS['held'][0]} was held during the writes; stopping now")
         return 128 + SIGNALS["held"][0]
