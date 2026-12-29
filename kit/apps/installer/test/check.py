@@ -5,6 +5,8 @@ call, can say of the disks what the stand-in does not, and can end.
 
 - only the stick's own start draws anything;
 - the first page, then the disks with what is on each; a disk that cannot be used has no button;
+- each disk's button is told to a screen reader with the disk's name and what is on it, and a new page's
+  title is announced;
 - the last question names the disk, and Return alone starts nothing;
 - a disk that comes or goes asks the choice again, before the question is answered and as it is;
 - Start is sent once; a program that was killed and started again shows the run and sends none;
@@ -19,6 +21,7 @@ APP = os.path.dirname(HERE)
 KIT = os.path.dirname(os.path.dirname(APP))
 STANDIN = os.path.join(os.path.dirname(KIT), "os", "tests", "installer-standin.py")
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+from atspi import Client, said  # noqa: E402
 from kitapp import App, find  # noqa: E402
 from checks import check, failures  # noqa: E402
 from driving import click, key, wait_for  # noqa: E402
@@ -168,6 +171,35 @@ class Stick:
         self.service.wait()
 
 
+def assistive(is_on):
+    subprocess.run([os.path.join(KIT, "tests", "lib", "session.sh"), "assistive", "on" if is_on else "off"], check=is_on, capture_output=True, timeout=10)
+
+
+def heard():
+    """What a screen reader is told: of each disk's button, and of a page that comes."""
+    assistive(True)
+    s = None
+    try:
+        s = Stick()
+        reader = Client(s.a.p.pid)
+        with reader.events() as events:
+            s.press("installer-continue")
+            wait_for(lambda: "Where should Rouge go?" in said(events.lines), 60)
+        told = said(events.lines)
+        check("installer.heard.a-new-page-says-its-title", "Where should Rouge go?" in told, {"told": told})
+        nodes = {d: find(s.a.tree(), f"installer-choose-{d}") or {} for d in (11, 12)}
+        names = {d: str(n.get("label")) for d, n in nodes.items()}
+        about = str(nodes[12].get("description"))
+        check("installer.heard.each-button-says-its-disk",
+              names[11].startswith("Choose ") and "Empty disk" in names[11] and "Disk with other systems" in names[12]
+              and all(w in about for w in ("Has Windows on it", "Has a Linux system on it", "STANDIN12")),
+              {"names": names, "about": about})
+    finally:
+        if s:
+            s.stop()
+        assistive(False)
+
+
 def not_the_stick():
     env = dict(os.environ, ROUGE_SETUP="computer")
     out = subprocess.run(["node", os.path.join(KIT, "packages", "cli", "node", "cli.mjs"), "start", "--bundle", BUNDLE],
@@ -291,6 +323,7 @@ def lost():
 def main():
     not_the_stick()
     the_way()
+    heard()
     ending("installer.failed-before-anything-was-written", "failed_early", ["failed before anything was changed", "Nothing on the disk was changed"])
     ending("installer.failed-after", "failed_late", ["could not be copied", "may be lost"])
     swallowed_start()
