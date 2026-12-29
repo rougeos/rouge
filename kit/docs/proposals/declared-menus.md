@@ -6,17 +6,18 @@ shortcut for the person. It builds on [app-commands-on-the-desktop.md](app-comma
 
 ## 1. Where the file goes
 
-In the package: `/app/share/rouge/menus.json`. In a Flatpak manifest:
+In the package: `/app/share/desktop-menus/menus.json`. The folder carries no name of a system or a store, so any package
+can ship it and any desktop can read it (D280). In a Flatpak manifest:
 
 ```yaml
 - name: menus
   buildsystem: simple
-  build-commands: [install -Dm644 menus.json /app/share/rouge/menus.json]
+  build-commands: [install -Dm644 menus.json /app/share/desktop-menus/menus.json]
   sources: [{ type: file, path: menus.json }]
 ```
 
 Flatpak does **not export** it, and needs no patch and no permission. The desktop reads it from the app's deployed files
-(`…/app/ID/…/files/share/rouge/menus.json`). For a running app it takes the folder that Flatpak's facts of that
+(`…/app/ID/…/files/share/desktop-menus/menus.json`). For a running app it takes the folder that Flatpak's facts of that
 instance name (`app-path`), so the menus are those of the build that runs.
 
 Why not an exported file. Flatpak exports only these folders of `share/`, each with fixed endings and names that begin
@@ -25,7 +26,7 @@ with the app's id (read in Flatpak 1.18.6): `applications` (`.desktop`), `icons`
 
 | Option | For | Against |
 | --- | --- | --- |
-| **A file under `share/rouge/`** (recommended) | any format; one file; no patch | the desktop must find the app's deploy folder |
+| **A file under `share/desktop-menus/`** (chosen, D280) | any format; one file; no patch | the desktop must find the app's deploy folder |
 | Keys of our own in the desktop entry | the entry is exported | **does not work:** Flatpak keeps only the keys on its own list and removes ours as it exports (seen in the trial below) |
 | An XML file in `share/metainfo` | exported already | that folder is read by software stores as descriptions of apps |
 
