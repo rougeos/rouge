@@ -52,7 +52,7 @@
 # compiled crates, which the framework's coordinator keeps with the lock.
 # The build fails if the crates compiled here (cargo tree, for both programs
 # and this platform) are not exactly that table's, if the packages of our own
-# among them are not kit-system and kit-artwork alone, if the vendored
+# among them are not kit-artwork, kit-system and rouge-who (os/who) alone, if the vendored
 # folders are not exactly the lock's packages, if a compiled crate has neither
 # a licence file nor a licence field, or if its licence is MPL or GPL-family with no
 # permissive choice. Of the 23 crates vendored but never compiled, r-efi
@@ -193,6 +193,6 @@ config:
       n=$((n + 1))
     done < compiled.txt
     # In compiled.txt's order, by name.
-    [ "$ours" = " kit-artwork kit-system " ] || { echo "licences: packages of our own compiled:$ours, kit-artwork and kit-system expected"; exit 1; }
+    [ "$ours" = " kit-artwork kit-system rouge-who " ] || { echo "licences: packages of our own compiled:$ours, kit-artwork, kit-system and rouge-who expected"; exit 1; }
     [ "$n" -eq "$nl" ] || { echo "licences: $n crates compiled, $nl in kit/system/README.md's list"; exit 1; }
     echo "licences: $have vendored crates ($want in the lock file); $n compiled crates, as the README lists, with their licence files"
