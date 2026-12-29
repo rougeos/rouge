@@ -242,11 +242,25 @@ camera[de]=Um eine Seite als Notiz zu erfassen
   app with a permission that ships in another is refused until the language has its row (`KEY_LANGUAGES`,
   `packages/cli/node/package.mjs`).
 - **It grants nothing, and protects nobody.** The words only decide what the person is asked. The package asks
-  Flatpak for its window and the graphics card as before (D184), so a packaged app with `microphone` still has no
-  sound and cannot record, and one with `camera` reaches no camera. Which of Flatpak's permissions an app of ours
+  Flatpak for its window and the graphics card as before (D184), and for sound only with `playsSound` (below), so a
+  packaged app with `microphone` alone has no sound and cannot record, and one with `camera` reaches no camera. Which of Flatpak's permissions an app of ours
   gets is the owner's ruling, one at a time; an app that needs one asks in a task of area `kit`. The same holds for
   `files`, `notifications` and `location`: their reason is written although the package asks Flatpak for none of them.
 - **An app in the image** may declare them; nothing is written from it.
+
+### An app that plays sound
+
+An app that plays sound says so in its `kit` section:
+
+```json
+"playsSound": true
+```
+
+- **The package then asks its sandbox for the sound server's socket** (`sockets=pulseaudio`), and playing needs
+  no question (D190). Without it the packaged app is silent.
+- **The same socket carries recording.** The rule that keeps the microphone shut until the person says yes is
+  so far in the TEST and dev images only ([os/files/microphone](../../os/files/microphone/README.md)).
+- **An app in the image** may declare it; nothing is written from it.
 
 ### An app that installs apps
 
