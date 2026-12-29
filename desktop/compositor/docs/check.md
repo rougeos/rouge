@@ -966,20 +966,20 @@ the time of a whole frame at 2560x1600 and 3840x2160, 1.5 nudged, each way (MEAS
 `.github/workflows/desktop.yml` runs the `checked` build with `test-hooks`, the unit tests (`cargo test --profile
 checked --bins`: today the rule on owners and modes of the pieces' folders), `cargo clippy -D
 warnings` and this check on
-arm64. The job with the virtual card also builds the program without a feature, runs `test/plain-check.py` and
-clippy on it, and `test/shown-check.py` with it, and `test/early-check.py` (from the start-up picture to the
-first frame, T1631); all of it on
+arm64. Two jobs have a virtual card (T1394): `scanout`, and `starts`, which also builds the program without a
+feature, runs `test/plain-check.py` and clippy on it, and `test/shown-check.py` with it, and
+`test/early-check.py` (from the start-up picture to the first frame, T1631); all of it on
 arm64 on pushes to `main` and `kit/` branches that touch this folder, and on x86_64 too on `main`
 and in a run that `kit/tests/tools/ci desktop` starts (T990); on a branch, a first job of
 a few seconds ends the run when the branch changes nothing of the workflow's paths against `main`
 (a merge of `main` brings other parts' files into a push; T375). The toolchain is
 `rust-toolchain.toml`'s, the same as `kit/`'s. For each processor type one job builds the programs and
 hands them on as an artifact, and eight jobs side by side take them and each run one part of the check
-(`--shard K/N`, the job's place in the matrix; T2128). The unit tests, clippy and the cursor theme's check
-are a job of their own, which no part waits for. A green run gives its verdict in 13 minutes when runners
-are free (12 min 56 s and 13 min 25 s, runs 52142566336 and 52139609414 on 2026-12-27; 14 min 50 s in
-52145199835, whose jobs waited for runners): the build about 3 minutes, a part 8 to 10. Four parts that
-each built for themselves took 23 (run 52132740676). Both architectures pass the same 8,272 lines.
+(`--shard K/N`, the job's place in the matrix; T2128) in four slices at once (`--slices 4`, T1394). The unit
+tests, clippy and the cursor theme's check are a job of their own, which no part waits for. The verdict comes
+after about 8 minutes when runners are free (7 min 38 s to 7 min 53 s, runs 52425889766 and 52427243822 on
+2026-12-29): the build about 3 minutes, a part about 4. Without the slices it took 13 (run 52142566336), and
+with four parts that each built for themselves 23 (run 52132740676). Both architectures pass the same 8,272 lines.
 
 **A wait for the clients** (`caught_up`): where a step has nothing of its own to wait for, it asks each
 probe to `sync` (it has then taken all the compositor told it, and the compositor has its answers) and
