@@ -11,6 +11,8 @@ import time
 SOCKET = "/run/rouge-installer/installer"
 CALL = ["varlinkctl", "--json=short", "call", SOCKET, "com.rougeos.Installer.Watch", "{}"]
 TEST_IMAGE = "/usr/libexec/rouge-test"
+# A service that is starting anew closes the call: it is back within 5 s.
+PAUSES = (1, 2, 4)
 
 GONE = "The installer's screen cannot be shown on this computer."
 NOTHING = [GONE, "Nothing on it was changed.", "Switch the computer off and take the stick out."]
@@ -60,24 +62,35 @@ def ask(*more, timeout=200):
 
 
 def now():
-    try:
-        return next(iter(ask("--timeout=180")), None)
-    except (OSError, ValueError):
-        return None
+    """The state, or None. A call that is lost at once is made again; one that
+    took long is not."""
+    begun = time.monotonic()
+    for pause in (*PAUSES, None):
+        try:
+            if state := next(iter(ask("--timeout=180")), None):
+                return state
+        except (OSError, ValueError):
+            pass
+        if pause is None or time.monotonic() - begun > 10:
+            return None
+        time.sleep(pause)
 
 
 def end():
     """The state once nothing runs any more. A service that ended under the
     watcher is asked again: it says what became of the run."""
-    for _ in range(3):
+    pauses = list(PAUSES)
+    while True:
         try:
             for state in ask("--more", "--timeout=infinity"):
                 if state["state"] != "running":
                     return state
+                pauses = list(PAUSES)
         except (OSError, ValueError):
             pass
-        time.sleep(2)
-    return None
+        if not pauses:
+            return None
+        time.sleep(pauses.pop(0))
 
 
 def tell(lines):
