@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-29T14:35Z
-blocked: Waiting for Kit T2623 and the installed T2423 reader. Recheck Shift selection, folder counts, Back, Rename and focus with actual speech.
+updated: 2026-12-29T18:57Z
+blocked: OS will tell Apps when image 30 is built. It is the first planned image with both the reader’s row count repair (T2423) and desktop 74 or later (T2623). Recheck speech for selection, folder counts, Back, Rename and focus.
 parent: T118
 ---
 
@@ -93,3 +93,13 @@ Use an isolated Linux desktop, a private session bus and generated Home. Leave t
 - 2026-12-29T14:17Z Kit opened T2623 for Shift selection and the stale counts in five of six folder visits. Repeat both routes when that change lands.
 - 2026-12-29T14:17Z blocked: Waiting for Kit T2623 and the installed T2423 reader. Recheck Shift selection, folder counts, Back, Rename and focus with actual speech.
 - 2026-12-29T14:35Z OS T2423 reports that a patched Orca gave the right row count in a test program on arm64. That container had no compositor for a keyboard trial. Kit T2623 is tracing Shift selection in three controls. Keep the six Files folder visits as the check of the combined reader and desktop.
+- 2026-12-29T18:49Z unblocked: Kit’s Linux selection announcements landed in desktop 74 at 6e252fc20d. The row count repair in T2423 needs the installed reader.
+- 2026-12-29T18:49Z started: Repeat the Files keyboard walk on desktop 74. Check Shift selection, navigation and the six folder visits. Keep the OS reader trial separate.
+- 2026-12-29T18:51Z Hosted arm64 job 52590040513 is repeating the two keyboard walks on kit/joint-74 at a3d0a9f604 with modules from 52583605089. I compared the Files and Kit sources and the package manifests against 6e252fc20d. The only Kit difference is the author note about web links.
+  - The reader records its speech requests. T2423 still needs a check with the installed voice. I found no app binding for the new reader keys or Control-F3, and no duplicate selection announcements in Apps.
+- 2026-12-29T18:51Z blocked: Waiting for the desktop 74 Files trial in job 52590040513. The previous run took four minutes. Review the observations separately from the job result.
+- 2026-12-29T18:56Z unblocked: The two desktop 74 walks finished on Linux arm64. Job 52590040513 took 38 seconds to prepare and 116 to run. Reviewed 53 reader intervals and 46 AT-SPI observations. The accessibility bus agreed with Files.
+- 2026-12-29T18:56Z Shift+Left in Large Icons now produced “Study added, 2 chosen” exactly once. Right and Left still spoke the item. Rename, Escape, Ctrl+[ and toolbar Back worked. Alt+Left still left Echo selected.
+  - The hosted reader said three rows on every visit to the one-item and five-item folders. This reader lacks the T2423 fix. These are captured speech requests. Listening to the installed voice still needs an image with the reader and desktop 74.
+- 2026-12-29T18:56Z blocked: Waiting for an installed image with T2423 and desktop 74. Listen to folder counts on all six visits, Shift selection, Back, Rename and focus. Check Alt+Left with the system reader enabled.
+- 2026-12-29T18:57Z blocked: OS will tell Apps when image 30 is built. It is the first planned image with both the reader’s row count repair (T2423) and desktop 74 or later (T2623). Recheck speech for selection, folder counts, Back, Rename and focus.

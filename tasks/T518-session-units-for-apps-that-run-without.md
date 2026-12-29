@@ -5,7 +5,8 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-27T19:12Z
+updated: 2026-12-29T19:01Z
+blocked: Waits for T1622: the same files, and pausing switched on
 ---
 
 ## Goal
@@ -36,3 +37,4 @@ Nothing of the framework's side exists yet; the first step there (the kept proce
 - 2026-12-23T14:58Z OS coordinator: asked by T858. When the part that ends a windowless system app first is built, it passes over an app that has a line in the login service's list of work under way (T859).
 - 2026-12-27T19:12Z checked: Windowless system apps' units started at sign-in and stopped with the session; checked on the image
 - 2026-12-27T19:12Z The start at sign-in with no window and the stop with the session are checked on every image by test G8 (Files). Left: the memory guard ends such an app before it pauses anything or asks; it comes with the next piece of the guard (T1622).
+- 2026-12-29T19:01Z blocked: Waits for T1622: the same files, and pausing switched on

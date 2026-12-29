@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T17:25Z
+updated: 2026-12-29T19:05Z
 parent: T2479
 ---
 
@@ -45,3 +45,4 @@ Giving the folder more room at 90 % of the bookkeeping put the refusals off by a
   - Where no room can be had, the person is now warned: the figures say that nothing is free, and Settings counts the unused rest as kept.
   - All 530 unit tests pass. The test on a real file system is red without the change and green with it. In image 29.
 - 2026-12-29T17:25Z In image 29. Its first build is ending; the full run comes right after.
+- 2026-12-29T19:05Z In image 29, whose full run began at 18:34Z; it goes on with that run's result.

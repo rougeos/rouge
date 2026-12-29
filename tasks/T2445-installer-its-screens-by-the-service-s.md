@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T18:47Z
+updated: 2026-12-29T19:28Z
 parent: T1558
 ---
 
@@ -91,3 +91,4 @@ They are the system's own screens, drawn before there is a desktop, from the sam
   - The two warnings before erasing keep theirs, and now say that it is done before installing.
 - 2026-12-29T17:45Z The installer's whole check passes on arm64 and x86_64 on the joint branch, with the three new ones about the start-up keys (gh-52574369575, gh-52574398342; those jobs' reds are the dock's).
 - 2026-12-29T18:47Z On main (6e252fc20d): the warnings about little room and about start-up keys beside Windows. The start-up keys' own pages come with the 75th.
+- 2026-12-29T19:28Z On main (cbceefe867): the start-up keys' pages. Left: the owner's look at the pages, and the stick's own mode with the real service.

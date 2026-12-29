@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T05:03Z
+updated: 2026-12-29T19:11Z
 parent: T1922
 ---
 
@@ -86,3 +86,4 @@ The Chinese word list is the one that comes with fcitx5 (owner, 2026-12-28, in T
 - 2026-12-29T00:02Z On main (463cddb27f, full run 52404729987). Korean and Chinese by pinyin are in the development image, for the desktop to start.
 - 2026-12-29T01:42Z Nobody works on this now. Next: one start of the ARM image with Korean and pinyin, then zhuyin.
 - 2026-12-29T05:03Z assigned: os-coordinator
+- 2026-12-29T19:11Z arm64 rows begin on a Mac virtual machine, with the TEST image of base run 52568480452.

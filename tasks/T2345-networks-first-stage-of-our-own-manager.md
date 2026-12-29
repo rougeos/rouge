@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T17:46Z
+updated: 2026-12-29T19:11Z
 parent: T1901
 ---
 
@@ -111,3 +111,4 @@ Whoever builds it has not read NetworkManager's code (D411).
 - 2026-12-29T09:02Z The kernel that this stage needs is on main (95a99f198c). All tests of the cable pass with it on x86_64 (run 52464569007), those of a router that is away, of a slow switch and of odd answers among them. It stays off in every image.
   - Left: the same tests on the other processor, the way back after a start without a network, and a day on the test computer.
 - 2026-12-29T17:46Z Before our own network service may start by default: at a wake systemd's service can lose a wired address (T1547). Either a systemd with the repair that is proposed there, or a rule that keeps the wake signal from it, with a test that sleeps in the middle of the address check.
+- 2026-12-29T19:11Z arm64 rows begin on a Mac virtual machine, with the TEST image of base run 52568480452.
