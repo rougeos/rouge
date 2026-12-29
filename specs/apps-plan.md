@@ -86,7 +86,9 @@ Each time the sidebar would show “Safe to unplug” for an idle drive, require
 
 On image 27 with the newer Files bundle, the 296-point sidebar hid both the device and its status for Studio and Archive on one drive. Widening it to 320 points showed both. Once Kit lands `shortBadge` (T2631), try a shorter label where the full one cannot fit. Keep matching volumes distinguishable and preserve the full spoken name (T2031, T1974).
 
-On the same virtual disks a background writer finished with matching bytes. Twice, closing an editor just after Cancel in Save triggered another eject. Repeat that sequence with desktop 72 (T111). Pull a disk during eject and verify one system warning about that disk, with no action on a replacement bearing the same labels (T2580). On the first image with desktop 74, check that the Save question comes forward (T2630). Separately, fill the request queue and check that Files offers to try later (T2031).
+On image 28 with desktop 72, closing the trial editor just after Cancel in Save left the disk mounted in both attempts (T111). Files still said “In use” while the desktop said nothing was using the disk. With T2631, review “Eject before unplugging” for a drive that needs ejecting. Check that the Save question comes forward on desktop 74 (T2630).
+
+In two trials, the system warned once when a virtual disk was pulled after unmount but before eject finished. Files left the replacement disk with the same labels alone. Next, check a failed write followed by reopening the disk (T2580). T2031 also covers a pull while mounted, physical media, an interrupted transfer and a full request queue.
 
 Keep automatic closing off until Kit holds each volume before delivering files and all 50 handoffs in the [joint trial](16-files-app.md#external-disks) pass again (T2031, T2305, T2325). Check Open With, a selection split between apps, dragging to an app and the file dialog. Retry only files known to have missed delivery because the volume closed.
 

@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-29T18:15Z
-blocked: Waiting for OS to repeat the immediate Close and late eject on image 28 with T111 and T2580. Check the Save question after T2630 and the short label after T2631. The chooser and NTFS Save trials also need T659, T2035 and T2305.
+updated: 2026-12-29T18:39Z
+blocked: Waiting for desktop 74 for the sidebar and Save question (T2631, T2630). Remaining trials include a pull while mounted, physical media, interrupted transfers, the chooser and NTFS Save (T2305, T2035, T659).
 parent: T117
 ---
 
@@ -412,3 +412,13 @@ Start with a focused design round and the interface with the system. Check the i
   - The Save question coming forward (T2630) and the shorter sidebar labels (T2631) need desktop 74. Check the labels after Files adopts the new control.
 - 2026-12-29T18:15Z The combined images landed on main at 5388602ded with Files and desktop 72 at 5d1470103d. OS will announce installation after publication. Requested the two remaining disk checks for this build and separated the Save question trial for desktop 74.
 - 2026-12-29T18:15Z OS is running both eject cases on the image 28 virtual machine. The test PC is still awaiting publication.
+- 2026-12-29T18:36Z Repeated on image 28 (desktop 72) in a VM, 2 runs each: closing right after Cancel in Save no longer ejects; a disk pulled during an eject gives one warning for that disk and the one put in its place is left alone.
+- 2026-12-29T18:38Z Reviewed the image 28 arm64 VM screenshots, actions, journal and disk events from run 52553532420. One signed-in person used virtual disks and a stand-in editor. This was the image’s own Files and desktop 72.
+  - The two manual closes came 1.329 and 1.356 seconds after Cancel. In both trials the drive stayed mounted for 45 seconds, without a second eject request. The dialog offered Not Now and Eject (T111).
+  - Each pull occurred about 0.76 seconds after unmount while eject was pending. The two results were failed and gone. Each old disk had one warning. Files returned Home and both replacement disks with the same labels stayed closed (T2580).
+  - OS reports about 70 minutes of waiting for VM memory. The 2 GB trial ran out of memory with the development apps open. The 4 GB VM completed the checks. T2639 now separates VM memory from build slots.
+- 2026-12-29T18:38Z In both 45-second pictures Files still says “In use” beside the desktop’s “Nothing is using” message. The controller maps an open volume or a drive that needs ejecting to the same status. Neither proves that an app still holds it.
+  - Review “Eject before unplugging” with the shorter labels after Kit lands T2631. Keep the disk number for matching names and a full spoken label. Only a fresh safety check can show “Safe to unplug”.
+  - Shared the evidence with Kit. Asked OS to try a pull while still mounted during the next planned disposable VM trial. The Save question was brought forward by hand, so T2630 is still open.
+- 2026-12-29T18:38Z blocked: Waiting for desktop 74 for the sidebar and Save question (T2631, T2630). Remaining trials include a pull while mounted, physical media, interrupted transfers, the chooser and NTFS Save (T2305, T2035, T659).
+- 2026-12-29T18:39Z Kit confirmed the T111 and T2580 results. Asked OS to include a failed write followed by reopening the same volume during the next planned disk session if the setup permits. Check for one system warning and no stale advice to unplug.
