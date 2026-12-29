@@ -9,7 +9,7 @@ pub fn is_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= MAX_ID && !id.chars().any(is_taken_out)
 }
 
-fn is_taken_out(c: char) -> bool {
+pub(crate) fn is_taken_out(c: char) -> bool {
     c.is_control() || matches!(c, '\u{2028}' | '\u{2029}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
 }
 
