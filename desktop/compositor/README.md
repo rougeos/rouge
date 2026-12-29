@@ -2415,10 +2415,12 @@ What a client can and cannot do today:
     that runs now. A client cannot ask for it, and another piece's surface of that name is an ordinary
     one. The panel of a process that ends is let go with it, whatever still holds its connection.
   - Kept off the screen, it is out of the output's layer map: not drawn, not under the pointer,
-    never given the keyboard, not counted as seen. It is still told its size, the scale and that it
-    is on the output, and it gets its frame callbacks, at most one a refresh and only for what it
-    commits. So it can draw what changed before the key is pressed. Presentation feedback is answered
-    `discarded`, and a popup is dismissed at once.
+    never given the keyboard, not counted as seen. It is still told its size and the scale, and it
+    gets its frame callbacks, at most one a refresh and only for what it commits. So it can draw what
+    changed before the key is pressed. Its program is told which output that is for, by an enter and a
+    leave: a screen reader hears that what is in the panel is there and not showing (T2524), and the
+    program closes no panel as the main screen goes and another takes its place. Presentation feedback
+    is answered `discarded`, and a popup is dismissed at once.
   - It stands in the middle of the display, whatever edges it asks for and whatever the bar keeps, at
     the size it asks for, or the display's where it asks for 0.
   - It is ready when it has a buffer, asks for the keyboard exclusively and is on the top or the

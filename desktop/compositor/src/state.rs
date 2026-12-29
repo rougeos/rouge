@@ -4898,6 +4898,7 @@ impl WaylandDndGrabHandler for Comp {
 impl OutputHandler for Comp {
     fn output_bound(&mut self, output: Output, bound: WlOutput) {
         self.hiding_bound(&output, &bound);
+        self.kept_bound(&output, &bound);
     }
 }
 impl smithay::wayland::pointer_constraints::PointerConstraintsHandler for Comp {}
