@@ -170,21 +170,31 @@ def step(hc, renderer, target, work):
         b("d close sheet")
         press_window(on_b)
 
-        # A modal dialog comes while the app has yet to answer, and does not take the keyboard.
+        # A modal dialog comes while the app has yet to answer, and does not take the keyboard: another program's,
+        # as a portal's, while the person types.
         time.sleep(1.1)  # (a second is between two pings of an ordinary press)
-        b("pong-delay 600")
+        handle = b("d export main 1").split()[1]
+        c = hc.Probe(target, cenv)
+        probes.append(c)
+        c(f"d import i {handle}")
+        b("pong-delay 700")
         b("kevents")
         got(b)
         press(MENU + 10, 10)
         n = says(on_b, ["Control", "T"])
-        b("d open ask 200 150 445566 over=main modal")
-        kept = b("kevents")
-        nothing(b, answer(n), "with a modal dialog that came meanwhile")
-        say(kept == "kevents -", f"which the keyboard did not go to: {kept}")
+        for _ in range(2):
+            hc.press(ctl, 30)
+        c("d open ask 200 150 445566 modal via=i")
+        is_early, kept = answers(n) == [], b("kevents")
+        said = answer(n)
+        time.sleep(0.2)
+        events, _ = got(b)
+        say(is_early and kept == "kevents -", f"the dialog came before the answer, and the keyboard did not go to it: {is_early}, {kept}")
+        say(said == ["refused"] and events == ["30+0", "30-0"] * 2, f"with a modal dialog that came meanwhile: nothing is pressed: {said}, {events}")
         say(front() == on_b and focus().get("isDialog") is True, f"and its window is told as one with a dialog: {focus()}")
         b("pong-delay 0")
-        b("d close ask")
-        hc.wait_for(lambda: "isDialog" not in focus(), 3)
+        c.close()
+        say(hc.wait_for(lambda: "isDialog" not in focus(), 3), f"and as none once it has gone: {focus()}")
 
         # A modal window that has no parent.
         b("d open lone 200 150 778899 modal")

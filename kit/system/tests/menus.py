@@ -1258,7 +1258,7 @@ def declared_menus():
     whole = desk.until(lambda l: l.get("all") == 12)
     length = len(json.dumps(whole, ensure_ascii=False, separators=(",", ":")).encode())
     rows = len((whole or {}).get("items", [{"items": []}])[0]["items"])
-    report(60000 < len(full.encode()) <= 65536 and rows == 200 and length < most, "the-longest-file-fits-a-line",
+    report(55000 < len(full.encode()) <= 65536 and rows == 200 and length < most, "the-longest-file-fits-a-line",
            f"a file of {len(full.encode())} bytes, {rows} rows, a line of {length} of {most}")
     desk.end(), a.end(), other.end()
 

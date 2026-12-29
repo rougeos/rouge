@@ -530,7 +530,7 @@ mod tests {
 
     #[test]
     fn what_the_entry_says() {
-        let entry = Entry::read(b"[Desktop Entry]\nName=Web\nName[fr] = Toile\nGenericName=Browser\n[Desktop Action new-window]\nName=New Window\n");
+        let entry = Entry::read(b"[Desktop Entry]\nName=Web\nName[fr] = Toile\nGenericName=Browser\n[Desktop Action new-window]\nName=New Window\n").expect("an entry");
         let told = |title: &str, action: &str| {
             let menus = [json!({ "title": en(title), "items": [{ "title": en("A"), "action": action }] })];
             json!({ "version": 1, "menus": menus }).to_string()
