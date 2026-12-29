@@ -19,7 +19,7 @@ HELPER = KIT / "packages/system/test/fakeHelper.mjs"
 sys.path.insert(0, str(KIT / "tests/lib"))
 from checks import check, failures
 from driving import click, key, wait_for
-from kitapp import App, find
+from kitapp import App, centre, find, pointer
 from reading import node, walk
 
 QUIT = "taskManager-quit"
@@ -135,6 +135,32 @@ def warning(app, case, *expected):
     return words
 
 
+def aim(home):
+    # On image 28 a change in the sort order selected a neighbour before the click.
+    # Change a live reading after aiming, then click at the original coordinates.
+    with window(home) as app:
+        click(app, "taskManager-table-h-memory")
+        x, y = centre(app, SKETCH)
+        pointer("move", int(x), int(y))
+        stats = home / "app.slice/app-org.example.Sketch.service/memory.stat"
+        # The reader keeps this counter open between polls. Update its digits in place.
+        with stats.open("r+b") as counter:
+            counter.write(b"anon 60000000\n")
+
+        def refreshed():
+            pointer("move", int(x) + 1, int(y))
+            pointer("move", int(x), int(y))
+            return "60 MB" in node(app, SKETCH).get("label", "")
+
+        check("task-manager.live-reading", wait_for(refreshed), node(app, SKETCH))
+        pointer("click")
+        check("task-manager.aim", wait_for(lambda: "selected" in node(app, SKETCH).get("states", [])),
+              node(app, QUIT).get("label"))
+        check("task-manager.resume-sort", wait_for(lambda: abs(centre(app, SKETCH)[1] - y) > 1),
+              node(app, SKETCH).get("bounds"))
+        writes(home, "aim")
+
+
 def exercise(home):
     with window(home) as app:
         buttons(app, "empty", False)
@@ -226,6 +252,7 @@ if __name__ == "__main__":
             check("task-manager.unavailable", empty, node(shipped, "taskManager-table-empty").get("label"))
             buttons(shipped, "unavailable", False)
             capture(shipped, "unavailable")
+        aim(Path(root) / "aim")
         exercise(Path(root) / "actions")
         refusal(Path(root) / "refusal")
     sys.exit(len(failures))
