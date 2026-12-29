@@ -791,8 +791,11 @@ def heard():
                 wait_for(lambda: said(e.lines), 5)
                 time.sleep(0.5)
             told.append((came, said(e.lines)))
-        check("notices.heard.the-first", up and told[0] == (True, ["Chat: Mia"]), {"told": told[0]})
-        check("notices.heard.the-next", told[1][0] and told[1][1][:1] == ["Chat: Ben"], {"told": told[1]})
+        check("notices.heard.the-first", up and told[0] == (True, ["Chat: Mia. Lunch?"]), {"told": told[0]})
+        check("notices.heard.the-next", told[1][0] and told[1][1][:1] == ["Chat: Ben. Are you there?"], {"told": told[1]})
+        # And at the focus: what one presses to open it says the text after its name.
+        opens = [(x.get("label"), x.get("description")) for x in n.nodes(r"banner-app-\d+-open")]
+        check("notices.heard.the-text-at-the-focus", bool(opens) and all(d for _, d in opens) and any(d == "Are you there?" for _, d in opens), {"told": opens})
     except (LookupError, RuntimeError) as e:
         check("notices.heard.run", False, {"error": repr(e)})
     finally:
