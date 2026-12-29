@@ -4,6 +4,7 @@
 
 use crate::names;
 use crate::procs::Stat;
+use rouge_peer::PEOPLE;
 use std::ffi::CString;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
@@ -30,8 +31,6 @@ pub static SAID_TOO_MANY: AtomicBool = AtomicBool::new(false);
 const MOST_BELOW: usize = 512;
 /// The most of one group's list of processes that is read.
 const MOST_PROCS: u64 = 1 << 20;
-/// People's IDs (login.defs); root's manager and system users' are not looked at.
-const PEOPLE: std::ops::RangeInclusive<u32> = 1000..=60000;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unit {

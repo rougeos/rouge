@@ -85,7 +85,7 @@ impl Hub {
 
     /// Whose session is at the screen; None: nobody's, or it cannot be told.
     pub fn person(&self) -> Option<u32> {
-        screen::person(&(self.at_screen)()?)
+        (self.at_screen)().and_then(|s| rouge_peer::person_at(s.uid, &s.class))
     }
 
     fn inner(&self) -> MutexGuard<'_, Inner> {

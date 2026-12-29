@@ -34,7 +34,7 @@ pub fn accounts(peer: &dyn Peer, group: &dyn Fn(i32) -> Option<String>) -> Optio
 /// On the desktop's socket.
 pub fn leader(peer: &dyn Peer) -> Option<Who> {
     let uid = peer.uid()?;
-    if !(1000..=60000).contains(&uid) {
+    if !rouge_peer::PEOPLE.contains(&uid) {
         return None;
     }
     let s = rouge_peer::session::leads(peer, PAM_SERVICE)?;

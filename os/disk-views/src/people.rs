@@ -5,10 +5,10 @@
 use std::ffi::CStr;
 use std::os::fd::BorrowedFd;
 
+use rouge_peer::PEOPLE;
+
 use crate::sys;
 
-/// The accounts of people.
-const PEOPLE: std::ops::RangeInclusive<u32> = 1000..=60000;
 const SEAT: &str = "seat0";
 
 #[derive(Clone, Debug, PartialEq, Eq)]

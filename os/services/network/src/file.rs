@@ -3,11 +3,11 @@
 //! read. No file means "not known". The folder is the base's, there from the
 //! start of the computer and never replaced, so that a watch on it holds.
 
-use std::fs::{self, OpenOptions, Permissions};
-use std::io::{self, ErrorKind, Write};
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
+
+use rouge_peer::state;
 
 use crate::messages::State;
 
@@ -17,18 +17,11 @@ pub struct StateFile {
     said: Option<State>,
 }
 
-fn remove(path: &Path) -> io::Result<()> {
-    match fs::remove_file(path) {
-        Err(e) if e.kind() != ErrorKind::NotFound => Err(e),
-        _ => Ok(()),
-    }
-}
-
 impl StateFile {
     /// Takes away what an earlier process left.
     pub fn new(folder: &Path) -> io::Result<StateFile> {
         let file = StateFile { path: folder.join("state.json"), new: folder.join(".state.json.new"), said: None };
-        remove(&file.path)?;
+        state::remove(&file.path)?;
         Ok(file)
     }
 
@@ -41,15 +34,8 @@ impl StateFile {
             return Ok(());
         }
         match &state {
-            None => remove(&self.path)?,
-            Some(state) => {
-                remove(&self.new)?;
-                let mut f = OpenOptions::new().write(true).create_new(true).mode(0o600).open(&self.new)?;
-                f.write_all(state.text().as_bytes())?;
-                f.write_all(b"\n")?;
-                f.set_permissions(Permissions::from_mode(0o644))?;
-                fs::rename(&self.new, &self.path)?;
-            }
+            None => state::remove(&self.path)?,
+            Some(state) => state::publish(&self.path, &self.new, state.text().as_bytes(), 0o644)?,
         }
         self.said = state;
         Ok(())
