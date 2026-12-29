@@ -32,6 +32,7 @@ const app = (name: ApprovedApp, condition: DockCondition = "closed"): DockApp =>
   icon: approvedIconFile(name),
   condition,
   isKept: true,
+  isSystem: true,
   isInFront: false,
   state: undefined,
   windows: [],
@@ -43,7 +44,7 @@ const USUAL: readonly DockApp[] = [
 ];
 
 /** An app with no icon among them, as another maker's may be. */
-const NO_ICON: DockApp = { ...app("Files", "running"), id: "org.example.Chess", name: "Chess", icon: undefined, isKept: false };
+const NO_ICON: DockApp = { ...app("Files", "running"), id: "org.example.Chess", name: "Chess", icon: undefined, isKept: false, isSystem: false };
 
 const STATES: readonly DockApp[] = [app("Files"), app("Browser", "running"), app("Mail", "starting"), app("Messages", "late"), app("Notes", "stuck"), app("Music", "ended"), NO_ICON];
 
@@ -121,7 +122,7 @@ const Shown: FC<ShownProps> = props => {
     <Fakes
       fakes={[
         ...approvedIconFakes(),
-        fake(useDockApps, () => ({ apps, minimized, movingApp: undefined, onLauncher: nothing, onPress: nothing, onAsk: nothing, onBring: nothing, onMove: nothing, onKeep: nothing, onDismiss: nothing, onForceQuit: nothing })),
+        fake(useDockApps, () => ({ apps, minimized, movingApp: undefined, onLauncher: nothing, onPress: nothing, onAsk: nothing, onBring: nothing, onMove: nothing, onKeep: nothing, onDismiss: nothing, onQuit: nothing, onForceQuit: nothing })),
         fake(useDockFolders, () => ({ folders, onOpenItem: nothing, onOpenFolder: nothing, onView: nothing, onRemove: nothing })),
       ]}
     >
