@@ -200,7 +200,9 @@ def opens(desk):
         desk.press()
         answer = desk.choose(choices=offered)
         check(f"{what}: canceled, and the press is not spent", answer == (CANCELED, {}) and not desk.compositor.asked, (answer, desk.compositor.asked))
-    check("the log says once that there is no browser", desk.log().count("there is no web browser") == 1, desk.log().count("there is no web browser"))
+    # (Which of the two, the computer's own browsers decide; the program's unit tests hold the words.)
+    said = [desk.log().count(why) for why in ("there is no web browser", "the front end offers no web browser")]
+    check("the log says once why no browser is used", max(said) == 1, said)
 
 
 def limits(desk):

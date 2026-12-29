@@ -3,7 +3,7 @@
 //! Its first caller is the portal service, which opens a web link for a sandboxed app (desktop/portal).
 
 use smithay::{
-    reexports::wayland_server::{Client, DataInit, DisplayHandle, New, Resource, backend::GlobalId},
+    reexports::wayland_server::{Client, DataInit, DisplayHandle, New, backend::GlobalId},
     wayland::{Dispatch2, GlobalDispatch2},
 };
 
