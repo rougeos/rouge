@@ -162,8 +162,6 @@ struct Job {
     /// Of the order that asked for it, and when that was.
     number: u64,
     at: Instant,
-    /// The socket's unit was asked for.
-    has_asked: bool,
     step: Step,
     /// The connection was there before it, and it was not tried anew.
     may_retry: bool,
@@ -268,7 +266,7 @@ impl Machine {
         self.until = order.at + if self.is_cold { COLD } else { LIMIT };
         self.is_on = order.is_on;
         let number = order.number;
-        self.job = order.said.map(|said| Job { said, number, at: order.at, has_asked: false, step: Step::Cancel, may_retry: false });
+        self.job = order.said.map(|said| Job { said, number, at: order.at, step: Step::Cancel, may_retry: false });
         match &mut self.conn {
             Conn::None => {}
             Conn::Connecting(_) => self.drop_link(acts),
@@ -347,7 +345,8 @@ impl Machine {
                 if self.place == Place::Stick {
                     self.until = job.at + COLD;
                 }
-                if self.place == Place::Person && !std::mem::replace(&mut job.has_asked, true) {
+                // (Here alone: a later try of the same connection asks for nothing.)
+                if self.place == Place::Person {
                     acts.push(Act::Socket);
                 }
                 return acts.push(Act::Connect);
