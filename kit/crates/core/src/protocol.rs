@@ -1042,7 +1042,8 @@ pub enum Event {
     #[serde(rename = "pointer")]
     Pointer { id: NodeId, x: f32, y: f32 },
     /// For a node listening for [`listen::ALT_KEY`] that has the focus: whether Option (Alt) is held,
-    /// at each change of a modifier, and as the node gets the focus (a menu that opens with it down).
+    /// at each change of a modifier, which a popup is also told as it gets the keyboard; false as the
+    /// keyboard is lost.
     #[serde(rename = "altkey")]
     AltKey { id: NodeId, held: bool },
     /// The menu the system showed for the [`Request::SystemMenu`] numbered `id` is gone: `value`
