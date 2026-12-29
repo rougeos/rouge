@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T13:50Z
+updated: 2026-12-29T14:50Z
 parent: T826
 ---
 
@@ -33,3 +33,6 @@ It waits for dev mode's switch and for the network of each person's apps (T2143)
 - 2026-12-29T13:49Z A start that fails now costs one try and rouge-env says why. Image 27's head is merged in. Tests pass on a Linux machine; no image build; local for the coordinator to read.
 - 2026-12-29T13:50Z Each environment has a container engine of its own that sees only its folders and has a user namespace of its own. Containers with networks of their own work in it, as compose projects need. A start that fails says why.
   - It is in the twenty-eighth joint branch. Renaming, changing folders and ending an idle engine come next.
+- 2026-12-29T14:40Z Rename, other folders, an engine that ends without containers, dev mode off and a new network: written; all 17 rows of the engine test pass in a Linux machine (arm64). Local commit, not pushed.
+- 2026-12-29T14:50Z Rename, other folders, an engine that ends five minutes after its last container, and an end at once when dev mode goes off: read and in image 29. A call that comes while the engine ends is not lost.
+  - Both outside readers get the service now, before its first piece goes to main with image 28.
