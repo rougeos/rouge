@@ -183,25 +183,27 @@ def farthest(hc, path):
 
 
 def farthest_parts(hc, path):
-    """A window with parts in parts, as deep as they may be, each at the farthest place from the one it is in and shown
-    as large as can be, and the window's edges as far."""
+    """A window with parts in parts, as deep as they may be, two in each, at the farthest places from the one they are
+    in and shown as large as can be, and the window's edges as far."""
     lowest, most = 1 << 31, (1 << 31) - 1
     for x in (lowest, most):
         for edge in (lowest, most, 0):
             w = hc.HandWritten(path)
             picture, viewports = w.buffer(64, 64), w.bind("wp_viewporter", 1)
             window = w.window(picture)
-            tree = [window]
+            tree, others = [window], []
             for _ in range(32):
-                part = w.part(tree[-1])
-                w.ask(w.last, 1, hc.wire_words(x, x))  # (the part's own object, made last)
-                sized = w.new()
-                w.ask(viewports, 1, hc.wire_words(sized, part))
-                w.ask(sized, 2, hc.wire_words(most, most))
-                w.shows(part, picture)
-                tree.append(part)
+                # Two in the last one, as far apart as can be; the next two are in the second.
+                for at, kept in ((x ^ 0xFFFFFFFF, others), (x, tree)):
+                    part = w.part(tree[-1])
+                    w.ask(w.last, 1, hc.wire_words(at, at))  # (the part's own object, made last)
+                    sized = w.new()
+                    w.ask(viewports, 1, hc.wire_words(sized, part))
+                    w.ask(sized, 2, hc.wire_words(most, most))
+                    w.shows(part, picture)
+                    kept.append(part)
             w.ask(window + 1, 3, hc.wire_words(edge, edge, most, most))
-            for each in reversed(tree):
+            for each in others + tree[::-1]:
                 w.ask(each, 6)
             yield w.answered()
             w.s.close()
