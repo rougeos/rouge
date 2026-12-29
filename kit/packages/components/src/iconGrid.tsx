@@ -20,6 +20,10 @@
 // a drawing in colors (drawn-icons.ts: a folder) has neither, and is the ordinary one when it is
 // selected too, since the shape behind it is gray (T2386).
 //
+// A menu for the items: inside a ContextMenu whose entries are made for the rows, as around the table
+// (row-menu.ts); the outline of an item it alone is about goes around the item's own shape, as the
+// ring does. The space under an item, up to the next line, is no item's.
+//
 // A press on the empty ground between and after the items clears the selection, unless Shift or
 // Command is held, and gives the grid the focus.
 import { useCallback, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
@@ -34,6 +38,7 @@ import { EmptyContent } from "./emptyContent.tsx";
 import { isDrawnIcon, type DrawnIcon } from "./drawn-icons.ts";
 import { DrawnIconPicture } from "./drawnIconPicture.tsx";
 import { useForced, type ForcedState } from "./preview.tsx";
+import { GRID_KEYS_WITH_MENU, MENU_KEY, MENU_KEYS, noMenu, useRowMenu } from "./row-menu.ts";
 import { Row } from "./row.tsx";
 import { useMetrics, wrappingLabelStyle } from "./scale.ts";
 import { GRID_KEYS, useSelectable } from "./selectable.ts";
@@ -71,6 +76,8 @@ interface Cell {
   readonly isFaded: boolean;
   /** The keyboard's item, when it draws the focus ring. */
   readonly isCursor: boolean;
+  /** The item an open menu is about, when the selection does not say so. */
+  readonly isOutlined: boolean | undefined;
   /** It opens nothing (`isOpenable`). */
   readonly isShut: boolean;
 }
@@ -216,6 +223,11 @@ const Tile = tiwi(Column)`
   w-full
 `;
 
+// The item's own room, without the space under it: where a menu is about this item.
+const ItemFrame = tiwi(Column)`
+  w-full
+`;
+
 const Item = tiwi(Column)`
   items-center
   px-0.5
@@ -244,6 +256,17 @@ const Cursor = tiwi.view`
       ring-inset
     `,
   }}
+`;
+
+// Around the item a menu is about, when it is not selected (row-menu.ts): the ring's look and shape.
+const Outline = tiwi.view`
+  absolute
+  inset-0
+  rounded-lg
+  corner-continuous
+  ring-2
+  ring-focus-ring
+  ring-inset
 `;
 
 const IconBox = tiwi(Column)`
@@ -396,8 +419,20 @@ export function IconGrid<T>(props: IconGridProps<T>) {
     grid: { columns, isRtl: direction === "rtl" },
     text: (k) => (places.has(k) ? title(items[places.get(k)!]!) : ""),
   });
+  const menu = useRowMenu({
+    order, disabled, selected: s.state.selected, cursor: s.state.cursor,
+    elementOf: (item) => `${testID}-${item}`,
+    isFocused: s.focused,
+    holder: s.wrapRef,
+    isEditing,
+    keep: s.keep,
+    blankPlace: () => {
+      const r = s.bodyRef.current ? native.rect(s.bodyRef.current) : undefined;
+      return r ? [r[0] + INSET, r[1] + INSET] : undefined;
+    },
+  });
   const isPreview = useFocusPreview();
-  const isFocused = s.focused || !!editing || !!forced.forceState?.includes("focus") || isPreview;
+  const isFocused = (menu ? menu.isFocused : s.focused) || !!editing || !!forced.forceState?.includes("focus") || isPreview;
   const look = useSelectionLook(ownLook, "list");
   const family = selectionFamily(look, isFocused);
   const drawnOf = useDrawnIcons(iconSize);
@@ -410,6 +445,10 @@ export function IconGrid<T>(props: IconGridProps<T>) {
     }
   };
   const onKey = (e: KeyDownEvent) => {
+    if (menu && e.key === MENU_KEY) {
+      menu.openForSelection();
+      return;
+    }
     if (onKeyDown?.(e) === true) {
       return;
     }
@@ -491,8 +530,10 @@ export function IconGrid<T>(props: IconGridProps<T>) {
       const picture = pictures?.[i] ?? null;
       const isSelected = s.state.selected.has(k);
       const sel = disabled.has(k) ? "off" : isSelected ? family : "rest";
-      const isCursor = s.state.cursor === k && !(isSelected && selectionShowsFocus(look));
-      const sources = [item, picture, drawing, sel, isCursor, shut.has(k)];
+      // While a menu is open there is no ring but the one on the item it is about.
+      const isCursor = s.state.cursor === k && !(isSelected && selectionShowsFocus(look)) && !menu?.isOpen;
+      const isOutlined = menu?.outlined === k || undefined;
+      const sources = [item, picture, drawing, sel, isCursor, isOutlined, shut.has(k)];
       const old = cache.current.get(k);
       if (old?.sources.every((v, n) => v === sources[n])) {
         next.set(k, old);
@@ -500,14 +541,14 @@ export function IconGrid<T>(props: IconGridProps<T>) {
       }
       const cell: Cell = {
         key: k, title: title(item), glyph: isDrawnIcon(shape) ? undefined : shape, drawing, ink: iconTone?.(item) ?? "secondary", picture,
-        sel, isSelected, isFaded: sel === "off", isCursor, isShut: shut.has(k),
+        sel, isSelected, isFaded: sel === "off", isCursor, isOutlined, isShut: shut.has(k),
       };
       next.set(k, { sources, cell });
       return cell;
     });
     cache.current = next;
     return out;
-  }, [items, order, s.state.selected, s.state.cursor, disabled, family, look, title, icon, iconTone, pictures, drawnOf, shut]);
+  }, [items, order, s.state.selected, s.state.cursor, menu?.isOpen, menu?.outlined, disabled, family, look, title, icon, iconTone, pictures, drawnOf, shut]);
 
   const text = { size: m.text, lh: m.line };
   // Selected or not, so that a selection moves nothing.
@@ -515,57 +556,65 @@ export function IconGrid<T>(props: IconGridProps<T>) {
   const box = { w: iconSize, h: iconSize };
 
   // An item, written once for the template and for the one item React draws (`editing`).
-  const drawItem = (r: Cell, v: CellValues, field?: ReactNode) => (
-    <Tile role="none" style={{ h: lineHeight }}>
-      <Item
-        role="gridcell"
-        aria-label={r.title}
-        aria-selected={r.isSelected}
-        aria-disabled={r.isFaded}
-        testID={`${testID}-${r.key}`}
-        focusable={false}
-        pressSelects
-        $faded={r.isFaded}
-        style={{ h: itemHeight }}
-        onPress={(e: PressEvent) => {
-          // The press that left the field, where the app kept the edit.
-          if (isEditing.current) {
-            return;
-          }
-          const key = String(r.key);
-          s.live.current(key, { shift: e.shift, cmd: e.cmd, alt: e.alt });
-          // The second press of a double press opens what the first selected.
-          if (e.count >= 2 && !e.shift && !e.cmd) {
-            open.current(key);
-          }
-        }}
-        accessibleActions={onOpen ? [{ name: t`Open`, isDisabled: r.isShut, onInvoke: () => {
-          // Asked while a name is edited: the draft, the field and the selection stay.
-          if (isEditing.current) {
-            return;
-          }
-          const key = String(r.key);
-          s.live.current(key, { shift: false, cmd: false, alt: false });
-          open.current(key);
-        } }] : undefined}
-      >
-        {field ? undefined : <Cursor role="none" $cur={r.isCursor} />}
-        <IconBox role="none" $ink={v.ink} style={box}>
-          <IconBack role="none" $sel={v.sel} />
-          {when(v.hasNoPicture, when(r.glyph, <Glyph glyph={r.glyph!} filled={isIconFilled} stroke={1.25} style={box} />))}
-          {when(v.hasNoPicture, when(r.drawing, <DrawnIconPicture picture={r.drawing!} size={iconSize} windows="all" testID={`${testID}-${r.key}-drawing`} />))}
-          {when(r.picture, <Picture source={{ pixels: r.picture! }} $size={`${iconSize}`} testID={`${testID}-${r.key}-picture`} isDecorative />)}
-        </IconBox>
-        {field ? (
-          <NameEdit role="none" style={{ h: m.height }}>{field}</NameEdit>
-        ) : (
-          <NameBox role="none" $sel={v.sel} style={namePadding}>
-            <Name style={text}>{r.title}</Name>
-          </NameBox>
-        )}
-      </Item>
-    </Tile>
-  );
+  const drawItem = (r: Cell, v: CellValues, field?: ReactNode) => {
+    // Heard by the item's frame as well as by the item, which is passed over when it is disabled.
+    const onContextMenu = !menu ? undefined : field ? noMenu : (at: { x: number; y: number }) => menu.onPress(String(r.key), at);
+    return (
+      <Tile role="none" style={{ h: lineHeight }}>
+        <ItemFrame role="none" style={{ h: itemHeight }} onContextMenu={onContextMenu}>
+          <Item
+            role="gridcell"
+            aria-label={r.title}
+            aria-selected={r.isSelected}
+            aria-disabled={r.isFaded}
+            testID={`${testID}-${r.key}`}
+            focusable={false}
+            pressSelects
+            $faded={r.isFaded}
+            style={{ h: itemHeight }}
+            onContextMenu={onContextMenu}
+            onPress={(e: PressEvent) => {
+              // The press that left the field, where the app kept the edit.
+              if (isEditing.current) {
+                return;
+              }
+              const key = String(r.key);
+              s.live.current(key, { shift: e.shift, cmd: e.cmd, alt: e.alt });
+              // The second press of a double press opens what the first selected.
+              if (e.count >= 2 && !e.shift && !e.cmd) {
+                open.current(key);
+              }
+            }}
+            accessibleActions={onOpen ? [{ name: t`Open`, isDisabled: r.isShut, onInvoke: () => {
+              // Asked while a name is edited: the draft, the field and the selection stay.
+              if (isEditing.current) {
+                return;
+              }
+              const key = String(r.key);
+              s.live.current(key, { shift: false, cmd: false, alt: false });
+              open.current(key);
+            } }] : undefined}
+          >
+            {field ? undefined : <Cursor role="none" $cur={r.isCursor} />}
+            {menu && !field ? when(r.isOutlined, <Outline role="none" />) : undefined}
+            <IconBox role="none" $ink={v.ink} style={box}>
+              <IconBack role="none" $sel={v.sel} />
+              {when(v.hasNoPicture, when(r.glyph, <Glyph glyph={r.glyph!} filled={isIconFilled} stroke={1.25} style={box} />))}
+              {when(v.hasNoPicture, when(r.drawing, <DrawnIconPicture picture={r.drawing!} size={iconSize} windows="all" testID={`${testID}-${r.key}-drawing`} />))}
+              {when(r.picture, <Picture source={{ pixels: r.picture! }} $size={`${iconSize}`} testID={`${testID}-${r.key}-picture`} isDecorative />)}
+            </IconBox>
+            {field ? (
+              <NameEdit role="none" style={{ h: m.height }}>{field}</NameEdit>
+            ) : (
+              <NameBox role="none" $sel={v.sel} style={namePadding}>
+                <Name style={text}>{r.title}</Name>
+              </NameBox>
+            )}
+          </Item>
+        </ItemFrame>
+      </Tile>
+    );
+  };
   const edited = editing ? cells[editIndex] : undefined;
   const editedItem = editing && edited ? {
     key: editing.item,
@@ -596,7 +645,7 @@ export function IconGrid<T>(props: IconGridProps<T>) {
   return (
     <Frame
       ref={s.wrapRef}
-      $ring={s.state.selected.size > 0 && selectionShowsFocus(look) ? "quiet" : "item"}
+      $ring={menu?.isOpen || (s.state.selected.size > 0 && selectionShowsFocus(look)) ? "quiet" : "item"}
       className={className}
       role="grid"
       aria-label={label}
@@ -607,7 +656,7 @@ export function IconGrid<T>(props: IconGridProps<T>) {
       forceState={forced.forceState}
       // While a name is edited its field has the keys: a letter typed there selects no item. The controls of an
       // empty grid keep theirs, as a list's.
-      keys={editing ? EDITING_KEYS : hasEmptyContent ? undefined : GRID_KEYS}
+      keys={editing ? EDITING_KEYS : hasEmptyContent ? (menu ? MENU_KEYS : undefined) : menu ? GRID_KEYS_WITH_MENU : GRID_KEYS}
       onKeyDown={onKey}
       // Its own focus or that of what is in it: the field of an edit gives it back without the
       // selection ever changing its color.
