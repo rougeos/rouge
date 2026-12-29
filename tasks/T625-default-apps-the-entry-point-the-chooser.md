@@ -2,10 +2,10 @@
 id: T625
 title: Default apps: the entry point, the chooser, and the portal's chooser backend
 status: in-progress
-owner: t625-links
+owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-29T05:47Z
+updated: 2026-12-29T06:36Z
 ---
 
 ## Goal
@@ -323,3 +323,6 @@ Lean: 1
 - 2026-12-29T05:38Z Both outside readings have started, over the desktop's half and the base's half together.
 - 2026-12-29T05:43Z Both outside readings received, judged. One repair round on the desktop's half; the base's half stands.
 - 2026-12-29T05:47Z Web links: both outside readings received, judged; the repairs are on kit/t625-links (25f6c203e5), and the branch's trial runs on both processors (run 52459068454).
+- 2026-12-29T06:32Z Web links: the branch's own half is done on kit/t625-links (head b7d5b3fa48); the desktop run 52462369237 is green on both processors. Not on main: the portal does not name the interface until the base system's change to the front end.
+- 2026-12-29T06:36Z Our half is joined into kit/joint-70: a press on a web link in a sandboxed app opens the person's browser. Whole desktop run green on both processors (52462369237). The base's half, the portal's line and the front end's patch, comes with the image.
+- 2026-12-29T06:36Z assigned: kit-coordinator

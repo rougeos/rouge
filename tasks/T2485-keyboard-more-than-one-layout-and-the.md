@@ -2,10 +2,10 @@
 id: T2485
 title: Keyboard: more than one layout, and the way from one to the next
 status: in-progress
-owner: t2219-lock-works
+owner: t2485-shortcuts
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T05:28Z
+updated: 2026-12-29T07:12Z
 parent: T1797
 ---
 
@@ -89,3 +89,6 @@ The key that goes to the next one, the menu bar's item and the list in the accou
   - Settings' page to add a layout is a draft on kit/t2485-settings. It waits for the owner's look; then come its checks.
 - 2026-12-29T04:31Z Nobody works on it at the moment: what is left waits for the owner, an image or a later build, and the coordinator holds it.
 - 2026-12-29T05:28Z The Keyboard page of Settings comes with the apps' own commit in the desktop's 70th build (a30cd54453, green on both processors). The draft on kit/t2485-settings is not used. The look stays open for the owner.
+- 2026-12-29T07:08Z assigned: t2485-shortcuts
+- 2026-12-29T07:08Z The open line is in work: shortcuts pressed after a switch between two layouts of one list.
+- 2026-12-29T07:12Z Shortcuts after a switch: a new step layout_shortcuts (US, French, Russian), and translate_sync after a new keymap, so that another maker's app with Command held stays told Control (kit/t2485-shortcuts f99878feb4). Runs under way: gh-52470682517 (arm64, with faults), gh-52470695837 (x86_64).

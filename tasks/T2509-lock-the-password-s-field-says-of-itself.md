@@ -1,11 +1,11 @@
 ---
 id: T2509
 title: Lock: the password's field says of itself what the administrator's question's says
-status: in-progress
+status: done
 owner: t1922-typing-build
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T04:31Z
+updated: 2026-12-29T06:12Z
 parent: T2380
 ---
 
@@ -21,7 +21,7 @@ The password's field on the locked screen and on the sign-in screen is like the 
 
 - [x] The locked screen's field and the sign-in screen's are built like the question's
 - [x] The same drawing as today, seen in the canvas pictures of both
-- [ ] The program's tests check it, and it is seen red with the change taken out
+- [x] The program's tests check it, and it is seen red with the change taken out
 
 ## Log
 
@@ -39,3 +39,9 @@ The password's field on the locked screen and on the sign-in screen is like the 
   - Another fault, one that this line can see, is being tried: gh-52447518481.
 - 2026-12-29T04:24Z The piece is with the coordinator now: its author's session has ended, its runs go on, and the coordinator reads their results.
 - 2026-12-29T04:31Z In the desktop's 69th build (kit/joint-69), which is being tested whole. It waits for that landing.
+- 2026-12-29T06:12Z checked: The program's tests check it, and it is seen red with the change taken out
+- 2026-12-29T06:12Z done
+
+## Result
+
+The locked screen's field and the sign-in screen's say of themselves what the administrator's question's says. The program's own test holds it and was red with the old field. On main in 74d797e860.

@@ -2,10 +2,10 @@
 id: T2534
 title: Qt and KDE's apps: our font and colors, from a file of ours
 status: in-progress
-owner: t2534-kde
+owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T05:43Z
+updated: 2026-12-29T06:53Z
 parent: T482
 ---
 
@@ -37,3 +37,15 @@ Known limit: Dolphin turns only in part until it is opened again. The cause is n
 - 2026-12-29T05:38Z The desktop's half is built (kit/t2534-kde f1f4695bb0): KDE's and Qt's apps take our font and colors, checked with four such apps, 82 checks, none red.
   - Both outside readings of it have started. The base's half (a few lines of the Flatpak settings) follows when ours is on main.
 - 2026-12-29T05:43Z Both outside readings received, judged. One repair round: the colors come from the framework's own accent rule, so that words stay readable with every accent.
+- 2026-12-29T06:08Z Repair round done on kit/t2534-kde: both outside readings received, judged.
+  - Four apps with the real writer and portal: 83 checks, 0 red (gh-52459145556). Portal unit tests and clippy pass after a test-only fix, and the accent faults are red (gh-52461444373).
+  - The unit now writes three folders only; it needs the base system's tmpfiles lines in the same change as the pin.
+- 2026-12-29T06:12Z Read again and joined into kit/joint-70. The selection, the links and the ordinary words can be read over a grid of accents.
+  - The base system's lines come with the image that has it: three in the Flatpak settings, four that make the folders for a new account.
+- 2026-12-29T06:30Z assigned: kit-coordinator
+- 2026-12-29T06:30Z Joined into kit/joint-70. What is left is the whole runs of that branch and its landing.
+- 2026-12-29T06:53Z Three variables, with and without (x86_64, real Flatpaks, run gh-52466143742, 36 starts).
+  - Worse with them: KCalc in dark with our kdeglobals missing (folder there or not) is unreadable (white display, grey buttons and menu with barely visible words); without the variables it is correctly dark. Light is fine.
+  - No difference seen: KClock, Telegram, calibre, Viber, gedit. Zoom and Obsidian opened no window either way, so no Electron result.
+- 2026-12-29T06:53Z Measured what an app of KDE's sees when our file is missing: its calculator is unreadable in dark. With the file it is right, and apps with a Qt of their own start as before.
+  - So the three settings for apps are held back from the base's next image. A second file in the image, for when the person's is missing, is being measured.

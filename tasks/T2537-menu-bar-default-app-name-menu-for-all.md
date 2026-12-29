@@ -2,10 +2,10 @@
 id: T2537
 title: Menu bar: default app-name menu for all apps and Flatpak menu spec for incompatible apps
 status: in-progress
-owner: t2537-app-menu
+owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T05:24Z
+updated: 2026-12-29T06:36Z
 ---
 
 ## Goal
@@ -31,3 +31,11 @@ Two deliverables:
 - 2026-12-29T04:51Z Pushed f8426ba093. Hosted x86_64 runs gh-52451888505 (compositor, two faults) and gh-52451912774 (bar, dock, canvas pictures, one fault).
 - 2026-12-29T04:57Z Declared menus: design written (kit/docs/proposals/declared-menus.md, kit/t2537-declared 8ee25996d5). Trial gh-52452463270 (arm64, Flatpak 1.18.6): PASS 0 failed; the file is found in the deploy folder after an install, is in no exported folder, and Flatpak strips a key of ours from the desktop entry. Not sent to flatpak-coordinator yet: kit-coordinator reads it first. Nothing built.
 - 2026-12-29T05:24Z gh-52452322398 (x86_64, 50b8d87bdc): 562 step lines pass, 701 unit tests; faults 'a minimized window comes back' and 'Quit without a press' seen red.
+- 2026-12-29T06:28Z The name menu's canvas entries never loaded in a snapshot: an open menu outside a Preview hides the rest of the canvas from the reader. Measured: no loop (at rest, 2 s of processor in 30 s). Entries are in a Preview now; picture job gh-52464547059.
+- 2026-12-29T06:30Z assigned: kit-coordinator
+- 2026-12-29T06:30Z Joined into kit/joint-70. What is left is the whole runs of that branch and its landing.
+- 2026-12-29T06:30Z assigned: t2537-app-menu
+- 2026-12-29T06:30Z Correction: only the format and its reader are joined into kit/joint-70. The menu under every app's name is still being checked by its agent.
+- 2026-12-29T06:32Z Menu deliverable handed in at d03b621ee0. All checks green on x86_64 and arm64; pictures from gh-52464547059. The Flatpak format deliverable is another agent's.
+- 2026-12-29T06:36Z The menu under every app's name is joined into kit/joint-70 with its checks green on both processors: Hide, Hide Others, Show All and Quit. Hiding takes the windows off the screen and the dock keeps the app's icon alone.
+- 2026-12-29T06:36Z assigned: kit-coordinator

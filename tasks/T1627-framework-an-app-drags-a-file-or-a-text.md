@@ -2,10 +2,10 @@
 id: T1627
 title: Framework: an app drags a file or a text out of its window
 status: in-progress
-owner: t2060-lists
+owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-29T05:22Z
+updated: 2026-12-29T06:30Z
 ---
 
 ## Goal
@@ -34,3 +34,5 @@ What an app may learn of a drag before it is dropped is the owner's to rule for 
 - 2026-12-29T04:17Z First form proven (hosted arm64 gh-52438403760, dd21469e35): drag-out 5/0 (our app, GTK 4, Escape, let go over nothing), lists 115/0, row-menu 44/0, table-rows 35/0, unavailable 6/0, kit-core, types and react tests 244/0; four faults each seen red. Not run: sidebar-rows (the job named it wrongly), x86_64, macOS. Ready for the 70th; not on a joint branch yet. Next: the stale-offer check (proposal's last section) and reading a given file from a sandbox.
 - 2026-12-29T04:24Z The piece is with the coordinator now: its author's session has ended, its runs go on, and the coordinator reads their results.
 - 2026-12-29T05:22Z In the desktop's 70th build. Tried together with the renderer's next version: green (gh-52452247384).
+- 2026-12-29T06:30Z assigned: kit-coordinator
+- 2026-12-29T06:30Z Joined into kit/joint-70. What is left is the whole runs of that branch and its landing.

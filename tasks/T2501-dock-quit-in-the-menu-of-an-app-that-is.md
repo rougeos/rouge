@@ -2,10 +2,10 @@
 id: T2501
 title: Dock: Quit in the menu of an app that is open
 status: in-progress
-owner: t2501-dock-quit
+owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T04:27Z
+updated: 2026-12-29T06:36Z
 parent: T662
 ---
 
@@ -35,3 +35,14 @@ An app with unsaved work comes to the front with its own question, and nothing i
 - 2026-12-29T04:24Z Waits for a fresh agent: what is known so far is written down, and the work goes on with one piece at a time.
 - 2026-12-29T04:25Z assigned: t2501-dock-quit
 - 2026-12-29T04:27Z Predecessor's patch applied, committed and pushed on kit/t2501-dock-quit; first hosted job (arm64, with 8 faults) started.
+- 2026-12-29T06:08Z The coordinator has read and accepted the code. Its last run (gh-52459426235) decides, then it joins the 70th build.
+- 2026-12-29T06:12Z Green on arm64 with its nine faults red (gh-52459426235), and joined into kit/joint-70. x86_64 runs (gh-52462111798).
+- 2026-12-29T06:30Z assigned: kit-coordinator
+- 2026-12-29T06:30Z Joined into kit/joint-70. What is left is the whole runs of that branch and its landing.
+- 2026-12-29T06:30Z assigned: t2501-dock-quit
+- 2026-12-29T06:30Z The last check on x86_64 (gh-52462111798) is still running.
+- 2026-12-29T06:35Z Checked on kit/t2501-dock-quit 52e3dea63f: arm64 gh-52459426235 and x86_64 gh-52462111798 green (dock 75/0, closing 86/0, unit 116/0), nine faults each seen red.
+  - For the coordinator: an app of a person's own with no window is ended by Quit (as the menu bar's Quit does).
+- 2026-12-29T06:36Z Quit in the dock is green on both processors: 116 unit tests, the closing step 86, the dock's part 75, and nine faults each seen red. Joined into kit/joint-70.
+  - An app of the person's with no window is ended by Quit, as there is no window to ask; one of the system's has no Quit.
+- 2026-12-29T06:36Z assigned: kit-coordinator

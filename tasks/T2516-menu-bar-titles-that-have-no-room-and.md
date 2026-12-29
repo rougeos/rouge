@@ -2,10 +2,10 @@
 id: T2516
 title: Menu bar — Titles that have no room, and menus that an app fills only as they open
 status: in-progress
-owner: t741-commands
+owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T04:24Z
+updated: 2026-12-29T06:30Z
 waiting: the owner
 parent: T741
 preview: canvas kit/t2516-late-menus: Menu bar: more menus than fit
@@ -57,3 +57,5 @@ The entry to start from is "Menu bar: the app's menus" in the canvas.
 - 2026-12-29T04:18Z The repairs passed on both processors at 9a0ef3c092: menus.py 117 three times, the icons' check 107, and each of the four faults was caught by its own check (gh-52441394190, gh-52441414277).
   - One more repair and its check are in 4c1cdf1007, which runs now with the bar's own parts and a real Electron app whose menu changes while it is open
 - 2026-12-29T04:24Z The piece is with the coordinator now: its author's session has ended, its runs go on, and the coordinator reads their results.
+- 2026-12-29T06:30Z assigned: kit-coordinator
+- 2026-12-29T06:30Z Joined into kit/joint-70. What is left is the whole runs of that branch and its landing.

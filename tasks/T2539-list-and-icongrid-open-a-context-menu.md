@@ -2,10 +2,10 @@
 id: T2539
 title: List and IconGrid — Open a context menu for the item under the pointer
 status: in-progress
-owner: t2539-row-menus
+owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T06:03Z
+updated: 2026-12-29T06:30Z
 parent: T2536
 ---
 
@@ -31,3 +31,6 @@ Please support the same ContextMenu and CommandContextMenu around either control
   - Seen red: blank space acting on the old selection; the menu's keys kept by position.
   - Not verified: by hand in a window, macOS, right to left, a screen reader's menu command on List and IconGrid, a whole workflow run. Sharing the commit with Apps is left to the coordinator.
 - 2026-12-29T06:03Z checked: The menu receives the correct item keys with a pointer and the keyboard, and cannot act on stale selection after scrolling or changing folders.
+- 2026-12-29T06:08Z Read, both pictures looked at, and joined into kit/joint-70. 850 lines pass on each processor, none red.
+- 2026-12-29T06:30Z assigned: kit-coordinator
+- 2026-12-29T06:30Z Joined into kit/joint-70. What is left is the whole runs of that branch and its landing.

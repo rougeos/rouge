@@ -2,10 +2,10 @@
 id: T1046
 title: Shell and apps: the first opening after an update or in a new account does not wait for drawing programs
 status: in-progress
-owner: t1046-lab
+owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-29T05:30Z
+updated: 2026-12-29T06:30Z
 ---
 
 ## Goal
@@ -99,3 +99,5 @@ This waits for T808's step 5. A real graphics card compiles its own programs, an
   - Check: arm64 gh-52454466924 and x86_64 gh-52455653555, both PASS: 0 failed.
   - Not yet run on the test PC.
 - 2026-12-29T05:30Z The command for the test PC reads every row now, or says why not: green on both processors (gh-52454466924, gh-52455653555). It is in the desktop's 70th build and waits for the test PC.
+- 2026-12-29T06:30Z assigned: kit-coordinator
+- 2026-12-29T06:30Z Joined into kit/joint-70. What is left is the whole runs of that branch and its landing.

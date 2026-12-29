@@ -2,10 +2,10 @@
 id: T2515
 title: Popovers: the first press on a resting window is shown one frame later
 status: in-progress
-owner: t2418-web-door
+owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T04:50Z
+updated: 2026-12-29T06:30Z
 ---
 
 ## Goal
@@ -41,3 +41,5 @@ kit-coordinator, 2026-12-29: find first where the wait is (our program, the rend
   - Now running: the compositor's whole checks on arm64 and x86_64, and the popover's opening and the processor time at rest, with and without (gh-52447515840).
 - 2026-12-29T04:24Z The piece is with the coordinator now: its author's session has ended, its runs go on, and the coordinator reads their results.
 - 2026-12-29T04:50Z Green: a pop-up is on the screen 7.6 ms after the press, where it took 23 (without a field 3.8, where it took 19.4), and the processor rests as before. The desktop's run has four red lines, all of T111's old check, which the 69th build repaired.
+- 2026-12-29T06:30Z assigned: kit-coordinator
+- 2026-12-29T06:30Z Joined into kit/joint-70. What is left is the whole runs of that branch and its landing.

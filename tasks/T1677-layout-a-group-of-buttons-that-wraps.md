@@ -5,7 +5,7 @@ status: in-progress
 owner: t1677-wrap
 area: kit
 created: 2026-12-26
-updated: 2026-12-29T04:25Z
+updated: 2026-12-29T06:20Z
 parent: T1664
 ---
 
@@ -38,3 +38,10 @@ Until then the pair does not wrap: labels that are too long together run past th
 - 2026-12-29T04:24Z assigned: kit-coordinator
 - 2026-12-29T04:24Z Waits for a fresh agent: what is known so far is written down, and the work goes on with one piece at a time.
 - 2026-12-29T04:25Z assigned: t1677-wrap
+- 2026-12-29T06:08Z Its last hosted job (gh-52456589573) waits for a machine; the piece is for the 71st build.
+- 2026-12-29T06:20Z Cause found; the layout engine is not at fault. No repair made yet.
+  - The renderer's grow is CSS flex: 1 1 0 (basis zero), and kit maps the grow utility to it. A wrapping box with grow then counts as wide as its widest child, stays on the first line and stacks its buttons, as flex-1 would in a browser. Without grow it takes its own line.
+  - Seen in an app with plain views (gh-52450092346) and through the renderer's element layer, 16 variants (gh-52456589573): only grow with wrap fails. The engine alone with a basis of auto is right (gh-52448239702).
+  - Waits for the coordinator's word on the repair.
+- 2026-12-29T06:20Z The cause is found: an element that grows starts from nothing and not from its own size, so a group that wraps takes the rest of the first line and stacks its buttons.
+  - The repair is agreed: flex-auto grows from the element's own size, and the Dialog's buttons use it. grow stays as it is. For the 71st build.

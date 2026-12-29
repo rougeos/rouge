@@ -5,7 +5,7 @@ status: queued
 owner: t2549-part-icons
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T05:51Z
+updated: 2026-12-29T06:38Z
 ---
 
 ## Goal
@@ -29,3 +29,9 @@ A package may name its launcher entries only below its own id. So a window's wor
   - The shell must change with the compositor: left to itself, the part that ends starts with no window could end LibreOffice while another of its windows is open.
 - 2026-12-29T05:51Z The plan is read and accepted: the compositor's rule and the shell's part come together, since one without the other could close Writer with Calc.
   - The package's id goes on deciding what an app may do; only what is shown follows the part's entry.
+- 2026-12-29T06:25Z Built on kit/t2549-part-icons: compositor and shell together.
+  - Hosted: unit 704 pass, behaviour 134 pass, shell tests 35 pass, types clean on both processors (gh-52461725524, gh-52461753109). Real LibreOffice shows Calc and Writer under their own ids (gh-52461789727).
+- 2026-12-29T06:31Z Done on the branch, head 62b271d4f4. With the real LibreOffice, Quit on Calc closed Calc's window and Writer went on (gh-52464255564). Faults seen red. Left: the outside reading of the rule, landing, and the check on the test computer.
+- 2026-12-29T06:33Z Calc and Writer show under their own icons, with the real LibreOffice too: Quit on Calc closed Calc and left Writer open. Code read by the coordinator; two points for the repair round: the cost of the look-up with many windows, and what Force Quit on one of them says, since it ends the other too.
+  - Both outside readings are running.
+- 2026-12-29T06:38Z Both outside readings received, judged. One repair round on the branch, then it joins the 71st build.

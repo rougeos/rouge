@@ -2,10 +2,10 @@
 id: T2533
 title: Menu bar: Open <Area> Settings item in every status menu (Wi-Fi, Bluetooth, Sound, etc.)
 status: in-progress
-owner: t2533-settings-rows
+owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T05:38Z
+updated: 2026-12-29T06:30Z
 ---
 
 ## Goal
@@ -35,3 +35,5 @@ Coordinate deep-link page identifiers with apps-coordinator (T498) so each menu 
 - 2026-12-29T05:35Z Done at 3805cc1908: arm64 gh-52455149850 and x86_64 gh-52456210123 (112 PASS, 0 FAIL) passed; both faults seen red. Reported to kit-coordinator; apps/settings is the apps team's part.
 - 2026-12-29T05:38Z Joined into kit/joint-70 (the seventieth). Every status menu leads to its page of Settings as soon as that page is built: Sound and Battery now, Wi-Fi, Bluetooth and Keyboard with the pages the apps are bringing.
   - Checked on both processors: 112 checks on x86_64, both faults seen red on arm64.
+- 2026-12-29T06:30Z assigned: kit-coordinator
+- 2026-12-29T06:30Z Joined into kit/joint-70. What is left is the whole runs of that branch and its landing.

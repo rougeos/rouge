@@ -5,8 +5,10 @@ status: in-progress
 owner: t2555-sidebar-headings
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T07:05Z
+updated: 2026-12-29T07:11Z
+waiting: the owner
 parent: T2032
+preview: canvas kit/t2555-sidebar-headings: Sidebar: section headings (compare); Sidebar: section headings in Files (compare)
 ---
 
 ## Goal
@@ -16,6 +18,18 @@ The Files sidebar makes headings like Favorites and Locations hard to distinguis
 Owner, 28 December 2026, T2032 iteration 4
 
 “ This is more of a kit feedback, but the font for the section headers in the sidebar is too close to the item themselves. Give me options in a different task.”
+
+## Thread
+
+- 2026-12-29T07:11Z agent, iteration 1: Five ways to draw the section headings, side by side in light and dark, and a Files window where you switch between them (Files has only Favorites).
+  - Nothing in the library has changed yet. Contrast is given as light / dark; we aim for 4.5:1 or more.
+  - A: today (13 pt, semibold, gray). 5.0 / 8.7.
+  - B: smaller and lighter (12 pt, medium, our faintest text gray, as we have no in-between one). Clearest difference, but hard to read: 2.5 / 3.4, under the aim.
+  - C: as on macOS (12 pt, bold, today's gray: the nearest we have to 11 pt and the macOS gray). Very close to today. 5.0 / 8.7.
+  - D: capitals set wide (12 pt, semibold). 5.0 / 8.7. Korean has no capitals, so there it is only a little smaller and wider and looks almost like today.
+  - E: today's letters, 4 pt more room above and 4 pt less below (the most that fits without taller rows). 5.0 / 8.7.
+  - I recommend D: headings stop looking like items at once and stay readable; its weak point is languages without capitals.
+  - your turn: which letter? (or a mix, such as D with E's spacing)
 
 ## Done when
 
@@ -28,3 +42,5 @@ Owner, 28 December 2026, T2032 iteration 4
 - 2026-12-29T07:02Z started
 - 2026-12-29T07:04Z started
 - 2026-12-29T07:05Z Comparison pushed (a3ad707117): five looks behind a temporary context, library default unchanged; tsc and component structure clean. Waiting for the branch's macOS module (run 52469693121) to take pictures.
+- 2026-12-29T07:11Z preview: canvas kit/t2555-sidebar-headings: Sidebar: section headings (compare); Sidebar: section headings in Files (compare)
+- 2026-12-29T07:11Z Iteration 1 posted: options A to E and the Files window. Pictures looked at off screen, light and dark; D seen to reach Files' sidebar. Contrast light/dark: A, C, D, E 4.99/8.67, B 2.46/3.35. Recommended D. Waiting for the owner's letter.

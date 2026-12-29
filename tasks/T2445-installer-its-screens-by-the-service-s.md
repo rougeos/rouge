@@ -2,10 +2,10 @@
 id: T2445
 title: Installer: its screens, by the service's fields
 status: in-progress
-owner: t2424-accounts-reset
+owner: t2445-rejoin
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T04:31Z
+updated: 2026-12-29T06:49Z
 parent: T1558
 ---
 
@@ -66,3 +66,9 @@ They are the system's own screens, drawn before there is a desktop, from the sam
 - 2026-12-29T04:17Z Third run (gh-52438548429): 8 of 9 pass; the three safety faults are each caught. Left red: the check that a program started again joins the run (the run is not seen to begin there). Diagnosing: gh-52447560077. Nothing is handed in until it is green.
 - 2026-12-29T04:25Z Stopped here (token budget). kit/t2445-installer 71e6e79aa9, not to be joined: 8 of 9 pass. In the red one, one Start leaves the program, the question stays up, and no run is ever said by Watch (gh-52447560077); why is not known. Three of the four faults were seen caught; the one for joining a run is unproven while its check is red.
 - 2026-12-29T04:31Z Nobody works on it at the moment: what is left waits for the owner, an image or a later build, and the coordinator holds it.
+- 2026-12-29T06:12Z assigned: kit-coordinator
+- 2026-12-29T06:13Z assigned: t2445-rejoin
+- 2026-12-29T06:14Z Cause of the red check: the check's own relay never passed on that the program had closed, so each call kept one of the service's eight places for 10 s; Start found none and was closed unread. Against the stand-in alone: 8 of 10 calls answered when callers stay, 10 of 10 when they leave. Relay repaired (82eb01fdea); jobs gh-52462736172 (arm64) and gh-52462743369 (x86_64).
+- 2026-12-29T06:49Z kit/t2445-installer 4d8cf70777 (kit/joint-70 merged, no clashes): installer part 9/9 three times on arm64 (gh-52465674676) and once on x86_64 (gh-52465692563). The join fault is now caught; types pass. One unit test fails, in kit/packages/canvas (device scale), which the branch does not change. Handed to kit-coordinator.
+- 2026-12-29T06:49Z The one red case was in our own check, not in the installer: its relay did not pass on that a call had been closed, and the service ran out of places. 9 of 9 on both processors now (52465674676, 52465692563), and the joining fault is seen red.
+  - Next, before it joins the 71st: a page that is not held for good when the word to start never reached the service.

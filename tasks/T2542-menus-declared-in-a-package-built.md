@@ -2,10 +2,10 @@
 id: T2542
 title: Menus declared in a package: built
 status: in-progress
-owner: t2542-press
+owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T05:46Z
+updated: 2026-12-29T07:15Z
 parent: T2537
 ---
 
@@ -35,3 +35,10 @@ The format is in kit/docs/proposals/declared-menus.md. It is built in this order
 - 2026-12-29T05:35Z press: code at 5ad1b59c96 (compositor chord.rs, the reader's rows, the bar's hand-over with the shortcut); hosted checks starting
 - 2026-12-29T05:38Z The press is written (5ad1b59c96) and its checks are running. Both outside readings have started, over the press and the reader of the packages' files together.
 - 2026-12-29T05:46Z Both outside readings received, judged. One repair round on the press and the reader; it joins the seventy-first, the reader with gray rows is in the seventieth.
+- 2026-12-29T06:30Z assigned: kit-coordinator
+- 2026-12-29T06:30Z Joined into kit/joint-70. What is left is the whole runs of that branch and its landing.
+- 2026-12-29T06:30Z assigned: t2542-press
+- 2026-12-29T06:30Z Correction: only the reader of declared menus is joined into kit/joint-70. A row that presses the app's shortcut is still being checked by its agent.
+- 2026-12-29T07:10Z press: kit/t2542-press at a6cfbfb720; the repairs are in; unit, step and whole-way checks pass on arm64 and x86_64 (gh-52466375464, gh-52466396507, gh-52468263754, gh-52468279267). Not landed; not tried with a real sandboxed app.
+- 2026-12-29T07:15Z assigned: kit-coordinator
+- 2026-12-29T07:15Z The press half is joined into the 70th build too, after its code was read. The whole runs follow.

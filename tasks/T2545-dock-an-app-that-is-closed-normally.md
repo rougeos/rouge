@@ -2,10 +2,10 @@
 id: T2545
 title: Dock: an app that is closed normally never shows the mark of a crash
 status: in-progress
-owner: t2545-calm-end
+owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T05:48Z
+updated: 2026-12-29T06:30Z
 parent: T780
 ---
 
@@ -31,3 +31,5 @@ A normal close must never look like a crash.
 - 2026-12-29T05:48Z Read and joined into kit/joint-70. The cause: Calc starts under its own entry, and its windows count as LibreOffice's, so the end of the start read as an app that never opened.
   - Checked with the real LibreOffice on both processors: a normal close leaves no mark, a crash still does.
   - Not yet seen on the test computer.
+- 2026-12-29T06:30Z assigned: kit-coordinator
+- 2026-12-29T06:30Z Joined into kit/joint-70. What is left is the whole runs of that branch and its landing.
