@@ -1434,6 +1434,9 @@ impl Dialogs {
                     Some(o) => o.destroy(),
                     None => {}
                 }
+                if let Some(o) = d.win.decoration {
+                    o.destroy();
+                }
                 d.win.toplevel.destroy();
                 d.win.xdg.destroy();
                 d.win.surface.destroy();

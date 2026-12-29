@@ -65,7 +65,7 @@ def nth(some, r):
 
 def far(r, low, high):
     """A place from `low` to `high`, often one of the two."""
-    return low if r < 0.2 else high if r > 0.8 else low + (r - 0.2) / 0.6 * (high - low)
+    return low if r < 0.3 else high if r > 0.7 else low + (r - 0.3) / 0.4 * (high - low)
 
 
 def overlap(a, b):
@@ -150,6 +150,11 @@ class World:
     def point(self, rx, ry):
         areas = [area(s) for s in self.screens()]
         return far(rx, 0, max(a[0] + a[2] for a in areas) - 1), far(ry, 0, max(a[1] + a[3] for a in areas) - 1)
+
+    def grip(self, w, r):
+        """Where a window is taken to be dragged: often close to its side, so that most of it can go out of sight."""
+        x, y, width, height = self.seen(w)
+        return far(r, x + 1, x + width - 2), y + height * (r * 10 % 1)
 
     # A person's hands.
 
@@ -249,8 +254,7 @@ class World:
         w = nth([w for w in self.windows() if w["in_sight"] and not w["minimized"]], r[0])
         if w and self.is_free():
             self.lit()
-            x, y, width, height = self.seen(w)
-            at, to = (x + width / 2, y + height / 2), self.point(r[1], r[2])
+            at, to = self.grip(w, r[3]), self.point(r[1], r[2])
             self.with_keys(lambda: self.ask("test_drag", x=at[0], y=at[1], to_x=to[0], to_y=to[1]))
             return f"what is at {at[0]:.0f},{at[1]:.0f} is dragged to {to[0]:.0f},{to[1]:.0f} (meant: {w['title']})"
 
@@ -288,10 +292,10 @@ class World:
         w = nth([w for w in self.windows() if w["in_sight"] and not w["minimized"]], r[0])
         if w and self.is_free():
             self.lit()
-            x, y, width, height = self.seen(w)
-            self.with_keys(lambda: self.button(x + width / 2, y + height / 2, "press"))
+            x, y = self.grip(w, r[1])
+            self.with_keys(lambda: self.button(x, y, "press"))
             self.held = "drag"
-            return f"a drag begins at {x + width / 2:.0f},{y + height / 2:.0f} (meant: {w['title']})"
+            return f"a drag begins at {x:.0f},{y:.0f} (meant: {w['title']})"
 
     def take(self, r):
         _, w = self.app(r[0], lambda w: not w["minimized"])
@@ -520,7 +524,7 @@ def pressable(w, s, is_main, is_dock):
 def step(hc, renderer, target, work):
     if renderer != "pixman":  # nothing of it depends on the renderer
         return
-    runs = [0]
+    runs, did_all = [0], {}  # how often each event did something
 
     def run(events, says=None):
         """Goes through them until something does not hold: (the events up to there that did something, the
@@ -536,6 +540,7 @@ def step(hc, renderer, target, work):
                     did = getattr(world, "close_" if name == "close" else name)(r)
                     if did is None:
                         continue
+                    did_all[name] = did_all.get(name, 0) + 1
                     done.append((name, r))
                     world.rests()
                     found = world.wrong()
@@ -588,4 +593,4 @@ def step(hc, renderer, target, work):
             print(f"    seed {seed}, the shortest sequence that does it ({len(least)} events):")
             again = run(least, says)
             print(f"    {again[2] if again else 'it does not do it each time'}\n    {least}", flush=True)
-    print(f"    placement: {count} sequences, {runs[0]} runs, {time.monotonic() - begun:.0f} s", flush=True)
+    print(f"    placement: {count} sequences, {runs[0]} runs, {time.monotonic() - begun:.0f} s; what was done: {did_all}", flush=True)

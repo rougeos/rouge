@@ -25,7 +25,8 @@ to make it easy to position windows. We will also offer a tiling mode."
 
 **A place belongs to a window and a set of monitors.** The laptop alone is one set, the laptop at the desk
 another. An open window has a place in each set it was used in, and takes it up when that set is connected. So
-a window made small for the train is not small at the desk.
+a window made small for the train is not small at the desk. A minimized window keeps its places like any other,
+and comes back to the one for the monitors that are connected then.
 
 | What | Kept |
 | --- | --- |
@@ -47,7 +48,7 @@ place keeps its share of the room around it.
 | that monitor is back | returns at once *(new)*. Of several, each brings its own |
 | monitors turn off to save power | nothing. One slow to wake has 10 seconds before it counts as unplugged *(today)* |
 | the scale or resolution changes | keeps its share of the room, and has its exact old place once the old value is back *(today)* |
-| the laptop's lid closes, with a monitor connected | as if the laptop's screen were unplugged *(new)* |
+| the laptop's lid closes | with a monitor connected, as if the laptop's screen were unplugged *(new)*. With none the computer sleeps, and no window moves |
 | the last monitor goes | nothing. The next one takes over *(today)* |
 
 **Question 1. You moved a window while its monitor was away. Does it return with the others?** Recommended:
@@ -64,8 +65,9 @@ as on macOS (T451). It never jumps. That stays.
 
 - With the pointer at the left or right edge, an outline shows the half. Let go, and the window takes it. A
   corner gives a quarter, the top the whole room. Dragged away again, the window has its old size.
-- After half a second at the side the outline goes, and the window is on its way to the next desktop, as
-  today. The edge between two monitors offers nothing: windows pass there.
+- The outline stays for as long as the pointer holds still. To take the window to the next desktop, push on
+  against the side. Today half a second's wait there does that, and a wait is also how one looks at an outline.
+- The edge between two monitors offers nothing: windows pass there.
 - The same places are in the zoom button's menu and on keys. Nobody has to drag.
 - Only the window in hand changes. Its neighbors are not resized: that is what tiling is for.
 
