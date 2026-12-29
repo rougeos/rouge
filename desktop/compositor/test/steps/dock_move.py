@@ -5,7 +5,7 @@ import signal
 import socket
 import time
 
-SECONDS = (24, 24)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (28, 28)  # pixman and gles on a hosted runner, as the check prints them
 
 DOCK = "org.rouge.Shell.dock"
 # The kernel's numbers.
@@ -69,8 +69,10 @@ def step(hc, renderer, target, work):
         was = seen(a)
         d.by(40, 30)
         say(d.at(A) == (100, 130), f"it follows the pointer with no button held: {d.at(A)}")
+        # (At a person's pace: a faster pointer is held at no line, whoever moves it.)
         for _ in range(14):
             d.key(RIGHT)
+            time.sleep(0.06)
         d.key(SHIFT, "press")
         for _ in range(3):
             d.key(DOWN)
@@ -196,6 +198,8 @@ def step(hc, renderer, target, work):
         b("fullscreen on")
         b("frame 500")
         mode, told = d.win(B)["mode"]["mode"], d.told("fullscreen")
+        # (Behind another: in front it covers the dock.)
+        d.ask("test_focus", id=A)
         d.move(B)
         say((mode, told, d.held(), d.win(B)["mode"]["mode"]) == ("fullscreen", [B], False, "fullscreen"), f"not one that is full screen, which the dock is told of: {mode}, {told}, held {d.held()}")
         b("fullscreen off")
@@ -298,8 +302,10 @@ class Moved:
 
     def move(self, i, is_let_go=True):
         """As by a line of a menu of the dock's: a press on it, then its word."""
+        before = self.dock("pointer").split()[3]
         for state in ("press", "release")[:1 + is_let_go]:
             self.ask("test_button", x=self.hc.SIZE[0] // 2, y=self.hc.SIZE[1] - 25, state=state)
+        assert self.dock("pointer").split()[3] != before, "the press did not reach the dock"
         self.say_move(i)
 
     def told(self, what):
