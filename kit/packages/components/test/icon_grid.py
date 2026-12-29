@@ -18,7 +18,8 @@ keyboard, in test/app/iconGrid.tsx. Command is the logo key there.
 - in Arabic the left arrow goes on. The items still stand from the left there: the framework does not
   mirror a window yet (Q86);
 - a screen reader hears a grid of named cells, each with its line and its place there, which are
-  selected, shut and opened, over AT-SPI.
+  selected, shut and opened, over AT-SPI; the keyboard's item has its focus as the grid is entered,
+  and each arrow tells the next one (T2607).
 
 Linux, in the shard's session:
 
@@ -52,7 +53,7 @@ CTRL, TAB, SHIFT, SPACE, LOGO = 29, 15, 42, 57, 125
 HOME, UP, PAGEUP, LEFT, RIGHT, END, DOWN, PAGEDOWN = 102, 103, 104, 105, 106, 107, 108, 109
 LETTERS = dict(zip("qwertyuiop", range(16, 26))) | dict(zip("asdfghjkl", range(30, 39))) | dict(zip("zxcvbnm", range(44, 51)))
 LETTERS |= dict(zip("1234567890", range(2, 12))) | {" ": SPACE}
-ENABLED, SELECTED = 8, 23
+ENABLED, FOCUSED, SELECTED = 8, 12, 23
 # An item of 64 points, and the grid's inset around the items (src/iconGrid.tsx).
 WIDTH, INSET = 128, 8
 
@@ -576,6 +577,21 @@ def reader(p):
     check("icon-grid.reader.and-another-after-a-resize", *places())
     p.resize(260)
     p.settle()
+    # As Orca hears it: the object that says it has the focus, and the event that brings it there.
+    def focused():
+        return [n["name"] for n in c.walk() if FOCUSED in n["states"]]
+
+    def told(name, act):
+        with c.events() as heard:
+            act()
+        to = cell(name)
+        lines = [l for l in heard.lines if "StateChanged ('focused', 1," in l]
+        return bool(to) and focused() == [name] and any(l.startswith(to["path"] + ":") for l in lines), {"focused": focused(), "told": lines}
+
+    p.key(TAB)
+    check("icon-grid.reader.entry-says-the-selected-item", *told("Item 2", lambda: p.key(TAB, SHIFT)))
+    check("icon-grid.reader.right-says-the-next-item", *told(p.app_name(3), lambda: p.key(RIGHT)))
+    check("icon-grid.reader.left-says-it-too", *told("Item 2", lambda: p.key(LEFT)))
     check("icon-grid.reader.selected-is-said", bool(one and two) and SELECTED in two["states"] and SELECTED not in one["states"], said)
     check("icon-grid.reader.a-disabled-one-is-said", bool(locked and one) and ENABLED not in locked["states"] and ENABLED in one["states"], said)
     plain = cell("Read me.txt")

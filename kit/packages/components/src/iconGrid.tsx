@@ -650,6 +650,9 @@ export function IconGrid<T>(props: IconGridProps<T>) {
       role="grid"
       aria-label={label}
       aria-multiselectable={selectionMode === "multiple"}
+      // The keyboard's item has the reader's focus, so that it is said as the grid is entered and at each
+      // arrow: on Linux nothing tells a reader that another cell is selected (T2607).
+      aria-activedescendant={s.state.cursor !== null ? `${testID}-${s.state.cursor}` : undefined}
       testID={testID}
       focusable
       autoFocus={shouldAutoFocus}
