@@ -39,6 +39,7 @@ use smithay::{
 use crate::{
     apps,
     leave_service::{LEAVE, SignedIn, Step},
+    lock::since_boot,
     lock_program::{ESCAPE, named},
     state::Comp,
 };
@@ -119,11 +120,22 @@ pub struct Leave {
     /// The first state with the question that the program was told.
     first: Option<u64>,
     clock: Option<RegistrationToken>,
+    /// Since when it is at this, on the clock that goes on in a sleep, and for how long it may be.
+    since: Duration,
+    limit: Duration,
+    /// How many of that service's answers were not known.
+    unknown: u32,
 }
 
 impl Leave {
-    /// What the program that draws the locked screen is told of it.
-    pub fn told(&self) -> serde_json::Value {
+    /// Whether the leave service has had its time. (`clock` only wakes the loop for that: it stands still in a sleep,
+    /// and may not be there.)
+    fn is_late(&self, now: Duration) -> bool {
+        matches!(self.is, Is::Served(_)) && now.saturating_sub(self.since) >= self.limit
+    }
+
+    /// What the program that draws the locked screen is told of it. `knows`: whether this screen shows somebody now.
+    pub fn told(&self, knows: impl Fn(&String) -> bool) -> serde_json::Value {
         let is = match self.is {
             Is::Asks => json!("asks"),
             Is::Served(Step::Begun) => json!("begun"),
@@ -132,7 +144,8 @@ impl Leave {
         };
         let mut told = json!({"what": self.what, "is": is, "closed": self.has_closed});
         if let Some(who) = &self.signed_in {
-            (told["people"], told["others"]) = (json!(who.people), json!(who.others));
+            let (people, others) = who.told(knows);
+            (told["people"], told["others"]) = (json!(people), json!(others));
         }
         told
     }
@@ -295,6 +308,9 @@ impl Comp {
 
     fn leave_goes(&mut self, what: Start) {
         if self.lock.is_greeter {
+            if !self.leave_line.can_open() {
+                return self.leave_is(what, Is::Came(Came::Failed), false);
+            }
             self.leave_is(what, Is::Served(Step::Prepares), false);
             return self.accounts_open(LEAVE);
         }
@@ -304,8 +320,18 @@ impl Comp {
 
     fn leave_is(&mut self, what: Start, is: Is, has_closed: bool) {
         self.leave_clock_stops();
-        self.leave = Some(Leave { what, is, has_closed, signed_in: None, first: None, clock: None });
+        let limit = self.leave_limit(is);
+        self.leave = Some(Leave { what, is, has_closed, signed_in: None, first: None, clock: None, since: since_boot(), limit, unknown: 0 });
         self.leave_clock();
+    }
+
+    fn leave_limit(&self, is: Is) -> Duration {
+        match is {
+            Is::Asks => ASKS,
+            Is::Goes(_) => GOES,
+            Is::Served(step) => self.check.limit(step.limit()),
+            Is::Came(_) => SAYS,
+        }
     }
 
     /// What the leave service is asked for, and how far that is.
@@ -318,12 +344,30 @@ impl Comp {
         matches!(self.leave_served(), Some((_, Step::Sent | Step::Begun)))
     }
 
-    /// The leave service has said something, and that is where it is now.
-    pub fn leave_goes_on(&mut self, step: Step) {
+    /// The leave service has said something, and that is where it is now, `since` then.
+    pub fn leave_goes_on(&mut self, step: Step, since: Duration) {
+        let limit = self.leave_limit(Is::Served(step));
         if let Some(l) = &mut self.leave {
-            l.is = Is::Served(step);
+            (l.is, l.since, l.limit) = (Is::Served(step), since, limit);
         }
         self.leave_clock();
+    }
+
+    /// Ends what the leave service was asked for, if it has had its time.
+    pub fn leave_ends_late(&mut self) {
+        if self.leave.as_ref().is_some_and(|l| l.is_late(since_boot())) {
+            self.leave_came_to_nothing(Came::Failed);
+            // (The program is told of it in the next turn.)
+            self.loop_signal.wakeup();
+        }
+    }
+
+    /// One more of its answers is not known. How many that makes.
+    pub fn leave_unknown(&mut self) -> u32 {
+        self.leave.as_mut().map_or(0, |l| {
+            l.unknown += 1;
+            l.unknown
+        })
     }
 
     /// It has said why not.
@@ -334,17 +378,13 @@ impl Comp {
         }
     }
 
-    /// Its time begins, or begins again. With no clock there is no end to it: it is as if that had rung.
+    /// Its time begins, or begins again. With no clock there is no end to it: it is as if that had rung. (But for
+    /// what the leave service is asked: `leave_ends_late`.)
     fn leave_clock(&mut self) {
         self.leave_clock_stops();
-        let of = match &self.leave {
-            None => return,
-            Some(Leave { is: Is::Asks, .. }) => ASKS,
-            Some(Leave { is: Is::Goes(_), .. }) => GOES,
-            Some(Leave { is: Is::Served(step), .. }) => self.check.limit(step.limit()),
-            Some(Leave { is: Is::Came(_), .. }) => SAYS,
-        };
-        match self.after(of, |state| state.leave_rings()) {
+        let Some(limit) = self.leave.as_ref().map(|l| l.limit) else { return };
+        match self.after(limit, |state| state.leave_rings()) {
+            None if self.leave_served().is_some() => {}
             None => self.leave_rings(),
             clock => {
                 if let Some(l) = &mut self.leave {
@@ -419,6 +459,7 @@ impl Comp {
     /// At each turn of the loop: the desktop's program may have ended with it in hand; and at the sign-in screen
     /// somebody may sign in, whom the leave service does not see yet.
     pub fn leave_follow(&mut self) {
+        self.leave_ends_late();
         if matches!(self.leave_served(), Some((_, Step::Prepares))) && !self.lock_program_is_free() {
             self.leave_over();
         }
@@ -432,5 +473,39 @@ impl Comp {
         {
             self.join_is(Some(JoinIs::Failed));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn leave(is: Is) -> Leave {
+        let (since, limit) = (Duration::from_secs(100), Duration::from_secs(35));
+        Leave { what: Start::Restart, is, has_closed: false, signed_in: None, first: None, clock: None, since, limit, unknown: 0 }
+    }
+
+    /// With no word of the loop's clock.
+    #[test]
+    fn what_the_leave_service_is_asked_has_an_end() {
+        for step in [Step::Prepares, Step::Sent, Step::Begun] {
+            let at = |s| leave(Is::Served(step)).is_late(Duration::from_secs(s));
+            assert_eq!([99, 100, 134, 135, 9000].map(at), [false, false, false, true, true], "{step:?}");
+        }
+        assert!(!leave(Is::Asks).is_late(Duration::from_secs(9000)), "the rest is its clock's");
+    }
+
+    /// The list may be another one by the time that the program is told.
+    #[test]
+    fn it_names_those_that_the_screen_shows_now() {
+        let mut l = leave(Is::Came(Came::People));
+        l.signed_in = Some(SignedIn { people: vec!["annwyl".into(), "tomasz".into()], others: 1 });
+        let told = |shown: &[&str]| {
+            let told = l.told(|user| shown.contains(&user.as_str()));
+            (told["people"].clone(), told["others"].clone())
+        };
+        assert_eq!(told(&["tomasz", "annwyl"]), (json!(["annwyl", "tomasz"]), json!(1)));
+        assert_eq!(told(&["annwyl"]), (json!(["annwyl"]), json!(2)));
+        assert_eq!(told(&[]), (json!([]), json!(3)));
     }
 }

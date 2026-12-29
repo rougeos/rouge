@@ -121,9 +121,10 @@ itself, as there is no desktop (`leave_service.rs`):
 - The question is the same, with no apps to speak of.
 - `goes` is from yes on. As soon as the call itself is out, no key and no press counts, also those on the program.
 - `begun`: the computer goes, and nobody can take that back. The program shows the time and what happens, and no
-  field, nobody and no bar. It ends with `failed`, by the service's word or after 35 s.
+  field, nobody and no bar. It ends with `failed`, by the service's word or after 35 s, a sleep among them.
 - `people` has two more with it: `"people":["tom"],"others":1`. Those are the ones who are signed in and on this
-  screen, by the sign-in name, and how many others there are, whom the screen has no name for.
+  screen, by the sign-in name, each once and ten at most, and how many others there are. Somebody who leaves the
+  screen's list while that stands is one of the others from then on.
 - `held`: the system has to finish something first. What and whose is not told.
 
 `join` is there after a saved network was chosen here: `goes` while the desktop's program joins it, for 100 s at most,

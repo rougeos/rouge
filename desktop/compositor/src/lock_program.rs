@@ -103,7 +103,7 @@ use crate::{
     feed::{self, Level, LevelIs, SystemKey},
     greet::Who,
     launcher::{is_configured, tell_size},
-    leave::{Leave, Saved, Start},
+    leave::{Saved, Start},
     lock::{Sign, Stage},
     password::{Did, For},
     screens::ScreenId,
@@ -1001,7 +1001,7 @@ impl Comp {
             is_asked: self.between.changes(),
             why: self.check.greet.why.clone().filter(|_| self.lock.said.is_some()),
         });
-        Told { stage, rests, moves, screens, typed, is_caps, layout, layouts, check, until: self.lock.until, way, leave: self.leave.as_ref().map(Leave::told), join: self.join.told(), keys, who: self.greet_who(), question: None }
+        Told { stage, rests, moves, screens, typed, is_caps, layout, layouts, check, until: self.lock.until, way, leave: self.leave.as_ref().map(|l| l.told(|user| self.check.greet.knows(user))), join: self.join.told(), keys, who: self.greet_who(), question: None }
     }
 
     fn lock_program_unwatch(&mut self) {
@@ -1266,8 +1266,9 @@ impl Comp {
         self.lock_program.bar_closes();
         // (One that wakes the lock has done so by now: `between_wakes`.)
         if button == BTN_LEFT {
+            self.leave_ends_late();
             let press = || Press { at: Some(Instant::now()), did: self.lock_program_returns(), question: self.leave_question(), is_button: true, has_opened: false };
-            let takes = if self.asking.has_input() { self.asking_counts() } else { self.between.takes_keys() };
+            let takes = if self.asking.has_input() { self.asking_counts() } else { self.between.takes_keys() && !self.leave_is_sent() };
             self.lock_program.press = takes.then(press);
         }
         self.lock_program_button(button, ButtonState::Pressed, time);

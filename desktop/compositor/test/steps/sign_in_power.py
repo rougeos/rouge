@@ -22,10 +22,25 @@ class LeaveService:
 
     def __init__(self, path):
         self.path, self.calls, self.conns, self.gone = path, [], [], []
+        self.listens(4)
+        self.goes_on()
+
+    def listens(self, room):
         self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        self.listener.bind(path)
-        self.listener.listen(4)
+        self.listener.bind(self.path)
+        self.listener.listen(room)
+
+    def goes_on(self):
         threading.Thread(target=self.accepts, daemon=True).start()
+
+    def stands_still(self):
+        """It takes no connection any more, and there is no room for one to wait in."""
+        self.listener.shutdown(socket.SHUT_RDWR)
+        self.listener.close()
+        os.unlink(self.path)
+        self.listens(0)
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as one:
+            one.connect(self.path)
 
     def accepts(self):
         with contextlib.suppress(OSError):
@@ -43,9 +58,12 @@ class LeaveService:
         self.gone.append(n)
 
     def says(self, state=None, error=None, **parameters):
-        said = {"error": error, "parameters": parameters} if error else {"parameters": {"state": state}}
+        self.sends({"error": error, "parameters": parameters} if error else {"parameters": {"state": state}})
+
+    def sends(self, *said):
+        """All of it at once."""
         with contextlib.suppress(OSError):  # (One that was closed.)
-            self.conns[-1].sendall(json.dumps(said).encode() + b"\0")
+            self.conns[-1].sendall(b"".join(json.dumps(one).encode() + b"\0" for one in said))
 
     def ends(self):
         self.conns[-1].shutdown(socket.SHUT_RDWR)
@@ -86,9 +104,11 @@ def step(hc, renderer, target, work):
         is_drawn = lambda p: p["drawn"] == p["told"]
         return bool(hc.wait_for(lambda: d.answers().get("leave") == want and is_drawn(program()), timeout, 0.02))
 
+    button = lambda state: hc.told_to(ctl, {"cmd": "test_button", "x": 40, "y": 300, "state": state})
+
     def press(**also):
         for state in ("press", "release"):
-            hc.told_to(ctl, {"cmd": "test_button", "x": 40, "y": 300, "state": state})
+            button(state)
         if also:
             d.says(also)
 
@@ -99,6 +119,16 @@ def step(hc, renderer, target, work):
         press(answer="yes")
         assert hc.wait_for(lambda: d.answers() and len(s.calls) > n, 3, 0.01), f"nothing is asked: {d.told()}"
 
+    def sent():
+        """A restart that is out: since when."""
+        asks_for("restart")
+        n, since = len(s.calls), time.monotonic()
+        s.says("ready")
+        assert hc.wait_for(lambda: len(s.calls) > n, 2, 0.01), f"nothing is called: {d.told()}"
+        return since
+
+    closed = lambda timeout=1: bool(hc.wait_for(lambda: len(s.gone) == len(s.conns), timeout, 0.01))
+    failed = {"is": "failed"}
     called = lambda since=0: [(n, c["method"].rsplit(".", 1)[1], c.get("parameters")) for n, c in s.calls[since:]]
     types = lambda text, *then: hc.press(ctl, *(hc.KEYS[k] for k in text), *then)
     goes = {"is": "goes"}
@@ -147,10 +177,16 @@ def step(hc, renderer, target, work):
         until(lambda t: not t["rests"] and program()["shown"] == 1, "the end of its rest")
         stays, took = is_("shutDown", **{"is": "begun"}), takes_input()
         say(begun and stays and took == (False, False), f"the program is told that it has begun, and another session in front changes nothing of it: {d.told().get('leave')}, {took}")
+        was = d.answers()["chosen"]
+        button("press")
         s.says(error="com.rougeos.Leave.Failed", reason="takenBack")
-        ok = is_("shutDown", **{"is": "failed"})
-        took, closed = takes_input(), bool(hc.wait_for(lambda: len(s.gone) == len(s.conns), 1, 0.01))
-        say(ok and closed and took == (True, True), f"taken back, it says so, the connection ends, and the screen takes input again: {ok}, {closed}, {took}")
+        ok, is_closed = is_("shutDown", **failed), closed()
+        button("release")
+        d.says({"choose": ann if was == tom else tom})
+        time.sleep(0.2)
+        say(ok and d.answers()["chosen"] == was, f"a press that began while it stood counts for nothing after it: {ok}, {was}, {d.told()['chosen']}")
+        took = takes_input()
+        say(ok and is_closed and took == (True, True), f"taken back, it says so, the connection ends, and the screen takes input again: {ok}, {is_closed}, {took}")
 
         # Why it does not happen.
         for error, parameters, want in (
@@ -161,7 +197,7 @@ def step(hc, renderer, target, work):
             n = len(s.calls)
             asks_for("restart")
             s.says(error=error, **parameters)
-            ok = is_("restart", **want) and hc.wait_for(lambda: len(s.gone) == len(s.conns), 1, 0.01)
+            ok = is_("restart", **want) and closed()
             say(ok and called(n)[0][1:] == ("Prepare", {"what": "restart"}) and len(called(n)) == 1 and not {"ghost", "fwupd"} & set(json.dumps(d.lines()).split('"')),
                 f"{error.rsplit('.', 1)[1]}: it is told why, by no name that is not on this screen, and nothing is called: {d.told()['leave']}, {called(n)}")
         n = len(s.calls)
@@ -174,23 +210,59 @@ def step(hc, renderer, target, work):
         ok = hc.wait_for(lambda: len(called(n)) == 2, 2, 0.01)
         say(waits and ok and called(n)[1][1:] == ("Restart", {}), f"a state that is not known means to wait for the next: {waits}, {called(n)}")
 
-        # The service says something else, and that it has not happened yet, and goes.
+        # The service says something else, and goes.
         time.sleep(1.2)
         s.says("ofTomorrow")
-        s.says(error="com.rougeos.Leave.Failed", reason="notYet")
         s.ends()
         waits, took = is_("restart", **goes), takes_input()
-        ok = is_("restart", timeout=LIMIT_S + 3, **{"is": "failed"})
+        ok = is_("restart", timeout=LIMIT_S + 3, **failed)
         lasted = time.monotonic() - since
         say(waits and took == (False, False) and ok and len(called(n)) == 2 and lasted > LIMIT_S - 0.5,
             f"with the call out and the connection gone nobody knows: it waits, takes nothing, and does not call again: {waits}, {took}, {ok}, {called(n)}")
         say(ok and lasted < LIMIT_S + 1, f"and nothing that is said makes that longer: {lasted:.1f} s")
+        since = sent()
+        time.sleep(1.2)
+        s.sends({"error": "com.rougeos.Leave.Failed", "parameters": {"reason": "notYet"}}, {"parameters": {"state": "begun"}})
+        waits, is_closed, took = is_("restart", **goes), closed(), takes_input()
+        ok = is_("restart", timeout=LIMIT_S + 3, **failed)
+        lasted = time.monotonic() - since
+        say(waits and is_closed and took == (False, False) and ok and LIMIT_S - 0.5 < lasted < LIMIT_S + 1,
+            f"nor where it has not happened yet: that is its last word, and the wait is no longer for it: {waits}, {is_closed}, {took}, {ok}, {lasted:.1f} s")
+
+        # It is over by the clock, though the answer was here before we looked.
+        since, n = sent(), len(d.lines())
+        comp.send_signal(signal.SIGSTOP)
+        s.says("begun")
+        time.sleep(max(0, since + LIMIT_S + 0.3 - time.monotonic()))
+        comp.send_signal(signal.SIGCONT)
+        ok = is_("restart", timeout=1.5, **failed)
+        came = [l["leave"]["is"] for l in d.lines()[n:] if l.get("leave")]
+        say(ok and "begun" not in came and takes_input() == (True, True), f"what is read once its time is over gives it no other: {ok}, {came}")
+
         asks_for("restart")
         s.ends()
-        say(is_("restart", timeout=1, **{"is": "failed"}), f"before the call it has not happened: {d.told()['leave']}")
+        say(is_("restart", timeout=1, **failed), f"before the call it has not happened: {d.told()['leave']}")
         asks_for("restart")
-        ok = is_("restart", timeout=LIMIT_S + 2, **{"is": "failed"})
-        say(ok and hc.wait_for(lambda: len(s.gone) == len(s.conns), 1, 0.01), f"nor with no answer, and the connection is closed: {d.told()['leave']}")
+        ok = is_("restart", timeout=LIMIT_S + 2, **failed)
+        say(ok and closed(), f"nor with no answer, and the connection is closed: {d.told()['leave']}")
+
+        def is_called(more):
+            """Whether it is, where that comes with "ready"."""
+            n = len(s.calls)
+            asks_for("restart")
+            s.sends({"parameters": {"state": "ready"}}, more)
+            return not (is_("restart", **failed) and closed() and len(called(n)) == 1)
+
+        early = next((more for more in ({"error": "com.rougeos.Leave.Failed", "parameters": {}}, {"parameters": {"state": "begun"}}) if is_called(more)), None)
+        say(not early, f"what comes with the leave to call is no answer to the call, which is not made: {early}")
+        logged = lambda: sum("the leave service at Prepares: Waits" in line for line in open(os.path.join(rt, "wayland-sign-in-power.log"), errors="replace"))
+        asks_for("restart")
+        n = logged()
+        s.sends(*[{"parameters": {"state": "ofTomorrow"}}] * 8)
+        waits = not closed(0.3) and is_("restart", **goes)
+        s.says("ofTomorrow")
+        ok = is_("restart", timeout=1, **failed) and closed()
+        say(waits and ok and logged() == n + 1, f"the ninth answer that is not known ends it, and the log has the first alone: {waits}, {ok}, {logged() - n}")
 
         # A sign-in, whom the service does not see.
         a.takes = 1
@@ -229,10 +301,30 @@ def step(hc, renderer, target, work):
         # Another session in front.
         asks_for("shutDown")
         hc.told_to(ctl, {"cmd": "test_lock", "event": "away"})
-        ok = hc.wait_for(lambda: len(s.gone) == len(s.conns), 1, 0.01)
+        ok = closed()
         hc.told_to(ctl, {"cmd": "test_lock", "event": "front"})
         until(lambda t: not t["rests"] and program()["shown"] == 1, "the end of its rest")
         say(ok and is_(), f"another session in front takes it back: {ok}, {d.told().get('leave')}")
+
+        # A service that takes no connection.
+        s.stands_still()
+        came = []
+        for want in (goes, failed):
+            press(start="restart")
+            assert is_("restart", **{"is": "asks"}), f"no question: {d.told()}"
+            press(answer="yes")
+            came.append(is_("restart", timeout=1, **want))
+            for event in ("away", "front"):
+                hc.told_to(ctl, {"cmd": "test_lock", "event": event})
+            until(lambda t: not t["rests"] and program()["shown"] == 1, "the end of its rest")
+            hc.press(ctl, hc.ESCAPE)
+        n = len(s.conns)
+        s.goes_on()
+        ok = hc.wait_for(lambda: len(s.conns) == n + 2, 2, 0.01) and closed()
+        asks_for("restart")
+        say(came == [True, True] and ok, f"while one still waits to be let in there is no second, and then there is: {came}, {len(s.conns) - n}")
+        s.ends()
+        assert is_("restart", timeout=1, **failed), f"its end: {d.told()}"
 
         # The cover alone, with the call out.
         n = len(s.calls)
@@ -246,6 +338,20 @@ def step(hc, renderer, target, work):
         time.sleep(0.3)
         seen = hc.field_seen(hc.png_rgba(hc.ask(ctl, {"cmd": "picture"})["png"])[2])
         say(ok and seen == (0, None) and len(a.tries) == tries, f"with that program gone the cover takes nothing either: {seen}, {len(a.tries) - tries}")
+
+        # The setup of a new computer has a session of that class too, which is open.
+        hc.stop(comp, log)
+        d.p.close()
+        comp, ctl, _, log = hc.lock_start(renderer, target, rt, "wayland-sign-in-setup", None, env, ("--shell-folders", folder), how="open")
+        d = hc.LockDrawer(listener, 10)
+        until(lambda t: "n" in t, "its first state")
+        n = len(s.conns)
+        for also in ({"start": "restart"}, {"answer": "yes"}):
+            press(**also)
+            time.sleep(0.2)
+            d.answers()
+        told = [l["leave"] for l in d.lines() if l.get("leave")]
+        say(told == [] and len(s.conns) == n and hc.lock_state(ctl)["stage"] == "open", f"nothing of this in the setup of a new computer: {told}, {len(s.conns) - n}, {hc.lock_state(ctl)['stage']}")
     finally:
         d.p.close()
         hc.stop(comp, log)

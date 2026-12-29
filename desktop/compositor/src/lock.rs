@@ -1140,6 +1140,7 @@ impl Comp {
     pub fn lock_key(&mut self, syms: &[Keysym], held: &ModifiersState) -> Did {
         let is = |key: u32| syms == [Keysym::new(key)] && !(held.ctrl || held.alt || held.logo);
         // (The computer is about to go: leave_service.rs.)
+        self.leave_ends_late();
         if self.leave_is_sent() {
             return Did::Nothing;
         }

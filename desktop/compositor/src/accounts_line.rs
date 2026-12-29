@@ -121,11 +121,13 @@ pub struct AccountsLine {
     /// The last connection was lost, or could not be made.
     is_lost: bool,
     asked: Option<Asked>,
+    /// The thread of the last connection is still at work, whosever that is by now.
+    is_connecting: bool,
 }
 
 impl Default for AccountsLine {
     fn default() -> Self {
-        AccountsLine { service: None, at: At::Closed, number: 0, pause: PAUSE, is_lost: false, asked: None }
+        AccountsLine { service: None, at: At::Closed, number: 0, pause: PAUSE, is_lost: false, asked: None, is_connecting: false }
     }
 }
 
@@ -133,6 +135,17 @@ impl AccountsLine {
     /// Whether the service answers on it now.
     pub fn is_ready(&self) -> bool {
         matches!(&self.at, At::Open(open) if open.is_ready)
+    }
+
+    /// Whether there is anybody to ask, and no thread that still waits for them from before.
+    pub fn can_open(&self) -> bool {
+        self.service.is_some() && !self.is_connecting
+    }
+
+    /// Whether the service has said more than was taken from it by now, or has ended: that is no answer to what is
+    /// said to it next.
+    pub fn has_more(&self) -> bool {
+        matches!(&self.at, At::Open(open) if !open.heard.is_empty() || open.has_more())
     }
 
     /// Whether the last connection was lost, with no other yet that is answered.
@@ -170,12 +183,12 @@ impl AccountsLine {
 
     /// Sends the request that waits, with what was typed. Err: as `say`.
     fn send(&mut self, password: &mut Password) -> Result<(), &'static str> {
-        let At::Open(open) = &self.at else { return Err(NONE) };
-        // What the service has said by now is no answer to this, and is read first: the
-        // request still waits then, and goes out after it (`accounts_hear`).
-        if !open.heard.is_empty() || open.has_more() {
+        // What the service has said by now is read first: the request still waits then, and
+        // goes out after it (`accounts_hear`).
+        if self.has_more() {
             return Ok(());
         }
+        let At::Open(open) = &self.at else { return Err(NONE) };
         let Some((what, asks)) = self.asked.as_mut().and_then(|a| Some((a.what, a.asks.take()?))) else { return Ok(()) };
         if password.send(what, &open.stream, &asks) { Ok(()) } else { Err(PART) }
     }
@@ -278,8 +291,10 @@ impl Comp {
         let thread = std::thread::Builder::new().name("accounts".into()).spawn(move || {
             let _ = sender.send((number, UnixStream::connect(socket)));
         });
+        let line = (holder.line)(self);
+        line.is_connecting = thread.is_ok();
         if let Err(e) = thread {
-            (holder.line)(self).at = At::Closed;
+            line.at = At::Closed;
             (holder.lost)(self, &e);
         }
     }
@@ -287,6 +302,7 @@ impl Comp {
     /// What came of it.
     fn accounts_opened(&mut self, holder: Holder, number: u64, opened: io::Result<UnixStream>) {
         let line = (holder.line)(self);
+        line.is_connecting &= line.number != number;
         if !line.awaits(number) {
             return; // nobody's: it ends here
         }

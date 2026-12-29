@@ -501,6 +501,16 @@ def program(hc, renderer, target, rt, say, right, everyone):
             time.sleep(0.3)
         came = [l for l in d.lines()[n:] if l.get("leave") or l.get("join")]
         say(came == [], f"no sleep and no network is started here: {came}")
+        is_drawn = lambda p: p["drawn"] == p["told"]
+        leaves = lambda want: until(lambda t: (t.get("leave") or {}).get("is") == want and is_drawn(hc.ask(ctl, {"cmd": "lock_state"})["program"]), 1)
+        click()
+        d.says({"start": "restart"})
+        asked = leaves("asks")
+        click()
+        d.says({"answer": "yes"})
+        say(asked and leaves("failed"), f"with no service for a restart it says so at once: {asked}, {d.told().get('leave')}")
+        hc.press(ctl, hc.ESCAPE)
+        assert until(lambda t: not t.get("leave")), "the end of that"
 
         # Another is chosen, and it stands still for less than the second it has.
         def seen():

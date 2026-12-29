@@ -9,19 +9,20 @@
 //!   prepared is taken back as one goes out (`leave_follow`).
 //! - **Once the call is out nobody can take it back.** The screen takes no key and no press then, until the service
 //!   says that it does not happen, or `NOBODY_KNOWS` is over: `notYet` and a lost connection say neither. It is never
-//!   sent a second time.
+//!   sent a second time. That time runs on in a sleep, and is over by the clock alone, whatever wakes the loop.
 //! - **Anybody who is signed in** stops both. The service says their account names. Those that are in the list on this
 //!   screen are passed on to the program that draws it, and the others only as how many there are.
-//! - **What is not known here** is no surprise: another state means to wait for the next, and another error that it does
-//!   not happen.
+//! - **What is not known here** is no surprise: another state means to wait for the next, `UNKNOWN` times at most, and
+//!   another error that it does not happen.
 
-use std::{fmt::Display, time::Duration};
+use std::{collections::HashSet, fmt::Display, time::Duration};
 
 use serde_json::json;
 
 use crate::{
-    accounts_line::Holder,
+    accounts_line::{Holder, TURN},
     leave::{Came, Start},
+    lock::since_boot,
     state::Comp,
 };
 
@@ -36,6 +37,10 @@ const PREPARES: Duration = Duration::from_secs(120);
 /// From the call, and again from `begun`: the 5 s for which programs may delay a restart, and the 30 s that a
 /// person's have to end.
 const NOBODY_KNOWS: Duration = Duration::from_secs(35);
+/// How many answers of one connection may be none that is known here.
+const UNKNOWN: u32 = 8;
+/// How many people it names at most.
+const NAMES: usize = 10;
 
 /// How far it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -53,11 +58,27 @@ impl Step {
     }
 }
 
-/// Who is signed in: those on this screen's list, by the sign-in name, and how many others.
+/// Who is signed in, by the sign-in name, and how many others.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SignedIn {
     pub people: Vec<String>,
-    pub others: u64,
+    pub others: u32,
+}
+
+impl SignedIn {
+    /// Each name once, and `NAMES` of them: the others are counted.
+    fn of(mut people: Vec<String>, more: u64) -> Self {
+        let mut seen = HashSet::new();
+        people.retain(|user| seen.insert(user.clone()));
+        let rest = people.split_off(people.len().min(NAMES));
+        SignedIn { people, others: u32::try_from(more.saturating_add(rest.len() as u64)).unwrap_or(u32::MAX) }
+    }
+
+    /// Those that `knows` has, and how many others with the rest.
+    pub fn told(&self, knows: impl Fn(&String) -> bool) -> (Vec<&String>, u32) {
+        let (here, rest): (Vec<_>, Vec<_>) = self.people.iter().partition(|user| knows(user));
+        (here, self.others.saturating_add(rest.len() as u32))
+    }
 }
 
 #[derive(Debug, Default, serde::Deserialize)]
@@ -85,17 +106,21 @@ struct Parameters {
 enum Means {
     Calls,
     Begins,
+    /// It is none that is known here.
     Waits,
+    /// It may still happen, and no more is said.
+    NotYet,
     Nothing(Came),
 }
 
 impl Answer {
     fn means(&self, at: Step) -> Means {
-        match (self.error.as_deref(), self.parameters.state.as_deref(), at) {
-            (Some("com.rougeos.Leave.AdministratorNeeded"), ..) => Means::Nothing(Came::People),
+        let says = &self.parameters;
+        match (self.error.as_deref(), says.state.as_deref(), at) {
+            // (Somebody it has to be.)
+            (Some("com.rougeos.Leave.AdministratorNeeded"), ..) if !says.people.is_empty() || says.more > 0 => Means::Nothing(Came::People),
             (Some("com.rougeos.Leave.Held"), ..) => Means::Nothing(Came::Held),
-            // (It may still happen, so nobody is to sign in yet: as where the connection is lost.)
-            (Some("com.rougeos.Leave.Failed"), _, Step::Sent | Step::Begun) if self.parameters.reason.as_deref() == Some("notYet") => Means::Waits,
+            (Some("com.rougeos.Leave.Failed"), _, Step::Sent | Step::Begun) if says.reason.as_deref() == Some("notYet") => Means::NotYet,
             (Some(_), ..) => Means::Nothing(Came::Failed),
             (None, Some("ready"), Step::Prepares) => Means::Calls,
             (None, Some("begun"), Step::Sent) => Means::Begins,
@@ -120,27 +145,37 @@ impl Comp {
 
     /// One of its answers. Err: it is none.
     fn leave_answers(&mut self, line: &[u8]) -> Result<(), &'static str> {
+        // (It may lie here since before its time was over: then it is over first.)
+        self.leave_ends_late();
         let Some((what, at)) = self.leave_served() else { return Err("nothing was asked") };
         let answer: Answer = serde_json::from_slice(line.strip_suffix(&[0]).unwrap_or(line)).map_err(|_| "the service said what is no answer")?;
         let means = answer.means(at);
-        tracing::info!("the leave service at {at:?}: {means:?}");
+        let unknown = if means == Means::Waits { self.leave_unknown() } else { 0 };
+        // (Of those that are not known, the first alone.)
+        if unknown < 2 {
+            tracing::info!("the leave service at {at:?}: {means:?}");
+        }
         match means {
             // (`leave_follow` looks at the end of each turn, and a password may have gone out in this one.)
             Means::Calls if !self.lock_program_is_free() => self.leave_over(),
+            // What it has said by now, or its end, would be taken for the answer to the call.
+            Means::Calls if self.leave_line.has_more() => return Err(TURN),
             Means::Calls => {
+                let since = since_boot();
                 self.leave_line.say(&call(if what == Start::Restart { "Restart" } else { "ShutDown" }, json!({})))?;
-                self.leave_goes_on(Step::Sent);
+                self.leave_goes_on(Step::Sent, since);
                 self.password.wipe();
                 self.lock_field();
             }
-            Means::Begins => self.leave_goes_on(Step::Begun),
+            Means::Begins => self.leave_goes_on(Step::Begun, since_boot()),
             // (With no more time for it: nobody is to be kept waiting by what is said.)
+            Means::Waits if unknown > UNKNOWN => return Err("too much of what the service says is not known"),
             Means::Waits => {}
+            // (As where the connection is lost: nobody is to sign in yet.)
+            Means::NotYet => return Err("it has not happened, and still may"),
             Means::Nothing(why) => {
                 let Parameters { people, more, .. } = answer.parameters;
-                let (here, others): (Vec<_>, Vec<_>) = people.into_iter().partition(|user| self.check.greet.knows(user));
-                let signed_in = (why == Came::People).then(|| SignedIn { people: here, others: more.saturating_add(others.len() as u64) });
-                self.leave_refused(why, signed_in);
+                self.leave_refused(why, (why == Came::People).then(|| SignedIn::of(people, more)));
             }
         }
         Ok(())
@@ -176,7 +211,7 @@ mod tests {
             }
         }
         for (error, want) in [
-            ("com.rougeos.Leave.AdministratorNeeded", Came::People),
+            ("com.rougeos.Leave.AdministratorNeeded", Came::Failed),
             ("com.rougeos.Leave.Held", Came::Held),
             ("com.rougeos.Leave.NotAllowed", Came::Failed),
             ("com.rougeos.Leave.BadRequest", Came::Failed),
@@ -189,9 +224,24 @@ mod tests {
             }
         }
         const NOT_YET: &str = r#"{"error":"com.rougeos.Leave.Failed","parameters":{"reason":"notYet"}}"#;
-        assert_eq!([Step::Prepares, Step::Sent, Step::Begun].map(|at| means(NOT_YET, at)), [Means::Nothing(Came::Failed), Means::Waits, Means::Waits]);
+        assert_eq!([Step::Prepares, Step::Sent, Step::Begun].map(|at| means(NOT_YET, at)), [Means::Nothing(Came::Failed), Means::NotYet, Means::NotYet]);
+        for (who, want) in [(r#""people":["a"],"more":0"#, Came::People), (r#""people":[],"more":1"#, Came::People), (r#""people":[],"more":0"#, Came::Failed)] {
+            let line = format!(r#"{{"error":"com.rougeos.Leave.AdministratorNeeded","parameters":{{{who}}}}}"#);
+            assert_eq!(means(&line, Step::Prepares), Means::Nothing(want), "{who}");
+        }
         assert_eq!(means(r#"{"parameters":{"state":"asking"},"continues":true}"#, Step::Prepares), Means::Waits);
         assert_eq!(means("{}", Step::Sent), Means::Waits);
+    }
+
+    #[test]
+    fn everybody_is_named_or_counted_once() {
+        let of = |names: &[&str], more| SignedIn::of(names.iter().map(|n| n.to_string()).collect(), more);
+        let who = |names: &[&str], others| SignedIn { people: names.iter().map(|n| n.to_string()).collect(), others };
+        assert_eq!(of(&["b", "a", "b", "b"], 2), who(&["b", "a"], 2));
+        const TWELVE: [&str; 12] = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l"];
+        assert_eq!(of(&TWELVE, 1), who(&TWELVE[..NAMES], 3));
+        assert_eq!(of(&["a"], u64::MAX), who(&["a"], u32::MAX));
+        assert_eq!(of(&["a"], u64::MAX).told(|_| false), (vec![], u32::MAX));
     }
 
     #[test]
