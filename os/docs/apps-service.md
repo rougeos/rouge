@@ -197,7 +197,7 @@ A store that keeps what it read, from one start to the next, has to know without
 
 | Mark | Another one when |
 | --- | --- |
-| a source's `mark` | the name leads elsewhere: another address or collection, another key of the account's, or its checks turned on or off. Not another key of the image's: a system update can bring that for the same source. Until the sign-in has given it to the account, the mark is `not-known`. A source removed and added again as it was has the mark it had. On and off do not change it |
+| a source's `mark` | the name leads elsewhere: another address or collection, another key of the account's, or its checks turned on or off. Not another key of the image's for a source that the image keeps: a system update can bring that for the same source. Until the sign-in has given it to the account, the mark is `not-known`. For Flathub, whose key file is part of the mark, a new key changes the mark once; its catalogue goes with it. A source removed and added again as it was has the mark it had. On and off do not change it |
 | its `catalogue.mark` | the catalogue on this machine is another one. A `Refresh` that finds nothing new leaves it, though `asked` moves |
 | `sources_mark`, in `List` and `Watch` | a new `List` says something else of the sources: their order, one turned on or off, removed or added back, its `mark`, its `catalogue.mark`, its `catalogue.source_mark`, its default `branch` or its `title` |
 
