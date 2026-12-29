@@ -134,7 +134,7 @@ shipped-freezes-nothing pausing-starts leader-answered root-refused accounts-soc
 paused-and-listed install-not-paused frozen-not-ended says-pausing loop-first-in-line manager-answers
 pushed-out rename-refused held-ready held-answered enough-at-first enough-in-the-end
 password-check still-paused end-gives-memory-back go-on-thaws paused-again killed-then-thawed
-stopped-leaves-nothing-frozen desktop-gone-lets-go guard-stops-first shut-down-app-sees-term paused-before-sign-out sign-out sign-out-told-the-guard nothing-left
+stopped-leaves-nothing-frozen desktop-gone-lets-go other-person-paused programs-cannot-end-others-pause guard-stops-first shut-down-app-sees-term paused-before-sign-out sign-out sign-out-told-the-guard nothing-left
 """.split()
 
 
@@ -148,7 +148,8 @@ def t_memory_guard():
             "renamed, a password is checked in under 5 s, End gives its "
             "memory back, Resume thaws the rest, a load of the machine's memory is not paused, nothing stays frozen "
             "when the service is killed or stopped or the desktop goes, the guard stops before a person's manager and session, so that a "
-            "paused app sees SIGTERM when both are stopped, and a sign-out while paused ends in under 10 s")
+            "paused app sees SIGTERM when both are stopped, and a sign-out while paused ends in under 10 s; with a second person paused too, a program of "
+            "the first that is not their desktop cannot end that pause")
     d = overlay("MG1")
     with vm(d, "MG1", memory=4096) as v:
         v.login(300)
