@@ -128,7 +128,7 @@ def bus_with(hc):
                 elif member in STARTS + ("StopUnit",):
                     self.orders.append((member, words[0], words[1]))
                     def done(reply=reply, member=member, back=back):
-                        if member in STARTS and self.does == "missing":
+                        if self.does == "missing" and (member in STARTS or words[0] == TARGET):
                             self.message(3, [*back, (4, "s", "org.freedesktop.systemd1.NoSuchUnit")], conn=conn)
                             return
                         reply("o", string(b"", "/org/freedesktop/systemd1/job/1"))
@@ -409,6 +409,14 @@ def farewells(hc, say, chord, voice, manager, orders, logged):
     time.sleep(6)
     lines = count("the voice's unit is not ordered") - units, count("the voice does not say it") - voices
     say(lines == (1, 0), f"silence, and one line in the log: {lines}")
+    # A stop that finds no unit ends that failure: the next one has its line.
+    since = since_of()
+    chord(F5, META)
+    say(waits([STOP], since, 14), f"off: the target that is not there is stopped once: {orders(since)}")
+    chord(F5, META)
+    is_told = hc.wait_for(lambda: count("the voice's unit is not ordered") - units == 2, 6)
+    now = count("the voice's unit is not ordered") - units
+    say(is_told, f"and the next order that fails has a line again: {now}")
 
 
 def step(hc, renderer, target, work):

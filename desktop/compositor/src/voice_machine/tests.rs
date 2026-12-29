@@ -194,8 +194,21 @@ fn off_the_target_and_the_connection_go_after_ten_seconds() {
         let order = Order { number: 0, said, leaves: false, is_on: false, changed: true, was_on: true, at: walk.now };
         walk.step(Input::Order { order, unsent: false })
     };
+    // (As the reader itself turns on.)
+    let on = |walk: &mut Walk| {
+        let said = Some(Said { text: "on".into(), lang: "en".into() });
+        let order = Order { number: 0, said, leaves: false, is_on: true, changed: true, was_on: false, at: walk.now };
+        walk.step(Input::Order { order, unsent: false })
+    };
+    let answered = |walk: &mut Walk| {
+        walk.step(Input::Connected);
+        for code in [208, 213, 201, 230, 225] {
+            walk.reply(code);
+        }
+    };
     let mut walk = Walk::new(true);
-    walk.up_to("on", true, 0);
+    on(&mut walk);
+    answered(&mut walk);
     // (A change of the reader is told on, though the target stays wanted.)
     assert_eq!(off(&mut walk)[0], Act::Target(true));
     for code in [213, 201, 230, 225] {
@@ -206,9 +219,10 @@ fn off_the_target_and_the_connection_go_after_ten_seconds() {
     assert_eq!(walk.at(10000), [Act::Target(false), Act::Drop]);
     // And not where it is on again by then.
     let mut walk = Walk::new(true);
-    walk.up_to("on", true, 0);
+    on(&mut walk);
+    answered(&mut walk);
     off(&mut walk);
-    assert!(!walk.say("on").iter().any(|act| matches!(act, Act::Target(_))));
+    assert_eq!(on(&mut walk)[0], Act::Target(true));
     for code in [213, 201, 230, 225] {
         walk.reply(code);
     }
@@ -294,23 +308,42 @@ fn the_socket_unit_is_asked_for_once_a_sentence() {
 /// and nothing is ordered of any service manager.
 #[test]
 fn the_stick_orders_nothing_and_waits_for_each_new_connection() {
+    // An order that is taken late still has its five seconds.
+    let mut walk = Walk::at_place(Place::Stick);
+    let said = Some(Said { text: "one".into(), lang: "en".into() });
+    let order = Order { number: 0, said, leaves: false, is_on: true, changed: false, was_on: true, at: walk.began };
+    walk.at(1500);
+    assert_eq!(walk.step(Input::Order { order, unsent: false }), [Act::Connect]);
     let mut walk = Walk::at_place(Place::Stick);
     let mut acts = walk.say("one");
     assert_eq!(acts, [Act::Connect]);
     assert_eq!(walk.machine.wake(), Some(walk.began + COLD));
-    assert_eq!(walk.at(1500), []);
+    acts.extend(walk.at(1500));
     acts.extend(walk.step(Input::Connected));
     // A newer order, on a connection that has not answered.
-    walk.say("two");
+    acts.extend(walk.say("two"));
     assert_eq!(walk.machine.wake(), Some(walk.now + COLD));
-    walk.step(Input::Connected);
+    acts.extend(walk.step(Input::Connected));
     for code in [208, 213, 201, 230, 225] {
         acts.extend(walk.reply(code));
     }
-    walk.say("three");
+    acts.extend(walk.say("three"));
     assert_eq!(walk.machine.wake(), Some(walk.now + LIMIT));
     // The connection lost: the new one may have to start the voice again.
-    walk.step(Input::Broken(ErrorKind::UnexpectedEof));
+    acts.extend(walk.step(Input::Broken(ErrorKind::UnexpectedEof)));
     assert_eq!(walk.machine.wake(), Some(walk.now + COLD));
     assert!(!acts.iter().any(|act| matches!(act, Act::Target(_) | Act::Socket)));
+}
+
+/// A sentence that left and has no answer in time may be playing: `CANCEL` goes before its connection does.
+#[test]
+fn a_text_without_an_answer_is_cancelled_before_the_connection_goes() {
+    let mut walk = Walk::new(false);
+    walk.up_to("one", true, 225);
+    let failed = Act::Failed(ErrorKind::TimedOut);
+    assert_eq!(walk.at(1000), [line("CANCEL self"), Act::Drop, failed]);
+    // And not where no text left.
+    let mut walk = Walk::new(false);
+    walk.up_to("one", true, 230);
+    assert_eq!(walk.at(1000), [Act::Drop, Act::Failed(ErrorKind::TimedOut)]);
 }

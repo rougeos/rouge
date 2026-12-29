@@ -262,7 +262,6 @@ impl Machine {
         } else if order.changed {
             self.stop_at = Some(order.at + GRACE);
         }
-        self.until = order.at + if self.is_cold { COLD } else { LIMIT };
         self.is_on = order.is_on;
         let number = order.number;
         self.job = order.said.map(|said| Job { said, number, at: order.at, step: Step::Cancel, may_retry: false });
@@ -287,6 +286,10 @@ impl Machine {
                 }
             }
         }
+        // (Here, before the clock is looked at: an order may be taken late. On the stick a connection that
+        // does not stand has the voice to start.)
+        let has_to_start = self.is_cold || (self.place == Place::Stick && matches!(self.conn, Conn::None));
+        self.until = order.at + if has_to_start { COLD } else { LIMIT };
     }
 
     fn reply(&mut self, code: u16, acts: &mut Vec<Act>) {
@@ -371,6 +374,13 @@ impl Machine {
 
     fn fail(&mut self, kind: ErrorKind, acts: &mut Vec<Act>) {
         let is_asked = self.job.is_some() || matches!(&self.conn, Conn::Up(link) if !link.due.is_empty());
+        // (A text that has left and has no answer may be playing: its connection does not go without `CANCEL`.)
+        if let Conn::Up(link) = &mut self.conn
+            && link.due.contains(&Due::Text)
+            && !link.due.contains(&Due::Cancel)
+        {
+            send(link, Due::Cancel, "CANCEL self", acts);
+        }
         self.drop_link(acts);
         match &mut self.job {
             // (Its text has not left: certain that it was not taken.)

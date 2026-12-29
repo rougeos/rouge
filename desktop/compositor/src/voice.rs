@@ -10,9 +10,10 @@
 //! - **A sentence's text leaves only while its order is the newest**: it carries the order's number, which is
 //!   looked at as it is written, under the lock that the orders are given under. A connection that is dropped
 //!   takes its requests and no text: of a sentence a part of which has left, the rest and its closing dot stay.
-//! - **What a person hears at worst:** a sentence starts within a second of the key, or within five where the
-//!   voice had to be started first, or not at all (`LIMIT`, `COLD`). A newer order stops it, as fast as the voice
-//!   falls silent; a voice that keeps talking after `CANCEL` cannot be stopped from here.
+//! - **What a person hears at worst:** the voice has taken a sentence within a second of the key, or within five
+//!   where it had to be started first, or the sentence is given up (`LIMIT`, `COLD`); when it is heard is the
+//!   voice's. A newer order sends `CANCEL`, and so does giving up a text that has left; a voice that keeps
+//!   talking after it cannot be stopped from here.
 //! - **The other end is not trusted:** at the lock any program of the person's may have put it there. No more
 //!   than `REPLY_MOST` bytes of a reply are read, each request takes its one code, and nothing that is said
 //!   there is kept or written to the log.
@@ -303,7 +304,10 @@ async fn orders_units(mut wanted: watch::Receiver<Wanted>, is_failing: &AtomicBo
                         is_failing.store(false, Ordering::Relaxed);
                     }
                     // (There is nothing to stop.)
-                    Err(why) if !target && why == "org.freedesktop.systemd1.NoSuchUnit" => (took, tries) = (Some(false), 0),
+                    Err(why) if !target && why == "org.freedesktop.systemd1.NoSuchUnit" => {
+                        (took, tries) = (Some(false), 0);
+                        is_failing.store(false, Ordering::Relaxed);
+                    }
                     Err(why) => {
                         (took, tries, not_before) = (None, tries + 1, tokio::time::Instant::now() + PAUSE);
                         if !is_failing.swap(true, Ordering::Relaxed) {
@@ -342,22 +346,18 @@ impl Speaker {
             let mut polls = [libc::pollfd { fd: self.woken.as_raw_fd(), events: libc::POLLIN, revents: 0 }, libc::pollfd { fd: stream, events: libc::POLLIN | writes, revents: 0 }];
             // SAFETY: two entries of a local array; a descriptor below 0 is passed over.
             unsafe { libc::poll(polls.as_mut_ptr(), 2, wait) };
-            if !self.turn(polls[1].revents & (libc::POLLIN | libc::POLLHUP | libc::POLLERR) != 0) {
-                return;
-            }
+            self.turn(polls[1].revents & (libc::POLLIN | libc::POLLHUP | libc::POLLERR) != 0);
         }
     }
 
-    /// Once it has woken. `has_read`: the voice has something. False: the compositor is gone.
-    fn turn(&mut self, has_read: bool) -> bool {
+    /// Once it has woken. `has_read`: the voice has something.
+    fn turn(&mut self, has_read: bool) {
         // What the voice has said goes before what is asked next.
         if has_read {
             self.reads();
         }
         let mut wakes = [0; 64];
-        if matches!((&self.woken).read(&mut wakes), Ok(0)) {
-            return false;
-        }
+        _ = (&self.woken).read(&mut wakes);
         let order = self.post.mail().order.take();
         if let Some(order) = order {
             let unsent = !self.unsent.is_empty();
@@ -365,7 +365,6 @@ impl Speaker {
         }
         self.run(Input::Tick);
         self.writes(false);
-        true
     }
 
     /// The connection goes: what was still to be asked of it leaves, a `CANCEL` above all, and no sentence.
@@ -576,9 +575,12 @@ mod tests {
     fn a_connection_that_goes_takes_requests_and_no_text() {
         let mut desk = Desk::at_speak("given-up", Duration::ZERO);
         let number = Some(desk.speaker.post.mail().given);
+        desk.hears();
+        desk.heard.clear();
         desk.speaker.unsent.extend([(b"CANCEL self\r\n".to_vec(), None), (b"old\r\n.\r\n".to_vec(), number), (b"after\r\n".to_vec(), None)]);
         desk.speaker.drops();
-        assert!(desk.has_heard("CANCEL self") && !desk.has_heard("old") && !desk.has_heard("after"));
+        desk.hears();
+        assert_eq!(String::from_utf8_lossy(&desk.heard), "CANCEL self\r\n");
         assert!(desk.speaker.stream.is_none() && desk.speaker.unsent.is_empty());
     }
 
