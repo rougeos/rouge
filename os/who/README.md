@@ -26,6 +26,14 @@ Every `/proc/PID` that the person can read, once: descriptors, working folder, r
 
 The answer is a picture of one moment. A program that opens a file after its turn is not in it: the eject that follows decides.
 
+## Taking it in
+
+What the desktop's side does where `kit-system` starts to use the crate:
+
+1. `kit/system/helper/Cargo.toml` gets `rouge-who = { path = "../../../os/who" }`, and `kit/system/Cargo.lock` the entry that follows from it (no crate is new to it). `units::app_of` and `entry::is_id` give way to `rouge_who::app_of` and `rouge_who::is_id`, the same rule with the same table.
+2. `os/who/` counts as a source of `kit-system` in the workflow `kit` and in `kit/tests/ci/built.sh`, so that a change to it is checked.
+3. The licence step of `os/elements/kit/system.bst` names `rouge-who` among our own crates (the commit that is on the branch `base/who-library-image`), **in the same change that moves the element's pinned commit** (with `kit/node-host.bst`'s) to one where `kit-system` uses the crate. Apart from each other, the element's build fails.
+
 ## Not yet
 
 - A single file, and apps that were given a file and have nothing open: the form has room for both.
