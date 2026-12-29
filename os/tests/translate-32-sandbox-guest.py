@@ -212,8 +212,8 @@ def window(user, device, out):
     command = f"flatpak run --env=SECONDS_SHOWN=600 --command=/app/bin/window {APP}"
     out["off"] = run(user, f"timeout -k 5 {SECONDS} {command}")
     out["start"] = switch(True)
-    out["launch"] = run(user, f"systemd-run --user --unit=t32-window -p StandardOutput=file:%h/window.txt "
-                              f"-p StandardError=file:%h/window.txt {command}")
+    out["launch"] = run(user, f"systemd-run --user --unit=t32-window -p StandardOutput=file:/home/{user}/window.txt "
+                              f"-p StandardError=file:/home/{user}/window.txt {command}")
     for _ in range(60):
         out["said"] = run(user, "cat ~/window.txt")
         if "drawn" in out["said"] or "exit 0" not in out["said"]:
