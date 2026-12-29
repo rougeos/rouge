@@ -11,7 +11,7 @@ import socket
 import subprocess
 import time
 
-SECONDS = (46, 34)  # pixman and gles on a hosted runner, as the check prints them
+SECONDS = (42, 34)  # pixman and gles on a hosted runner, as the check prints them
 
 RED, GREEN, PLAIN = (0xCC, 0x22, 0x22), (0x22, 0xAA, 0x44), (0x99, 0x33, 0x66)
 QUESTION, SIZE = "question", (300, 200)
