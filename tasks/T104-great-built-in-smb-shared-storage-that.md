@@ -158,7 +158,7 @@ The work, in the coordinator's reading:
   - In the service: a shutdown is held while something is not saved, and calls are ended by force only when it is certain at that moment that nothing waits. Tests first, each seen red.
   - Next: the service's own trial on the machine, then the guest test.
 - 2026-12-29T01:13Z The four open points of the service are written and committed locally, each with a test that fails without it. The service's older trial on the machine has passed whole with them; the new checks are running on the final program.
-  - The machine also corrected one step: a new password that the system cannot use, because a program waits for everything to be sent, is told at once and not after a while.
+  - The machine also corrected one step in how a new password is answered.
   - Next: the guest test on an image with the service laid over it.
 - 2026-12-29T01:30Z The coordinator has read the four points and approved them with two changes. Both are written and committed locally, each with a test that fails without it: what is not saved yet holds a shutdown only for whoever is at the screen, and a process that cannot be read counts as one that still has the folder.
   - On the machine the switch between two people was right in both directions.

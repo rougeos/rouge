@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T02:06Z
+updated: 2026-12-29T02:09Z
 parent: T1558
 ---
 
@@ -39,3 +39,6 @@ It blocks the first installation that a person can do with our own pages. Nothin
 
 - 2026-12-29T02:05Z started
 - 2026-12-29T02:06Z Settled with the desktop's team: the stick's unit starts a program of its own, apart from the setup of a new computer, and nobody has to sign in for it. A design page comes first.
+- 2026-12-29T02:07Z Design page written and sent to the coordinator. Kit settled that the stick starts its own program. Open: the desktop's screen program may need a small change first; waiting for the answer.
+- 2026-12-29T02:09Z Answer received: a session without a user service manager; Kit makes the compositor's part. First trying whether the compositor comes up in such a session.
+- 2026-12-29T02:09Z The design page is read and approved. No service manager runs for the person on the stick, so that nothing starts there that the list does not name. The desktop's compositor needs one small change for it, asked for today. First comes a trial of that kind of start in a virtual machine.
