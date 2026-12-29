@@ -1544,7 +1544,7 @@ fn below_the_bar(output: Rectangle<i32, Logical>, usable: Rectangle<i32, Logical
 
 /// The most parents a surface has, its window's own counted: a program's
 /// subsurfaces are a few deep.
-const SURFACE_PARENTS_MAX: usize = 32;
+pub const SURFACE_PARENTS_MAX: usize = 32;
 
 /// Whether there is more than `levels` of subsurfaces below a surface.
 fn is_deeper(surface: &WlSurface, levels: usize) -> bool {

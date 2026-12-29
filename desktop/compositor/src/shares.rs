@@ -14,24 +14,29 @@
 //!   surface has.
 //! - **A region's rectangles** past a limit are not taken, and nobody is ended: a window of an odd
 //!   shape, as an X11 program may have, has one for each of its rows.
-//! - **Pictures** in shared memory are copied to the graphics card's memory, or to ours.
+//! - **Pictures** in shared memory are copied to the graphics card's memory, or to ours. Those of parts that
+//!   follow their window's commits are taken in with the window's, and counted there.
 //! - **All of them together** (`weigh`): where the desktop's own memory comes to more than half of the
-//!   computer's, the app that made it grow is ended.
+//!   computer's, the app that made it grow is ended, and never one that has what it had before.
 
 use std::{
     collections::HashMap,
     sync::{
-        Arc, OnceLock,
+        Arc, OnceLock, PoisonError,
         atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed},
     },
     time::{Duration, Instant},
 };
 
 use smithay::{
-    backend::renderer::utils::with_renderer_surface_state,
-    reexports::wayland_server::{Client, Resource, backend::ObjectId, protocol::wl_surface::WlSurface},
+    backend::renderer::utils::RendererSurfaceStateUserData,
+    reexports::wayland_server::{
+        Client, DisplayHandle, Resource,
+        backend::{ClientId, ObjectId},
+        protocol::wl_surface::WlSurface,
+    },
     wayland::{
-        compositor::with_states,
+        compositor::{Cacheable, SurfaceData, TraversalAction, is_sync_subsurface, with_states, with_surface_tree_upward},
         shm::with_buffer_contents,
     },
 };
@@ -78,7 +83,7 @@ pub struct Share {
     waits: AtomicU32,
     rects: AtomicU32,
     pictures: AtomicU64,
-    /// The objects it had when it was last looked at, and its weight when the desktop was last under `HEAVY`.
+    /// The objects it had when it was last looked at, and its weight when the desktop was last under half of `HEAVY`.
     objects: AtomicU32,
     before: AtomicU64,
     /// The most of each it was seen with.
@@ -96,6 +101,36 @@ struct Part {
     share: Arc<Share>,
     waits: AtomicU32,
     pictures: AtomicU64,
+}
+
+/// How many commits a state of a surface is made of. The library keeps it with the state, and adds it up as it puts
+/// states together: so what is taken in says how many it was, whichever commits still wait behind it.
+#[derive(Default)]
+struct Commits(u32);
+
+impl Cacheable for Commits {
+    fn commit(&mut self, _: &DisplayHandle) -> Self {
+        std::mem::take(self)
+    }
+
+    fn merge_into(self, into: &mut Self, _: &DisplayHandle) {
+        into.0 = into.0.saturating_add(self.0);
+    }
+}
+
+impl Part {
+    fn taken(&self, commits: u32) {
+        self.waits.fetch_sub(commits, Relaxed);
+        self.share.waits.fetch_sub(commits, Relaxed);
+    }
+
+    /// Its picture comes to so many bytes now. What all of the app's do then.
+    fn shows(&self, bytes: u64) -> u64 {
+        let more = bytes.wrapping_sub(self.pictures.swap(bytes, Relaxed));
+        let all = self.share.pictures.fetch_add(more, Relaxed).wrapping_add(more);
+        self.share.most_pictures.fetch_max(all, Relaxed);
+        all
+    }
 }
 
 /// What the library has of an app now.
@@ -174,11 +209,27 @@ impl Default for Weighed {
     }
 }
 
-/// Of apps that weigh `.0`, and weighed `.1` before the desktop was past `most`: the one that grew most.
-/// None where no app has a large part of it: then it is no app's doing, and ending them would not help.
-fn pushed(most: u64, apps: &[(u64, u64)]) -> Option<usize> {
-    let large = apps.iter().enumerate().filter(|(_, (weight, _))| *weight >= most / 8);
-    large.max_by_key(|(_, (weight, before))| (weight.saturating_sub(*before), *weight)).map(|(i, _)| i)
+/// What the desktop's own memory, `has`, says with `most` as its mark.
+#[derive(Debug, PartialEq, Eq)]
+enum Weight {
+    Fine,
+    /// It is past the mark. The app that made it grow, by its place among them, and by how much. None: it is no
+    /// app's doing, and to end one would not help.
+    TooMuch(Option<(usize, u64)>),
+}
+
+/// The one that grew most since the desktop was last under half of the mark, so that it is the same whether it grew
+/// at once or slowly, and if that is a large part of the mark. One that has what it had then is never named,
+/// however much that is. One that came later had nothing.
+fn judge(has: u64, most: u64, apps: &[&Share]) -> Weight {
+    if has <= most {
+        if has <= most / 2 {
+            apps.iter().for_each(|a| a.before.store(a.weight(), Relaxed));
+        }
+        return Weight::Fine;
+    }
+    let grew = apps.iter().map(|a| a.weight().saturating_sub(a.before.load(Relaxed))).enumerate();
+    Weight::TooMuch(grew.filter(|(_, by)| *by >= most / 8).max_by_key(|(_, by)| *by))
 }
 
 /// This process's own memory, without what it shares with the apps.
@@ -228,8 +279,9 @@ fn memory() -> u64 {
 }
 
 /// The bytes a surface's picture takes with us: none for one of the graphics card's.
-fn picture_bytes(surface: &WlSurface) -> u64 {
-    let buffer = with_renderer_surface_state(surface, |s| s.buffer().cloned()).flatten();
+fn picture_bytes(surface: &SurfaceData) -> u64 {
+    let state = surface.data_map.get::<RendererSurfaceStateUserData>();
+    let buffer = state.and_then(|s| s.lock().unwrap_or_else(PoisonError::into_inner).buffer().cloned());
     let bytes = buffer.and_then(|b| with_buffer_contents(&b, |_, _, d| d.stride.max(0) as u64 * d.height.max(0) as u64).ok());
     bytes.unwrap_or(0)
 }
@@ -240,7 +292,7 @@ impl Comp {
         let Some(peer) = peer_of(client) else { return };
         if peer.share.is_due() {
             let peer = peer.clone();
-            self.look_at(&peer);
+            self.look_at(&peer, self.connections_of(&peer));
         }
     }
 
@@ -250,9 +302,16 @@ impl Comp {
             return;
         }
         self.shares_looked = Instant::now();
-        for peer in self.peers.all() {
-            self.look_at(&peer);
-        }
+        self.look_at_everyone();
+    }
+
+    /// Everyone who is within their limits, and whether that is all: those who are not are ended.
+    fn look_at_everyone(&mut self) -> (Vec<Arc<Peer>>, bool) {
+        let everyone = self.everyone();
+        let there = everyone.len();
+        let within: Vec<_> = everyone.into_iter().filter_map(|(peer, connections)| self.look_at(&peer, connections).then_some(peer)).collect();
+        let is_all = within.len() == there;
+        (within, is_all)
     }
 
     /// The last guard, also at the end of a turn: each app within its limits, they may still be too much
@@ -267,34 +326,41 @@ impl Comp {
             // SAFETY: gives the system back what is free, and touches nothing else.
             unsafe { libc::malloc_trim(0) };
         }
-        let peers = self.peers.all();
-        let most = heavy_here();
-        let has = own_memory().unwrap_or(0);
-        if has <= most {
-            self.weighed.is_told = false;
-            peers.iter().for_each(|p| p.share.before.store(p.share.weight(), Relaxed));
-            return;
-        }
-        peers.iter().for_each(|p| self.look_at(p));
-        let weights: Vec<(u64, u64)> = peers.iter().map(|p| (p.share.weight(), p.share.before.load(Relaxed))).collect();
-        if let Some(i) = pushed(most, &weights) {
-            self.end_app(&peers[i], &format!("the desktop has {} MB, about {} MB of it for this", has >> 20, weights[i].0 >> 20));
+        let (has, most) = (own_memory().unwrap_or(0), heavy_here());
+        let (peers, is_all) = if has > most { self.look_at_everyone() } else { (self.peers.all(), true) };
+        if !is_all {
+            // Without that one it may be enough.
             self.weighed.has_ended = true;
             self.weighed.next = now + GOES;
-        } else if !std::mem::replace(&mut self.weighed.is_told, true) {
-            tracing::warn!("the desktop has {} MB, and no app has a large part of it", has >> 20);
+            return;
+        }
+        let shares: Vec<&Share> = peers.iter().map(|p| &*p.share).collect();
+        match judge(has, most, &shares) {
+            Weight::Fine => self.weighed.is_told = false,
+            Weight::TooMuch(Some((i, by))) => {
+                self.end_app(&peers[i], &format!("the desktop has {} MB, and grew by about {} MB for this", has >> 20, by >> 20));
+                self.weighed.has_ended = true;
+                self.weighed.next = now + GOES;
+            }
+            Weight::TooMuch(None) if !std::mem::replace(&mut self.weighed.is_told, true) => {
+                tracing::warn!("the desktop has {} MB, and no app made it grow", has >> 20);
+            }
+            Weight::TooMuch(None) => {}
         }
     }
 
-    fn look_at(&mut self, peer: &Arc<Peer>) {
+    /// Whether it is within its limits; else it is ended.
+    fn look_at(&mut self, peer: &Arc<Peer>, connections: Vec<ClientId>) -> bool {
         let mut has = Has::default();
-        for id in self.connections_of(peer) {
+        for id in connections {
             let _ = self.dh.backend_handle().with_all_objects_for(id, |o| has.add(o.interface().name));
         }
         peer.share.seen(has);
-        if let Some(why) = has.too_many() {
-            self.end_app(peer, &why);
+        let why = has.too_many();
+        if let Some(why) = &why {
+            self.end_app(peer, why);
         }
+        why.is_none()
     }
 
     /// Ends every connection of an app that has gone past a limit. Asked again in the same request, as by a
@@ -332,6 +398,7 @@ impl Comp {
 
     /// Before a surface's commit: it may wait, until `commit_taken`.
     pub fn commit_asked(&mut self, surface: &WlSurface) {
+        with_states(surface, |s| s.cached_state.get::<Commits>().pending().0 = 1);
         let waits = part(surface, |p| {
             p.waits.fetch_add(1, Relaxed);
             let waits = p.share.waits.fetch_add(1, Relaxed) + 1;
@@ -345,19 +412,28 @@ impl Comp {
         }
     }
 
-    /// A surface's commit is taken in, with all that waited before it.
+    /// A surface's commit is taken in, with those that the library put together with it. Others may wait still.
     pub fn commit_taken(&mut self, surface: &WlSurface) {
-        let bytes = picture_bytes(surface);
-        let all = part(surface, |p| {
-            p.share.waits.fetch_sub(p.waits.swap(0, Relaxed), Relaxed);
-            let was = p.pictures.swap(bytes, Relaxed);
-            let all = p.share.pictures.fetch_add(bytes.wrapping_sub(was), Relaxed).wrapping_add(bytes.wrapping_sub(was));
-            p.share.most_pictures.fetch_max(all, Relaxed);
-            all
+        with_states(surface, |s| {
+            let commits = std::mem::take(s.cached_state.get::<Commits>().current()).0;
+            if let Some(p) = s.data_map.get::<Part>() {
+                p.taken(commits);
+            }
         });
+        // As the library takes the pictures in: the whole tree's, and none by a commit of a part that follows its
+        // window's, which comes before that one.
+        if is_sync_subsurface(surface) {
+            return;
+        }
+        let mut all = 0;
+        let count = |_: &WlSurface, states: &SurfaceData, _: &()| {
+            if let Some(p) = states.data_map.get::<Part>() {
+                all = p.shows(picture_bytes(states));
+            }
+        };
+        with_surface_tree_upward(surface, (), |_, _, _| TraversalAction::DoChildren(()), count, |_, _, _| true);
         let most = pictures_here();
-        if bytes > 0
-            && all.is_some_and(|all| all > most)
+        if all > most
             && let Some(peer) = surface.client().and_then(|c| peer_of(&c).cloned())
         {
             self.end_app(&peer, &format!("its pictures in shared memory come to more than {} MB", most >> 20));
@@ -374,8 +450,7 @@ impl Comp {
 
     /// For the check, and for what real apps have: each app's numbers.
     pub fn shares_report(&mut self) -> serde_json::Value {
-        let peers = self.peers.all();
-        peers.iter().for_each(|p| self.look_at(p));
+        let (peers, _) = self.look_at_everyone();
         let of = |p: &Arc<Peer>| {
             let s = &p.share;
             let [objects, surfaces, windows] = [0, 1, 2].map(|i| s.most[i].load(Relaxed));
@@ -405,12 +480,60 @@ mod tests {
         assert!(has(OBJECTS + 1, SURFACES + 1, WINDOWS + 1).unwrap().contains("windows"));
     }
 
+    /// An app whose pictures come to that.
+    fn weighs(share: &Share, bytes: u64) {
+        share.pictures.store(bytes, Relaxed);
+    }
+
     #[test]
-    fn the_app_that_made_the_desktop_grow_is_named() {
-        assert_eq!(pushed(800, &[]), None);
-        assert_eq!(pushed(800, &[(99, 0), (20, 0)]), None, "none has a large part");
-        assert_eq!(pushed(800, &[(300, 300), (200, 20), (90, 0)]), Some(1), "not the heaviest, which was there all day");
-        assert_eq!(pushed(800, &[(300, 300), (200, 200)]), Some(0), "none grew: the heaviest");
+    fn the_app_that_made_the_desktop_grow_is_named_and_no_other() {
+        let [all_day, slow, small] = [0; 3].map(|_| Share::default());
+        let apps = [&all_day, &slow, &small];
+        weighs(&all_day, 300);
+        weighs(&slow, 20);
+        assert_eq!(judge(400, 800, &apps), Weight::Fine);
+        // A little at each look, and none of these is a jump.
+        for more in 1..=40 {
+            weighs(&slow, 20 + more * 10);
+            assert_eq!(judge(400 + more * 10, 800, &apps), Weight::Fine);
+        }
+        weighs(&small, 99);
+        assert_eq!(judge(900, 800, &apps), Weight::TooMuch(Some((1, 400))), "it grew most, and is the heaviest by now");
+        weighs(&slow, 200);
+        assert_eq!(judge(900, 800, &apps), Weight::TooMuch(Some((1, 180))), "also with less than one that was there all day");
+        weighs(&slow, 0);
+        assert_eq!(judge(900, 800, &apps), Weight::TooMuch(None), "neither who has what it had, nor who grew by a little");
+    }
+
+    #[test]
+    fn what_an_app_had_is_known_again_once_the_desktop_is_light() {
+        let app = Share::default();
+        weighs(&app, 300);
+        assert_eq!(judge(900, 800, &[&app]), Weight::TooMuch(Some((0, 300))), "it came since");
+        assert_eq!(judge(401, 800, &[&app]), Weight::Fine);
+        assert_eq!(judge(900, 800, &[&app]), Weight::TooMuch(Some((0, 300))), "over half of the mark is not light");
+        assert_eq!(judge(400, 800, &[&app]), Weight::Fine);
+        assert_eq!(judge(900, 800, &[&app]), Weight::TooMuch(None));
+        assert_eq!(judge(900, 800, &[]), Weight::TooMuch(None));
+    }
+
+    /// As the library puts the states of a surface together: some are taken in, and others wait behind them.
+    #[test]
+    fn a_commit_counts_until_it_is_taken_in() {
+        let dh = smithay::reexports::wayland_server::Display::<Comp>::new().unwrap().handle();
+        let part = Part { share: Arc::default(), waits: AtomicU32::new(5), pictures: AtomicU64::new(0) };
+        part.share.waits.store(7, Relaxed);
+        let mut asked = Commits::default();
+        let [first, second, _third] = [0; 3].map(|_| {
+            asked.0 = 1;
+            asked.commit(&dh)
+        });
+        assert_eq!(asked.0, 0);
+        let mut now = Commits::default();
+        first.merge_into(&mut now, &dh);
+        second.merge_into(&mut now, &dh);
+        part.taken(now.0);
+        assert_eq!((part.waits.load(Relaxed), part.share.waits.load(Relaxed)), (3, 5));
     }
 
     #[test]

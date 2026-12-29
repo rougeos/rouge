@@ -526,9 +526,10 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
                     }
                 }
             }
-            state.clients_left();
             state.look_at_all();
             state.weigh();
+            // After these: what one that they ended was holding goes in this turn too.
+            state.clients_left();
             Ok(PostAction::Continue)
         })
         .map_err(|e| e.to_string())?;

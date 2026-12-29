@@ -1,6 +1,7 @@
 """What an app may have here at once (T109, shares.rs; README, "What an app may have"): a program that makes
 without end is ended at the limit, what it had goes, and every other app goes on. Its requests are written here
 by hand, as no library of a real app would send them."""
+import datetime
 import multiprocessing
 import os
 import socket
@@ -10,6 +11,7 @@ SECONDS = (18, 18)  # pixman and gles on a hosted runner, as the check prints th
 
 SURFACES, WINDOWS, OBJECTS, WAITS, RECTS = 2048, 512, 16384, 4096, 4096
 PICTURES_MB = 64
+LOOK = 1024  # an app is looked at after so many requests
 
 
 def ending(hc, path, does):
@@ -197,8 +199,9 @@ MARK_MB = 2  # an eighth of it is a large part, 256 KB: the small app has 150, t
 
 
 def too_much_together(hc, renderer, target, work, say):
-    """The desktop's own memory is past its mark, which here is under what it begins with: the app that has a large
-    part of it is ended, and neither one that has little nor a program of the desktop's, whatever that has."""
+    """The desktop's own memory is past its mark, which here is under what it begins with, so that all that an app has
+    came since: the app that has a large part of it is ended, and neither one that has little nor a program of the
+    desktop's, whatever that has. (Who is ended among several, and who never is, is in the tests of shares.rs.)"""
     rt = os.path.join(work, f"{renderer}-together")
     folder = os.path.join(rt, "shell.d")
     os.makedirs(folder, 0o700)
@@ -218,17 +221,34 @@ def too_much_together(hc, renderer, target, work, say):
             own = int(next(l for l in f if l.startswith("RssAnon:")).split()[1])
         say(own > MARK_MB << 10, f"all together too much: the desktop's own memory is past the mark: {own} KB of {MARK_MB << 10}")
         how, n, goes = ending(hc, os.path.join(rt, "wayland-together"), heavy)
-        say(how is not None and how.startswith("the desktop has ") and how.endswith("MB of it for this"), f"all together too much: who has a large part is ended, and told why: {how!r} after {n}")
+        say(how is not None and how.startswith("the desktop has ") and how.endswith("MB for this"), f"all together too much: who has a large part is ended, and told why: {how!r} after {n}")
         goes()
         # Four more looks.
         end = time.monotonic() + 5
         while time.monotonic() < end:
             small("sync")
             time.sleep(0.05)
-        its, none = lines(": disconnected"), lines("no app has a large part of it")
+        its, none = lines(": disconnected"), lines("no app made it grow")
         say(len(its) == 1 and "process" in its[0], f"all together too much: one line in the log says who: {[l[-120:] for l in its]}")
         say(small("sync") == "synced" and piece("sync") == "synced" and comp.poll() is None, "all together too much: an app that has little and the desktop's own program go on")
         say(len(none) == 1, f"all together too much: with nobody left who has a large part, the log says so once: {len(none)}")
+        # One comes past a limit of its own between two looks, and one with a large part beside it.
+        path = os.path.join(rt, "wayland-together")
+        over = hc.HandWritten(path)
+        for _ in range(SURFACES + LOOK // 2):
+            over.surface()
+        over.flush()
+        *_, goes = ending(hc, path, heavy)
+        goes()
+        try:
+            over.answered()
+            how = None
+        except hc.WireEnded as e:
+            how = str(e)
+        when = [datetime.datetime.fromisoformat(l.split()[0]) for l in lines(": disconnected")[1:]]
+        apart = (when[-1] - when[0]).total_seconds() if when else 0
+        say(how == f"it has more than {SURFACES} surfaces" and len(when) == 2 and apart > 1.5,
+            f"all together too much: where one was past its own limit, nobody else is ended before that one had time to go: {how!r}, {apart:.1f} s apart")
     finally:
         small.close()
         if piece:
@@ -305,6 +325,25 @@ def step(hc, renderer, target, work):
         within("a region of a million rectangles", rectangles(1, 1_000_000), 20)
         within("a thousand regions of a thousand", rectangles(1000, 1000), 60)
         say(len(lines("the rest is not taken")) == told + 2, "a line in the log for each program whose rectangles were not all taken")
+        w = hc.HandWritten(path)
+        # (One that is let go of needs its surface's commit and the window's.)
+        has = lambda: next(s["pictures"] for s in its_own() if s["who"] == f"process {os.getpid()}")
+        picture, small = w.buffer(256, 256), w.buffer(64, 64)
+        window = w.window(small)
+        part = w.part(window)
+        w.shows(part, picture)
+        w.answered()
+        before = has()
+        w.ask(window, 6)
+        w.answered()
+        seen = has()
+        w.shows(part, 0)
+        w.ask(window, 6)
+        w.answered()
+        then = has()
+        say([before, seen, then] == [1 << 14, (1 << 14) + (1 << 18), 1 << 14], f"a part's picture counts from its window's commit until that of its end: {before}, {seen}, {then} bytes")
+        w.s.close()
+        hc.wait_for(lambda: len(its_own()) == 1)
         within("as many pictures as there may be", pictures(PICTURES_MB // 4), 400)
         past("pictures without end", pictures(1000), PICTURES_MB // 4 - 1, f"its pictures in shared memory come to more than {PICTURES_MB} MB", 400)
         within("the farthest places there are", farthest, 60)
