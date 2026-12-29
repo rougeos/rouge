@@ -738,7 +738,8 @@ def judge_bus_limits(said, page):
 def judge_app_limits(r):
     """F34's verdicts, by name, from what flatpak-guest.py app_limits() saw."""
     try:
-        m = json.loads(r["said"][1].strip().splitlines()[-1])
+        # What the proxies say themselves may come before it or after.
+        m = json.loads([line for line in r["said"][1].splitlines() if line.startswith("{")][-1])
     except (KeyError, ValueError, IndexError, TypeError):
         m = {}
     refused = "org.freedesktop.DBus.Error.LimitsExceeded"

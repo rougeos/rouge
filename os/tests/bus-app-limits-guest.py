@@ -99,7 +99,9 @@ def main():
     res["connections"] = len(held)
     one, silent = held[0], held[1]
     assert silent.error("RequestName", name(f"{APP}.Silent"), "su") == ""
-    res["match_rules"] = first_refused(lambda n: one.error("AddMatch", rule(n), "s"))
+    # Over two connections: the bus refuses one of them at 2048 by itself, the
+    # few rules counted in that the proxy sets on each.
+    res["match_rules"] = first_refused(lambda n: held[0 if n < 1024 else 2].error("AddMatch", rule(n), "s"))
     res["names"] = first_refused(lambda n: one.error("RequestName", name(f"{APP}.N{n}"), "su"))
 
     def call():
