@@ -279,7 +279,9 @@ Everything built from our repository moves together: the elements of point 1 abo
 
 ## Asking whether it is you
 
-An app, such as a password manager, can ask polkit whether the person at the screen is who they say (task T2530). **Nothing answers this yet**: the names exist, and polkit refuses them to every caller but root, which it refuses nothing. The service that asks for the password, and the sandbox's permission to ask, come later.
+An app, such as a password manager, can ask polkit whether the person at the screen is who they say (task T2530). **Nothing answers this yet**: the names exist, and polkit refuses them to every caller but root, which it refuses nothing. The service that asks for the password comes later.
+
+A sandboxed app needs the person's yes to ask at all: the permission `reauthentication`, with its switch on, in the dialog at the app's first start ([flatpak-ceiling.md](flatpak-ceiling.md#whether-it-is-you), D475). Its package declares `org.freedesktop.PolicyKit1=talk` in `[System Bus Policy]`; it may give a reason in `[X-Rouge-Permissions]` (`reauthentication=...`). The service that answers is to read that answer at each question too, so that a no given while the app runs shows no prompt.
 
 The names are in `os/files/auth-actions/auth-actions.list`, one a line: the action, the app ids that may use it, and a word for what is asked (`reauthenticate`, `unlock`, `command_line`, `ssh_agent`). The image holds the list at `/usr/share/rouge/auth-actions/`, and `rouge/auth-actions.bst` makes the polkit file from it. An app cannot add a name of its own.
 

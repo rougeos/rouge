@@ -16,10 +16,12 @@ interface com.rougeos.Permissions
 type Kind (first, update, alone)
 
 type Permission (
-  # Today: files, notifications, microphone. To come: camera, location, and in
-  # alone also background.
+  # Today: files, notifications, microphone, reauthentication (the app may ask
+  # whether it is the person). To come: camera, location, and in alone also
+  # background.
   word: string,
   # Where its switch starts. In alone always false, and always for the microphone.
+  # For reauthentication otherwise always true, whoever the app is from.
   on: bool,
   # Why, in the app's own words and the person's language if it has them: one
   # line, at most 120 characters. The system has not checked it.
@@ -164,7 +166,8 @@ type Asked (
 # seconds, then the last answer. may_ask false: it does not wait for a person.
 # A connection that closes without an answer: there are too many; try again.
 #
-# words: what the app asks for: files, notifications, microphone.
+# words: what the app asks for: files, notifications, microphone,
+# reauthentication.
 #
 # go:   start it, with what com.rougeos.Answers says
 # stop: do not. closed: the person closed the question. nobody-to-ask: nobody can

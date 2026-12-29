@@ -18,7 +18,7 @@ Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F17 to F20,
 F14 and F31, os/tests/apps-service-guest.py), SV (the
 service skeleton rouge-example: SV1 to SV16, os/tests/service-guest.py), AN (rouge-answers, what each person said an
 app may do: AN1 to AN8, os/tests/answers-guest.py), RP (a start that waits for that
-answer: RP1 to RP8, os/tests/permissions-guest.py), CT (containers: CT1 to CT11,
+answer: RP1 to RP9, os/tests/permissions-guest.py), CT (containers: CT1 to CT11,
 os/tests/containers-guest.py), AD (rouge-audio-dsp: AD1 to AD3,
 os/tests/audio-dsp-guest.py), HC (the hard conditions: HC1 to HC7,
 os/tests/hard-conditions-guest.py), SP (only the system's programs outside a
@@ -2034,7 +2034,7 @@ TABLE = [
     # Part P's kills (310 s), Part A (190 s), and the question at an app's first
     # start (not measured on a runner yet).
     stressed("P-kill", functools.partial(part_p, "kill"), "short-3"),
-    Part("RP", part_rp, "short-3", "O2", ids=numbered("RP", 8)),
+    Part("RP", part_rp, "short-3", "O2", ids=numbered("RP", 9)),
     stressed("A", part_a, "short-3"),
     # 400 s and 160 s.
     stressed("B-power", functools.partial(part_b, "power"), "short-4"),

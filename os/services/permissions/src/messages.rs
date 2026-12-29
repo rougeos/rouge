@@ -10,9 +10,11 @@ pub const INTERFACE: &str = "com.rougeos.Permissions";
 /// The longest call: an app's id of 255 bytes, a token of 256, sixteen words.
 pub const CALL_MAX: usize = 4096;
 /// The words that the dialog asks about, in the order it shows them.
-pub const WORDS: [&str; 3] = ["files", "notifications", MICROPHONE];
+pub const WORDS: [&str; 4] = ["files", "notifications", MICROPHONE, REAUTHENTICATION];
 /// Its switch always starts off.
 pub const MICROPHONE: &str = "microphone";
+/// To ask whether it is the person (D475). Its switch starts on for every app.
+pub const REAUTHENTICATION: &str = "reauthentication";
 /// The words that programs are seen to use (Tell).
 const USED: [&str; 1] = [MICROPHONE];
 
