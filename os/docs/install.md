@@ -267,6 +267,7 @@ No random seed for the loader is kept there, also in a start where the partition
 - The firmware's entry for it is known by its path: `\EFI\Microsoft\Boot\bootmgfw.efi` on the partition that the loader lies on. So where Windows lies on two disks, each disk's loader starts the one beside it, whatever the entries are called, and the installer does not refuse such a computer. An entry that is not active is passed over.
 - Where the firmware lists no such entry, or does not take the note, nothing is started. A sentence says so for ten seconds, or until a key is pressed, and the list is shown.
 - Where a Windows is in the list, the list is shown for five seconds, unless a person has set the seconds. 0 seconds and a hidden list count as not set.
+- **A person's choice in Settings** (which system starts by itself, and the seconds, 1 to 60) is the call `com.rougeos.StartChoice` ([the service](../services/idle-guard/README.md)). It is written by `rouge-update`, as `LoaderEntryDefault` and `LoaderConfigTimeout`. Ours is chosen by removing the names, so it is always the newest version. A version on trial, or one that waits, still goes before a Windows chosen so at a restart; after switching off, or where a start was asked for once, the person's choice starts.
 - **A Windows on another disk** (T2493) is listed where the firmware's list has an active entry for `\EFI\Microsoft\Boot\bootmgfw.efi` on a partition that is there at this start and still holds that file. The loader asks anew at every start and keeps nothing, so a disk that is taken out leaves no row, and one that comes back is listed again. It is started in the same way as one beside our system. Nothing is written to that disk.
   - The firmware writes that entry, when Windows is installed or repaired. Where it has lost it, there is no row.
   - A further Windows is named "(another disk)", and its id is `auto-windows-` and 8 hex digits of its partition's GUID. The update's rules for "Windows starts by default" hold for each of them.
@@ -698,6 +699,12 @@ Updates test I19 (`--install-windows`, part IW; task T1619) installs beside a st
 To be seen with a real Windows, since I19 has none:
 
 - After a power cut in the middle of replacing our loader there: whether Windows mends the partition by itself at its next start. If not, whether the three commands above do, and whether the next start of ours then finds no damage and replaces the loader.
+
+Updates test I21 (the same part, `os/tests/both_systems.py`) is about Secure Boot on. The firmware holds another maker's certificate, a throwaway one that stands for Microsoft's, and our throwaway keys. The stand-in is signed with the maker's key and says the registers PCR 4, 7 and 11. The other system is on the same disk on one computer, on a second disk on the other.
+
+- **The installer does not bring this about by itself today.** Beside another system it writes no keys, and it keeps no maker's certificate anywhere (`--protect`). It writes no entry into the firmware's list either, on a disk of its own too. The test writes both: the keys with `rouge-enroll write --keep-db --keep-kek` on firmware in setup mode, and the entries.
+- On both computers ours starts, and the stand-in starts from our list and from the firmware's own list with the same three registers, before an update of ours, after it and after going back. Started by our loader itself, as we do not do, PCR 4 and 7 differ.
+- **A computer as it is bought, with the maker's keys alone,** starts neither our stick nor the installed system while Secure Boot is on: the firmware says "Access Denied" and goes on to the next entry of its list. Nothing of ours tells the person why. With Secure Boot off, both start.
 
 Not shown: a real Nvidia card, and the product's two images on one stick.
 

@@ -103,6 +103,30 @@ test("a field or a word that is not known is passed over; another version is not
   assert.throws(() => readNetworkState(JSON.stringify({ ...state, version: 2 })));
 });
 
+// Before the tests that mock the timers: a mocked `setTimeout` stays behind them.
+test("a service that closes what waits for five seconds is shown again by itself, and a press is sent once", async (t) => {
+  let backAt = 0;
+  const fake = await start(t, { seen: [HOME], onCall: (call, serve) => (performance.now() < backAt ? call.close() : void serve()) });
+  t.mock.method(process.stderr, "write", () => true);
+  backAt = performance.now() + 5000;
+  const { kind } = follow(t, fake.network);
+  const menu = view(t, fake.network);
+  assert.deepEqual(await fake.network.setWifi(true), { kind: "notKnown" });
+  await until(() => menu.now().kind === "ended", "the end");
+  assert.deepEqual(menu.now(), { kind: "ended", reason: "lost" });
+  const giveUp = performance.now() + 20_000;
+  while (menu.now().kind !== "list") {
+    assert.ok(performance.now() < giveUp, "the list by itself");
+    assert.notEqual(menu.now().kind, "asking", "the end stays told between the tries");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  assert.equal(kind(), "value");
+  const calls = fake.calls();
+  assert.equal(calls.filter((method) => method === "SetWifi").length, 1);
+  // 0, 1, 3 and 7 s: with a pause, not one try after another.
+  assert.equal(calls.filter((method) => method === "Look").length, 4);
+});
+
 test("the state follows the file, and no file is not known", async (t) => {
   const fake = await start(t);
   const state = follow(t, fake.network);
@@ -519,7 +543,7 @@ test("a view that closes as the first answer comes ends the look", async (t) => 
   assert.deepEqual(fake.network.nearby.current(), { kind: "asking" });
 });
 
-test("a look that ends says why, and asks again only when asked", async (t) => {
+test("a look that ends says why, and asks again when asked", async (t) => {
   let end;
   const fake = await start(t, { seen: [HOME], onCall: (call, serve) => (end ? end(call) : void serve()) });
   const list = view(t, fake.network);
@@ -529,8 +553,6 @@ test("a look that ends says why, and asks again only when asked", async (t) => {
   await until(() => list.now().kind === "ended");
   assert.deepEqual(list.now(), { kind: "ended", reason: "lost" });
   await fake.start();
-  for (let n = 0; n < 200; n++) await new Promise(setImmediate);
-  assert.equal(fake.calls().length, 1);
   fake.network.nearby.askAgain();
   fake.network.nearby.askAgain();
   await until(() => list.now().kind === "list", "the list again");

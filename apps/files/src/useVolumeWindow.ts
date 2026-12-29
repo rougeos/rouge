@@ -6,15 +6,17 @@ import type { WindowState } from "./windowState.ts";
 // A disk visit belongs to one opening. Never persist its relative paths,
 // selections or sort changes as if they were locations in Home.
 export const useVolumeWindow = controller(function useVolumeWindow(
-  home: WindowStateController, isOnVolume: boolean,
+  home: WindowStateController, initialPath: string | undefined,
 ): WindowStateController {
-  const [state, setState] = useState<WindowState>(() => ({ path: "", selected: [], direction: home.state.direction }));
+  const [state, setState] = useState<WindowState>(() => ({
+    path: initialPath ?? "", selected: [], direction: home.state.direction,
+  }));
   const current = useRef<WindowState | undefined>(state);
   useLayoutEffect(() => {
     current.current = state;
     return () => { current.current = undefined; };
   }, [state]);
-  if (!isOnVolume) return home;
+  if (initialPath === undefined) return home;
 
   function update(change: Partial<WindowState>) {
     if (!current.current) return;

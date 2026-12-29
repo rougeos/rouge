@@ -84,7 +84,7 @@ async function mount(t, cache) {
     return tree.root.findByType(IconGrid).props;
   };
   const list = () => tree.root.find(node => node.type === "tlist" && node.props.testID === "icons-list").props;
-  const key = key => act(() => tree.root.findByProps({ role: "grid" }).props.onKeyDown({ key }));
+  const key = key => act(() => tree.root.findByProps({ role: process.platform === "darwin" ? "grid" : "listbox" }).props.onKeyDown({ key }));
   return { show, list, key, registry, opened, selections };
 }
 
@@ -118,7 +118,7 @@ test("Large Icons keeps the sorted keys through keyboard, pointer, commands and 
   assert.deepEqual(selections.at(-1), rows.map(row => row.name));
   assert.equal((await show(rows, [escaped.name])).isOpenable, grid.isOpenable);
   assert.equal(registry.invoke(Open), false);
-  const cells = node => node.props.role === "gridcell" ? [node] : (node.children ?? []).flatMap(cells);
+  const cells = node => ["gridcell", "option"].includes(node.props.role) ? [node] : (node.children ?? []).flatMap(cells);
   const [{ on: actions }] = cells(list().template);
   const doublePress = item => act(() => list().onRowAction(rows[item].name, actions.press, { count: 2 }));
   const accessibleOpen = item => act(() => list().onRowAction(rows[item].name, actions.actions[0], {}));

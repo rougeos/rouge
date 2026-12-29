@@ -83,6 +83,13 @@ export type NotSentReason = "noService" | "notAllowed" | "busy" | "tooLong" | "n
  *  say why. `unreadable`: what came is not an answer this app knows. */
 export type UnknownReason = "closed" | "timeout" | "unreadable" | "tooLarge" | "stopped";
 
+/** Whether the connection was closed with no answer, as a service that fails to start or is being
+ *  started again closes those that wait for it: "not now". A read may be asked again after a pause; a
+ *  person's action is not. */
+export function isClosed(result: ServiceResult<unknown>): boolean {
+  return result.kind === "unknown" ? result.reason === "closed" : result.kind === "notSent" && result.reason === "noConnection";
+}
+
 export interface CallOptions {
   /** Ends the wait when aborted: nothing is delivered after. */
   readonly signal?: AbortSignal;

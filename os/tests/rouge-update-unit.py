@@ -11,6 +11,7 @@ all the others, in a process of their own (the argument keep-screen: those
 checks only), and are printed after them.
 """
 import io
+import errno
 import os
 import sys
 
@@ -25,6 +26,23 @@ RUN_AS = __name__
 __file__, __name__ = os.path.realpath(PROGRAM), "rouge_update"
 with open(__file__, "rb") as _f:
     exec(compile(_f.read(), __file__, "exec"), globals())
+
+
+class Started(subprocess.Popen):
+    """A test writes a small program and starts it at once. A process that another thread started in that
+    moment holds the file open until it runs its own program, and the kernel says "Text file busy"."""
+
+    def __init__(self, *args, **kw):
+        for left in range(100, -1, -1):
+            try:
+                return super().__init__(*args, **kw)
+            except OSError as e:
+                if e.errno != errno.ETXTBSY or not left:
+                    raise
+                time.sleep(0.02)
+
+
+subprocess.Popen = Started
 
 
 def self_test(only_keep_screen=False):
@@ -1529,15 +1547,20 @@ def self_test_default_entry(check):
     """What starts by itself, on files: a bootctl that writes down what it is
     asked, and sets or removes the variable."""
     import tempfile
+    import unittest.mock
     with tempfile.TemporaryDirectory() as d:
         asked, tool, entries = (os.path.join(d, n) for n in ("asked", "bootctl", "entries"))
         new, old = "bootc_rouge-2-1", "bootc_rouge-1-0"
         ours, before = f"{new}.conf", f"{old}.conf"
-        short = {"P": PREFERRED, "D": DEFAULT, "O": ONESHOT, "S": SELECTED, "C": "LoaderBootCountPath"}
+        short = {"P": PREFERRED, "D": DEFAULT, "O": ONESHOT, "S": SELECTED, "C": "LoaderBootCountPath",
+                 "E": "LoaderEntries", "T": "LoaderConfigTimeout"}
 
         def after(step, marks, there=(), fails="none", back=None, stuck=False):
             """(what is set after step(), what bootctl was asked, how many
             warnings), with these variables and boot entries."""
+            cut = "E" in marks and marks["E"] is None
+            if cut:
+                marks = {k: v for k, v in marks.items() if k != "E"}
             for n, name in short.items():
                 path = os.path.join(d, f"{name}-{LOADER_GUID}")
                 with contextlib.suppress(FileNotFoundError):
@@ -1545,6 +1568,9 @@ def self_test_default_entry(check):
                 if n in marks:
                     with open(path, "wb") as f:
                         f.write(b"\x07\0\0\0" + (marks[n] + "\0").encode("utf-16-le"))
+            if cut:
+                with open(os.path.join(d, f"LoaderEntries-{LOADER_GUID}"), "wb") as f:
+                    f.write(b"\x07\0\0\0" + ("ours\0" + WINDOWS).encode("utf-16-le"))
             shutil.rmtree(entries, ignore_errors=True)
             os.mkdir(entries)
             for name in there:
@@ -1565,26 +1591,32 @@ verb, entry = sys.argv[1:]
 open({asked!r}, "a").write(f"{{verb}}={{entry}}\\n")
 if verb in {fails!r}.split():
     sys.exit(1)
-path = os.path.join({d!r}, {{"set-oneshot": {ONESHOT!r}, "set-preferred": {PREFERRED!r}, "set-default": {DEFAULT!r}}}[verb] + "-{LOADER_GUID}")
+if "deaf-" + verb in {fails!r}.split():
+    sys.exit(0)
+path = os.path.join({d!r}, {{"set-oneshot": {ONESHOT!r}, "set-preferred": {PREFERRED!r}, "set-default": {DEFAULT!r},
+                           "set-timeout": "LoaderConfigTimeout"}}[verb] + "-{LOADER_GUID}")
 if entry:
     open(path, "wb").write(b"\\7\\0\\0\\0" + (entry + "\\0").encode("utf-16-le"))
 else:
     os.unlink(path)
 """)
             os.chmod(tool, 0o755)
-            was, path = {n: globals()[n] for n in ("EFIVARS", "GOING_BACK", "say", "ENTRIES", "make_writable")}, os.environ["PATH"]
+            with open(os.path.join(d, "systemctl"), "w") as f:
+                f.write(f'#!/bin/sh\necho "$1=$2" >>"{asked}"\n' + ("exit 1\n" if "systemctl" in fails else ""))
+            os.chmod(os.path.join(d, "systemctl"), 0o755)
+            was, path = {n: globals()[n] for n in ("EFIVARS", "GOING_BACK", "say", "ENTRIES", "make_writable", "VARIABLES_LOCK", "running_files")}, os.environ["PATH"]
             told = []
 
             def writable(path):
                 if stuck:
                     raise OSError("it stays")
-            globals().update(EFIVARS=d, GOING_BACK=os.path.join(d, "back"), say=lambda level, text: told.append(text),
-                             ENTRIES=entries, make_writable=writable)
+            globals().update(VARIABLES_LOCK=os.path.join(d, "lock"), EFIVARS=d, GOING_BACK=os.path.join(d, "back"), say=lambda level, text: told.append(text),
+                             ENTRIES=entries, make_writable=writable, running_files=lambda: "1" * 8)
             os.environ["PATH"] = f"{d}:{path}"
             try:
                 with contextlib.redirect_stdout(io.StringIO()) as said:
                     step()
-                now = {n: x for n in ("O", "P", "D") if (x := efivar(short[n])) is not None}
+                now = {n: x for n in ("O", "P", "D", "T") if (x := efivar(short[n])) is not None}
             finally:
                 globals().update(was)
                 os.environ["PATH"] = path
@@ -1605,8 +1637,11 @@ else:
               lambda: left(P=WINDOWS) == ({"D": WINDOWS}, ["set-default=auto-windows", "set-preferred="], 0))
         check("  that cannot be written: said, and the choice stays",
               lambda: left(fails="set-default", P=WINDOWS) == ({"P": WINDOWS}, ["set-default=auto-windows"], 1))
-        check("  beside a version on trial before: that is no longer first",
-              lambda: left(P=ours, D=WINDOWS) == ({"D": WINDOWS}, ["set-preferred="], 0))
+        check("  a name that goes before it stays: what is on trial is not overtaken",
+              lambda: left(P=ours, D=WINDOWS) == ({"P": ours, "D": WINDOWS}, [], 0))
+        check("  whether Windows stays cannot be told: nothing is taken away",
+              lambda: after(lambda: (globals().update(ENTRIES=os.path.join(d, "none")), remove_default()),
+                            {"P": ours, "D": WINDOWS}) == ({"P": ours, "D": WINDOWS}, [], 1))
 
         second = WINDOWS + "-0123abcd"
         check("  a second Windows stays too, and keeps its name where it is put back",
@@ -1615,15 +1650,38 @@ else:
               and left(D=WINDOWS + "-old") == ({}, ["set-default="], 0))
 
         def started(there, fails="none", counted=True, **marks):
-            return after(lambda: boot_start(entries), {"S": ours, **({"C": "x"} if counted else {}), **marks}, there, fails)
+            return after(lambda: boot_start(entries, lambda: "1" * 8), {"S": ours, **({"C": "x"} if counted else {}), **marks},
+                         there, fails)
         check("start: on trial where Windows starts by itself: the next try is ours",
               lambda: started([f"{new}+2-1.conf", before], D=WINDOWS) == ({"P": ours, "D": WINDOWS}, [f"set-preferred={ours}"], 0))
         check("  already said: nothing asked",
               lambda: started([f"{new}+1-2.conf", before], D=WINDOWS, P=ours) == ({"P": ours, "D": WINDOWS}, [], 0))
         check("  Windows chosen with d", lambda: started([f"{new}+2-1.conf"], P=WINDOWS)[0] == {"P": ours, "D": WINDOWS})
         check("  the loader did not write this try down: Windows",
-              lambda: started([f"{new}+3.conf", before], D=WINDOWS, P=ours)[0] == {"D": WINDOWS}
-              and started([f"{old}+2-1.conf"], D=WINDOWS, P=ours)[0] == {"D": WINDOWS})
+              lambda: started([f"{new}+3.conf", before], D=WINDOWS, P=ours)[0] == {"D": WINDOWS})
+        check("  the entry of this start is not there: what is there stays",
+              lambda: started([f"{old}+2-1.conf"], D=WINDOWS, P=ours) == ({"P": ours, "D": WINDOWS}, [], 1))
+
+        def shut(name):
+            """An entry that is there and cannot be read, for this check."""
+            real = open
+
+            def refusing(path, *a, **kw):
+                if os.path.basename(str(path)) == name:
+                    raise OSError("unreadable")
+                return real(path, *a, **kw)
+            return unittest.mock.patch("builtins.open", refusing)
+
+        def with_shut(step, name, **marks):
+            def both():
+                with shut(name):
+                    step()
+            return after(both, marks, [f"{new}+2-1.conf", before])[:2]
+        check("  an entry cannot be read, at a start: what is there stays", lambda: with_shut(
+            lambda: boot_start(entries), f"{new}+2-1.conf", S=before, D=WINDOWS, P=ours) == ({"P": ours, "D": WINDOWS}, []))
+        check("  a start of the version before, the new one still to be tried: it stays first",
+              lambda: after(lambda: boot_start(entries, lambda: "1" * 8), {"S": before, "D": WINDOWS},
+                            [f"{new}+3.conf", before])[0] == {"P": ours, "D": WINDOWS})
         check("  not on trial: Windows", lambda: started([ours, before], counted=False, D=WINDOWS) == ({"D": WINDOWS}, [], 0)
               and started([f"{new}+0-3.conf", before], counted=False, D=WINDOWS, P=ours)[0] == {"D": WINDOWS})
         check("  Windows is not chosen: nothing asked", lambda: started([f"{new}+2-1.conf"]) == ({}, [], 0)
@@ -1673,7 +1731,14 @@ else:
             [f"{new}+3.conf", before], runs="2", D=WINDOWS, P=ours)[0] == {"D": WINDOWS})
         check("  nothing waits: Windows", lambda: ended([ours, before], D=WINDOWS) == ({"D": WINDOWS}, []))
         check("  given up after three tries: Windows", lambda: ended([f"{new}+0-3.conf", before], D=WINDOWS) == ({"D": WINDOWS}, []))
-        check("  something asked for once stands", lambda: ended(waits, D=WINDOWS, O=WINDOWS)[0] == {"D": WINDOWS, "O": WINDOWS})
+        check("  something asked for once stands", lambda: ended(waits, D=WINDOWS, O=WINDOWS)[0] == {"D": WINDOWS, "O": WINDOWS}
+              and ended([f"{new}+2-1.conf", before], D=WINDOWS, P=ours, O=WINDOWS)[0] == {"D": WINDOWS, "O": WINDOWS})
+        check("  switched off, and an entry cannot be read: what is there stays", lambda: with_shut(
+            lambda: boot_restart(entries, lambda: False, lambda: "1" * 8), f"{new}+2-1.conf", D=WINDOWS, P=ours)
+            == ({"P": ours, "D": WINDOWS}, []))
+        check("  an entry cannot be read, at the end: what is there stays", lambda: with_shut(
+            lambda: boot_restart(entries, lambda: True, lambda: "1" * 8), f"{new}+2-1.conf", D=WINDOWS, P=ours)
+            == ({"P": ours, "D": WINDOWS}, []))
         check("  Windows is not chosen: nothing asked", lambda: ended(waits) == ({}, []) and ended([before, ours], back="1") == ({}, []))
         # After bootc's rollback the version gone back to has the first name.
         turned = ["bootc_rouge-1-1.conf", "bootc_rouge-2-0.conf"]
@@ -1682,7 +1747,193 @@ else:
         check("  the same switched off, or called off since: Windows",
               lambda: ended(turned, again=False, back="1", D=WINDOWS)[0] == {"D": WINDOWS}
               and ended([ours, before], back="1", D=WINDOWS)[0] == {"D": WINDOWS})
-        check("  no entry can be read: Windows", lambda: ended([], D=WINDOWS, P=ours)[0] == {"D": WINDOWS})
+        check("  no entry can be read: what is there stays",
+              lambda: ended([], D=WINDOWS, P=ours)[0] == {"P": ours, "D": WINDOWS})
+
+        # What a person chooses in Settings (rouge-start-choice@.service).
+        other = WINDOWS + "-0123abcd"
+        listed = "\0".join((ours, WINDOWS.title(), other, "auto-reboot-to-firmware-setup"))
+        out, disks = os.path.join(d, "out"), os.path.join(d, "disks")
+        os.mkdir(out)
+        os.mkdir(disks)
+        open(os.path.join(disks, "0123abcd-1111-2222-3333-444444444444"), "w").close()
+        got = {}
+
+        def unreadable(step):
+            real = globals()["chosen_windows"]
+
+            def refusing(folder=None):
+                raise OSError("unreadable")
+            globals()["chosen_windows"] = refusing
+            try:
+                step()
+            except OSError:
+                return True
+            finally:
+                globals()["chosen_windows"] = real
+            return False
+
+        def choose(word, there=(), fails="none", disk=True, **marks):
+            def step():
+                real = globals()["disk_there"]
+                globals()["disk_there"] = lambda e: real(e, disks if disk else os.path.join(d, "none"))
+                try:
+                    got["code"] = start_choice(word, out)
+                finally:
+                    globals()["disk_there"] = real
+                with open(os.path.join(out, "state.json")) as f:
+                    got["state"] = json.load(f)
+            got.clear()
+            now, was_asked, _ = after(step, {"E": listed, "S": ours, **marks}, there, fails)
+            return got["code"], now, was_asked
+        unit = "rouge-boot-restart.service"
+        armed = ["start=" + unit, "is-active=--quiet"]
+        trying = [f"{new}+3.conf", before]
+        check("choose: Windows", lambda: choose("default-auto-windows", [ours, before]) == (
+            0, {"D": WINDOWS}, ["set-default=auto-windows", *armed])
+            and got["state"] == {"windows": [WINDOWS, other], "default": WINDOWS, "seconds": 5, "partition": ""})
+        check("  a version waits for its trial: it is named first, then Windows", lambda: choose(
+            "default-auto-windows", trying) == (0, {"P": ours, "D": WINDOWS},
+                                                [f"set-preferred={ours}", "set-default=auto-windows", *armed]))
+        check("  a name of ours left from before is taken off first", lambda: choose(
+            "default-auto-windows", [ours, before], P=before) == (
+            0, {"D": WINDOWS}, ["set-preferred=", "set-default=auto-windows", *armed]))
+        check("  no boot entry can be read: nothing is written", lambda: choose("default-auto-windows") == (1, {}, []))
+        check("  the unit that puts an update first does not start: Windows is not left chosen", lambda: choose(
+            "default-auto-windows", trying, fails="systemctl")[:2] == (1, {}))
+        check("  nor where the trial's name cannot be written", lambda: choose(
+            "default-auto-windows", trying, fails="set-preferred")[:2] == (1, {}))
+        check("  it cannot be written: failed, and what holds is left there", lambda: choose(
+            "default-auto-windows", [ours, before], fails="set-default")[:2] == (1, {}) and got["state"]["default"] is None)
+        check("  the other Windows stays chosen where the new one fails", lambda: choose(
+            "default-auto-windows", trying, fails="systemctl", D=other)[:2] == (1, {"P": ours, "D": other}))
+        check("  a Windows on another disk", lambda: choose(f"default-{other}", [ours])[:2] == (0, {"D": other}))
+        check("  that disk has gone: nothing is asked", lambda: choose(f"default-{other}", disk=False) == (DISK_GONE, {}, []))
+        check("  an id the loader does not list: nothing is asked", lambda: choose("default-auto-windows-ffffffff") == (
+            NOT_LISTED, {}, []) and choose("default-auto-windows", E=ours) == (NOT_LISTED, {}, []))
+        check("  a list cut in an entry: that entry is not one", lambda: choose(
+            f"default-{WINDOWS}", E=None) == (NOT_LISTED, {}, []) and got["state"]["windows"] == [])
+        check("  a write that is taken and not kept: failed", lambda: choose(
+            "default-auto-windows", [ours, before], fails="deaf-set-default")[:2] == (1, {})
+            and choose("default-ours", fails="deaf-set-default", D=other)[:2] == (1, {"D": other}))
+        check("  ours: the choice goes first, then the name", lambda: choose("default-ours", P=WINDOWS, D=other) == (
+            0, {}, ["set-default=", "set-preferred="]))
+        check("  ours, a name that stays: failed", lambda: choose("default-ours", fails="set-preferred", P=before, D=ours)[:2] == (
+            1, {"P": before}))
+        check("  ours, a choice that stays: failed, and the name is left too", lambda: choose(
+            "default-ours", fails="set-default", P=ours, D=before)[:2] == (1, {"P": ours, "D": before}))
+        check("  ours, also where the chosen Windows is not there", lambda: choose("default-ours", D=other, E=ours)[:2] == (0, {}))
+        check("seconds", lambda: choose("seconds-3") == (0, {"T": "3"}, ["set-timeout=3"]) and got["state"]["seconds"] == 3)
+        check("  that cannot be written: failed", lambda: choose("seconds-3", fails="set-timeout", T="7")[:2] == (1, {"T": "7"})
+              and got["state"]["seconds"] == 7)
+        check("  no Windows: nothing is asked", lambda: choose("seconds-3", E=ours) == (NOT_LISTED, {}, []))
+        check("  nor one whose disk is there", lambda: choose("seconds-3", E=other, disk=False) == (NOT_LISTED, {}, []))
+        check("look: writes nothing", lambda: choose("look", D=WINDOWS, P=before) == (0, {"P": before, "D": WINDOWS}, []))
+        check("  what cannot be read is not left to be read", lambda: (
+            choose("look"), unreadable(lambda: choose("look", D=WINDOWS, P=before)))[1]
+            and not os.path.exists(os.path.join(out, "state.json")))
+        check("  the list's own times", lambda: [(choose("look", T=t), got["state"]["seconds"])[1] for t in
+                                              ("menu-force", "menu-hidden", "0", "90")] == [0, 5, 5, 90])
+        check("  only the fixed words are taken", lambda: all(parse_args(["start-choice", w]) is None for w in (
+            "seconds-0", "seconds-61", "default-bootc_rouge-1-0.conf", "default-auto-windows-zz", "look ", "default-"))
+            and parse_args(["start-choice", f"default-{other}"]) == ("start-choice", f"default-{other}"))
+
+        def locked(step):
+            """Whether `step` holds the variables' lock when it reads one."""
+            seen = []
+
+            def reading(name, efivars=None):
+                fd = os.open(os.path.join(d, "lock"), os.O_RDWR | os.O_CREAT, 0o600)
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    seen.append(False)
+                except BlockingIOError:
+                    seen.append(True)
+                finally:
+                    os.close(fd)
+                return None
+
+            def both():
+                real = globals()["efivar"]
+                globals()["efivar"] = reading
+                try:
+                    with contextlib.suppress(Stop):
+                        step()
+                finally:
+                    globals()["efivar"] = real
+            after(both, {}, [ours])
+            return bool(seen) and all(seen)
+        check("lock: every caller that writes holds it", lambda: all(locked(f) for f in (
+            lambda: boot_start(entries), lambda: boot_restart(entries, lambda: True), remove_default, boot_good)))
+
+        # The order of writes: the power goes after each write, and each
+        # reading fails once. A small model of the loader says who starts then.
+        def starts(marks, there):
+            """"Windows", or the version that the loader starts."""
+            left = {n.split("+")[0].removesuffix(".conf"): None if "+" not in n else int(n.split("+")[1].split("-")[0].split(".")[0])
+                    for n in there}
+
+            def holds(name):
+                return name.startswith(WINDOWS) or name.removesuffix(".conf") in left
+            if "P" in marks and holds(marks["P"]) and left.get(marks["P"].removesuffix(".conf")) != 0:
+                return marks["P"]
+            if "D" in marks and holds(marks["D"]):
+                return marks["D"]
+            return max(left, key=lambda n: (left[n] != 0, n)) + ".conf"
+
+        def cuts(step_, there, **marks):
+            """Whether after every write, and with every reading failing once,
+            a version that waits for its trial starts, or did not before."""
+            trial = next((n.split("+")[0] + ".conf" for n in there if "+" in n), None)
+            states, reads = [], [0]
+            real_mark, real_read = globals()["mark"], globals()["efivar"]
+
+            def now():
+                return {k: x for k, v in (("P", PREFERRED), ("D", DEFAULT)) if (x := real_read(v)) is not None}
+
+            def run(fail):
+                reads[0] = 0
+
+                def marking(name, entry):
+                    real_mark(name, entry)
+                    states.append(now())
+
+                def reading(name, efivars=None):
+                    reads[0] += 1
+                    if reads[0] == fail:
+                        raise OSError("unreadable")
+                    return real_read(name, efivars)
+
+                def step():
+                    nonlocal real_read
+                    real_read = globals()["efivar"]
+                    globals().update(mark=marking, efivar=reading)
+                    try:
+                        with contextlib.suppress(OSError):
+                            step_()
+                    finally:
+                        globals().update(mark=real_mark, efivar=real_read)
+                    states.append(now())
+                after(step, {"E": listed, "S": before, **marks}, there)
+            run(0)
+            total = reads[0]
+            for n in range(1, total + 1):
+                run(n)
+            # From a state where the trial goes first, or through a choice.
+            return total > 0 and (trial is None or all(starts(m, there) == trial for m in states))
+        stories = [(w, t, m) for w in ("default-auto-windows", f"default-{other}", "default-ours")
+                   for t in (trying, [ours, before], [f"{new}+1-2.conf", before])
+                   for m in ({}, {"D": WINDOWS}, {"D": WINDOWS, "P": ours}, {"D": other, "P": ours})
+                   # Not from a state where Windows already goes before the trial.
+                   if not (t != [ours, before] and m == {"D": WINDOWS})]
+        check(f"cuts: {len(stories)} stories, after every write and every failed reading the trial still goes first",
+              lambda: all(cuts(lambda: start_choice(w, out), t, **m) for w, t, m in stories))
+        # The same for what runs at a start, at a restart and after staging,
+        # from a state where the trial goes first. A switch-off and a start
+        # asked for once are not among them: there the person's choice starts.
+        steps = [lambda: boot_start(entries), lambda: boot_restart(entries, lambda: True), remove_default]
+        check("cuts: a start, a restart of ours and a staging keep the trial first too", lambda: all(
+            cuts(f, trying, D=WINDOWS, P=ours) for f in steps))
 
 
 def self_test_signals(check):

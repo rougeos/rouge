@@ -25,7 +25,7 @@
 //   undone (the transaction, or the savepoint it was run in, fails), it is run again at once, so
 //   its next read is what SQLite holds, and its readers are told when the transaction ends (T509).
 import { useCallback, useSyncExternalStore } from "react";
-import { emptyIfDamaged, openSqlite, readUserVersion, watchFile, writeBegins, type OpenOptions, type Param, type SyncDb } from "@rouge-kit/react/platform";
+import { emptyIfDamaged, keepBeforeChange, keptPath, openSqlite, readUserVersion, watchFile, writeBegins, type OpenOptions, type Param, type SyncDb } from "@rouge-kit/react/platform";
 import { appFolders } from "@rouge-kit/system/app-folders";
 
 /** The answer for a database whose `user_version` is above the newest the app knows: it was left as
@@ -35,11 +35,44 @@ export interface NewerDatabase {
   readonly reason: "newer";
   readonly found: number;
   readonly newest: number;
+  /** The database as it was before the last change of its shape, where `open` found one of a version
+   *  the app knows. What was written since the change is not in it, and the two are not merged. */
+  readonly kept?: { readonly path: string; readonly version: number };
+}
+
+/** The answer where the database's shape was to change and there is no room to keep it first: it was
+ *  not opened, so nothing of it is changed. The next start tries again. */
+export interface NoRoomToKeep {
+  readonly db?: undefined;
+  readonly reason: "noRoom";
+  readonly found: number;
+  readonly newest: number;
+}
+
+/** What `open` is told of the app's versions of the database (`PRAGMA user_version`). */
+export interface Versions {
+  /** The highest the app knows. */
+  readonly newestVersion: number;
+  /** The highest whose migration changed the shape; `newestVersion` without it. A database below it is
+   *  kept before the app gets it (D282). An app whose last migrations changed only data names it. */
+  readonly shapeVersion?: number;
 }
 
 async function newerThan(path: string, newest: number, options?: OpenOptions): Promise<NewerDatabase | undefined> {
   const found = await readUserVersion(path, options);
   return found !== undefined && found > newest ? { reason: "newer", found, newest } : undefined;
+}
+
+/** The kept copy of `path`, if an app that knows up to `newest` can read it. */
+async function keptFor(path: string, newest: number, options?: OpenOptions): Promise<NewerDatabase["kept"]> {
+  const kept = keptPath(path);
+  try {
+    const version = await readUserVersion(kept, options);
+    return version !== undefined && version <= newest ? { path: kept, version } : undefined;
+  } catch (error) {
+    console.error(`[live-query] the kept copy ${kept} cannot be read:`, error);
+    return undefined;
+  }
 }
 
 /** What `openState` answers: the database, or why there is none. */
@@ -149,12 +182,25 @@ export class LiveDb {
    *  `isShared`, also for others. Nothing else in the process may open the file, not even to copy it:
    *  as it closes it, the system takes the lock away that keeps other processes out. With
    *  `newestVersion`, the highest `user_version` the app knows, a newer database is answered with
-   *  `NewerDatabase` and not opened. */
-  static open(path: string, options: OpenOptions & { readonly newestVersion: number }): Promise<LiveDb | NewerDatabase>;
+   *  `NewerDatabase` and not opened, and one below `shapeVersion` is first kept beside it, for the app
+   *  to migrate after (`NoRoomToKeep` where it cannot be). Such an open comes before any other that
+   *  this process makes of the file. */
+  static open(path: string, options: OpenOptions & Versions): Promise<LiveDb | NewerDatabase | NoRoomToKeep>;
   static open(path: string, options?: OpenOptions): Promise<LiveDb>;
-  static async open(path: string, options?: OpenOptions & { readonly newestVersion?: number }) {
-    const newer = options?.newestVersion === undefined ? undefined : await newerThan(path, options.newestVersion, options);
-    return newer ?? new LiveDb(await openSqlite(path, options));
+  static async open(path: string, options?: OpenOptions & Partial<Versions>) {
+    const newest = options?.newestVersion;
+    if (newest !== undefined) {
+      const found = await readUserVersion(path, options);
+      if (found !== undefined && found > newest) {
+        const kept = await keptFor(path, newest, options);
+        return { reason: "newer", found, newest, ...(kept && { kept }) };
+      }
+      const shape = options?.shapeVersion ?? newest;
+      if (found !== undefined && found < shape && !(await keepBeforeChange(path, shape, options))) {
+        return { reason: "noRoom", found, newest };
+      }
+    }
+    return new LiveDb(await openSqlite(path, options));
   }
 
   /** Opens `name`, a database of the app's small state (its windows, open folders, panel sizes), whose

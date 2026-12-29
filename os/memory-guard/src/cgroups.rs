@@ -15,7 +15,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 /// The slices of a person's manager whose units are apps, agents and
 /// containers. `session.slice` is the desktop's own, `init.scope` the
-/// manager.
+/// manager, `rougeinstall.slice` where apps are downloaded and installed: it
+/// is never paused, a write would stop in the middle of it, and it has its own
+/// limit on memory (T2605).
 pub const SLICES: [&str; 3] = ["app.slice", "user.slice", "background.slice"];
 /// Bounds on a person's tree, which they can grow as they like.
 const DEEPEST: usize = 8;
@@ -464,6 +466,7 @@ mod tests {
         unit(&t, 1000, "user.slice/libpod-1.scope", 30);
         unit(&t, 1000, "background.slice/y.service", 1);
         unit(&t, 1000, "session.slice/rouge-shell.service", 5);
+        unit(&t, 1000, "rougeinstall.slice/rouge-apps-pull@1.service", 5);
         unit(&t, 1000, "init.scope", 5);
         unit(&t, 1000, "app.slice/not-a-unit", 5);
         // A unit's own sub-groups are part of it.

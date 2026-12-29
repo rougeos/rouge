@@ -336,6 +336,38 @@ test("after Cancel in the app and its window closed by hand, the dialog says tha
   assert.deepEqual(d.asked("eject"), []);
 });
 
+test("after a press of the person's own, the window gone ejects nothing and the dialog says where it stands", async () => {
+  const d = await quitting();
+  await d.tell("quit", ["pressed", undefined]);
+  d.held.a = [];
+  await d.tell("windows", new Map());
+  await d.pass(60_000);
+  assert.deepEqual(d.asked("eject"), []);
+  assert.equal(d.kind(), "asking");
+  assert.equal(d.flow.view().stage.hasLetGo, true);
+  await d.press("tryAgain");
+  assert.deepEqual(d.asked("eject"), ["eject a"]);
+});
+
+test("one app kept and then closed by hand while another is waited for ejects nothing", async () => {
+  const d = await quitting([app(PHOTOS), app(FILM)], both());
+  await d.tell("quit", ["kept", PHOTOS]);
+  d.held.a = [];
+  await d.tell("windows", new Map());
+  await d.pass(60_000);
+  assert.deepEqual(d.asked("eject"), []);
+});
+
+test("an eject that did nothing gives the dialog back, and is not tried again by itself", async () => {
+  const d = await quitting();
+  d.held.a = [];
+  await d.tell("windows", new Map());
+  await d.answer({ kind: "unavailable", reason: "busy" });
+  assert.equal(d.kind(), "asking");
+  await d.pass(60_000);
+  assert.deepEqual(d.asked("eject"), ["eject a"]);
+});
+
 test("a look that never saw anybody does not say that nothing uses it", async () => {
   const d = await asking([]);
   await d.pass(LOOK_AGAIN);
