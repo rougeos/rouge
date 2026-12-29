@@ -296,7 +296,7 @@ def untold(hc, renderer, target, work):
         f.write(f"command = {probe} --connect {path}\nfeed = yes\napps = yes\n")
     name = f"wayland-untold-{renderer}"
     comp, ctl, cenv, log = hc.start(renderer, target, rt, name, {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "FLATPAK_USER_DIR": flatpak}, ("--shell-folders", folder))
-    bar, box, p = None, None, None
+    bar, box, p, front = None, None, None, None
 
     def opening():
         lines = (json.loads(l) for l in json.loads(bar("feed"))["lines"])
@@ -310,6 +310,11 @@ def untold(hc, renderer, target, work):
         p = hc.Probe(target, dict(cenv, WAYLAND_DISPLAY=box.path))
         p(f"toplevel 300 200 3355aa app={OFFICE}")
         time.sleep(0.5)
+        # (Another in front: of the window with the keyboard every change is told as it is.)
+        front = hc.Probe(target, cenv)
+        front("toplevel 200 150 aa5533")
+        time.sleep(0.5)
+        has_keys = next((w["app_id"] for w in hc.told_to(ctl, {"cmd": "windows"})["windows"] if w["focused"]), None)
         for state in ("press", "release"):
             hc.told_to(ctl, {"cmd": "test_button", "x": hc.SIZE[0] // 2, "y": 10, "state": state})
         time.sleep(0.2)
@@ -318,9 +323,10 @@ def untold(hc, renderer, target, work):
         time.sleep(0.5)
         p(f"app-id {DRAW}")
         ended = hc.wait_for(lambda: not opening(), 3)
-        say(before and ended, f"with no dock, a window that becomes a part ends that part's launch: {bool(before)}, {bool(ended)}")
+        say(has_keys == "org.rouge.CompositorProbe" and before and ended,
+            f"with no dock, a window that becomes a part ends that part's launch: in front {has_keys}, {bool(before)}, {bool(ended)}")
     finally:
-        for x in (p, box, bar):
+        for x in (front, p, box, bar):
             if x:
                 x.close()
         hc.stop(comp, log)
