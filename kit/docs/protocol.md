@@ -456,6 +456,11 @@ is: the frame's chrome is `bg-chrome translucent:bg-material`.
   material"): the same, but for this.
   - Each rectangle is told with the element's own corner radius, as no window's outline cuts it. Where
     the compositor does not draw such corners, nothing is asked and `translucent:` does not apply.
+  - **An element with an entrance or an exit** (T2491; version 3 of the protocol): the whole surface is
+    told once, with the opacity of the element's background, and the compositor shows the blur at each
+    pixel as far as the surface is painted there. So the blur fades, grows and leaves with the element,
+    in the same frame, whatever its corners. All marked elements of that surface paint their own
+    background then, without the wallpaper's tint.
   - The state is the surface's own: of two surfaces of a program, one may have the material and the
     other not.
   - Nothing is declared opaque, and the backend paints no background of its own behind the elements.
