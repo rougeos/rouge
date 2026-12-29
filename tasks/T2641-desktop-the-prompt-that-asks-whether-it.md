@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T19:34Z
+updated: 2026-12-29T21:12Z
 parent: T2530
 ---
 
@@ -18,7 +18,7 @@ The base's half asks the desktop over the lock's connection, version 2, as the q
 ## Done when
 
 - [ ] Each of the four questions (it is you, unlock, a command as administrator, a key of ssh) has its own sentence, with the app's name as sure as the computer is of it; an unknown one has a general sentence
-- [ ] The keys go to the prompt at once only where the asking app's window is in front, and after a click otherwise
+- [x] The keys go to the prompt at once only where the asking app's window is in front, and after a click otherwise
 - [ ] Checked on both processors against the base's example lines, each check seen red with its fault
 - [ ] Drawn in light and dark and looked at by the coordinator, and shown to the owner
 
@@ -28,3 +28,11 @@ The base's half asks the desktop over the lock's connection, version 2, as the q
 - 2026-12-29T18:35Z Both halves are written on kit/t2641-really-you: the compositor takes the question (keys at once only where the asking app's window is in front), and the lock's program draws it. The program's unit tests and types are green here. The compositor, the step and the real program's part are not yet run.
 - 2026-12-29T19:09Z First hosted runs: the compositor builds, 749 unit tests and clippy pass on both processors, lock tests 69 pass. Red were the new step (its window was not of the asking app; a question answered before it was told) and one reader check in the part (the program was told to say 'click' before the question had taken input). All three fixed, runs again.
 - 2026-12-29T19:34Z The real program's part is green on both processors: 18 PASS, lock tests 70 (runs gh-52595432598, gh-52595462052). The compositor's steps run again after two checks were set right; planted faults run beside them.
+- 2026-12-29T19:46Z Held against the base's half (base/is-it-you): its example lines are now ours, word for word; an app's question that an administrator's replaces waits for an answer still to come instead of declining the next; an app's name is cut to one short line. New runs started. To the base: its service still answers 'busy' to an administrator's question while an app's stands.
+- 2026-12-29T20:49Z Head a0865e9fba, all runs green: compositor on both processors 749 unit tests, clippy, headless pixman 913 PASS and gles 501 PASS (gh-52603322320, gh-52603340356); the real program's part 18 PASS, lock tests 72 (gh-52599761171, gh-52599779717). Each new part check seen red (gh-52599798373). The compositor's planted faults are in gh-52603352599, still running; handed to the coordinator to read.
+- 2026-12-29T20:51Z checked: The keys go to the prompt at once only where the asking app's window is in front, and after a click otherwise
+- 2026-12-29T20:51Z Looked at in light and dark by the coordinator: who asks is clear, and a name that only the app says is told as that. Its wording there is long; that goes to the owner as a question of design and holds nothing up. Both outside readings are under way.
+- 2026-12-29T20:51Z The base confirms that a yes to a terminal's command gives it no administrator's rights; the app that asked decides what the command may use. That an administrator's question ends an app's is the base's next piece; until then its service answers that it is busy, which holds here too.
+- 2026-12-29T20:53Z The planted faults (gh-52603352599, arm64): 12 of 16 red as they should be. One check of a question that is not whole was too weak, one fault had no effect as it was planted, and two never ran, as the job reached its time limit: what was typed is wiped, and no app's id is in the log. These four are done again before it lands.
+- 2026-12-29T21:00Z Both outside readings are read. They are worth another round, on which keys count while a question stands and on what is left as one ends; the prompt goes into the desktop's 77th build and not the 76th. None of it is on main.
+- 2026-12-29T21:12Z Second round, committed on the branch: a key counts for a question only where it has the keys; a press on the card takes them; a press where a card just ended reaches nothing; the keyboard stays on what stands; a catalogue name only where the line brings it; the card's id and names. TS checks each seen red; compositor checks in hosted jobs now.
