@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-29T11:06Z
+updated: 2026-12-29T14:08Z
 blocked: T985: the trial with two real screens on the test machine
 ---
 
@@ -41,3 +41,4 @@ Open points are Q166. Created by the OS coordinator from the owner's message; th
   - Left: the same on real monitors and drivers. It belongs to the trial with two real screens that T985 waits for, and several screens stay switched off in the image until then.
 - 2026-12-29T11:06Z assigned: kit-coordinator
 - 2026-12-29T11:06Z blocked: T985: the trial with two real screens on the test machine
+- 2026-12-29T14:08Z The check and how it is run are on main (72nd, 5d1470103d). Left: real monitors, with T985.

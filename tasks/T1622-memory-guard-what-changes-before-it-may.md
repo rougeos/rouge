@@ -5,7 +5,7 @@ status: in-progress
 owner: t1622-guard
 area: os
 created: 2026-12-26
-updated: 2026-12-29T12:50Z
+updated: 2026-12-29T14:32Z
 parent: T1308
 ---
 
@@ -79,3 +79,5 @@ The desktop's dialog (T1485) and this come before the switch. The switch itself 
 - 2026-12-29T12:50Z checked: Both outside harnesses have read the guard as it is after that
 - 2026-12-29T12:50Z Image 25 is on main. When memory runs out, the desktop asks; the chosen app ends, the others wait and go on, and a person without a desktop is not paused. Both parts of its test were green on the image.
   - Two points stay open because no test shows them yet: that the ended app opens again, and that one person's programs cannot end the pause for somebody else.
+- 2026-12-29T14:30Z The tests for the last two points are being written.
+- 2026-12-29T14:32Z Writing the two missing rows; trying them on the arm64 test image.

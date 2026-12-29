@@ -5,7 +5,7 @@ status: in-progress
 owner: t1619-beside
 area: os
 created: 2026-12-28
-updated: 2026-12-29T13:27Z
+updated: 2026-12-29T14:44Z
 parent: T1619
 ---
 
@@ -86,3 +86,9 @@ The list is there at every start, whichever system is chosen. It shows the other
 - 2026-12-29T12:57Z checked: The words of the call are with Apps and Kit before it is built
 - 2026-12-29T12:57Z The words of the call are written and with Kit and Apps. Settings will see the systems, which one starts by itself and the seconds, and an administrator can set both.
 - 2026-12-29T13:27Z The call to read and set the system that starts is built and committed locally; unit tests and source checks pass. Not yet run in a virtual machine or an image.
+- 2026-12-29T13:31Z The call that chooses which system starts is written and read by its author's tests. Two outside readers look at it now.
+- 2026-12-29T13:40Z Both outside readers found the same faults: an interrupted choice could leave Windows ahead of a system version on trial, and a failure could be told as a success. They are being repaired before anything is merged.
+- 2026-12-29T14:17Z Both outside readings are in; review points repaired and committed locally. Unit tests and source checks pass; not yet run in a virtual machine or an image.
+- 2026-12-29T14:18Z The outside readers' points are repaired. The rule for updates is clearer now: at a restart our update goes first; after switching off, the system that the person chose starts.
+- 2026-12-29T14:42Z Tried in a small virtual machine on the test image: both units work in their sandboxes, and the choice and the seconds are written and read back. The full image run and the update tests are still to come.
+- 2026-12-29T14:44Z The choice is written and read back on an image in a virtual machine, and somebody who is no administrator is refused. In image 29 now, whose full test covers restarts and switching off.
