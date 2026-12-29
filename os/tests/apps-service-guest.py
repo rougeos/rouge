@@ -871,16 +871,27 @@ def run(user):
     r = s.ask("Look", out, keep="look-source-down")
     note("a source that does not answer is SourceDown, in time", [a.get("error") for a in r["answers"]] == ["com.rougeos.Apps.SourceDown"] and r["seconds"] < 31, r, needs_route=True)
     routes = default_routes()
-    gone = fg.sh("while ip -4 route del default 2>/dev/null; do :; done; while ip -6 route del default 2>/dev/null; do :; done; ip -4 route show default; ip -6 route show default")
+    # The route is what a router announces, and the network service takes it up
+    # again when the next announcement comes, also in the middle of the question:
+    # its device is disconnected for this one question, not the route deleted.
+    devices = sorted(set(re.findall(r" dev (\S+)", routes[1])))
+    down = [fg.sh(f"nmcli device disconnect {d}") for d in devices]
+    gone = default_routes()
     r = s.ask("Look", out, keep="look-offline")
-    note("no network is Offline", routes[1] != "" and gone[1] == "" and [a.get("error") for a in r["answers"]] == ["com.rougeos.Apps.Offline"] and r["seconds"] < 31, (routes, gone, r), needs_route=True)
-    # As they were printed, but for two words that "ip" prints and does not take
-    # back: the time a route has left, and the number of its next hop.
-    lines = [re.sub(r" (expires|nhid) \S+", "", line).strip() for line in routes[1].splitlines()]
-    for line in lines:
-        fg.sh(f"ip {'-6' if ':' in line else '-4'} route replace {line}")
-    now = default_routes()
-    note("the network is there again", lines and {*lines} <= {re.sub(r" (expires|nhid) \S+", "", line).strip() for line in now[1].splitlines()}, (routes, now), needs_route=True)
+    after = default_routes()
+    note("no network is Offline", routes[1] != "" and gone[1] == "" and after[1] == "" and [a.get("error") for a in r["answers"]] == ["com.rougeos.Apps.Offline"] and r["seconds"] < 31,
+         (routes, down, gone, r, "at its end:", after), needs_route=True)
+
+    def kept(text):
+        """Routes without the two words that change: the time one has left, and
+        the number of its next hop."""
+        return {re.sub(r" (expires|nhid) \S+", "", line).strip() for line in text.splitlines()}
+    up = [fg.sh(f"nmcli device connect {d}") for d in devices]
+    begun, now = time.time(), default_routes()
+    while not kept(routes[1]) <= kept(now[1]) and time.time() - begun < 30:
+        time.sleep(1)
+        now = default_routes()
+    note("the network is there again", routes[1] != "" and kept(routes[1]) <= kept(now[1]), (routes, up, now), needs_route=True)
 
     told = beside("answers.json")
     if not found["routes"]:
