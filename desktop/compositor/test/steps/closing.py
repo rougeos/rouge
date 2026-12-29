@@ -166,10 +166,10 @@ def copies(hc, renderer, target, work):
     """Task Manager's order to quit copies of an app (T1151): by their starts, from the image's Task Manager
     alone, with a press on it. A stand-in for it, and copies of one test app."""
     rt = os.path.join(work, f"{renderer}-copies")
-    entries, cgroups = os.path.join(rt, "applications"), os.path.join(rt, "cgroups")
+    entries, starts = os.path.join(rt, "applications"), os.path.join(rt, "starts")
     folder = os.path.join(rt, "shell.d")
-    os.makedirs(entries, 0o700)
-    os.makedirs(folder, 0o700)
+    for made in (entries, starts, folder):
+        os.makedirs(made, 0o700)
     probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
     path = os.path.join(rt, "desk.sock")
     listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -195,9 +195,11 @@ def copies(hc, renderer, target, work):
     def unit(name, n):
         """Who connects from now on is in this unit, which is its `n`th start of all."""
         group = f"/user.slice/user-1000.slice/user@1000.service/app.slice/{name}"
-        os.makedirs(cgroups + group, exist_ok=True)
-        os.setxattr(cgroups + group, "user.invocation_id", start_of(n).encode())
-        hc.ask(ctl, {"cmd": "test_units", "entries": entries, "group": group, "cgroups": cgroups})
+        # As a person's service manager keeps it: a link beside its units, in place of the one before.
+        link = os.path.join(starts, f"invocation:{name}")
+        os.symlink(start_of(n), link + ".new")
+        os.replace(link + ".new", link)
+        hc.ask(ctl, {"cmd": "test_units", "entries": entries, "group": group, "starts": starts})
 
     def program(name, n, color="3355aa", flags=""):
         unit(name, n)
