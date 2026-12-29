@@ -3,7 +3,7 @@
 // top right", with three and eight people. A press on a person chooses them, as the compositor does. Every
 // value is made up.
 import { useState, type FC } from "react";
-import { entry, isSnapshot } from "@rouge-kit/canvas";
+import { entry, isSnapshot, runNow } from "@rouge-kit/canvas";
 import { fake, Fakes } from "@rouge-kit/react";
 import type { LockState, SignIn, SignInPerson } from "./lockLine.ts";
 import { LockScreen } from "./lockScreen.tsx";
@@ -40,7 +40,7 @@ const noop = () => undefined;
 const fakes = [
   fake(useBattery, () => ({ battery: { level: 82, state: "discharging" as const } })),
   fake(useNetwork, () => ({ connection: { kind: "wifi" as const, bars: 3 as const } })),
-  fake(useLockTime, (isShown: boolean) => (isShown ? lockTimeAt(new Date(2026, 2, 3, 10, 24)) : undefined)),
+  fake(useLockTime, (isShown: boolean) => (isShown ? lockTimeAt(runNow(new Date(2026, 2, 3, 10, 24))) : undefined)),
   fake(useSceneMotion, () => ({ isMoving: !isSnapshot() })),
   fake(useWait, (until: number | undefined) => ({ left: until, isUnknown: false })),
   fake(useSlowCheck, () => ({ isSlow: false })),

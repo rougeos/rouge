@@ -2,7 +2,7 @@
 // compositor can tell it of. The approved design beside it is the prototypes' "Lock screen: one person, a
 // bar at the top right". Every value is made up.
 import { useEffect, useRef, useState, type FC } from "react";
-import { entry, isSnapshot } from "@rouge-kit/canvas";
+import { entry, isSnapshot, runNow } from "@rouge-kit/canvas";
 import { Preview } from "@rouge-kit/components";
 import { SIGN_IN } from "@rouge-kit/lock-look";
 import { fake, Fakes } from "@rouge-kit/react";
@@ -64,7 +64,7 @@ const fakes = [
   fake(useRecording, () => ({ state: "recording" as const, recorders: [], spoken: undefined })),
   fake(useBattery, () => ({ battery: { level: 82, state: "discharging" as const } })),
   fake(useNetwork, () => ({ connection: { kind: "wifi" as const, bars: 3 as const } })),
-  fake(useLockTime, (isShown: boolean) => (isShown ? lockTimeAt(new Date(2026, 2, 3, 10, 24)) : undefined)),
+  fake(useLockTime, (isShown: boolean) => (isShown ? lockTimeAt(runNow(new Date(2026, 2, 3, 10, 24))) : undefined)),
   fake(useLayoutNames, (layouts: LockLayouts | undefined) => ({ names: layouts?.names ?? [] })),
   fake(useSceneMotion, () => ({ isMoving: !isSnapshot() })),
   fake(useWait, (until: number | undefined) => ({ left: until, isUnknown: false })),

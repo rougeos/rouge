@@ -18,7 +18,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { styleCompilerEsbuild } from "@rouge-kit/style/plugins";
 import { entriesModule } from "./discover.mjs";
-import { hasCatalog, localeEnv } from "./locales.mjs";
+import { hasCatalog, localeEnv } from "./options.mjs";
 import { inspectFault, removeSocketFolder, socketFolder, WORK_SOCKET } from "./socket-folder.mjs";
 import { describeFonts, fontsProblem } from "@rouge-kit/cli/fonts";
 
@@ -190,9 +190,9 @@ function checkLocales(locales, { shown, languages }) {
 
 const slug = (s) => s.replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "").toLowerCase();
 
-/** `locales`: the languages to draw in, one after the other (locales.mjs), each picture named with
- *  its own; without them the caller's environment is what the canvas reads. */
-export async function snapshot({ folders, out, only, scale = 1, timeout = 20, keep = false, onePerFile = false, locales }) {
+/** `locales`: the languages to draw in, one after the other (options.mjs), each picture named with
+ *  its own; `now`: the time of the run, for what reads it (src/fake.ts `runNow`); without them the caller's environment is what the canvas reads. */
+export async function snapshot({ folders, out, only, scale = 1, timeout = 20, keep = false, onePerFile = false, locales, now }) {
   // Pictures to compare and measure: only with the framework's fonts, named in the index.
   const problem = fontsProblem("kit-canvas snapshot");
   if (problem) throw new Error(problem);
@@ -252,7 +252,7 @@ export async function snapshot({ folders, out, only, scale = 1, timeout = 20, ke
   const draw = async (locale) => {
     rmSync(sock, { force: true });
     appLog = "";
-    const env = { ...process.env, ...sessionEnv, KIT_INSPECT: sock, KIT_CANVAS_MODE: "snapshot", KIT_CANVAS_ONLY: only ?? "", KIT_CANVAS_ONE_PER_FILE: onePerFile ? "1" : "", KIT_TITLE: "Canvas snapshots", ...(painter ? { RUNE_CPU_FIRST: painter } : {}) };
+    const env = { ...process.env, ...sessionEnv, KIT_INSPECT: sock, KIT_CANVAS_MODE: "snapshot", KIT_CANVAS_ONLY: only ?? "", KIT_CANVAS_ONE_PER_FILE: onePerFile ? "1" : "", KIT_CANVAS_NOW: now ?? "", KIT_TITLE: "Canvas snapshots", ...(painter ? { RUNE_CPU_FIRST: painter } : {}) };
     app = spawn(process.execPath, [join(KIT, "packages/cli/node/cli.mjs"), "start", "--bundle", bundle, "--size", `${WINDOW[0]}x${WINDOW[1]}`, ...headless], {
       env: locale ? localeEnv(locale, env) : env,
       stdio: ["ignore", "ignore", "pipe"],
@@ -306,6 +306,7 @@ export async function snapshot({ folders, out, only, scale = 1, timeout = 20, ke
       scale,
       fonts,
       ...(languages ? { locales: languages } : {}),
+      ...(now ? { now } : {}),
       entries: results.length,
       failed: results.filter((r) => r.error).length + fileErrors.length,
       msTotal: Math.round(performance.now() - t0),

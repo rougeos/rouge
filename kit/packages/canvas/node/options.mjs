@@ -1,5 +1,5 @@
-// `kit-canvas snapshot --locale`: the language of our own texts and the person's formats for every
-// entry drawn, as a session would set them.
+// What `kit-canvas snapshot` takes for a whole run: `--locale`, the language of our own texts and
+// the person's formats for every entry drawn, as a session would set them; and `--now`, its time.
 import { matchLanguage } from "../../intl/src/catalog.ts";
 
 const PSEUDO = "pseudo-long";
@@ -31,4 +31,12 @@ export function localeEnv(tag, env) {
   delete own.LANGUAGE;
   delete own.PANGO_LANGUAGE;
   return own;
+}
+
+/** `--now`: a day or an instant as ISO 8601 writes it, without a zone the machine's. */
+export function parseNow(text) {
+  if (!/^\d{4}-\d\d-\d\d(T\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:?\d\d)?)?$/.test(text) || Number.isNaN(Date.parse(text))) {
+    throw new Error(`--now: "${text}" is not a time (2027-01-02T10:12Z)`);
+  }
+  return text;
 }

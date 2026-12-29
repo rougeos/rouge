@@ -243,7 +243,7 @@ Options:
 - `--keep`: keeps the bundle and the log.
 - `--locale de,en-GB,zh-CN`: draws every entry once in each language, as a session in that language would show it: our own texts in it, and dates, numbers and the clock in its formats (`KIT_LANG` and `LC_ALL`; a time zone is still `TZ`). Each picture is named with its language (`<group>--<title>.de.light.png`), and `index.json` has the language of each result and, under `locales`, the packages shown that have no translations in it and so are drawn in English. A language with no catalog at all ends the run with an error that names it. `pseudo-long` works too. Text an entry writes itself stays as it is. Without the option the environment decides, as before.
 
-The time in a picture is fixed by the entry, not by the run: `useNow()` gives the entry's `now` setting, and a fake hook of an app gives whatever the entry's file says. To picture another day, change it there.
+- `--now 2027-01-02T10:12Z`: the time of the whole run (also in `index.json`). `useNow()` gives it in place of each entry's `now` setting. An entry that fixes a time of its own takes it only where it asks, with `runNow(own)`: the lock screen's and the menu bar's clocks do. Other fixed times in an entry's data stay. The time is shown in the machine's time zone (`TZ`).
 
 Timing (measured 2026-12-15, when the canvas had 18 entries of its own): 8 s in all. An entry takes 25 to 160 ms for both images. An entry that never stops moving costs 6 s, because it waits for idle and then gives up.
 

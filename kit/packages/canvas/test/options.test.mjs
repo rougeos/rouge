@@ -1,7 +1,7 @@
-// What `kit-canvas snapshot --locale` takes and what it gives the canvas (node/locales.mjs).
+// What `kit-canvas snapshot --locale` and `--now` take and give the canvas (node/options.mjs).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { hasCatalog, localeEnv, parseLocales } from "../node/locales.mjs";
+import { hasCatalog, localeEnv, parseLocales, parseNow } from "../node/options.mjs";
 
 const AVAILABLE = ["de", "es", "fr", "it", "ko", "pt-BR", "zh-Hans"];
 
@@ -24,4 +24,9 @@ test("the words and the formats are the language's, whatever the caller's are", 
   assert.equal("LANGUAGE" in env, false);
   assert.equal("PANGO_LANGUAGE" in env, false);
   assert.equal(localeEnv("pseudo-long", {}).LC_ALL, "en_US.UTF-8");
+});
+
+test("a time for the run is written as ISO 8601 writes it", () => {
+  for (const text of ["2027-01-02", "2027-01-02T10:12Z", "2027-01-02T10:12:30+09:00"]) assert.equal(parseNow(text), text);
+  for (const wrong of ["", "tomorrow", "1", "2027-13-02", "10:12"]) assert.throws(() => parseNow(wrong), /--now/, wrong);
 });
