@@ -342,7 +342,9 @@ mod linux {
     fn first(dir: &Path, name: &str) -> (Option<(u32, u32)>, Option<((u32, u32), Form)>) {
         let screen = Screen::default();
         let player = screen.open(File::open(dir.join(name)).unwrap());
-        screen.wait(State::Ready);
+        if !screen.wait(State::Ready) {
+            println!("      {name}: {:?}", screen.state());
+        }
         let form = screen.0.lock().unwrap().form;
         (player.size(), form)
     }
@@ -359,9 +361,9 @@ mod linux {
             check(color == Some((matrix, is_full)), format!("{what} ({color:?})"));
         }
         for (turn, seen) in [(1, (240, 320)), (2, (320, 240)), (3, (240, 320))] {
-            let (size, form) = first(dir, &format!("turned{}.mp4", turn * 90));
+            let (size, form) = first(dir, &format!("turned{}.mp4", u32::from(turn) * 90));
             let said = form.map(|f| (f.0, f.1.turn));
-            check(said == Some(((320, 240), Turn { quarters: turn, is_mirrored: false })) && size == Some(seen), format!("turned by {} degrees: said with its pictures, seen as {seen:?} ({said:?}, {size:?})", turn * 90));
+            check(said == Some(((320, 240), Turn { quarters: turn, is_mirrored: false })) && size == Some(seen), format!("turned by {} degrees: said with its pictures, seen as {seen:?} ({said:?}, {size:?})", u32::from(turn) * 90));
         }
         let (size, form) = first(dir, "wide-pixels.mkv");
         let said = form.map(|f| f.1.pixel);
