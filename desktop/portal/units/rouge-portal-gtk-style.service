@@ -9,7 +9,7 @@ StartLimitIntervalSec=0
 
 [Service]
 Type=oneshot
-# "off" here takes our part out of the files and leaves no switch: GTK apps then have their own size.
+# "off" here takes our part out of GTK's files and leaves no switch: GTK apps then have their own size. Qt's file stays.
 ExecStart=/usr/libexec/rouge-portal/rouge-gtk-style on
 # The session's apps do not wait longer for it. A file is whole at every moment, so it may be ended
 # anywhere.
