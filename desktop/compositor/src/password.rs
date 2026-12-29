@@ -5,6 +5,9 @@
 //!   or grown, it is locked in memory, and it is in no core dump and in no child
 //!   process. Nothing outside this file reads a byte of it: what it gives away is
 //!   how many characters there are (`dots`), for the drawing.
+//! - **It is typed for one thing** (`For`): the lock, or a question for an administrator, by who is to
+//!   say yes. Of what was typed for one thing nothing is there for another: the first key for that
+//!   zeroes it, and it is neither counted nor sent for it.
 //! - **It is sent from there** (`send`) to the account service, with the request's
 //!   line before it, so that there is no second copy of ours.
 //! - **It is zeroed** once it is sent, and whenever lock.rs says (`wipe`); at the
@@ -87,6 +90,27 @@ impl Block {
     }
 }
 
+/// What a password is typed for.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum For {
+    /// The lock, or whoever is chosen at the sign-in screen (which wipes it for somebody else itself).
+    #[default]
+    Lock,
+    /// A question for an administrator (administrator.rs): its number, and the place in its list of the
+    /// one who is to say yes.
+    Question { number: u64, by: usize },
+}
+
+impl For {
+    /// The question's number.
+    pub fn question(self) -> Option<u64> {
+        match self {
+            For::Lock => None,
+            For::Question { number, .. } => Some(number),
+        }
+    }
+}
+
 /// What a key did.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Did {
@@ -111,6 +135,8 @@ pub struct Password {
     block: Option<&'static Block>,
     /// None: this system has no sequences.
     compose: Option<compose::State>,
+    /// What the text is for, if there is any.
+    what: For,
 }
 
 impl Password {
@@ -121,7 +147,7 @@ impl Password {
         if let Some(b) = block {
             b.zero_in_a_panic();
         }
-        Password { block, compose: system_compose() }
+        Password { block, compose: system_compose(), what: For::Lock }
     }
 
     /// The sequences, for the fields that keys are written in as text (accents.rs).
@@ -134,9 +160,13 @@ impl Password {
         self.block.is_some()
     }
 
-    /// A key pressed at the lock: `syms` is what it gives with all that is held,
+    /// A key pressed for `what`: `syms` is what it gives with all that is held,
     /// one symbol but on a few layouts. Several are in no sequence, and break one.
-    pub fn key(&mut self, syms: &[Keysym], held: &ModifiersState) -> Did {
+    pub fn key(&mut self, what: For, syms: &[Keysym], held: &ModifiersState) -> Did {
+        if self.what != what {
+            self.wipe();
+            self.what = what;
+        }
         // (AltGr is none of these: it chooses a character.)
         if held.ctrl || held.alt || held.logo {
             return Did::Nothing;
@@ -174,8 +204,11 @@ impl Password {
         }
     }
 
-    /// How many characters there are.
-    pub fn dots(&self) -> usize {
+    /// How many characters there are for `what`.
+    pub fn dots(&self, what: For) -> usize {
+        if self.what != what {
+            return 0;
+        }
         let is_first = |b: &&AtomicU8| b.load(Ordering::Relaxed) & 0xC0 != 0x80;
         self.text()[..self.len()].iter().filter(is_first).count()
     }
@@ -190,13 +223,14 @@ impl Password {
 
     /// The request, to the account service in one piece and without waiting; and
     /// nothing is left of it here, whatever came of that. `asks`: its line up to
-    /// the text's length, which is added here. False: the line has no room, or the
-    /// socket did not take the whole at once and nothing more may be said on it.
-    pub fn send(&mut self, to: &UnixStream, asks: &str) -> bool {
+    /// the text's length, which is added here. False: it was typed for something else than
+    /// `what`, the line has no room, or the socket did not take the whole at once and
+    /// nothing more may be said on it.
+    pub fn send(&mut self, what: For, to: &UnixStream, asks: &str) -> bool {
         let Some(block) = self.block else { return false };
         let end = LINE + self.len();
         let line = format!("{asks},\"length\":{}}}\n", end - LINE);
-        let is_whole = LINE.checked_sub(line.len()).is_some_and(|from| {
+        let is_whole = self.what == what && LINE.checked_sub(line.len()).is_some_and(|from| {
             for (at, b) in block.0[from..LINE].iter().zip(line.bytes()) {
                 at.store(b, Ordering::Relaxed);
             }
@@ -341,11 +375,15 @@ mod tests {
         let sequences = "<dead_acute> <e> : \"é\" eacute\n<Multi_key> <o> <o> : \"two\"\n<dead_acute> <dead_acute> : \"\\302\\264\" acute\n<Multi_key> <x> : \"a\\033b\"\n";
         let context = xkb::Context::new(xkb::CONTEXT_NO_DEFAULT_INCLUDES);
         let table = compose::Table::new_from_buffer(&context, sequences, "C", compose::FORMAT_TEXT_V1, compose::COMPILE_NO_FLAGS).unwrap();
-        Password { block: Some(Block::new().unwrap()), compose: Some(compose::State::new(&table, compose::STATE_NO_FLAGS)) }
+        Password { block: Some(Block::new().unwrap()), compose: Some(compose::State::new(&table, compose::STATE_NO_FLAGS)), what: For::Lock }
+    }
+
+    fn press_for(what: For, p: &mut Password, syms: &[u32]) -> Did {
+        syms.iter().fold(Did::Nothing, |_, s| p.key(what, &[Keysym::new(*s)], &ModifiersState::default()))
     }
 
     fn press(p: &mut Password, syms: &[u32]) -> Did {
-        syms.iter().fold(Did::Nothing, |_, s| p.key(&[Keysym::new(*s)], &ModifiersState::default()))
+        press_for(For::Lock, p, syms)
     }
 
     fn typed(p: &Password) -> String {
@@ -365,9 +403,9 @@ mod tests {
     fn characters_are_added_and_taken_at_the_end() {
         let mut p = new();
         assert_eq!(press(&mut p, &[KEY_a, KEY_Udiaeresis, KEY_EuroSign, KEY_space, KEY_KP_7]), Did::Changed);
-        assert_eq!((typed(&p).as_str(), p.dots()), ("aÜ€ 7", 5));
+        assert_eq!((typed(&p).as_str(), p.dots(For::Lock)), ("aÜ€ 7", 5));
         assert_eq!(press(&mut p, &[KEY_BackSpace, KEY_BackSpace, KEY_BackSpace]), Did::Changed);
-        assert_eq!((typed(&p).as_str(), p.dots()), ("aÜ", 2));
+        assert_eq!((typed(&p).as_str(), p.dots(For::Lock)), ("aÜ", 2));
         assert_eq!(press(&mut p, &[KEY_BackSpace, KEY_BackSpace]), Did::Changed);
         assert!(is_zero(&p));
         assert_eq!(press(&mut p, &[KEY_BackSpace]), Did::Nothing);
@@ -377,29 +415,29 @@ mod tests {
         }
         let none = ModifiersState::default();
         for held in [ModifiersState { ctrl: true, ..none }, ModifiersState { alt: true, ..none }, ModifiersState { logo: true, ..none }] {
-            assert_eq!(p.key(&[Keysym::new(KEY_a)], &held), Did::Nothing);
+            assert_eq!(p.key(For::Lock, &[Keysym::new(KEY_a)], &held), Did::Nothing);
         }
-        assert_eq!(p.key(&[Keysym::new(KEY_at)], &ModifiersState { iso_level3_shift: true, ..none }), Did::Changed);
+        assert_eq!(p.key(For::Lock, &[Keysym::new(KEY_at)], &ModifiersState { iso_level3_shift: true, ..none }), Did::Changed);
     }
 
     #[test]
     fn a_key_that_gives_several_characters_gives_them_all() {
         let mut p = new();
         let (none, two) = (ModifiersState::default(), [KEY_e, KEY_EuroSign].map(Keysym::new));
-        assert_eq!(p.key(&two, &none), Did::Changed);
-        assert_eq!((typed(&p).as_str(), p.dots()), ("e€", 2));
+        assert_eq!(p.key(For::Lock, &two, &none), Did::Changed);
+        assert_eq!((typed(&p).as_str(), p.dots(For::Lock)), ("e€", 2));
         // They end a sequence, and go with it.
         press(&mut p, &[KEY_dead_acute]);
-        assert_eq!(p.key(&two, &none), Did::Changed);
-        assert_eq!(p.key(&two, &none), Did::Changed);
+        assert_eq!(p.key(For::Lock, &two, &none), Did::Changed);
+        assert_eq!(p.key(For::Lock, &two, &none), Did::Changed);
         assert_eq!(typed(&p), "e€e€");
-        assert_eq!(p.key(&[], &none), Did::Nothing);
+        assert_eq!(p.key(For::Lock, &[], &none), Did::Nothing);
         // All of them, or none.
         press(&mut p, &[KEY_Escape]);
         for _ in 0..TEXT - 3 {
             press(&mut p, &[KEY_a]);
         }
-        assert_eq!(p.key(&two, &none), Did::Nothing);
+        assert_eq!(p.key(For::Lock, &two, &none), Did::Nothing);
         assert_eq!(p.len(), TEXT - 3);
     }
 
@@ -432,9 +470,9 @@ mod tests {
         // (A part of one counts as typing: the clock of what was typed starts again.)
         assert_eq!(press(&mut p, &[KEY_dead_acute]), Did::Changed);
         assert_eq!((press(&mut p, &[KEY_Shift_L]), press(&mut p, &[KEY_e])), (Did::Changed, Did::Changed));
-        assert_eq!((typed(&p).as_str(), p.dots()), ("é", 1));
+        assert_eq!((typed(&p).as_str(), p.dots(For::Lock)), ("é", 1));
         press(&mut p, &[KEY_Multi_key, KEY_o, KEY_o]);
-        assert_eq!((typed(&p).as_str(), p.dots()), ("étwo", 4));
+        assert_eq!((typed(&p).as_str(), p.dots(For::Lock)), ("étwo", 4));
         // One that is broken gives nothing, and the next key is itself.
         assert_eq!(press(&mut p, &[KEY_dead_acute, KEY_z]), Did::Changed);
         press(&mut p, &[KEY_z]);
@@ -450,6 +488,39 @@ mod tests {
     }
 
     #[test]
+    fn what_was_typed_for_one_thing_is_not_there_for_another() {
+        let question = |number, by| For::Question { number, by };
+        let all = [For::Lock, question(7, 0), question(7, 1), question(8, 0)];
+        for (i, was) in all.into_iter().enumerate() {
+            for other in all.into_iter().enumerate().filter(|(j, _)| *j != i).map(|(_, other)| other) {
+                let mut p = new();
+                press_for(was, &mut p, &[KEY_a, KEY_b, KEY_dead_acute]);
+                assert_eq!((p.dots(was), p.dots(other)), (2, 0), "{was:?}, {other:?}");
+                // Any key for the other, also one that types nothing, and one with Control.
+                let ctrl = ModifiersState { ctrl: true, ..Default::default() };
+                for (sym, held, want) in [(KEY_e, ModifiersState::default(), "e"), (KEY_Shift_L, ModifiersState::default(), ""), (KEY_c, ctrl, ""), (KEY_Return, ModifiersState::default(), "")] {
+                    p.wipe();
+                    press_for(was, &mut p, &[KEY_a, KEY_b, KEY_dead_acute]);
+                    let did = p.key(other, &[Keysym::new(sym)], &held);
+                    assert_eq!((typed(&p).as_str(), p.dots(was)), (want, 0), "{was:?}, {other:?}");
+                    assert!(did != Did::Ask);
+                }
+                // It is not sent for the other, and is gone then.
+                p.wipe();
+                press_for(was, &mut p, &[KEY_a]);
+                let (to, mut from) = UnixStream::pair().unwrap();
+                assert!(!p.send(other, &to, CHECK) && is_zero(&p));
+                press_for(was, &mut p, &[KEY_b]);
+                assert!(p.send(was, &to, CHECK));
+                drop(to);
+                let mut got = String::new();
+                from.read_to_string(&mut got).unwrap();
+                assert_eq!(got, format!("{CHECK},\"length\":1}}\nb"));
+            }
+        }
+    }
+
+    #[test]
     fn what_has_no_room_is_not_taken_in_part() {
         let mut p = new();
         for _ in 0..TEXT - 2 {
@@ -461,10 +532,10 @@ mod tests {
         assert_eq!(p.len(), TEXT - 2);
         assert_eq!(press(&mut p, &[KEY_dead_acute, KEY_e]), Did::Changed);
         assert_eq!(press(&mut p, &[KEY_a]), Did::Nothing);
-        assert_eq!((p.len(), p.dots()), (TEXT, TEXT - 1));
+        assert_eq!((p.len(), p.dots(For::Lock)), (TEXT, TEXT - 1));
         // The longest is sent whole.
         let (to, mut from) = UnixStream::pair().unwrap();
-        assert!(p.send(&to, CHECK));
+        assert!(p.send(For::Lock, &to, CHECK));
         assert!(is_zero(&p));
         drop(to);
         let mut got = String::new();
@@ -480,9 +551,9 @@ mod tests {
         while io::Write::write(&mut (&to), &[0; 4096]).is_ok() {}
         let mut p = new();
         press(&mut p, &[KEY_a]);
-        assert!(!p.send(&to, CHECK));
+        assert!(!p.send(For::Lock, &to, CHECK));
         assert!(is_zero(&p));
-        assert!(!Password::default().send(&to, CHECK));
+        assert!(!Password::default().send(For::Lock, &to, CHECK));
         assert_eq!(press(&mut Password::default(), &[KEY_a]), Did::Nothing);
     }
 
@@ -495,7 +566,7 @@ mod tests {
         let mut p = new();
         for (n, is_sent) in [(room, true), (room + 1, false)] {
             press(&mut p, &[KEY_a]);
-            assert_eq!(p.send(&to, &"{".repeat(n)), is_sent, "{n}");
+            assert_eq!(p.send(For::Lock, &to, &"{".repeat(n)), is_sent, "{n}");
             assert!(is_zero(&p));
         }
         drop(to);
@@ -509,7 +580,7 @@ mod tests {
         let mut p = new();
         p.block.unwrap().zero_in_a_panic();
         press(&mut p, &[KEY_a, KEY_b]);
-        assert_eq!(p.dots(), 2);
+        assert_eq!(p.dots(For::Lock), 2);
         std::thread::spawn(|| panic!("on purpose")).join().unwrap_err();
         assert_eq!(typed(&p), "ab");
         std::panic::catch_unwind(|| panic!("on purpose")).unwrap_err();

@@ -26,8 +26,9 @@ export interface BannersController extends NoticeActions {
 // Constants.
 //
 
-/** How long the surface stays after the last banner: its way out (0.2 s) and a little. */
-const LEAVING_MS = 300;
+/** How long the surface stays after the last banner, and as large as it was after any: its way out (0.2 s)
+ *  and a little. */
+export const LEAVING_MS = 300;
 
 //
 // Controller.

@@ -25,6 +25,9 @@ import { useNetwork, type Connection } from "./useNetwork.ts";
 // Constants.
 //
 
+/** The `testID` of the screen's own element, which has all the others in it. */
+export const SCREEN = "lock";
+
 const NETWORK = "lock-network";
 const LAYOUT = "lock-layout";
 const POWER = "lock-power";
@@ -101,7 +104,7 @@ const Outside = tiwi.view`
 
 export const LockStatus: FC<LockStatusProps> = props => {
   const { inset, battery, state, onChoose } = props;
-  const { between, isResting, join, layouts, leave, signIn } = state;
+  const { between, isResting, join, layouts, leave, question, signIn } = state;
   const { connection } = useNetwork(!isResting);
   const { state: recording } = useRecording();
   const recordingLabel = recording === "recording" ? t`Microphone in use` : t`Microphone use not known`;
@@ -115,7 +118,7 @@ export const LockStatus: FC<LockStatusProps> = props => {
     ...(hasNetworks ? [{ id: NETWORK }] : []),
     ...(layouts ? [{ id: LAYOUT }] : []),
     ...(signIn?.isBusy ? [] : [{ id: POWER }]),
-  ], leave?.is === "asks");
+  ], leave?.is === "asks" || question !== undefined, SCREEN);
   const known = useKnownNetworks(!isResting && menu === NETWORK);
   const { names } = useLayoutNames(layouts);
   const layout = layouts ? names[layouts.on] : state.layout;

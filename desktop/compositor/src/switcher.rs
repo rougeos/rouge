@@ -210,7 +210,7 @@ impl Comp {
     /// middle of another choice; the launcher goes first if it is open.
     pub fn switcher_is_free(&mut self, by: &str) -> bool {
         self.launcher_close(by);
-        self.switcher.gesture.is_none() && !self.lock.is_shut() && !self.lock.is_greeter && self.exclusive_over_edge().is_none()
+        self.switcher.gesture.is_none() && !self.input_is_taken() && !self.lock.is_greeter && self.exclusive_over_edge().is_none()
     }
 
     /// The windows there are, on every desktop, with who each one's app is: the ones used last first,

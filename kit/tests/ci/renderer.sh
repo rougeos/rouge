@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 # The compiled renderer, carried from one CI run to the next as a workflow artifact (not the
 # Actions cache, which the OS builds need). The artifact holds kit/target/release and cargo's
-# downloaded sources; its name carries the pinned renderer commit, the toolchain and the
-# architecture, so a run whose pin or toolchain differs never uses it. Cargo rebuilds whatever
-# is stale in it (always our own crates, whose sources are newer in a fresh checkout).
+# downloaded sources; its name carries the pinned renderer commit, the toolchain, the architecture
+# and a sum of all that says how it is built (`inputs` below), so a run that differs in any of them
+# never uses it. Cargo rebuilds whatever is stale in it (always our own crates, whose sources are
+# newer in a fresh checkout).
 # Run on the runner, not in the container. The macOS job (kit.yml) uses it too, on the macOS
 # runner itself: its artifact's name starts kit-renderer-macos-.
 #
 #   kit/tests/ci/renderer.sh key            # prints the artifact's name
-#   kit/tests/ci/renderer.sh find KEY       # prints the newest run id that has it (main or this branch, of this
-#                                           # repository's own runs)
+#   kit/tests/ci/renderer.sh find KEY       # prints the newest run id that has it, of this repository's own
+#                                           # runs: on a branch from any branch, on main from main or kit/joint-*
 #   kit/tests/ci/renderer.sh unpack DIR     # DIR holds renderer.tar.zst
 #   kit/tests/ci/renderer.sh pack DIR       # writes DIR/renderer.tar.zst
 #
@@ -17,21 +18,37 @@
 set -euo pipefail
 kit=$(cd "$(dirname "$0")/../.." && pwd)
 cargo_home=${CARGO_HOME_HOST:-${RUNNER_TEMP:-/tmp}/cargo}
+# What the compiled renderer is made from and how, but for comments and empty lines: the pin and the
+# profiles (Cargo.toml), the lock, the toolchain, the script that builds it, this one, and for Linux
+# the container's image and compilers and the build job's commands. Not the container's other packages
+# or the system helper's build, which change for the checks: with them eight of a day's 40 builds were
+# cold, and five without (T1394). The features that our own crates ask of the renderer are not here:
+# cargo keeps those apart itself. A file or a passage that is missing ends the script.
+passage() { sed -n "/$2/,/$3/p" "$1" | grep . || { echo "renderer: $1 has no line $2" >&2; return 1; }; }
+inputs() {
+  cd "$kit" && cat Cargo.toml Cargo.lock rust-toolchain.toml crates/node-host/build-addon.sh tests/ci/renderer.sh || return 1
+  for f in .cargo/config.toml ../.cargo/config.toml; do [ ! -f "$f" ] || cat "$f" || return 1; done
+  [ "$(uname -s)" != Darwin ] || return 0
+  cat tests/ci/box-base && passage tests/ci/setup-fedora.sh '^\[ -n "$rust" \] && pkgs+=(' ')$' \
+    && passage tests/ci/suite.sh '^  stage build "' '^  wait '
+}
 case "${1:-}" in
 key)
   rev=$(grep -m1 -oE 'rougeos/rune", rev = "[0-9a-f]+' "$kit/Cargo.toml" | grep -oE '[0-9a-f]{40}')
   toolchain=$(grep -m1 -oE '^channel = "[^"]+' "$kit/rust-toolchain.toml" | cut -d'"' -f2)
   case "$(uname -m)" in aarch64) arch=arm64 ;; *) arch=$(uname -m) ;; esac
   case "$(uname -s)" in Darwin) arch=macos-$arch ;; esac
-  echo "kit-renderer-$arch-${rev:0:12}-rust$toolchain"
+  how=$(inputs | grep -vE '^[[:space:]]*(#|$)' | git hash-object --stdin)
+  echo "kit-renderer-$arch-${rev:0:12}-rust$toolchain-${how:0:12}"
   ;;
 find)
   key=$2
-  branch=${GITHUB_REF_NAME:-main}
+  # A run of main takes no other branch's but the joint tree's, which is what lands on main.
+  from=true; [ "${GITHUB_REF_NAME:-main}" != main ] || from='(.workflow_run.head_branch | . == "main" or startswith("kit/joint-"))'
   gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$key&per_page=50" \
     --jq "[.artifacts[] | select(.expired == false
             and .workflow_run.repository_id != null and .workflow_run.head_repository_id == .workflow_run.repository_id
-            and (.workflow_run.head_branch == \"main\" or .workflow_run.head_branch == \"$branch\"))]
+            and $from)]
           | sort_by(.created_at) | last | .workflow_run.id // empty"
   ;;
 unpack)

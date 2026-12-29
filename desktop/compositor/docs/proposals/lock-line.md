@@ -129,10 +129,31 @@ itself, as there is no desktop (`leave_service.rs`):
 `join` is there after a saved network was chosen here: `goes` while the desktop's program joins it, for 100 s at most,
 and `failed` until the next key, or for 10 s. Nothing says which network, and nothing is said of one that was joined.
 
-`layouts` is there for a person with several keyboard layouts (T2485), in every state, at rest too:
+`layouts` is there for a person with several keyboard layouts (T2485), in every state but one with a question for
+an administrator, at rest too:
 `{"names":["English (US)","French"],"on":1}`. The account's own is the first, and `on` is the place of the one that is
 typed with, whose name `layout` has too. No typing method is among them. (Where the keyboard could be given none of
 these, the one that it has is the last, and choosing it does nothing.)
+
+**A question for an administrator** (T2380, `administrator.rs`) is in the state while it stands, as `question`. The
+stage is `open` then, and the state's own words are at rest:
+
+```json
+{"number":"8123456789","screen":"eDP-1","what":"restart","thing":null,
+ "people":[{"name":"Marie","user":"marie","own":false}],"more":0,
+ "by":[{"name":"Paul","user":"paul","own":false}],"moreBy":0,"chosen":0,
+ "typed":3,"caps":false,"check":"ready","until":null,"why":null}
+```
+
+- `what` is `restart`, `shutDown`, `forgetNetwork`, `forgetDevice` or `appData`; `thing` is the network's or the
+  device's name. `chosen` is a place in `by`.
+- `check`, `until` and `why` are as the lock's own, but for the service's reasons in `why`
+  (`../../test/administrator-lines.jsonl`).
+- It is drawn on a surface of its own, on the output that `screen` names. The last part of its namespace is
+  `question`, and the compositor dims what is behind it.
+- Its answer is that of the state. The person's input is the question's from then on, and counts 0.5 s after the
+  picture is on the screen.
+- A menu, the bar and `return` are as on the locked screen; the bar's stops are its buttons.
 
 ## What it says
 
@@ -146,6 +167,7 @@ these, the one that it has is the last, and choosing it does nothing.)
 | `{"join":"7f3a90c2"}` | A saved network, by the network service's id for it: 1 to 64 letters and digits, and anything else ends the program. As `start`, and 5 s after the last one at the earliest. (One with no password is joined only while the computer is on no network: lock-and-sign-in.md, section 8) |
 | `{"layout":0}` | The keyboard layout to type with, by its place in the state's `layouts`; one that is not there does nothing, and none does before a state with these `layouts` is drawn. As `start`. It holds until the way in, a sleep or another session, or until the cover is seen on the main screen |
 | `{"answer":"yes"}`, `{"answer":"no"}` | To that question. `yes` after a press on it that began when the question was drawn |
+| `{"by":1}` | At a question for an administrator: whose password it wants, by the place in `by`. After a press on it, and not while a password is checked. It empties the field. There `submit` and `{"answer":"no"}` count after a press too, and `yes` is no word of it |
 | `{"bar":"closed"}` | Tab went past the bar's last stop, or `backtab` before its first: the keys are the field's again. It is not answered |
 
 A press is one of the first button. It counts once. Only one that opened a menu

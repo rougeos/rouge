@@ -253,13 +253,15 @@ fn parse(rects: &[u8]) -> Result<Vec<Part>, (u32, &'static str, &'static str)> {
     Ok(out)
 }
 
-/// The opacity of a `set_tint` (0: none), or why not.
-fn tint(opacity: u32, is_shell: bool) -> Result<Option<NonZeroU8>, (u32, &'static str, &'static str)> {
+/// A `set_tint`'s surface and opacity (0: none), or why not: who asks first, then the surface, as for
+/// every request, then the number.
+fn tint<S>(opacity: u32, is_shell: bool, surface: Option<S>) -> Result<(S, Option<NonZeroU8>), (u32, &'static str, &'static str)> {
     if !is_shell {
         return Err((mat::Error::NotShell as u32, "not_shell", "only the desktop's shell has a blur that follows its tint"));
     }
+    let surface = surface.ok_or((mat::Error::Gone as u32, "gone", "the surface is gone"))?;
     match u8::try_from(opacity) {
-        Ok(v) => Ok(NonZeroU8::new(v)),
+        Ok(v) => Ok((surface, NonZeroU8::new(v))),
         Err(_) => Err((mat::Error::BadTint as u32, "bad_tint", "a tint's opacity past 255")),
     }
 }
@@ -289,12 +291,11 @@ impl Dispatch2<RougeMaterialV1, Comp> for MaterialObject {
                 }),
                 None => violation(res, mat::Error::Gone as u32, "gone", "the surface is gone"),
             },
-            mat::Request::SetTint { opacity } => match (tint(opacity, crate::shell::is_shell(client)), surface) {
-                (Err((code, name, msg)), _) => violation(res, code, name, msg),
-                (Ok(_), None) => violation(res, mat::Error::Gone as u32, "gone", "the surface is gone"),
-                (Ok(tint), Some(surface)) => with_states(&surface, |s| {
+            mat::Request::SetTint { opacity } => match tint(opacity, crate::shell::is_shell(client), surface) {
+                Ok((surface, tint)) => with_states(&surface, |s| {
                     s.cached_state.get::<MaterialCached>().pending().tint = tint;
                 }),
+                Err((code, name, msg)) => violation(res, code, name, msg),
             },
         }
     }
@@ -345,14 +346,17 @@ mod tests {
 
     #[test]
     fn a_tint_is_bounded_where_it_enters() {
-        assert_eq!(tint(0, true).unwrap(), None);
-        assert_eq!(tint(1, true).unwrap().map(NonZeroU8::get), Some(1));
-        assert_eq!(tint(255, true).unwrap().map(NonZeroU8::get), Some(255));
-        assert_eq!(tint(256, true).unwrap_err().1, "bad_tint");
-        assert_eq!(tint(u32::MAX, true).unwrap_err().1, "bad_tint");
-        // Of an app, whatever it asks.
+        let there = Some(());
+        assert_eq!(tint(0, true, there).unwrap().1, None);
+        assert_eq!(tint(1, true, there).unwrap().1.map(NonZeroU8::get), Some(1));
+        assert_eq!(tint(255, true, there).unwrap().1.map(NonZeroU8::get), Some(255));
+        assert_eq!(tint(256, true, there).unwrap_err().1, "bad_tint");
+        assert_eq!(tint(u32::MAX, true, there).unwrap_err().1, "bad_tint");
         for opacity in [0, 214, u32::MAX] {
-            assert_eq!(tint(opacity, false).unwrap_err().1, "not_shell");
+            assert_eq!(tint::<()>(opacity, true, None).unwrap_err().1, "gone");
+            // Of an app, whatever it asks.
+            assert_eq!(tint(opacity, false, there).unwrap_err().1, "not_shell");
+            assert_eq!(tint::<()>(opacity, false, None).unwrap_err().1, "not_shell");
         }
     }
 }

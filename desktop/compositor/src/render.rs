@@ -228,6 +228,8 @@ pub struct SceneInput<'a> {
     pub paused: &'a crate::paused::Paused,
     /// The small pictures of the minimized windows (pictures.rs).
     pub pictures: &'a crate::pictures::WindowPictures,
+    /// The windows on their way to the dock or back (to_dock.rs).
+    pub ways: &'a crate::to_dock::Ways,
     /// The grips' tints, when shown (grips_show.rs).
     pub grip_tints: &'a crate::grips_show::Tints,
     /// Whether surfaces' materials are blurred (material.rs, blur.rs).
@@ -255,6 +257,8 @@ pub struct SceneInput<'a> {
     /// The surface of the program that draws the locked screen, over the cover
     /// (lock_program.rs).
     pub lock: Option<&'a LayerSurface>,
+    /// The question for an administrator, over all of the desktop (administrator.rs).
+    pub question: Option<crate::administrator::Drawn<'a>>,
     /// How the desktop is seen behind it, on the lock's move (lock_move.rs).
     pub moved: Option<crate::lock_move::Moved>,
     /// The black over it all while the screen is about to go dark (unused.rs).
@@ -314,6 +318,8 @@ macro_rules! scene_input {
         let is_bare = $c.lock_program.shown(&$c.screens[screen].output, $c.lock.stage()).is_none();
         $c.lock.prepare($c.screens[screen].output.current_scale().fractional_scale(), is_bare, is_calm);
         $c.unused.prepare($c.reduced_motion);
+        let is_asked = $c.asking.surface(&$c.lock_program, &$c.screens[screen].output).is_some();
+        $c.lock.question_is_made(is_asked);
         $crate::render::SceneInput {
             space: &$c.space,
             away: None,
@@ -339,6 +345,7 @@ macro_rules! scene_input {
             hiding: &$c.hiding,
             paused: &$c.paused,
             pictures: &$c.window_pictures,
+            ways: &$c.ways,
             grip_tints: &$c.screens[screen].grip_tints,
             // Off for a failure, the materials stay in the scene, drawn as nothing, so that a
             // blur can be tried again on one (schedule.rs, `Health`).
@@ -353,6 +360,7 @@ macro_rules! scene_input {
             front_full: $c.mode_front_fullscreen(screen),
             cover: $c.lock.cover($c.screens[screen].output.current_scale().fractional_scale()),
             lock: $c.lock_program.shown(&$c.screens[screen].output, $c.lock.stage()),
+            question: $c.asking.drawn(&$c.lock_program, &$c.screens[screen].output),
             moved: $c.lock.moved(),
             dim: $c.unused.dim().cloned(),
             early: $c.early.as_ref(),
@@ -1783,6 +1791,40 @@ where
     outer
 }
 
+/// How strong the black is behind a question for an administrator.
+const BEHIND_QUESTION: f32 = 0.3;
+
+/// The question for an administrator over a pass, front to back (administrator.rs): the pointer, which nothing
+/// comes over, what the program that draws the locked screen has there, and black over all of the desktop. It is a
+/// step of its own over a finished picture, so that one that is not for the screen can leave it out.
+fn asked<R>(r: &mut R, s: &SceneInput<'_>) -> Vec<OutElem<R>>
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    let (Some(q), Some(px)) = (&s.question, pass_px(s)) else { return Vec::new() };
+    let scale = s.output.current_scale().fractional_scale();
+    let mut out = pointer(r, s, scale);
+    if let Some(l) = q.surface {
+        out.extend(whole_surface(r, l, scale, 1.0));
+    }
+    let color = smithay::backend::renderer::Color32F::from([0.0, 0.0, 0.0, 1.0]) * BEHIND_QUESTION;
+    let dim = SolidColorRenderElement::new(q.dim.clone(), Rectangle::from_size(px), CommitCounter::default(), color, Kind::Unspecified);
+    out.push(OutElems::Solid(dim));
+    out
+}
+
+/// A surface of the program that draws the locked screen, from the screen's corner on.
+fn whole_surface<R>(r: &mut R, l: &LayerSurface, scale: f64, strength: f32) -> Vec<OutElem<R>>
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    let app = App::of(l.wl_surface());
+    let drawn = l.render_elements::<AppSurface<R>>(r, Point::default(), Scale::from(scale), strength);
+    drawn.into_iter().map(|e| OutElems::Surface(Counted::new(app, e))).collect()
+}
+
 /// The lock's cover over a pass, front to back (lock.rs): what the program that
 /// draws the locked screen has there (lock_program.rs), and the padlock and the
 /// password's field on a plain color, in the output's own pixels. With the
@@ -1802,9 +1844,7 @@ where
     let (Some(c), Some(px)) = (&s.cover, pass_px(s)) else { return out };
     let scale = s.output.current_scale().fractional_scale();
     if let Some(l) = s.lock {
-        let app = App::of(l.wl_surface());
-        let drawn = l.render_elements::<AppSurface<R>>(r, Point::default(), Scale::from(scale), c.strength);
-        out.extend(drawn.into_iter().map(|e| OutElems::Surface(Counted::new(app, e))));
+        out.extend(whole_surface(r, l, scale, c.strength));
     }
     for (buf, at) in c.pictures(px).filter(|_| s.lock.is_none() || c.is_whole()) {
         let points = at.size.to_f64().to_logical(scale).to_i32_ceil();
@@ -1844,11 +1884,15 @@ where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
+    let question = asked(r, s);
     if s.cover.is_none() && s.moved.is_none() {
-        return (cover(r, s), std::borrow::Cow::Borrowed(s));
+        let mut over = cover(r, s);
+        over.extend(question);
+        return (over, std::borrow::Cow::Borrowed(s));
     }
     let mut over = cursor(r, s, s.output.current_scale().fractional_scale());
     over.extend(cover(r, s));
+    over.extend(question);
     (over, std::borrow::Cow::Owned(SceneInput { pointer: None, ..s.clone() }))
 }
 
@@ -2224,8 +2268,17 @@ fn shrink_plan_of(output: &Output, scale: f64, max_side: i32) -> Result<Option<(
     Ok(Some((outer, plan)))
 }
 
-/// The pointer, at a scale.
+/// The pointer among the desktop, at a scale. It is over a question for an administrator (`asked`) while one stands.
 fn cursor<R>(r: &mut R, s: &SceneInput<'_>, scale: f64) -> Vec<OutElem<R>>
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    if s.question.is_some() { Vec::new() } else { pointer(r, s, scale) }
+}
+
+/// The pointer, at a scale.
+fn pointer<R>(r: &mut R, s: &SceneInput<'_>, scale: f64) -> Vec<OutElem<R>>
 where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
@@ -2360,6 +2413,9 @@ where
             beside_the_edge(r, &mut out, s, e, &map, scale);
         }
         layers(r, &mut out, s, &map, &rest, scale);
+        // (With a dock that is off the screen.)
+        let at = out.len();
+        along(r, &mut out, s, at, scale);
     }
     windows(r, &mut out, s, out_geo, scale);
     if s.front_full {
@@ -2521,6 +2577,20 @@ where
     tag(s, &out[before..], "shell piece");
 }
 
+/// The windows on their way to the dock are at `at` in the pass, and so are those from it, once they are
+/// pictures (entering.rs).
+fn along<R>(r: &mut R, out: &mut Vec<OutElem<R>>, s: &SceneInput<'_>, at: usize, scale: f64)
+where
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    if s.entering.is_front(at) {
+        let mut its = Vec::new();
+        crate::leaving::draw_along(r, &mut its, s.gone_windows, s.of_screen, scale);
+        out.splice(at..at, its);
+    }
+}
+
 /// The namespace of the shell's dot for a microphone in use (README.md, "The
 /// recording dot").
 const RECORDING_DOT: &str = "recording-dot";
@@ -2540,10 +2610,14 @@ where
             let before = out.len();
             out.extend(l.render_elements::<AppSurface<R>>(r, loc, Scale::from(scale), 1.0).into_iter().map(|e| OutElems::Surface(Counted::new(app, e))));
             // Behind its popups.
-            let pictures = s.pictures.elements(r, l.wl_surface(), geo.size, loc, scale);
-            if !pictures.is_empty() {
+            let pictures = s.pictures.elements(r, s.ways, l.wl_surface(), geo.size, loc, scale);
+            let is_dock = s.pictures.is_dock(l.wl_surface());
+            if is_dock || !pictures.is_empty() {
                 let own = before + crate::pictures::own_from(&out[before..], l.wl_surface());
                 out.splice(own..own, pictures);
+                if is_dock {
+                    along(r, out, s, own, scale);
+                }
             }
             tag(s, &out[before..], &format!("layer {}", l.namespace()));
             // A layer's material behind it, its fill first (its popups' are not drawn yet).
@@ -3877,7 +3951,8 @@ impl Comp {
         for l in layer_map_for_output(&self.screens[screen].output).layers() {
             l.take_presentation_feedback(&mut fb, told, flags);
         }
-        if let Some(l) = self.lock_program.shown(&self.screens[screen].output, self.lock.stage()) {
+        let output = &self.screens[screen].output;
+        for l in self.lock_program.shown(output, self.lock.stage()).into_iter().chain(self.asking.surface(&self.lock_program, output)) {
             l.take_presentation_feedback(&mut fb, |_, _| Some(self.screens[screen].output.clone()), flags);
         }
         if let Some(i) = self.drag_icon() {
