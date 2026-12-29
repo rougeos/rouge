@@ -83,9 +83,13 @@ def step(hc, renderer, target, work):
     ann, tom = "annwyl", "tomasz"
     with open(os.path.join(folder, "draws.shell"), "w") as f:
         f.write(f"command = {os.path.abspath(os.path.join(target, 'examples', 'probe-client'))} --connect {path}\nlock = yes\n")
-    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    listener.bind(path)
-    listener.listen(4)
+    def drawers():
+        listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listener.bind(path)
+        listener.listen(4)
+        return listener
+
+    listener = drawers()
     a = hc.Accounts(sock, "right", [{"user": u, "name": u.title(), "state": "inactive", "unsaved": False} for u in (ann, tom)])
     a.most, a.last = 6, tom
     s = LeaveService(os.path.join(rt, "leave"))
@@ -342,6 +346,9 @@ def step(hc, renderer, target, work):
         # The setup of a new computer has a session of that class too, which is open.
         hc.stop(comp, log)
         d.p.close()
+        listener.close()  # (The one that was started again after the last waits there.)
+        os.unlink(path)
+        listener = drawers()
         comp, ctl, _, log = hc.lock_start(renderer, target, rt, "wayland-sign-in-setup", None, env, ("--shell-folders", folder), how="open")
         d = hc.LockDrawer(listener, 10)
         until(lambda t: "n" in t, "its first state")
