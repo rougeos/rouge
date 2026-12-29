@@ -101,7 +101,7 @@ Alive  () -> (a(su) requests)
 | `several` | `b` | open | whether more than one may be chosen; no when left out | |
 | `filters` | `a(sa(us))` | open, save | as the portal has them: a name, then patterns (0) and MIME types (1) | 256 filters, 2,048 entries in all, 255 bytes an entry; each filter's name cleaned, and cut at 256 bytes |
 | `filter` | `u` | open, save | which filter to begin with: its place in `filters`, counted from 0 | |
-| `name` | `s` | save | the suggested name. The portal has it as text only | one name, 255 bytes, or left out |
+| `name` | `s` | save | the suggested name. The portal has it as text only | one name, 255 bytes, on one line and without what turns the direction of writing, or left out |
 | `file` | `ay` | save | the file that is being saved again | 4,095 bytes, or left out |
 | `names` | `aay` | saveSeveral | the names the app wants to save | 1 to 1,000, each one name of at most 255 bytes, none twice |
 
