@@ -11,7 +11,7 @@ import { TaskManager } from "./taskManager.tsx";
 
 // All readings represent the same interval. Times and identifiers are invented.
 const launch = (id: string, hour: number, minute: number, cpu: number, mb: number) => ({
-  id, startedAt: new Date(2026, 0, 15, hour, minute).getTime(), cpu, memoryBytes: mb * 1_000_000,
+  id, starts: [id], startedAt: new Date(2026, 0, 15, hour, minute).getTime(), cpu, memoryBytes: mb * 1_000_000,
 });
 
 const group = (id: string, name: string, icon: ApprovedApp | undefined, ...launches: ReturnType<typeof launch>[]) => ({
@@ -47,8 +47,8 @@ const RUNNING: readonly Fake[] = [
     return {
       activity: { kind: "value", value: rows },
       isSample: true,
-      quitSample: (appId, selected) => setGroups(current => {
-        const group = current.find(row => row.app.id === appId);
+      onQuit: ({ app, launches: selected }) => setGroups(current => {
+        const group = current.find(row => row.app.id === app.id);
         if (!group || !selected.every(copy => group.launches.some(live => live.id === copy.id))) {
           return current;
         }

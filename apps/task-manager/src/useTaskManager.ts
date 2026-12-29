@@ -1,10 +1,15 @@
-import { useMemo } from "react";
+import { useMemo, useRef, useState } from "react";
 import { controller } from "@rouge-kit/react";
-import { apps, useSystemValue, type AppCopy, type SystemValue } from "@rouge-kit/system";
+import {
+  apps, current, useSystemValue, type AppCopy, type forceQuit, type quit, type SystemValue,
+} from "@rouge-kit/system";
 import { useRunningApps, type RunningApp } from "./useRunningApps.ts";
 
 export interface Launch {
+  /** Stable for the whole launch, even if the original unit has exited. */
   readonly id: string;
+  /** Only these unit starts are still live, including any joined sandbox. */
+  readonly starts: readonly string[];
   readonly name: string;
   /** Milliseconds since 1970, where known. */
   readonly startedAt: number | undefined;
@@ -14,25 +19,99 @@ export interface Launch {
 
 export interface AppGroup extends RunningApp {
   readonly launches?: readonly Launch[];
+  /** A helper cannot be assigned to one copy. Only the whole group can be targeted. */
+  readonly isLaunchUnsure?: boolean;
 }
+
+export interface TaskManagerActions {
+  readonly quit: typeof quit;
+  readonly forceQuit: typeof forceQuit;
+}
+
+interface QuitTarget {
+  readonly app: RunningApp["app"];
+  readonly launches: readonly Launch[];
+  readonly isGroup: boolean;
+}
+
+type QuitStatus = "asking" | "forcing" | "asked" | "kept" | "gone" | "noWindow" | "refused"
+  | "unavailable" | "unknown" | "partial" | "changed";
 
 export interface TaskManagerData {
   readonly activity: SystemValue<readonly AppGroup[]>;
   readonly isSample: boolean;
-  readonly quitSample?: (appId: string, launches: readonly Launch[]) => void;
+  readonly request?: { readonly name: string; readonly status: QuitStatus };
+  readonly onQuit?: (target: QuitTarget, mode: "quit" | "force") => void;
+  readonly clearRequest?: () => void;
 }
 
-export const useTaskManager = controller(function useTaskManager(): TaskManagerData {
+// Match sets, not order or readings. A new unit must never join a pending confirmation.
+export function sameLaunches(a: readonly Launch[], b: readonly Launch[]) {
+  return a.length === b.length && a.every(copy => b.some(other =>
+    other.id === copy.id && other.starts.length === copy.starts.length && copy.starts.every(start => other.starts.includes(start))));
+}
+
+function launchesOf(group: readonly AppCopy[]) {
+  const starts = group.flatMap(copy => copy.starts);
+  if (!group.length || group.some(copy => !copy.start || !copy.starts.length) || starts.some(start => !start)
+    || new Set(starts).size !== starts.length) {
+    return undefined;
+  }
+  // Separate surviving scopes may retain the same launch ID. Their units
+  // are distinct, but they must not create two children with the same key.
+  const isLaunchUnsure = group.some(copy => copy.isLaunchUnsure) || new Set(group.map(copy => copy.start)).size !== group.length;
+  const launches = group.map(copy => ({
+    id: copy.start,
+    starts: copy.starts,
+    name: copy.name || copy.id,
+    startedAt: copy.startedAt,
+    cpu: copy.cpu,
+    memoryBytes: copy.memory,
+  }));
+  return { launches, isLaunchUnsure };
+}
+
+async function send(
+  actions: TaskManagerActions,
+  launches: readonly Launch[],
+  mode: "quit" | "force",
+  onKept: () => void,
+): Promise<QuitStatus | undefined> {
+  if (mode === "quit") {
+    const replies = await actions.quit(launches.map(({ starts }) => ({ starts })), onKept);
+    if (replies.length !== launches.length) {
+      return "unknown";
+    }
+    return replies.every(reply => reply === replies[0]) ? replies[0] : "partial";
+  }
+
+  // Wait for every unit even if one failed. Never retry an uncertain result.
+  const starts = new Set(launches.flatMap(copy => copy.starts));
+  const replies = await Promise.allSettled([...starts].map(async start => actions.forceQuit(start)));
+  const results = replies.map(reply => reply.status === "fulfilled" ? reply.value.kind : "unknown");
+  if (results.includes("unknown")) {
+    return "unknown";
+  }
+  if (results.every(kind => kind === "done")) {
+    return undefined;
+  }
+  if (results.includes("done")) {
+    return "partial";
+  }
+  return results.every(kind => kind === "unavailable") ? "unavailable" : "refused";
+}
+
+export const useTaskManager = controller(function useTaskManager(actions?: TaskManagerActions): TaskManagerData {
   const running = useRunningApps();
   const copies = useSystemValue(apps.copies);
+  const isPending = useRef(false);
+  const [request, setRequest] = useState<{ target: QuitTarget; status: QuitStatus }>();
 
-  return useMemo<TaskManagerData>(() => {
+  const activity = useMemo<TaskManagerData["activity"]>(() => {
     if (running.activity.kind !== "value" || copies.kind !== "value") {
-      return running;
+      return running.activity;
     }
 
-    // Kit joins a launch's units. Its start stays the same even when the
-    // original unit exits before the sandbox it started (T2412).
     const byApp = new Map<string, AppCopy[]>();
     copies.value.copies.forEach(copy => {
       const group = byApp.get(copy.id);
@@ -46,18 +125,15 @@ export const useTaskManager = controller(function useTaskManager(): TaskManagerD
     // Only apps.running decides membership and totals. Never count a partial
     // group or attribute the installed app's current name to an older launch.
     const groups = running.activity.value.map((row): AppGroup => {
-      const group = byApp.get(row.app.id);
-      if (!group || group.some(copy => copy.isLaunchUnsure)
-        || new Set(group.map(copy => copy.start)).size !== group.length) {
+      const group = byApp.get(row.app.id) ?? [];
+      const details = launchesOf(group);
+      if (!details) {
         return row;
       }
-      const launches = group.map(copy => ({
-        id: copy.start,
-        name: copy.name || copy.id,
-        startedAt: copy.startedAt,
-        cpu: copy.cpu,
-        memoryBytes: copy.memory,
-      }));
+      const { launches, isLaunchUnsure } = details;
+      if (isLaunchUnsure) {
+        return { ...row, launches, isLaunchUnsure: true };
+      }
       // A single copy has no child row. Keep its original label here and
       // never show the icon of a replacement installation (T2233).
       const app = group.length === 1 ? {
@@ -67,6 +143,56 @@ export const useTaskManager = controller(function useTaskManager(): TaskManagerD
       } : row.app;
       return { ...row, app, launches };
     });
-    return { activity: { kind: "value", value: groups }, isSample: false };
+    return { kind: "value", value: groups };
   }, [running, copies]);
+
+  const onQuit: TaskManagerData["onQuit"] = (target, mode) => {
+    if (!actions || isPending.current || !target.launches.length) {
+      return;
+    }
+    // The feed can change between a press and the next render. Use it only
+    // to reject a stale choice. Never substitute a launch from the new feed.
+    const latest = current(apps.copies);
+    const totals = current(apps.running);
+    if (latest.kind !== "value" || totals.kind !== "value") {
+      setRequest({ target, status: "unavailable" });
+      return;
+    }
+    const group = launchesOf(latest.value.copies.filter(copy => copy.id === target.app.id));
+    const chosen = target.isGroup ? group?.launches : group?.launches.filter(copy => copy.id === target.launches[0].id);
+    if (!totals.value.some(row => row.id === target.app.id) || !chosen || !sameLaunches(target.launches, chosen)
+      || (!target.isGroup && group?.isLaunchUnsure)) {
+      setRequest({ target, status: "changed" });
+      return;
+    }
+    isPending.current = true;
+    setRequest({ target, status: mode === "quit" ? "asking" : "forcing" });
+    // Kit may report a window still open after the answer, even after
+    // another press for this app. Only change this particular request.
+    let wasKept = false;
+    const onKept = () => {
+      wasKept = true;
+      setRequest(previous => previous?.target === target && previous.status === "asked"
+        ? { target, status: "kept" } : previous);
+    };
+    void send(actions, target.launches, mode, onKept).catch(() => "unknown" as const).then(status => {
+      isPending.current = false;
+      setRequest(status && { target, status: wasKept && status === "asked" ? "kept" : status });
+    });
+  };
+
+  const hasExited = request && copies.kind === "value" && !copies.value.copies.some(copy =>
+    request.target.launches.some(launch => launch.id === copy.start));
+  return {
+    activity,
+    isSample: false,
+    request: request && !(hasExited && (request.status === "asked" || request.status === "kept"))
+      ? { name: request.target.app.name, status: request.status } : undefined,
+    onQuit: actions && onQuit,
+    clearRequest: () => {
+      if (!isPending.current) {
+        setRequest(undefined);
+      }
+    },
+  };
 });
