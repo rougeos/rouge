@@ -17,53 +17,51 @@ for f in sorted(glob.glob(exported + "/*")):
     print("ENTRY", os.path.basename(f), "link" if os.path.islink(f) else "file", keys)
 
 work = "/tmp/t2549"
-os.makedirs(work, exist_ok=True)
-comp, ctl, cenv, log = hc.start("pixman", target, rt, "wayland-t2549", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+os.makedirs(work + "/shell.d", exist_ok=True)
+import json, socket
+DOCK = "org.rouge.Shell.dock"
+path = work + "/dock.sock"
+listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+listener.bind(path)
+listener.listen(4)
+probe = os.path.join(target, "examples", "probe-client")
+open(work + "/shell.d/dock.shell", "w").write(f"command = {probe} --connect {path}\nfeed = yes\napps = yes\ndock = {DOCK}\n")
+comp, ctl, cenv, log = hc.start("pixman", target, rt, "wayland-t2549", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}, ("--shell-folders", work + "/shell.d"))
+dock = hc.ShellProbe(listener)
+dock(f"layer {DOCK} top 400 60 222222 anchor=b exclusive=60 keyboard=none")
 subprocess.run("systemctl --user set-environment WAYLAND_DISPLAY=wayland-t2549; dbus-update-activation-environment --systemd WAYLAND_DISPLAY=wayland-t2549", shell=True)
 
-def windows():
-    return [w for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]]
+def last(key):
+    return next((l[key] for l in reversed([json.loads(l) for l in json.loads(dock("feed"))["lines"]]) if key in l), None)
 
 def shows(step, title=None, seconds=120):
     end = time.monotonic() + seconds
-    while title and time.monotonic() < end and not any(title in (w["title"] or "") for w in windows()):
+    while title and time.monotonic() < end and not any(title in (w["title"] or "") for w in last("windows") or []):
         time.sleep(0.5)
-    time.sleep(8)
-    for w in windows():
-        print("WINDOW", step, "|", repr(w["app_id"]), repr(w["title"]), (w["sandbox"] or {}).get("engine"), (w["sandbox"] or {}).get("app"), f'{w["width"]}x{w["height"]}', flush=True)
+    time.sleep(10)
+    for w in last("windows") or []:
+        print("DOCK", step, "|", w.get("id"), "|", w["title"], flush=True)
+    for a in last("apps") or []:
+        print("ROW", step, "|", a["id"], a["windows"], "of", a.get("of"), "onlyParts", a.get("onlyParts"), flush=True)
 
 def start(*args):
     subprocess.Popen(["flatpak", "run", *args], env=dict(os.environ, WAYLAND_DISPLAY="wayland-t2549"), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
-def keys(title, *codes):
-    w = next((w for w in windows() if title in (w["title"] or "")), None)
-    if w is None:
-        print("NO WINDOW", title)
-        return
-    hc.ask(ctl, {"cmd": "test_focus", "id": w["id"]})
-    hc.ask(ctl, {"cmd": "test_click", "x": w["x"] + w["width"] // 2, "y": w["y"] + w["height"] // 2})
-    time.sleep(1)
-    for state, order in (("down", codes), ("up", codes[::-1])):
-        for c in order:
-            r = hc.ask(ctl, {"cmd": "test_key", "code": c, "state": state})
-            assert r["ok"], r
-
-# Each part from its own command, as its entry has it; then the other beside it, in the one process.
-for first, second in ((None, None), ("calc", "writer"), ("writer", "calc")):
-    subprocess.run(["flatpak", "kill", APP], capture_output=True)
-    time.sleep(4)
-    if first is None:
-        start(APP)
-        shows("start-center", "LibreOffice", 150)
-        continue
-    title = {"calc": "Calc", "writer": "Writer"}
-    start(APP, f"--{first}")
-    shows(first, title[first])
-    start(APP, f"--{second}")
-    shows(f"{first}+{second}", title[second])
-    # A dialog of the part last started: Find and Replace (Ctrl+H).
-    keys(title[second], 29, 35)
-    shows(f"dialog-of-{second}")
+subprocess.run(["flatpak", "kill", APP], capture_output=True)
+start(APP)
+shows("start-center", "LibreOffice", 150)
+subprocess.run(["flatpak", "kill", APP], capture_output=True)
+time.sleep(5)
+start(APP, "--calc")
+shows("calc", "Calc")
+start(APP, "--writer")
+shows("calc+writer", "Writer")
+# Quit of the dock's menu on Calc, by a press on the dock.
+for state in ("press", "release"):
+    hc.ask(ctl, {"cmd": "test_button", "x": hc.SIZE[0] // 2, "y": hc.SIZE[1] - 30, "state": state})
+time.sleep(1)
+dock("feed-write " + (json.dumps({"apps": "quit", "by": "dock", "ids": [APP + ".calc"]}) + "\n").encode().hex())
+shows("after-quit-calc")
 subprocess.run(["flatpak", "kill", APP], capture_output=True)
 hc.stop(comp, log)
 print("TRIAL ended")
