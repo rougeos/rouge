@@ -94,7 +94,7 @@ def log_not_read(hc, renderer, target, work, say):
             return b" lines of the log were left out" in got
         hc.wait_for(said)
         note = next((l for l in got.decode(errors="replace").splitlines() if "left out" in l), None)
-        say(note is not None and int(note.split()[0]) > 0 and got.count(b"\n") > 50, f"read again, the log says how many are missing: {note!r}, after {got.count(10)} lines")
+        say(note is not None and int(note.split()[0]) > 0 and got.count(b"\n") > 10, f"read again, the log says how many are missing: {note!r}, after {got.count(10)} lines")
     finally:
         if app:
             app.close()

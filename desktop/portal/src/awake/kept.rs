@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use rouge_portal::bus::BUS;
 use rouge_portal::files;
-use zbus::Connection;
+use zbus::{Connection, Message};
 
 use crate::dialogs::FRONT_END;
 use crate::say;
@@ -51,14 +51,10 @@ impl Kept {
 
     /// Empty where the bus has no answer, or nobody the front end's name.
     async fn now(bus: &Connection) -> (String, String) {
-        let ask = async |member: &str, name: Option<&str>| {
-            let path = "/org/freedesktop/DBus";
-            let answer = match name {
-                Some(name) => bus.call_method(Some(BUS), path, Some(BUS), member, &name).await,
-                None => bus.call_method(Some(BUS), path, Some(BUS), member, &()).await,
-            };
-            answer.ok().and_then(|answer| answer.body().deserialize::<String>().ok()).unwrap_or_default()
-        };
-        (ask("GetId", None).await, ask("GetNameOwner", Some(FRONT_END)).await)
+        let path = "/org/freedesktop/DBus";
+        let text = |answer: zbus::Result<Message>| answer.ok().and_then(|answer| answer.body().deserialize::<String>().ok()).unwrap_or_default();
+        let id = bus.call_method(Some(BUS), path, Some(BUS), "GetId", &()).await;
+        let front_end = bus.call_method(Some(BUS), path, Some(BUS), "GetNameOwner", &FRONT_END).await;
+        (text(id), text(front_end))
     }
 }
