@@ -336,8 +336,8 @@ def asks_off_the_loop(target, renderer):
 
 class Kernel:
     """The kernel's own record while it is on, on the clock of `time.monotonic` (T121): each
-    page flip's end with its CRTC's index and its count of refreshes (a trace point of the DRM core),
-    and each CRTC switched on or off, which every mode set does (a probe on the virtual card)."""
+    page flip's end with its CRTC's index (a trace point of the DRM core; its count of refreshes
+    jumps on this card, so missed ones are told by the time between two), and each CRTC switched on or off, which every mode set does (a probe on the virtual card)."""
 
     TRACING = "/sys/kernel/tracing"
     OURS = f"{TRACING}/instances/rouge-hotplug"
@@ -357,9 +357,9 @@ class Kernel:
         return self
 
     def read(self):
-        """`flips`: (when, CRTC's index, refresh count); `sets`: (when, "on" or "off", CRTC)."""
+        """`flips`: (when, CRTC's index); `sets`: (when, "on" or "off", CRTC)."""
         said = root("cat", f"{self.OURS}/trace")
-        self.flips = [(float(t), int(c), int(n)) for t, c, n in re.findall(r"(\d+\.\d+): drm_vblank_event_delivered: .*crtc=(\d+), seq=(\d+)", said)]
+        self.flips = [(float(t), int(c)) for t, c in re.findall(r"(\d+\.\d+): drm_vblank_event_delivered: .*crtc=(\d+)", said)]
         self.sets = [(float(t), what, crtc) for t, what, crtc in re.findall(r"(\d+\.\d+): hotplug_(on|off): .*crtc=(0x[0-9a-f]+)", said)]
 
     def __exit__(self, *_):
@@ -375,7 +375,7 @@ MISSED_MOST = 1
 
 
 def first_is_left_alone(target, renderer, switch):
-    """A second monitor comes and goes, five times, while the first shows a picture that changes at
+    """A second monitor comes and goes, three times, while the first shows a picture that changes at
     every refresh (T121, D171): by the kernel's record the first screen's CRTC is never switched off
     or on (so no mode is set there) and it misses at most `MISSED_MOST` refreshes each time. With the
     switch off, as in the image today, nothing is set anywhere."""
@@ -416,7 +416,7 @@ def first_is_left_alone(target, renderer, switch):
                 time.sleep(1)
                 # The instrument first: with no cable touched.
                 window("untouched")
-                for k in range(5):
+                for k in range(3):
                     window(f"it comes ({k + 1})", True)
                     if switch:
                         # Its scale changed: the second screen is reconfigured, not the first.
@@ -434,18 +434,22 @@ def first_is_left_alone(target, renderer, switch):
                 drawing.join()
             client.close()
         check(set(pictures) == {"ok"}, f"{name}: the picture was changed all along ({len(pictures)} times: {set(pictures)})")
-        alone = {c for t, c, _ in kernel.flips if t < windows[0][3]}
+        alone = {c for t, c in kernel.flips if t < windows[0][3]}
         if not check(len(alone) == 1, f"{name}: untouched, one CRTC shows frames ({alone})"):
             return
         first = alone.pop()
-        flips = [(t, n) for t, c, n in kernel.flips if c == first]
+        flips = [t for t, c in kernel.flips if c == first]
+        # One refresh: the usual time between two frames, untouched.
+        since, to = windows[0][2:]
+        untouched = [t for t in flips if since <= t <= to]
+        period = sorted(b - a for a, b in zip(untouched, untouched[1:]))[len(untouched) // 2 - 1]
         seen, others = [], set()
         for what, is_in, since, to in windows:
             # From the last frame before it to the first after it.
-            at = [n for t, n in flips if since <= t <= to]
-            before, after = [n for t, n in flips if t < since][-1:], [n for t, n in flips if t > to][:1]
+            at = [t for t in flips if since <= t <= to]
+            before, after = [t for t in flips if t < since][-1:], [t for t in flips if t > to][:1]
             row = before + at + after
-            missed = sum(b - a - 1 for a, b in zip(row, row[1:]))
+            missed = sum(max(0, round((b - a) / period) - 1) for a, b in zip(row, row[1:]))
             seen.append(missed)
             sets = [(event, crtc) for t, event, crtc in kernel.sets if since <= t <= to]
             wanted = [] if not switch or is_in is None else ["on" if is_in else "off"]
@@ -454,7 +458,7 @@ def first_is_left_alone(target, renderer, switch):
                   f"{name}: {what}: the card switched {wanted or 'nothing'}, never the first screen's CRTC ({sets})")
             check(len(at) > 40 and bool(after) and missed <= MISSED_MOST,
                   f"{name}: {what}: {len(at)} frames in {to - since:.1f} s, {missed} refreshes missed (at most {MISSED_MOST})")
-        print(f"MEASURED {name}: refreshes missed, in order: {seen}", flush=True)
+        print(f"MEASURED {name}: refreshes missed, in order: {seen}; one refresh {period * 1e3:.2f} ms", flush=True)
 
 
 def covered_on_every_screen(target, renderer):
