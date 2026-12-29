@@ -150,7 +150,7 @@ def run():
         waiting = comes("disk-waiting")
         time.sleep(1.5)
         check("disk.quit-asks-that-app-alone", waiting and asked(photos) == 1 and asked(film) == 0 and not there("disk-question") and not disks.ejects,
-              {"waiting": waiting, "photos": asked(photos), "film": asked(film), "ejects": disks.ejects})
+              {"waiting": waiting, "photos": asked(photos), "film": asked(film), "ejects": disks.ejects, "surface": d.node("disk-surface"), "confirm": d.node("disk-question-confirm")})
 
         disks.held_by()
         photos.close()
