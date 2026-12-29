@@ -47,12 +47,23 @@ text = [
     "os/services/x11/LICENSE",
     "os/system-programs/LICENSE",
     "os/translate-32/LICENSE",
-    "os/video-translator/LICENSE",
     "hardware/apple/biometrics/LICENSE",
     "hardware/apple/fwextract/LICENSE",
     "hardware/apple/hil/LICENSE",
     "hardware/apple/sep/LICENSE",
 ]
+
+[[notice]]
+name = "The video translator, which players load into their own processes"
+license = "MIT OR Apache-2.0"
+used = "video decoding through VA-API"
+keeper = "os"
+text = [
+    "os/video-translator/LICENSE",
+    "os/video-translator/LICENSE-MIT",
+    "os/video-translator/LICENSE-APACHE",
+]
+decision = "D477"
 
 [[notice]]
 name = "Rouge's rule on programs from outside the system, its one file in the kernel"

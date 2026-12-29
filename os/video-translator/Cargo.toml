@@ -2,7 +2,7 @@
 name = "video-translator"
 version = "0.1.0"
 edition = "2021"
-license = "GPL-3.0-only"
+license = "MIT OR Apache-2.0"
 description = "Answers players that ask for hardware decoding through VA-API, with a video decoder that speaks the kernel's stateless interface (README.md)"
 publish = false
 
