@@ -153,7 +153,8 @@ def x11():
     for scheme in ("light",):
         comp = Compositor(f"wayland-x11", scheme)
         env = {**os.environ, "WAYLAND_DISPLAY": comp.name}
-        bridge = subprocess.Popen([str(W / "bridge"), ":7"], env=env, stdout=open(W / "bridge.log", "w"), stderr=subprocess.STDOUT)
+        bridge = subprocess.Popen([str(W / "bridge"), ":7"], env={**env, "WAYLAND_DEBUG": "1"}, stdout=open(W / "bridge.log", "w"), stderr=subprocess.STDOUT)
+        bridge.debug = True
         if not until(lambda: os.path.exists("/tmp/.X11-unix/X7"), 30):
             said("X11", bridge=(W / "bridge.log").read_text()[-600:])
         time.sleep(3)
@@ -161,12 +162,20 @@ def x11():
         until(comp.windows, 30)
         time.sleep(3)
         look(comp, "x11-no-frame", log=(W / "x11.log").read_text()[-300:])
+        said("X11", said_of_decoration=[l[-120:] for l in (W / "bridge.log").read_text(errors="replace").splitlines() if "decoration" in l.lower()][:12])
         client.kill()
         bridge.kill()
         comp.stop()
 
 
-for part in (browsers, others, x11):
+def electron():
+    subprocess.run(["flatpak", "override", "--user", "--env=OBSIDIAN_USE_WAYLAND=1", "--socket=wayland", "md.obsidian.Obsidian"])
+    for scheme in ("light", "dark"):
+        one(scheme, "md.obsidian.Obsidian", f"electron-{scheme}", ("--ozone-platform=wayland",), wait=15)
+    said("ELECTRON", log=(W / "md.obsidian.Obsidian.log").read_text(errors="replace")[-700:])
+
+
+for part in (electron, x11):
     try:
         part()
     except Exception:
