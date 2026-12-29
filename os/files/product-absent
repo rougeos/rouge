@@ -35,6 +35,7 @@ rouge/disks-rights.bst  # what the base gives rouge-disks and takes from everybo
 rouge/disk-views.bst  # makes a second person's folder on an external volume for rouge-disks, as root (T2305): only with the service
 services/power/power.bst  # per-user power and brightness service (T601): TEST/dev image only for now
 kit/launcher.bst      # the framework's launcher and the desktop's program (T257, T809): TEST/dev image only for now
+rouge/memory-pausing.bst  # apps are paused when memory runs out (T1622): only in an image with the desktop, which asks what to end
 kit/system.bst        # the framework's helper for system values, kit-system (T571), and the reader of the apps' menus (T2454): TEST/dev image only, with the framework
 services/now-playing/now-playing.bst  # the socket and unit of the song's picture (T882): TEST/dev image only, with the framework
 services/x11/x11.bst  # the units of an app's own X server (T919): TEST/dev image only until both outside readings
@@ -79,6 +80,8 @@ test/accounts-test-hook.bst  # the account service built with its test hook (T19
 # Paths (T1915). The last two are test/session's marks in the person's folder
 # (rouge/session.bst, T1994).
 /usr/bin/rouge-session
+/usr/lib/systemd/system/rouge-memory.service.d
+/usr/lib/systemd/system/rouge-memory*.socket
 /usr/libexec/rouge-dev
 /usr/libexec/rouge/test-mem*
 /usr/libexec/rouge/rouge-accounts-test-hook

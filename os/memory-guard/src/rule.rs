@@ -187,6 +187,8 @@ pub enum Event {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Over {
     Room,
+    /// No desktop is left that could be asked.
+    Unasked,
     /// The last paused unit left by itself.
     Empty,
     WentOn,

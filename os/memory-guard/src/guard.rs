@@ -1,11 +1,17 @@
 //! What is paused: one table. An entry says what is wanted of a unit and what
 //! is known of it. What happens changes only those two, and one function,
-//! `step`, compares them and does what is next. A unit leaves the table when
-//! its group is gone, or when its file reads thawed and the last word to its
-//! manager was a thaw that was answered.
+//! `step`, compares them and does what is next. Units are frozen and thawed
+//! by their `cgroup.freeze` alone; a person's service manager is told
+//! nothing. A unit leaves the table when its group is gone, or when it is not
+//! wanted paused and its file reads thawed.
+//!
+//! A person's units are paused only while there is somebody to ask: a desktop
+//! of theirs that watches, or one that went a moment ago.
 
 use crate::cgroups::{is_gone, Host, Kernel, Unit, MOST_UNITS, SAID_TOO_MANY};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::hash_map::DefaultHasher;
+use std::collections::BTreeMap;
+use std::hash::{Hash, Hasher};
 use std::io;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -15,81 +21,22 @@ use std::time::Duration;
 /// sooner, when the person's slice is gone; after this a sign-out that
 /// failed does not leave them outside the guard for good.
 const LEAVING: Duration = Duration::from_secs(60);
-/// Until a write that failed, or a word that did not arrive, is tried again.
+/// How long a person's units stay paused after their last watching desktop
+/// went: time for a compositor that starts again.
+pub const GONE: Duration = Duration::from_secs(10);
+/// How often a unit that was killed is looked at until it is gone.
+const DYING: Duration = Duration::from_millis(500);
+/// A unit that was let go by a rule is frozen again at the next look but one.
+const LOOKS_HELD: u64 = 2;
+/// Until a write that failed is tried again.
 const AGAIN: Duration = Duration::from_secs(5);
-/// Until a word with no answer at all is said again: longer than the longest
-/// batch, so that a slow manager's answer is not passed by.
-const SILENT: Duration = Duration::from_secs(25);
-/// How long the manager is given to thaw a unit that is to be ended. A unit
-/// that dies while its manager holds it frozen cannot be started again.
-const THAW_FIRST: Duration = Duration::from_secs(1);
-/// A unit that its manager will not freeze is starting: left to get on for
-/// this long at a time, and for this long in all, after which it stays frozen
-/// by its file whatever the manager says.
-const STARTING: Duration = Duration::from_secs(5);
-const STARTING_MOST: Duration = Duration::from_secs(30);
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Verb {
-    Freeze,
-    Thaw,
-}
-
-/// What came of one word to a person's manager.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Answer {
-    Done,
-    /// It has no such unit at work.
-    Gone,
-    /// It will not just now, the word did not arrive, or no answer came.
-    Lost,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Heard {
-    pub uid: u32,
-    /// The number of the word that this answers.
-    pub word: u64,
-    pub answer: Answer,
-}
-
-/// A person's service manager, told what was done to its units' control
-/// groups. It then refuses to start, stop or reload a frozen one; a manager
-/// that does not know hangs on such a job.
-pub trait Manager {
-    /// Each unit with the number of its word.
-    fn tell(&mut self, uid: u32, verb: Verb, units: Vec<(u64, String)>);
-    /// The answers since the last time.
-    fn heard(&mut self) -> Vec<Heard>;
-}
-
-/// The stop's helper thaws by file also where it has nobody to tell.
-impl<M: Manager> Manager for Option<M> {
-    fn tell(&mut self, uid: u32, verb: Verb, units: Vec<(u64, String)>) {
-        if let Some(m) = self {
-            m.tell(uid, verb, units);
-        }
-    }
-    fn heard(&mut self) -> Vec<Heard> {
-        self.as_mut().map_or_else(Vec::new, M::heard)
-    }
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Wish {
     Paused,
     Running,
-    /// Thawed by its manager, then killed.
+    /// Thawed, then killed.
     Ended,
-}
-
-#[derive(Debug, Clone, Copy)]
-struct Word {
-    number: u64,
-    verb: Verb,
-    said: Duration,
-    /// None: no reply. False: it did not arrive.
-    arrived: Option<bool>,
 }
 
 #[derive(Clone)]
@@ -98,14 +45,13 @@ struct Entry {
     wish: Wish,
     /// What its file said when last read; None: it could not be.
     frozen: Option<bool>,
-    /// The last word to its manager: only an answer to that one counts.
-    word: Option<Word>,
-    /// When its manager first would not freeze it, and until when it is left
-    /// to get on now.
-    refused: Option<Duration>,
-    starting: Duration,
-    /// Ended: killed without an answer from here on; and whether it was.
-    kill_at: Duration,
+    /// Its processes as they were at the freeze, in short; None: not looked
+    /// at since it was frozen.
+    processes: Option<u64>,
+    /// Wanted paused, it is left thawed until the guard has had this many
+    /// looks.
+    held_until: u64,
+    /// Ended, and the kernel took the kill: waiting for it to be gone.
     killed: bool,
     /// Its file is not written before this: a write failed.
     retry: Duration,
@@ -115,24 +61,7 @@ struct Entry {
 
 impl Entry {
     fn new(unit: Unit, wish: Wish, at: Duration) -> Self {
-        Entry { unit, wish, frozen: None, word: None, refused: None, starting: Duration::ZERO, kill_at: at, killed: false, retry: at, next: Some(at) }
-    }
-
-    /// Wanted paused and left to get on for now.
-    fn lets_on(&self, at: Duration) -> bool {
-        self.wish == Wish::Paused && at < self.starting
-    }
-
-    /// When this word is to be said, `at` for at once; None once it arrived.
-    fn word_due(&self, verb: Verb, at: Duration) -> Option<Duration> {
-        match self.word.filter(|w| w.verb == verb) {
-            None => Some(at),
-            Some(w) => match w.arrived {
-                Some(true) => None,
-                Some(false) => Some(w.said + AGAIN),
-                None => Some(w.said + SILENT),
-            },
-        }
+        Entry { unit, wish, frozen: None, processes: None, held_until: 0, killed: false, retry: at, next: Some(at) }
     }
 }
 
@@ -145,31 +74,34 @@ pub enum Refusal {
     Unknown,
     /// Another person's.
     NotYours,
+    /// It could not be ended: it goes on.
+    Failed,
 }
 
 #[derive(Clone)]
-pub struct Guard<M, K = Host> {
+pub struct Guard<K = Host> {
     pub kernel: K,
-    pub manager: M,
     table: BTreeMap<Key, Entry>,
-    words: u64,
+    /// Looks at all units so far.
+    looks: u64,
     leaving: BTreeMap<u32, Duration>,
-    /// Ended in this pause: not paused again by it.
-    ended: BTreeSet<Key>,
+    /// Who can be asked. None: a desktop of theirs watches; a time: the last
+    /// one went, and theirs stay paused until then.
+    asked: BTreeMap<u32, Option<Duration>>,
+    /// Ended in this pause: not paused again by it. Until its group is gone.
+    ended: BTreeMap<Key, Unit>,
     /// The table has changed since the list was written; and whether that it
     /// cannot be written was said.
     unsaved: bool,
     unwritable: bool,
-    /// The time of the event at hand.
-    now: Duration,
     /// Raised before anything is thawed: what is being pushed out stops.
     pub round: Arc<AtomicU64>,
 }
 
-impl<M: Manager, K: Kernel> Guard<M, K> {
-    pub fn new(kernel: K, manager: M) -> Self {
-        let (table, leaving, ended) = Default::default();
-        Guard { kernel, manager, table, leaving, ended, words: 0, unsaved: false, unwritable: false, now: Duration::ZERO, round: Arc::default() }
+impl<K: Kernel> Guard<K> {
+    pub fn new(kernel: K) -> Self {
+        let (table, leaving, asked, ended) = Default::default();
+        Guard { kernel, table, leaving, asked, ended, looks: 0, unsaved: false, unwritable: false, round: Arc::default() }
     }
 
     pub fn paused(&self) -> bool {
@@ -181,25 +113,58 @@ impl<M: Manager, K: Kernel> Guard<M, K> {
         self.table.is_empty()
     }
 
-    /// What is paused, largest first: what the desktop is told.
+    /// What the desktop is told, largest first: what is paused, what a rule
+    /// keeps thawed for a moment, and what was given an order (go on, end)
+    /// whose outcome is not there yet.
     pub fn units(&self) -> Vec<Unit> {
-        self.where_is(|e| e.frozen == Some(true) || e.lets_on(self.now))
+        self.where_is(|e| self.told(e))
+    }
+
+    fn told(&self, e: &Entry) -> bool {
+        // Still to be gone; frozen, or not known to run.
+        e.wish == Wish::Ended || e.frozen != Some(false) || (e.wish == Wish::Paused && self.looks < e.held_until)
     }
 
     /// What is paused and frozen: what can be pushed out.
     pub fn frozen(&self) -> Vec<Unit> {
-        self.where_is(|e| e.frozen == Some(true) && !e.lets_on(self.now))
+        self.where_is(|e| e.wish == Wish::Paused && e.frozen == Some(true) && self.looks >= e.held_until)
+    }
+
+    /// Whether a unit of this person's that was let go is not known to run.
+    pub fn holds_on_to(&self, uid: u32) -> bool {
+        self.table.iter().any(|(k, e)| k.0 == uid && e.frozen != Some(false))
     }
 
     fn where_is(&self, which: impl Fn(&Entry) -> bool) -> Vec<Unit> {
-        let mut all: Vec<Unit> = self.table.values().filter(|e| e.wish == Wish::Paused && which(e)).map(|e| e.unit.clone()).collect();
+        let mut all: Vec<Unit> = self.table.values().filter(|e| which(e)).map(|e| e.unit.clone()).collect();
         all.sort_by(|a, b| b.bytes.cmp(&a.bytes).then_with(|| a.path.cmp(&b.path)));
         all
     }
 
     /// When there is next something to do.
     pub fn deadline(&self) -> Option<Duration> {
-        self.table.values().filter_map(|e| e.next).min()
+        self.table.values().filter_map(|e| e.next).chain(self.asked.values().filter_map(|until| *until)).min()
+    }
+
+    /// Whose desktop watches just now: theirs may be paused. Whoever's last
+    /// one went `GONE` ago is let go.
+    pub fn watched(&mut self, uids: &[u32], at: Duration) {
+        for (uid, until) in &mut self.asked {
+            if !uids.contains(uid) {
+                until.get_or_insert(at + GONE);
+            }
+        }
+        self.asked.extend(uids.iter().map(|uid| (*uid, None)));
+        let gone: Vec<u32> = self.asked.iter().filter(|(_, until)| until.is_some_and(|t| t <= at)).map(|(uid, _)| *uid).collect();
+        for uid in gone {
+            self.asked.remove(&uid);
+            self.let_go(Some(uid), at);
+        }
+    }
+
+    /// Whether that person's units may be frozen.
+    fn may_pause(&self, uid: u32) -> bool {
+        self.asked.contains_key(&uid) && !self.leaving.contains_key(&uid)
     }
 
     /// Pause every app. False if there was none to pause.
@@ -207,10 +172,12 @@ impl<M: Manager, K: Kernel> Guard<M, K> {
         self.tick(at);
         SAID_TOO_MANY.store(false, Ordering::Relaxed);
         self.ended.clear();
+        self.looks += 1;
         // One that is still to be thawed is this service's to freeze.
+        let askable: Vec<u32> = self.asked.keys().copied().filter(|uid| self.may_pause(*uid)).collect();
         for e in self.table.values_mut() {
-            if e.wish == Wish::Running && !self.leaving.contains_key(&e.unit.uid) {
-                (e.wish, e.retry, e.next) = (Wish::Paused, at, Some(at));
+            if e.wish == Wish::Running && askable.contains(&e.unit.uid) {
+                (e.wish, e.held_until, e.retry, e.next) = (Wish::Paused, 0, at, Some(at));
             }
         }
         self.add(at);
@@ -223,6 +190,7 @@ impl<M: Manager, K: Kernel> Guard<M, K> {
     pub fn sweep(&mut self, at: Duration) {
         self.tick(at);
         if self.paused() {
+            self.looks += 1;
             self.add(at);
             for e in self.table.values_mut() {
                 e.unit.bytes = self.kernel.bytes(&e.unit).unwrap_or(e.unit.bytes);
@@ -231,25 +199,11 @@ impl<M: Manager, K: Kernel> Guard<M, K> {
         }
     }
 
-    /// Take the managers' answers and do what is due. Run at every turn,
-    /// paused or not.
+    /// Do what is due. Run at every turn, paused or not.
     pub fn tick(&mut self, at: Duration) {
-        self.now = at;
         let kernel = &self.kernel;
         self.leaving.retain(|uid, until| *until > at && !kernel.slice_gone(*uid));
-        for h in self.manager.heard() {
-            let Some(e) = self.table.iter_mut().find(|(k, e)| k.0 == h.uid && e.word.is_some_and(|w| w.number == h.word)).map(|(_, e)| e) else { continue };
-            let Some(word) = &mut e.word else { continue };
-            // A freeze of what it does not have at work is to be said again.
-            word.arrived = Some(h.answer == Answer::Done || (h.answer == Answer::Gone && word.verb == Verb::Thaw));
-            e.next = Some(at);
-            // It does not have it at work: starting, and its manager would
-            // end it when its time to start is over.
-            if h.answer == Answer::Gone && word.verb == Verb::Freeze && e.wish == Wish::Paused {
-                let since = *e.refused.get_or_insert(at);
-                e.starting = (at + STARTING).min(since + STARTING_MOST);
-            }
-        }
+        self.ended.retain(|_, u| !kernel.is_frozen(u).is_err_and(|e| is_gone(&e)));
         self.run(at, false);
     }
 
@@ -263,33 +217,44 @@ impl<M: Manager, K: Kernel> Guard<M, K> {
     pub fn release(&mut self, uid: u32, at: Duration) {
         self.tick(at);
         self.leaving.insert(uid, at + LEAVING);
+        // Their desktop is going: what watches after this counts anew.
+        self.asked.remove(&uid);
         self.let_go(Some(uid), at);
     }
 
     /// What is wanted of `who` from here on is that it runs; what was to be
-    /// ended is ended at once.
+    /// ended stays so.
     fn let_go(&mut self, who: Option<u32>, at: Duration) {
         for (_, e) in self.table.iter_mut().filter(|(k, _)| who.is_none_or(|uid| uid == k.0)) {
             if e.wish == Wish::Paused {
                 e.wish = Wish::Running;
             }
-            (e.kill_at, e.retry, e.next) = (at, at, Some(at));
+            (e.retry, e.next) = (at, Some(at));
         }
         self.run(at, false);
     }
 
-    /// End one of the caller's own paused units.
+    /// End one of the caller's own paused units. Ok: it is gone, or the
+    /// kernel took the kill, and it stays in the list until it is gone.
+    /// Failed: it goes on.
     pub fn end(&mut self, caller: u32, id: u64, at: Duration) -> Result<(), Refusal> {
-        self.now = at;
-        let found = self.table.iter_mut().find(|(k, e)| k.1 == id && e.wish == Wish::Paused);
-        let (key, e) = found.ok_or(Refusal::Unknown)?;
+        let key = *self.table.iter().find(|(k, e)| k.1 == id && self.told(e)).ok_or(Refusal::Unknown)?.0;
         if key.0 != caller {
             return Err(Refusal::NotYours);
         }
-        (e.wish, e.kill_at, e.next) = (Wish::Ended, at + THAW_FIRST, Some(at));
-        self.ended.insert(*key);
+        let Some(e) = self.table.get_mut(&key) else { return Err(Refusal::Unknown) };
+        if e.wish == Wish::Ended {
+            return Ok(());
+        }
+        (e.wish, e.retry, e.next) = (Wish::Ended, at, Some(at));
+        self.ended.insert(key, e.unit.clone());
         self.run(at, false);
-        Ok(())
+        // Taken out again where the kill failed.
+        if self.ended.contains_key(&key) {
+            Ok(())
+        } else {
+            Err(Refusal::Failed)
+        }
     }
 
     /// New entries for what runs, in the list before anything is frozen, so
@@ -299,14 +264,14 @@ impl<M: Manager, K: Kernel> Guard<M, K> {
         // has no window is ended here, before anything is asked.
         let mut added = Vec::new();
         for uid in self.kernel.people() {
-            if self.leaving.contains_key(&uid) {
+            if !self.may_pause(uid) {
                 continue;
             }
             let mut held = self.table.keys().filter(|k| k.0 == uid).count();
             for u in self.kernel.units(uid) {
                 let key = (uid, u.id);
                 // One that is frozen already is someone else's to thaw.
-                if held < MOST_UNITS && !self.table.contains_key(&key) && !self.ended.contains(&key) && self.kernel.is_frozen(&u).is_ok_and(|f| !f) {
+                if held < MOST_UNITS && !self.table.contains_key(&key) && !self.ended.contains_key(&key) && self.kernel.is_frozen(&u).is_ok_and(|f| !f) {
                     held += 1;
                     added.push(key);
                     self.table.insert(key, Entry::new(u, Wish::Paused, at));
@@ -325,26 +290,17 @@ impl<M: Manager, K: Kernel> Guard<M, K> {
     }
 
     /// `step` for every entry that is due, or for all of them, largest first;
-    /// then the words, one batch for each person, and the list.
+    /// then the list.
     fn run(&mut self, at: Duration, all: bool) {
-        self.now = at;
         let mut due: Vec<(Key, u64)> = self.table.iter().filter(|(_, e)| all || e.next.is_some_and(|n| n <= at)).map(|(k, e)| (*k, e.unit.bytes)).collect();
         due.sort_by_key(|d| std::cmp::Reverse(d.1));
-        let mut tell: BTreeMap<(u32, bool), Vec<(u64, String)>> = BTreeMap::new();
         for (key, _) in due {
             let Some(mut e) = self.table.remove(&key) else { continue };
-            let said = e.word.map(|w| w.number);
-            if !self.step(&mut e, at) {
+            if self.step(&mut e, at) {
+                self.table.insert(key, e);
+            } else {
                 self.unsaved = true;
-                continue;
             }
-            if let Some(w) = e.word.filter(|w| Some(w.number) != said) {
-                tell.entry((key.0, w.verb == Verb::Freeze)).or_default().push((w.number, e.unit.name().to_string()));
-            }
-            self.table.insert(key, e);
-        }
-        for ((uid, freeze), units) in tell {
-            self.manager.tell(uid, if freeze { Verb::Freeze } else { Verb::Thaw }, units);
         }
         self.save();
     }
@@ -361,74 +317,91 @@ impl<M: Manager, K: Kernel> Guard<M, K> {
         if populated == Some(false) {
             e.wish = Wish::Running;
         }
-        // Ended: killed once its manager has thawed it, or had its time.
-        if e.wish == Wish::Ended && !e.killed {
-            let thawed = e.word.is_some_and(|w| w.verb == Verb::Thaw && w.arrived == Some(true));
-            if !thawed && at < e.kill_at {
-                if e.word_due(Verb::Thaw, at).is_some_and(|t| t <= at) {
-                    self.say(e, Verb::Thaw, at);
-                }
-                e.next = Some(e.kill_at);
-                return true;
-            }
-            match populated.map(|_| self.kernel.kill(&e.unit)) {
-                Some(Ok(())) => e.killed = true,
-                // Not ended, and not paused again either.
-                Some(Err(err)) => {
-                    note!("uid {}: a unit could not be ended: {err}", e.unit.uid);
-                    e.wish = Wish::Running;
-                }
-                // Not known whether there is anything to kill.
-                None => {
-                    e.next = Some(at + AGAIN);
-                    return true;
-                }
-            }
+        let mut freeze = e.wish == Wish::Paused && self.looks >= e.held_until;
+        // Nothing of a person is frozen while their manager cannot be read.
+        if freeze && e.frozen != Some(true) && self.kernel.manager(e.unit.uid).is_none() {
+            freeze = false;
         }
-        let freeze = e.wish == Wish::Paused && !e.lets_on(at);
-        let mut next = e.lets_on(at).then_some(e.starting);
-        let mut soon = |t: Duration| next = Some(next.map_or(t, |n| n.min(t)));
         // Its file.
         if e.frozen != Some(freeze) && at >= e.retry {
-            if !freeze {
-                self.round.fetch_add(1, Ordering::Release);
+            let written = self.write(e, freeze, at);
+            // Never frozen: simply not paused.
+            if !written && freeze && e.frozen == Some(false) {
+                return false;
             }
-            match self.kernel.freeze(&e.unit, freeze) {
-                Ok(()) if e.frozen.is_some() => e.frozen = Some(freeze),
-                Ok(()) => e.retry = at + AGAIN,
-                // Never frozen and never said of: simply not paused.
-                Err(_) if freeze && e.word.is_none() && e.frozen == Some(false) => return false,
-                Err(err) => {
-                    note!("uid {}: a unit's freeze file could not be written, and is tried again: {err}", e.unit.uid);
-                    e.retry = at + AGAIN;
-                }
+            // Also where it could not be read: it may be frozen now.
+            if freeze && written && !self.may_stay_frozen(e) {
+                freeze = self.let_go_for_now(e, at);
             }
+        } else if freeze && e.frozen == Some(true) && !self.may_stay_frozen(e) {
+            freeze = self.let_go_for_now(e, at);
         }
-        if e.frozen != Some(freeze) {
-            soon(e.retry.max(at + AGAIN));
-        }
-        // Its manager: told of a freeze that is done, and of any thaw.
-        if !e.lets_on(at) && (!freeze || e.frozen == Some(true)) {
-            match e.word_due(if freeze { Verb::Freeze } else { Verb::Thaw }, at) {
-                None if !freeze && e.frozen == Some(false) => return false,
-                None => {}
-                Some(t) if at < t => soon(t),
-                Some(_) => {
-                    self.say(e, if freeze { Verb::Freeze } else { Verb::Thaw }, at);
-                    soon(at + SILENT);
-                }
+        // Ended: thawed first, then killed.
+        if e.wish == Wish::Ended && !e.killed {
+            // Where it is not known whether there is anything to kill, as
+            // where the kill fails: it goes on, and may be ended anew.
+            e.killed = populated.is_some()
+                && self.kernel.kill(&e.unit).inspect_err(|err| note!("uid {}: a unit could not be ended: {err}", e.unit.uid)).is_ok();
+            if !e.killed {
+                e.wish = Wish::Running;
+                self.ended.remove(&(e.unit.uid, e.unit.id));
             }
         }
-        e.next = next;
+        if e.wish == Wish::Running && e.frozen == Some(false) {
+            return false;
+        }
+        e.next = (e.frozen != Some(freeze)).then(|| e.retry.max(at + AGAIN));
+        if e.wish == Wish::Ended {
+            e.next = Some(at + DYING);
+        }
         true
     }
 
-    fn say(&mut self, e: &mut Entry, verb: Verb, at: Duration) {
-        if verb == Verb::Thaw {
+    /// Freeze or thaw by the file. False: it could not be written.
+    fn write(&mut self, e: &mut Entry, frozen: bool, at: Duration) -> bool {
+        if !frozen {
             self.round.fetch_add(1, Ordering::Release);
         }
-        self.words += 1;
-        e.word = Some(Word { number: self.words, verb, said: at, arrived: None });
+        match self.kernel.freeze(&e.unit, frozen) {
+            Ok(()) => {
+                // Looked at anew after each write.
+                e.processes = None;
+                match e.frozen {
+                    Some(_) => e.frozen = Some(frozen),
+                    None => e.retry = at + AGAIN,
+                }
+                true
+            }
+            Err(err) => {
+                note!("uid {}: a unit's freeze file could not be written, and is tried again: {err}", e.unit.uid);
+                e.retry = at + AGAIN;
+                false
+            }
+        }
+    }
+
+    /// Thaw one that stays wanted paused. Returns what is wanted of its file.
+    fn let_go_for_now(&mut self, e: &mut Entry, at: Duration) -> bool {
+        e.held_until = self.looks + LOOKS_HELD;
+        e.retry = at;
+        self.write(e, false, at);
+        false
+    }
+
+    /// Asked of a frozen unit: right after the freeze, whether none of its
+    /// processes is one that its manager waits for; from then on, whether
+    /// they are the same ones. A manager that is kept waiting answers nobody.
+    fn may_stay_frozen(&self, e: &mut Entry) -> bool {
+        let Ok(processes) = self.kernel.processes(&e.unit) else { return false };
+        let mut hasher = DefaultHasher::new();
+        processes.hash(&mut hasher);
+        let now = hasher.finish();
+        if let Some(then) = e.processes {
+            return then == now;
+        }
+        let Some((pid, manager)) = self.kernel.manager(e.unit.uid) else { return false };
+        e.processes = Some(now);
+        !processes.iter().any(|p| self.kernel.stat(*p).is_some_and(|s| s.is_before_its_program(pid, &manager)))
     }
 
     /// Write the list if the table changed. False if it could not be.
@@ -487,35 +460,24 @@ impl<M: Manager, K: Kernel> Guard<M, K> {
 }
 
 #[cfg(test)]
-impl<M, K> Guard<M, K> {
-    pub fn words(&self) -> Vec<u64> {
-        self.table.values().filter_map(|e| e.word).map(|w| w.number).collect()
-    }
-
+impl<K> Guard<K> {
     pub fn holds_id(&self, id: u64) -> bool {
         self.table.keys().any(|k| k.1 == id)
+    }
+
+    pub fn remembers(&self) -> usize {
+        self.ended.len()
     }
 
     pub fn ends(&self, id: u64) -> bool {
         self.table.iter().any(|(k, e)| k.1 == id && e.wish == Wish::Ended)
     }
 
-    pub fn starting(&self, id: u64) -> bool {
-        self.table.iter().any(|(k, e)| k.1 == id && e.lets_on(self.now))
-    }
-
     /// Everything that decides what comes next, with times from `at`.
-    pub fn fingerprint(&self, at: Duration, rank: &BTreeMap<u64, usize>) -> String {
+    pub fn fingerprint(&self, at: Duration) -> String {
         let rel = |t: Duration| t.saturating_sub(at).as_millis();
-        let table: Vec<String> = self
-            .table
-            .iter()
-            .map(|(k, e)| {
-                let word = e.word.map(|w| (rank[&w.number], w.verb, w.arrived, at.saturating_sub(w.said).min(SILENT).as_millis()));
-                let refused = e.refused.map(|r| at.saturating_sub(r).min(STARTING_MOST).as_millis());
-                format!("{k:?} {:?} {:?} {word:?} {refused:?} {} {} {} {} {:?}", e.wish, e.frozen, rel(e.starting), rel(e.kill_at), e.killed, rel(e.retry), e.next.map(rel))
-            })
-            .collect();
-        format!("{table:?}{:?}{:?}{}{}", self.leaving.iter().map(|(u, t)| (*u, rel(*t))).collect::<Vec<_>>(), self.ended, self.unsaved, self.unwritable)
+        let table: Vec<String> = self.table.iter().map(|(k, e)| format!("{k:?} {:?} {} {:?} {:?} {} {} {:?}", e.wish, e.killed, e.frozen, e.processes, e.held_until.saturating_sub(self.looks), rel(e.retry), e.next.map(rel))).collect();
+        let asked: Vec<_> = self.asked.iter().map(|(u, t)| (*u, t.map(rel))).collect();
+        format!("{table:?}{:?}{asked:?}{:?}{}{}", self.leaving.iter().map(|(u, t)| (*u, rel(*t))).collect::<Vec<_>>(), self.ended.keys(), self.unsaved, self.unwritable)
     }
 }

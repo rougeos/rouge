@@ -3,6 +3,7 @@
 //! folder downwards, following no link and crossing no mount.
 
 use crate::names;
+use crate::procs::Stat;
 use std::ffi::CString;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
@@ -24,6 +25,8 @@ pub const MOST_UNITS: usize = 512;
 const LONGEST: usize = 512;
 /// That a person has more groups than are looked at was said.
 pub static SAID_TOO_MANY: AtomicBool = AtomicBool::new(false);
+/// The most of one group's list of processes that is read.
+const MOST_PROCS: u64 = 1 << 20;
 /// People's IDs (login.defs); root's manager and system users' are not looked at.
 const PEOPLE: std::ops::RangeInclusive<u32> = 1000..=60000;
 
@@ -66,14 +69,15 @@ pub(crate) fn open_at(dir: &impl AsRawFd, path: &str, flags: i32) -> io::Result<
     Ok(unsafe { OwnedFd::from_raw_fd(fd as i32) })
 }
 
-/// The cgroup file system, or a folder a test made like it.
+/// The cgroup file system and `/proc`, or folders a test made like them.
 pub struct Tree {
     pub root: PathBuf,
+    pub proc: PathBuf,
 }
 
 impl Default for Tree {
     fn default() -> Self {
-        Tree { root: "/sys/fs/cgroup".into() }
+        Tree { root: "/sys/fs/cgroup".into(), proc: "/proc".into() }
     }
 }
 
@@ -174,6 +178,51 @@ impl Tree {
         read_in(&dir, "memory.current")?.trim().parse().map_err(|_| io::ErrorKind::InvalidData.into())
     }
 
+    /// The unit's processes, those of the groups below it too, in the order
+    /// of their numbers.
+    pub fn processes(&self, uid: u32, path: &str, id: u64) -> io::Result<Vec<u32>> {
+        let top = self.folder(uid, path, id)?;
+        let mut all = Vec::new();
+        let mut todo: Vec<(OwnedFd, usize)> = vec![(top, 0)];
+        let mut seen = 0;
+        while let Some((dir, depth)) = todo.pop() {
+            match procs_of(&dir) {
+                Ok(here) => all.extend(here),
+                // A threaded group: its processes are listed above it. One
+                // below that is gone has none.
+                Err(e) if depth > 0 && (is_gone(&e) || e.raw_os_error() == Some(libc::EOPNOTSUPP)) => {}
+                Err(e) => return Err(e),
+            }
+            if depth >= DEEPEST {
+                continue;
+            }
+            for e in fs::read_dir(format!("/proc/self/fd/{}", dir.as_raw_fd()))?.filter_map(Result::ok) {
+                if seen >= MOST_DIRS || !e.file_type().is_ok_and(|t| t.is_dir()) {
+                    continue;
+                }
+                seen += 1;
+                let Some(name) = e.file_name().to_str().map(str::to_string) else { continue };
+                if let Ok(below) = open_at(&dir, &name, libc::O_RDONLY | libc::O_DIRECTORY) {
+                    todo.push((below, depth + 1));
+                }
+            }
+        }
+        all.sort_unstable();
+        Ok(all)
+    }
+
+    /// None: the process is gone, or its line cannot be understood.
+    pub fn stat(&self, pid: u32) -> Option<Stat> {
+        Stat::parse(&fs::read(self.proc.join(format!("{pid}/stat"))).ok()?)
+    }
+
+    /// A person's service manager: the process of its own group whose parent
+    /// is the first process.
+    pub fn manager(&self, uid: u32) -> Option<(u32, Stat)> {
+        let dir = open_at(&self.person(uid).ok()?, "init.scope", libc::O_RDONLY | libc::O_DIRECTORY).ok()?;
+        procs_of(&dir).ok()?.into_iter().filter_map(|pid| Some((pid, self.stat(pid)?))).find(|(_, s)| s.parent == 1)
+    }
+
     /// The unit's folder, only if it is still the group that was seen.
     fn folder(&self, uid: u32, path: &str, id: u64) -> io::Result<OwnedFd> {
         let dir = open_at(&self.person(uid)?, path, libc::O_RDONLY | libc::O_DIRECTORY)?;
@@ -222,6 +271,12 @@ fn memory(dir: &OwnedFd) -> u64 {
     number("memory.current").saturating_add(number("memory.swap.current"))
 }
 
+fn procs_of(dir: &OwnedFd) -> io::Result<Vec<u32>> {
+    let mut s = String::new();
+    File::from(open_at(dir, "cgroup.procs", libc::O_RDONLY)?).take(MOST_PROCS).read_to_string(&mut s)?;
+    Ok(s.lines().filter_map(|l| l.parse().ok()).collect())
+}
+
 fn read_in(dir: &OwnedFd, file: &str) -> io::Result<String> {
     let mut s = String::new();
     File::from(open_at(dir, file, libc::O_RDONLY)?).take(4096).read_to_string(&mut s)?;
@@ -236,6 +291,11 @@ pub trait Kernel {
     fn populated(&self, unit: &Unit) -> io::Result<bool>;
     fn bytes(&self, unit: &Unit) -> io::Result<u64>;
     fn freeze(&self, unit: &Unit, frozen: bool) -> io::Result<()>;
+    /// The unit's processes, in the order of their numbers.
+    fn processes(&self, unit: &Unit) -> io::Result<Vec<u32>>;
+    fn stat(&self, pid: u32) -> Option<Stat>;
+    /// The person's service manager, if it can be read.
+    fn manager(&self, uid: u32) -> Option<(u32, Stat)>;
     fn kill(&self, unit: &Unit) -> io::Result<()>;
     /// Whether the person's slice is known to be gone, not only not seen.
     fn slice_gone(&self, uid: u32) -> bool;
@@ -271,6 +331,15 @@ impl Kernel for Host {
     }
     fn freeze(&self, u: &Unit, frozen: bool) -> io::Result<()> {
         self.tree.freeze(u.uid, &u.path, u.id, frozen)
+    }
+    fn processes(&self, u: &Unit) -> io::Result<Vec<u32>> {
+        self.tree.processes(u.uid, &u.path, u.id)
+    }
+    fn stat(&self, pid: u32) -> Option<Stat> {
+        self.tree.stat(pid)
+    }
+    fn manager(&self, uid: u32) -> Option<(u32, Stat)> {
+        self.tree.manager(uid)
     }
     fn kill(&self, u: &Unit) -> io::Result<()> {
         self.tree.kill(u.uid, &u.path, u.id)
@@ -321,7 +390,21 @@ pub mod fake {
 
     /// A tree with units as the kernel shows them.
     pub fn tree(name: &str) -> Tree {
-        Tree { root: test_dir(name) }
+        Tree::at(test_dir(name))
+    }
+
+    impl Tree {
+        /// A test's tree: its `/proc` is a folder in it.
+        pub fn at(root: PathBuf) -> Tree {
+            Tree { proc: root.join("proc"), root }
+        }
+    }
+
+    /// A process as `/proc` shows it.
+    pub fn process(t: &Tree, pid: u32, parent: u32, flags: u64, vsize: u64) {
+        let d = t.proc.join(pid.to_string());
+        fs::create_dir_all(&d).unwrap();
+        fs::write(d.join("stat"), format!("{pid} (x) S {parent} 0 0 0 -1 {flags} 0 0 0 0 0 0 0 0 20 0 1 0 1 {vsize} 0\n")).unwrap();
     }
 
     pub fn dir(t: &Tree, uid: u32, path: &str) -> PathBuf {
@@ -342,8 +425,16 @@ pub mod fake {
             ("memory.reclaim", String::new()),
             ("memory.current", (mib << 20).to_string()),
             ("memory.swap.current", "0\n".to_string()),
+            ("cgroup.procs", String::new()),
         ] {
             fs::write(d.join(f), v).unwrap();
+        }
+        // The person's manager, whose number is theirs.
+        let init = dir(t, uid, "init.scope");
+        if path != "init.scope" {
+            fs::create_dir_all(&init).unwrap();
+            fs::write(init.join("cgroup.procs"), format!("{uid}\n")).unwrap();
+            process(t, uid, 1, 0, 900);
         }
         d
     }

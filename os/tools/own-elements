@@ -283,6 +283,7 @@ END
     rouge/firmware.bst
     rouge/memory.bst
     rouge/memory-guard.bst
+    rouge/memory-pausing.bst
     rouge/person-net.bst
     rouge/metadata-room.bst
     rouge/hardening.bst

@@ -1,10 +1,10 @@
-//! Every order of events up to a depth, over a kernel and managers of the
-//! test's own, with what must hold checked after each step. A state that was
+//! Every order of events up to a depth, over a kernel of the test's own, with what must hold checked after each step. A state that was
 //! reached before is not gone on from.
 
 use super::*;
 use crate::cgroups::{Kernel, Unit};
-use crate::guard::{Answer, Guard, Heard, Manager, Verb};
+use crate::guard::Guard;
+use crate::procs::Stat;
 use crate::rule::MIB;
 use std::cell::RefCell;
 use std::collections::hash_map::DefaultHasher;
@@ -18,6 +18,9 @@ use std::sync::Arc;
 const UIDS: [u32; 2] = [1000, 1001];
 const PATHS: [&str; 2] = ["app.slice/a.scope", "app.slice/c.scope"];
 const IDS: [u64; 2] = [11, 12];
+/// The numbers of the manager and of its child before its program.
+const MANAGER: u32 = 50;
+const CHILD: u32 = 9;
 
 #[derive(Clone, Copy, Debug, Default, Hash)]
 struct Group {
@@ -30,6 +33,10 @@ struct Group {
     no_kill: bool,
     /// Its file is read once more, and then no more.
     reads_once: bool,
+    /// Its processes are others than at the start.
+    others: bool,
+    /// One of them is a child of the manager before its program.
+    starting: bool,
 }
 
 thread_local! {
@@ -55,6 +62,7 @@ struct Fake {
     /// Writes left before the service dies.
     fuse: Option<usize>,
     dead: bool,
+    no_manager: [bool; 2],
 }
 
 impl Fake {
@@ -124,6 +132,20 @@ impl Kernel for Kern {
         }
         Ok(())
     }
+    fn processes(&self, u: &Unit) -> io::Result<Vec<u32>> {
+        let i = self.group(u, |g| g.no_read)?;
+        let g = self.0.borrow().group[i];
+        let mut all = vec![if g.others { 2 } else { 3 }];
+        all.extend(g.starting.then_some(CHILD));
+        Ok(all)
+    }
+    fn stat(&self, pid: u32) -> Option<Stat> {
+        Some(Stat { parent: if pid == CHILD { MANAGER } else { 1000 }, flags: 0x40, vsize: 900 })
+    }
+    fn manager(&self, uid: u32) -> Option<(u32, Stat)> {
+        let there = !self.0.borrow().no_manager[usize::from(uid == UIDS[1])];
+        there.then_some((MANAGER, Stat { parent: 1, flags: 0, vsize: 900 }))
+    }
     fn kill(&self, u: &Unit) -> io::Result<()> {
         let i = self.group(u, |g| g.no_kill).inspect_err(|_| self.0.borrow_mut().did.push(Did::KillFailed(index(u))))?;
         let mut f = self.0.borrow_mut();
@@ -149,42 +171,6 @@ impl Kernel for Kern {
     fn set_aside(&self, _: &str) {}
 }
 
-#[derive(Clone, Default)]
-struct Mgr {
-    /// Words told and not answered: number, verb, unit.
-    asked: Vec<(u64, Verb, usize)>,
-    heard: Vec<Heard>,
-    /// The last word told of each unit, which is what its manager ends with.
-    last: [Option<Verb>; 2],
-    told: usize,
-    /// The number of the last word of each unit, and of the last answered.
-    latest: [u64; 2],
-    answered: [u64; 2],
-}
-
-impl Manager for Mgr {
-    fn tell(&mut self, _: u32, verb: Verb, units: Vec<(u64, String)>) {
-        if DIED.get() {
-            return;
-        }
-        for (word, name) in units {
-            let i = PATHS.iter().position(|p| p.ends_with(&name)).unwrap();
-            self.asked.push((word, verb, i));
-            self.last[i] = Some(verb);
-            self.told += 1;
-            self.latest[i] = word;
-            // No more than two of a unit's words are still on their way.
-            while self.asked.iter().filter(|a| a.2 == i).count() > 2 {
-                let old = self.asked.iter().position(|a| a.2 == i).unwrap();
-                self.asked.remove(old);
-            }
-        }
-    }
-    fn heard(&mut self) -> Vec<Heard> {
-        std::mem::take(&mut self.heard)
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Ev {
     GoOn,
@@ -195,30 +181,33 @@ enum Ev {
     Room,
     /// Time passes, in milliseconds.
     Wait(u64),
-    /// A manager answers the oldest word of a unit.
-    Done(usize),
-    Gone(usize),
-    Lost(usize),
     NoRead(usize),
     ReadsOnce(usize),
     NoWrite(usize),
     NoKill(usize),
     Empty(usize),
     Vanish(usize),
+    /// Its processes change; a child of the manager before its program comes
+    /// or goes; the person's manager cannot be read, or can again.
+    Others(usize),
+    Starting(usize),
+    NoManager(usize),
+    /// Their desktop goes, or is back.
+    Desktop(usize),
     /// The service dies at the next step, after this many writes.
     Die(usize),
 }
 
 fn events() -> Vec<Ev> {
-    let mut all = vec![Ev::GoOn, Ev::Short, Ev::Room, Ev::Wait(400), Ev::Wait(1100), Ev::Wait(4800), Ev::Wait(6000), Ev::Wait(31_000), Ev::Die(0), Ev::Die(1), Ev::Die(2)];
+    let mut all = vec![Ev::GoOn, Ev::Short, Ev::Room, Ev::Wait(400), Ev::Wait(1100), Ev::Wait(4800), Ev::Wait(6000), Ev::Wait(61_000), Ev::Die(0), Ev::Die(1), Ev::Die(2)];
     for i in 0..2 {
-        all.extend([Ev::End(i), Ev::Release(i), Ev::Done(i), Ev::Gone(i), Ev::Lost(i), Ev::NoRead(i), Ev::ReadsOnce(i), Ev::NoWrite(i), Ev::NoKill(i), Ev::Empty(i), Ev::Vanish(i)]);
+        all.extend([Ev::End(i), Ev::Release(i), Ev::NoRead(i), Ev::ReadsOnce(i), Ev::NoWrite(i), Ev::NoKill(i), Ev::Empty(i), Ev::Vanish(i), Ev::Others(i), Ev::Starting(i), Ev::NoManager(i), Ev::Desktop(i)]);
     }
     all
 }
 
 struct World {
-    core: Core<Mgr, Kern>,
+    core: Core<Kern>,
     at: u64,
     short: bool,
     /// What is being pushed out, and the round it began in.
@@ -229,6 +218,11 @@ struct World {
     ended: [bool; 2],
     /// Until when nothing new is paused: after the last end.
     held: u64,
+    /// Whether the group had others than at the start, at its last freeze.
+    frozen_as: [bool; 2],
+    away: [bool; 2],
+    /// Since when the guard has had no desktop of theirs; 0: never had one.
+    alone: [Option<u64>; 2],
 }
 
 impl World {
@@ -237,8 +231,8 @@ impl World {
         for g in &mut fake.group {
             *g = Group { there: true, populated: true, ..Group::default() };
         }
-        let guard = Guard::new(Kern(RefCell::new(fake)), Mgr::default());
-        World { core: Core::new(guard), at: 1000, short: false, pushing: None, let_go: [false; 2], released: [0; 2], ended: [false; 2], held: 0 }
+        let guard = Guard::new(Kern(RefCell::new(fake)));
+        World { core: Core::new(guard), at: 1000, short: false, pushing: None, let_go: [false; 2], released: [0; 2], ended: [false; 2], held: 0, frozen_as: [false; 2], away: [false; 2], alone: [None; 2] }
     }
 
     fn copy(&self) -> World {
@@ -264,19 +258,22 @@ impl World {
             }
         }
         let calls: Vec<(Who, Option<Call>)> = call.into_iter().map(|(w, c)| (w, Some(c))).collect();
-        let told = self.core.guard.manager.told;
         self.fake().did.clear();
         self.core.walk.busy = self.pushing.is_some();
+        self.core.watching = (0..2).filter(|i| !self.away[*i]).map(|i| UIDS[i]).collect();
+        for i in 0..2 {
+            self.alone[i] = self.away[i].then(|| self.alone[i].unwrap_or(self.at));
+        }
         let (at, available) = (self.at(), if self.short { 400 } else { 4000 } * MIB);
         let turn = self.core.turn(at, fired, &calls, || Some(Reading { available, swap_total: 8000 * MIB, swap_free: 8000 * MIB, ..Reading::default() }));
         let did = self.fake().did.clone();
         let dead = self.fake().dead;
-        let idle = did.is_empty() && self.core.guard.manager.told == told && calls.is_empty();
+        let idle = did.is_empty() && calls.is_empty();
 
         if let (Ev::End(i), Some(reply)) = (ev, turn.replies.first().cloned().flatten()) {
             if reply.get("error").is_none() {
                 (self.ended[i], self.let_go[i]) = (true, true);
-                if !self.core.guard.paused() {
+                if was && !self.core.guard.paused() {
                     self.held = self.at + 3000;
                 }
             }
@@ -294,10 +291,33 @@ impl World {
         if dead {
             return Ok(());
         }
-        let new = self.core.guard.manager.told - told;
-        let m = &self.core.guard.manager;
-        if m.asked.iter().rev().take(new).any(|a| a.1 == Verb::Freeze && (self.let_go[a.2] || self.at < self.released[a.2])) {
-            return Err("its manager told to freeze after go on, an end or a sign-out");
+        let groups = self.fake().group;
+        let no_manager = self.fake().no_manager;
+        let nobody = |i: usize| self.alone[i].is_some_and(|t| t == 0 || self.at >= t + 10_000);
+        let listed = self.core.guard.units();
+        for i in 0..2 {
+            let g = groups[i];
+            if nobody(i) && did.contains(&Did::Freeze(i)) {
+                return Err("frozen with nobody to ask");
+            }
+            if nobody(i) && matches!(ev, Ev::Wait(ms) if ms >= 6000) && g.there && g.frozen && !g.no_read && !g.no_write {
+                return Err("left frozen with nobody to ask");
+            }
+            if g.there && g.frozen && !g.no_read && !g.reads_once && self.core.guard.holds_id(IDS[i]) && !listed.iter().any(|u| u.id == IDS[i]) {
+                return Err("frozen and not told");
+            }
+        }
+        for i in 0..2 {
+            let froze = did.iter().rposition(|d| *d == Did::Freeze(i));
+            if let Some(froze) = froze {
+                self.frozen_as[i] = groups[i].others;
+                if no_manager[i] {
+                    return Err("frozen while the person's manager cannot be read");
+                }
+                if groups[i].starting && !groups[i].no_read && !groups[i].no_write && !did[froze..].contains(&Did::Thaw(i)) {
+                    return Err("left frozen with a child before its program");
+                }
+            }
         }
         let round = self.core.guard.round.load(Ordering::Acquire);
         self.pushing = self.pushing.take().filter(|p| p.0 == round);
@@ -308,15 +328,21 @@ impl World {
             return Err("a turn with nothing done that asks for no wait");
         }
         let groups = self.fake().group;
+        // A turn that looks at everything, as each after this wait does.
+        if matches!(ev, Ev::Wait(ms) if ms >= 500) {
+            for i in self.core.guard.frozen().iter().map(index) {
+                let g = groups[i];
+                if g.there && g.frozen && !g.no_read && !g.no_write && g.others != self.frozen_as[i] {
+                    return Err("kept frozen though its processes changed");
+                }
+            }
+        }
         // Nothing left of it to end.
         for i in 0..2 {
             self.ended[i] &= groups[i].populated || self.core.guard.ends(IDS[i]);
         }
-        if self.core.guard.units().iter().map(index).any(|i| groups[i].there && !groups[i].frozen && !self.core.guard.starting(IDS[i]) && !groups[i].no_read) {
+        if self.core.guard.frozen().iter().map(index).any(|i| groups[i].there && !groups[i].frozen && !groups[i].no_read) {
             return Err("shown as paused though its file does not say so");
-        }
-        if self.core.guard.units().iter().map(index).any(|i| groups[i].there && self.core.guard.manager.last[i] == Some(Verb::Thaw) && !self.core.guard.starting(IDS[i])) {
-            return Err("shown as paused though its manager was last told to thaw it");
         }
         if let Some((_, units)) = &self.pushing {
             if units.iter().any(|i| groups[*i].there && (!groups[*i].frozen || self.let_go[*i] || self.at < self.released[*i])) {
@@ -351,10 +377,6 @@ impl World {
             if g.there && g.frozen && !listed {
                 return Err("frozen and not in the list");
             }
-            let m = &self.core.guard.manager;
-            if g.there && !g.no_read && m.latest[i] > m.answered[i] && !self.core.guard.holds_id(IDS[i]) {
-                return Err("forgotten before its manager answered");
-            }
         }
         Ok(())
     }
@@ -388,23 +410,12 @@ impl World {
                 self.at += ms;
                 self.turn(false, None, ev)?;
             }
-            Ev::Done(i) | Ev::Gone(i) | Ev::Lost(i) => {
-                let m = &mut self.core.guard.manager;
-                let Some(n) = m.asked.iter().position(|a| a.2 == i) else { return Ok(false) };
-                let (word, ..) = m.asked.remove(n);
-                let answer = match ev {
-                    Ev::Done(_) => Answer::Done,
-                    Ev::Gone(_) => Answer::Gone,
-                    _ => Answer::Lost,
-                };
-                m.heard.push(Heard { uid: UIDS[i], word, answer });
-                if answer != Answer::Lost {
-                    m.answered[i] = m.answered[i].max(word);
-                }
-                self.at += 10;
-                self.turn(false, None, ev)?;
+            Ev::Desktop(i) => self.away[i] = !self.away[i],
+            Ev::NoManager(i) => {
+                let mut f = self.fake();
+                f.no_manager[i] = !f.no_manager[i];
             }
-            Ev::NoRead(i) | Ev::ReadsOnce(i) | Ev::NoWrite(i) | Ev::NoKill(i) | Ev::Empty(i) | Ev::Vanish(i) => {
+            Ev::NoRead(i) | Ev::ReadsOnce(i) | Ev::NoWrite(i) | Ev::NoKill(i) | Ev::Empty(i) | Ev::Vanish(i) | Ev::Others(i) | Ev::Starting(i) => {
                 let g = &mut self.fake().group[i];
                 if !g.there {
                     return Ok(false);
@@ -415,6 +426,8 @@ impl World {
                     Ev::NoWrite(_) => g.no_write = !g.no_write,
                     Ev::NoKill(_) => g.no_kill = !g.no_kill,
                     Ev::Empty(_) => g.populated = !g.populated,
+                    Ev::Others(_) => g.others = !g.others,
+                    Ev::Starting(_) => g.starting = !g.starting,
                     _ => *g = Group::default(),
                 }
             }
@@ -437,30 +450,24 @@ impl World {
         DIED.set(false);
         let mut fake = self.fake().clone();
         (fake.fuse, fake.dead) = (None, false);
-        let mut guard = Guard::new(Kern(RefCell::new(fake)), self.core.guard.manager.clone());
-        guard.manager.heard.clear();
-        guard.manager.asked.clear();
+        let mut guard = Guard::new(Kern(RefCell::new(fake)));
         let _ = guard.recover(self.at());
         self.core = Core::new(guard);
-        // Words that the dead service had under way are lost with it.
-        for i in 0..2 {
-            if !self.core.guard.holds_id(IDS[i]) {
-                let m = &mut self.core.guard.manager;
-                m.answered[i] = m.latest[i];
-            }
-        }
         (self.pushing, self.held, self.let_go, self.released, self.ended) = (None, 0, [false; 2], [0; 2], [false; 2]);
+        // The new one has had nobody's desktop yet.
+        self.alone = self.away.map(|a| a.then_some(0));
         Ok(())
     }
 
     /// When failures stop and time passes, all that is wanted running is,
-    /// in its file and in its manager, and nothing is left over.
+    /// and nothing is left over.
     fn settles(&self) -> Result<(), &'static str> {
         let mut w = self.copy();
         for g in &mut w.fake().group {
             (g.no_read, g.reads_once, g.no_write, g.no_kill) = (false, false, false, false);
         }
         w.fake().fuse = None;
+        w.fake().no_manager = [false; 2];
         w.short = false;
         w.step(Ev::GoOn)?;
         for _ in 0..8 {
@@ -468,18 +475,11 @@ impl World {
             for g in &mut w.fake().group {
                 g.populated &= !g.dead || g.frozen;
             }
-            for i in 0..2 {
-                w.step(Ev::Done(i))?;
-                w.step(Ev::Done(i))?;
-            }
-            w.step(Ev::Wait(31_000))?;
+            w.step(Ev::Wait(61_000))?;
         }
         let f = w.fake();
         if f.group.iter().any(|g| g.there && g.frozen) {
             return Err("left frozen for good");
-        }
-        if (0..2).any(|i| f.group[i].there && w.core.guard.manager.last[i] == Some(Verb::Freeze)) {
-            return Err("its manager is left holding it frozen");
         }
         if f.list.as_deref().is_some_and(|l| !l.is_empty()) || !w.core.guard.idle() {
             return Err("something is kept for good");
@@ -490,16 +490,9 @@ impl World {
     fn fingerprint(&self) -> u64 {
         let mut h = DefaultHasher::new();
         let f = self.fake();
-        let m = &self.core.guard.manager;
-        let mut words: Vec<u64> = m.asked.iter().map(|a| a.0).chain(self.core.guard.words()).collect();
-        words.sort_unstable();
-        words.dedup();
-        let rank: BTreeMap<u64, usize> = words.iter().enumerate().map(|(i, w)| (*w, i)).collect();
-        (f.group, &f.list, f.fuse).hash(&mut h);
-        m.asked.iter().map(|a| (rank[&a.0], a.1 == Verb::Freeze, a.2)).collect::<Vec<_>>().hash(&mut h);
-        m.last.map(|v| v.map(|v| v == Verb::Freeze)).hash(&mut h);
-        [0, 1].map(|i| m.latest[i] > m.answered[i]).hash(&mut h);
-        self.core.fingerprint(self.at(), &rank).hash(&mut h);
+        (f.group, &f.list, f.fuse, f.no_manager, [0, 1].map(|i| f.group[i].others != self.frozen_as[i])).hash(&mut h);
+        self.core.fingerprint(self.at()).hash(&mut h);
+        (self.away, self.alone.map(|t| t.map(|t| if t == 0 { 10_000 } else { self.at.saturating_sub(t).min(10_000) }))).hash(&mut h);
         let left = |t: u64| t.saturating_sub(self.at);
         (self.short, self.pushing.as_ref().map(|p| &p.1), self.let_go, self.ended, left(self.held), self.released.map(left)).hash(&mut h);
         h.finish()
@@ -574,6 +567,6 @@ fn every_order_from_a_pause() {
 /// Deeper, with one person's unit only.
 #[test]
 fn every_order_for_one_unit() {
-    let one: Vec<Ev> = events().into_iter().filter(|e| !matches!(e, Ev::End(1) | Ev::Release(1) | Ev::Done(1) | Ev::Gone(1) | Ev::Lost(1) | Ev::NoRead(1) | Ev::ReadsOnce(1) | Ev::NoWrite(1) | Ev::NoKill(1) | Ev::Empty(1) | Ev::Vanish(1))).collect();
+    let one: Vec<Ev> = events().into_iter().filter(|e| !matches!(e, Ev::End(1) | Ev::Release(1) | Ev::NoRead(1) | Ev::ReadsOnce(1) | Ev::NoWrite(1) | Ev::NoKill(1) | Ev::Empty(1) | Ev::Vanish(1) | Ev::Others(1) | Ev::Starting(1) | Ev::NoManager(1) | Ev::Desktop(1))).collect();
     must_hold(&[Ev::Short], &one, 5);
 }
