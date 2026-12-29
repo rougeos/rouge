@@ -12,6 +12,7 @@ from integrity_lib import *  # noqa: E402,F401,F403
 import vmtest  # noqa: E402
 import published_desktop  # noqa: E402
 import person_times  # noqa: E402
+from integrity_links import crit46, g46_links, title46  # noqa: E402
 
 
 def network_rights(out):
@@ -1616,6 +1617,7 @@ def t_play():
               "the list stays empty. A program of the user's takes the older name, org.freedesktop.ScreenSaver: the app, started with "
               "--talk-name for it, is told that nobody has it (D451), and is told the truth once a grant file gives it the name")
     checks18, ev18 = {}, []
+    checks46, ev46 = {}, []  # G46 (integrity_links.py)
     # G19, recorded from the same machine, in G8's second session (T426):
     # os/tests/compositor-guest.py holds the checks.
     title19 = "Our compositor offers every app its windows' session, and keeps their places in a folder of the person's own"
@@ -1804,6 +1806,7 @@ def t_play():
                 record(i, title_x, crit_x, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G17", title17, crit17, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G18", title18, crit18, False, f"the TEST image lacks the play set or the painter:\n{out}")
+            record("G46", title46, crit46, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G19", title19, crit19, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G21", title21, crit21, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G22", title22, crit22, False, f"the TEST image lacks the play set or the painter:\n{out}")
@@ -3080,6 +3083,7 @@ def t_play():
         g12_starts(v, uid, mgr, rcrun, checks12, ev12)
         g14_picture(v, u, checks14, ev14, asked_to_crash)
         g18_awake(v, u, checks18, ev18)
+        g46_links(v, qsock, u, checks46, ev46)
         g19_compositor(v, u, checks19, ev19)
         g21_offered(v, u, checks21, ev21)
 
@@ -4010,6 +4014,8 @@ def t_play():
         ev17.append("--- the harness failed: the traceback is in G7's evidence")
         checks18["harness"] = False
         ev18.append("--- the harness failed: the traceback is in G7's evidence")
+        checks46["harness"] = False
+        ev46.append("--- the harness failed: the traceback is in G7's evidence")
         checks19["harness"] = False
         ev19.append("--- the harness failed: the traceback is in G7's evidence")
         checks21["harness"] = False
@@ -4033,6 +4039,7 @@ def t_play():
                f"checks: {checks_x[i]}\n" + "\n".join(ev_x[i]))
     record("G17", title17, crit17, all(checks17.values()) and bool(checks17), f"checks: {checks17}\n" + "\n".join(ev17))
     record("G18", title18, crit18, all(checks18.values()) and bool(checks18), f"checks: {checks18}\n" + "\n".join(ev18))
+    record("G46", title46, crit46, all(checks46.values()) and bool(checks46), f"checks: {checks46}\n" + "\n".join(ev46))
     record("G19", title19, crit19, all(checks19.values()) and bool(checks19), f"checks: {checks19}\n" + "\n".join(ev19))
     record("G21", title21, crit21, all(checks21.values()) and bool(checks21), f"checks: {checks21}\n" + "\n".join(ev21))
     record("G22", title22, crit22, all(checks22.values()) and bool(checks22), f"checks: {checks22}\n" + "\n".join(ev22))
