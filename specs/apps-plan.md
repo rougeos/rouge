@@ -89,7 +89,7 @@ Repeat on image 31 with desktop 76 on both processors. Check Kit’s fix planned
 
 The owner approved [Software](17-first-party-apps.md#browsing-software) iteration 7 for v1 (T508). Kit 63 includes Software and its catalog reader (T2377). Image 22 tested first launch with Firefox and Chromium. Software still needs its signed package and a check that it can reach the apps service on both architectures (T2397, T515, T516, T2403). Verify that Software follows the image’s source order, currently Flatport before Flathub. Try cancelling an import and reopening the last complete catalog (T2069). Review the switch to Kit’s app icon control with images supplied by the catalog service (T2330).
 
-**Software update trial (T2661).** After Refresh, the inventory can show a new build up to a second before Software offers Update. Have the F14 image test wait for the action, press it once and verify the build on both architectures.
+**Software update trial (T2661).** After Refresh, the inventory can show a new build up to a second before Software offers Update. The desktop 77 branch now waits for the action. All 28 local replay cases passed. On the first image with that build, check F14 on both architectures for one install, one update and one removal.
 
 In Software, describe the question about letting the computer confirm it’s you when the system lists it as pending (T508, T2530, D475). Keep that question separate from granted access. Use the owner’s spelling Flatport in the hardware report (T2372).
 

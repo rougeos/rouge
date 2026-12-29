@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-29T22:37Z
+updated: 2026-12-29T22:40Z
+blocked: Waiting for desktop 77 to land and for OS to include it in the installed F14 trial on both Linux architectures. Image 31 is planned with desktop 76.
 parent: T851
 ---
 
@@ -17,10 +18,18 @@ Have the disposable F14 trial wait for that action before pressing it once. Keep
 
 ## Done when
 
-- [ ] Reproduce the early press with a delayed watch. Show that the trial completes once the new mark arrives, and that a stale reading cannot start an update.
+- [x] Reproduce the early press with a delayed watch. Show that the trial completes once the new mark arrives, and that a stale reading cannot start an update.
 - [ ] Check the normal ordering and the changed ordering, hand the fix to Kit and OS for the joint build and verify the installed F14 result on both architectures.
 
 ## Log
 
 - 2026-12-29T22:37Z started
 - 2026-12-29T22:37Z Comparing the F14 trial with Software’s action checks and the T1349 service replay. OS saw List lead Watch by up to a second after Refresh.
+- 2026-12-29T22:38Z Reproduced the failure with the current F14 bundle at 9f4597aa2b on a private test socket. List carried the new catalog mark after Refresh. I held the matching Watch reply back for one second.
+  - The trial refused at Update with one Install and zero Update calls, after the second Look and Access. The production controller correctly withheld the action.
+- 2026-12-29T22:39Z The test now waits inside the existing bounded read for a current catalog and the Update action. It checks the source, build, installation identity, access and update flag on each pass. No added service call, repeat press or production change.
+  - The private socket replay passed all 28 cases. With Watch a second behind, Update ran once at 1,015 ms, then Remove ran once. With Watch first, Update ran once at 37 ms. Both completed three distinct jobs. A permanently stale Watch timed out with zero Update calls under a shortened test clock. The actual guest deadline remains 120 seconds.
+- 2026-12-29T22:39Z checked: Reproduce the early press with a delayed watch. Show that the trial completes once the new mark arrives, and that a stale reading cannot start an update.
+- 2026-12-29T22:39Z Pushed 9256cf1668 on kit/t2661-store-update. Asked Kit to include it in the joint build and OS to identify the first F14 runs containing it. The test guest still expects one Install, one Update, one Remove and three jobs.
+- 2026-12-29T22:40Z Kit joined the fix in kit/joint-77 at 958be9d6e6. I compared the Software folder and rebuilt the guest entry from that joint commit. All 28 socket cases passed again. Watch first took 24 ms to Update and Watch delayed by a second took 1,013 ms. The stale case made no Update call.
+- 2026-12-29T22:40Z blocked: Waiting for desktop 77 to land and for OS to include it in the installed F14 trial on both Linux architectures. Image 31 is planned with desktop 76.
