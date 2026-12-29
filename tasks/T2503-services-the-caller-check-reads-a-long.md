@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T01:02Z
+updated: 2026-12-29T01:34Z
 ---
 
 ## Goal
@@ -24,3 +24,7 @@ That list is read as a whole today, up to a fixed length. It is to be read line 
 
 - 2026-12-29T00:51Z Taken on. It begins when the merge on T2305's branch is done and tested.
 - 2026-12-29T01:02Z Begun, on a branch of its own from main.
+- 2026-12-29T01:34Z The list is read in small pieces, whatever its length, and nothing of it is kept.
+  - What the check decides is the same: the rule as it was is in the tests, and both agree on 50,000 lists.
+  - A check takes 0.2 ms with the usual list, as before, 1 ms with 1,000 mounts and 12 ms with 10,000.
+  - On a local branch, for the coordinator to read.

@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-29T01:04Z
+updated: 2026-12-29T01:44Z
 ---
 
 ## Goal
@@ -266,3 +266,9 @@ A firmware update being written always holds a restart, whatever you choose here
 - 2026-12-29T00:31Z The words for Restart and Shut Down at the sign-in screen (T2455) are written, for the coordinator to pass on. The account service's part compiles, and its first tests against a stand-in for the compositor run.
 - 2026-12-29T00:42Z The account service's part of the question works against a stand-in for the desktop: 23 tests of its own, the service's other 445 still pass. Each rule is being taken out once to see its test fail. Then it is read.
 - 2026-12-29T01:04Z Restart and Shut Down at the sign-in screen, the leave service's part (T2455): written with its examples file and an addition to the image test LV2, for the coordinator to read. The question itself passes its unit tests; each of its rules is being taken out once to see its test turn red.
+- 2026-12-29T01:25Z The account service's half of the question for an administrator's password is read by the coordinator: approved, with one change.
+  - A password that is typed just before the two minutes are over is to count, also when its check takes longer. After that change it goes to both outside readers. Everything is local until they have answered.
+- 2026-12-29T01:27Z Sign-in screen's Restart and Shut Down: review points repaired, and a new image check O37 that the account service's stop waits for a sign-in that is opening its folder. Not run on an image yet.
+- 2026-12-29T01:44Z Our half of the question for an administrator's password is finished in its first form, and read by the coordinator. The whole suite of the account service is green: 474 tests.
+  - New since the last entry: a password typed in time counts, however long its check takes.
+  - Both outside readers have it now. Beside that, it is being tried with the desktop's real code for the question.

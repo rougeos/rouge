@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T00:36Z
+updated: 2026-12-29T01:27Z
 parent: T2499
 ---
 
@@ -30,3 +30,7 @@ The compositor reads the field on both connections with T2499, so the lock says 
 - [ ] The lock's check says `password_set` after a wrong password, under the same conditions as the sign-in screen's, with a test for each condition
 - [ ] It is not there after `early`, `busy` or `unavailable`, nor for a question to an administrator
 - [ ] Specs 26 and 34 say it, and an example line for the lock is beside `signin-wrong-new-password`
+
+## Log
+
+- 2026-12-29T01:27Z The lock's answer to a wrong password has `password_set` as the sign-in screen's: written with its tests on base/admin-question, being read.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1619-beside
 area: os
 created: 2026-12-26
-updated: 2026-12-29T00:52Z
+updated: 2026-12-29T01:26Z
 parent: T1558
 ---
 
@@ -199,3 +199,4 @@ Lean: 1
 - 2026-12-29T00:52Z Both outside readings are back. They agree on several weak places, most of them about a disk that was changed by somebody between two attempts to install.
   - The answer is less code that decides by itself: one strict rule for a damaged start-up partition, a question where the installer used to assume, and a refusal that names the file where it is not clear whose it is.
   - It is offered to nobody before it was tried beside a real Windows.
+- 2026-12-29T01:26Z Review points repaired in the working tree, each seen red once with its repair taken out; the trials with the real tools run next.

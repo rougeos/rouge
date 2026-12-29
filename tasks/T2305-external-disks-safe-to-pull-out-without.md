@@ -5,7 +5,7 @@ status: in-progress
 owner: t2305-disks
 area: os
 created: 2026-12-28
-updated: 2026-12-29T00:51Z
+updated: 2026-12-29T01:35Z
 parent: T2034
 ---
 
@@ -202,3 +202,4 @@ First a design with a trial, at most one page: when a drive at rest can honestly
 - 2026-12-29T00:37Z Review points repaired.
 - 2026-12-29T00:51Z The repairs of the small program for a second person's folder are read and accepted. A fresh outside reader has it now. Next it is brought together with main and tried on an image.
 - 2026-12-29T00:51Z The branch is being brought up to date with main; tests again after it.
+- 2026-12-29T01:35Z Waits for the memory of a virtual machine, which two others use at the moment.

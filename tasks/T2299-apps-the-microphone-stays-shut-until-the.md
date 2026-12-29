@@ -5,7 +5,7 @@ status: in-progress
 owner: t2299-microphone
 area: os
 created: 2026-12-28
-updated: 2026-12-29T01:03Z
+updated: 2026-12-29T01:34Z
 parent: T1733
 ---
 
@@ -190,3 +190,7 @@ First a trial, since two things are only read and not tried: what well-known app
   - So the silence on the image has no known cause yet. The run that shows what the app's recording is connected to is under way.
 - 2026-12-29T01:03Z The run on the image says where it is: after a person's very first yes the rule did not hear of it, and the app's recording stayed on the silent microphone. All of the other microphone checks pass in the same run.
   - So the rule leaves the twenty-third joint branch and comes with the twenty-fourth. The cause is now looked for in a virtual machine with this same image.
+- 2026-12-29T01:23Z G24's image run showed the yes not reaching the recording; cause still open. The answers are now also read again when an app without a yes begins to record (local, lab: red without it, green with it). Next: the same steps in a virtual machine here, which waits for a free slot.
+- 2026-12-29T01:29Z A net is built and read: when an app without a yes begins to record, the answers are read once more, at most once a second. So a yes that was missed counts at the next recording.
+  - The cause itself is still looked for, on hosted machines now, four variants of the test at once. The net stays out of those runs, since it would hide the fault.
+- 2026-12-29T01:34Z Four trial branches for hosted runs are ready (local): the same test twice each, with more to see, to find why the yes did not arrive.

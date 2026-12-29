@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-29T00:40Z
+updated: 2026-12-29T01:39Z
 ---
 
 ## Goal
@@ -181,3 +181,12 @@ Kit's part stays T111: the framework's interface for asking and its standard err
 - 2026-12-29T00:39Z The page is written: a library inside the desktop's own helper answers with the apps that hold a disk, each once, and says when it could not look at everything. It is with the desktop's coordinator; the code comes after their answer.
 - 2026-12-29T00:39Z unblocked
 - 2026-12-29T00:40Z The desktop's coordinator agrees; the library is being written. First version: which apps hold a folder of a disk. An app that was only handed a file there is the second piece, and a question about a single file comes when a dialog needs it.
+- 2026-12-29T01:07Z The library is written (os/who), committed locally and not pushed. Its tests pass in the build machine, those with real app units, the document portal and a disk that does not answer among them. One look: 2 ms on an idle machine, about 0.1 s with 2,000 more processes. Waits for the coordinator's reading.
+- 2026-12-29T01:13Z The library's commits are ready for the coordinator's reading; the repository's source checks pass with them.
+- 2026-12-29T01:14Z The library is written and read: 458 lines, and one look takes a few hundredths of a second on a busy computer. A disk that no longer answers does not hold it up. After one small repair it goes on its branch, and the desktop takes it in.
+- 2026-12-29T01:25Z The reading's one repair is in: a long mount list is read whole, with a test. Two local branches are ready for the coordinator to push.
+- 2026-12-29T01:26Z The library is pushed for the desktop to take in: base/who-library, with what the desktop's side has to do in os/who/README.md.
+  - A list of mounts of any length is read whole now. Its own workflow runs for the first time.
+- 2026-12-29T01:34Z The workflow's first run was red by a test that needed a newer Python than the runner has. The test is corrected, passes in the build machine and still fails when mappings are not looked at. Ready for the coordinator to push.
+- 2026-12-29T01:39Z The library's own workflow is green (run 52426303954), with the tests that mount a disk: one that does not answer, one behind a list of more than a megabyte of mounts, one seen at another place.
+  - Next is the desktop's side, which builds on it.
