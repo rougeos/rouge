@@ -204,11 +204,14 @@ If logins of an organization by hand are added to today's service first, they mo
 
 - **One word in the machine area says who is in charge:** `present`, `cable` or `own`. It is read at the start of the computer, so exactly one program ever holds a link. If it cannot be read, it counts as `present`. Only root sets it.
 - **Who writes `/run/rouge/network-cable`** (the word `cable`, in the running system) is `rouge-network-word`, a program of root's: `rouge-cable-write-ask.socket` and `rouge-online-router.socket` listen only where the file is. When the word comes while the computer runs, that program starts the two sockets and starts the network service again; when it goes, it stops them and starts the service again, which ends its watch on the cables. At a start it does the same once the machine area is open, before either manager and the network service. That is after `sockets.target`, so it starts the two sockets itself.
-- With `cable`, NetworkManager is told to leave cables alone. It lets go before networkd starts, and networkd stops before NetworkManager takes them again, so no card has two managers.
+- With `cable`, NetworkManager is told to leave cables alone. It lets go before networkd starts, and networkd stops before NetworkManager takes them again, so no card has two managers. networkd and its sockets start only while `/run/rouge/network-cable` is there.
+- **The way back is owed until it has happened.** Two records in `/run` say so: `taken`, from before anything is taken from NetworkManager until it holds the cards again, and `trial`, the end of a change with a time limit. A run of the program that fails or is killed is run again by systemd, 10 s later, without end; every run does the whole of its change again. The way back acts on the records, so it also works with the machine area closed or full; the word is then written when it can be.
+- **`present` ends only when NetworkManager holds each card.** Cards that it does not hold are first cleared of the addresses and rules that networkd left (stopped in order networkd removes them itself; killed it does not, and a NetworkManager that starts anew then shows such a card as "connected (externally)" and renews nothing; seen on the image). A card with a link is then on a connection of NetworkManager's own, or has been asked to connect.
+- **A check once networkd is up:** every wired card with a link is networkd's. If not, within half a minute the word becomes `present` and the cards go back, with a time limit or without one.
 - **Root sets the word with one command:** `rouge-network-word present`, `cable` or `own`. `own` is stage 2: it counts as `present`, with a line in the journal.
 - **Going over to stage 2:** a helper that runs once writes our files from the networks that are saved, with the same hardware address for each and the same name towards the router. The old files stay for the way back, but a network that is forgotten later is taken out of them too.
 - **Going back:** set the word to `present` and start again. Networks that were added in between must be joined again. This is accepted, and the release's notes say so.
-- **A computer that can be reached only through its network** changes with a timer: `rouge-network-word cable --until-confirmed`, then `rouge-network-word confirm`. Without the confirmation within ten minutes the word is `present` again. A computer that was restarted or lost power before the confirmation starts with `present`, whatever the time.
+- **A computer that can be reached only through its network** changes with a timer: `rouge-network-word cable --until-confirmed`, then `rouge-network-word confirm`. Without the confirmation within ten minutes the word is `present` again. The clock runs before the word is written; a trial with no running clock goes back at once, a confirmation after the end is refused, and the expiry of an earlier trial leaves a newer one. A computer that was restarted or lost power before the confirmation starts with `present`, whatever the time.
 - **The default is `present` in every image**, the TEST image too. One reason is a gap that is not this stage's to close: at a wake networkd can lose a wired address (T1547).
 
 Which program writes what:
@@ -216,9 +219,10 @@ Which program writes what:
 | File | Written by | Read by |
 | --- | --- | --- |
 | `shared/network-word/word` in the machine area, root's: one of `present`, `cable`, `own`, or the word with `until confirmed` | `rouge-network-word` | `rouge-network-word` |
-| `/run/rouge/network-cable` | `rouge-network-word` | the two sockets, `rouge-cable-write`, `rouge-network` |
+| `/run/rouge/network-cable` | `rouge-network-word` | networkd and its sockets, the two sockets, `rouge-cable-write`, `rouge-network` |
 | `/run/NetworkManager/conf.d/50-rouge-cable.conf` | `rouge-network-word` | NetworkManager |
-| `/run/rouge-network-word.trial`, there while this run of the computer may still confirm | `rouge-network-word` | `rouge-network-word` |
+| `/run/rouge-network-word.taken`, there while NetworkManager is owed the cards | `rouge-network-word` | `rouge-network-word` |
+| `/run/rouge-network-word.trial`, the end of a change with a time limit, in seconds of this run; 0 is a way back owed at once | `rouge-network-word` | `rouge-network-word` |
 | `/run/systemd/network/50-rouge-cable-N.network.d/10-rouge.conf` | `rouge-cable-write`; removed by `rouge-network-word` when the word goes | networkd |
 | `/run/rouge/network/state.json` | `rouge-network` | everyone |
 - NetworkManager stays in the image, switched off, for one release after stage 2 is the default. Then it goes, with its files.
