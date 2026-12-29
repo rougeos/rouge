@@ -5,7 +5,7 @@ status: in-progress
 owner: t1622-guard
 area: os
 created: 2026-12-26
-updated: 2026-12-29T12:15Z
+updated: 2026-12-29T12:50Z
 parent: T1308
 ---
 
@@ -19,10 +19,10 @@ The desktop's dialog (T1485) and this come before the switch. The switch itself 
 
 ## Done when
 
-- [ ] The three points that must change and the smaller ones are repaired, each with a test that fails without the repair
+- [x] The three points that must change and the smaller ones are repaired, each with a test that fails without the repair
 - [ ] An app of ours that was ended while paused opens again
 - [ ] One person's programs cannot end the pause for the others, tried in a test
-- [ ] Both outside harnesses have read the guard as it is after that
+- [x] Both outside harnesses have read the guard as it is after that
 
 ## Log
 
@@ -75,3 +75,7 @@ The desktop's dialog (T1485) and this come before the switch. The switch itself 
 - 2026-12-29T12:13Z Tried in a virtual machine with image 25: the desktop's services run in the session's own slice, the question at an app's first start comes, and the services behind it answer. The portal has its private network. The test of the memory guard on it is running.
 - 2026-12-29T12:15Z Tried with memory running out: the question names apps only, only apps are paused, and nothing of the desktop's or of a second person's is. It closes when image 25 is on main.
 - 2026-12-29T12:15Z Tried in a virtual machine with the changed units over the test image: the desktop's services are beside the desktop, and the memory question lists apps only.
+- 2026-12-29T12:50Z checked: The three points that must change and the smaller ones are repaired, each with a test that fails without the repair
+- 2026-12-29T12:50Z checked: Both outside harnesses have read the guard as it is after that
+- 2026-12-29T12:50Z Image 25 is on main. When memory runs out, the desktop asks; the chosen app ends, the others wait and go on, and a person without a desktop is not paused. Both parts of its test were green on the image.
+  - Two points stay open because no test shows them yet: that the ended app opens again, and that one person's programs cannot end the pause for somebody else.
