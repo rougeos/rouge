@@ -5,10 +5,12 @@
 //!   change with one commit of its, and the program is never asked.
 //! - **Away** is out of sight and out of reach, and in the layer map all the same: it has its size, its scale
 //!   and its buffer, its minimized windows stay in it (minimize.rs), and nothing starts for it to come. Its
-//!   frame callbacks are those of any surface that is shown nowhere, one a second. No timer runs and no
-//!   frame is drawn for it: a pointer that moves is compared with the edge. Its program is told that the
-//!   surface left the screen (`wl_surface.leave`), and that it is on it again (`enter`) with the first frame
-//!   that has it: so a screen reader hears of its items that they are there and not showing (T2450).
+//!   frame callbacks are those of any surface that is shown nowhere, one a second; but for a moment after its
+//!   size or its scale changed, when it takes several to lie as the new one has it, they come as if it were
+//!   seen (T2470). No timer runs and no frame is drawn for it: a pointer that moves is compared with the edge.
+//!   Its program is told that the surface left the screen (`wl_surface.leave`), and that it is on it again
+//!   (`enter`) with the first frame that has it: so a screen reader hears of its items that they are there and
+//!   not showing (T2450).
 //! - **It comes** as the pointer is in the last `EDGE` points of the screen, over its own width, with no
 //!   button held. Its width is that of its input region. For one that is there already it comes as the button
 //!   is let go.
@@ -39,7 +41,7 @@ use smithay::{
             protocol::{wl_output::WlOutput, wl_surface::WlSurface},
         },
     },
-    utils::{Logical, Point, Rectangle},
+    utils::{Logical, Point, Rectangle, Size},
     wayland::{
         compositor::{RectangleKind, SurfaceAttributes, with_states},
         shell::wlr_layer::{Anchor, ExclusiveZone},
@@ -48,6 +50,7 @@ use smithay::{
 
 use crate::{
     launcher::{is_configured, is_of},
+    render::FRAME_THROTTLE,
     screens::ScreenId,
     spring::{BACK, IN, Spring},
     state::{Comp, has_buffer},
@@ -62,6 +65,8 @@ const LEAVES: Duration = Duration::from_millis(300);
 /// How long it stays for the piece's word, and how often that is heard at most.
 const LOOK: Duration = Duration::from_secs(4);
 const LOOK_EVERY: Duration = Duration::from_secs(10);
+/// How long its program draws at the screen's pace while it is away, after another size or scale.
+const SETTLES: Duration = Duration::from_secs(1);
 
 #[derive(Default)]
 pub struct Hiding {
@@ -78,6 +83,9 @@ pub struct Hiding {
     looked: Option<Instant>,
     /// Its program was told that it left the screen.
     is_told_away: bool,
+    /// Its size and its scale, and until when its program draws at the screen's pace for them.
+    laid: Option<(Size<i32, Logical>, f64)>,
+    settles_until: Option<Instant>,
 }
 
 impl Hiding {
@@ -88,6 +96,13 @@ impl Hiding {
 
     fn is_it(&self, surface: &WlSurface) -> bool {
         self.dock.as_ref().is_some_and(|l| l.wl_surface() == surface)
+    }
+
+    /// How far apart the frame callbacks are of a surface that is shown nowhere, on a screen whose frames are
+    /// `frame` apart.
+    pub fn callbacks_apart(&self, surface: &WlSurface, frame: Duration) -> Duration {
+        let settles = self.is_it(surface) && self.settles_until.is_some_and(|until| Instant::now() < until);
+        if settles { frame } else { FRAME_THROTTLE }
     }
 
     /// How far below its place it is now, in points.
@@ -171,6 +186,10 @@ impl Comp {
             (self.hiding.is_out, self.hiding.dock) = (has_buffer(l.wl_surface()), Some(l));
         }
         self.hiding.far = far;
+        let laid = (place.size, self.scale(screen));
+        if self.hiding.laid.replace(laid) != Some(laid) {
+            self.hiding.settles_until = Some(Instant::now() + SETTLES);
+        }
         self.hiding_rule();
         self.hiding_tells();
     }
