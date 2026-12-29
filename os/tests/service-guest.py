@@ -26,6 +26,7 @@ reached, a command that failed, or an exception fails it. A result whose
 positive control failed fails too.
 """
 import fcntl
+import glob
 import hashlib
 import hmac
 import json
@@ -904,7 +905,11 @@ def sv15(V):
 # The size limits of the machine area's folders (os/files/machine-area, task
 # T916): the folder, and its limit in bytes. Parents before what is in them.
 MIB = 1024 * 1024
-LIMITS = {"shared": 4 * MIB, "crash": 6 * MIB, "services": 6 * MIB,
+# services/ has the sum of what the image declares inside it, and 1 MiB (T2653).
+DECLARED = [m for f in glob.glob("/usr/lib/rouge/area.d/*.conf")
+            for m in re.findall(r"(?m)^services/\S+ (\d+)([KM])$", open(f).read())]
+LIMITS = {"shared": 4 * MIB, "crash": 6 * MIB,
+          "services": MIB + sum(int(n) * (1024 if u == "K" else MIB) for n, u in DECLARED),
           "shared/bluetooth": 2 * MIB, "shared/networkmanager": MIB,
           "shared/networkmanager-state": MIB // 4, "services/rouge-example": MIB}
 AREA_SCRIPT = "/usr/libexec/rouge/machine-area"
