@@ -415,33 +415,9 @@ def person(fx, *lines, text=USER_SERVICE):
 
 
 NET = "PrivateNetwork=yes"
-PRE = "ExecStartPre=-/usr/bin/rm -f %t/x\n"
-DROP_IN = f"{USER_UNIT}/rouge-portal.service.d/50-rouge-one-command.conf"
-PORTAL_UNIT = "[Service]\nType=dbus\nSystemCallFilter=~@aio\nSlice=session.slice\nPrivateNetwork=yes\n" + PRE
-
-
-def portal_one(fx, drop="[Service]\nExecStartPre=\n"):
-    """rouge-portal's unit, with a command before it, and its drop-in (DROP,
-    or none), in the checkout."""
-    portal(fx)
-    fx.write(fx.out, f"{USER_UNIT}/rouge-portal.service", PORTAL_UNIT)
-    if drop is not None:
-        fx.write(fx.out, DROP_IN, drop)
-    fx.append(fx.repo, "os/files/services/portal/allowed-paths", DROP_IN + "\n")
-    return fx.paths(name="rouge-portal", element="services/portal/portal.bst")
-
-
-def desktop_portal(fx, drop=True, listed=True):
-    """The repository as for the desktop's unit: the file in desktop/, the
-    drop-in in os/files, and its place in allowed-paths."""
-    fx.write(fx.repo, "desktop/portal/units/rouge-portal.service", PORTAL_UNIT)
-    lines = f"usr/lib/systemd/user/rouge-portal.service\n" + (DROP_IN + "\n" if listed else "")
-    fx.write(fx.repo, "os/files/services/portal/allowed-paths", lines)
-    if drop:
-        fx.write(fx.repo, "os/files/services/portal/50-rouge-one-command.conf", "[Service]\nExecStartPre=\n")
-    return sources(fx)
-
-
+PORTAL_UNIT = ("[Service]\nType=dbus\nSystemCallFilter=~@aio\nSlice=session.slice\nPrivateNetwork=yes\n"
+               "ExecStartPre=-/usr/bin/rm -f %t/x\n")
+PORTAL_DROP_IN = f"{USER_UNIT}/rouge-portal.service.d/10-x.conf"
 def image_person(fx, text, drop=None, folder=USER_UNIT, name="rouge-example-user.service"):
     fx.write(fx.root, f"{folder}/{name}", text)
     if drop is not None:
@@ -996,18 +972,15 @@ CASES = [
      lambda fx: person(fx, NET, "ExecStart=/bin/true"), 1, "a second ExecStart="),
     ('person: PrivateNetwork= with two commands on one line', "",
      lambda fx: person(fx, NET, text=sliced("Slice=session.slice\n").replace("ExecStart=", "ExecStart=/bin/true ; ")), 1, "a second ExecStart="),
-    ("ok: the portal's drop-in takes the desktop's command out, in the checkout", "",
-     lambda fx: portal_one(fx), 0, ""),
-    ("person: the portal's unit without its drop-in", "",
-     lambda fx: portal_one(fx, None), 1, "PrivateNetwork= with ExecStartPre="),
-    ("portal's drop-in: a line that does more", "",
-     lambda fx: portal_one(fx, "[Service]\nExecStartPre=\nPrivateNetwork=no\n"), 1, "only takes commands back"),
-    ("ok: sources, the desktop's unit with our drop-in", "",
-     lambda fx: desktop_portal(fx), 0, ""),
-    ("sources: the desktop's unit with no drop-in listed", "",
-     lambda fx: desktop_portal(fx, listed=False), 1, "desktop/portal/units/rouge-portal.service: PrivateNetwork= with ExecStartPre="),
-    ('sources: a drop-in listed and no file for it', "",
-     lambda fx: desktop_portal(fx, drop=False), 1, "so the unit cannot be judged with it"),
+    ("sources: the portal's unit with a command before it", "",
+     lambda fx: (fx.write(fx.repo, "desktop/portal/units/rouge-portal.service", PORTAL_UNIT),
+                 fx.write(fx.repo, "os/files/services/portal/allowed-paths", "usr/lib/systemd/user/rouge-portal.service\n"),
+                 sources(fx))[-1], 1, "desktop/portal/units/rouge-portal.service: PrivateNetwork= with ExecStartPre="),
+    ("paths: the portal installs no drop-in", "",
+     lambda fx: (portal(fx), fx.write(fx.out, PORTAL_DROP_IN, "[Service]\nExecStartPre=\n"),
+                 fx.append(fx.repo, "os/files/services/portal/allowed-paths", PORTAL_DROP_IN + "\n"),
+                 fx.paths("rouge-portal", element="services/portal/portal.bst"))[-1], 1,
+     "10-x.conf: outside the paths a service may use"),
     ("image: a person's unit with a command before it", "",
      lambda fx: image_person(fx, USER_SERVICE + "PrivateNetwork=yes\nExecStartPre=/bin/true\n"), 1, "PrivateNetwork= with ExecStartPre="),
     ('image: a drop-in adds the command', "",

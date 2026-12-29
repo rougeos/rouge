@@ -44,8 +44,7 @@ merges. So it keeps what a service may install small, and reads little.
         backends, rouge-portal and rouge-secrets, alone may also install a bus
         file and a .portal file of their own, and rouge-portal the front end's
         settings file and the bus file of its second name (rouge-notices,
-        which no .portal file lists); rouge-portal may also install its one
-        drop-in of DROP_INS, which only takes commands back; their content is read: a bus file starts
+        which no .portal file lists); their content is read: a bus file starts
         only its own unit, the settings name those two backends and nobody
         else, and no .portal file lists Notification yet. rouge-environments
         alone may install the bus file of org.freedesktop.Flatpak (BUS_NAMES),
@@ -202,9 +201,6 @@ SECOND_NAMES = {"rouge-portal": "rouge-notices"}
 # computer. So the name is taken by a service of ours that runs none (T2355,
 # decision D457).
 BUS_NAMES = {"rouge-environments": "org.freedesktop.Flatpak"}
-# The one drop-in a service may install: it takes back a command of the desktop's unit, so that
-# the unit keeps its private network (T2592, check_person_unit). It may only empty Exec lines.
-DROP_INS = {"rouge-portal": "usr/lib/systemd/user/rouge-portal.service.d/50-rouge-one-command.conf"}
 # In no .portal file yet: apps' notifications reach the desktop only after
 # that program has been read and tried (T1832). Adding it is a decision, made here.
 NOT_YET = "org.freedesktop.impl.portal.Notification"
@@ -522,7 +518,7 @@ class Rules:
         self.name = name
         self.as_person = as_person
         self.own = own
-        self.in_bound = matcher(BOUND + list(portal_paths(name) + second_paths(name) + bus_name_paths(name) + drop_in_paths(name)), name)
+        self.in_bound = matcher(BOUND + list(portal_paths(name) + second_paths(name) + bus_name_paths(name)), name)
         self.in_own = matcher(own, name)
 
     def fault(self, p, own_list):
@@ -853,17 +849,6 @@ def bus_name_paths(name):
     return (f"usr/share/dbus-1/services/{BUS_NAMES[name]}.service",) if name in BUS_NAMES else ()
 
 
-def drop_in_paths(name):
-    """The service's drop-in of DROP_INS."""
-    return (DROP_INS[name],) if name in DROP_INS else ()
-
-
-def check_drop_in(p, full, bad):
-    for s, k, v in unit_lines(full, bad, p):
-        if s != "Service" or k not in MORE_COMMANDS or v:
-            bad.append(f"{p}: {k}={v} in [{s}]; this drop-in only takes commands back ([Service], an empty Exec...=)")
-
-
 def check_bus(name, top, path, files, bad):
     """A bus file starts one of the service's own user units, and nothing else."""
     bus = key_file(top, path, "D-BUS Service", bad)
@@ -1081,8 +1066,6 @@ def check_entry(p, full, files, rules, own_list, users, opts, notes, bad, top):
         check_service_sysusers(full, rules.name, users, bad)
     elif p.startswith(SHELL_DIR):
         check_shell_piece(p, full, rules.name, files, bad)
-    elif p in drop_in_paths(rules.name):
-        check_drop_in(p, full, bad)
     else:
         where = next((w for w in WANTED_BY if p.startswith(w)), None)
         if where and p.endswith(UNIT_KINDS) and "/" not in p[len(where):]:
