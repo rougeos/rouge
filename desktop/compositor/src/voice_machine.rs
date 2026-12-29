@@ -171,7 +171,6 @@ struct Job {
 struct Link {
     /// The replies that are still to come, in order.
     due: VecDeque<Due>,
-    has_answered: bool,
 }
 
 #[derive(Default)]
@@ -288,10 +287,6 @@ impl Machine {
                 }
             }
         }
-        // (A connection that has not answered may still be starting the voice; `advance` sees to a new one.)
-        if self.place == Place::Stick && matches!(&self.conn, Conn::Up(link) if !link.has_answered) {
-            self.until = order.at + COLD;
-        }
     }
 
     fn reply(&mut self, code: u16, acts: &mut Vec<Act>) {
@@ -306,7 +301,6 @@ impl Machine {
         // (A refused request is still due as it fails: something was asked, so it is said.)
         let Some(&due) = link.due.front().filter(|due| due.code() == code) else { return self.fail(ErrorKind::InvalidData, acts) };
         link.due.pop_front();
-        link.has_answered = true;
         self.is_cold = false;
         if due == Due::Text && self.job.as_ref().is_some_and(|job| job.step == Step::Queued) {
             self.job = None;
