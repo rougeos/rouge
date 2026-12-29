@@ -6,6 +6,15 @@ Each start of an X11 app has its own Xwayland and xwayland-satellite, which end 
 
 ## The contract
 
+Our Flatpak does this (patch `0020`). An app may use X11 when what it is
+given, after every layer and the ceiling, holds the socket `x11`, or
+`fallback-x11` and not `wayland`. An app given `wayland` and `fallback-x11`
+gets no X11. The X server of whoever runs `flatpak` is never given.
+`ipc` stays refused: X11's shared memory of the old kind then fails for the
+app, which draws the slower way; a toolkit that passes the memory as a file
+descriptor keeps the fast one. A sub-sandbox of an app is a start of its
+own, so it has a server of its own.
+
 The app's scope is `app-flatpak-<id>-<n>.scope` (every `-` of the id written `\x2d`), as Flatpak makes it. `K` is that name without `app-flatpak-` and `.scope`.
 
 X11 is offered only when Flatpak itself created this start's scope: on "exists already" or any failure there, no X11. Before anything is made, the path `$XDG_RUNTIME_DIR/rouge-x11/K/X0` must be at most 107 bytes (a socket's limit); longer, no X11. With a four-digit user id that leaves `K` 79 bytes, and each `-` of the app id takes 4 of them.
@@ -29,4 +38,6 @@ Into an X11 app from a Wayland one: yes, by the patch, always as a copy. Out of 
 
 The two programs run as the person, in `app.slice`, with no network (so an abstract socket of theirs is out of an app's reach), their own `/tmp` (in memory), IPC and kernel keyring, their own process numbers, no control groups, `/mnt` or `/media` to see, empty `/run`, `/var` and homes but for the start's folder, a `/dev` with the graphics devices only, no new privileges and a system-call filter. `MemoryDenyWriteExecute=` is left out for Mesa. A program of the person's can reach the socket; it protects nothing against those (D183).
 
-The test is X1 to X3 (`os/tests/x11-guest.py`), in which the guest plays Flatpak's part.
+The tests are X1 to X3 (`os/tests/x11-guest.py`), in which the guest plays
+Flatpak's part, and X4, in which our Flatpak starts apps of the tests' own
+repository.

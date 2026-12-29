@@ -1497,8 +1497,43 @@ def part_fp():
            f"{len(s['checks'])} checks; failed: {bad}" + (f"; not judged, this machine has no default route: {unjudged}" if unjudged else "") + f"\n{s['evidence']}")
     f30_kept(b)
     f23_secrets(b)
+    x11_apps(b)
     b.crashscan("0")
     b.poweroff()
+
+
+def x11_apps(b):
+    """F34 and F35 (os/docs/x11-apps.md, T919): os/tests/x11-flatpak-guest.py, with an account,
+    a repository and a compositor without a screen of its own."""
+    b.run("mkdir -p /run/x11 && chmod 755 /run/x11", check=True)
+    here = os.path.dirname(FG)
+    for src in (os.path.join(here, "x11-flatpak-guest.py"), FG, FG_REPO,
+                os.path.join(here, "..", "..", "desktop", "compositor", "test", "x11", "client.py")):
+        b.push(src, f"/run/x11/{os.path.basename(src)}")
+    b.run("chmod 644 /run/x11/*", check=True)
+    _, out = b.run("python3 -I /run/x11/x11-flatpak-guest.py 2>/run/x11/err | tail -1", timeout=1200)
+    try:
+        r = last_json(out)
+    except ValueError:
+        _, err = b.run("tail -c 3000 /run/x11/err", timeout=60)
+        r = {t: {"checks": {"a result from the guest": False}, "seen": out[-3000:] + "\n" + err} for t in ("F34", "F35")}
+    for tid, title, criterion in (
+            ("F34", "An app that may use X11 gets an X server of its own, and one that may not gets none",
+             "apps of the test's own repository, started by our Flatpak under a compositor without a screen: with x11, "
+             "or fallback-x11 and no wayland, DISPLAY=:0, no authority file, and at /tmp/.X11-unix only the socket of "
+             "this start, read-only; no server before the first connection, then a satellite and an Xwayland in the "
+             "start's own unit, and a window that is the app's to the compositor and draws; the old shared memory is "
+             "refused and the app goes on; two apps neither list nor picture each other's windows, and a key reaches "
+             "the one in front only; a killed app leaves no server, unit or folder. Without the permission, with "
+             "wayland and fallback-x11, with it taken away by the command line or an override, and asked by file "
+             "system permissions: nothing. With the socket unit masked the app starts without X11 and says why"),
+            ("F35", "Copy and paste crosses between X11 apps and Wayland programs",
+             "text copied in an X11 app is pasted in a Wayland program, and text copied there is pasted in another "
+             "X11 app, through the compositor and each app's own server")):
+        t = r.get(tid) or {"checks": {}, "seen": "no result"}
+        bad = [k for k, v in t["checks"].items() if not v]
+        record(tid, title, criterion, bool(t["checks"]) and not bad,
+               f"failed: {bad}\n" + json.dumps(t, indent=1)[:6000])
 
 
 def part_f4():

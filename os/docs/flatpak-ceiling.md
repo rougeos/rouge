@@ -154,6 +154,11 @@ How each is applied:
   `xdg-run` alone, `/run`, `/run/user` and `/var/run` with all below them.
   `OPEN-ANY` does not give them either.
 
+  `xdg-run/rouge-x11`, where each start of an X11 app has its X server's
+  socket and its connection to the compositor, is one of those parts: no
+  line, grant or `OPEN-ANY` gives it, and an app has its own socket only, at
+  `/tmp/.X11-unix/X0` ([x11-apps.md](x11-apps.md)).
+
   A name is added when a service of ours is to be reached by an app through
   its socket and checks for itself who calls. It is added in two places,
   `ceiling_run_names` in patch 0003 and `RUN_NAMES` in
@@ -315,8 +320,9 @@ socket is never given.
   `os/elements/test/flatpak-ceiling.bst` (listed in
   `os/files/product-absent`). It follows D190: given are the network,
   Wayland, sound (the PulseAudio socket), the graphics card, a private
-  `/dev/shm`, the Documents and Flatpak portals, the file chooser and the
-  network monitor, the Secret portal (D196: a secret of the app's own,
+  `/dev/shm`, X11 from an X server of the app's own for each start (D196;
+  [x11-apps.md](x11-apps.md)), the Documents and Flatpak portals, the file
+  chooser and the network monitor, the Secret portal (D196: a secret of the app's own,
   `os/services/secrets/`), and two style files to read (below). Asked about:
   the person's files and notifications (`ask files`, `ask notifications`; the
   notification portal is every app's). By D451, the owner's full list: three
@@ -328,7 +334,7 @@ socket is never given.
   (ours starts by itself). Everything else is refused: the whole
   session and system buses, host commands (`org.freedesktop.Flatpak`),
   other programs' names and portal names, the raw PipeWire socket, the
-  ssh and GnuPG agents, the shared keyring, X11, `ipc`, 32-bit code,
+  ssh and GnuPG agents, the shared keyring, `ipc`, 32-bit code,
   KVM, Bluetooth, raw USB, smart cards, `--devel` and other runtimes.
   The sound permission gives the sandbox the sound server's socket and no
   device files (patch 0010; ALSA programs go through the server by the
@@ -402,6 +408,8 @@ line that a ruling adds to one is added to the other.
 
 It goes into a product image only when all of this is true:
 
+- **The X server is in the image.** `socket x11` is given only with
+  `services/x11/x11.bst`; without it an app starts without X11.
 - **Somebody can ask.** The image has `rouge-answers` and
   `rouge-permissions`, and the first dialog is switched on (T1733, T1734).
   With the `ask` lines and nobody to ask, an app that was never asked about
@@ -416,8 +424,8 @@ answers the three bus names (T2300, T2301, T2302), several portals have no
 backend (the front end does not offer them until a program answers), and the
 trash portal refuses the person's folder (T783).
 
-Left out, as no ruling gives them or what they wait for is not built: X11
-(one server for each app, D196), an input device after a yes (D190, Q175),
+Left out, as no ruling gives them or what they wait for is not built: an
+input device after a yes (D190, Q175),
 smart cards (D196), printing, Bluetooth, raw USB, virtual machines, 32-bit
 code.
 
