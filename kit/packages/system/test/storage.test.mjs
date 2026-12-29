@@ -1,6 +1,6 @@
 // The storage report as an app gets it (src/sources.ts), with a stand-in helper (fakeHelper.mjs):
 // each report replaces the one before it whole, a figure is never filled in, and with no helper to
-// ask there is no reading. What the helper makes of the service's file is kit/system/tests/storage.py's.
+// ask there is no reading. What the helper makes of the service's file is desktop/system/tests/storage.py's.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

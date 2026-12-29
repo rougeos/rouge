@@ -54,16 +54,16 @@ unit_first() {
 suite() {
 case "$1" in
 build)
-  # The system helper (system/README.md), for the menu bar's part (T555): built in its own workspace
-  # and target, as system/tests/run.sh builds it, and put beside the native module, where the
+  # The system helper (desktop/system/README.md), for the menu bar's part (T555): built in its own workspace
+  # and target, as desktop/system/tests/run.sh builds it, and put beside the native module, where the
   # package's lookup finds it (packages/system/README.md), so that it goes to the test jobs with it.
   # Built beside the stages below, giving way to them: the job ends 18 to 27 s earlier (T1127, docs/ci.md).
   # Its output is in its log and comes after theirs.
   # The stand-ins go with it: the test jobs have no cargo, the notices' check drives the first three
-  # (apps/shell-notices) and the menu bar's the player and the app with an icon (apps/shell-menubar). The build of the whole workspace makes them already. Never in the image,
+  # (desktop/apps/shell-notices) and the menu bar's the player and the app with an icon (desktop/apps/shell-menubar). The build of the whole workspace makes them already. Never in the image,
   # which installs its programs by name (os/elements/kit/system.bst).
-  stage system-helper "renice -n 10 \$\$ >/dev/null; mkdir -p target/addon; cd system && cargo build --release --locked -q \
-    && install -m 755 target/release/kit-system target/release/rouge-menus target/release/kit-system-fake-{helper,units,status-app,power,player} ../target/addon/ && ls -la ../target/addon/" >/dev/null 2>&1 &
+  stage system-helper "renice -n 10 \$\$ >/dev/null; mkdir -p target/addon; cd ../desktop/system && cargo build --release --locked -q \
+    && install -m 755 target/release/kit-system target/release/rouge-menus target/release/kit-system-fake-{helper,units,status-app,power,player} ../../kit/target/addon/ && ls -la ../../kit/target/addon/" >/dev/null 2>&1 &
   helper=$!
   # The native module (as build-addon.sh builds it locally), the virtual pointer the session
   # needs, and the headless scrolling tool of the conformance suite. /usr/bin/time reports the
@@ -130,20 +130,20 @@ unit-rust)
   stage task-tool "python3 tests/ci/unittest-lines.py tools.task ../tools/task_test.py" || failed=1
   # The three Cargo workspaces stay apart: kit's, the compositor's and the system helper's
   # (tests/ci/locks.py; T570).
-  stage cargo-lock "git diff --exit-code -- Cargo.lock system/Cargo.lock && echo PASS Cargo.lock unchanged || { echo 'FAIL Cargo.lock changed'; exit 1; }
+  stage cargo-lock "git diff --exit-code -- Cargo.lock ../desktop/system/Cargo.lock && echo PASS Cargo.lock unchanged || { echo 'FAIL Cargo.lock changed'; exit 1; }
     python3 tests/ci/locks.py" || failed=1
-  # The system helper (system/README.md; T570): its crates against their list of record, from the
+  # The system helper (desktop/system/README.md; T570): its crates against their list of record, from the
   # lock alone; then its build and checks, which fetch its crates (never offline: they are not in
   # what the build job hands over).
-  stage system-licences "python3 system/tests/licences.py" || failed=1
-  stage system "bash system/tests/run.sh" || failed=1
+  stage system-licences "python3 ../desktop/system/tests/licences.py" || failed=1
+  stage system "bash ../desktop/system/tests/run.sh" || failed=1
   # The list of notices against the repository and every lock file (kit/docs/notices.md; T1595).
   stage notices "python3 tests/ci/notices.py" || failed=1
   ;;
 behaviour)
   setup
   stage components "bash packages/components/test/behaviour.sh" || failed=1
-  stage tasks "bash apps/tasks/test/behaviour.sh" || failed=1
+  stage tasks "bash ../tools/tasks/test/behaviour.sh" || failed=1
   stage worker "bash apps/canvas/test/worker.sh" || failed=1
   ;;
 behaviour-*)
@@ -157,7 +157,7 @@ behaviour-*)
   # What this shard ran, for the guard job (tests/ci/shards.py check).
   echo "$shard $parts" >"$KIT_CI_LOGS/shard.txt"
   [ -z "$comp" ] || stage components "bash packages/components/test/behaviour.sh --only $comp" || failed=1
-  [ -z "$tasks" ] || stage tasks "bash apps/tasks/test/behaviour.sh" || failed=1
+  [ -z "$tasks" ] || stage tasks "bash ../tools/tasks/test/behaviour.sh" || failed=1
   [ -z "$worker" ] || stage worker "bash apps/canvas/test/worker.sh" || failed=1
   ;;
 pictures)
@@ -199,8 +199,8 @@ debug-check)
   stage clippy "rustup component add clippy && cargo clippy --locked --workspace --exclude kit-web-cef --all-targets --keep-going -- -D warnings 2>&1 \
     | awk '/^error/ { e = \$0 } e && /^ *--> / { print \"FAIL clippy kit/\" \$2 \": \" e; e = \"\" } { print }'" || failed=1
   # The same for the system helper's workspace (T1374), whose crates nothing else here has fetched.
-  stage clippy-system "cd system && cargo clippy --locked --workspace --all-targets --keep-going --message-format=short -- -D warnings 2>&1 \
-    | sed -E 's#^([^ ]+: error.*)#FAIL clippy kit/system/\1#' || { echo 'FAIL clippy kit/system'; exit 1; }" || failed=1
+  stage clippy-system "cd ../desktop/system && cargo clippy --locked --workspace --all-targets --keep-going --message-format=short -- -D warnings 2>&1 \
+    | sed -E 's#^([^ ]+: error.*)#FAIL clippy desktop/system/\1#' || { echo 'FAIL clippy desktop/system'; exit 1; }" || failed=1
   ;;
 # The conformance groups in two jobs, side by side (tests/conformance/run.py, FRAMES; T2140).
 conformance|conformance-frames)

@@ -1,5 +1,5 @@
 // Where a window's title stands in its bar, between the window's controls and the bar's end: the
-// window frame's (windowFrame.tsx) and the desktop painter's (apps/shell-painter), so that the
+// window frame's (windowFrame.tsx) and the desktop painter's (desktop/apps/shell-painter), so that the
 // two follow one rule. It is centered in the window while it fits so, then moved toward the end
 // away from the controls, and only then faded. No gap is in the row, so an empty spacer takes no
 // room.

@@ -236,7 +236,7 @@ A design round of 32 iterations in the live entry, "Lock screen (compare)", whic
 
 What the two moves cost, off screen on the owner's laptop at 1440 by 900 and scale 2, the machine busy with other work (medians, 2026-12-23, two rounds in turn with the older way, on the renderer's pin of that day): signing in 34 ms a frame, against 47 drawn again at every size; locking 37 against 48. In a window neither was measured. About half of the processor's part that is left goes to the desktop's windows, which are drawn again though nothing in them changes.
 
-**On the desktop itself (T2220, 2026-12-28).** The compositor moves the desktop and fades the locked screen over it, by its own clock; the locked screen's program grows and blurs what is on it (`desktop/compositor/README.md`, "The moves"; `apps/lock/src/useLockMove.ts`). Three things the design did not say:
+**On the desktop itself (T2220, 2026-12-28).** The compositor moves the desktop and fades the locked screen over it, by its own clock; the locked screen's program grows and blurs what is on it (`desktop/compositor/README.md`, "The moves"; `desktop/apps/lock/src/useLockMove.ts`). Three things the design did not say:
 
 - **Turned round.** The order to lock while the screen opens, and the right password while it locks, turn the move round from where it is. It is over 0.6 s later.
 - **Waking has no move.** Only the time and the date fade in, in 0.3 s. A sleep, dark screens and another person's session lock at once.

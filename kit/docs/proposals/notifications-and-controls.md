@@ -1,7 +1,7 @@
 # Notifications and the Control Center on the real desktop
 
 **State: accepted** (T1599, 2026-12-26), but for the owner's question in section 10. Step 1 is built, and of
-step 2 the desktop's own notices (T1781, `apps/shell-notices`): their table, banners, the column's list, Do Not
+step 2 the desktop's own notices (T1781, `desktop/apps/shell-notices`): their table, banners, the column's list, Do Not
 Disturb and the lock. Steps 3 to 5 are not. The look is settled and is not discussed here: [notifications.md](../../design/notifications.md), section 15.
 
 ## In short

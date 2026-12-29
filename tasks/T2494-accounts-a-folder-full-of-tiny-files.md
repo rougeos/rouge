@@ -1,11 +1,11 @@
 ---
 id: T2494
 title: Accounts: a folder full of tiny files refuses saves while it still shows free space
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T23:52Z
+updated: 2026-12-29T13:14Z
 parent: T2479
 ---
 
@@ -22,4 +22,18 @@ Giving the folder more room at 90 % of the bookkeeping put the refusals off by a
 ## Done when
 
 - [ ] What a person is told about the room left counts the file system's own bookkeeping too; seen red without the change
-- [ ] It is known how often this happens with ordinary use (a mail folder, a developer's folder), with figures
+- [x] It is known how often this happens with ordinary use (a mail folder, a developer's folder), with figures
+
+## Log
+
+- 2026-12-29T11:00Z started
+- 2026-12-29T11:00Z Reproduced on a loop image: with the folder's bookkeeping full, hundreds of MB read as free while no new file can be made. Any program can read the numbers that show it.
+- 2026-12-29T12:10Z What a person is told now counts it: such a folder reads 0 free; other folders read as before. A test on a real file system fails without the change. Committed on a work branch, not pushed.
+- 2026-12-29T12:10Z Ordinary use, 200,000 files each: small mail takes about 1.4 KB of bookkeeping a message, larger mail and developer files about 1.1 KB. It runs out only where big files took all the room first and were then partly deleted.
+- 2026-12-29T12:10Z checked: It is known how often this happens with ordinary use (a mail folder, a developer's folder), with figures
+- 2026-12-29T12:11Z Read, and right. Settings and the warning now say that nothing is free when a folder can take no new file. It goes with the image after 27.
+  - Next, by the same agent: such a folder is given more room before it comes to that, where the disk has any.
+- 2026-12-29T12:18Z Next piece: the space manager gives a folder that is short of bookkeeping room more, through the growth that exists. Unit tests pass; the tests on real file systems run on a hosted runner.
+- 2026-12-29T13:13Z A folder short of bookkeeping room is now given more before it runs out: new files go on past where they were refused, and with a full disk nothing moves. The test on real file systems passes with the change and fails without it. On a work branch, not on main.
+- 2026-12-29T13:14Z The second piece is written and read. A folder that nears the end of its room for small files now grows before it is full, as long as the disk has room. On a real file system it then took 10,000 more files where it had refused before. It goes with image 28.
+  - One case is still silent: two people signed in, the disk given out whole, and nobody over their share. An agent repairs that now.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1619-beside
 area: os
 created: 2026-12-26
-updated: 2026-12-29T09:02Z
+updated: 2026-12-29T13:03Z
 parent: T1558
 ---
 
@@ -56,7 +56,7 @@ Lean: 1
 ## Done when
 
 - [x] A design on one page: how room is made beside Windows, encrypted or not, what can go wrong at each step, and what is checked before anything is written
-- [ ] The engine installs into partitions it is given, on a disk that holds another system, and a test shows that nothing of the other system changed
+- [x] The engine installs into partitions it is given, on a disk that holds another system, and a test shows that nothing of the other system changed
 - [ ] Both systems start after it, with protection at start-up on
 - [ ] The Mac's installation uses the same engine
 
@@ -217,3 +217,9 @@ Lean: 1
 - 2026-12-29T05:40Z The trials of the installation beside another system were run again on the work branch's local commit with the review points repaired: all right (details in T2351).
 - 2026-12-29T07:22Z The work is in image 25, whose full run follows once image 24 is on main. Nothing is asked of an agent until then.
 - 2026-12-29T09:02Z Image 25's full run is under way (run 52484854570), the installer's own test groups among it.
+- 2026-12-29T11:15Z In image 25, whose second full run is going (52508090870). Nothing else is open until it has ended.
+- 2026-12-29T12:55Z Image 25 is on main, with the installer's engine beside another system and its tests. Next, an agent tries both systems with protection at start-up switched on.
+- 2026-12-29T12:55Z checked: The engine installs into partitions it is given, on a disk that holds another system, and a test shows that nothing of the other system changed
+- 2026-12-29T12:55Z On image 25: beside a stand-in for Windows, our installer changed nothing outside the partitions it was given, also when it was cut off in the middle. The other system still started by its own entry.
+- 2026-12-29T12:59Z started
+- 2026-12-29T13:03Z A test for both systems starting with Secure Boot on beside another system (stand-in for Windows, throwaway keys) is written; a first trial runs on virtual firmware.

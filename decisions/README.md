@@ -85,6 +85,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D221](D221-attribution-licensed-data-with-notices.md) | Three sets of data under Creative Commons Attribution licences go in the repository, each with a notice; the product will show the notices | decided | 2026-12-22 |
 | [D401](D401-github-enterprise-plan.md) | The GitHub organization is on the Enterprise plan, for 500 jobs at once | decided | 2026-12-22 |
 | [D477](D477-gpl3-with-permissive-kit-and-cla.md) | The repository is GPL-3.0-only, with kit under MIT OR Apache-2.0, external GPL kept separate, and a CLA for relicensing | decided | 2026-12-29 |
+| [D478](D478-a-screen-reader-in-the-first-release.md) | The first release has a screen reader of the system's own, built on Orca and eSpeak NG | decided | 2026-12-29 |
 
 ### Base and build
 
@@ -148,6 +149,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D195](D195-the-mac-kernel-lives-in-a-fork-of-our-own.md) | The Mac variant's kernel lives in a fork of our own, with our patches as commits there; this repository stays MIT only | decided | 2026-12-21 |
 | [D300](D300-power-brightness-defaults.md) | Automatic brightness and keyboard backlight defaults | decided | 2026-12-24 |
 | [D301](D301-apple-silicon-x86-containers-deferred.md) | Defer x86_64 container translation on Apple Silicon Macs | decided | 2026-12-26 |
+| [D302](D302-rouge-only-apple-silicon-firmware-source.md) | Offline firmware source for Rouge-only Apple Silicon installs | decided | 2026-12-29 |
 | [D405](D405-only-the-protection-service-unlocks-the-speakers.md) | On the Mac variant only the sound protection service may unlock the speakers, by a small check in our kernel fork | decided | 2026-12-23 |
 
 ### Users, files and state

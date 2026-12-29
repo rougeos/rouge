@@ -2,7 +2,7 @@
 """Menus at a small window's edges on macOS (T535, T624; the Linux check is overlay_surfaces.py).
 
 The app of test/app/overlaySurfaces.tsx in a real 360x240 window without its title bar, with
-input posted through the system (CGEvent, apps/tasks/test/macpointer.swift). Run on three paths:
+input posted through the system (CGEvent, ../tools/tasks/test/macpointer.swift). Run on three paths:
 - `window`: the menus drawn in the window (KIT_SYSTEM_MENUS=0);
 - `surface`: in child panels of their own (KIT_SYSTEM_MENUS=0, KIT_OVERLAY_SURFACES=1);
 - `system`: the system's own menus, as an app started with neither shows them
@@ -53,7 +53,7 @@ from overlay_surfaces import BUNDLE, CONTEXT, MENU, TRIES, fields, lines, opened
 
 CLI = os.path.join(KIT, "packages", "cli", "node", "cli.mjs")
 NODE = os.environ.get("KIT_NODE", "node")
-POINTER_SRC = os.path.join(KIT, "apps", "tasks", "test", "macpointer.swift")
+POINTER_SRC = os.path.join(KIT, "..", "tools", "tasks", "test", "macpointer.swift")
 PICTURE_SRC = os.path.join(HERE, "macpicture.swift")
 WINDOW = "360x240"
 ESC, ENTER, DOWN, UP, C, W = 53, 36, 125, 126, 8, 13

@@ -193,7 +193,7 @@ Build our own compositor on upstream Smithay at a pinned git revision.
 The desktop is two processes and the apps:
 
 - **The compositor** also draws the wallpaper, as a plain picture (T810). It starts the shell's program and starts it again when it ends.
-- **The shell's program**, `kit/apps/shell` (`com.rougeos.Shell`), holds every part of the desktop's interface: the menu bar today; the dock, the notifications, the overlays and the launcher as they are built. A part keeps its own folder and exports one component; the program is the list of them.
+- **The shell's program**, `desktop/apps/shell` (`com.rougeos.Shell`), holds every part of the desktop's interface: the menu bar today; the dock, the notifications, the overlays and the launcher as they are built. A part keeps its own folder and exports one component; the program is the list of them.
 - **Files** is an app of its own. Its process also holds the file dialogs, the copy windows and Quick Look.
 - **The lock screen** is not in the shell's program. It is a piece of the session's security.
 
@@ -496,7 +496,7 @@ What a theme can achieve in December 2026:
 4. **Look versus "fits in."** How far from Adwaita's geometry should the design go? The closer it stays, the better GNOME apps will blend in. Olo's square, bevelled BeOS shapes are at the far end.
 5. **Agent desktop boundary (Q7).** Do agent desktops run as the user, as a separate user, or in containers? Should apps and windows move between the user's desktop and an agent's, as in Olo?
 6. **Software rendering as an absolute.** Do agents ever need GPU-backed apps (WebGL-heavy sites, video), or is "software rendered" absolute for agent desktops?
-7. **Screen readers.** Is screen-reader accessibility for people a goal for v1? The recommendation gets it nearly free from the agent tree, but testing it is its own work.
+7. **Screen readers.** (Answered by the owner, 2026-12-29: yes, a reader of the system's own is in the first release, D478.) Is screen-reader accessibility for people a goal for v1? The recommendation gets it nearly free from the agent tree, but testing it is its own work.
 8. **Olo.** Do you want to contact Olo's author about collaboration or shared components, given how much the two projects overlap?
 9. **HDR and VRR.** Does the first version need HDR? It would push the compositor toward wlroots or toward funding HDR work in Smithay.
 
@@ -1553,7 +1553,7 @@ The base is built from source on freedesktop-sdk (D18), so the desktop can link 
 
 - An input-method framework: only client libraries are present, not fcitx5 or the IBus daemon.
 - A JavaScript runtime: neither Node.js nor Bun.
-- Orca and any speech synthesizer.
+- Orca and any speech synthesizer (to be added as elements of ours, D478).
 - GTK 4, libadwaita and Qt on the host, and a fallback portal backend. Third-party apps bring their own toolkits in their Flatpak runtimes.
 
 One gap in what is present: the SDK's aarch64 Mesa has no virtio (Venus) Vulkan driver, so Rouge in an aarch64 VM would fall back to software Vulkan unless the base adds it.
@@ -1569,6 +1569,8 @@ Decisions D21 to D31 (2026-12-10) add work for the compositor and shell that the
 - It can read only the machine's shared store (D30), so its own settings, such as display layout, keyboard layout and language, must come from there or from defaults.
 - Fast user switching: more than one user session alive at once, with the display handed between them, and a lock screen per session. It is in the first version (D252).
 - Accessibility must work at the sign-in screen before anyone has signed in: a screen-reader shortcut, large text and high contrast. Orca and a speech synthesizer are not in the base SDK (section 11).
+  - The first release has a screen reader: Orca with the voice eSpeak NG, as a part of the system (D478, the owner, 2026-12-29; T2423). Command+F5 turns it on, and Command+Option+S too.
+  - Only that service of ours gets keys and other apps' controls. The setup, sign-in and locked screens speak for themselves, with no reader running there, and it is stopped while the screen is locked.
 
 **Added by D106 and D111 to D114 (2026-12-11)**
 

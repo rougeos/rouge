@@ -291,7 +291,7 @@ For the first app that persists user data, demonstrate an upgrade from an earlie
 
 ## Starting points from T387
 
-These are candidate first versions. Quick Look in Files comes before the standalone Preview app. The [app list](17-first-party-apps.md) holds the full requirements and platform commitments. The Files and Messages [prototypes](../kit/apps/prototypes/) use sample data. The [Tasks app](../kit/apps/tasks/) already watches a real folder and reconciles missed events.
+These are candidate first versions. Quick Look in Files comes before the standalone Preview app. The [app list](17-first-party-apps.md) holds the full requirements and platform commitments. The Files and Messages [prototypes](../kit/apps/prototypes/) use sample data. The [Tasks app](../tools/tasks/) already watches a real folder and reconciles missed events.
 
 **Parallel work alongside Files and Quick Look (T118, 2026-12-23).** The owner chose app installation and management as the priority and asked to start all five apps together.
 

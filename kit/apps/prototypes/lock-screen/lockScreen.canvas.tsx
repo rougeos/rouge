@@ -933,7 +933,7 @@ export const LockScreenPeople = entry("Lock screen: one, three and twelve people
 ), { group: GROUP, size: [1560, 1056], padding: 24, background: "sunken" });
 
 /** One person as settled, whole and the field focused, in the states that the program's own pictures are held against
- *  (apps/lock/test/pictures.mjs). */
+ *  (desktop/apps/lock/test/pictures.mjs). */
 const settled = (text = "", isCapsLockOn = false, check: SecretCheck = "idle") => (
   <Preview>
     <LockScreen design="d" users={usersOf(1)} w={W} h={H} background="gold" color={undefined} speed={1} density="medium" isFrozen cornerRadius={0} initialChosen={0} isInitiallyAtRest={false} sessionPlace="field" initialText={text} isCapsLockOn={isCapsLockOn} initialCheck={check} />

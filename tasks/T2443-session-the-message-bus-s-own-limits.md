@@ -1,11 +1,11 @@
 ---
 id: T2443
 title: Session: the message bus's own limits, chosen and measured
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T17:37Z
+updated: 2026-12-29T13:23Z
 ---
 
 ## Goal
@@ -18,6 +18,18 @@ It comes after the twenty-second joint branch.
 
 ## Done when
 
-- [ ] The limits that the session's message bus starts with are written down, each with why it has that value
+- [x] The limits that the session's message bus starts with are written down, each with why it has that value
 - [ ] The desktop, its services and ten open apps stay well below each of them, measured on an image
 - [ ] A test on the image compares the running bus with that page
+
+## Log
+
+- 2026-12-29T12:35Z started
+- 2026-12-29T12:35Z An agent measures what the bus holds with the desktop and ten open windows, chooses the limits and adds the test.
+- 2026-12-29T12:35Z started
+- 2026-12-29T13:01Z Measured on a test image: with the desktop and our apps the session bus holds about 60 connections and 3 MB, far below the chosen limits.
+- 2026-12-29T13:14Z Limits, their page and an image test are committed locally on base/bus-limits for the coordinator to read; a full image run has not happened.
+- 2026-12-29T13:15Z checked: The limits that the session's message bus starts with are written down, each with why it has that value
+- 2026-12-29T13:15Z Measured on an image: the desktop alone holds about 43 connections, with five apps' windows about 59. The limits are chosen far above that, written down with their reasons, and a test compares them with the running bus.
+  - Two values still change after the coordinator's reading. What one app may use as a whole is a task of its own.
+- 2026-12-29T13:23Z Read, corrected and in the twenty-eighth joint branch. The new test runs there on an image for the first time.

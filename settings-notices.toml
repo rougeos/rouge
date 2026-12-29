@@ -7,7 +7,7 @@
 #   text       files of this repository that hold the license or notice text
 #   elsewhere  where the text lies, when it is not in this repository
 #   files      what the notice is for, when it is files of this repository
-#   decision   the decision that allows a license outside the set of kit/system/tests/spdx.py
+#   decision   the decision that allows a license outside the set of desktop/system/tests/spdx.py
 #   undecided  true: no decision allows it yet; the check says so and does not fail
 #   image      what the image does not carry yet, and the task for it
 #   ships      false: not in anything we ship (kept here because its text is in the repository)
@@ -474,7 +474,7 @@ keeper = "kit"
 args = ["-p", "kit-node-host", "--no-default-features", "--features", "hunspell,overlay-surfaces,web"]
 
 [[packages]]
-lock = "kit/system/Cargo.lock"
+lock = "desktop/system/Cargo.lock"
 ships = true
 keeper = "kit"
 args = ["-p", "kit-system", "-p", "kit-artwork"]

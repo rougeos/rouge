@@ -2,10 +2,10 @@
 id: T111
 title: An app's "in use" error: the shell draws the message and names the holder (D88)
 status: in-progress
-owner: kit-coordinator
+owner: t111-in-use-next
 area: kit
 created: 2026-12-18
-updated: 2026-12-29T06:30Z
+updated: 2026-12-29T10:40Z
 ---
 
 ## Goal
@@ -124,3 +124,5 @@ The dialog's look goes to the owner (its pictures are of 2026-12-29).
 - 2026-12-29T06:04Z checked: How the holder is found is there to build on (T113).
 - 2026-12-29T06:30Z assigned: kit-coordinator
 - 2026-12-29T06:30Z Joined into kit/joint-70. What is left is the whole runs of that branch and its landing.
+- 2026-12-29T10:36Z assigned: t111-in-use-next
+- 2026-12-29T10:40Z Part 1, read in the code: yes, it could eject after a no (window closed by hand before the 5 s or 30 s). Repaired at 61691a4eab: the compositor tells the disk's order of the person's first press that is not on an app's dialog, and the desktop then asks before it ejects. An eject that did nothing now gives the dialog back. Hosted jobs running: gh-52503031387, gh-52503043581 (arm64), gh-52503055139, gh-52503066152 (x86_64).

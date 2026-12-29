@@ -28,7 +28,15 @@ on:
       - '!kit/**/*.md'
       - '!kit/docs/**'
       - '!kit/apps/canvas/docs/**'
-      - kit/apps/tasks/fixture/**
+      - desktop/apps/**
+      - '!desktop/apps/**/*.md'
+      - tools/tasks/**
+      - '!tools/tasks/**/*.md'
+      - tools/website-shots/**
+      - '!tools/website-shots/**/*.md'
+      - desktop/system/**
+      - '!desktop/system/**/*.md'
+      - tools/tasks/fixture/**
       - package.json
       - package-lock.json
       - apps/**
@@ -265,9 +273,9 @@ jobs:
           && n=$(head -1 <<<"$files") || n=error
         kit() { # on.push.paths above, in the same order: a later line wins over an earlier one
           case "$1" in
-            kit/apps/tasks/fixture/*) return 0 ;;
-            kit/*.md|kit/docs/*|kit/apps/canvas/docs/*|apps/*.md|desktop/portal/*.md|os/who/*.md|os/bus/*.md) return 1 ;;
-            kit/*|package.json|package-lock.json|settings-notices.toml|os/files/license-texts/*|apps/*|tools/task|tools/task_test.py|.github/workflows/kit.yml|\
+            tools/tasks/fixture/*) return 0 ;;
+            desktop/system/*.md|desktop/apps/*.md|tools/tasks/*.md|tools/website-shots/*.md|kit/*.md|kit/docs/*|kit/apps/canvas/docs/*|apps/*.md|desktop/portal/*.md|os/who/*.md|os/bus/*.md) return 1 ;;
+            desktop/system/*|desktop/apps/*|tools/tasks/*|tools/website-shots/*|kit/*|package.json|package-lock.json|settings-notices.toml|os/files/license-texts/*|apps/*|tools/task|tools/task_test.py|.github/workflows/kit.yml|\
             .github/workflows/kit-mac-module.yml|.github/actions/kit-mac-checks/*|.github/workflows/kit-macos-27.yml|desktop/compositor/protocols/*.xml|desktop/portal/*|os/services/*/*.varlink|os/services/apps/examples.jsonl|os/services/disks/examples.jsonl|os/services/network/examples.jsonl|\
             os/accounts/*.varlink|os/accounts/examples.jsonl|os/accounts/first-account.jsonl|os/tests/apps-service-answers/*|os/elements/kit/node-host.bst|os/tools/desktop-entries-check|os/who/*|os/bus/*) return 0 ;;
           esac
@@ -315,7 +323,7 @@ jobs:
         native() { # what the native module is compiled from
           case "$1" in
             # The system helper's own workspace: no part of the native module (system/README.md).
-            kit/system/*) return 1 ;;
+            desktop/system/*) return 1 ;;
             kit/*.rs|kit/*Cargo.toml|kit/Cargo.lock|kit/rust-toolchain.toml|kit/.cargo/*|\
             kit/crates/node-host/build-addon.sh|kit/tests/ci/renderer.sh|.github/workflows/kit.yml) return 0 ;;
           esac
@@ -342,7 +350,7 @@ jobs:
             kit/packages/components/test/reader_rows_mac.py|kit/packages/components/test/macrows.swift|kit/packages/components/test/app/focusring.tsx|kit/packages/components/test/app/longLists.tsx|kit/packages/components/test/app/chosenResult.tsx|\
             kit/packages/components/test/edit_menu.py|kit/packages/components/test/app/editMenu.tsx|\
             kit/packages/components/test/first_click.py|kit/packages/components/test/app/firstClick.tsx|\
-            kit/apps/tasks/test/macpointer.swift) return 0 ;;
+            tools/tasks/test/macpointer.swift) return 0 ;;
           esac
           return 1
         }
@@ -353,7 +361,7 @@ jobs:
           return 1
         }
         debug() { # and the system helper's workspace, which this job's clippy reads (T1374)
-          case "$1" in kit/system/*.rs|kit/system/*Cargo.toml|kit/system/Cargo.lock|kit/system/rust-toolchain.toml|os/who/*.rs|os/who/Cargo.toml|os/bus/*.rs|os/bus/Cargo.toml) return 0 ;; esac
+          case "$1" in desktop/system/*.rs|desktop/system/*Cargo.toml|desktop/system/Cargo.lock|desktop/system/rust-toolchain.toml|os/who/*.rs|os/who/Cargo.toml|os/bus/*.rs|os/bus/Cargo.toml) return 0 ;; esac
           native "$1"
         }
         decide() { # decide KIND ASKED: KIND is also the name of its file matcher above

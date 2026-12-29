@@ -7,13 +7,13 @@ and its lock files (kit/docs/notices.md).
     python3 kit/tests/ci/notices.py --files          the check without the packages: git alone
 
 Fails when a license or notice file of the repository is on no line, when a lock file is not named,
-when a file that a line names is gone, and when a license is outside the set (kit/system/tests/spdx.py)
+when a file that a line names is gone, and when a license is outside the set (desktop/system/tests/spdx.py)
 with no decision of its own. Needs git and, but for --files, cargo, which fetches what a lock names.
 """
 import glob, json, os, re, subprocess, sys, tomllib
 
 root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-sys.path.insert(0, os.path.join(root, "kit", "system", "tests"))
+sys.path.insert(0, os.path.join(root, "desktop", "system", "tests"))
 from spdx import has_allowed_choice  # noqa: E402
 
 listing = "--list" in sys.argv
