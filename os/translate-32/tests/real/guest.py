@@ -138,9 +138,9 @@ def default(user):
     since = int(time.time())
     for n in ("first", "second"):
         # Into a file: what stays running would hold a pipe open.
-        print(t32.run(user, f"start=$(date +%s); timeout -k 5 120 flatpak run --env=WINEPREFIX=/var/data/wine-default --env=WINEDEBUG=err+all,fixme-all "
-                            f"--command=wine {APP}//stable 'C:\\windows\\syswow64\\cmd.exe' /c ver >/tmp/default-{n} 2>&1; e=$?; "
-                            f"echo ended $e after $(($(date +%s)-start)) s; grep -v '^$' /tmp/default-{n} | head -15", timeout=200))
+        print(t32.run(user, f"start=$(date +%s); timeout -k 5 240 flatpak run --env=WINEPREFIX=/var/data/wine-default --env=WINEDEBUG=err+all,fixme-all "
+                            f"--env=WINEDLLOVERRIDES=mscoree,mshtml= --command=wine {APP}//stable 'C:\\windows\\syswow64\\cmd.exe' /c ver >/tmp/default-{n} 2>&1; e=$?; "
+                            f"echo ended $e after $(($(date +%s)-start)) s; grep -v -e '^$' -e waylanddrv: /tmp/default-{n} | head -30", timeout=320))
         print(t32.run(user, f"ps -o pid=,etimes=,args= -u $(id -u) | grep -iE '\\.exe|wine' | grep -v grep | head; timeout 30 flatpak kill {APP}; true"))
         time.sleep(3)
     said(since)

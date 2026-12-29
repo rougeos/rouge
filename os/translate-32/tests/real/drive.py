@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The host's side of the Wine trial: the accounts test's machine and signed-in person, with this trial in
-place of its part T32. drive.py wine|tools DISK_WITH_FILES PICTURES [accounts.py's arguments]; WINDOWS in the environment names the windows"""
+place of its part T32. drive.py wine|tools|default DISK_WITH_FILES PICTURES [accounts.py's arguments]; WINDOWS in the environment names the windows"""
 import atexit
 import importlib.util
 import os
@@ -48,6 +48,13 @@ def part():
         acc.qmp(qsock, "screendump", {"filename": os.path.join(pictures, f"{name}.png"), "format": "png"})
 
     step("prepare")
+    if trial == "default":
+        step("install", "DEFAULT_REFS", timeout=1500)
+        step("off")
+        step("default")
+        step("end")
+        b.poweroff()
+        return
     if trial == "tools":
         step("tools", timeout=2800)
         step("end")

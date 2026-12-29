@@ -29,7 +29,7 @@ cp "$here/wine-pins.sh" "$here/wine-console.sh" "$folder/files/"
 tar -C "$folder/files" -cf "$folder/files.raw" .
 truncate -s $(( ($(stat -c %s "$folder/files.raw") + 1048575) / 1048576 * 1048576 )) "$folder/files.raw"
 t native
-(
+[ "${TRIAL:-wine}" = default ] || (
     set +e
     flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
     echo "$REFS" | while read -r ref commit; do
@@ -54,7 +54,7 @@ t seal; sudo "$here/../../../tools/seal-image" /var/tmp/seal-tools localhost/rou
 t disk; sudo "$here/../../../tools/make-disk-subvol" localhost/rouge-test:sealed /var/tmp/test.raw 26G 1G >/var/tmp/disk.log 2>&1 || { tail -30 /var/tmp/disk.log; exit 1; }
 sudo podman rmi -af >/dev/null 2>&1 || true
 t test
-timeout 2400 sudo env PATH="$PATH" ${WINDOWS:+WINDOWS="$WINDOWS"} python3 -B "$here/drive.py" wine "$folder/files.raw" "$folder/res" \
+timeout 2400 sudo env PATH="$PATH" ${WINDOWS:+WINDOWS="$WINDOWS"} TRIAL="${TRIAL:-wine}" python3 -B "$here/drive.py" "${TRIAL:-wine}" "$folder/files.raw" "$folder/res" \
     --disk /var/tmp/test.raw --keys "$keys" --out "$folder/res" --work /var/tmp/work --memory 8192 --size 6G || echo "drive.py: exit $?"
 t end
 sudo chmod -R a+rX "$folder/res"
