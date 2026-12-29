@@ -92,6 +92,7 @@ reserved rouge-signin
 reserved rouge-sleep
 reserved rouge-start-choice
 reserved rouge-start-failed
+reserved rouge-start-gate
 reserved rouge-stick
 reserved rouge-system-programs
 reserved rouge-terminal

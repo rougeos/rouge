@@ -8,6 +8,10 @@ Requires=rouge-idle-guard.socket rouge-start-choice.socket
 # The saved times are in the machine area: no area, no guard.
 Requires=rouge-machine-area.service
 AssertPathIsMountPoint=/var/lib/rouge/area
+# A start that the two lines above stop is tried again a second on, not at
+# once (os/docs/service.md, "A start that fails").
+Wants=rouge-start-gate@rouge-idle-guard.service
+After=rouge-start-gate@rouge-idle-guard.service
 # Stopped before the area is closed: it would hold it open.
 PartOf=rouge-machine-area.service
 Wants=systemd-logind.service
