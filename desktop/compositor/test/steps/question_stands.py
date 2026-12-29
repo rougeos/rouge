@@ -7,6 +7,7 @@ says whether it is there and how dark what is behind it is."""
 import json
 import os
 import resource
+import socket
 import time
 
 SECONDS = (65, 4)  # pixman and gles on a hosted runner, as the check prints them
@@ -39,7 +40,16 @@ def step(hc, renderer, target, work):
     with open(os.path.join(config, "keyboard.json"), "w") as f:
         f.write('{"methods":[{"layout":"fr"}]}')
     env = {"ROUGE_SHORTCUT_KEY_FOLDER": config, "ROUGE_COMPOSITOR_TEST_CHECK_MS": str(LIMIT_S * 1000)}
-    with hc.lock_draws(renderer, target, rt, "wayland-question-stands", right, env) as (c, born):
+    # The bar whose menu Control-Escape opens.
+    path = os.path.join(rt, "bar.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(path)
+    listener.listen(1)
+    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    pieces = {"bar": f"command = {probe} --connect {path}\nmenu = menus\n"}
+    with listener, hc.lock_draws(renderer, target, rt, "wayland-question-stands", right, env, pieces=pieces) as (c, born):
+        c.bar = hc.ShellProbe(listener)
+        c.bar("layer menus top 40 20 222222 anchor=bl keyboard=none")
         q = Question(hc, c, born, say)
         q.service()
         q.program()
@@ -509,12 +519,17 @@ def endings(hc, c, q, say, ask, secret):
     q.ended(n, "time")
     hc.wait_for(lambda: not q.state("stands"), 2, 0.005)
     is_kept = q.keeps(gap=PAUSE / 3)
+    bar_had = c.bar("keys")
     c.press(hc.ESCAPE, held=(hc.CONTROL,))
     c.click_window()
     n = c.keys()
     c.type("w")
     ok = hc.wait_for(lambda: c.keys() == n + 1, 2)
-    say(is_kept and ok and entered() == was + 1, f"typed on for longer than that it is nobody's still, the key for the menu too, and a press of the pointer ends it: {is_kept}, {bool(ok)}, {was} to {entered()}")
+    say(is_kept and ok and entered() == was + 1 and c.bar("keys") == bar_had, f"typed on for longer than that it is nobody's still, the key for the menu too, and a press of the pointer ends it: {is_kept}, {bool(ok)}, {was} to {entered()}, the bar {bar_had} to {c.bar('keys')}")
+    # (And that the key does open it, in this very place.)
+    c.press(hc.ESCAPE, held=(hc.CONTROL,))
+    say(hc.wait_for(lambda: c.bar("keys") != bar_had, 2), "the key for the menu goes to the bar again after it")
+    c.click_window()
 
     # The service goes.
     q.stands(ask)
