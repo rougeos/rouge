@@ -2181,7 +2181,7 @@ impl Drop for Counted {
 /// its work by asking.
 static WAITING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
-fn somebody_waits() -> bool {
+pub(crate) fn somebody_waits() -> bool {
     WAITING.load(std::sync::atomic::Ordering::SeqCst) > 0
 }
 

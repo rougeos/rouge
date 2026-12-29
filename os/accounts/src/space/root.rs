@@ -3893,3 +3893,95 @@ fn a_folder_busy_at_the_start_is_adopted_once_it_is_not() {
     assert!(state().rewatch.is_empty() && opened("mh").refusal().mark);
     plain(&sign_out("mh"));
 }
+
+// Task T2629: the partition filled to its last byte, bookkeeping included.
+// Writes into room set aside inside an open folder and never written need
+// bookkeeping outside; the room kept for that is let go, and they succeed.
+// Also: the room is completed after a cut in its making, and made again
+// once the disk has it.
+#[test]
+#[ignore = "root, private mount namespace, dm-crypt and btrfs"]
+fn a_folder_stays_writable_when_the_disks_bookkeeping_is_full() {
+    use std::os::fd::AsRawFd;
+    use std::os::unix::fs::{FileExt, OpenOptionsExt};
+    let _torn = Torn(setup("books", "2G"));
+    let vk = create("bk", 768 * M);
+    sign_in("bk", &vk).unwrap();
+    let inside_at = format!("{}/bk/user/disk", folder::HOMES);
+    // Set aside inside the folder, never written.
+    const WRITES: u64 = 40_000;
+    assert!(sh(&format!("touch {inside_at} && chattr +C {inside_at} && fallocate -l {} {inside_at} && sync", WRITES * 8192)));
+
+    let images = std::path::Path::new(folder::IMAGES);
+    let kept = images.join(".bookkeeping-room");
+    let files = || std::fs::read_dir(&kept).map_or(0, |d| d.count() as u64);
+    let make = |spare: &mut crate::spare::Spare| {
+        for _ in 0..100 {
+            if spare.look(false) >= Duration::from_secs(1) {
+                return;
+            }
+        }
+        panic!("the room is still being made");
+    };
+    let mut spare = crate::spare::Spare::new(images);
+    make(&mut spare);
+    let all = files();
+    assert_eq!(all, crate::spare::want(2 * G) / (16 << 10));
+    // A cut in the middle: files missing, one with no attributes yet.
+    for n in (all / 2)..all {
+        std::fs::remove_file(kept.join(n.to_string())).unwrap();
+    }
+    std::fs::File::create(kept.join((all / 2 - 1).to_string())).unwrap();
+    let mut spare = crate::spare::Spare::new(images);
+    make(&mut spare);
+    assert_eq!(files(), all);
+
+    // The partition filled as a program of the system's can: data, then
+    // bookkeeping, until no new file can be made.
+    let fill = images.join(".fill");
+    assert!(sh(&format!(
+        "mkdir {f} && cd {f} && s=$(df -B1 --output=avail . | tail -1) i=0; while [ $s -ge 4096 ]; do \
+         if fallocate -l $s b$i 2>/dev/null; then i=$((i+1)); else rm -f b$i; s=$((s/2)); fi; done",
+        f = fill.display()
+    )));
+    let value = [b'x'; 3800];
+    'full: for n in 0u32.. {
+        let Ok(f) = std::fs::File::create(fill.join(format!("m{n}"))) else { break };
+        for name in [c"user.a", c"user.b", c"user.c", c"user.d"] {
+            // SAFETY: a valid name, and as many bytes as are said.
+            if unsafe { libc::fsetxattr(f.as_raw_fd(), name.as_ptr(), value.as_ptr().cast(), value.len(), 0) } != 0 {
+                break 'full;
+            }
+        }
+    }
+    let mut n = 0u32;
+    while std::fs::File::create(fill.join(format!("e{n}"))).is_ok() {
+        n += 1;
+    }
+    sh("sync");
+    let dir = std::fs::File::open(images).unwrap();
+    assert!(books_full(&books(&dir).unwrap()), "{:?}", books(&dir));
+    spare.look(false);
+    assert!(!kept.exists(), "the room was not let go: {:?}", books(&dir));
+
+    let mut buffer = vec![7u8; 8192];
+    let at = buffer.as_ptr().align_offset(4096);
+    let piece = &mut buffer[at..at + 4096];
+    let f = std::fs::OpenOptions::new().write(true).custom_flags(libc::O_DIRECT).open(&inside_at).unwrap();
+    for i in 0..WRITES {
+        f.write_all_at(piece, i * 8192).unwrap_or_else(|e| panic!("write {i}: {e}"));
+        if i % 256 == 255 {
+            f.sync_data().unwrap_or_else(|e| panic!("fsync after write {i}: {e}"));
+        }
+    }
+    f.sync_all().unwrap();
+    drop(f);
+    assert!(std::fs::write(format!("{}/bk/user/after", folder::HOMES), b"x").is_ok() && sh(&format!("sync -f {}/bk/user", folder::HOMES)));
+
+    // The disk has room again: it is made again.
+    std::fs::remove_dir_all(&fill).unwrap();
+    sh("sync");
+    make(&mut spare);
+    assert_eq!(files(), all);
+    sign_out("bk");
+}
