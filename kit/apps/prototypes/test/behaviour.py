@@ -2171,10 +2171,10 @@ def notification_checks(a):
     check("notify.arrives-without-focus", bool(node(a, "notify-banner-message")) and had and focused(a) == had
           and all(str(i).startswith("notify-field") for i in had), [had, focused(a)])
     msg, crit = node(a, "notify-banner-message"), node(a, "notify-banner-battery")
-    check("notify.banner.status", msg.get("role") == "status" and msg.get("label") == "Messages: Ana Lima"
+    check("notify.banner.status", msg.get("role") == "status" and str(msg.get("label")).startswith("Messages: Ana Lima. Are we still on")
           and "live-polite" in (msg.get("states") or []) and "focusable" not in (msg.get("states") or []),
           [msg.get("role"), msg.get("label"), msg.get("states")])
-    check("notify.critical.alert", crit.get("role") == "alert" and crit.get("label") == "System: Battery low"
+    check("notify.critical.alert", crit.get("role") == "alert" and str(crit.get("label")).startswith("System: Battery low. 5% left")
           and "focusable" not in (crit.get("states") or []), [crit.get("role"), crit.get("label"), crit.get("states")])
     # At rest: no close control and no action on either banner.
     rest = {i: present(i) for i in ("notify-banner-message-close", "notify-banner-message-actions", "notify-banner-message-action-read",
@@ -2705,12 +2705,12 @@ def control_center_checks(a):
     was = states("ob-cc-focus")
     a.inspect.act("ob-cc-focus", "press")
     now = wait_for(lambda: "checked" in states("ob-cc-focus"))
-    check("cc.tile-toggles-in-one-press", "checked" not in was and bool(now) and str(node(a, "ob-cc-focus").get("label")).startswith("Do Not Disturb, On"),
+    check("cc.tile-toggles-in-one-press", "checked" not in was and bool(now) and node(a, "ob-cc-focus").get("label") == "Do Not Disturb",
           [was, states("ob-cc-focus"), node(a, "ob-cc-focus").get("label")])
     a.inspect.act("ob-cc-focus", "press")
     box = node(a, "ob-cc-wifi").get("bounds")
     a.inspect.act("ob-cc-wifi", "press")
-    off = wait_for(lambda: node(a, "ob-cc-wifi").get("label") == "Wi-Fi, Off")
+    off = wait_for(lambda: node(a, "ob-cc-wifi").get("label") == "Wi-Fi" and "unchecked" in states("ob-cc-wifi"))
     a.inspect.act("ob-cc-wifi", "press")
     busy = wait_for(lambda: node(a, "ob-cc-wifi").get("label") == "Wi-Fi, Turning On…", tries=6)
     busy_box = node(a, "ob-cc-wifi").get("bounds")
@@ -2732,7 +2732,7 @@ def control_center_checks(a):
     wait_for(menu)
     do.key("Home")
     do.key("Return")
-    chosen = wait_for(lambda: node(a, "ob-cc-bluetooth").get("label") == "Bluetooth, Off")
+    chosen = wait_for(lambda: node(a, "ob-cc-bluetooth").get("label") == "Bluetooth" and "unchecked" in states("ob-cc-bluetooth"))
     check("cc.menu-choice-reaches-the-tile", bool(chosen) and not menu(), node(a, "ob-cc-bluetooth").get("label"))
     a.inspect.act("ob-cc-volume", "focus")
     do.settle()
@@ -2916,7 +2916,8 @@ def lock_checks(a):
     check("lock.field-secure", "wrong" not in v, v)
     do.key("Return")
     m = message("Incorrect password. Try again.")
-    check("lock.refusal-announced", m.get("role") == "status" and m.get("label") == "Incorrect password. Try again." and "live-polite" in (m.get("states") or []),
+    # (That it is said is the lock's own check: apps/lock, heard.tsx.)
+    check("lock.refusal-shown", m.get("label") == "Incorrect password. Try again.",
           [m.get("role"), m.get("label"), m.get("states")])
     # Escape with the field empty goes back: nobody chosen.
     do.key("Escape")
