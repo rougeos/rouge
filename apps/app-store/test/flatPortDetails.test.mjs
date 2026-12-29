@@ -67,7 +67,7 @@ test("the last hardware test keeps its calendar day, version and only the tested
   process.env.LC_ALL = "en_US.UTF-8";
   const render = report(t);
   const single = await render({ ...strict, tested });
-  assert.match(single, /FlatPort Report\nIn its last hardware test \(Jan 1, 2026\), FlatPort rated version 3\.84\.1 Silver on x86_64\./);
+  assert.match(single, /Flatport Report\nIn its last hardware test \(Jan 1, 2026\), Flatport rated version 3\.84\.1 Silver on x86_64\./);
   assert.doesNotMatch(single, /aarch64|this build|your device|Disclosures/);
   for (const tier of ["gold", "compatible"]) {
     const both = await render({ ...strict, tested: { ...tested, tier, architectures: ["x86_64", "aarch64"] } });
@@ -85,7 +85,7 @@ test("an offer without a test result loses the rating but retains display and sa
   assert.doesNotMatch(pending, /Gold|Silver|Compatible|3\.84\.1|x86_64|2026|Disclosures/);
 });
 
-test("FlatPort disclosures are localized independently of permissions and publisher confirmation", async t => {
+test("Flatport disclosures are localized independently of permissions and publisher confirmation", async t => {
   const render = report(t);
   const validation = {
     wayland: "xwayland-required", sandbox: "disclosed", tested,
