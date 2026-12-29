@@ -17,7 +17,7 @@ there: without one all of it is UNJUDGED, except where the workflow requires one
     python3 apps/shell-switcher/test/switcher.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import os, subprocess, sys, time
+import os, re, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
