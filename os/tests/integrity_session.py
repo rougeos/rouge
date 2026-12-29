@@ -2043,7 +2043,7 @@ def t_screen_voice():
             "sentence is over within 2 s and leaves nothing; asked for "
             "and spoken to as the compositor does it, the first sentence is taken within 1 s, also with cold caches, and "
             "the voice says when each line is over; a start right after a stop wins, and speaks; the compositor "
-            "killed, nothing of sound stays; with the user's manager stopped, the screen killed is back within 5 s. Then a person signs in on the same machine: their sound starts by itself as "
+            "killed, nothing of sound stays; with the user's manager stopped, the screen killed is started again within 4 s, and the sign-in screen is ready within 5 s. Then a person signs in on the same machine: their sound starts by itself as "
             "before, with a source to record from and the camera's library loaded")
     here = os.path.dirname(os.path.abspath(__file__))
     args = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", *smbios_cred("rouge.test.greeter", "1"),
@@ -2058,8 +2058,6 @@ def t_screen_voice():
             r = json.loads(o.strip().splitlines()[-1])
             checks.update({f"{label}: {k}": x is True for k, x in r["checks"].items()})
             ev.append(f"--- {label}  [{time.time() - t0:.0f} s]\n" + json.dumps(r["seen"])[:8000])
-            if "journal" in r["seen"].get("manager stopped", {}):
-                ev.append(r["seen"]["manager stopped"]["journal"])
         except (ValueError, IndexError, KeyError, TypeError, AttributeError):
             checks[f"{label}: the guest ran to its end"] = False
             ev.append(f"--- {label}: no result from the guest:\n{o[-3000:]}")

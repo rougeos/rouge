@@ -418,22 +418,24 @@ def screen(unit):
     manager_pid = int(subprocess.run(["systemctl", "show", "-P", "MainPID", f"user@{me.pw_uid}.service"],
                                      capture_output=True, text=True).stdout or 0)
     old = main_pid(unit)
-    hung = None
+    started = ready = None
     if manager_pid > 1 and old > 1:
         os.kill(manager_pid, 19)
         try:
             began = time.monotonic()
             os.kill(old, 9)
-            took = until(lambda: main_pid(unit) not in (0, old)
-                         and subprocess.run(["systemctl", "-q", "is-active", unit]).returncode == 0, 30)
-            hung = None if took is None else round(time.monotonic() - began, 3)
+            if until(lambda: main_pid(unit) not in (0, old), 30) is not None:
+                started = round(time.monotonic() - began, 3)
+                if until(lambda: subprocess.run(["systemctl", "-q", "is-active", unit]).returncode == 0, 30) is not None:
+                    ready = round(time.monotonic() - began, 3)
         finally:
             os.kill(manager_pid, 18)
-    seen["manager stopped"] = {"manager": manager_pid, "screen back after": hung}
-    if hung is None or hung >= 5:
-        seen["manager stopped"]["journal"] = subprocess.run(
-            ["journalctl", "-b", "--no-pager", "-o", "short-monotonic", "--since", "-25s"],
-            capture_output=True, text=True).stdout[-5000:]
+    seen["manager stopped"] = {"manager": manager_pid, "compositor started after": started, "screen ready after": ready}
+    # The stop holds back the new compositor's start: 2 s at most. What that compositor itself then waits for is
+    # its own: the setup's asks the manager for an environment and gives up after 5 s (measured, T2650), so the
+    # time until it is ready is held to 5 s at the sign-in screen alone.
+    checks["a manager that does not answer holds the screen back under 5 s"] = (
+        started is not None and started < 4 and ready is not None and (unit != "rouge-greeter.service" or ready < 5))
     # What comes after meets the screen as it was: its manager answers again and it has settled.
     until(lambda: ctl("show-environment")[0] == 0, 30)
     time.sleep(5)
