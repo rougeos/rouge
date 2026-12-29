@@ -260,7 +260,7 @@ Props are defined by what they mean, not by any renderer's types.
 | `role` | An ARIA role name: `button`, `checkbox`, `switch`, `list`, `listitem`, `heading`, `link`, `tab`, `tablist`, `tabpanel`, `textbox`, `progressbar`, `img` (or `image`), `tree` and `treeitem`, `grid`, `row`, `columnheader` and `gridcell` (tables), `group`, … Unknown names become `group`. |
 | `label` | The accessible name. An element that has none and is named from its content (a button, a status, a row that takes the focus) is named by its texts. They stop at 400 bytes, at the end of a character, for every such role but a button, a link, a check box, a radio button and a plain menu item, which are named by the whole. |
 | `description` | The accessible description: a longer text that assistive technology offers after the name (`aria-description` in TSX). On Linux it is the object's description, on macOS its help. |
-| `assistive_refusal` | `{"with_keyboard": text, "without": text}` (`assistiveRefusal` in TSX). Assistive technology presses nothing inside the element and moves the focus to nothing inside: what it asks leaves all as it is, and a text is said, the first while the window or the surface has the keyboard, else the second. The `actions` inside are not offered; a link in a text is not covered. The pointer and the keys work as ever. For what only a key or a pointer may answer, as the system's question; given as the node is made. |
+| `assistive_refusal` | `{"with_keyboard": text, "without": text}` (`assistiveRefusal` in TSX). Assistive technology presses nothing inside the element, a dialog or a menu opened in it included, and moves the focus to nothing inside: what it asks leaves all as it is, and a text is said, the first while the window or the surface has the keyboard, else the second. The `actions` inside are not offered; a link in a text is not covered. The pointer and the keys work as ever. For what only a key or a pointer may answer, as the system's question; given as the node is made. |
 | `checked`, `disabled`, `focusable` | States. `disabled` also selects the `disabled` style. |
 | `sort` | `ascending` or `descending`: how a column header sorts its table, reported to assistive technology (absent: not sorted by this column). |
 | `multiselectable` | Several options or rows inside may be selected at once (a list box, a grid); reported to assistive technology. |
@@ -443,7 +443,9 @@ is: the frame's chrome is `bg-chrome translucent:bg-material`.
   - **The compositor paints the marked elements' background** (T815; version 2 of its protocol):
     the backend tells it the background the element resolves to, in the translucent form and in the
     opaque one, and leaves it unpainted. The compositor puts it over the blur, tinted by the
-    wallpaper's color (D238). No app is told that color, nor when it changes.
+    wallpaper's color (D238). No app is told that color, nor when it changes. Nor is it told of a frame
+    that has no room for its blur (32 are drawn at most): the compositor then puts one even color under
+    the translucent form, near the blur's own, so that the desktop never shows through it sharp.
     - So a picture an app makes of its own window (`snapshot`) does not have that background in it.
       A check that judges the chrome's color reads the compositor's picture of the screen.
     - What the element resolves to is unchanged: `node` gives its `fill` as ever.
@@ -479,7 +481,10 @@ The shape `@rouge-kit/style` emits, decoded by `crates/core/src/style.rs` (the f
 is the reference; any other key is dropped, and in development an inline `style` that holds one is
 named in the log). Lengths are in points; `"full"`, `"fit"` and percentages such as `"50%"` are
 accepted for widths and heights. Colours are `"#rrggbbaa"` (or `#rgb`, `#rrggbb`), or
-`{"l": light, "d": dark}` for a colour that follows the appearance. Nested style objects apply
+`{"l": light, "d": dark}` for a colour that follows the appearance. With `"a"` beside the two, the
+name of a color made from the accent (`accent`, `accent-active`, `on-accent`, `accent-ink`,
+`on-accent-ink`, `accent-tint`, `focus-ring`, `selection`; [design/accent.md](../design/accent.md)),
+it follows the accent the person chose, and the two are our own. Nested style objects apply
 conditionally and are resolved by the core: `dark`, in the dark appearance (the window's, or the
 one the nearest node with an `appearance` names); `inactive`, while the window is not the
 active one (the backend follows the platform's window activation) or inside a node marked
@@ -638,6 +643,7 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `windowshown` | `root`, `ms`, `shown`: the first frame with the content of a window's node is on the screen, since `ms` on the wall clock. Once for each node, however long its window was held for its content; its loading state counts. `shown`: `display`, the time is the display's own; `sent`, the display gives none, and `ms` is when this was said. A frame that never reached the screen is not told: the next one is (but on a Mac whose display gives no times, where the two cannot be told apart: `sent`) |
 | `windowfocus` | `root`, `on`, `ms`: the window of the node, or the shell surface that the node is, has the keyboard (`on`), or has it no more, since `ms` on the wall clock. It comes in order with what was typed. A menu of the window's own that takes the keyboard changes nothing. A node hears nothing until its window has it, and at once when it takes over a window that does |
 | `commandkey` | No fields. The person's key for shortcuts changed (D257): the module's `isCommandLogo` has another answer, and what shows a shortcut is drawn again. Not among the events the app answers for |
+| `accent` | No fields. The person chose another accent: the module's `accent` has another answer, and what an app draws in it in code is drawn again; the colors of classes follow by themselves. Not among the events the app answers for. The React client's `useAccent` |
 | `displayscale` | `scale`: the pixels a point of the display the window is on, 1.5 included, sent when it changes. An app takes it to be 1 until told: one that connects when it is known already is told at once, unless it is 1. `root`: the node of the window or the shell surface it is about, absent for a window that has none; each node is told its first, 1 too. A scale in 120ths, as displays give theirs, is the nearest double to it (4/3, not 1.3333334). No zoom of the app's counts, and an off-screen picture sends none. Not among the events the app answers for ("Busy state"). The React client's `useDisplayScale` |
 | `motionreduced` | `on`: whether the person has Reduce Motion on, sent when it changes, and as the app connects when it is known already and on. An app takes it to be off until told. Not among the events the app answers for ("Busy state"). The React client's `useIsMotionReduced` |
 | `size` | `id`, `w`, `h`: the laid-out size in points, borders included, of a node with `follows_size`: after its first layout, then when it changes, at most once a frame. Not where a motion is on its way there, and not sent for a move, a scroll or another scale of the display that leaves the points alone. Hiding the node sends nothing: a size of 0 by 0 is never sent. A window that waits for its content while `loading` is laid out for it before its first frame, after each batch that changes something; of the sizes tried while the window takes its content's, only the last is sent. An `image` or a `shell_surface` tells a change of more than half a point, any other node every change |

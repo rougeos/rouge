@@ -1004,6 +1004,10 @@ impl Comp {
         self.switcher_cancel();
         let kb = self.seat.get_keyboard().unwrap();
         if !self.input_is_taken() && kb.current_focus().as_ref() != Some(surface) {
+            // What is typed there moves no window (dock_move.rs).
+            if self.dock_move.is_some() {
+                self.dock_move_ends();
+            }
             self.focus_return = self.keyboard_had();
             self.opening_ends();
             self.give_keyboard(Some(surface.clone()), smithay::utils::SERIAL_COUNTER.next_serial());
@@ -2182,7 +2186,7 @@ impl Comp {
                 && data.system_keys_kept()
             {
                 KeyFate::System(key)
-            } else if is_locked && crate::typing::switch_of(first, held) == Some(true) && data.typing_may_switch() {
+            } else if data.input_is_taken() && crate::typing::switch_of(first, held) == Some(true) && data.typing_may_switch() {
                 // (Control-Space alone: the key 한/영 is for Korean, which is not there.)
                 data.lock_program.any_key(None);
                 turns = Some(true);
@@ -4679,11 +4683,11 @@ impl WlrLayerShellHandler for Comp {
 }
 
 impl XdgDecorationHandler for Comp {
-    // Client-side unless a client asks for server side (decorations.rs):
-    // our apps draw their own chrome.
+    // An app that has not said who draws its frame, or takes back what it said (`unset_mode`),
+    // leaves it to us, and gets ours (docs/window-frames.md, section 2): told to draw its own, it
+    // may have none (T1680). Our own apps say that they draw theirs.
     fn new_decoration(&mut self, toplevel: ToplevelSurface) {
-        self.frame_wanted(toplevel.wl_surface(), false);
-        toplevel.with_pending_state(|state| state.decoration_mode = Some(DecorationMode::ClientSide));
+        self.request_mode(toplevel, DecorationMode::ServerSide);
     }
 
     fn request_mode(&mut self, toplevel: ToplevelSurface, mode: DecorationMode) {
@@ -4717,7 +4721,7 @@ impl XdgDecorationHandler for Comp {
     }
 
     fn unset_mode(&mut self, toplevel: ToplevelSurface) {
-        self.request_mode(toplevel, DecorationMode::ClientSide);
+        self.request_mode(toplevel, DecorationMode::ServerSide);
     }
 
     fn decoration_destroyed(&mut self, toplevel: ToplevelSurface) {

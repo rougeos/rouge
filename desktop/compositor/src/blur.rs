@@ -1975,7 +1975,7 @@ where
 /// (pixman: reused only with the same mask, and the move rule).
 ///
 /// `fill` is the fills' own prepass (fill.rs), which comes first: a blur reads the fills of the
-/// windows behind it. A bar's fill is of another color where nothing is blurred behind it
+/// windows behind it. A fill is of another color where nothing is blurred behind it
 /// (`Cache::settle` there), which the admission says: the few frames in which that changes for
 /// one run it again.
 #[allow(clippy::too_many_arguments)]
@@ -3756,6 +3756,12 @@ pub mod cpu {
                 }
             }
         }
+    }
+
+    /// A color (0 to 1) with its saturation raised by `sat`, as `enlarged` raises it.
+    pub fn saturated(c: [f32; 3], sat: f32) -> [f32; 3] {
+        let l = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+        c.map(|v| (l + (v - l) * sat).clamp(0.0, 1.0))
     }
 
     /// `pic` with each pixel multiplied by its share, in 255ths.

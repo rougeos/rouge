@@ -779,7 +779,12 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         let status = if is_greeter {
             "the sign-in screen".into()
         } else {
-            session::export_environment(&socket_name, session.as_deref())?;
+            match session::export_environment(&socket_name, session.as_deref()) {
+                // The stick that installs has no service manager for its one user: nothing but the
+                // setup's program runs there, and we start that ourselves (T2512).
+                Err(e) if is_setup => tracing::warn!("the setup goes on with no service manager of its own: {e}"),
+                told => told?,
+            }
             format!("listening on {socket_name}")
         };
         shell::wait_ready(&mut state, status, start);

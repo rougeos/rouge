@@ -16734,7 +16734,11 @@ def bar_ground(behind=BG, dark=False):
     return over("d91b1b1b" if dark else "d6f2f2f2", saturate(behind))
 
 
-# The same where nothing is blurred: the material's opaque tone.
+# What is under a see-through color where nothing is blurred behind it: the blur of the wallpaper as
+# one color (T1608), here of the plain color that is there with no wallpaper.
+EVEN = saturate(BG)
+
+# A bar's where clients are told that nothing is blurred: the material's opaque tone.
 BAR_OPAQUE, BAR_OPAQUE_DARK = (0xe5,) * 3, (0x18,) * 3
 
 
@@ -19900,7 +19904,7 @@ def desktop_corners(renderer, target, work):
             check(locked and not any(close(c, (0, 0, 0)) for c in corner(lk)),
                   f"{name}: the lock's cover is whole: locked {locked}, the screen's corners {corner(lk)} (T431)")
             ask(ctl, {"cmd": "unlock"})
-            opened = stage_is(ctl, "open")
+            opened = lock_opened(ctl)
             _, _, un = pic(ctl)
             check(opened and close(pixel(un, 0, top), (0, 0, 0)) and close(pixel(un, pw - 1, ph - 1), (0, 0, 0)),
                   f"{name}: after the lock opens the corners are there: open {opened}, {pixel(un, 0, top)}, {pixel(un, pw - 1, ph - 1)} (T431)")
@@ -26474,6 +26478,12 @@ def stage_is(ctl, want, timeout=4):
     return bool(wait_for(lambda: lock_state(ctl)["stage"] == want, timeout, 0.02))
 
 
+def lock_opened(ctl):
+    """Whether it is open, and the screen has a frame without the lock. (It opens by the clock, not
+    with a frame: until the next one is drawn, the picture is the move's last.)"""
+    return stage_is(ctl, "open") and bool(wait_for(lambda: lock_state(ctl)["seen"] == 0, 4, 0.02))
+
+
 def lock_start(renderer, target, rt, name, permit=None, extra_env=None, extra_args=("--no-shell-folders",), how="locked"):
     """A compositor that starts as on a screen (T1360): locked, but for a
     permission to open once. `permit`: for how many seconds that is good, or
@@ -27089,7 +27099,9 @@ def lock_line(renderer, target, work):
         say(until(d, lambda t: t["typed"] == 0 and not t["caps"]), f"Escape empties it: {d.told()}")
         text, keys = json.dumps(d.lines()), d.p("keys")
         say(right[:4] not in text and keys.startswith("keys 0 enter 0"), f"no letter is in what it is told, and it never has the keyboard: {keys}")
-        c.accounts.says = b'{"answer":"wrong","seconds":3}\n'
+        # (How the password that counts was set is told as the service says it, T2499: the base's lock check has it with T2500.)
+        was_set = {"what": "password_by_administrator", "time": 1798459200, "by": {"name": "eve", "display_name": "Eve Quillfeather"}}
+        c.accounts.says = (json.dumps({"answer": "wrong", "seconds": 3, "password_set": was_set}) + "\n").encode()
         c.accounts.takes = 0.3
         c.type("vex")
         press(c.ctl, ENTER)
@@ -27098,6 +27110,8 @@ def lock_line(renderer, target, work):
         checks = [l["check"] for l in d.lines() if "n" in l]
         t = d.told()
         say(ok and checks[-2:] == ["checking", "wrong"] and t["until"] and now + 3 <= t["until"] <= now + 6, f"the check, its answer, and until when it waits: {checks[-3:]}, {t}, {now:.1f}")
+        answers = [(l["check"], l.get("password_set")) for l in d.lines() if "n" in l]
+        say(answers[-1] == ("wrong", was_set) and all(p is None for _, p in answers[:-1]), f"and how the password was set, beside that answer and never before: {answers[-3:]}")
         c.accounts.says, c.accounts.takes = "its answer", 0
         # The time comes: no line is sent for it, and the next state has the same time, now past.
         time.sleep(max(0, (t["until"] or 0) - time.clock_gettime(time.CLOCK_BOOTTIME)) + 0.1)
@@ -27108,6 +27122,7 @@ def lock_line(renderer, target, work):
         c.type(right[:3])
         ok = until(d, lambda t: t["typed"] == 3)
         say(ok and over == t and d.told()["until"] == t["until"], f"a wait that is over is told by no line of its own, and is in the next: {t}, {over}, {d.told()}")
+        say("password_set" not in d.told(), f"how the password was set goes as something is typed: {d.told()}")
         d.says(*[{"submit": "now"}] * 1000)
         time.sleep(0.4)
         say(len(c.accounts.asked) == n and c.stage() == "locked", f"a thousand times Return with no press: nothing is asked: {len(c.accounts.asked) - n}")
@@ -27117,6 +27132,7 @@ def lock_line(renderer, target, work):
         d.says({"submit": "now"})
         ok = until(d, lambda t: t["check"] == "wrong")
         say(ok and c.accounts.asked[n:] == [right[:3].encode()], f"and after it Return is asked for: asked {len(c.accounts.asked) - n} times")
+        say("password_set" not in d.told(), f"an answer that says nothing of how it was set has nothing of the one before: {d.told()}")
         click(c, d)
         d.says({"submit": "now"})
         time.sleep(0.3)
@@ -30893,14 +30909,16 @@ def material_shared(renderer, target, work):
         say(back and shot(False) == clean, f"and drawn again as before: {back}")
 
         # A blur that reads one that waited and got no picture: it reads it without, in that
-        # very frame. Two apart and one over the first, against the two with no material.
+        # very frame. Two apart and one over the first, against the two with no material. The
+        # two have the one even color behind them that a material with no blur has (fill.rs).
         over = opened(200, 160)
         place(over[1], 160, 160)
         for pr, _ in wins:
             pr("material win destroy")
             pr("material win commit")
         assert wait_for(lambda: stats()["materials"] == 1, 3), stats()
-        want = shot(True)
+        inside = lambda png, x, y: [r[x * 4:(x + 200) * 4] for r in png_rgba(png)[2][y:y + 160]]
+        want = inside(shot(True)[0], 160, 160)
         for pr, _ in wins:
             pr("material win rects 0 0 200 160 0")
             pr("material win commit")
@@ -30912,9 +30930,13 @@ def material_shared(renderer, target, work):
         assert wait_for(lambda: frames(ctl) > f0, 5, 0.005), "no frame drawn"
         got = told("picture")["png"]
         drawn, st = frames(ctl) - f0, stats()
-        say([got] == want and st["failed"] - s0["failed"] == 2 and st["sharing_off"] and drawn == 1,
+        is_same = inside(got, 160, 160) == want
+        # (Of the second, which nothing is over: but for its edge.)
+        colors = {bytes(r[x * 4:x * 4 + 3]) for r in inside(got, 540, 90)[10:150] for x in range(10, 190)}
+        even = tuple(16 + v * 239 / 255 for v in EVEN)
+        say(is_same and st["failed"] - s0["failed"] == 2 and st["sharing_off"] and drawn == 1 and len(colors) == 1 and close(tuple(*colors), even, 2),
             f"the two that waited got no picture, and the one over the first reads it without: {st['failed'] - s0['failed']} lost, "
-            f"{drawn} frame, the same picture {[got] == want}")
+            f"{drawn} frame, the same picture {is_same}, one of the two {sorted(map(tuple, colors))[:3]}, want {even}")
         told("set_material", on=True, fail_share=False, fail_waiting=False)
         closed([over[0]] + [pr for pr, _ in wins])
         assert wait_for(lambda: stats()["materials"] == 0, 3), stats()
@@ -32771,8 +32793,8 @@ def fills(renderer, target, work):
     wallpaper's color. Over a background of one color, so that each picture is known: the fill
     over the blur, light and dark, with no tint and with two, the tones the design's own code
     gives (kit/apps/prototypes/materials/wallpaper-tint.ts). The fill is the same picture as a
-    client painting that color itself, the corners included. Never a hole: with the blur off,
-    failing, and past its caps, fullscreen and maximized, on a client that has stopped, on a
+    client painting that color itself, the corners included. Never a hole, nor a sharp desktop through
+    it (T1608, `even_color`'s own): with the blur off, failing, and past its caps, fullscreen and maximized, on a client that has stopped, on a
     popup and on a layer surface. A new tint reaches a stopped client's window: no client is
     asked for anything. Pending until the commit; a fill taken back; a fill on a surface that is
     gone; the idle line; many fills. A client that binds version 1 is the step `materials`."""
@@ -32878,9 +32900,9 @@ def fills(renderer, target, work):
                 # Outside the window's curve, the fill is cut away.
                 got = px(w["x"], w["y"])
                 check(not close(got, over(tones[-1], alpha, sat), 24), f"{name}: {look}: the window's corner is cut: {got} (corner)")
-                # The blur off: the fill over the background itself, and never the background alone.
+                # The blur off: the fill over the wallpaper's even color, and never the background alone.
                 ask(ctl, {"cmd": "set_material", "on": False})
-                want = over(tones[-1], alpha, BG)
+                want = over(tones[-1], alpha, EVEN)
                 ok, got = becomes(cx, cy, want)
                 check(ok, f"{name}: {look}: the blur off, the fill stays: {got}, want {want} (off)")
                 # The opaque form a client then asks for, tinted the same.
@@ -32989,8 +33011,8 @@ def fills(renderer, target, work):
             time.sleep(1.0)
             check(frames(ctl) == f0, f"{name}: a second at rest, the same tint told again: {frames(ctl) - f0} frames (idle)")
             tint(None)
-            # Maximized, then fullscreen (no blur, over black): the fill is there.
-            for cmd, want in (("maximize", over("ffffff", "cc", sat)), ("fullscreen on", over("ffffff", "cc", (0, 0, 0)))):
+            # Maximized, then fullscreen (no blur): the fill is there.
+            for cmd, want in (("maximize", over("ffffff", "cc", sat)), ("fullscreen on", over("ffffff", "cc", EVEN))):
                 p(cmd)
                 w1, h1 = (int(v) for v in p("states").split()[-2:])
                 p(f"buffer {w1} {h1}")
@@ -33120,7 +33142,7 @@ def fills(renderer, target, work):
             ask(ctl, {"cmd": "test_motion", "x": 1, "y": 1})
             ask(ctl, {"cmd": "set_material", "on": True, "fail": True, "retry_ms": 300})
             ask(ctl, {"cmd": "bench", "frames": 3, "reblur": True}, timeout=120)
-            want = over("ffffff", "cc", BG)
+            want = over("ffffff", "cc", EVEN)
             ok, got = becomes(cx, cy, want)
             check(ok, f"{name}: every blur failing, the fill stays: {got}, want {want} (failing)")
             ask(ctl, {"cmd": "set_material", "on": True, "fail": False})
@@ -33146,7 +33168,7 @@ def fills(renderer, target, work):
                 if at is None:
                     continue
                 looked.append(k)
-                if not close(pixel(r, *at), over(rgb, "fe", BG), 4):
+                if not close(pixel(r, *at), over(rgb, "fe", EVEN), 4):
                     holes.append((k, at, pixel(r, *at), rgb))
             st = told()["stats"]
             check(looked[:2] == [0, 1] and len(looked) > 4 and not holes and st["materials"] == 34 and st["admitted"] == 32,
@@ -33155,13 +33177,13 @@ def fills(renderer, target, work):
                 gone(p)
             # Round parts one over the other, past the usual cut's bound (fill.rs, `pieces`): each
             # pixel of them is filled once (the color is translucent: twice, it is another), and
-            # none beside them. The blur off: the fill over the background.
+            # none beside them. The blur off: the fill over the wallpaper's even color.
             many = [(0, 0, 191, 199, 4), (4, 30, 120, 148, 12), (11, 27, 184, 74, 12), (179, 24, 19, 67, 12), (137, 1, 48, 197, 12), (28, 4, 46, 173, 12),
                     (69, 34, 24, 21, 0), (117, 5, 67, 190, 32), (1, 20, 199, 144, 4), (29, 6, 166, 167, 32), (24, 88, 85, 75, 12)]
             ask(ctl, {"cmd": "set_material", "on": False})
             p, wid = new(f"toplevel 200 200 {CLEAR}", "material win rects " + " ".join(str(v) for m in many for v in m), "material win fill ffffff80", "material win commit")
             w = byid(wid)
-            want = over("ffffff", "80", BG)
+            want = over("ffffff", "80", EVEN)
             becomes(w["x"] + 100, w["y"] + 100, want)
             time.sleep(0.2)
             r, wrong, judged = rows(), [], {"in": 0, "out": 0}

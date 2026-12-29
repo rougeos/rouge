@@ -21,7 +21,7 @@ pointer and no keyboard until the key comes: starting one then would need the me
 ## What it is told
 
 The key `memory` of its state line, the one with `focus`, whole at each change. There is no such key while
-nothing of the person's is paused. A program that starts while it stands has it in its first state line.
+nothing of the person's is paused, also where other people's apps are: they could do nothing about those. A program that starts while it stands has it in its first state line.
 
 ```json
 {"memory":{"n":7,"enough":true,"others":536870912,"units":[
@@ -40,9 +40,11 @@ nothing of the person's is paused. A program that starts while it stands has it 
 | `units[].windows` | The windows it has here, dialogs not counted |
 | `units[].bytes` | Its memory, in whole MiB |
 | `units[].ending` | `true` from the order to end it until it is gone. Else there is no such key |
-| `others` | What other people's take together. No such key where they have none |
+| `others` | What other people's take together, and never whose or which. No such key where they have none |
 
 **While the screen is locked** it is `{"memory":{"locked":true}}` and nothing else: no list, no size.
+A desktop behind another person's is locked too. Its question comes once its person has typed the password, with
+what is paused by then, or not at all where all went on meanwhile (T2317).
 
 ## What it can say
 

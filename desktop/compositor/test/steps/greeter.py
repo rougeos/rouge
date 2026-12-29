@@ -237,7 +237,7 @@ def step(hc, renderer, target, work):
             ({"answer": "right"}, "cannot"),
             ({"answer": "yes"}, "cannot"),
             (b"done\n", "cannot"),
-            (b'{"answer":"done"' + b" " * 300 + b"}\n", "cannot"),
+            (b'{"answer":"done"' + b" " * 2000 + b"}\n", "cannot"),
             (b"", "cannot"),
         ):
             t = tries(says=says if isinstance(says, bytes) else (json.dumps(says) + "\n").encode())
@@ -552,6 +552,36 @@ def program(hc, renderer, target, rt, say, right, everyone):
             types("c")
             say(until(lambda t: (t["check"], t["why"], t["typed"]) == ("ready", None, 1)), f"and neither once something is typed: {of(d.told())}")
             hc.press(ctl, hc.BACKSPACE)
+
+        # Who set the password that counts, and when (T2499): beside a wrong one alone. The name is the longest there can be.
+        def tells(**answer):
+            a.says, n = (json.dumps(answer, ensure_ascii=False) + "\n").encode(), len(d.lines())
+            types("c", hc.ENTER)
+            checks = lambda: [l["check"] for l in d.lines()[n:] if "n" in l]
+            is_over = until(lambda t: "checking" in checks() and checks()[-1] != "checking")
+            return is_over and (d.told()["check"], d.told().get("password_set"))
+
+        was_set = {"what": "password_by_administrator", "time": 1798459200, "by": {"name": "e" * 31, "display_name": "\U0001f511" * 256}}
+        early = any("password_set" in l for l in d.lines())
+        got = tells(answer="wrong", seconds=0, password_set=was_set)
+        say(got == ("wrong", was_set) and not early, f"how the password was set, as the service says it, and never before: {str(got)[:200]}, {early}")
+        types("c")
+        say(until(lambda t: t["typed"] == 1 and "password_set" not in t), f"it goes as something is typed: {list(d.told())}")
+        hc.press(ctl, hc.BACKSPACE)
+        assert tells(answer="wrong", seconds=0, password_set=was_set) == ("wrong", was_set), "it is told again"
+        theirs = d.told()["chosen"]
+        hc.press(ctl, LEFT)
+        say(until(lambda t: t["chosen"] != theirs and "password_set" not in t), f"and as another is chosen: {list(d.told())}")
+        hc.press(ctl, RIGHT)
+        assert until(lambda t: t["chosen"] == theirs), "back to them"
+        for answer, check in (({"answer": "early", "seconds": 1}, "wait"), ({"answer": "unavailable", "reason": "repair"}, "cannot"), ({"answer": "wrong", "seconds": 0}, "wrong")):
+            got = tells(**answer)
+            say(got == (check, None), f"{answer}: nothing of it, nor of the one before: {str(got)[:200]}")
+        got = [tells(answer="early", seconds=1, password_set=was_set), tells(answer="wrong", seconds=0, password_set="eve")]
+        say(got == [("wait", None), ("wrong", None)], f"beside another answer it counts for nothing, and one that cannot be read leaves the answer as it is: {str(got)[:200]}")
+        time.sleep(0.05)
+        log_says = open(os.path.join(rt, "wayland-greeter-2.log"), errors="replace").read()
+        say("the sign-in: Wrong" in log_says and "\U0001f511" not in log_says and "eeee" not in log_says, "and the log has the answers, with nobody's name")
         a.says, a.starts = "its answer", 5
         n = len(a.tries)
         types(right, hc.ENTER)

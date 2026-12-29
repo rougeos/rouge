@@ -60,6 +60,9 @@
 //   space of every one (T780). A surface that does not always reserve is not named.
 // - `questionSurface`: with `readsShellFeed`, the name of the piece's shell surface that puts the
 //   system's questions about what an app may do to the person (T1734).
+// - `memorySurface`: with `readsShellFeed`, the name of the piece's shell surface that asks what to end
+//   when memory runs out (T2487; desktop/compositor/docs/memory-line.md): `kit-react shell-piece` writes
+//   `memory = <id>.<name>`. One piece only.
 // - `bannerSurface`: with `readsShellFeed`, the name of the piece's shell surface that shows
 //   notifications as they come (T2431; docs/shell-surfaces.md, "The key to what waits"):
 //   `kit-react shell-piece` writes `banners = <id>.<name>`. One piece only.
@@ -143,7 +146,7 @@ export const APP_ID_NAMESPACE = "com.rougeos";
 
 /** Every field of the declaration. A package and an app's files in the image refuse any other
  *  (refuseUnknownFields): a new field is added here and in readDeclaration. */
-export const DECLARED_FIELDS = ["id", "name", "summary", "description", "icon", "hasWindow", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "readsAppStates", "locksScreen", "ordersSessionEnd", "drawsLock", "restoresApps", "showsAwakeApps", "showsAppMenus", "launcherSurface", "areaSurface", "questionSurface", "bannerSurface", "menuSurface", "switcherSurface", "wordsSurface", "dockSurface", "reservingSurfaces", "minSize", "size", "titleBar", "isListedInCanvas", "languages", "runsWithoutWindow", "endsWhenHung", "actions", "opens", "opensWithin", "links", "opensReadOnly", "helper", "permissions", "usesAppsService"];
+export const DECLARED_FIELDS = ["id", "name", "summary", "description", "icon", "hasWindow", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "readsAppStates", "locksScreen", "ordersSessionEnd", "drawsLock", "restoresApps", "showsAwakeApps", "showsAppMenus", "launcherSurface", "areaSurface", "questionSurface", "memorySurface", "bannerSurface", "menuSurface", "switcherSurface", "wordsSurface", "dockSurface", "reservingSurfaces", "minSize", "size", "titleBar", "isListedInCanvas", "languages", "runsWithoutWindow", "endsWhenHung", "actions", "opens", "opensWithin", "links", "opensReadOnly", "helper", "permissions", "usesAppsService"];
 
 /** The words of kit.permissions (D450), in the order a package writes them. */
 export const PERMISSIONS = ["microphone", "camera", "files", "notifications", "location"];
@@ -329,6 +332,11 @@ export function readDeclaration(dir = process.cwd()) {
     if (kit.readsShellFeed !== true) throw new Error(`${file}: kit.questionSurface is told on the compositor's feed when it may be seen, so it needs kit.readsShellFeed`);
     if (kit.id === undefined) throw new Error(`${file}: kit.questionSurface is known to the compositor by the app's id and its name, so it needs kit.id`);
   }
+  if (kit.memorySurface !== undefined) {
+    if (typeof kit.memorySurface !== "string" || !/^[A-Za-z0-9-]{1,64}$/.test(kit.memorySurface)) throw new Error(`${file}: kit.memorySurface must be a shell surface's name (letters, digits and -, at most 64)`);
+    if (kit.readsShellFeed !== true) throw new Error(`${file}: kit.memorySurface is told on the compositor's feed what is paused, so it needs kit.readsShellFeed`);
+    if (kit.id === undefined) throw new Error(`${file}: kit.memorySurface is known to the compositor by the app's id and its name, so it needs kit.id`);
+  }
   if (kit.bannerSurface !== undefined) {
     if (typeof kit.bannerSurface !== "string" || !/^[A-Za-z0-9-]{1,64}$/.test(kit.bannerSurface)) throw new Error(`${file}: kit.bannerSurface must be a shell surface's name (letters, digits and -, at most 64)`);
     if (kit.readsShellFeed !== true) throw new Error(`${file}: kit.bannerSurface is told of its key on the compositor's feed, so it needs kit.readsShellFeed`);
@@ -450,6 +458,7 @@ export function readDeclaration(dir = process.cwd()) {
     ...(kit.dockSurface ? { dockSurface: kit.dockSurface } : {}),
     ...(kit.areaSurface ? { areaSurface: kit.areaSurface } : {}),
     ...(kit.questionSurface ? { questionSurface: kit.questionSurface } : {}),
+    ...(kit.memorySurface ? { memorySurface: kit.memorySurface } : {}),
     ...(kit.bannerSurface ? { bannerSurface: kit.bannerSurface } : {}),
     ...(kit.menuSurface ? { menuSurface: kit.menuSurface } : {}),
     ...(kit.reservingSurfaces ? { reservingSurfaces: [...kit.reservingSurfaces] } : {}),

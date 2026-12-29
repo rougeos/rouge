@@ -15,7 +15,7 @@ use std::sync::Arc;
 use serde_json::{Map, Value};
 
 use crate::password_calls::Field;
-use crate::props::{Password, Props, WindowProps};
+use crate::props::{AssistiveRefusal, Password, Props, WindowProps};
 use crate::protocol::{FieldEdit, Kind, Op};
 use crate::role::Role;
 use crate::row_keys::{RowKey, RowKeys};
@@ -1100,10 +1100,11 @@ impl Tree {
         })
     }
 
-    /// Whether node `id` is inside one that refuses what assistive technology asks (`assistive_refusal`).
-    pub fn refuses_assistive(&self, id: NodeId) -> bool {
-        let above = |id: NodeId| self.nodes.get(&id).map(|n| n.parent);
-        self.has_assistive_refusal && std::iter::successors(above(id), |id| above(*id)).any(|id| self.nodes.get(&id).is_some_and(|n| n.props.assistive_refusal.is_some()))
+    /// What the nearest element around node `id` that refuses what assistive technology asks
+    /// (`assistive_refusal`) has said instead; none where nothing around it does.
+    pub fn refusal_around(&self, id: NodeId) -> Option<&AssistiveRefusal> {
+        let node = self.nodes.get(&id).filter(|_| self.has_assistive_refusal);
+        std::iter::successors(node, |n| self.nodes.get(&n.parent)).skip(1).find_map(|n| n.props.assistive_refusal.as_ref())
     }
 
     /// What the list box around template list `list`, or the grid of its items, is told as on macOS, for

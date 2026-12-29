@@ -293,6 +293,8 @@ pub struct Host {
     /// The input with the focus, for the edits asked of it from outside it (field_edits.rs).
     pub(crate) field_edits: FieldEdits,
     pub(crate) built: Cell<u64>,
+    /// The accent its last view was built in ([`kit_core::accent::key`]).
+    pub(crate) accent: Cell<u32>,
     /// What it keeps for Reduce Motion (motion_reduced.rs).
     pub(crate) motion: crate::motion_reduced::State,
     /// What lands in a frame that moves (at_once.rs).
