@@ -263,39 +263,29 @@ mod linux {
             }
         }
 
-        /// A free slot, waiting for a release where there is none.
+        /// A free slot, waiting for a release where there is none. Like the real one it reads all that has
+        /// come: a release behind packets is heeded, and so is a flush.
         fn slot(&mut self) -> Option<usize> {
             loop {
                 if let Some(free) = self.held.iter().position(|held| !held) {
                     return Some(free);
                 }
-                match protocol::frame(&self.input, protocol::REQUEST_MAX) {
-                    Ok(Some((kind, body, size))) => {
-                        let request = Request::decode(kind, body).ok()?;
-                        // Packets wait their turn: only a release frees a slot.
-                        let Request::Release { .. } = request else {
-                            if let Request::Flush { .. } = request {
-                                // A seek while every slot is held: what waited is gone.
-                                self.input.drain(..size);
-                                if !self.act(request) {
-                                    return None;
-                                }
-                                continue;
-                            }
-                            if !self.fill() {
-                                return None;
-                            }
-                            continue;
-                        };
-                        self.input.drain(..size);
-                        self.act(request);
-                    }
-                    Ok(None) => {
-                        if !self.fill() {
+                let mut at = 0;
+                let mut is_news = false;
+                while let Ok(Some((kind, body, size))) = protocol::frame(&self.input[at..], protocol::REQUEST_MAX) {
+                    let request = Request::decode(kind, body).ok()?;
+                    if matches!(request, Request::Release { .. } | Request::Flush { .. }) {
+                        self.input.drain(at..at + size);
+                        is_news = true;
+                        if !self.act(request) {
                             return None;
                         }
+                    } else {
+                        at += size;
                     }
-                    Err(_) => return None,
+                }
+                if !is_news && !self.fill() {
+                    return None;
                 }
             }
         }
