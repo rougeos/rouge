@@ -103,7 +103,7 @@ jobs:
     # service, which comes with it).
     - name: Find what a kit run built from the same sources
       id: built
-      if: inputs.container == 'kit' && inputs.arch != 'macos'
+      if: false
       env:
         GH_TOKEN: ${{ github.token }}
         BRANCH: ${{ github.ref_name }}
@@ -126,7 +126,7 @@ jobs:
     # kit.yml. Read only: a build made here is not kept.
     - name: Find the renderer built by an earlier run
       id: renderer
-      if: inputs.container == 'kit' && inputs.rust
+      if: false
       env:
         GH_TOKEN: ${{ github.token }}
       run: |
@@ -168,7 +168,7 @@ jobs:
         rustup toolchain install || rustup show
         rustc --version
     - name: Start the container
-      if: inputs.arch != 'macos'
+      if: false
       timeout-minutes: 25
       env:
         CONTAINER: ${{ inputs.container }}
@@ -217,10 +217,8 @@ jobs:
             CI=true KIT_JOB_FILES="$PWD/build/job-files" CARGO_BUILD_JOBS="$cores" bash -c)
         else
           cores=$(nproc); dir=$BOX_DIR
-          in=(timeout -k 10 45m docker exec -e CI=true -e KIT_IN_BOX=1 -e KIT_CI_LOGS=/src/build/ci-logs -e KIT_JOB_FILES=/src/build/job-files
-            -e KIT_BUILT="${MODULES:+yes}" -e CARGO_BUILD_JOBS="$cores"
-            -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*'
-            -u "$BOX_USER" -w "$BOX_DIR" "$BOX" bash -lc)
+          dir=$PWD/kit; export KIT_JOB_FILES=$PWD/build/job-files GITHUB_WORKSPACE
+          in=(timeout -k 10 45m bash -c)
         fi
         "${in[@]}" "set -o pipefail; cd $dir; $COMMAND" </dev/null 2>&1 | tee "$out/output.log" || code=$?
         echo "::$quiet::"
