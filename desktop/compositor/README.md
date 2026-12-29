@@ -455,9 +455,9 @@ shares no build with the renderer.
     app, so a middle click does not paste it. Nor is there a data-control protocol, which would
     give a client what is copied without its window having the keyboard. What is copied is given
     right after a press ("Security notes", T781).
-  - xdg-decoration answers client-side unless a client asks for server side: then it gets our
-    frame (below, "Server frames"). A client that asks client side, or never binds it, draws its
-    own. Smithay at our pin sends the decoration's configure only
+  - xdg-decoration answers server-side unless a client asks for client side: it gets our frame
+    (below, "Server frames"), also when it names no mode (T1680). A client that asks client side,
+    or never binds it, draws its own. Smithay at our pin sends the decoration's configure only
     when the mode changes, so a second request for server side gets the toplevel's configure alone.
   - KDE's older server-decoration protocol (`org_kde_kwin_server_decoration`, Smithay's), whose
     default mode is server: GTK 3 asks for a server frame only through it (with `GTK_CSD=0`). A
@@ -759,6 +759,8 @@ shares no build with the renderer.
   - **The setup of a new computer** (`os/services/setup`) runs in a session of this class too, which is nobody's. It
     is told from this screen by `--start open`, as the sign-in screen never opens: it has the program that `--shell`
     names and a socket, asks nobody who can sign in, and is not locked, as nothing could open it (T2432).
+    On the stick that installs nobody answers `systemctl --user`: such a start says so in its log and goes on, where a
+    person's desktop ends (T2512).
   - **Who is chosen** is known to the compositor alone: whoever signed in last, or else the first of the list. Left and
     Right choose the one before or after, while nothing is typed, and Escape the one it began with. Where the chosen
     person leaves the list, what was typed goes, and the next one is chosen, or else the one before (T2472).
@@ -817,8 +819,9 @@ shares no build with the renderer.
     typing method and no piece of the shell has a key, a press or a scroll meanwhile. The keys for the volume and the
     light work, and so do the one that locks and those for another terminal.
   - **What is typed is in the lock's one block** (`src/password.rs`), for that question and that administrator alone. The
-    program that draws is told how many characters there are, and no other. It is typed with the account's own layout,
-    as at the lock, whatever the person was writing in.
+    program that draws is told how many characters there are, and no other. It begins with the account's own layout,
+    as at the lock, whatever the person was writing in. A person with several is told beside the field which one is on,
+    and Control-Space goes to the next.
   - **Keys and presses count half a second after it is on the screen.** No picture of it within 1.5 s, and it is declined.
   - **It goes at once** at a lock, a sleep, another session in front, or as its picture, its screen or its connection
     goes. Nothing is left of what was typed. A password that is being checked is given up with its connection.
@@ -1228,8 +1231,9 @@ shares no build with the renderer.
   tint of the wallpaper and the same blur, drawn by the code that draws a material of theirs
   (`src/fill.rs`, `src/blur.rs`), dark on a window that says it is dark, with the painter or without
   it. An app that says nothing is judged by the first rows of its picture (T1534, `src/top_edge.rs`;
-  [docs/window-frames.md](docs/window-frames.md)). It is the opaque color in any frame with no blur there, and its blur is given out after every
-  app's own. In front of it are the painter's pieces: three buttons on the left in the classic order
+  [docs/window-frames.md](docs/window-frames.md)). In a frame with no blur there it has the wallpaper's even color
+  under it, as every material (below, "The material's fill"), and the opaque color while the blur is off. Its blur is
+  given out after every app's own. In front of it are the painter's pieces: three buttons on the left in the classic order
   (close, minimize, zoom), and the title, each for the active or inactive state; a held button
   shows its pressed piece. Until a button comes a gray disc made in code is drawn (paler on an
   inactive window, so that the window with the keyboard shows even with no painter), so a frame is
@@ -1338,7 +1342,8 @@ shares no build with the renderer.
   or strength. The manager's `state` event tells whether the blur is offered, so that a client can
   paint the material's opaque form when it is not (`set_material` on the control socket turns it
   off, and a renderer that cannot make the blur's programs turns it off itself). Offered is not
-  drawn in every frame: past the caps below, a part is the tint over what is behind while they are full.
+  drawn in every frame: past the caps below, a part has one even color behind it while they are full
+  ("The material's fill").
   - Where several parts or the window's outline meet, each pixel is covered once: its share is
     o·(1 − Π(1 − cᵢ)), the parts' coverages cᵢ joined and then cut by the outline's o, on both
     painters (on OpenGL ES, every part at once in one pass at the edges, at most 16). The
@@ -1417,9 +1422,21 @@ shares no build with the renderer.
     wallpaper, and no client is told its color. A client's own picture of its surface does not
     have the fill in it.
   - It is drawn in every frame its surface is, whatever the blur does: off, failing, past its caps,
-    or none (fullscreen, where the fill is over black). The client painted nothing there, so a
+    or none (fullscreen). The client painted nothing there, so a
     fill left out would be a hole. It is kept with the surface's state: a client that is slow or
     stopped keeps its fill, in the new tint too.
+  - **Where nothing is blurred behind it** (T1608), a fill that is not opaque is made so. Under it is
+    one even color, as near as one is to the blur: the mean of the wallpaper there, mixed as a blur
+    mixes it, its saturation raised the same. So a window past the caps is close to its neighbors and
+    never shows the desktop sharp. A client that paints its own color has the same under it, but for
+    the shell's surfaces whose blur follows their own pixels (`set_tint`): an even color would be seen
+    where they paint nothing.
+    - It is the mean over the material's place and 30 points around it, as far as a blur reaches, from a
+      grid of 16 by 16 means made once with the wallpaper's picture. A window that moves a little
+      changes a little: no fade is needed, and no frame but those it moves in.
+    - It is the wallpaper's, not that of a window behind. No picture is read back for it.
+    - While the blur is off for the whole desktop its clients know, and give the opaque form
+      themselves. That is left as it is, and the frames' bars follow it.
   - A new tint is in the next frame, on every window, with no fade.
   - On OpenGL ES the corners are cut by the blur's program. On pixman they are small pictures,
     made when the color or the shape changes. Where they are not cut (no program, a picture that
@@ -2186,8 +2203,11 @@ What a client can and cannot do today:
       arrow keys move it by 10 points, with Shift by 1, and nothing holds it at a line then.
     - *No app gets* the press, its release or any key meanwhile. The keys for the desktops, for sound and light,
       the lock and another terminal do as ever; every other key does nothing.
-    - *What ends a drag ends it*, and the window stays where it is, in reach: the lock, the session that goes
-      behind, a screen that goes or changes, a window that closes, is minimized or changes its mode.
+    - *What ends a drag ends it*, and the window stays where it is, in reach: the lock, a question for an
+      administrator, the session that goes behind, a screen that goes or changes, a window that closes, is
+      minimized or changes its mode. So does a
+      surface of the shell that takes the keyboard. A question that comes by itself takes none: it stands beside
+      the move, whose keys these still are, and the press that puts the window down is no answer to it.
     - The window has `"moving":true` in the line while it lasts. The dock's program has a screen reader say that it
       has begun, and the keys that end it.
   - Its last word is `{"dock":"look"}`, for an app that could not open: a dock that hides (below) is shown for
@@ -2520,7 +2540,7 @@ What a client can and cannot do today:
     tried with it (`src/toolkit.rs`, `comes`; step `text_offer`). The desktop's own pieces are offered it always:
     they start before the person's list is read. On a system without sequences of dead keys nobody is offered it,
     for accents would be lost.
-  - That is read from the app's process as it connects. The connection waits for it, 100 ms at most.
+  - That is read from the app's process as it connects. The connection waits for it, a second at most.
 - **The person's typing methods** (T1922, `src/typing.rs`; the same page, section 3): `"methods"` in
   `~/config/desktop/keyboard.json`, after the account's own layout, which is not said there. Korean and pinyin
   are `[{"typing": "korean"}, {"typing": "pinyin"}]`. An entry that is not known here is passed over.

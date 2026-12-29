@@ -97,7 +97,7 @@ use crate::app_scale::Placed;
 use crate::screens::ScreenId;
 use crate::blur::{Cache, MaterialDraw, MaterialElement, PxPart, draw_onto, merge, parts_px};
 use crate::damage::{App, Counted, share};
-use crate::fill::{FillElement, Tint, Tone};
+use crate::fill::{Colors, FillElement, Tone};
 use crate::frames::Frame;
 use crate::material::fill_of;
 use crate::render::{Around, OutElem, OutElems, RoundDraw, popup_from, popup_px, window_framed};
@@ -258,7 +258,7 @@ pub struct Last<'a> {
     pub scale: f64,
     /// The pass's pixels.
     pub out: Size<i32, Physical>,
-    pub tint: Tint,
+    pub colors: Colors<'a>,
     /// Whether materials are drawn.
     pub material: bool,
     /// The most pixels its picture may have, and the largest side.
@@ -814,7 +814,8 @@ impl Comp {
             return Err(format!("its picture of {w} by {h} pixels, its material of {behind}, is past the bounds"));
         }
         let material = self.material_global.drawn || self.material_global.off_for_failure;
-        let last = Last { what: What::Popup { surface, at, parts: &parts, fill }, scale, out, tint: self.tint, material, room, max_side: self.max_texture, may_halve: false };
+        let colors = Colors { tint: self.tint, ground: self.wallpaper.ground(out, scale), is_offered: self.material_global.drawn };
+        let last = Last { what: What::Popup { surface, at, parts: &parts, fill }, scale, out, colors, material, room, max_side: self.max_texture, may_halve: false };
         let (picture, place) = self.backend.keep(screen, &last)?;
         let cost = pixels(place).max(behind);
         self.leaving.spent.cost(is_front, cost);
@@ -910,7 +911,8 @@ impl Comp {
         let what = What::Window { window: w, frame, at, gone: &self.leaving.gone, within };
         let material = self.material_global.drawn || self.material_global.off_for_failure;
         let may_halve = self.backend.is_pixman() && !self.entering.has_halved() && !self.leaving.has_halved();
-        let last = Last { what, scale, out, tint: self.tint, material, room, max_side: self.max_texture, may_halve };
+        let colors = Colors { tint: self.tint, ground: self.wallpaper.ground(out, scale), is_offered: self.material_global.drawn };
+        let last = Last { what, scale, out, colors, material, room, max_side: self.max_texture, may_halve };
         let (picture, place) = self.backend.keep(screen, &last)?;
         let cost = picture.pixels();
         self.leaving.windows_spent.cost(cost);
@@ -1164,7 +1166,7 @@ where
             out.extend(render_elements_from_surface_tree(r, surface, at, last.scale, 1.0, Kind::Unspecified).into_iter().map(|e| OutElems::Surface(Counted::new(app, e))));
         }
         What::Window { window, frame, at, gone, within: w } => {
-            let around = Around { material: last.material, tint: last.tint, is_grabbed: false, is_focused: false, gone, cost: None };
+            let around = Around { material: last.material, colors: last.colors, is_grabbed: false, is_focused: false, gone, cost: None };
             window_framed(r, &mut out, window, frame, &at, last.scale, &around);
             within = Some(w);
         }
@@ -1184,7 +1186,7 @@ where
         return Err(format!("its picture of {} by {} pixels is past the bounds", region.size.w, region.size.h));
     }
     if let What::Popup { surface, parts, fill, .. } = last.what {
-        out.extend(FillElement::new(surface, fill, parts.to_vec(), None, last.tint).map(OutElems::Fill));
+        out.extend(FillElement::new(surface, fill, parts.to_vec(), None, &last.colors).map(OutElems::Fill));
         if last.material {
             out.extend(MaterialElement::new(surface, parts.to_vec(), None).map(OutElems::Material));
         }

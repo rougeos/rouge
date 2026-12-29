@@ -260,7 +260,7 @@ Props are defined by what they mean, not by any renderer's types.
 | `role` | An ARIA role name: `button`, `checkbox`, `switch`, `list`, `listitem`, `heading`, `link`, `tab`, `tablist`, `tabpanel`, `textbox`, `progressbar`, `img` (or `image`), `tree` and `treeitem`, `grid`, `row`, `columnheader` and `gridcell` (tables), `group`, … Unknown names become `group`. |
 | `label` | The accessible name. An element that has none and is named from its content (a button, a status, a row that takes the focus) is named by its texts. They stop at 400 bytes, at the end of a character, for every such role but a button, a link, a check box, a radio button and a plain menu item, which are named by the whole. |
 | `description` | The accessible description: a longer text that assistive technology offers after the name (`aria-description` in TSX). On Linux it is the object's description, on macOS its help. |
-| `assistive_refusal` | `{"with_keyboard": text, "without": text}` (`assistiveRefusal` in TSX). Assistive technology presses nothing inside the element and moves the focus to nothing inside: what it asks leaves all as it is, and a text is said, the first while the window or the surface has the keyboard, else the second. The `actions` inside are not offered; a link in a text is not covered. The pointer and the keys work as ever. For what only a key or a pointer may answer, as the system's question; given as the node is made. |
+| `assistive_refusal` | `{"with_keyboard": text, "without": text}` (`assistiveRefusal` in TSX). Assistive technology presses nothing inside the element, a dialog or a menu opened in it included, and moves the focus to nothing inside: what it asks leaves all as it is, and a text is said, the first while the window or the surface has the keyboard, else the second. The `actions` inside are not offered; a link in a text is not covered. The pointer and the keys work as ever. For what only a key or a pointer may answer, as the system's question; given as the node is made. |
 | `checked`, `disabled`, `focusable` | States. `disabled` also selects the `disabled` style. |
 | `sort` | `ascending` or `descending`: how a column header sorts its table, reported to assistive technology (absent: not sorted by this column). |
 | `multiselectable` | Several options or rows inside may be selected at once (a list box, a grid); reported to assistive technology. |
@@ -443,7 +443,9 @@ is: the frame's chrome is `bg-chrome translucent:bg-material`.
   - **The compositor paints the marked elements' background** (T815; version 2 of its protocol):
     the backend tells it the background the element resolves to, in the translucent form and in the
     opaque one, and leaves it unpainted. The compositor puts it over the blur, tinted by the
-    wallpaper's color (D238). No app is told that color, nor when it changes.
+    wallpaper's color (D238). No app is told that color, nor when it changes. Nor is it told of a frame
+    that has no room for its blur (32 are drawn at most): the compositor then puts one even color under
+    the translucent form, near the blur's own, so that the desktop never shows through it sharp.
     - So a picture an app makes of its own window (`snapshot`) does not have that background in it.
       A check that judges the chrome's color reads the compositor's picture of the screen.
     - What the element resolves to is unchanged: `node` gives its `fill` as ever.

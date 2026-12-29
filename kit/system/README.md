@@ -867,7 +867,8 @@ lines, in and out, are at the top of `menus/src/lib.rs`.
 - **Which window a registered menu is for** nobody says: the number an app gives is its own count. So it is used only while
   the window in front is its program's only main window, and that program registered one menu.
 - **What an app sends** is held to limits (`helper/src/menus/menu.rs`): 2,000 items a reading, 5 levels, 255 characters a title,
-  1 MB an answer. A menu below the fifth level is shown as a gray item. Control and direction characters are taken out,
+  1 MB an answer, and 1 MB as it is told. A menu below the fifth level is shown as a gray item. Of a menu that nobody has open
+  its title alone is passed on, however much the app says, and each is read four times a second at the most. Control and direction characters are taken out,
   and none of it goes in a log.
 - **Its own memory** is limited to 64 MB, five times what it needs for the largest menus that it reads. Past that it ends, and the shell starts it again after a pause.
 - **An app that does not answer** in a second is `silent`, and holds up nothing: the menu of the window in front is a task
@@ -877,10 +878,12 @@ lines, in and out, are at the top of `menus/src/lib.rs`.
 - **What did not work is tried again** after 1, 2, 4 and 8 seconds, and then no more: the reading of a menu, since an app may be on
   the bus before its menu is, the subscription to its changes, and a question that the bus did not answer in time. A change that the app
   tells of does not go round those pauses, and after the last one it has the menu read again 8 seconds after the last time at the earliest.
-- **A menu that the person opened** is closed in the app whatever happens: also if the app was slow, if it could not
+- **A menu that the person opens** is read with the menus in it, and again as the app changes it, four times a second at the
+  most. The app is told that it opened, and not of a menu in it. It is closed in the app whatever happens: also if the app was slow, if it could not
   be read, or if another window came to the front.
 - **A press** is sent once, to the window in front only, and never again. One that surely was not sent is answered `refused`.
-- **It ends** with its input, and with the bus. What a connection has registered is told to the shell within a second of a
+- **It ends** with its input, and with the bus. A menu that is open as its input ends is closed in its app first, if that
+  takes no longer than 200 ms. What a connection has registered is told to the shell within a second of a
   change, a line for each connection, and the shell gives those lines to the program it starts next, since Qt 5 registers only once.
   They are in before the first call is read. Only the bus's word that a connection has gone deletes one: while the bus says nothing it is asked
   again, and in the end the line stays with the shell.

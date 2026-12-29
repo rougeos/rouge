@@ -285,7 +285,7 @@ impl Asking {
     fn tells(&mut self, answer: Answer) {
         let Some(stand) = &mut self.stand else { return };
         (stand.sign, stand.until, stand.why) = match answer {
-            Answer::Wrong { seconds } => (Some(Sign::Wrong), until(seconds), None),
+            Answer::Wrong { seconds, .. } => (Some(Sign::Wrong), until(seconds), None),
             Answer::Early { seconds } => (Some(Sign::Wait), until(seconds), None),
             Answer::Busy => (Some(Sign::Wait), None, None),
             Answer::Unavailable { reason } => (Some(Sign::Cannot), None, Some(reason)),
@@ -631,6 +631,7 @@ impl Comp {
             "number": ask.question.to_string(), "screen": stand.output.name(), "what": ask.what, "thing": ask.thing,
             "people": ask.people, "more": ask.more_people, "by": ask.by, "moreBy": ask.more_by, "chosen": stand.by,
             "typed": typed, "caps": is_caps, "check": check, "until": stand.until, "why": stand.why,
+            "layouts": self.typing_at_lock(),
         }))
     }
 
@@ -756,7 +757,7 @@ mod tests {
         let word = |line: String| Event::Said(serde_json::from_str(&line).unwrap());
         let ask = |n: u64| word(format!(r#"{{"say":"ask","question":{n},"what":"app_data"}}"#));
         let ended = |n: u64| word(format!(r#"{{"say":"ended","question":{n},"how":"time"}}"#));
-        let wrong = || Event::Answered(7, Answer::Wrong { seconds: 60 });
+        let wrong = || Event::Answered(7, Answer::Wrong { seconds: 60, password_set: None });
         let over = || Event::Answered(7, Answer::Unavailable { reason: "over".into() });
         // Each of these happens to question 7 where it stands, or where there is none.
         let begin = |at: &str| match at {
