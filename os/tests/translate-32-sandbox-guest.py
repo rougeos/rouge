@@ -176,6 +176,8 @@ def main():
     os.makedirs(WORK, exist_ok=True)
     os.chmod(WORK, 0o755)
     try:
+        # The person's service manager, through which each command of theirs runs.
+        out["manager"] = fg.manager(user)["state"]
         if len(sys.argv) > 2:
             trial(user, sys.argv[2], out)
         else:
