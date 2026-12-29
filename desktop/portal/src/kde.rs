@@ -4,7 +4,13 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
-use crate::appearance::{ACCENT, Appearance, Scheme, Setting, Value};
+use kit_core::accent::{Accent, Part, contrast};
+use kit_core::style::Color;
+
+use crate::appearance::{Appearance, Scheme, Setting, Value};
+
+/// The contrast that words need on what is under them.
+const READS: f64 = 4.5;
 
 /// The colors of light, or of dark: red, green and blue.
 pub struct Look {
@@ -14,15 +20,9 @@ pub struct Look {
     button: [u8; 3],
     ink: [u8; 3],
     faint: [u8; 3],
-    link: [u8; 3],
     negative: [u8; 3],
     neutral: [u8; 3],
     positive: [u8; 3],
-    /// Ours. An accent of the person's own takes its place.
-    accent: [u8; 3],
-    /// White, and our dark ink: what is written on an accent.
-    on_accent: [u8; 3],
-    accent_ink: [u8; 3],
 }
 
 include!("kde-colors.rs");
@@ -49,10 +49,16 @@ pub const NAMESPACES: [&str; 10] = [GENERAL, MANAGER, ICONS, WINDOW, HEADER, VIE
 pub fn settings(appearance: &Appearance) -> Vec<Setting> {
     let is_dark = appearance.scheme == Scheme::Dark;
     let look = if is_dark { &DARK } else { &LIGHT };
-    let is_ours = appearance.accent == ACCENT;
-    let accent = if is_ours { look.accent } else { appearance.accent };
-    let link = if is_ours { look.link } else { accent };
-    let on_accent = if contrast(look.on_accent, accent) >= 4.5 { look.on_accent } else { look.accent_ink };
+    // The framework's rule (design/accent.md), which for our own accent gives the theme's values.
+    let [red, green, blue] = appearance.accent;
+    let rule = Accent::of(solid([red, green, blue]));
+    let of = |part| {
+        let color = rule.color(part, is_dark, solid(look.ink));
+        [color.r, color.g, color.b]
+    };
+    let (accent, on_accent) = (of(Part::Accent), of(Part::AccentInk));
+    // In light the accent is too pale to read as words, and its pressed color less often.
+    let words = if is_dark { accent } else { of(Part::AccentActive) };
     // High contrast has no tokens of its own: the faint words are written as the others.
     let faint = if appearance.is_high_contrast { look.ink } else { look.faint };
     let text = |namespace, key, value| Setting { namespace, key, value: Value::Text(value) };
@@ -60,28 +66,34 @@ pub fn settings(appearance: &Appearance) -> Vec<Setting> {
     all.push(text(GENERAL, "fixed", FIXED));
     all.push(text(MANAGER, "activeFont", FONT));
     all.push(text(ICONS, "Theme", if is_dark { "breeze-dark" } else { "breeze" }));
-    // Of each group: its background, the other one for every second row, and the words on it.
-    for (namespace, back, other, ink, faint) in [
-        (WINDOW, look.window, look.other, look.ink, faint),
-        (HEADER, look.window, look.other, look.ink, faint),
-        (VIEW, look.view, look.other, look.ink, faint),
-        (BUTTON, look.button, accent, look.ink, faint),
-        (TOOLTIP, look.other, look.view, look.ink, faint),
-        (COMPLEMENTARY, look.window, look.other, look.ink, faint),
-        (SELECTION, accent, accent, on_accent, on_accent),
+    // Of each group: its background and the other one for every second row. In the selection every word
+    // is the accent's ink: the accent on itself would not be seen.
+    for (namespace, back, other) in [
+        (WINDOW, look.window, look.other),
+        (HEADER, look.window, look.other),
+        (VIEW, look.view, look.other),
+        (BUTTON, look.button, look.other),
+        (TOOLTIP, look.other, look.view),
+        (COMPLEMENTARY, look.window, look.other),
+        (SELECTION, accent, accent),
     ] {
+        let is_selection = namespace == SELECTION;
+        let ink = if is_selection { on_accent } else { look.ink };
+        // Words in the accent where they can be read on both, else the ink.
+        let link = if !is_selection && [back, other].iter().all(|&under| contrast(solid(words), solid(under)) >= READS) { words } else { ink };
+        let state = |color| if is_selection { on_accent } else { color };
         all.extend(
             [
                 ("BackgroundNormal", back),
                 ("BackgroundAlternate", other),
                 ("ForegroundNormal", ink),
-                ("ForegroundInactive", faint),
-                ("ForegroundActive", accent),
+                ("ForegroundInactive", state(faint)),
+                ("ForegroundActive", link),
                 ("ForegroundLink", link),
                 ("ForegroundVisited", link),
-                ("ForegroundNegative", look.negative),
-                ("ForegroundNeutral", look.neutral),
-                ("ForegroundPositive", look.positive),
+                ("ForegroundNegative", state(look.negative)),
+                ("ForegroundNeutral", state(look.neutral)),
+                ("ForegroundPositive", state(look.positive)),
                 ("DecorationFocus", accent),
                 ("DecorationHover", accent),
             ]
@@ -103,23 +115,14 @@ pub fn file(appearance: &Appearance) -> String {
     groups.into_iter().map(|(group, lines)| format!("[{group}]\n{lines}\n")).collect()
 }
 
-/// WCAG's contrast of two colors.
-fn contrast(one: [u8; 3], other: [u8; 3]) -> f64 {
-    let light = |color: [u8; 3]| {
-        let [red, green, blue] = color.map(|byte| {
-            let part = f64::from(byte) / 255.0;
-            if part <= 0.04045 { part / 12.92 } else { ((part + 0.055) / 1.055).powf(2.4) }
-        });
-        0.2126 * red + 0.7152 * green + 0.0722 * blue + 0.05
-    };
-    let (one, other) = (light(one), light(other));
-    one.max(other) / one.min(other)
+fn solid([red, green, blue]: [u8; 3]) -> Color {
+    Color { r: red, g: green, b: blue, a: 255 }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::appearance::NAMESPACES as ALL;
+    use crate::appearance::{ACCENT, NAMESPACES as ALL};
 
     fn read(text: &str) -> Appearance {
         Appearance::parse(text.as_bytes()).expect(text).0
@@ -148,17 +151,57 @@ mod tests {
     }
 
     #[test]
-    fn light_dark_high_contrast_and_two_accents() {
+    fn light_dark_and_high_contrast() {
         for (text, expected) in [
             ("{}", ["229,229,229", "26,26,26", "107,107,107", "240,177,0", "26,26,26", "149,108,0", "RougeLight-f0b100", "breeze"]),
             (r#"{"colorScheme":"dark"}"#, ["24,24,24", "231,231,231", "155,155,155", "208,135,0", "26,26,26", "208,135,0", "RougeDark-f0b100", "breeze-dark"]),
             (r#"{"colorScheme":"light","contrast":"high"}"#, ["229,229,229", "26,26,26", "26,26,26", "240,177,0", "26,26,26", "149,108,0", "RougeLight-f0b100-high", "breeze"]),
             (r#"{"colorScheme":"dark","contrast":"high"}"#, ["24,24,24", "231,231,231", "231,231,231", "208,135,0", "26,26,26", "208,135,0", "RougeDark-f0b100-high", "breeze-dark"]),
-            (r##"{"accentColor":"#9141ac"}"##, ["229,229,229", "26,26,26", "107,107,107", "145,65,172", "255,255,255", "145,65,172", "RougeLight-9141ac", "breeze"]),
-            (r##"{"colorScheme":"dark","accentColor":"#2ec27e"}"##, ["24,24,24", "231,231,231", "155,155,155", "46,194,126", "26,26,26", "46,194,126", "RougeDark-2ec27e", "breeze-dark"]),
         ] {
             assert_eq!(told(text), expected, "{text}");
         }
+    }
+
+    #[test]
+    fn an_accent_of_their_own_goes_by_the_framework_s_rule() {
+        let written = |color: Color| format!("{},{},{}", color.r, color.g, color.b);
+        // The last takes neither white nor our dark ink at 4.5:1.
+        for (accent, is_dark) in [([0x91, 0x41, 0xac], false), ([0x2e, 0xc2, 0x7e], true), ([0x77, 0x77, 0x77], false)] {
+            let a = Appearance { accent, scheme: if is_dark { Scheme::Dark } else { Scheme::Light }, ..Appearance::default() };
+            let rule = Accent::of(solid(accent));
+            assert_eq!(get(&a, "Colors:Selection", "BackgroundNormal"), written(rule.color(Part::Accent, is_dark, Color::BLACK)), "{accent:?}");
+            assert_eq!(get(&a, "Colors:Selection", "ForegroundNormal"), written(rule.color(Part::AccentInk, is_dark, Color::BLACK)), "{accent:?}");
+        }
+        assert_eq!(get(&Appearance { accent: [0x77, 0x77, 0x77], ..Appearance::default() }, "Colors:Selection", "ForegroundNormal"), "0,0,0");
+    }
+
+    /// Every foreground of every group on both its backgrounds, over a grid of accents. The faint words
+    /// and the three states are the design's own tokens, whatever the accent, and are only held to what
+    /// they have on the darkest button.
+    #[test]
+    fn every_word_can_be_read_on_its_ground() {
+        let steps = [0, 51, 102, 153, 204, 255];
+        let grid = steps.iter().flat_map(|&r| steps.iter().flat_map(move |&g| steps.iter().map(move |&b| [r, g, b])));
+        let mut low = Vec::new();
+        for accent in grid.chain([ACCENT, [0x77, 0x77, 0x77]]) {
+            for scheme in [Scheme::Light, Scheme::Dark] {
+                let all = settings(&Appearance { accent, scheme, ..Appearance::default() });
+                let color = |namespace: &str, key: &str| match all.iter().find(|s| s.namespace == namespace && s.key == key).map(|s| s.value) {
+                    Some(Value::Rgb(color)) => solid(color),
+                    _ => panic!("{namespace} {key}"),
+                };
+                for group in all.iter().filter(|s| s.key.starts_with("Foreground")) {
+                    let of_the_design = group.namespace != SELECTION && ["Inactive", "Negative", "Neutral", "Positive"].iter().any(|end| group.key.ends_with(end));
+                    for ground in ["BackgroundNormal", "BackgroundAlternate"] {
+                        let found = contrast(color(group.namespace, group.key), color(group.namespace, ground));
+                        if found < if of_the_design { 2.3 } else { READS } {
+                            low.push(format!("{accent:?} {scheme:?} {} {} on {ground}: {found:.2}", group.namespace, group.key));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(low.is_empty(), "{} too faint: {:#?}", low.len(), low.iter().take(8).collect::<Vec<_>>());
     }
 
     /// The portal answers from `Appearance::settings`: what the file holds is exactly what it holds

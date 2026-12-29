@@ -421,20 +421,33 @@ def kde_names(bus):
         told = heard.kde[:]
         check("turned dark: the changed ones are signaled, the scheme's name last", len(told) > 20 and told[-1] == (GENERAL, "ColorScheme", "RougeDark-f0b100"), told[-3:])
         check("and the answer is dark", bus.read(WINDOW, "BackgroundNormal") == "24,24,24", bus.read(WINDOW, "BackgroundNormal"))
-        # The writer's file, put in its place after the change: told under KDE's names once more.
-        look = bus.work / "home/.local/share/icons/rouge-look"
-        look.mkdir(parents=True, exist_ok=True)
         bus.put({"colorScheme": "light"})
         until(lambda: heard.kde[-1:] == [(GENERAL, "ColorScheme", "RougeLight-f0b100")])
         until(lambda: False, 0.3)
-        heard.kde.clear()
-        heard.signals.clear()
-        (look / ".new").write_text("[General]\n")
-        (look / ".new").rename(look / "kdeglobals")
-        until(lambda: heard.kde[-1:] == [(GENERAL, "ColorScheme", "RougeLight-f0b100")])
-        until(lambda: False, 0.25)
-        check("KDE's file of ours replaced: KDE's values told again, and no other", len(heard.kde) == 93 and heard.signals == [], (len(heard.kde), heard.signals))
-        shutil.rmtree(look)
+
+        def written(what):
+            """The writer's file, put in its place with no change of the settings."""
+            heard.kde.clear()
+            heard.signals.clear()
+            (look / ".new").write_text(f"[General]\n# {what}\n")
+            (look / ".new").rename(look / "kdeglobals")
+            until(lambda: len(heard.kde) >= 93)
+            until(lambda: False, 0.25)
+            check(f"KDE's file of ours {what}: KDE's values told again, and no other", len(heard.kde) == 93 and heard.signals == [], (len(heard.kde), heard.signals))
+
+        # Not there as the program starts, nor the folders above it.
+        data = bus.work / "home/.local"
+        shutil.rmtree(data, ignore_errors=True)
+        look = data / "share/icons/rouge-look"
+        look.mkdir(parents=True)
+        written("in a folder made while it runs")
+        look.rename(look.with_name("gone"))
+        look.mkdir()
+        written("in a folder put in the old one's place")
+        shutil.rmtree(data / "share/icons")
+        look.mkdir(parents=True)
+        written("after the icons folder went and came")
+        shutil.rmtree(data)
     bus.put({})
     until(lambda: bus.read(APPEARANCE, "color-scheme") == 0)
     for namespace, key in ((GENERAL, "secret-word"), (KDE + "secret-word", "font"), (KDE + "General", "")):

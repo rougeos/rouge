@@ -138,7 +138,7 @@ async fn serve(
     if matches!(tokio::time::timeout(FIRST_READ, file.wait_for(Option::is_some)).await, Ok(Err(_))) {
         return Err(settings::UNREAD.into());
     }
-    let (show, shown) = watch::channel(file.borrow().unwrap_or_default());
+    let (show, shown) = watch::channel(settings::values(file.borrow().unwrap_or_default()));
     let (tell, events) = mpsc::channel(EVENTS);
     let gate = dialogs::Gate::default();
     let (tell_awake, awake_events) = mpsc::channel(EVENTS);

@@ -9,7 +9,10 @@ pub use crate::kde::file as kde_file;
 /// Our accent, `--color-accent` of `kit/design/theme.css` in light. The portal carries one accent
 /// for light and dark; the dark one would turn orange in libadwaita, which rounds it
 /// (desktop/docs/proposals/other-toolkits-look.md).
-pub(crate) const ACCENT: [u8; 3] = [0xf0, 0xb1, 0x00];
+pub const ACCENT: [u8; 3] = [0xf0, 0xb1, 0x00];
+
+/// The person's file is some hundred bytes. A longer one is not taken.
+pub const MAX: u64 = 16 * 1024;
 
 /// The portal's own keys.
 const APPEARANCE: &str = "org.freedesktop.appearance";
@@ -93,11 +96,13 @@ pub struct Appearance {
     pub is_high_contrast: bool,
     pub is_motion_reduced: bool,
     pub shortcut_key: ShortcutKey,
+    /// Not served: whether GTK's apps are given our colors (`rouge-gtk-style`).
+    pub is_coloring_other_apps: bool,
 }
 
 impl Default for Appearance {
     fn default() -> Self {
-        Self { scheme: Scheme::NoPreference, accent: ACCENT, is_high_contrast: false, is_motion_reduced: false, shortcut_key: ShortcutKey::Command }
+        Self { scheme: Scheme::NoPreference, accent: ACCENT, is_high_contrast: false, is_motion_reduced: false, shortcut_key: ShortcutKey::Command, is_coloring_other_apps: false }
     }
 }
 
@@ -159,6 +164,7 @@ impl Appearance {
                 _ => None,
             }),
             is_motion_reduced: take(&file, "isMotionReduced", default.is_motion_reduced, &mut wrong, Json::as_bool),
+            is_coloring_other_apps: take(&file, "isColoringOtherApps", default.is_coloring_other_apps, &mut wrong, Json::as_bool),
             // Another file's: the reader of both puts it here.
             shortcut_key: default.shortcut_key,
         };

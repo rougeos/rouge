@@ -21,6 +21,9 @@ serde_json = { version = "1", default-features = false, features = ["std"] }
 rustix = { version = "1", default-features = false, features = ["std", "event", "fs", "process", "time"] }
 # Who is at the other end of a socket (os/peer). It needs only `libc`, which the lock file has.
 rouge-peer = { path = "../../os/peer" }
+# The rules of default apps, by which the browser is found (kit/crates/core/src/apps). What it
+# brings besides ours is MIT or Apache 2.0.
+kit-core = { path = "../../kit/crates/core" }
 
 [features]
 # For checks on a machine without login sessions, where `rouge-peer` refuses everybody: the socket of
