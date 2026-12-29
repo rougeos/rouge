@@ -759,6 +759,8 @@ shares no build with the renderer.
   - **The setup of a new computer** (`os/services/setup`) runs in a session of this class too, which is nobody's. It
     is told from this screen by `--start open`, as the sign-in screen never opens: it has the program that `--shell`
     names and a socket, asks nobody who can sign in, and is not locked, as nothing could open it (T2432).
+    On the stick that installs nobody answers `systemctl --user`: such a start says so in its log and goes on, where a
+    person's desktop ends (T2512).
   - **Who is chosen** is known to the compositor alone: whoever signed in last, or else the first of the list. Left and
     Right choose the one before or after, while nothing is typed, and Escape the one it began with. Where the chosen
     person leaves the list, what was typed goes, and the next one is chosen, or else the one before (T2472).
