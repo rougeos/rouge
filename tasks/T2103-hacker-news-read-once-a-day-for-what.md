@@ -5,7 +5,7 @@ status: in-progress
 owner: t-daily-news
 area: os
 created: 2026-12-27
-updated: 2026-12-28T08:00Z
+updated: 2026-12-29T10:34Z
 blocked: The next reading is on 2026-12-29.
 ---
 
@@ -49,3 +49,4 @@ The rule stands in `agents/coordinators.md`. One agent reads for all areas; the 
   - Power measurements on Apple's M4: for the Mac's coordinator, with the doubts of the discussion (T2274).
   - The rule itself is made clearer in four points.
 - 2026-12-28T08:00Z blocked: The next reading is on 2026-12-29.
+- 2026-12-29T10:34Z 2026-12-29: six items read. To act on: OpenSSH 10.7 (written in T1693). To keep in mind: the registry of Ansible was broken into, and our build takes nothing from a registry without a pinned sum (AGENTS.md's rule; not checked again today); the Linux manual pages have lost their paid maintainer. The rest changes nothing for us.

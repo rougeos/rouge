@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T09:20Z
+updated: 2026-12-29T10:43Z
 parent: T498
 ---
 
@@ -58,3 +58,4 @@ Both are done once, in the base, so that every app shows the same. Agreed with t
   - Still for the test PC: the names of its real outputs, the screen's own name from the screen, and headphones when one is plugged in.
 - 2026-12-29T09:20Z The missing rows are written and read, for image 26: the names of inputs, two outputs of one kind, a screen's own name, headphones and a digital output, and that the identifiers which apps keep do not change. Each was seen red without our rules, in a virtual machine.
   - Left: these rows on image 26, and a look at the real outputs on the test computer, in the sound menu, Settings and an app.
+- 2026-12-29T10:43Z On the test PC with image 24: the connected screen is chosen and shows its own name; beside it stand Digital Output and, for sound coming in, Line In. The sound menu, Settings and an app are given the same name. Left: the rows on image 26.

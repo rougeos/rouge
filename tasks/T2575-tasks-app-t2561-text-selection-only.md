@@ -1,11 +1,11 @@
 ---
 id: T2575
 title: Tasks app (T2561): text selection only selects a single line
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T10:16Z
+updated: 2026-12-29T10:59Z
 parent: T2561
 ---
 
@@ -35,3 +35,9 @@ Investigate why dragging across a multi-line wrapped paragraph in the Tasks app 
   - Two were the new check's own (it used places from before the page moved), repaired and green since.
   - One is the word list's old fault, which the 70th build repaired; the branch is from before it.
   - It lands with the 71st build. The owner has the app already, by one command.
+- 2026-12-29T10:59Z done
+
+## Result
+
+On main with the desktop's 71st build (7fa4482bd6). A drag selects over wrapped lines and from one paragraph into the next, and Command-C copies all of it.
+Checked on Linux and on a Mac. The owner's app has had it since the morning.

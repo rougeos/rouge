@@ -5,7 +5,7 @@ status: in-progress
 owner: t878-question
 area: os
 created: 2026-12-23
-updated: 2026-12-29T08:23Z
+updated: 2026-12-29T11:15Z
 ---
 
 ## Goal
@@ -301,3 +301,5 @@ A firmware update being written always holds a restart, whatever you choose here
   - Next it is joined with the twenty-fifth image and tried there.
 - 2026-12-29T06:43Z base/joint-25 merged into base/admin-question (a37761fda8, local, not pushed): accounts, leave and peer suites and check-sources pass.
 - 2026-12-29T08:23Z In the twenty-fifth image, which gets its full run once the twenty-fourth is on main.
+- 2026-12-29T10:03Z In the twenty-fifth image, whose full run (52484854570) is building its images; no agent is at work on it until that run is read.
+- 2026-12-29T11:15Z In image 25. Its first full run was right but for one row of a test, which was older than the rule it checks; the test is corrected and runs again now.

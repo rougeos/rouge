@@ -1,11 +1,11 @@
 ---
 id: T2560
 title: Sidebar — Tell keyboard focus in Favorites apart from focus on the divider
-status: in-progress
-owner: t2560-sidebar-focus
+status: done
+owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T08:56Z
+updated: 2026-12-29T10:59Z
 parent: T776
 ---
 
@@ -31,3 +31,11 @@ Check Sidebar beside SplitView with no matching selection. Keep this in the shar
 - 2026-12-29T08:56Z Ready for the 71st build: kit/t2560-sidebar-focus a695858663, read and its light picture looked at.
   - With no row chosen, the first row has the ring, never the whole sidebar; Down, Return and Space choose it.
   - 711 checks on each processor, none failed.
+- 2026-12-29T10:37Z Joined into the 71st build (kit/joint-71). Its author's session has ended. Left: the coordinator's look at the canvas entry, the kit run 52498517696, and the landing.
+- 2026-12-29T10:37Z assigned: kit-coordinator
+- 2026-12-29T10:59Z done
+
+## Result
+
+On main with the desktop's 71st build (7fa4482bd6). With no row chosen, the ring stands on the sidebar's first row and never around the whole sidebar.
+The coordinator looked at its picture. Lists and tables follow in T2571.

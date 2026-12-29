@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T10:47Z
-blocked: Waiting for desktop 70’s installed menu and service checks, desktop 71’s combined and installed microphone checks and T372 design review. The single active output matched on image 24. The additional sound cases remain in T2477.
+updated: 2026-12-29T11:01Z
+blocked: Waiting for the installed Settings menu and service trials, a saved microphone change with a test recorder on desktop 71 or later, and the design review in T372. Additional Sound cases are in T2477.
 parent: T118
 ---
 
@@ -362,3 +362,5 @@ Kit is designing the layout in T372. Start with one real setting or status, such
   - This verifies one connected output. T2477 tracks the remaining checks for inputs, repeated output types and stable identifiers on image 26.
 - 2026-12-29T10:45Z blocked: Waiting for desktop 70’s installed menu and service checks, desktop 71’s combined and installed microphone checks and T372 design review. The single active output matched on image 24. The additional sound cases remain in T2477.
 - 2026-12-29T10:47Z Checked the desktop 71 candidate at a2ac14fac6 against the T2445 note. All five Settings switches have their visible wording in a SectionRow. Their accessibility labels stay on the switches. No code change needed.
+- 2026-12-29T11:01Z Desktop 71 landed on main at 7fa4482bd6. Compared all of Settings at 9c99794ef7 and the four microphone service files at 8c23c71146 with the tested branches d2ebb9c428 and e0b3a39618. Both trees match. OS has the recorder trial steps.
+- 2026-12-29T11:01Z blocked: Waiting for the installed Settings menu and service trials, a saved microphone change with a test recorder on desktop 71 or later, and the design review in T372. Additional Sound cases are in T2477.

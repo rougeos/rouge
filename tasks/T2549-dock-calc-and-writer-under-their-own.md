@@ -2,10 +2,10 @@
 id: T2549
 title: Dock: Calc and Writer under their own icons, not LibreOffice's
 status: queued
-owner: t2549-part-icons
+owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T09:05Z
+updated: 2026-12-29T10:59Z
 ---
 
 ## Goal
@@ -37,3 +37,5 @@ A package may name its launcher entries only below its own id. So a window's wor
 - 2026-12-29T06:38Z Both outside readings received, judged. One repair round on the branch, then it joins the 71st build.
 - 2026-12-29T08:32Z Repair round after the two readings built on the branch, head a955c16b2e; last hosted runs under way.
 - 2026-12-29T09:05Z Head a955c16b2e is green on both processors (gh-52482438968 aarch64, gh-52482456730 x86_64): 711 unit, 156 behavior steps, 58 Node tests, types and locale check; each repair's fault seen red on aarch64. Handed to the Kit coordinator; not landed.
+- 2026-12-29T10:59Z On main with the desktop's 71st build (7fa4482bd6). Left: the coordinator's look with LibreOffice on the test computer, once an image has it.
+- 2026-12-29T10:59Z assigned: kit-coordinator
