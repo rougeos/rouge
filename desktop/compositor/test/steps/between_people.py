@@ -353,7 +353,9 @@ def program(hc, renderer, target, rt, say):
         a.say(say="get_ready", change=3, picked=True)
         ok = hc.wait_for(lambda: d.told()["n"] > told and not d.told()["rests"], 3, 0.02)
         a.say(say="lock", change=3)
-        say(ok and until(lambda t: t["rests"]), f"the change is given up: it rests again: {d.told()}")
+        # (Its answer has come too: the words after it are counted from here.)
+        ok = ok and until(lambda t: t["rests"]) and hc.wait_for(lambda: l.words()[-1:] == [("locked", 3)], 2, 0.01)
+        say(ok, f"the change is given up: it rests again: {d.told()}")
 
         told, n = d.told()["n"], len(a.words)
         a.say(say="get_ready", change=4, picked=True)

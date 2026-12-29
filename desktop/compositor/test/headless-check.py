@@ -17031,7 +17031,8 @@ def corners_any(renderer, target, work):
             # (3 of 255 here) from one cut of both.
             judge(i, f"the material {seen}", seen, allowed=6)
             pr2, i2 = opened(200, 120, "aa5533", (140, 120))
-            judge(i2, "opaque, its top-left corner over the material", C2, back=pixel(pic(), *at), corners=("tl",))
+            # (Its corner is at the point that `seen` was read at, before there was a window there.)
+            judge(i2, "opaque, its top-left corner over the material", C2, back=seen, corners=("tl",))
             text = open(log.name, errors="replace").read()
             check(("no rounding program (test)" in text) == without and "could not be cut" not in text,
                   f"{name}: the way asked, and no corner that could not be cut in the log (T563)")
@@ -19981,9 +19982,11 @@ def desktop_corners(renderer, target, work):
                   f"{name}: the lock's cover is whole: locked {locked}, the screen's corners {corner(lk)} (T431)")
             ask(ctl, {"cmd": "unlock"})
             opened = stage_is(ctl, "open")
-            _, _, un = pic(ctl)
-            check(opened and close(pixel(un, 0, top), (0, 0, 0)) and close(pixel(un, pw - 1, ph - 1), (0, 0, 0)),
-                  f"{name}: after the lock opens the corners are there: open {opened}, {pixel(un, 0, top)}, {pixel(un, pw - 1, ph - 1)} (T431)")
+            # (The stage is said before the frame that shows it.)
+            seen = lambda: (lambda un: [pixel(un, 0, top), pixel(un, pw - 1, ph - 1)])(pic(ctl)[2])
+            wait_for(lambda: all(close(c, (0, 0, 0)) for c in seen()), 2, 0.05)
+            un = seen()
+            check(opened and all(close(c, (0, 0, 0)) for c in un), f"{name}: after the lock opens the corners are there: open {opened}, {un} (T431)")
             # A screen added: its own corners, at its whole size.
             added = ask(ctl, {"cmd": "test_screen_add", "width": SIZE[0], "height": SIZE[1]})
             time.sleep(0.4)
@@ -25865,17 +25868,21 @@ def opening(renderer, target, work):
         goes_back("the launcher closed", ib)
 
         # An app that does not open: the panel comes back to say so.
-        def fails(during=lambda: None, before=lambda: None):
-            """`before`, and an app started from the panel, which closes; `during`; then the panel asked for, and its next picture."""
+        def fails(during=lambda: None, before=lambda: None, comes=False):
+            """`before`, and an app started from the panel, which closes; `during`; then the panel asked for, and its next picture.
+            `comes`: it is waited for, and otherwise given the time to."""
             n = on.starts(before)
             during()
             r = on.asks(n)
             desk(f"layer-draw {PANEL} 200 120 22cc22")
-            time.sleep(0.1)
+            if comes:
+                wait_for(lambda: launcher()["open"], 0.6, 0.01)
+            else:
+                time.sleep(0.1)
             return r, launcher()["open"]
 
         ask(ctl, {"cmd": "test_motion", "x": 2, "y": 2})
-        r = fails()
+        r = fails(comes=True)
         rows = png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
         check(r == ("wrote", True) and desk("kfocus") == "kfocus other" and close(pixel(rows, SIZE[0] // 2, SIZE[1] // 2), (0x22, 0xcc, 0x22)),
               f"{renderer}: an app did not open: the panel comes back when the shell asks, with its new picture and the keyboard: {r} (T455)")
