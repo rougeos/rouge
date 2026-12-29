@@ -551,21 +551,22 @@ def endings(hc, c, q, say, ask, secret):
 
 def moved(hc, c, q, say, ask):
     """A window is moved from the dock as it comes (dock_move.rs)."""
-    c.bar("layer dock top 400 50 222222 anchor=b keyboard=none")
+    # (With a zone: one without is a dock that hides.)
+    c.bar("layer dock top 400 50 222222 anchor=b exclusive=50 keyboard=none")
     time.sleep(0.2)
     for state in ("press", "release"):
         hc.told_to(c.ctl, {"cmd": "test_button", "x": hc.SIZE[0] // 2, "y": hc.SIZE[1] - 25, "state": state})
     c.bar("feed-write " + (json.dumps({"move": hc.window(c.ctl)["id"]}) + "\n").encode().hex())
     is_moved = lambda: hc.ask(c.ctl, {"cmd": "info"})["grabs"]["pointer"]
-    was_moved = hc.wait_for(is_moved, 2)
+    assert hc.wait_for(is_moved, 2), "no window is moved from the dock"
     at = hc.window(c.ctl)
     n = q.stands(ask)
     is_still = is_moved()
     c.press(RIGHT)
     hc.told_to(c.ctl, {"cmd": "test_motion", "dx": 20, "dy": 20})
     now = hc.window(c.ctl)
-    say(was_moved and not is_still and (now["x"], now["y"]) == (at["x"], at["y"]),
-        f"a window that is moved from the dock is put down as it comes, and neither a key nor the pointer moves it: {bool(was_moved)}, {is_still}, {now['x']},{now['y']} from {at['x']},{at['y']}")
+    say(not is_still and (now["x"], now["y"]) == (at["x"], at["y"]),
+        f"a window that is moved from the dock is put down as it comes, and neither a key nor the pointer moves it: {is_still}, {now['x']},{now['y']} from {at['x']},{at['y']}")
     c.press(hc.ESCAPE)
     q.ended(n)
     c.bar("layer-destroy dock")
