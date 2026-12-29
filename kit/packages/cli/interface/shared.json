@@ -3,6 +3,7 @@
   "declaration": [
     "actions",
     "areaSurface",
+    "bannerSurface",
     "description",
     "dockSurface",
     "drawsLock",
@@ -31,13 +32,15 @@
     "reservingSurfaces",
     "restoresApps",
     "runsWithoutWindow",
+    "showsAppMenus",
     "showsAwakeApps",
     "size",
     "summary",
     "switcherSurface",
     "takesSystemKeys",
     "titleBar",
-    "usesAppsService"
+    "usesAppsService",
+    "wordsSurface"
   ],
   "environment": [
     "KIT_ADDON",

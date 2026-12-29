@@ -5,7 +5,7 @@ user namespace, which bubblewrap needs. The workflow `desktop` runs it on the ba
 virtual card, where one setting is made for it (Ubuntu keeps such namespaces from most programs).
 
     engine-limits-check.py --target DIR             each thing tried once by test/engine-probe.py in fcitx5's
-                                                    place, then Korean typed with fcitx5
+                                                    place, then Korean and pinyin typed with fcitx5
     engine-limits-check.py --target DIR --refused   on a machine that does not let the limits be made: nothing
                                                     is started without them
 
@@ -21,15 +21,17 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 
-SECONDS = 2
+SECONDS = 3
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("hc", os.path.join(HERE, "headless-check.py"))
 hc = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(hc)
 
-G, K, S, SPACE = 34, 37, 31, 57
+G, K, S, SPACE, CTRL, ONE = 34, 37, 31, 57, 29, 2
+LETTERS = dict(zip("qwertyuiopasdfghjklzxcvbnm", [*range(16, 26), *range(30, 39), *range(44, 51)]))
 failed = 0
 
 
@@ -132,8 +134,8 @@ def limits(target):
           f"with those walls taken out it sees that: {now}")
 
 
-def korean(target):
-    d = Desktop(target, "korean", HOME=os.path.join(work, "home"))
+def typed(target):
+    d = Desktop(target, "typed", HOME=os.path.join(work, "home"))
     a = None
     try:
         toolkit = os.path.join(d.rt, "libgdk-3.so.0")
@@ -152,13 +154,49 @@ def korean(target):
             status = dict(row.split(":", 1) for row in f.read().splitlines() if ":" in row)
         it = {what: status[what].split()[0] for what in ("Seccomp", "NoNewPrivs", "CapEff", "VmPeak", "VmRSS", "Threads")}
         check((it["Seccomp"], it["NoNewPrivs"], int(it["CapEff"], 16)) == ("2", "1", 0), f"it is in them itself: {it}")
+
+        def types(*codes):
+            """What is finished, and the last that was not."""
+            for code in codes:
+                d.ask(cmd="test_key", code=code)
+            hc.wait_for(lambda: not d.method()["is_busy"], 5, 0.001)
+            parts = [what.split(":") for what in json.loads(a("t heard")) if ":finished:" in what or ":unfinished:" in what]
+            return "".join(part[2] for part in parts if part[1] == "finished"), next((part[2] for part in reversed(parts) if part[1] == "unfinished"), "")
+        ends = lambda: [line for line in d.text().splitlines() if "typing method" in line]
         a("t 0 enable commit")
         a("t heard")
-        for code in (G, K, S, SPACE):
-            d.ask(cmd="test_key", code=code)
-        hc.wait_for(lambda: not d.method()["is_busy"], 5, 0.005)
-        told = [what for what in json.loads(a("t heard")) if ":finished:" in what or ":unfinished:" in what]
-        check("".join(what.split(":")[2] for what in told if ":finished:" in what) == "\ud55c ", f"Korean is typed with it: {told}, {[l for l in d.text().splitlines() if 'typing method' in l]}")
+        r = types(G, K, S, SPACE)
+        check(r[0] == "\ud55c ", f"Korean is typed with it: {r}, {ends()}")
+
+        # Pinyin, from the same start: with Control held, on through the list.
+        d.method(list=["korean", "pinyin"])
+        d.ask(cmd="test_key", code=CTRL, state="press")
+        types(SPACE, SPACE, SPACE)
+        d.ask(cmd="test_key", code=CTRL, state="release")
+        a("t 0 enable commit")
+        a("t heard")
+        now = d.method()
+        shown = types(*[LETTERS[c] for c in "nihao"])[1]
+        words = d.method()["words"]
+        r = types(ONE)[0]
+        check((now["method"], now["starts"], shown, r) == ("pinyin", 1, "ni hao", "\u4f60\u597d") and words["rows"][:1] == [r] and (len(words["rows"]), words["marked"], words["before"], words["after"]) == (9, 0, False, True),
+              f"so is pinyin, with the same start and its words: {shown}, {words}, {r}, {ends()}")
+        slowest = 0
+        for c in ("zhonghuarenmingongheguo" * 3)[:52]:
+            at = time.monotonic()
+            shown = types(LETTERS[c])[1] or shown
+            slowest = max(slowest, time.monotonic() - at)
+        with open(f"/proc/{pid}/status") as f:
+            peak = next(int(row.split()[1]) >> 10 for row in f if row.startswith("VmPeak"))
+        letters = sum(c.isascii() and c.isalpha() for c in shown)
+        check(letters == 50 and slowest < 0.25 and d.method()["starts"] == 1, f"a word as long as it may be: {letters} letters, {slowest * 1000:.0f} ms for the slowest, {peak} MB of its 256")
+        types(SPACE)
+        d.method(list=[])
+        gone = hc.wait_for(lambda: fcitx5s() == [], 3, 0.005)
+        kept = [f for f in ("user.dict", "user.history") if os.path.exists(os.path.join(d.data, "fcitx5", "pinyin", f))]
+        check(gone and kept == ["user.dict", "user.history"], f"and as it ends it has written down what it learned: {kept}")
+        d.method(on=True, method="korean")
+        hc.wait_for(lambda: d.method()["is_ready"], 6, 0.005)
 
         # Whatever way we end, it does. (Stopped, it can't end by itself for want of its line.)
         pid = fcitx5s()
@@ -205,6 +243,6 @@ with tempfile.TemporaryDirectory(prefix="rouge-engine-limits-") as work:
         refused(target)
     else:
         limits(target)
-        korean(target)
+        typed(target)
 print(f"engine limits: {'FAILED' if failed else 'all passed'}")
 sys.exit(1 if failed else 0)

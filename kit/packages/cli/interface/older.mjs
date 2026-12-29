@@ -12,7 +12,7 @@ const APP = join(dirname(fileURLToPath(import.meta.url)), "app");
 const TOP = resolve(APP, "../../../../..");
 /** The files kept, beside older.json, which holds their sums. */
 const FILES = ["app.mjs", "package.json", "main.tsx", "LICENSES.txt"];
-export const MOST_BYTES = 400 * 1024;
+export const MOST_BYTES = 480 * 1024;
 
 const sum = (file) => createHash("sha256").update(readFileSync(file)).digest("hex");
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();

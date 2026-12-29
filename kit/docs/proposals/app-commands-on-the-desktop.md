@@ -1,6 +1,6 @@
 # App menus on the desktop: the bar and the launcher (T741, T2300)
 
-**Status: a proposal. The compositor's part, `rouge-menus` and our apps' export are written; nothing shows the menus yet ("Build order").** The direction is the owner's (2026-12-28): no protocol of our own.
+**Status: a proposal. The compositor's part, `rouge-menus`, our apps' export and the launcher's commands are written ("Build order").** The direction is the owner's (2026-12-28): no protocol of our own.
 Our apps export their menus by `com.canonical.dbusmenu`, as Qt apps do, and the desktop has one path for both.
 No app may read or press another's menu. An app that declares its commands (D220) does nothing more.
 
@@ -132,8 +132,14 @@ is no menu gets an error from the app's own object, and nobody else's.
   tell the compositor nothing. Their number is the program's own count of its windows (1, 2), no window's name.
 - So such a menu is tied to a window by the process that called: the one on the Wayland connection, checked as
   above. **It is used only while the window in front is that process's only main window,** and one menu is registered. The compositor
-  says so on the feed (`isOnly`). With a second window open, nothing says whose the menu is, and a press could go to the
-  wrong window; such an app shows its name only, until a rule is found.
+  says so on the feed (`isOnly`). With a second window open, nothing says whose the menu is, and such an app shows its
+  name only. With the second window closed, the menu is back.
+- **No rule was found for several windows** (measured, Electron 45.8.2 and Qt 5.15.18). The number that comes with a menu is
+  the wrong window's when windows are shown in another order than they were made. The order in which menus come is right for
+  Electron and not for Qt 5, which says nothing of a window without a menu. Equal menus do not help either: in an Electron app
+  with one menu for all its windows an item of either acts on the window in front, but in one that makes a menu for each
+  window it acts on its own window, also behind, and nothing that is sent tells the two apart. What would lift it: a word
+  from the app which window a menu is for, as Qt 6 gives it.
 - A path may have no menu behind it (Electron without its menu library, measured): the bar shows the app's name.
 - **Qt 6 and Electron look for the name as they start:** they give no menu to a registrar that comes later. After a
   new registrar, Qt 6's address still holds, Electron registers again and Qt 5 does not (measured). So `rouge-menus`
@@ -153,6 +159,9 @@ is no menu gets an error from the app's own object, and nobody else's.
 | A title | 255 characters | cut |
 | One reply | 1 MB; each property is read by its type, and the others passed over unopened. The bus library has it in memory by then, so the bus's own limit bounds that | dropped |
 | Icons | not drawn at first; later PNG, 16 KB, 64 px | left out |
+| What the launcher reads of one app | a line of 1,048,576 characters: 2,000 items with common titles are a quarter of it | none of that app's commands |
+| How often the launcher reads | once for each opening | other menus, or another window in front, are read at the next opening |
+| Rows in the launcher | 11: 8 apps, 4 commands. An app whose name begins with what was typed is never left out for a command | the others are not shown |
 | An answer | 1 s | see below |
 | Signals from one app | 20 a second | not listened to for a second, then one reading |
 | Reading the whole menu | 3 s, and 64 menus that are filled as they open | what was read by then |
@@ -217,13 +226,17 @@ side.
    both outside readers.
 5. **Framework export**, with what changed between two publications, the sender check and addressed signals. Written, and read by
    both outside readers. A window has an address only once it has drawn a frame and has menus.
-6. **Launcher:** the front app's commands (the round-2 design).
+6. **Launcher:** the front app's commands (the round-2 design). Written, for our own apps: they need the name
+   `com.rougeos.Menus` alone, so the registrar's is not taken yet. The menus are read once as the launcher opens. An answer
+   that comes after the first letter counts from the next one, so that no row moves under a hand. Commands that can run
+   no more, as another window is in front or the app has other menus, go at once: they are the last rows.
+   The list of shortcuts, in the same panel at Command-?: written. It has the shortcuts of the app in front and those of
+   the desktop that it can run.
 7. **Bar:** menus that open and follow changes (D80).
 8. Menus in Files and Preview (apps).
 9. Later: apps that register several windows' menus, X11 windows, GTK menus, `xdg-dbus-annotation`, icons.
 
-Steps 6 and 7 are switched on together, since the name that both need takes Qt's and Electron's menus out of their
-windows.
+The registrar's name is taken only once the bar shows menus too, since it takes Qt's and Electron's out of their windows.
 
 Checks, each seen to fail first: another sandboxed app is refused (with and without a talk permission); a call from a
 program that is not the desktop is refused; a window naming another app's menu shows none; no title on a broadcast;
@@ -242,9 +255,10 @@ By the coordinator of the framework, 2026-12-28:
 1. D151 names the proposed standard for our apps. This direction replaces that: the record and spec need the change.
 2. To be tried on an image (T2367): Qt's and Electron's menus from a sandbox, the filter, and the bus (`dbus-daemon`)
    giving the peer's `ProcessFD`, so that a process number used again is never taken for the old one.
-3. An app must compute gray and ticked as of its own window while the launcher has the keyboard. To be checked.
-4. Which of an app's windows a registered menu belongs to, when a process has several ("The registrar"). To be measured with Qt 5
-   and Electron before steps 6 and 7 go on, since an app has already taken the menu out of those windows.
+3. Gray and ticked are as of the app's own window while the launcher has the keyboard: a field there keeps its edits
+   (`commands.the-field` in `apps/shell-launcher/test/commands.py`).
+4. Before the registrar's name is taken: Qt 5 and Electron apps with several windows would then have their menus nowhere,
+   as they have taken them out of their windows and nothing says which is whose ("The registrar").
 5. The owner's: may installed apps show their menus in the bar and the launcher (D184)? If not, their sandbox must not
    see the registrar's name either, or Qt and Electron would take the menu out of their window with nowhere to show it.
    If so, each sandbox needs a right: our apps to see who has `com.rougeos.Menus`, Qt 5 and Electron to talk to the

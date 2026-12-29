@@ -35,6 +35,11 @@ if (process.argv[2] === "area") {
     say("canLock", canLock);
     say("sent", askForLock());
   }).now ?? null);
+} else if (process.argv[2] === "behind") {
+  globalThis.__kitShellFeed = 3;
+  const { watchBehind } = await import("../src/index.ts");
+  const say = (...what) => process.stdout.write(`SAW ${JSON.stringify(what)}\n`);
+  say("at first", watchBehind((isBehind) => say(isBehind)).now ?? null);
 } else if (process.argv[2] === "levels") {
   globalThis.__kitShellFeed = 3;
   const { sayLevel, watchSystemKeys } = await import("../src/index.ts");
@@ -66,12 +71,24 @@ if (process.argv[2] === "area") {
   say("at first", watchTyping((typing) => {
     say(typing ?? null);
     if (typing?.on === 0) {
-      askForTyping(typing.methods[1]);
-      askForTyping(typing.methods[0]);
+      typing.methods.toReversed().forEach(askForTyping);
     }
   }).now ?? null);
   // Before any line: nothing is said.
   askForTyping({ typing: "korean" });
+} else if (process.argv[2] === "words") {
+  globalThis.__kitShellFeed = 3;
+  const { chooseWord, sayWordsDrawn, watchWords } = await import("../src/index.ts");
+  const say = (...what) => process.stdout.write(`SAW ${JSON.stringify(what)}\n`);
+  say("at first", watchWords((words) => {
+    say(words ?? null);
+    if (words) {
+      sayWordsDrawn(words.number);
+      chooseWord(words.number, 1);
+    }
+  }).now ?? null);
+  // With no words there is nothing to say.
+  sayWordsDrawn(1);
 } else if (process.argv[2] === "awake") {
   globalThis.__kitShellFeed = 3;
   const { askToStayAwake, sayOfAwakeApp, watchAwake } = await import("../src/index.ts");
@@ -97,6 +114,18 @@ if (process.argv[2] === "area") {
   watchCapsLock((isOn) => {
     process.stdout.write(`SAW ${JSON.stringify(isOn ?? null)}\n`);
     openLauncher();
+  });
+} else if (process.argv[2] === "launcherView") {
+  globalThis.__kitShellFeed = 3;
+  const { goToLauncherView, sayLauncherDrawn, watchLauncher, watchLauncherView } = await import("../src/index.ts");
+  // Before any line: nothing is said.
+  goToLauncherView("shortcuts");
+  const say = (what) => process.stdout.write(`SAW ${JSON.stringify(what)}\n`);
+  watchLauncher(say);
+  watchLauncherView(({ view, number }) => {
+    say(view);
+    if (view === "shortcuts") goToLauncherView("apps");
+    else sayLauncherDrawn(number);
   });
 } else if (process.argv[2] === "apps") {
   globalThis.__kitShellFeed = 3;
@@ -126,7 +155,7 @@ if (process.argv[2] === "area") {
   });
 } else if (process.argv[2] === "leaves") {
   globalThis.__kitShellFeed = 3;
-  const { orderEnd, sayLeaves, watchLeave } = await import("../src/index.ts");
+  const { orderEnd, sayJoins, sayLeaves, watchJoin, watchLeave } = await import("../src/index.ts");
   watchLeave((order, number) => {
     process.stdout.write(`SAW ${JSON.stringify([order, number])}\n`);
     if (order === "restart") {
@@ -135,13 +164,18 @@ if (process.argv[2] === "area") {
       sayLeaves("work", number);
     }
   });
+  watchJoin(({ savedId, number, isLate }) => {
+    process.stdout.write(`SAW ${JSON.stringify([savedId, number, isLate()])}\n`);
+    sayJoins("failed", number);
+  });
 } else if (process.argv[2] === "program") {
   globalThis.__kitShellFeed = 3;
-  const { askForLauncher, launcherOpening, watchCapsLock, watchFocus, watchLauncher, watchSystemKeys } = await import("../src/index.ts");
+  const { askForLauncher, launcherOpening, watchCapsLock, watchFocus, watchLauncher, watchSystemKeys, watchWaitingKey } = await import("../src/index.ts");
   const say = (...what) => process.stdout.write(`SAW ${JSON.stringify(what)}\n`);
   watchFocus((app) => say("focus", app ?? null));
   watchCapsLock((isOn) => say("capsLock", isOn ?? null));
   watchSystemKeys((key, isRepeat) => say("key", key, isRepeat));
+  watchWaitingKey((place) => say("waiting", place));
   let closings = 0;
   const { now, stop } = watchLauncher((event) => {
     say("launcher", event);
@@ -178,17 +212,30 @@ if (process.argv[2] === "area") {
   };
 
   test("what is started at the locked screen comes with its number, which goes back with each word of it", async () => {
+    // By the clock that the compositor and this machine's programs share.
+    const now = Number(process.hrtime.bigint() / 1_000_000n);
+    const [by, before] = [now + 60_000, now - 1];
     const lines = [
       { feed: 1 },
       { focus: null, canEnd: true },
-      { leave: "restart", n: 7 },
+      { leave: "restart", n: 7, by },
       { leave: "back", n: 7 },
-      { leave: "signOut", n: 8 },
-      { leave: "sleep" },
+      { leave: "signOut", n: 8, by },
+      { leave: "sleep", by },
+      { join: "a1", n: 9, by },
+      { join: "b2", by },
+      { join: 7, n: 10, by },
+      // Too late, or with no time: none of them is begun.
+      { leave: "sleep", n: 11, by: before },
+      { leave: "restart", n: 12 },
+      { join: "c3", n: 13, by: before },
     ].map((l) => `${JSON.stringify(l)}\n`);
     const { saw, back } = await seen(lines, "leaves");
-    assert.deepEqual(saw, [["restart", 7], ["back", 7]]);
-    assert.equal(back, '{"end":"begins","n":7}\n{"end":"begins"}\n{"leaves":"work","n":7}\n');
+    assert.deepEqual(saw, [["restart", 7], ["back", 7], ["a1", 9, false], ["c3", 13, true]]);
+    assert.deepEqual(back.trimEnd().split("\n").map((l) => JSON.parse(l)), [
+      { end: "begins", n: 7 }, { end: "begins" }, { leaves: "work", n: 7 }, { joins: "failed", n: 9 },
+      { leaves: "failed", n: 11 }, { leaves: "failed", n: 12 }, { joins: "failed", n: 13 },
+    ]);
   });
 
   test("the state, the keys and the launcher's panel come in order; what is not known is skipped", async () => {
@@ -197,6 +244,9 @@ if (process.argv[2] === "area") {
       { focus: { app_id: "com.example.Notes", title: "Notes" }, capsLock: false, launcher: "closed", launcherOpenings: 0 },
       { key: "volumeUp", repeat: false },
       { launcher: "wanted" },
+      { waiting: "banner" },
+      { waiting: "banner" },
+      { waiting: "elsewhere" },
       { focus: { app_id: "com.example.Notes", title: "Notes" }, capsLock: false, launcher: "opened", launcherOpenings: 1 },
       { launcher: "sideways" },
       // The same state again, for something else that changed: nothing became of the panel.
@@ -221,6 +271,8 @@ if (process.argv[2] === "area") {
       ["launcher", "closed"],
       ["key", "volumeUp", false],
       ["launcher", "wanted"],
+      ["waiting", "banner"],
+      ["waiting", "banner"],
       ["launcher", "opened"],
       ["capsLock", true],
       ["key", "play", false],
@@ -284,6 +336,17 @@ if (process.argv[2] === "area") {
     assert.equal(await back({ launcherOnPress: true }), '{"launcher":"open"}\n');
   });
 
+  test("what the launcher is to show comes before it is there, and the program can ask for the other (T741)", async () => {
+    const line = (launcher, launcherView, launcherViews) => `${JSON.stringify({ focus: null, launcher, launcherOpenings: 0, launcherView, launcherViews })}\n`;
+    const { saw, back } = await seen(
+      ['{"feed":1}\n', line("closed", "apps", 0), line("closed", "shortcuts", 1), line("opened", "shortcuts", 1), line("closed", "apps", 2), line("opened", "shortcuts", 3), line("opened", "else", 4)],
+      "launcherView",
+    );
+    assert.deepEqual(saw, ["apps", "closed", "shortcuts", "opened", "apps", "closed", "shortcuts", "opened"]);
+    const [turns, drawn] = ['{"launcher":"open","view":"apps"}\n', (n) => `{"launcher":"drawn","n":${n}}\n`];
+    assert.equal(back, drawn(0) + turns + drawn(2) + turns);
+  });
+
   test("how each app is comes whole at each change, and the program can ask and end (T662)", async () => {
     const claims = { app_id: "com.example.Notes", title: "Notes" };
     const lines = [
@@ -312,8 +375,8 @@ if (process.argv[2] === "area") {
   });
 
   test("the person's windows come at each change, one is brought by its number, and no title is logged (T2390)", async () => {
-    const mail = { window: 4, id: "com.example.Mail", title: "A private title", minimized: true };
-    const loose = { window: 9, program: 3, title: "Another private title", front: true };
+    const mail = { window: 4, id: "com.example.Mail", title: "A private title", minimized: true, picture: [48, 30] };
+    const loose = { window: 9, program: 3, title: "Another private title", front: true, picture: [0, "30"] };
     const lines = [
       { feed: 1 },
       { focus: null, windows: [] },
@@ -326,7 +389,7 @@ if (process.argv[2] === "area") {
     ].map((l) => `${JSON.stringify(l)}\n`);
     // A line cut short, as by a fault: it is said that there was one, and nothing of what was in it.
     const { saw, back } = await seen([...lines, `${lines[2].slice(0, -20)}\n`, "x".repeat(300_000)], "windows");
-    const told = [{ window: 9, app: { program: 3 }, title: "Another private title", isInFront: true, isMinimized: false }, { window: 4, app: { id: "com.example.Mail" }, title: "A private title", isInFront: false, isMinimized: true }];
+    const told = [{ window: 9, app: { program: 3 }, title: "Another private title", isInFront: true, isMinimized: false }, { window: 4, app: { id: "com.example.Mail" }, title: "A private title", isInFront: false, isMinimized: true, picture: [48, 30] }];
     assert.deepEqual(saw, [[], told, null, [told[1]], null]);
     assert.equal(back, '{"bring":4}\n{"dock":"look"}\n');
     assert.match(logged, /not JSON.*\n[^]*no line end/);
@@ -362,14 +425,31 @@ if (process.argv[2] === "area") {
   });
 
   test("the ways of typing are told as the compositor says them, and one is asked for as it was named (T1922)", async () => {
-    const methods = [{ layout: "us", name: "English (US)" }, { typing: "korean" }];
+    const methods = [{ layout: "us", name: "English (US)" }, { typing: "korean" }, { layout: "ch", variant: "fr", name: "French (Switzerland)" }];
     const line = (typing) => `${JSON.stringify({ focus: null, area: { end: 0, backs: 0 }, desktops: { all: [1], inSight: 1 }, ...(typing && { typing }) })}\n`;
-    const lines = ['{"feed":1}\n', line(), line({ methods, on: 0, plain: null }), line({ methods, on: 1, plain: "app" }), line({ methods, on: 1, plain: "later" }), line({ methods, on: 2, plain: null }), line({ methods, on: 1, plain: "field" }), line()];
+    const lines = ['{"feed":1}\n', line(), line({ methods, on: 0, plain: null }), line({ methods, on: 1, plain: "app" }), line({ methods, on: 1, plain: "later" }), line({ methods, on: 3, plain: null }), line({ methods: [{ ...methods[2], variant: 1 }], on: 0, plain: null }), line({ methods, on: 1, plain: "field" }), line()];
     assert.deepEqual(await seen(lines, "typing"), {
       // (A reason not known is none, and one that is not understood shows no item.)
       saw: [["at first", null], [{ methods, on: 0 }], [{ methods, on: 1, plain: "app" }], [{ methods, on: 1 }], [null], [{ methods, on: 1, plain: "field" }], [null]],
-      back: '{"method":{"typing":"korean"}}\n{"method":{"layout":"us"}}\n',
+      back: '{"method":{"layout":"ch","variant":"fr"}}\n{"method":{"typing":"korean"}}\n{"method":{"layout":"us"}}\n',
     });
+  });
+
+  test("the words of a typing method are told as they change, and one is asked for by its place in them (T1922)", async () => {
+    const line = (words) => `${JSON.stringify({ focus: null, words })}\n`;
+    const page = { n: 1, rows: ["ni", "in"], marked: 0, before: false, after: true };
+    const lines = ['{"feed":1}\n', line(null), line(page), line(page), line({ ...page, n: 2, rows: ["ni"], marked: null, after: false, text: "ni" }), line({ n: 3, rows: "ni" }), line({ ...page, n: 4 }), line(null)];
+    const first = { number: 1, rows: ["ni", "in"], marked: 0, hasBefore: false, hasAfter: true };
+    const { saw, back } = await seen(lines, "words");
+    // (One that is not understood is none.)
+    assert.deepEqual(saw, [["at first", null], [first], [{ number: 2, rows: ["ni"], hasBefore: false, hasAfter: false, text: "ni" }], [null], [{ ...first, number: 4 }], [null]]);
+    assert.equal(back, [1, 2, 4].map((n) => `{"words":"drawn","n":${n}}\n{"words":"choose","n":${n},"at":1}\n`).join(""));
+  });
+
+  test("another session in front is told, and its end, once each (T2489)", async () => {
+    const lines = [{ feed: 1 }, { focus: null, capsLock: false }, { focus: null, behind: true }, { focus: null, behind: true, levels: true }, { focus: null, levels: true }];
+    const { saw } = await seen(lines.map((l) => `${JSON.stringify(l)}\n`), "behind");
+    assert.deepEqual(saw, [["at first", null], [false], [true], [false]]);
   });
 
   test("the desktop's edge is told as the compositor says it, and only a compositor that says it is told anything (T1732)", async () => {

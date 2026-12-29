@@ -110,6 +110,12 @@ test("the piece that is told how each app is says so (T662)", () => {
   assert.doesNotMatch(shellPiece({ ...decl, readsAppStates: undefined }, { name: "shell", installed: "/opt/shell" }), /apps =/);
 });
 
+test("the piece that shows the menus of the app in front says so (T741)", () => {
+  const decl = { hasWindow: false, name: "Desktop", readsShellFeed: true, showsAppMenus: true };
+  assert.match(shellPiece(decl, { name: "shell", installed: "/opt/shell" }), /^feed = yes\napp_menus = yes$/m);
+  assert.doesNotMatch(shellPiece({ ...decl, showsAppMenus: undefined }, { name: "shell", installed: "/opt/shell" }), /app_menus/);
+});
+
 test("the piece with the launcher names its panel as the compositor knows it (T972)", () => {
   const decl = { id: "com.rougeos.Shell", hasWindow: false, name: "Desktop", readsShellFeed: true, takesSystemKeys: true, launcherSurface: "launcher", areaSurface: "column" };
   const text = shellPiece(decl, { name: "shell", installed: "/opt/shell", launcher: "/opt/bin/kit-react", order: 20, reserves: true });
@@ -124,6 +130,18 @@ test("the piece that shows the dock names it as the compositor knows it, and no 
   const decl = { id: "com.rougeos.Shell", hasWindow: false, name: "Desktop", readsShellFeed: true, dockSurface: "dock" };
   assert.match(shellPiece(decl, { name: "shell", installed: "/opt/shell" }), /^feed = yes\ndock = com\.rougeos\.Shell\.dock$/m);
   assert.doesNotMatch(shellPiece({ ...decl, dockSurface: undefined }, { name: "shell", installed: "/opt/shell" }), /^dock/m);
+});
+
+test("the piece that shows notifications names their surface as the compositor knows it (T2431)", () => {
+  const decl = { id: "com.rougeos.Shell", hasWindow: false, name: "Desktop", readsShellFeed: true, bannerSurface: "banners" };
+  assert.match(shellPiece(decl, { name: "shell", installed: "/opt/shell" }), /^feed = yes\nbanners = com\.rougeos\.Shell\.banners$/m);
+  assert.doesNotMatch(shellPiece({ ...decl, bannerSurface: undefined }, { name: "shell", installed: "/opt/shell" }), /^banners/m);
+});
+
+test("the piece that shows the words of a typing method names the surface, and no other says anything of it (T1922)", () => {
+  const decl = { id: "com.rougeos.Shell", hasWindow: false, name: "Desktop", readsShellFeed: true, wordsSurface: "words" };
+  assert.match(shellPiece(decl, { name: "shell", installed: "/opt/shell" }), /^feed = yes\nwords = com\.rougeos\.Shell\.words$/m);
+  assert.doesNotMatch(shellPiece({ ...decl, wordsSurface: undefined }, { name: "shell", installed: "/opt/shell" }), /^words/m);
 });
 
 test("an app with a window gets no piece", () => {

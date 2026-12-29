@@ -14,7 +14,8 @@
 //!
 //! The piece is told what is left, whole at each change, on its feed:
 //! `"ending":{"left":[{"id":"org.example.Draw","answers":true}]}` (`program`
-//! for what is no app's), no title. `left` is empty once all have closed, and
+//! for what is no app's), no title. One whose app is paused has `"paused":true` too (paused.rs): it is
+//! asked as it goes on. `left` is empty once all have closed, and
 //! `ending` is there only while the order stands.
 //!
 //! The order stands until the piece takes it back (`{"end":"back"}`), until
@@ -128,6 +129,7 @@ impl Comp {
     pub fn end_back(&mut self) {
         self.end_permit = None;
         let Some(closing) = self.closing.take() else { return };
+        self.close_taken_back(&closing.asked);
         for w in closing.minimized.iter().filter(|w| w.alive()) {
             self.minimize(w);
         }
@@ -163,9 +165,7 @@ impl Comp {
                 }
                 Some(_) => {}
                 None if !*is_asked => {
-                    if let Some(toplevel) = w.toplevel() {
-                        toplevel.send_close();
-                    }
+                    self.send_close(w);
                     *is_asked = true;
                 }
                 None => {}
@@ -179,20 +179,26 @@ impl Comp {
             self.focus_window(&d);
         }
         let who = self.apps_who();
-        let mut left: Vec<(Which, bool)> = Vec::new();
+        let mut left: Vec<(Which, bool, bool)> = Vec::new();
         for client in open.iter().filter_map(client_id).filter(|c| closing.apps.contains(c)) {
             let Some(which) = who.get(&client) else { continue };
-            let answers = !self.client_stuck(&client);
-            match left.iter_mut().find(|(w, _)| w == which) {
-                Some((_, a)) => *a &= answers,
-                None => left.push((which.clone(), answers)),
+            let (answers, is_paused) = (!self.client_stuck(&client), self.client_paused(&client));
+            match left.iter_mut().find(|(w, ..)| w == which) {
+                Some((_, a, p)) => (*a, *p) = (*a && answers, *p || is_paused),
+                None => left.push((which.clone(), answers, is_paused)),
             }
         }
         let left = serde_json::Value::Array(
             left.into_iter()
-                .map(|(which, answers)| match which {
-                    Which::App(id) => serde_json::json!({"id": id, "answers": answers}),
-                    Which::Program(n) => serde_json::json!({"program": n, "answers": answers}),
+                .map(|(which, answers, is_paused)| {
+                    let mut v = match which {
+                        Which::App(id) => serde_json::json!({"id": id, "answers": answers}),
+                        Which::Program(n) => serde_json::json!({"program": n, "answers": answers}),
+                    };
+                    if is_paused {
+                        v["paused"] = true.into();
+                    }
+                    v
                 })
                 .collect(),
         );

@@ -4,12 +4,12 @@
 // The compositor moves the edge and says when it has (@rouge-kit/shell-feed, `area`; T1731). The
 // program asks: in, or back. The compositor also gives it back by itself, at a press beside the
 // column, a system key, the lock. Under a compositor that says no `area` there is no column, and the
-// clock opens nothing.
+// clock opens nothing. The key that goes to what waits opens it where nothing does.
 import { useCallback, useSyncExternalStore } from "react";
 import type { MenuRowSide } from "@rouge-kit/components";
 import type { Text } from "@rouge-kit/intl";
 import { controller } from "@rouge-kit/react";
-import { askForDesktopEdge, watchDesktopArea, type DesktopArea } from "@rouge-kit/shell-feed";
+import { askForDesktopEdge, watchDesktopArea, watchWaitingKey, type DesktopArea } from "@rouge-kit/shell-feed";
 
 //
 // Types.
@@ -116,6 +116,11 @@ function subscribe(listener: () => void): () => void {
     const { now } = watchDesktopArea(see);
     backs = now?.backs ?? 0;
     see(now);
+    watchWaitingKey((place) => {
+      if (place === "nothing") {
+        ask(true);
+      }
+    });
   }
   listeners.add(listener);
   return () => listeners.delete(listener);

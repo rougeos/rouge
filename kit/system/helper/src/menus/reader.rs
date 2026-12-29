@@ -56,7 +56,8 @@ pub type Tell = Arc<dyn Fn(&Json) + Send + Sync>;
 pub enum Ask {
     Open(i32),
     Close(i32),
-    All,
+    /// The whole menu, by this number: the answer has it.
+    All(u64),
 }
 
 /// A menu that is wanted open, and the how manieth it is: opened again it is another one.
@@ -130,14 +131,14 @@ impl Menu {
             }),
             Ask::Close(id) => self.wants.send_modify(|wants| wants.open.retain(|open| open.id != id)),
             // (An app that is told that its menu opens is asked nothing before.)
-            Ask::All if self.begins == Begins::Open && !self.is_open.load(Relaxed) => {}
-            // (Beside the reader: what the person opens does not wait for it. One at a time.)
-            Ask::All if self.all.as_ref().is_some_and(|all| !all.0.is_finished()) => {}
-            Ask::All => {
+            Ask::All(_) if self.begins == Begins::Open && !self.is_open.load(Relaxed) => {}
+            // (Beside the reader: what the person opens does not wait for it. One at a time: whoever asks again wants
+            // the menu as it is now, and the reading before ends unanswered.)
+            Ask::All(n) => {
                 let (app, of, tell) = (self.app.clone(), self.of.clone(), self.tell.clone());
                 self.all = Some(Task(tokio::spawn(async move {
                     let items = app.all().await;
-                    tell(&line(&of, json!({ "all": true }), items));
+                    tell(&line(&of, json!({ "all": n }), items));
                 })));
             }
         }

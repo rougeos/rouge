@@ -158,16 +158,17 @@ const Stop = tiwi.view`
 
 export const QuestionCard: FC<QuestionCardProps> = props => {
   const { view, onChange, onAnswer, onRefuse, onClose } = props;
-  const { question, isAsked, isDefault, allowed, isFailed } = view;
+  const { question, isAsked, reached, isDefault, allowed, isFailed } = view;
   const { id, name: givenName, nameFrom, source: givenSource, maker, publisher: givenPublisher, risks, kind, isRunning, permissions } = question;
   const { icon } = useQuestionIcon(id);
   const inside = useRef<HostNode>(null);
   const last = useRef<HostNode>(null);
+  const isTakingFocus = isAsked || reached > 0;
   useEffect(() => {
-    if (isAsked && inside.current) {
+    if (isTakingFocus && inside.current) {
       void native.focusFirst(inside.current);
     }
-  }, [isAsked]);
+  }, [isAsked, reached]);
   const isUpdate = kind === "update";
   const [name, source] = [plain(givenName), plain(givenSource)];
   const publisher = givenPublisher === undefined ? undefined : plain(givenPublisher);
@@ -194,7 +195,7 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
 
   return (
     <Panel role="dialog" aria-label={title} aria-description={heard} testID="question-card" takesPointer keys={["Escape"]} onKeyDown={onClose}>
-      {isAsked ? <Stop role="none" focusable onFocus={() => void (last.current && native.focusFirst(last.current))} /> : undefined}
+      {isTakingFocus ? <Stop role="none" focusable onFocus={() => void (last.current && native.focusFirst(last.current))} /> : undefined}
       <Inside ref={inside} role="none">
         <Title role="heading">{title}</Title>
         <Identity role="none">
@@ -227,7 +228,7 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
           </Pair>
         </Actions>
       </Inside>
-      {isAsked ? <Stop role="none" focusable onFocus={() => void (inside.current && native.focusFirst(inside.current))} /> : undefined}
+      {isTakingFocus ? <Stop role="none" focusable onFocus={() => void (inside.current && native.focusFirst(inside.current))} /> : undefined}
     </Panel>
   );
 };

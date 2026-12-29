@@ -8,13 +8,15 @@ import { fake, Fakes } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { TypingStatus } from "./typingStatus.tsx";
 import { useAppName } from "./useAppName.ts";
-import { useTyping, type TypingState } from "./useTyping.ts";
+import { useTyping, type TypingMethod, type TypingState } from "./useTyping.ts";
 
 //
 // Props.
 //
 
 interface CaseProps {
+  /** The ways beside the account's own layout. */
+  readonly methods: readonly TypingMethod[];
   readonly on: number;
   readonly plain: TypingState["plain"];
 }
@@ -39,8 +41,8 @@ const Bar = tiwi.view`
 //
 
 const Case: FC<CaseProps> = props => {
-  const { on, plain } = props;
-  const typing = { methods: [{ layout: "us", name: "English (US)" }, { typing: "korean" }], on, plain };
+  const { methods, on, plain } = props;
+  const typing = { methods: [{ layout: "us", name: "English (US)" }, ...methods], on, plain };
   return (
     <Preview>
       <Fakes fakes={[fake(useTyping, () => ({ typing, choose: () => undefined })), fake(useAppName, () => ({ name: "Chess" }))]}>
@@ -56,10 +58,18 @@ const Case: FC<CaseProps> = props => {
 // Entries.
 //
 
+const KOREAN = { typing: "korean" };
+
 const OPTIONS = { group: "Desktop/Typing", size: [420, 220] as [number, number], padding: 24, background: "sunken" as const };
 
-export const Layout = entry("The account's layout", () => <Case on={0} plain={undefined} />, OPTIONS);
+export const Layout = entry("The account's layout", () => <Case methods={[KOREAN]} on={0} plain={undefined} />, OPTIONS);
 
-export const Korean = entry("Korean", () => <Case on={1} plain={undefined} />, OPTIONS);
+export const Korean = entry("Korean", () => <Case methods={[KOREAN]} on={1} plain={undefined} />, OPTIONS);
 
-export const NotInThisApp = entry("Korean, in an app that takes none", () => <Case on={1} plain="app" />, OPTIONS);
+export const Pinyin = entry("Pinyin, beside Korean", () => <Case methods={[KOREAN, { typing: "pinyin" }]} on={2} plain={undefined} />, OPTIONS);
+
+export const NotInThisApp = entry("Korean, in an app that takes none", () => <Case methods={[KOREAN]} on={1} plain="app" />, OPTIONS);
+
+export const SeveralLayouts = entry("Two layouts of one code", () => (
+  <Case methods={[{ layout: "us", variant: "dvorak", name: "English (Dvorak)" }, { layout: "fr", name: "French" }, KOREAN]} on={1} plain={undefined} />
+), OPTIONS);

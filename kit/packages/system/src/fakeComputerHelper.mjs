@@ -2,20 +2,20 @@
 // The stand-in for `kit-system computer` that `startFakeComputer` (testing.ts) puts in the helper's
 // place: it speaks the helper's lines and knows nothing of a bus. KIT_FAKE_COMPUTER_PLAN names a
 // JSON file with what it starts with and how each write ends; a test writes it anew to change either.
-import { appendFileSync, readFileSync, watch } from "node:fs";
-import { dirname } from "node:path";
+import { appendFileSync, readFileSync } from "node:fs";
 
 const read = () => JSON.parse(readFileSync(process.env.KIT_FAKE_COMPUTER_PLAN, "utf8"));
-/** Takes what a test has written since: as it is written, and before each write, which may come
- *  first. Watched before the first reading, so that no change falls between. */
+/** Takes what a test has written since: before each write, and every few milliseconds for what comes
+ *  with no write. It looks at the file and does not wait to be told: on a busy Mac a watch of its
+ *  folder can miss for good what changes in its first milliseconds (T2482). */
 const take = () => {
   const next = read();
   if (next.turn === plan.turn) return;
   plan = next;
   for (const question of plan.told) tell(question, plan[question]);
 };
-const watcher = watch(dirname(process.env.KIT_FAKE_COMPUTER_PLAN), () => take());
 let plan = read();
+setInterval(take, 20);
 const say = (line) => process.stdout.write(`${JSON.stringify(line)}\n`);
 const held = {};
 const tell = (question, value) => {
@@ -44,7 +44,4 @@ process.stdin.on("data", (chunk) => {
     say({ source: write, write: id, result, ...(result === "refused" ? { detail: "not allowed here" } : {}) });
   }
 });
-process.stdin.on("end", () => {
-  watcher.close();
-  process.exit(0);
-});
+process.stdin.on("end", () => process.exit(0));

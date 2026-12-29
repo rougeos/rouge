@@ -10,14 +10,23 @@ as a capital until a space finishes it.
   turns it on, and the window has the keyboard again;
 - `typing-item.felt`: a letter is on the screen as soon with the method on as without it, also straight
   after a Return, where it waits until the app has read that;
-- `typing-item.gone`: nothing again once their file has it no more.
+- `typing-item.words`: with pinyin on, a letter brings the list of words (apps/shell-words) under the
+  caret, nine of them with the first one marked, and more letters change it without its ever going;
+- `typing-item.word`: the arrow marks the next one, a press on the third writes it, the list goes, and the
+  window has the keyboard still;
+- `typing-item.private`: no log has a word of it;
+- `typing-item.layouts`: layouts stand in the same menu (T2485), the switch goes to them, and two of one
+  code have their number behind it;
+- `typing-item.gone`: nothing again once their file has it no more;
+- `typing-item.language`: in German, a layout has its name in German (T2481; one with no translation:
+  packages/system/test/keyboardLayouts.test.mjs).
 
 KIT_COMPOSITOR, or target/compositor/rouge-compositor; without one the part prints UNJUDGED.
 
     python3 apps/shell-menubar/test/typing_item.py   # after building the desktop's program and test/app/shell.tsx
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import json, os, shutil, signal, statistics, subprocess, sys, tempfile, time
+import contextlib, json, os, shutil, signal, statistics, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -32,14 +41,19 @@ PROGRAM = os.path.join(KIT, "apps", "shell")
 WINDOW = os.path.join(COMPONENTS_TEST, "app", "dist", "shell.mjs")
 STAND_IN = os.path.join(KIT, "..", "desktop", "compositor", "test", "engine-stand-in.py")
 SCREEN = (1000, 700)
-CTRL, SPACE, KEY_A, BACKSPACE, ENTER = 29, 57, 30, 14, 28
+CTRL, SPACE, KEY_A, BACKSPACE, ENTER, DOWN, ESCAPE, KEY_W = 29, 57, 30, 14, 28, 108, 1, 17
 ITEM = "menu-bar-typing"
 ROUNDS = 12
 # How much later a letter may be there with the method on: less than two frames of 60 a second.
 LATER_MS = 30
+GERMAN = os.path.join(HERE, "app", "germanLayouts.cjs")
 
 
-def run(work):
+@contextlib.contextmanager
+def desktop(name, more={}):
+    """The desktop's program under our compositor, until the block ends: the folder of its sockets, the
+    compositor's control, the bar, and what the checks ask of its item. `more`: variables of the program."""
+    work = tempfile.mkdtemp(prefix=name + "-")
     rt, home, folder, config, beside = (os.path.join(work, d) for d in ("run", "home", "shell.d", "config", "stand-in"))
     for d in (rt, home, folder, config, beside):
         os.mkdir(d, 0o700)
@@ -47,15 +61,14 @@ def run(work):
     os.chmod(program, 0o700)
     with open(os.path.join(beside, "how"), "w") as f:
         json.dump({"start": "at once", "keys": "answers"}, f)  # nothing is wrong with it
-    inspect = inspect_path(os.path.join(RUN, "inspect-typing-item-bar.sock"))
+    inspect = inspect_path(os.path.join(RUN, f"inspect-{name}-bar.sock"))
     addon = os.environ.get("KIT_ADDON") or os.path.join(KIT, "target", "addon", "kit_node_host.node")
     helper = os.environ.get("KIT_SYSTEM_HELPER") or os.path.join(KIT, "target", "addon", "kit-system")
-    given = {"KIT_INSPECT": inspect, "KIT_ADDON": addon, "KIT_SYSTEM_HELPER": helper}
+    given = {"KIT_INSPECT": inspect, "KIT_ADDON": addon, "KIT_SYSTEM_HELPER": helper, **more}
     with open(os.path.join(folder, "shell.shell"), "w") as f:
         # (A piece's program gets few variables of the compositor's: menu_key.py.)
         f.write(f"command = /usr/bin/env {' '.join(f'{k}={v}' for k, v in given.items())} {NODE} {CLI} start --app {PROGRAM} --bundle {PROGRAM}/dist/app.mjs\n"
-                "order = 20\nreserves = yes\nfeed = yes\narea = com.rougeos.Shell.column\n")
-    name = "typing-item"
+                "order = 20\nreserves = yes\nfeed = yes\narea = com.rougeos.Shell.column\nwords = com.rougeos.Shell.words\n")
     env = dict(os.environ, XDG_RUNTIME_DIR=rt, HOME=home, ROUGE_COMPOSITOR_TEST_INPUT="1", ROUGE_COMPOSITOR_TEST_ENGINE=program, ROUGE_SHORTCUT_KEY_FOLDER=config)
     env.pop("WAYLAND_DISPLAY", None)
     env.pop("NOTIFY_SOCKET", None)
@@ -65,7 +78,6 @@ def run(work):
                              "--socket", name, "--control", "--shell-folders", folder, "--wallpaper", "none"],
                             cwd=KIT, env=env, stdout=log, stderr=subprocess.STDOUT)
     ctl = os.path.join(rt, name + ".control")
-    window = None
     try:
         if not wait_for(lambda: os.path.exists(ctl), 15):
             raise RuntimeError("compositor did not start")
@@ -84,14 +96,6 @@ def run(work):
             wait_for(lambda: label() == want, 5, 0.02)
             return label()
 
-        def key(code, state=None):
-            ask(ctl, dict({"cmd": "test_key", "code": code}, **({"state": state} if state else {})))
-
-        def control_space():
-            key(CTRL, "press")
-            key(SPACE)
-            key(CTRL, "release")
-
         def file_says(methods):
             path = os.path.join(config, "keyboard.json")
             with open(path + ".new", "w") as f:
@@ -100,6 +104,32 @@ def run(work):
 
         if not wait_for(lambda: in_bar("menu-bar-clock"), 40):
             raise RuntimeError("the menu bar did not come")
+        yield rt, ctl, bar, in_bar, label, becomes, file_says
+    except Exception as e:
+        raise RuntimeError(f"{str(e)[:600]}; the compositor's log: {open(log_path, errors='replace').read()[-1500:]}") from e
+    finally:
+        comp.send_signal(signal.SIGTERM)
+        try:
+            comp.wait(10)
+        except subprocess.TimeoutExpired:
+            comp.kill()
+        log.close()
+        saved = os.path.join(KIT, "tests", "results", name)
+        os.makedirs(saved, exist_ok=True)
+        shutil.copy(log_path, os.path.join(saved, "compositor.log"))
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def item(name):
+    with desktop(name) as (rt, ctl, bar, in_bar, label, becomes, file_says), contextlib.ExitStack() as ending:
+        def key(code, state=None):
+            ask(ctl, dict({"cmd": "test_key", "code": code}, **({"state": state} if state else {})))
+
+        def control_space():
+            key(CTRL, "press")
+            key(SPACE)
+            key(CTRL, "release")
+
         time.sleep(0.5)
         check("typing-item.none", label() is None, {"label": label()})
         file_says([{"typing": "korean"}])
@@ -109,6 +139,7 @@ def run(work):
         token = ask(ctl, {"cmd": "test_token"})["token"]
         window = App(bundle=WINDOW, size="700x400", painter="cpu", cwd=KIT,
                      env={"XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": name, "XDG_ACTIVATION_TOKEN": token})
+        ending.callback(window.stop)
         window.wait_first_frame(30)
         window.wait_sockets()
         def has_keyboard():
@@ -141,7 +172,7 @@ def run(work):
             x, y, w, h = node["bounds"]
             ask(ctl, {"cmd": "test_click", "x": x + w / 2, "y": y + h / 2})
 
-        def rows():
+        def rows_of_menu():
             """The menu's rows, with those that have the check."""
             menu, found = in_bar(ITEM + "-menu"), []
 
@@ -155,19 +186,25 @@ def run(work):
             return found
 
         click(in_bar(ITEM))
-        wait_for(lambda: len(rows()) == 2, 5)
-        listed = rows()
+        wait_for(lambda: len(rows_of_menu()) == 2, 5)
+        listed = rows_of_menu()
         row = in_bar(ITEM + "-menu-0")
         if row:
             click(row)
         after = becomes("Keyboard, English (US)")
-        back = wait_for(lambda: not rows() and has_keyboard(), 5)
+        back = wait_for(lambda: not rows_of_menu() and has_keyboard(), 5)
         plain = types("a A a ")
         check("typing-item.menu", listed == [("English (US)", False), ("Korean", True)] and after == "Keyboard, English (US)" and bool(back) and plain == "a A a ",
               {"rows": listed, "label": after, "the window has the keyboard": bool(back), "field": plain})
 
         def picture():
             return ask(ctl, {"cmd": "picture"})["png"]
+
+        def saved_picture(what):
+            folder = os.path.join(KIT, "tests", "results", "typing-item")
+            os.makedirs(folder, exist_ok=True)
+            with open(os.path.join(folder, what + ".png"), "wb") as f:
+                f.write(picture())
 
         def times(is_after_return):
             """From a letter's key to a picture of the screen that is another, in ms: the median of some.
@@ -198,34 +235,104 @@ def run(work):
         check("typing-item.felt", None not in without + with_it and asked >= 2 * ROUNDS and all(there < plain + LATER_MS for there, plain in zip(with_it, without)),
               {"ms without, and after a Return": without, "ms with it": with_it, "asked": asked})
 
+        file_says([{"typing": "pinyin"}])
+        if becomes("Keyboard, English (US)") == "Keyboard, English (US)":
+            control_space()
+        becomes("Keyboard, Pinyin")
+        wait_for(lambda: ask(ctl, {"cmd": "test_typing"})["is_ready"], 5)
+        listed = lambda: ask(ctl, {"cmd": "word_list"})["word_list"]
+
+        def words():
+            """The words of the list as the program has them, with those that are marked."""
+            return [(row.get("label"), "selected" in (row.get("states") or [])) for row in (in_bar(f"word-list-{n}") for n in range(1, 10)) if row]
+
+        def is_drawn():
+            r = listed()
+            return r["shown"] and r["drawn"] == r["number"]
+
+        def letter():
+            """Milliseconds from a letter to the list that is of it."""
+            number, since = listed()["number"], time.monotonic()
+            key(KEY_A)
+            wait_for(lambda: listed()["number"] > number and is_drawn(), 5, 0.002)
+            took = round((time.monotonic() - since) * 1000)
+            time.sleep(0.1)
+            return took
+
+        old = typed()
+        took = [letter()]  # (The program makes its surface with the first list.)
+        key(ESCAPE)
+        wait_for(lambda: not listed()["shown"], 5)
+        took += [letter() for _ in range(3)]
+        first, at = words(), listed()
+        check("typing-item.words", first == [(f"AAA{n}", n == 1) for n in range(1, 10)] and at["shows"] == 2 and is_drawn(),
+              {"ms from a letter to its list, first the program's first": took, "list": at, "words": first})
+        key(DOWN)
+        wait_for(lambda: is_drawn() and (words() + [(None, False)] * 2)[1][1], 5)
+        marked = [word for word, is_marked in words() if is_marked]
+        row, plate = in_bar("word-list-3"), in_bar("word-list")
+        # (A node's bounds are its surface's, and `at` is where the list itself stands.)
+        (x, y), (px, py) = listed()["at"], plate["bounds"][:2] if plate else (0, 0)
+        saved_picture("list")
+        if row:
+            click(dict(row, bounds=[x + row["bounds"][0] - px, y + row["bounds"][1] - py, *row["bounds"][2:]]))
+        wait_for(lambda: typed() == old + "AAA3", 5)
+        gone = wait_for(lambda: not listed()["shown"], 5)
+        check("typing-item.word", marked == ["AAA2"] and typed() == old + "AAA3" and bool(gone) and has_keyboard() and not words(),
+              {"marked": marked, "field": typed(), "before": old, "the list": listed(), "the window has the keyboard": has_keyboard()})
+        key(KEY_W)
+        wait_for(lambda: is_drawn() and len(words()) == 2, 5)
+        rows, plate, at = words(), in_bar("word-list"), listed()["at"]
+        wide = plate["bounds"][2] if plate else 0
+        saved_picture("long")
+        check("typing-item.long", [len(word) for word, _ in rows] == [256, 3] and rows[1][0] == "W W" and 400 < wide and at[0] + wide <= SCREEN[0],
+              {"the list's width": wide, "at": at, "the second word": rows[1:]})
+        key(ESCAPE)
+        told = open(os.path.join(rt, "compositor.log"), errors="replace").read()
+        check("typing-item.private", "AAA" not in told and "WWW" not in told, {"bytes": len(told)})
+
+        def shows(want):
+            """The item's name once it is that, and the letters in it, which are not in its name."""
+            letters = lambda: "".join(text.get("label") or "" for text in (in_bar(ITEM) or {}).get("children", []))
+            name = becomes(want)
+            wait_for(letters, 5, 0.02)
+            return name, letters()
+
+        file_says([{"layout": "us", "variant": "dvorak"}, {"layout": "fr"}])
+        seen = [shows("Keyboard, English (US)")]
+        control_space()
+        seen.append(shows("Keyboard, English (Dvorak)"))
+        click(in_bar(ITEM))
+        wait_for(lambda: len(rows_of_menu()) == 3, 5)
+        listed, row = rows_of_menu(), in_bar(ITEM + "-menu-2")
+        saved_picture("layouts")
+        if row:
+            click(row)
+        seen.append(shows("Keyboard, French"))
+        check("typing-item.layouts", seen == [("Keyboard, English (US)", "US₁"), ("Keyboard, English (Dvorak)", "US₂"), ("Keyboard, French", "FR")]
+              and listed == [("English (US)", False), ("English (Dvorak)", True), ("French", False)], {"seen": seen, "rows": listed})
+
         file_says([])
         wait_for(lambda: label() is None, 5)
         check("typing-item.gone", label() is None, {"label": label()})
-    except Exception as e:
-        check("typing-item.run", False, {"error": str(e)[:600], "log": open(log_path, errors="replace").read()[-1500:]})
-    finally:
-        if window:
-            window.stop()
-        comp.send_signal(signal.SIGTERM)
-        try:
-            comp.wait(10)
-        except subprocess.TimeoutExpired:
-            comp.kill()
-        log.close()
-        saved = os.path.join(KIT, "tests", "results", "typing-item")
-        os.makedirs(saved, exist_ok=True)
-        shutil.copy(log_path, os.path.join(saved, "compositor.log"))
+
+
+def in_german(name):
+    with desktop(name, {"KIT_LANG": "de", "NODE_OPTIONS": f"--require={GERMAN}"}) as (_, _, _, _, _, becomes, file_says):
+        file_says([{"typing": "korean"}])
+        label = becomes("Tastatur, Englisch (USA)")
+        check("typing-item.language", label == "Tastatur, Englisch (USA)", {"label": label})
 
 
 def main():
     if not os.access(COMPOSITOR, os.X_OK):
         print(f"UNJUDGED typing-item: no compositor at {COMPOSITOR}")
         sys.exit(0)
-    work = tempfile.mkdtemp(prefix="typing-item-")
-    try:
-        run(work)
-    finally:
-        shutil.rmtree(work, ignore_errors=True)
+    for part, name in ((item, "typing-item"), (in_german, "typing-item-language")):
+        try:
+            part(name)
+        except Exception as e:
+            check(f"{name}.run", False, {"error": str(e)})
     print(f"\n{len(failures)} failures" + (f": {', '.join(failures)}" if failures else ""))
     sys.exit(len(failures))
 

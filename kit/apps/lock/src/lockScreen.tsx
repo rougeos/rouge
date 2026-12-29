@@ -14,6 +14,7 @@ import { LockPassword } from "./lockPassword.tsx";
 import { LockStatus } from "./lockStatus.tsx";
 import { SCREEN } from "./useBarKeys.ts";
 import { useBattery } from "./useBattery.ts";
+import { useLockMove } from "./useLockMove.ts";
 import { useLockTime } from "./useLockTime.ts";
 import { usePerson } from "./usePerson.ts";
 import { useSceneMotion } from "./useSceneMotion.ts";
@@ -45,9 +46,13 @@ interface LockScreenProps {
 // Style.
 //
 
+// The time and the date are in no picture at rest: they come in as somebody sees the screen again. (Over
+// the gold the scene draws the time, and brings it in itself: lockGold.tsx.)
 const Across = tiwi(Column)`
   absolute
   items-center
+  enter-fade
+  duration-300
 `;
 
 //
@@ -56,34 +61,35 @@ const Across = tiwi(Column)`
 
 export const LockScreen: FC<LockScreenProps> = props => {
   const { w, h, state, isMain, onSubmit, onChoose } = props;
-  const { isResting, leave, number, signIn } = state;
+  const { isResting, join, leave, number, signIn } = state;
   const { person } = usePerson(signIn);
   const color = person?.color ?? NOBODY;
   const { battery } = useBattery(!isResting);
   const { isMoving } = useSceneMotion(number, !isResting && battery?.state !== "discharging");
   const now = useLockTime(isMain && !isResting);
+  const { leaving } = useLockMove(state);
 
-  // `leaving`: the way into the desktop is T2220's. `abs`: start, top, end, bottom.
+  // `abs`: start, top, end, bottom.
   return (
-    <LeavingScreen w={w} h={h} testID={SCREEN} label={!isMain ? undefined : signIn ? t`Sign In` : t`Lock Screen`} leaving={undefined} isTimeInScene>
-      {() => ({
-        background: <LockGold w={w} h={h} color={color} isMoving={isMoving} part={isMain ? "behind" : "whole"} />,
+    <LeavingScreen w={w} h={h} testID={SCREEN} label={!isMain ? undefined : signIn ? t`Sign In` : t`Lock Screen`} leaving={leaving} isTimeInScene>
+      {motion => ({
+        background: <LockGold w={w} h={h} color={color} isMoving={isMoving} part={isMain ? "behind" : "whole"} motion={motion} />,
         clock: now ? (
-          <>
-            <Across role="none" style={{ abs: [0, clockTop(h), 0, null] }}>
-              <LockClock label={t`${now.time}, ${now.date}`} timeID={TIME} minutes={now.minutes} />
-            </Across>
-            <Across role="none" style={{ abs: [0, clockTop(h) + dayTop(false), 0, null] }}>
-              <LockDay date={now.date} isLarge={false} />
-            </Across>
-          </>
+          <Across role="none" style={{ abs: [0, clockTop(h), 0, null] }}>
+            <LockClock label={t`${now.time}, ${now.date}`} timeID={TIME} minutes={now.minutes} />
+          </Across>
         ) : undefined,
-        front: isMain ? <LockGold w={w} h={h} color={color} isMoving={isMoving} part="front" /> : undefined,
+        day: now ? (
+          <Across role="none" style={{ abs: [0, clockTop(h) + dayTop(false), 0, null] }}>
+            <LockDay date={now.date} isLarge={false} />
+          </Across>
+        ) : undefined,
+        front: isMain ? <LockGold w={w} h={h} color={color} isMoving={isMoving} part="front" motion={motion} /> : undefined,
         content: isMain ? (
           <>
             {person ? <LockPassword person={person} top={promptTop(h, PROMPT_HEIGHT)} state={state} onSubmit={onSubmit} /> : undefined}
             <LockStatus inset={barInset(CORNERS)} battery={battery} state={state} onChoose={onChoose} />
-            <LockLeave inset={barInset(CORNERS)} leave={leave} />
+            <LockLeave inset={barInset(CORNERS)} leave={leave} hasJoinFailed={join === "failed"} />
             <LockLevel w={w} h={h} isResting={isResting} />
           </>
         ) : undefined,

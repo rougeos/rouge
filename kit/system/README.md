@@ -59,10 +59,22 @@ input's; for storage the one on its watch and timer, which the service's renewal
 
 ### `keyboard`
 
-One source, `keyboard.settings`: which key is for shortcuts, `~/config/desktop/keyboard.json`,
-`{"shortcutKey": "command"}` or `"control"`. Not set is Command. The portal service tells apps and the
-compositor reads the file. The value, the writes and what becomes of a file that cannot be taken are as
-in `appearance` below.
+One source, `keyboard.settings`, of `~/config/desktop/keyboard.json`:
+
+- **`shortcutKey`**, which key is for shortcuts: `"command"` or `"control"`. Not set is Command. The portal
+  service tells apps.
+- **`methods`**, the ways to type that the person has added (T1922), in their order:
+  `[{"typing": "korean"}, {"layout": "ch", "variant": "fr"}]`, 16 at most, each once. Not set is none.
+  The account's own layout is always there, before them, and is not named here: nobody can take away the
+  way that their password is typed. One that the compositor does not know is kept, and passed over there.
+- **`isForgettingWords`**, only ever `true`: what the typing methods learned from the person is to be
+  forgotten (Settings, "Forget Learned Words"). The compositor ends the methods' program, removes the
+  program's own folder of words, starts it again and takes this out of the file, so that it is absent once
+  it is done. No path is in it. Where the folder can't be removed it stays `true`, with a line in the
+  session's log: who shows it stops waiting after some seconds and says that it did not work.
+
+The compositor reads all three. The value, the writes and what becomes of a file that cannot be taken are as in
+`appearance` below.
 
 ### `screen`
 
@@ -202,13 +214,16 @@ some machines 0) for the cycles, and with 0 for the health. A null is never sent
 
 ### `sound`
 
-`sound.output`: the default output's `name`, `volume` (on the cubic scale volume controls show, as
-the session manager's tool does: 1 is full, above 1 amplified) and `isMuted`, with `isPresent`
-false when the server has no default output.
+`sound.output`: the default output's `name`, `kind` and `number` (below), `volume` (on the cubic
+scale volume controls show, as the session manager's tool does: 1 is full, above 1 amplified) and
+`isMuted`, with `isPresent` false when the server has no default output.
 
 `sound.devices`, served only while watched: `outputs` and `inputs`, each a list of `id` (the
 server's number for the node), `name` (no control character, nothing that turns the text's
-direction, 200 characters at most) and `isDefault`. A write names one, `{"output":N}` or
+direction, 200 characters at most), `kind`, `number` and `isDefault`. `kind` and `number` are what the
+base system says beside the name (`os/docs/sound.md`): the word for a socket
+of the computer (`headphones`), 40 characters at most and passed on whatever it is, and 2 for the second
+that would read the same; each `null` where it says none. A write names one, `{"output":N}` or
 `{"input":N}`: the number must be one of that list's, and it is given to `wpctl set-default`. The
 session manager saves the choice in its state folder (`XDG_STATE_HOME/wireplumber`) and follows it
 again after a restart, and when a device that had gone comes back. The sound server (PipeWire) has no
@@ -372,6 +387,14 @@ nothing has to be put together from what a player said and what it answered.
   - Of the places waiting, the last one goes.
   - The position shown is read back: the player is read again once it has taken the call, whether it says
     `Seeked` or not. "Done" means that it took the call, not that it moved.
+- **A pause of all.** `{"action":"pauseAll"}` names no player (T2489): the desktop says it as somebody
+  else's desktop comes to the front.
+  - Each player that plays and says that it can pause is asked once, whichever is shown, and so is one
+    that has not answered yet. One known to be paused or stopped is told nothing.
+  - They are asked side by side, apart from the one call at a time above: one that does not answer in
+    2 seconds holds up no other, and the answer is `unknown` with how many did not say that they paused.
+  - The presses that wait are `superseded`, so that no play starts one after it. Said before the players
+    are known, it waits until they are; with no bus to ask, or one that goes first, it is `unavailable`.
 - **The bus.** Where `DBUS_SESSION_BUS_ADDRESS` says; without it, zbus takes
   `$XDG_RUNTIME_DIR/bus`, else `/run/user/<uid>/bus`. No session bus, or one that takes the
   connection and never answers (3 seconds), is `noService`; one that lets nobody follow it is
@@ -830,6 +853,7 @@ lines, in and out, are at the top of `menus/src/lib.rs`.
 - **What an app sends** is held to limits (`helper/src/menus/menu.rs`): 2,000 items a reading, 5 levels, 255 characters a title,
   1 MB an answer. A menu below the fifth level is shown as a gray item. Control and direction characters are taken out,
   and none of it goes in a log.
+- **Its own memory** is limited to 64 MB, five times what it needs for the largest menus that it reads. Past that it ends, and the shell starts it again after a pause.
 - **An app that does not answer** in a second is `silent`, and holds up nothing: the menu of the window in front is a task
   of its own, which ends as another window comes to the front. Whatever opening a menu takes, it takes a second in all, and the whole
   menu for the launcher three, with what there is by then. Of an app that says more than 20 changes in a second, the rest
