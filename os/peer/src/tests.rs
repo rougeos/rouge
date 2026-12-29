@@ -1387,3 +1387,95 @@ mod at_the_screen {
         assert!(!Moment::now().has_slept_since(&now) && Moment::now().since_start >= now.since_start);
     }
 }
+
+mod who_may_call {
+    use super::*;
+    use crate::{may_call, person_at, Who, SETUP};
+
+    #[test]
+    fn who_a_caller_is() {
+        let of = |uid, kind| Who::of(&Caller { uid, kind });
+        let unit = || Kind::System { unit: "x.service".into() };
+        let sandbox = || Kind::User { sandbox: Sandbox::Flatpak { app_id: "org.example.Editor".into() } };
+        assert_eq!(of(0, Kind::Root), Who::Root);
+        assert_eq!(of(1000, Kind::User { sandbox: Sandbox::None }), Who::Program(1000));
+        assert_eq!(of(SETUP, unit()), Who::Program(SETUP), "the setup's screens");
+        assert_eq!(of(860, unit()), Who::Another, "another system service");
+        assert_eq!(of(1000, sandbox()), Who::Another, "a sandbox");
+        assert_eq!(of(SETUP, sandbox()), Who::Another, "a sandbox of the setup's");
+    }
+
+    #[test]
+    fn each_condition() {
+        let may = |uid, screen| may_call(Who::Program(uid), screen);
+        assert!(may_call(Who::Root, None), "root, whoever is at the screen");
+        assert!(may(1000, Some((1000, "user"))), "the person at the screen");
+        assert!(may(60000, Some((60000, "user-early"))), "the last person, in another class of a person's");
+        assert!(may(SETUP, Some((SETUP, "greeter"))), "the setup");
+        assert!(!may_call(Who::Another, Some((1000, "user"))), "a sandbox or a service");
+        assert!(!may(1000, None), "the screen is not known");
+        assert!(!may(1001, Some((1000, "user"))), "somebody behind");
+        assert!(!may(1000, Some((1000, "manager"))), "not a session at a screen");
+        assert!(!may(999, Some((999, "user"))), "below the people");
+        assert!(!may(60001, Some((60001, "user"))), "above the people");
+        assert!(!may(1000, Some((1000, "greeter"))), "a person at a sign-in screen");
+        assert!(!may(860, Some((860, "greeter"))), "the sign-in screen");
+        assert!(!may(SETUP, Some((SETUP, "user"))), "the setup's user in no sign-in class");
+    }
+
+    #[test]
+    fn whose_it_is() {
+        assert_eq!(Who::Program(1000).person(), Some(1000));
+        assert_eq!(Who::Program(SETUP).person(), None);
+        assert_eq!(Who::Root.person(), None);
+        assert_eq!(Who::Another.person(), None);
+        assert_eq!(person_at(1000, "user"), Some(1000));
+        assert_eq!(person_at(1000, "greeter"), None);
+        assert_eq!(person_at(SETUP, "user"), None);
+    }
+}
+
+mod has_left {
+    use crate::{has_left, has_left_within};
+    use std::net::Shutdown;
+    use std::os::unix::net::UnixStream;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn closed_and_not_only_done_sending() {
+        let (ours, theirs) = UnixStream::pair().unwrap();
+        assert!(!has_left(&ours));
+        theirs.shutdown(Shutdown::Write).unwrap();
+        assert!(!has_left(&ours), "they still listen");
+        let from = Instant::now();
+        assert!(!has_left_within(&ours, Duration::from_millis(30)));
+        assert!(from.elapsed() >= Duration::from_millis(30), "it waits");
+        drop(theirs);
+        assert!(has_left(&ours));
+        assert!(has_left_within(&ours, Duration::from_secs(5)));
+    }
+}
+
+mod published {
+    use crate::state::{publish, remove};
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn whole_with_its_rights_and_nothing_beside_it() {
+        let dir = std::env::temp_dir().join(format!("rouge-peer-publish-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (path, new) = (dir.join("state.json"), dir.join(".state.json.new"));
+        std::fs::write(&new, "half of one").unwrap();
+        for text in ["first", "2"] {
+            publish(&path, &new, text.as_bytes(), 0o644).unwrap();
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), format!("{text}\n"));
+            assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o644);
+            assert!(!new.exists());
+        }
+        remove(&path).unwrap();
+        remove(&path).unwrap();
+        assert!(!path.exists());
+        assert!(remove(&dir).is_err(), "what is not a file is an error");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}

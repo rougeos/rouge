@@ -31,12 +31,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{RecvTimeoutError, sync_channel};
 use std::time::{Duration, Instant};
 
-use rouge_peer::{ReadError, Slots, read_message, write_message};
+use rouge_peer::{ReadError, Slots, has_left_within, read_message, write_message};
 
 use folder::Folders;
 use hub::{Hub, Order};
 use messages::{Call, Fault, Refused, Unavailable, done, reply};
-use screen::Who;
+use screen::{Sees, Who};
 
 const FOLDER: &str = "/run/rouge/bluetooth";
 const READ_TIME: Duration = Duration::from_secs(10);
@@ -77,17 +77,6 @@ fn process_of(s: &UnixStream) -> Option<u64> {
         let mut st: libc::stat = std::mem::zeroed();
         (libc::fstat(fd.as_raw_fd(), &mut st) == 0).then_some(st.st_ino)
     }
-}
-
-/// Is the other end closed? Waits for that at most `time`.
-fn has_left(s: &UnixStream, time: Duration) -> bool {
-    let mut p = libc::pollfd { fd: s.as_raw_fd(), events: 0, revents: 0 };
-    // SAFETY: one pollfd, for a descriptor that is open.
-    let n = unsafe { libc::poll(&mut p, 1, time.as_millis() as libc::c_int) };
-    if n < 0 {
-        std::thread::sleep(time);
-    }
-    n > 0 && p.revents & (libc::POLLHUP | libc::POLLERR | libc::POLLNVAL) != 0
 }
 
 fn send(s: &mut UnixStream, text: &str) -> io::Result<()> {
@@ -174,12 +163,12 @@ impl Service {
             if sent.as_ref() != Some(&now) {
                 send(s, &reply(&now, true)).ok()?;
                 sent = Some(now);
-                if has_left(s, EVERY) {
+                if has_left_within(s, EVERY) {
                     return None;
                 }
             } else {
                 self.hub.wait(turn, EVERY);
-                if has_left(s, Duration::ZERO) {
+                if has_left_within(s, Duration::ZERO) {
                     return None;
                 }
             }
@@ -222,7 +211,7 @@ impl Service {
                 None => return Some(Fault::NotKnown.text()),
             }
             self.hub.wait(turn, Duration::from_millis(100));
-            if has_left(s, Duration::ZERO) {
+            if has_left_within(s, Duration::ZERO) {
                 return None;
             }
         }
