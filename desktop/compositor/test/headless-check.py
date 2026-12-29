@@ -4883,6 +4883,7 @@ class LoginBus:
                 return
             word = line.split()[0]
             conn.sendall({b"AUTH": b"OK " + b"0" * 32, b"NEGOTIATE_UNIX_FD": b"AGREE_UNIX_FD"}.get(word, b"ERROR") + b"\r\n")
+        is_known = False
         while head := f.read(16):
             _, _, _, _, body, serial, size = struct.unpack("<cBBBIII", head)
             rest = f.read(size + -size % 8 + body)
@@ -4890,8 +4891,9 @@ class LoginBus:
             member = member and member.group(1).decode()
             back = [(5, "u", serial), (7, "s", "org.freedesktop.DBus")]
             string = lambda s: struct.pack("<I", len(s)) + s.encode() + b"\0"
-            if b"org.freedesktop.login1" in rest:
-                self.conn = conn
+            # The newest that speaks of it. (One that is left takes its rules back after the next has come, and they name it too.)
+            if b"org.freedesktop.login1" in rest and not is_known:
+                self.conn, is_known = conn, True
             if b"org.freedesktop.locale1" in rest:
                 self.of_locale(conn, member, back)
                 continue
