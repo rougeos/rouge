@@ -259,11 +259,11 @@ def step(hc, renderer, target, work):
 
         bus.pids[READER] = sleepers[0].pid
         asks("GrabKeyboard")
-        focused = lambda: [w["id"] for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["focused"]]
-        before = focused()
+        hidden = lambda: [w["hidden"] for w in hc.ask(ctl, {"cmd": "windows"})["windows"]]
+        before = hidden()
         key(META, "press"), key(H), key(META, "release")
-        say(before and hc.wait_for(lambda: focused() != before, timeout=3),
-            f"Command-H stays the compositor's under GrabKeyboard: the app is hidden: {before} -> {focused()}")
+        say(before == [False] and hc.wait_for(lambda: hidden() == [True], timeout=3),
+            f"Command-H stays the compositor's under GrabKeyboard: the app is hidden: {before} -> {hidden()}")
 
         # The sign-in screen: the same program, the same bus, and nothing served.
         before = bus.requested.count(MANAGER)
