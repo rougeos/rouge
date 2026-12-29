@@ -35,8 +35,9 @@ reasons, and what a compositor does by itself at each word. Mei is in front, loc
 
 ## The lines
 
-Neither side says a new line before the other has said `people`. `1` is the version of this page. Version 2 is this page and the question for an administrator (T2380,
-`src/administrator.rs`), whose lines are in `test/administrator-lines.jsonl`; it is what the compositor says.
+Neither side says a new line before the other has said `people`. `1` is the version of this page. Version 2 is this page
+and the question for an administrator (T2380, `src/administrator.rs`), whose lines are in
+`test/administrator-lines.jsonl`; it is what the compositor says.
 
 - **Tom is behind:** Mei's compositor says `change` and hears `changing`. Tom's hears `get_ready` and says `drawn`. It
   is brought forward, and says `setting_up` and `shown`. Mei's hears `done`.
