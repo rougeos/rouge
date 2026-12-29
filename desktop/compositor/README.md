@@ -3287,7 +3287,8 @@ may no longer be enough.
 ### The recording dot
 
 The shell shows that a program records as an orange item in its bar, and where that bar is not seen,
-as a small dot in a surface of the overlay layer with the namespace `recording-dot` (T110). The
+as a small dot in a surface of the overlay layer named `recording-dot` (T110): its namespace is that
+name, or ends in it after the app's id (`com.rougeos.Shell.recording-dot`). The
 compositor draws that surface only on a screen whose front window is full screen, so that the dot
 goes and the bar's sign is seen in one frame: the shell is told nothing about full screen, and a
 program that draws the dot learns no app's name by it. Another surface of that name is drawn no

@@ -2322,7 +2322,7 @@ where
     let (overlay, top): (Vec<&LayerSurface>, Vec<&LayerSurface>) = upper
         .into_iter()
         .filter(|l| s.edge.is_none_or(|e| !e.is_it(l.wl_surface())))
-        .filter(|l| s.front_full || l.namespace() != RECORDING_DOT)
+        .filter(|l| s.front_full || l.namespace().rsplit('.').next() != Some(RECORDING_DOT))
         .partition(|l| l.layer() == Layer::Overlay);
     // Under the question about the paused apps, which is over all others, the color that says so. On
     // every screen.
@@ -2541,7 +2541,8 @@ where
     }
 }
 
-/// The namespace of the shell's dot for a microphone in use (README.md, "The
+/// The name of the shell's surface that is its dot for a microphone in use: the
+/// last part of its namespace, which the app's id stands before (README.md, "The
 /// recording dot").
 const RECORDING_DOT: &str = "recording-dot";
 

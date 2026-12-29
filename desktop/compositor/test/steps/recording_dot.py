@@ -34,7 +34,7 @@ def step(hc, renderer, target, work):
     try:
         bar = hc.ShellProbe(listener)
         probes.append(bar)
-        bar(f"layer recording-dot overlay {SIDE} {SIDE} ff8800 anchor=tr exclusive=-1 keyboard=none")
+        bar(f"layer com.rougeos.Shell.recording-dot overlay {SIDE} {SIDE} ff8800 anchor=tr exclusive=-1 keyboard=none")
         app = hc.Probe(target, cenv)
         probes.append(app)
         app("toplevel 300 200 885588")
