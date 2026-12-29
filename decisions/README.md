@@ -86,6 +86,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D401](D401-github-enterprise-plan.md) | The GitHub organization is on the Enterprise plan, for 500 jobs at once | decided | 2026-12-22 |
 | [D477](D477-gpl3-with-permissive-kit-and-cla.md) | The repository is GPL-3.0-only, with kit under MIT OR Apache-2.0, external GPL kept separate, and a CLA for relicensing | decided | 2026-12-29 |
 | [D478](D478-a-screen-reader-in-the-first-release.md) | The first release has a screen reader of the system's own, built on Orca and eSpeak NG | decided | 2026-12-29 |
+| [D479](D479-video-formats-chip-first-then-the-systems-decoders.md) | Video plays on the video chip where there is one, and otherwise with decoders that the system provides | decided | 2026-12-29 |
 
 ### Base and build
 
