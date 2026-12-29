@@ -10,7 +10,7 @@ import type { AccessibleAction, FocusPlace, Glyph, ScrollPlace, TextCaret, Zoom,
 import { answerCopy, askCopy } from "./copyText.ts";
 import { answerCutText, askCutText } from "./cutText.ts";
 import { answerHeldWindows, knowWindow } from "./forgottenWindows.ts";
-import { answerLaunchEnvironment, dropWaitingShows, holdLaunches, readLaunch, releaseLaunches, runLaunch, waitingShows, type SentLaunch } from "./launch.ts";
+import { answerLaunchEnvironment, dropWaitingShows, holdLaunches, readLaunch, releaseLaunches, runLaunch, sentPaths, waitingShows, type SentLaunch } from "./launch.ts";
 import { runClosing } from "./closing.ts";
 import { endRun, noteWindows } from "./runs.ts";
 import { currentInput, handling, type Input } from "./mayConfirm.ts";
