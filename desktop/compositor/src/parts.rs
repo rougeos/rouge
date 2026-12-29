@@ -158,6 +158,8 @@ mod tests {
         }
         // A name below this package's that is a package of its own.
         assert_eq!(p.named(OFFICE, OTHER), None, "a package's own name");
+        // What a launch counts a package's program by.
+        assert!(p.is_of(OFFICE, OFFICE) && p.is_of(OFFICE, &calc) && !p.is_of(OFFICE, &theirs));
         // The first installation that has the package is the one asked.
         assert_eq!(p.named(OFFICE, &format!("{OFFICE}.draw")), None);
         // No letters that are not a name's.

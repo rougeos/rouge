@@ -300,8 +300,8 @@ def parts(hc, renderer, target, work):
     comp, ctl, cenv, log = hc.start(renderer, target, rt, name, {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "FLATPAK_USER_DIR": flatpak}, ("--shell-folders", folder))
     probes, boxes, dock = {}, [], None
 
-    def app(title, app_id):
-        boxes.append(hc.Sandbox(rt, f"box-{len(boxes)}", os.path.join(rt, name), engine="org.flatpak", app=OFFICE, instance=str(len(boxes))))
+    def app(title, app_id, package=OFFICE):
+        boxes.append(hc.Sandbox(rt, f"box-{len(boxes)}", os.path.join(rt, name), engine="org.flatpak", app=package, instance=str(len(boxes))))
         p = hc.Probe(target, dict(cenv, WAYLAND_DISPLAY=boxes[-1].path))
         probes[title] = p
         p(f"toplevel 300 200 3355aa app={app_id}")
@@ -401,6 +401,10 @@ def parts(hc, renderer, target, work):
         kept = lambda: [l["id"] for l in (json.loads(x) for x in json.loads(dock("feed"))["lines"]) if l.get("quit") == "kept" and l["by"] == "dock"]
         hc.wait_for(lambda: kept(), 9)
         say(kept() == [CALC], f"a window that stays is told by the name it was asked by: {kept()}")
+        # A program that is that id already: the window that names it is left to its package.
+        app("apart", WRITER, package=WRITER)
+        got = comes(lambda: (shown().get("apart"), shown().get("writer"), rows().get(WRITER)), (WRITER, OFFICE, (1, None, None)))
+        say(got == (WRITER, OFFICE, (1, None, None)), f"a name that a program has already is never taken from it: {got}")
     finally:
         for x in probes.values():
             x.close()
