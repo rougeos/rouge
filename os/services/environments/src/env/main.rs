@@ -294,7 +294,7 @@ fn main_container(person: &Person, record: &Record) -> Res<Vec<PathBuf>> {
             let folder = folder.display();
             command.arg("-v").arg(format!("{folder}:{folder}"));
         }
-        command.args([image, "sleep", "infinity"]);
+        command.args([image, "sh", "-c", life::KEEP]);
     }
     let done = command
         .stdout(Stdio::null())

@@ -11,7 +11,7 @@ that somebody uses: it makes an account, puts the two programs under
 it away at the end. It refuses to start where any of these is there already.
 
 The environment's image is made here from the machine's own programs, so no
-network outside is needed. EE1 to EE25; one line each, exit 1 when one failed.
+network outside is needed. EE1 to EE28; one line each, exit 1 when one failed.
 """
 import fcntl
 import glob
@@ -1008,6 +1008,163 @@ def ee25():
     env_cmd("remove", env)
 
 
+def prefix():
+    gid = pwd.getpwnam(USER).pw_gid
+    return ["setpriv", f"--reuid={UID}", f"--regid={gid}", "--init-groups", "--", "env", "-i", "PATH=/usr/bin:/usr/sbin",
+            f"HOME={HOME}", f"USER={USER}", f"XDG_RUNTIME_DIR={RUNTIME}", f"DBUS_SESSION_BUS_ADDRESS=unix:path={RUNTIME}/bus"]
+
+
+# Some work that a signal to a child of the shell cannot cut short: a second or so.
+BUSY = "i=0; while [ $i -lt 400000 ]; do i=$((i+1)); done"
+
+
+def saver(name, sig="TERM", first=""):
+    """A program that writes a file a moment after it is asked to end."""
+    return (f"{first}trap '{BUSY}; echo saved > {WORK}/{name}; exit 0' {sig}; touch {WORK}/{name}.ready; "
+            "while :; do sleep 0.1; done")
+
+
+def deaf(name):
+    return f"trap '' TERM HUP INT; touch {WORK}/{name}.ready; while :; do sleep 0.1; done"
+
+
+def two_programs(env, ran, own, sig="TERM"):
+    """One program run in the environment, one that is a container's own, and
+    that container stops with `sig`."""
+    for f in glob.glob(f"{WORK}/kept-*"):
+        os.unlink(f)
+    engine_socket(env)
+    held = subprocess.Popen(prefix() + [ENV_PROG, "run", env, "--", "sh", "-c", ran], stdin=subprocess.DEVNULL,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    podman(env, "rm", "-f", "-t", "0", "own")
+    rc, out = podman(env, "run", "-d", "--name", "own", "--network=host", "--stop-signal", sig, "-v", f"{WORK}:{WORK}",
+                     IMAGE, "sh", "-c", own)
+    ready = until(lambda: len(glob.glob(f"{WORK}/kept-*.ready")) == 2, 30)
+    if not ready:
+        raise RuntimeError(f"the programs did not start: {rc} {out}\n{journal(env)}")
+    return held
+
+
+def saved(name):
+    try:
+        return open(f"{WORK}/{name}").read() == "saved\n"
+    except OSError:
+        return False
+
+
+def ee26():
+    """Stop: programs are asked first, and have a moment."""
+    env = create("asked", WORK)
+    held = two_programs(env, saver("kept-ran"), saver("kept-own", "USR1", "trap '' TERM; "), "SIGUSR1")
+    before = unit_processes(env)
+    began = time.monotonic()
+    rc, out = env_cmd("stop", env)
+    took = time.monotonic() - began
+    held.wait(timeout=30)
+    env_cmd("run", env, "--", "true")
+    began = time.monotonic()
+    env_cmd("stop", env)
+    idle = time.monotonic() - began
+    check("EE26 stop: a program asked to end saves its work, one run there and a container's own", {
+        "stopped": rc == 0,
+        "the program that was run there saved": saved("kept-ran"),
+        "the container got its own stop signal and saved": saved("kept-own"),
+        "no longer than they took": took < 9,
+        "with nothing run there, at once": idle < 3,
+        "no process is left": not any(alive(p) for p in before),
+    }, {"took": [took, idle], "out": out, "files": os.listdir(WORK), "journal": journal(env)})
+    env_cmd("remove", env)
+
+
+def ee27():
+    """One that does not end is ended all the same; dev mode off waits for nothing."""
+    env = create("deaf", WORK)
+    held = two_programs(env, deaf("kept-ran"), deaf("kept-own"))
+    before = unit_processes(env)
+    began = time.monotonic()
+    rc, out = env_cmd("stop", env)
+    took = time.monotonic() - began
+    held.wait(timeout=30)
+    left = [alive(p) for p in before if alive(p)]
+    held = two_programs(env, deaf("kept-ran"), deaf("kept-own"))
+    again = unit_processes(env)
+    began = time.monotonic()
+    dev_mode(False)
+    gone = until(lambda: not any(alive(p) for p in again if p != str(network_pid(env))), 8)
+    off = time.monotonic() - began
+    held.wait(timeout=30)
+    dev_mode(True)
+    check("EE27 programs that ignore the request are killed after their time, and at once when dev mode goes off", {
+        "stopped": rc == 0,
+        "they had their time": took >= 8,
+        "and no more": took < 14,
+        "no process is left": left == [],
+        "dev mode off: all gone at once": gone and off < 3,
+    }, {"took": took, "off": off, "out": out, "left": left, "journal": journal(env)})
+    env_cmd("remove", env)
+
+
+def sign_out():
+    """What the account service does at a sign-out (os/accounts/src/procs.rs):
+    SIGTERM to every process of the person, 5 s, SIGKILL. Gives how long."""
+    low, count = next((int(a), int(b)) for n, a, b in (line.split(":") for line in open("/etc/subuid")) if n == USER)
+
+    def theirs():
+        found = []
+        for pid in os.listdir("/proc"):
+            try:
+                text = open(f"/proc/{pid}/status").read()
+            except (OSError, ValueError):
+                continue
+            ids = re.search(r"^Uid:(.*)$", text, re.M)
+            if ids and "State:\tZ" not in text and any(u == UID or low <= u < low + count for u in map(int, ids[1].split())):
+                found.append(int(pid))
+        return found
+
+    def send(pids, what):
+        for pid in pids:
+            try:
+                os.kill(pid, what)
+            except ProcessLookupError:
+                pass
+
+    began = time.monotonic()
+    told = set(theirs())
+    sh(["systemctl", "kill", "--kill-whom=all", "--signal=SIGTERM", f"user-{UID}.slice"])
+    send(told, signal.SIGTERM)
+    while (left := theirs()) and time.monotonic() - began < 15:
+        if time.monotonic() - began > 5:
+            sh(["systemctl", "kill", "--kill-whom=all", "--signal=SIGKILL", f"user-{UID}.slice"])
+            send(left, signal.SIGKILL)
+        else:
+            send(set(left) - told, signal.SIGTERM)
+            told |= set(left)
+        time.sleep(0.05)
+    return time.monotonic() - began
+
+
+def ee28():
+    """Sign-out. Last: it ends the person's service manager."""
+    env = create("signed-out", WORK)
+    held = two_programs(env, saver("kept-ran"), saver("kept-own"))
+    took = sign_out()
+    held.wait(timeout=30)
+    checks = {
+        "the program that was run there saved": saved("kept-ran"),
+        "the container's own program saved": saved("kept-own"),
+        "over once they had": took < 4.5,
+    }
+    sh(["systemctl", "stop", f"user@{UID}.service"])
+    sh(["systemctl", "start", f"user@{UID}.service"])
+    start_network()
+    held = two_programs(env, deaf("kept-ran"), deaf("kept-own"))
+    long = sign_out()
+    held.wait(timeout=30)
+    checks["one that ignores it is ended, the sign-out under 10 s"] = 4.5 < long < 10
+    check("EE28 sign-out: programs in containers have the sign-out's moment, and it is no longer for them", checks,
+          {"took": [took, long], "files": os.listdir(WORK)})
+
+
 def cleanup():
     try:
         pwd.getpwnam(USER)
@@ -1069,6 +1226,9 @@ def main():
         guard("EE23", ee23)
         guard("EE24", ee24)
         guard("EE25", ee25)
+        guard("EE26", ee26)
+        guard("EE27", ee27)
+        guard("EE28", ee28)
     finally:
         cleanup()
     print(f"{len(FAILED)} failed: {', '.join(FAILED)}" if FAILED else "all passed")
