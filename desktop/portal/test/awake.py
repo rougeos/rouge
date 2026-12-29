@@ -478,7 +478,7 @@ def goes_on(desk):
         os.kill(desk.between.pid(), signal.SIGKILL)
         return desk.are() and until(lambda: not desk.bus.is_running(), WITHIN)
     kept = desk.work / "run/rouge-portal/awake.json"
-    kept.parent.mkdir()
+    kept.parent.mkdir(exist_ok=True)
     path, other = desk.app.path(), App(desk)
     desk.ask(path)
     desk.ask(other.path(), TALK)

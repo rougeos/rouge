@@ -2770,6 +2770,27 @@ What a client can and cannot do today:
   - The list of types a copy or a drag announces is bounded: the first 256, and of those as many as
     come to 16 KiB with their names (`src/copied.rs`, T1008; step `copied_types`). It still pastes.
     The longest lists found in real apps are 30 types and 1,076 bytes.
+- **What an app may have** at once (T109, `src/shares.rs`; step `shares`). The limits are of an app: of all its
+  processes, connections and sandboxes together, as its connections are counted. All X11 programs come through
+  one, and count as one. The desktop's own pieces have none.
+
+  | What | At most | The most that was counted |
+  | --- | --- | --- |
+  | Windows, with menus and the like | 512 | 14 (LibreOffice, 12 documents) |
+  | Surfaces | 2,048 | 133 (the same) |
+  | Objects of any kind | 16,384 | 233 (the same) |
+  | Commits that wait for another | 4,096 | 3 (Firefox) |
+  | Rectangles of a region; of all its regions | 4,096; 262,144 | 9 (Firefox) |
+  | Pictures in shared memory | 2 GiB, or a quarter of the computer's memory | 77 MB (Firefox, LibreOffice) |
+
+  - Counted on 2026-12-28 on a screen of 1600 by 1000: Firefox and Chromium with 60 tabs in 8 windows,
+    LibreOffice with 12 documents, Kate and GNOME's text editor with 12 files. `{"cmd":"shares"}` says it of
+    any session.
+  - Past a limit the app is ended with the protocol's error, which names it, and one line in the log says who
+    and why. A region's rectangles are the exception: the ones past the limit are not taken, and nobody is ended.
+  - **All together.** Where the compositor's own memory comes to more than half of the computer's, or 8 GiB,
+    the app that made it grow is ended, and that is looked at again after 2 s. An app with less than an eighth
+    of that mark is never ended for it: then the log says that it is no app's doing.
 - **Each app has its turn** (T109, `CLIENTS_TURN` in `src/main.rs`; step `turns`). One client's socket is read
   once, some 4 KB, then the next one's that waits, and after 4 ms what is left waits until input, drawing and
   the heartbeat had theirs. The reading itself is the library's, which is in the tree for this with one change

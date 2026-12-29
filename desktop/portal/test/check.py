@@ -123,7 +123,11 @@ class Bus:
             elif self.is_portal_stuck:
                 pass
             elif name == "List":
-                asked.return_value(GLib.Variant("(a{say})", ({number: path.encode() + b"\0" for number, (path, _) in self.documents.items()},)))
+                # (One by one, for a long list: a dictionary's bytes would be made a variant each.)
+                listed = GLib.VariantBuilder(GLib.VariantType("a{say}"))
+                for number, (path, _) in self.documents.items():
+                    listed.add_value(GLib.Variant.new_dict_entry(GLib.Variant("s", number), GLib.Variant.new_bytestring(path.encode())))
+                asked.return_value(GLib.Variant.new_tuple(listed.end()))
             elif name == "Info":
                 path, apps = self.documents[arguments[0]]
                 asked.return_value(GLib.Variant("(aya{sas})", (path.encode() + b"\0", apps)))
@@ -655,8 +659,9 @@ def disks(bus):
     check("the program started again while a disk is closing: once more", (seen := granted(len(ours))) == ours, seen)
     few = dict(bus.documents)
     bus.documents.update({f"n{i}": (f"/home/ann/user/{i:040}", {"org.example.One": ["read"]}) for i in range(30_000)})
-    write(10, "closing")
-    check("with 30,000 documents, a list of 2 MB: the same", (seen := granted(len(ours))) == ours, seen)
+    seconds = timed(lambda: (write(10, "closing"), until(lambda: len(bus.granted) == len(ours))))
+    check("with 30,000 documents, a list of 2 MB: the same", (seen := granted(len(ours))) == ours, (seen, f"{seconds * 1000:.0f} ms"))
+    print(f"      after {seconds * 1000:.0f} ms, most of it to make the list", flush=True)
     bus.documents.clear()
     bus.documents.update(few)
     bus.is_portal_stuck = True
