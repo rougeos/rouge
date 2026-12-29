@@ -1,0 +1,5 @@
+error: a variant's key is a name, and 2 is a number: write a word for it
+ --> tests/ui/number_option.rs:5:36
+  |
+5 |     Card = view "p-2" { columns: { 2: "p-3" } }
+  |                                    ^
