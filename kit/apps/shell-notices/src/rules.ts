@@ -1,15 +1,20 @@
 // The desktop's notices, its own and the apps', and by which rules they come and go
 // (kit/docs/proposals/notifications-and-controls.md, sections 4, 6 and 8), with no screen.
 //
-// Its own (T1781) have four sources: an app's end by a fault, what the account service says to the
-// session, the disk's space and the battery. There is one notice of a kind at a time, for faults one
-// an app.
+// Its own (T1781) have five sources: an app's end by a fault, what the account service says to the
+// session, the disk's space, the battery and the external disks. There is one notice of a kind at a
+// time, for faults one an app, for external disks one a disk.
 // - A thing that happens (an app's end) is a new notice; again, it replaces the one there is, and
 //   has a banner of its own only if that one was seen.
 // - A thing that lasts (little space, a low battery) is told once when it begins: its notice goes
 //   when its cause has gone, and one that the person cleared does not come back while it lasts.
 //   What was told is kept, so that a start of the program tells nothing twice. A source that
 //   cannot say changes nothing.
+//
+// Of external disks (T2580), from the disk service's file: a disk that vanished while something was
+// written or may have been, an eject that failed, a volume that stopped taking writes. The newest word
+// of a disk takes the place of the one before. What was told is kept, so that a start of the program
+// says nothing twice; and none says that a disk may be taken out, which no notice can keep true.
 //
 // The offer of the apps the person had open (T1806, D242) lasts until it is answered or the
 // compositor offers it no longer. It says how many there are and never which, and is in memory alone:
@@ -23,13 +28,14 @@
 // at once, and as the mode ends the newest of them have their banners, each once. Which ones wait is in the
 // file, so that a start of the program meanwhile loses none. The lock takes them as it takes a banner.
 import type { AppEnd, AppNoticeEntry, Battery, SessionNotices, StorageReport, StoredNotices } from "@rouge-kit/system";
+import type { Disk, DisksState } from "@rouge-kit/system/disks";
 import type { Row, Store, Table } from "@rouge-kit/shell-db";
 
 //
 // Types.
 //
 
-export type NoticeKind = "appQuit" | "changesLost" | "spaceLow" | "spaceOut" | "battery" | "joinFailed" | "appsLeft";
+export type NoticeKind = "appQuit" | "changesLost" | "spaceLow" | "spaceOut" | "battery" | "joinFailed" | "appsLeft" | "disk";
 
 /** What the notices keep, in a file that no backup has (the desktop's database, @rouge-kit/shell-db).
  *  A row of an app's notice has the app, the app's id for it, its title and its body; buttons and a
@@ -75,6 +81,11 @@ export interface NoticeData {
   /** Of the offer: how many apps it opens, and how many of those that were open have been removed. */
   readonly apps?: number;
   readonly gone?: number;
+  /** Of a disk: what its name is made of (`diskName`), and what happened to it. */
+  readonly disk?: { readonly name: string | undefined; readonly kind: Disk["kind"]; readonly size: number; readonly number: number };
+  readonly what?: "gone" | "fault" | "failed" | "slept";
+  /** Of `slept`: a volume was opened since, so the advice to open it and eject it again is over. */
+  readonly isReopened?: boolean;
   /** Of an app's notice that is to be kept nowhere: it is a banner, gone with it, and in memory alone. */
   readonly isPassing?: boolean;
 }
@@ -86,6 +97,7 @@ export interface Notices {
   readonly session: (said: SessionNotices) => void;
   readonly storage: (report: StorageReport) => void;
   readonly battery: (battery: Battery) => void;
+  readonly disks: (state: DisksState) => void;
   /** A join that was asked for failed. A banner alone, kept nowhere, since a network's name says where the
    *  computer is. While the column is open, or a game has game mode, it waits until that is over. */
   readonly joinFailed: (network: string) => void;
@@ -120,7 +132,7 @@ export interface Notices {
 
 /** These stay until answered and show through Do Not Disturb. By the kind alone: no row, message
  *  or app can make a notice one of them. */
-export const CRITICAL: ReadonlySet<NoticeKind | null> = new Set<NoticeKind>(["changesLost", "spaceOut", "battery"]);
+export const CRITICAL: ReadonlySet<NoticeKind | null> = new Set<NoticeKind>(["changesLost", "spaceOut", "battery", "disk"]);
 
 /** The offer is no critical notice, and yet the lock must not take its one banner: it asks a
  *  question, at the sign-in. Do Not Disturb holds it back as any other. */
@@ -135,6 +147,8 @@ export const BANNERS_AT_ONCE = 3;
 
 const GIB = 1024 ** 3;
 const MIB = 1024 ** 2;
+/** Above what one reading of the disks can hold, so that no event in it is told again. */
+const DISK_EVENTS_KEPT = 200;
 /** Space is free again only this much above where it was called little, so that a disk at the
  *  line does not tell it over and over. */
 const SPACE_BACK = 1.1;
@@ -191,7 +205,7 @@ export function createNotices(store: Store, now: () => number, answerOffer: (wor
   const isPassing = (row: NoticeRow | undefined) => row !== undefined && dataOf(row).isPassing === true;
   // No id is used twice in one file: a notice that was removed may still be a banner's on its way out.
   let lastId = Math.max(Number(store.get("told", "lastId")?.value ?? 0), ...rows().map(row => row.id));
-  const find = (kind: NoticeKind, app: string) => rows().find(row => row.kind === kind && row.app === app);
+  const find = (kind: NoticeKind, app: string, appKey = "") => rows().find(row => row.kind === kind && row.app === app && row.appKey === appKey);
   const doNotDisturb = () => store.get("settings", "doNotDisturb") !== undefined;
   /** The notices whose banner waits for a game to end, the first held back first. */
   const held = () => `${store.get("told", "held")?.value ?? ""}`.split(" ").filter(id => id !== "").map(Number);
@@ -303,10 +317,10 @@ export function createNotices(store: Store, now: () => number, answerOffer: (wor
     return lastId;
   };
 
-  const post = (kind: NoticeKind, app: string, data: NoticeData, isQuiet = false) => {
-    const old = find(kind, app);
+  const post = (kind: NoticeKind, app: string, data: NoticeData, isQuiet = false, appKey = "") => {
+    const old = find(kind, app, appKey);
     const row: NoticeRow = {
-      id: old?.id ?? newId(), kind, app, appKey: "", title: null, body: null, data: JSON.stringify(data), posted: now(), isSeen: 0,
+      id: old?.id ?? newId(), kind, app, appKey, title: null, body: null, data: JSON.stringify(data), posted: now(), isSeen: 0,
     };
     store.put("notices", row);
     prune();
@@ -415,9 +429,52 @@ export function createNotices(store: Store, now: () => number, answerOffer: (wor
     }
   };
 
+  const disks = ({ disks: attached, ejected, vanished }: DisksState) => {
+    const told: string[] = JSON.parse(`${store.get("told", "disks")?.value ?? "[]"}`);
+    const before = told.length;
+    const tell = (event: string, attachment: string, disk: Pick<Disk, "name" | "kind" | "size" | "number">, what: NoticeData["what"]) => {
+      if (!told.includes(event)) {
+        told.push(event);
+        const { name, kind, size, number } = disk;
+        post("disk", "", { disk: { name: name?.text, kind, size, number }, what }, false, attachment);
+      }
+    };
+    for (const disk of attached) {
+      for (const { opening, readOnly } of disk.volumes) {
+        if (readOnly === "fault") {
+          tell(`fault ${disk.attachment} ${opening}`, disk.attachment, disk, "fault");
+        }
+      }
+    }
+    for (const end of ejected) {
+      if (end.end === "failed") {
+        tell(`eject ${end.attachment} ${end.eject}`, end.attachment, end, end.isAfterSleep ? "slept" : "failed");
+      }
+    }
+    // Last: of a disk that has gone, that is the word that stays.
+    for (const gone of vanished) {
+      if (gone.wasWriting !== "no") {
+        tell(`vanished ${gone.attachment} ${gone.vanished}`, gone.attachment, gone, "gone");
+      }
+    }
+    if (told.length !== before) {
+      store.put("told", { id: "disks", value: JSON.stringify(told.slice(-DISK_EVENTS_KEPT)) });
+    }
+    const isReopened = (attachment: string) =>
+      ejected.some(end => end.attachment === attachment && end.end === "done") ||
+      attached.some(disk => disk.attachment === attachment && disk.volumes.some(({ state }) => state === "opening" || state === "open" || state === "closing"));
+    for (const row of rows().filter(row => row.kind === "disk")) {
+      const data = dataOf(row);
+      if (data.what === "slept" && !data.isReopened && isReopened(row.appKey)) {
+        store.put("notices", { ...row, data: JSON.stringify({ ...data, isReopened: true }) });
+      }
+    }
+  };
+
   whole(prune)();
 
   return {
+    disks: whole(disks),
     runs: whole((ends, isInstalled) => {
       if (!isInstalled) {
         return;

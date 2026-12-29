@@ -21,6 +21,7 @@ const GLYPHS: Readonly<Record<NoticeView["kind"], IconData>> = {
   battery: batteryLow,
   joinFailed: wifiOff,
   appsLeft: rotateCcwClock,
+  disk: hardDrive,
 };
 
 //
