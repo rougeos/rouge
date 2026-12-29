@@ -68,6 +68,10 @@ mod linux {
         Good,
         TenBits,
         Busy,
+        /// Busy before the call is read, and the connection closes.
+        BusyUnread,
+        /// Never a `Taken`, and the connection ends at the sixteenth packet.
+        ClosesOwing,
         /// The connection ends after some pictures.
         Closes,
         Unsealed,
@@ -149,6 +153,11 @@ mod linux {
         }
 
         fn run(&mut self) {
+            if self.mode == Mode::BusyUnread {
+                // Whether it is of pictures is not known yet: the first of the player's is taken so.
+                let _ = self.socket.write_all(b"{\"error\":\"com.rougeos.Media.Busy\",\"parameters\":{}}\0");
+                return;
+            }
             let end = loop {
                 if let Some(end) = self.input.iter().position(|b| *b == 0) {
                     break end;
@@ -205,6 +214,10 @@ mod linux {
         fn act(&mut self, request: Request) -> bool {
             match request {
                 Request::Packet { pts, .. } => {
+                    if self.mode == Mode::ClosesOwing {
+                        self.given += 1;
+                        return self.given < protocol::PACKETS_AHEAD;
+                    }
                     if !self.send(&Reply::Taken) {
                         return false;
                     }
@@ -580,6 +593,13 @@ mod linux {
         check(screen.wait(State::Ready), format!("{name}: a seek from the end makes it ready"));
         sleep(Duration::from_millis(500));
         check(screen.since(mark) == [50], format!("{name}: and shows that picture, paused ({:?})", screen.since(mark)));
+        player.seek(9.0);
+        player.play();
+        let is_again = screen.wait(State::Ended);
+        let last = screen.since(mark).last().copied();
+        check(is_again && last == Some(FRAMES - 1), format!("{name}: it comes to its end again ({last:?})"));
+        player.seek(2.0);
+        screen.wait(State::Ready);
 
         screen.sync(playing, paused, &format!("{name}: playing"));
         screen.sync(again, sought, &format!("{name}: after the pause"));
@@ -609,6 +629,8 @@ mod linux {
     fn faults(stand: &Stand, clip: &Path) {
         for (mode, what, expected) in [
             (Mode::Busy, "busy", State::Unsupported),
+            (Mode::BusyUnread, "busy before the call is read", State::Unsupported),
+            (Mode::ClosesOwing, "it ends with packets not taken", State::Unreadable),
             (Mode::Unsupported, "a profile that it does not decode", State::Unsupported),
             (Mode::Closes, "it ends in the middle", State::Unreadable),
             (Mode::Unsealed, "a pool that is not sealed", State::Unreadable),
@@ -619,10 +641,12 @@ mod linux {
             *stand.mode.lock().unwrap() = mode;
             let screen = Screen::default();
             let player = screen.open(clip);
+            let start = Instant::now();
             // Some of these show themselves only once it plays.
             within(3, || screen.state() != State::Opening);
             player.play();
-            let is_told = within(15, || screen.state() == expected);
+            // Well under the time that a silent decoder is given.
+            let is_told = within(8, || screen.state() == expected) && start.elapsed() < Duration::from_secs(8);
             sleep(Duration::from_millis(500));
             let states = screen.0.lock().unwrap().states.clone();
             player.seek(1.0);

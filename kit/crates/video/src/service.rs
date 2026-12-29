@@ -202,7 +202,10 @@ pub struct Stream {
     number: u32,
     /// A flush whose answer has not come: all before it is dropped.
     awaited: Option<u32>,
-    is_draining: bool,
+    /// `Drain`s sent and not yet answered: each one after packets has its own `Drained`.
+    drains: usize,
+    /// A packet went since the last `Drain`: another one is owed an answer of its own.
+    has_packets: bool,
     /// `Open` was granted, and binary messages follow.
     is_open: bool,
     /// What ends the stream, once all that came before it was taken.
@@ -222,6 +225,10 @@ impl Stream {
             io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused | io::ErrorKind::PermissionDenied => Fail::Absent,
             _ => Fail::Busy,
         })?;
+        Stream::over(socket, wake, codec, config, width, height)
+    }
+
+    fn over(socket: UnixStream, wake: Arc<Wake>, codec: &str, config: &[u8], width: u32, height: u32) -> Result<Stream, Fail> {
         socket.set_nonblocking(true).map_err(|_| Fail::Broken("a socket"))?;
         let mut stream = Stream {
             socket,
@@ -235,7 +242,8 @@ impl Stream {
             ahead: 0,
             number: 0,
             awaited: None,
-            is_draining: false,
+            drains: 0,
+            has_packets: false,
             is_open: false,
             failed: None,
         };
@@ -291,19 +299,24 @@ impl Stream {
             return Err(Fail::Unsupported("size".to_string()));
         }
         self.ahead += 1;
+        self.has_packets = true;
         Request::Packet { pts, data: data.to_vec() }.encode(&mut self.output);
         self.exchange(None)
     }
 
     /// No more packets for now: what is held back comes, and then [`Stream::is_drained`].
     pub fn drain(&mut self) -> Result<(), Fail> {
-        self.is_draining = true;
-        Request::Drain.encode(&mut self.output);
+        // Several with no packet between them have one answer, so one is sent.
+        if self.drains == 0 || self.has_packets {
+            self.drains += 1;
+            self.has_packets = false;
+            Request::Drain.encode(&mut self.output);
+        }
         self.exchange(None)
     }
 
     pub fn is_drained(&self) -> bool {
-        !self.is_draining && self.ready.is_empty()
+        self.drains == 0 && self.ready.is_empty()
     }
 
     /// Whether all that was asked has left.
@@ -320,7 +333,8 @@ impl Stream {
         }
         self.number = self.number.wrapping_add(1);
         self.awaited = Some(self.number);
-        self.is_draining = false;
+        // A `Drain` still waiting is dropped with the packets before the flush.
+        self.drains = 0;
         Request::Flush { number: self.number }.encode(&mut self.output);
         self.exchange(None)
     }
@@ -471,22 +485,27 @@ impl Stream {
         result
     }
 
+    /// Takes in a pool: its descriptor, which came with it, and its checks. All of that is here, so that
+    /// who makes the pools may change.
+    fn take_pool(&mut self, number: u32, slots: u32, slot_size: u32) -> Result<(), Fail> {
+        let file = self.files.pop_front().ok_or(Fail::Broken("a pool with no descriptor"))?;
+        if self.pools.iter().any(|p| p.number == number) {
+            return Err(Fail::Broken("a pool's number twice"));
+        }
+        // An older one that nothing holds is gone.
+        self.pools.retain(|p| p.held != 0);
+        if self.pools.len() >= protocol::POOLS_MAX {
+            return Err(Fail::Broken("too many pools"));
+        }
+        self.pools.push(Pool::map(&file, number, slots, slot_size)?);
+        Ok(())
+    }
+
     fn reply(&mut self, reply: Reply) -> Result<(), Fail> {
         let is_stale = self.awaited.is_some();
         match reply {
             Reply::Taken => self.ahead = self.ahead.checked_sub(1).ok_or(Fail::Broken("a packet taken that was not sent"))?,
-            Reply::Pool { pool, slots, slot_size } => {
-                let file = self.files.pop_front().ok_or(Fail::Broken("a pool with no descriptor"))?;
-                if self.pools.iter().any(|p| p.number == pool) {
-                    return Err(Fail::Broken("a pool's number twice"));
-                }
-                // An older one that nothing holds is gone.
-                self.pools.retain(|p| p.held != 0);
-                if self.pools.len() >= protocol::POOLS_MAX {
-                    return Err(Fail::Broken("too many pools"));
-                }
-                self.pools.push(Pool::map(&file, pool, slots, slot_size)?);
-            }
+            Reply::Pool { pool, slots, slot_size } => self.take_pool(pool, slots, slot_size)?,
             Reply::Picture(picture) => {
                 let pool = self.pools.iter_mut().find(|p| p.number == picture.pool).ok_or(Fail::Broken("a picture of no pool"))?;
                 if picture.slot >= pool.slots || pool.held & (1 << picture.slot) != 0 {
@@ -511,7 +530,7 @@ impl Stream {
             }
             Reply::Drained => {
                 if !is_stale {
-                    self.is_draining = false;
+                    self.drains = self.drains.saturating_sub(1);
                 }
             }
             // The one of an earlier seek says nothing of this one.
@@ -541,4 +560,119 @@ fn base64(bytes: &[u8]) -> String {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{Read as _, Write as _};
+
+    use super::*;
+
+    const GRANTED: &[u8] = b"{\"parameters\":{\"version\":1}}\0";
+
+    /// A stream over a pair of sockets, the other end as `stand_in` has it on a thread of its own.
+    fn with(stand_in: impl FnOnce(UnixStream) + Send + 'static) -> (Result<Stream, Fail>, std::thread::JoinHandle<()>) {
+        let (ours, theirs) = UnixStream::pair().unwrap();
+        let thread = std::thread::spawn(move || stand_in(theirs));
+        (Stream::over(ours, Wake::new().unwrap(), "h264", &[1], 64, 64), thread)
+    }
+
+    fn say(socket: &mut UnixStream, replies: &[Reply]) {
+        let mut bytes = Vec::new();
+        replies.iter().for_each(|reply| reply.encode(&mut bytes));
+        socket.write_all(&bytes).unwrap();
+    }
+
+    /// The call and then messages, until `wanted` requests that are not the call have come.
+    fn hear(socket: &mut UnixStream, input: &mut Vec<u8>, wanted: usize) -> Vec<Request> {
+        let mut heard = Vec::new();
+        while heard.len() < wanted {
+            while let Ok(Some((kind, body, size))) = protocol::frame(input, protocol::REQUEST_MAX) {
+                heard.push(Request::decode(kind, body).unwrap());
+                input.drain(..size);
+            }
+            if heard.len() < wanted {
+                let mut part = [0; 4096];
+                let count = socket.read(&mut part).unwrap();
+                assert!(count > 0, "closed after {heard:?}");
+                input.extend_from_slice(&part[..count]);
+            }
+        }
+        heard
+    }
+
+    fn grant(socket: &mut UnixStream) -> Vec<u8> {
+        let mut input = Vec::new();
+        while !input.contains(&0) {
+            let mut part = [0; 4096];
+            let count = socket.read(&mut part).unwrap();
+            input.extend_from_slice(&part[..count]);
+        }
+        let end = input.iter().position(|b| *b == 0).unwrap();
+        input.drain(..=end);
+        socket.write_all(GRANTED).unwrap();
+        input
+    }
+
+    #[test]
+    fn busy_is_read_also_when_the_call_could_not_be_written() {
+        let (ours, mut theirs) = UnixStream::pair().unwrap();
+        theirs.write_all(b"{\"error\":\"com.rougeos.Media.Busy\",\"parameters\":{}}\0").unwrap();
+        drop(theirs);
+        let opened = Stream::over(ours, Wake::new().unwrap(), "h264", &[1], 64, 64);
+        assert_eq!(opened.err(), Some(Fail::Busy));
+    }
+
+    #[test]
+    fn each_drain_after_packets_has_its_own_answer() {
+        let (go, heard) = std::sync::mpsc::channel::<()>();
+        let (opened, thread) = with(move |mut socket| {
+            let mut input = grant(&mut socket);
+            let requests = hear(&mut socket, &mut input, 4);
+            assert!(matches!(requests[..], [Request::Packet { .. }, Request::Drain, Request::Packet { .. }, Request::Drain]), "{requests:?}");
+            say(&mut socket, &[Reply::Taken, Reply::Taken, Reply::Drained]);
+            heard.recv().unwrap();
+            say(&mut socket, &[Reply::Drained]);
+            heard.recv().unwrap();
+        });
+        let mut stream = opened.unwrap();
+        stream.packet(0, &[1]).unwrap();
+        stream.drain().unwrap();
+        // With no packet between them: one.
+        stream.drain().unwrap();
+        stream.packet(1, &[1]).unwrap();
+        stream.drain().unwrap();
+        while stream.ahead > 0 {
+            stream.wait().unwrap();
+        }
+        assert!(!stream.is_drained(), "one answer of two");
+        go.send(()).unwrap();
+        while !stream.is_drained() {
+            stream.wait().unwrap();
+        }
+        go.send(()).unwrap();
+        thread.join().unwrap();
+    }
+
+    #[test]
+    fn the_end_of_a_stream_ends_what_is_owed() {
+        let (opened, thread) = with(|mut socket| {
+            let mut input = grant(&mut socket);
+            // Never a `Taken`.
+            hear(&mut socket, &mut input, protocol::PACKETS_AHEAD);
+        });
+        let mut stream = opened.unwrap();
+        for _ in 0..protocol::PACKETS_AHEAD {
+            stream.packet(0, &[1]).unwrap();
+        }
+        thread.join().unwrap();
+        let start = Instant::now();
+        let fail = loop {
+            assert!(!stream.can_send());
+            if let Err(fail) = stream.wait() {
+                break fail;
+            }
+        };
+        assert!(matches!(fail, Fail::Broken(why) if why != "no answer") && start.elapsed() < Duration::from_secs(2), "{fail:?} after {:?}", start.elapsed());
+    }
 }

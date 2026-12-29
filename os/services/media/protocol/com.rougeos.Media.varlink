@@ -2,6 +2,8 @@
 # The system's video and AAC decoder (T2628, D479), on
 # $XDG_RUNTIME_DIR/rouge-media/decode. One connection is one stream.
 #
+# Four calls at the most, Open among them.
+#
 # Formats is an ordinary call. Open asks for the upgrade: after its reply the
 # same socket carries the binary messages of protocol/src/lib.rs, both ways;
 # the rules of a stream are at the head of that file.
@@ -21,9 +23,9 @@ method Open(version: int, codec: string, config: string, width: int, height: int
 # reason: "codec", "profile", "size" or "version".
 error Unsupported(reason: string)
 
-# The caller's share of streams is used up.
+# The caller's share of streams, or of openings at once (4), is used up. For the
+# openings it is sent before the call is read, and the connection closes: a
+# caller reads the answer also when its call could not be written.
 error Busy()
 
 error Failed()
-
-error NotAllowed()
