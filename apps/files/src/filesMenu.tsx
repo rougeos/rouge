@@ -1,5 +1,5 @@
 import { useState, type FC, type ReactNode } from "react";
-import { useCommand } from "@rouge-kit/commands";
+import { useCommand, useCommandHandler } from "@rouge-kit/commands";
 import { ContextMenu } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
 import { Rename } from "./commands.ts";
@@ -15,6 +15,7 @@ interface FilesMenuProps {
   readonly testID: string;
   readonly children: ReactNode;
   readonly onRename: ((keys: readonly string[]) => void) | undefined;
+  readonly onRenameSelection: (() => void) | undefined;
 }
 
 //
@@ -22,7 +23,9 @@ interface FilesMenuProps {
 //
 
 export const FilesMenu: FC<FilesMenuProps> = props => {
-  const { byName, testID, children, onRename } = props;
+  const { byName, testID, children, onRename, onRenameSelection } = props;
+  // Return belongs to the listing's focus scope. A menu can target a different row.
+  useCommandHandler(Rename, () => onRenameSelection?.(), { isEnabled: !!onRenameSelection });
   const rename = useCommand(Rename);
   // A refresh or a visit can put a different item under the same key.
   const [opened, setOpened] = useState<typeof byName>();

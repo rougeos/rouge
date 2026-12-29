@@ -69,6 +69,12 @@ async function preview(t, screen = Actions.render()) {
     });
   });
   const { registry } = tree.root.findByType(CommandWindow).props;
+  const focusPane = name => {
+    const pane = tree.root.findByProps({ name, isFocusScope: true });
+    const scope = pane.find(node => typeof node.type === "string" && node.props.onFocusWithin);
+    return act(() => scope.props.onFocusWithin(true));
+  };
+  await focusPane("table");
   const key = async (key, mod = false) => {
     let ran;
     await act(() => {
@@ -81,7 +87,7 @@ async function preview(t, screen = Actions.render()) {
   const table = () => tree.root.findByType(Table).props;
   const focusedFirst = () => native.focusFirst.mock.calls.map(call => call.arguments[0].id);
   return {
-    table, field, host, focus: native.focus, registry,
+    table, field, host, focus: native.focus, registry, focusPane,
     menu: () => tree.root.findByType(ContextMenu).props,
     hasHost: testID => tree.root.findAll(node => typeof node.type === "string" && node.props.testID === testID).length > 0,
     recoveryActions: () => tree.root.findAllByType(EmptyState)
@@ -368,6 +374,21 @@ test("a neighboring canvas column can become the active folder and create a chil
   assert.equal(ui.focusedPanes().at(-1), "files-columns-2-pane");
   assert.equal(ui.toolbar().title, "Plans");
 });
+
+for (const view of ["list", "icons", "columns"]) {
+  test(`Return leaves the ${view} selection alone while the sidebar has focus`, async t => {
+    const ui = await preview(t);
+    if (view !== "list") await ui.switchTo(view);
+    const listing = () => view === "list" ? ui.table() : view === "icons" ? ui.icons() : ui.column(0);
+    await ui.focusPane("sidebar");
+    assert.equal(await ui.rename(), false);
+    assert.equal(listing().edit, undefined);
+    assert.deepEqual(listing().selected, ["Lake at dusk.jpg"]);
+    await ui.focusPane("table");
+    assert.equal(await ui.rename(), true);
+    assert.equal(ui.field().defaultValue, view === "list" ? "Lake at dusk" : "Lake at dusk.jpg");
+  });
+}
 
 for (const view of ["icons", "columns"]) {
   test(`Rename edits in place in ${view} through a conflict, cancel and save`, async t => {
@@ -790,7 +811,7 @@ test("a late conflict restores the draft, a completed write with no verification
   assert.equal(ui.dialog().alternate, undefined);
   assert.equal(ui.dialog().onCancel, undefined);
   await act(() => ui.dialog().onConfirm());
-  assert.equal(ui.toolbar().actions.canRename, true);
+  assert.equal(ui.registry.snapshot().commands.find(entry => entry.id === "file.rename").isEnabled, true);
   assert.deepEqual(apply.mock.calls.map(call => call.arguments[0]), ["Noon.jpg", "Afternoon.jpg"]);
 });
 

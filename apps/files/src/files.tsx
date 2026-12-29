@@ -162,6 +162,7 @@ export const Files: FC<FilesProps> = props => {
     }
   };
   const menuRename = edits.canCreate ? beginRename : undefined;
+  const renameSelection = edits.canRename ? () => beginRename(state.selected) : undefined;
   const saveName = (name: string) => {
     if (isConfirming || editing === "newFolder") {
       pendingFocus.current = { visit: contentKey, name };
@@ -291,7 +292,12 @@ export const Files: FC<FilesProps> = props => {
         <FolderPane ref={pane} role="none" testID={`${testID}-table-pane`}>
           <CommandScope name="table" isFocusScope className="grow">
             {view === "icons" ? (
-              <FilesMenu byName={byName} testID={`${listingID}-context`} onRename={menuRename}>
+              <FilesMenu
+                byName={byName}
+                testID={`${listingID}-context`}
+                onRename={menuRename}
+                onRenameSelection={renameSelection}
+              >
                 <FilesIcons
                   path={path}
                   contentKey={contentKey}
@@ -328,6 +334,7 @@ export const Files: FC<FilesProps> = props => {
                 onSelect={selectRows}
                 onOpen={open}
                 onRename={menuRename}
+                onRenameSelection={renameSelection}
                 onVisit={(target, keys) => {
                   if (!holdEdit) {
                     go(target, keys);
@@ -335,7 +342,12 @@ export const Files: FC<FilesProps> = props => {
                 }}
               />
             ) : (
-              <FilesMenu byName={byName} testID={`${listingID}-context`} onRename={menuRename}>
+              <FilesMenu
+                byName={byName}
+                testID={`${listingID}-context`}
+                onRename={menuRename}
+                onRenameSelection={renameSelection}
+              >
                 <FilesTable
                   path={path}
                   contentKey={contentKey}
@@ -385,12 +397,10 @@ export const Files: FC<FilesProps> = props => {
               view,
               isSidebarVisible: !sidebar.isCollapsed,
               canCreate: edits.canCreate,
-              canRename: edits.canRename,
               onToggleSidebar: () => sidebar.setCollapsed(!sidebar.isCollapsed),
               onChangeView: editing || holdEdit ? undefined : changeView,
               onNewWindow: holdEdit ? undefined : onNewWindow,
               onNewFolder: edits.beginCreate,
-              onRename: () => beginRename(state.selected),
             }}
             testID={`${testID}-toolbar`}
             onStep={step}

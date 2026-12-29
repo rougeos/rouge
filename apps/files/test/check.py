@@ -382,7 +382,7 @@ def edits(app, home):
 
 
 def sidebar_focus(app):
-    """Down selects the next file in Documents after the focused divider closes (T2426)."""
+    """Return in the sidebar leaves the selection intact. On the divider it closes the sidebar."""
     divider = "files-split-divider-sidebar"
     first, second = "files-columns-1-.private", "files-columns-1-Guide.md"
     click(app, "files-toolbar-view-columns")
@@ -394,7 +394,14 @@ def sidebar_focus(app):
     click(app, first)
     check("files-home.sidebar-start", wait_for(lambda: "selected" in node(app, first).get("states", [])
           and focused(app) == ["files-columns-1"]), focused(app))
-    app.action(divider, "focus")
+    key("shift+Tab")
+    check("files-home.sidebar-ancestor", wait_for(lambda: focused(app) == ["files-columns-0"]), focused(app))
+    key("shift+Tab")
+    check("files-home.sidebar-places", wait_for(lambda: focused(app) == ["files-sidebar"]), focused(app))
+    key("Return")
+    check("files-home.sidebar-no-rename", focused(app) == ["files-sidebar"] and not node(app, "files-columns-1-edit")
+          and "selected" in node(app, first).get("states", []), focused(app))
+    key("shift+Tab")
     check("files-home.sidebar-divider", wait_for(lambda: focused(app) == [divider]), focused(app))
     key("Return")
     check("files-home.sidebar-focus", wait_for(lambda: not node(app, divider)
