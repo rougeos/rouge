@@ -1403,6 +1403,20 @@ screen; then `answer(number, [{ word, isYes }])` (a word left out is a no) or `c
 `gone` (it does not stand any more), `notDone` (nothing was kept; `reason`) or `notKnown` (the connection ended
 without a reply; nothing is sent again). A test takes `startFakePermissions()` of `@rouge-kit/system/testing`.
 
+## Who records
+
+`deviceUses` is for the desktop's own sign (D87): who records from the microphone now, who waits to, and who was
+refused (`com.rougeos.Permissions`, method `Uses`). A source as any other, read with `useSystemValue`:
+
+- A `value` that is an empty list says that nobody records.
+- `unknown` says that it is not known who does: before the first answer, and once the connection ends. `noService`
+  says that this system cannot tell. **Neither is ever to be shown as nobody.**
+
+Each entry has `word` (`microphone`; others to come), `state` (`open`, `waiting`, `refused`), `since` (seconds of
+`CLOCK_BOOTTIME`), and `app`, the app's id, or for a program without one `name`, what it calls itself, which nobody
+checked: say "a program that calls itself …". The service takes three followers at a time.
+`startFakePermissions` answers it too: `record(list)`, and `record(undefined)` for not known.
+
 ## Setting a value
 
 ```ts
