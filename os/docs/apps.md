@@ -261,3 +261,18 @@ An app gets the pixels of a picture, or of a page of a PDF, from the base's pict
 ## Moving the pin
 
 Everything built from our repository moves together: the elements of point 1 above, the three of `delivery/` that have the source with them, `framework.bst`, `test-app.bst` and `files-trial.bst` ([app-delivery.md](app-delivery.md)), the portal's service (`services/portal/portal.bst`, T1292) and `rouge/desktop-fonts.bst`. `os/tools/own-elements check`, which every run does, refuses two commits among them. `os/tools/bst source fetch --deps none kit/node-host.bst kit/system.bst rouge/compositor.bst services/portal/portal.bst` after moving the refs vendors each of the four elements with Cargo sources again at the new commit, and fails with the new digest where a workspace's lock changed: write that digest as the `cargo-vendor` ref and fetch once more ([cargo-source.md](cargo-source.md), "When the ref is checked"). A change of `kit/system/Cargo.lock` comes with a change of its README's list, which the helper's build holds it to. Then read `kit/docs/changes.md` since the old pin for what the image's tests read (app ids, window flags now in package files, colours), and the app's README for a changed build command.
+
+## Asking whether it is you
+
+An app, such as a password manager, can ask polkit whether the person at the screen is who they say (task T2530). **Nothing answers this yet**: the names exist, and polkit refuses them to every caller but root, which it refuses nothing. The service that asks for the password, and the sandbox's permission to ask, come later.
+
+The names are in `os/files/auth-actions/auth-actions.list`, one a line: the action, the app ids that may use it, and a word for what is asked (`reauthenticate`, `unlock`, `command_line`, `ssh_agent`). The image holds the list at `/usr/share/rouge/auth-actions/`, and `rouge/auth-actions.bst` makes the polkit file from it. An app cannot add a name of its own.
+
+A yes gives nothing on the system: nothing of ours asks these names before allowing something. Every action is `no` outside the session at the screen and `auth_self` in it, so the person's own password each time, with nothing stored and no annotation.
+
+To add a name, add its line to the list in a reviewed change. A name that needs more than `auth_self` is the owner's to decide, and does not belong in this list. Then:
+
+    python3 -I os/tools/auth-actions-lint list os/files/auth-actions/auth-actions.list
+    python3 -I os/tools/auth-actions-lint self-test
+
+The element's build and the lint of every built image run `auth-actions-lint check`: the policy file against the list, and no other `.policy` or `.rules` file of the image that defines or opens a listed name. A rules file is a program, so the check reads only for the names; the image test (AQ1) asks polkit itself.
