@@ -99,7 +99,7 @@ def main():
             run(pages)
         except Exception as e:  # a check that cannot run is a failure, and the others still run
             check(f"settings-rows.run-{pages}", False, repr(e))
-    sys.exit(failures())
+    sys.exit(len(failures))
 
 
 main()
