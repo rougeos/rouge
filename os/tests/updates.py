@@ -58,7 +58,10 @@ which the VM reaches at 10.0.2.2 through QEMU's user network.
   IW           with --install-windows (task T1619): I19 beside a stand-in for
                Windows whose start-up partition stays its own, the boot images
                on a boot partition: a power cut, the start, an update, a version
-               that does not start, a going back. Needs the tags two and follow.
+               that does not start, a going back. Then I21 (both_systems.py):
+               another maker's certificate beside our keys, Secure Boot on, the
+               other system on the same disk and on a second one. Needs the tags
+               two and follow, and clang, lld, mtools and fdisk on the host.
   R (room)     with --room T1,T2,T3 (task T262), on A's disk with the test
                account dev signed in: R1 `bootc switch` to T1 alone is
                refused for space, `rouge-update --to T1` stages it and it runs
@@ -124,6 +127,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "files", "update"))
 import vmtest  # noqa: E402
 import person_times  # noqa: E402
 import rouge_version  # noqa: E402
+import both_systems  # noqa: E402
 
 A = None
 RESULTS = []
@@ -5331,7 +5335,7 @@ TABLE = [
     Part("IK", ("--enroll",), ("I10", "I20")),
     Part("IC", ("--install-cuts",), numbered("I", 4, 8)),
     Part("IG", ("--install-beside", "--stick-second", "out/stick.raw"), numbered("I", 15, 18)),
-    Part("IW", ("--install-windows",), ("I19",)),
+    Part("IW", ("--install-windows",), ("I19", "I21")),
     Part("IS", ("--stick", "out/stick.raw", "--stick-nolist", "out/nolist.raw"), ("I9",)),
     # Power cuts (task T270): 2 after a switch, 3 after a rollback, 3 inside
     # the finalize, 3 as rouge-update counts what it staged.
@@ -5543,6 +5547,7 @@ def main():
             t_install_beside()
         if A.install_windows:
             t_install_windows()
+            both_systems.t_both_systems(sys.modules[__name__])
         if A.stick_second:
             t_second()
             t_damaged()

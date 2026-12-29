@@ -140,6 +140,8 @@ jobs:
         GH_TOKEN: ${{ github.token }}
       run: |
         os/tools/ci-prepare-vm 60 fsverity e2fsprogs efitools
+        # I21 (os/tests/both_systems.py) makes its stand-in and its disks here.
+        if [ "$PART" = IW ]; then os/tools/ci-apt-install clang lld mtools fdisk; fi
         echo "part=$PART" | tee out/part.txt
         run="${{ inputs.run-id }}"
         if [ -z "$run" ]; then
