@@ -171,8 +171,14 @@ pub(crate) fn on_scroll_event<S>(_: &mut S, ev: &WindowEvent, tx: &mut Tx) -> bo
     }
     probe_log::event(ev, os_momentum, tx.input_time());
     crate::rows::note_button(ev);
+    let kind = discrete(ev);
+    match kind {
+        Some("key-up") => crate::busy::KEY_UPS.fetch_add(1, Ordering::AcqRel),
+        Some("release") => crate::busy::RELEASES.fetch_add(1, Ordering::AcqRel),
+        _ => 0,
+    };
     if crate::busy::hold_trace()
-        && let Some(kind) = discrete(ev)
+        && let Some(kind) = kind
     {
         crate::busy::input_reached(kind, tx.input_time().map_or(0.0, |t| t.elapsed().as_secs_f64() * 1000.0));
     }

@@ -573,6 +573,11 @@ pub fn trail() {
     }
 }
 
+/// The keys let go and the buttons released that have reached the app's windows, for whoever sends an
+/// input and waits for its answer (tests/lib/driving.py): from then on the app's idle includes it.
+pub static KEY_UPS: AtomicU64 = AtomicU64::new(0);
+pub static RELEASES: AtomicU64 = AtomicU64::new(0);
+
 /// A discrete input reached the window's hook, `waited_ms` after it arrived.
 pub fn input_reached(kind: &'static str, waited_ms: f64) {
     let reached = now_ms();
@@ -964,6 +969,7 @@ pub fn report() -> Value {
         "shown": shown(),
         "gone": GONE.load(Ordering::Acquire),
         "unanswered_events": SENT.load(Ordering::Acquire).saturating_sub(ANSWERED.load(Ordering::Acquire)),
+        "inputs": {"key_up": KEY_UPS.load(Ordering::Acquire), "release": RELEASES.load(Ordering::Acquire)},
         "limit_ms": limit().as_millis() as u64,
         "stalls": l.stalls,
         "watcher": {"parked": PARKED.load(Ordering::Relaxed), "wakes": WAKES.load(Ordering::Relaxed)},
