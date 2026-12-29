@@ -798,7 +798,11 @@ def g39_microphone(v, user, checks, ev):
 # (flatpak-repo.sh): the recording comes out of the sandbox through the pipe,
 # and the machine's python3 counts it. pacat says "write() failed: Broken pipe"
 # once head has its bytes and closes the pipe: that is how it ends.
-G24_RECORD = "pacat --record --raw --device=g24-null | head -c 192000"
+# The app records for some seconds, and while it does: what it is linked to is
+# written down (sound-graph.py), and a program outside the sandbox records the
+# same source. Where that one hears nothing, the test's own source is silent.
+G24_RECORD = "pacat --record --raw --device=g24-null | head -c 960000"
+G24_OUTSIDE = "pacat --record --raw --device=g24-null | head -c 192000"
 G24_COUNT = r'import sys; d = sys.stdin.buffer.read(); print("recorded=%d\nsound=%d" % (len(d), len(d) - d.count(0)))'
 
 
@@ -969,8 +973,9 @@ except (ValueError, KeyError, TypeError):
     ev39, checks39 = [], {}
     title24 = "An app gets from the sound server what it needs to play and to record"
     crit24 = ("From inside a Flatpak app with the sound permission alone (org.rouge.Test.Sound): the server answers; "
-              "a silent stream plays; with the person's yes to the microphone a recording gets the sound that the test "
-              "feeds into a source of its own (without the yes it would be silence, T2299); there is no "
+              "a silent stream plays; a yes to the microphone given before the app's first start is gone after it; with "
+              "the person's yes given then, and still kept, a recording gets the sound that the test feeds into a "
+              "source of its own (without the yes it would be silence, T2299); there is no "
               "/dev/snd, which the machine itself has; loading a module is refused, to the app and to a program of the "
               "person's outside it. The machine's beeper is not a sound card, though the kernel has the driver for it. "
               "The output of the machine's sound card (QEMU's, a line out) reads as its kind, not as its chip (T2477). "
@@ -1308,9 +1313,24 @@ except (ValueError, KeyError, TypeError):
                 return None if "error" in reply else reply["parameters"]
             except (ValueError, IndexError, KeyError, TypeError):
                 return None
-        revision = (answers24("Read") or {}).get("revision")
-        is_yes = answers24("Save", app="org.rouge.Test.Sound", origin="settings",
-                           answers=[{"word": "microphone", "yes": True}], revision=revision) is not None
+
+        def yes24():
+            revision = (answers24("Read") or {}).get("revision")
+            return answers24("Save", app="org.rouge.Test.Sound", origin="settings",
+                             answers=[{"word": "microphone", "yes": True}], revision=revision) is not None
+
+        def kept24():
+            """What Read says is kept for the app and the microphone."""
+            apps = (answers24("Read", app="org.rouge.Test.Sound") or {}).get("apps") or [{}]
+            return next((w.get("state") for w in apps[0].get("words", []) if w.get("word") == "microphone"), None)
+
+        # An app's first start drops what was said about it before
+        # (os/services/answers/README.md, "The dialog at a start": "Another
+        # install than the one kept is another app, and so is the first one:
+        # what was said before is dropped in the same save."). A yes given
+        # before it is tried here; the test's own is given after it, when a
+        # person can give one in Settings. The next step is that first start.
+        is_early = yes24()
         # The machine has a beeper and the kernel a driver that makes a sound
         # card of it (T1828).
         _, o = v.run("ls -d /sys/devices/platform/pcspkr; grep -c '/snd-pcsp' /usr/lib/modules/$(uname -r)/modules.dep; "
@@ -1323,15 +1343,28 @@ except (ValueError, KeyError, TypeError):
                       "< /run/g3/sound-guest.sh'", timeout=90, lines=12)
         got = dict(l.split("=", 1) for l in o.splitlines() if "=" in l and not l.startswith("rc="))
         ev24.append(f"--- inside the app (rc {rc})\n{o}")
+        checks24["a yes given before the app's first start does not count"] = is_early and kept24() == "unanswered"
+        is_yes = yes24()
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "sound-graph.py"), "/run/g3/sound-graph.py")
+        checks24["the person's yes is kept right before the recording"] = is_yes and kept24() == "yes"
         rc, o = rcrun(f"timeout 60 {U} flatpak run --command=bash org.rouge.Test.Sound -c '{G24_RECORD}' "
-                      f"| python3 -I -c '{G24_COUNT}'", timeout=90)
-        got |= dict(l.split("=", 1) for l in o.splitlines() if l.startswith(("recorded=", "sound=")))
-        ev24.append(f"--- the app's recording (rc {rc})\n{o}")
+                      f"| python3 -I -c '{G24_COUNT}' > /run/g3/g24.app & sleep 3; "
+                      f"{mgr} pw-dump -r /run/user/{uid}/pipewire-0-manager | python3 -I /run/g3/sound-graph.py; "
+                      f"timeout 20 {U} sh -c '{G24_OUTSIDE}' | python3 -I -c '{G24_COUNT}' | sed s/^/outside-/; "
+                      "wait; cat /run/g3/g24.app", timeout=120, lines=30)
+        got |= dict(l.split("=", 1) for l in o.splitlines() if l.startswith(("recorded=", "sound=", "outside-sound=")))
+        ev24.append(f"--- the app's recording, what hears what, and the same source outside (rc {rc})\n{o}")
+        _, o = v.run(f"journalctl _UID={uid} -b -o short-monotonic --no-pager -t wireplumber "
+                     "| grep -aE 'rouge-microphone|rouge-local-call|CRITICAL|traceback' | tail -12 | cut -c1-300", timeout=60)
+        ev24.append(f"--- what the microphone's rule said\n{o}")
         checks24["the server answers the app"] = got.get("info") == "0"
         checks24["the app plays"] = got.get("play") == "0"
-        heard = got.get("sound", "").strip()
-        checks24["with the person's yes the app records the source's sound"] = (
-            is_yes and got.get("recorded", "").strip() == "192000" and heard.isdigit() and int(heard) > 48000)
+        heard, outside = (got.get(k, "").strip() for k in ("sound", "outside-sound"))
+        if outside.isdigit() and int(outside) > 48000:
+            checks24["with the person's yes the app records the source's sound"] = (
+                is_yes and got.get("recorded", "").strip() == "960000" and heard.isdigit() and int(heard) > 240000)
+        else:
+            checks24["the test's source is silent: nothing is said of the app's recording"] = False
         # The tests after this one begin without the yes.
         answers24("Forget", app="org.rouge.Test.Sound")
         v.run(f"{mgr} systemctl --user stop g24-sound", timeout=60)
