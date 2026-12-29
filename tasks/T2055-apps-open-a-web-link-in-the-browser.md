@@ -5,7 +5,7 @@ status: in-progress
 owner: t2055-links
 area: os
 created: 2026-12-27
-updated: 2026-12-29T08:52Z
+updated: 2026-12-29T11:22Z
 parent: T1733
 ---
 
@@ -54,3 +54,6 @@ The system's part is the request an app makes for this. It is refused today.
   - Decided by the lead coordinator: a browser is the system's own, or an app that the person has chosen for web links (added to D473).
 - 2026-12-29T07:12Z The build for links opened right after a press waits for image 25; nothing is asked of its agent. Image 25's first run is green, its full run follows once image 24 is on main.
 - 2026-12-29T08:52Z The system's half is in the twenty-fifth image, whose full run is under way (run 52484854570). The question which app opens a link comes with the desktop's seventieth build, in the twenty-sixth.
+- 2026-12-29T10:15Z Image rows for web links written (G46, local branch); not run on an image yet, waiting for image 26's test image.
+- 2026-12-29T10:16Z The image's test for web links (G46) is written and read by the coordinator; it has not run on an image yet. It runs on the twenty-sixth's image as soon as that is built (run 52497626092), each row seen red once, and joins that branch if it is right.
+- 2026-12-29T11:22Z Two apps with one kind of link, and keys as presses, are decided (D473). The way back into an app is a task of its own now, T2597, and the desktop's half is T2596.

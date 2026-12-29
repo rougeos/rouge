@@ -32,6 +32,10 @@ const folders = pkg.workspaces.flatMap((w) => {
 });
 const manifests = [];
 const missing = [];
+// The lock holds its own copy of the list; one that differs is written again by the next `npm install`.
+const listed = lock.packages[""].workspaces ?? [];
+for (const w of pkg.workspaces) if (!listed.includes(w)) missing.push(`${w}: not in the list of workspaces in package-lock.json`);
+for (const w of listed) if (!pkg.workspaces.includes(w)) missing.push(`${w}: in the list of workspaces in package-lock.json, not in package.json`);
 for (const dir of folders) {
   const file = join(root, dir, "package.json");
   if (!existsSync(file)) { manifests.push(`${dir}/package.json`); continue; }

@@ -250,10 +250,10 @@ test("Text must confirm a nonempty bounded catalog before the parser can run", a
   assert.equal(await finish(call => call.fail("Busy")), undefined);
   assert.equal(await finish(call => call.fail("Failed")), undefined);
   assert.equal(await finish(call => call.answer({ end: "unknown" })), undefined);
-  assert.equal(await finish(call => call.close()), undefined);
+  await assert.rejects(finish(call => call.close()), { name: "CatalogInterrupted" });
   assert.equal(await transfer(call => call.answer({ end: "done" })), undefined);
   process.env.XDG_RUNTIME_DIR = join(folder, "absent");
-  assert.equal(await transfer(assert.fail), undefined);
+  await assert.rejects(transfer(assert.fail), { name: "CatalogInterrupted" });
 });
 
 test("Text rejects oversized parts, inconsistent totals and truncated or excess data before running the reader", async () => {
@@ -376,7 +376,7 @@ test("a missing or provisional picture never reaches the decoder", async () => {
   assert.equal(await readArt(done, { ...picture, kind: "svg" }), undefined);
   await assert.rejects(readArt(call => call.answer({ end: "changed" })), CatalogChanged);
   await assert.rejects(readArt(call => call.fail("UnknownSource")), CatalogChanged);
-  await assert.rejects(readArt(call => call.close()), /Incomplete catalog artwork/);
+  await assert.rejects(readArt(call => call.close()), { name: "CatalogInterrupted" });
   await assert.rejects(readArt(call => call.fail("Busy")), /Incomplete catalog artwork/);
   await assert.rejects(readArt(done, { ...picture, item: 1 }), /Incomplete catalog artwork/);
 });

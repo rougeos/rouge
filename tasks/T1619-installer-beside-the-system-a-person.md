@@ -5,7 +5,7 @@ status: in-progress
 owner: t1619-beside
 area: os
 created: 2026-12-26
-updated: 2026-12-29T09:02Z
+updated: 2026-12-29T11:15Z
 parent: T1558
 ---
 
@@ -217,3 +217,4 @@ Lean: 1
 - 2026-12-29T05:40Z The trials of the installation beside another system were run again on the work branch's local commit with the review points repaired: all right (details in T2351).
 - 2026-12-29T07:22Z The work is in image 25, whose full run follows once image 24 is on main. Nothing is asked of an agent until then.
 - 2026-12-29T09:02Z Image 25's full run is under way (run 52484854570), the installer's own test groups among it.
+- 2026-12-29T11:15Z In image 25, whose second full run is going (52508090870). Nothing else is open until it has ended.

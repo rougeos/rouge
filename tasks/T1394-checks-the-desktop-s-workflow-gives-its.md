@@ -2,10 +2,10 @@
 id: T1394
 title: Checks: the desktop's workflow gives its verdict in about 14 minutes, twice what our notes say
 status: in-progress
-owner: kit-coordinator
+owner: t1394-round8
 area: kit
 created: 2026-12-24
-updated: 2026-12-29T06:39Z
+updated: 2026-12-29T10:50Z
 ---
 
 ## Goal
@@ -185,3 +185,6 @@ More parts mean more machines at once, and each pays for its own start. So measu
   - Round 8 in slices never got a machine and is stopped. It starts again when the desktop's 69th build has its results.
 - 2026-12-29T06:39Z assigned: kit-coordinator
 - 2026-12-29T06:39Z Both parts are built on their branches; no agent is at work on it now. Waiting for free runners: a last round of the slices on top of the 69th build, which is on main, and one repair of a menu bar line that asks for a window before it has opened. The 70th build goes first.
+- 2026-12-29T10:36Z assigned: t1394-round8
+- 2026-12-29T10:39Z t1394-round8: the slices and the parts are on kit/t1394-round8 (af23bc4c68, base ccf8cd9c19); neither was on the 71st tree. The desktop workflow is started on it, both processors.
+- 2026-12-29T10:50Z Run 52502960718 (af23bc4c68): arm64 verdict after 7 min 54 s, two red lines, both from load, both on arm64 only: kept_panels bound a screen the probe had not heard of yet; lock_cover's looks missed the 0.2 s of the fade. Both repaired locally. PASS lines match 52498444481 apart from the 5 lines the stopped slice never reached.

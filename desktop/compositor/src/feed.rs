@@ -430,8 +430,9 @@ pub struct Feed {
     attention: Vec<String>,
     /// A change waits for the loop's idle.
     dirty: bool,
-    /// The titles that wait for their time (`feed_titled`): the window in front's, and the others'.
-    titled: [Titled; 2],
+    /// The titles that wait for their time (`feed_titled`): the window in front's, the others', and
+    /// the windows that became another part's (`parts_changed`).
+    titled: [Titled; 3],
     /// The state lines built, for the control socket's `feed`.
     built: u64,
     /// When the last was built (`SPACING`).
@@ -445,6 +446,9 @@ pub struct Feed {
     /// `TAKEN_WITHIN`, or the check's (main.rs).
     pub taken_within: Option<Duration>,
 }
+
+/// The clock of `Feed::titled` for `parts_changed`.
+const PARTS: usize = 2;
 
 /// When a changed title was last told, and the timer for one that changed since.
 #[derive(Default)]
@@ -1000,13 +1004,6 @@ pub fn app_id_of(s: &WlSurface) -> String {
     said(s, |app_id, _| clean(app_id, APP_ID_MAX))
 }
 
-/// The app id that a piece is told of a window. None: its client has gone.
-fn app_told(s: &WlSurface) -> Option<String> {
-    let client = s.client()?;
-    let data = client.get_data::<ClientState>()?;
-    Some(if data.app.is_some() { id_of(data).unwrap_or_default().to_string() } else { app_id_of(s) })
-}
-
 /// Cut in the library's lock: nothing longer is copied.
 fn said<R: Default>(s: &WlSurface, cut: impl FnOnce(&str, &str) -> R) -> R {
     with_states(s, |st| {
@@ -1021,6 +1018,23 @@ fn said<R: Default>(s: &WlSurface, cut: impl FnOnce(&str, &str) -> R) -> R {
 }
 
 impl Comp {
+    /// The app id that a piece is told of a window: of a sandbox's, the entry it is shown as
+    /// (parts.rs). None: its client has gone.
+    fn app_told(&self, s: &WlSurface) -> Option<String> {
+        let client = s.client()?;
+        let data = client.get_data::<ClientState>()?;
+        if data.app.is_none() {
+            return Some(app_id_of(s));
+        }
+        let package = id_of(data).unwrap_or_default();
+        // (Who is who is looked at only for a window that names a part.)
+        let Some(window) = self.window_for_surface(s).filter(|w| self.part_of(w, package).is_some()) else { return Some(package.to_string()) };
+        match self.shown_as(&window, &self.apps_who()) {
+            Some(Which::App(id)) => Some(id),
+            _ => Some(package.to_string()),
+        }
+    }
+
     /// A piece's end of the feed, at its start: the version and the state
     /// now are its first lines. An earlier end of the same piece is closed.
     pub fn feed_attach(&mut self, i: usize, generation: u64, stream: UnixStream) {
@@ -1604,7 +1618,7 @@ impl Comp {
         asking.sort_by_key(|(id, _)| *id);
         let mut apps: Vec<String> = Vec::new();
         for (_, w) in asking {
-            let Some(app) = w.toplevel().and_then(|t| app_told(t.wl_surface())) else { continue };
+            let Some(app) = w.toplevel().and_then(|t| self.app_told(t.wl_surface())) else { continue };
             if apps.len() < ATTENTION_MAX && !apps.contains(&app) {
                 apps.push(app);
             }
@@ -1649,7 +1663,18 @@ impl Comp {
             }
         }
         self.feed.titled[clock].at = Some(now);
-        self.feed_update();
+        if clock == PARTS {
+            // (The part's launch ends, and the list is told.)
+            self.apps_look();
+        } else {
+            self.feed_update();
+        }
+    }
+
+    /// A window is shown as another app than it was (parts.rs): by the titles' rule, at once and
+    /// after that `LIST_EVERY` at most, whatever an app does with its name.
+    pub fn parts_changed(&mut self) {
+        self.feed_titled(PARTS);
     }
 
     /// Whether it is the one window of its program that is above no other: the main one, whatever
@@ -1762,7 +1787,7 @@ impl Comp {
     fn feed_line(&self, kind: Kind) -> String {
         let Kind { keys, awake, launcher, restores, app_menus, may_lock, area, apps, ends, switcher, words, dock, questions, memory } = kind;
         let mut v = match self.feed_focused() {
-            Some(s) => serde_json::json!({"focus": {"app_id": app_told(s).unwrap_or_default(), "title": claims(s).1}}),
+            Some(s) => serde_json::json!({"focus": {"app_id": self.app_told(s).unwrap_or_default(), "title": claims(s).1}}),
             None => serde_json::json!({"focus": null}),
         };
         if apps {

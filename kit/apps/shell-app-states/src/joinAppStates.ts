@@ -31,6 +31,8 @@ export interface AppState {
   readonly key: string;
   /** The app, by the unit it runs in; undefined for a program that is no app the system knows. */
   readonly appId: string | undefined;
+  /** Of an entry of a package that has several: the package's id (`ToldApp.of`). */
+  readonly of?: string | undefined;
   /** That program's number, else undefined. */
   readonly program: number | undefined;
   /** What the window in front of that program says of itself: to be shown, never trusted. */
@@ -111,6 +113,9 @@ export function appStatesJoiner(): {
    *  launch may be told after the end. `-Infinity` once it is settled. */
   const judged = new Map<string, number>();
   const marks = new Map<string, Mark>();
+  /** The packages that were told with windows under their entries and none of their own. They stay
+   *  without an icon until a window of their own comes, also between their last window and the program's end. */
+  const onlyParts = new Set<string>();
 
   /** `app` is what is told under the start's own id, `box` under its sandbox's: a window of either is one
    *  of this start. */
@@ -175,9 +180,17 @@ export function appStatesJoiner(): {
     }
 
     let againInMs: number | undefined;
-    const started = new Set(runs?.runs.map((run) => run.id));
+    // (A start of an entry is its package's program too.)
+    const started = new Set(runs?.runs.flatMap((run) => [run.id, run.sandbox ?? run.id]));
+    [...onlyParts].filter((id) => !byId.has(id)).forEach((id) => onlyParts.delete(id));
     const row = (app: ToldApp): readonly AppState[] => {
-      const { id, windows, answers, opening } = app;
+      const { id, answers, opening, ownWindows, of } = app;
+      const windows = ownWindows ?? app.windows;
+      if (windows > 0) {
+        onlyParts.delete(id);
+      } else if (ownWindows === 0) {
+        onlyParts.add(id);
+      }
       if (opening !== undefined && opening.since > (marks.get(id)?.at ?? Infinity)) {
         marks.delete(id); // asked for once more
       }
@@ -189,6 +202,11 @@ export function appStatesJoiner(): {
         }
         againInMs = Math.min(againInMs ?? Infinity, left);
       }
+      // A package whose windows are all under its entries has no icon of its own. (One that is asked for
+      // itself does, until the window comes.)
+      if (onlyParts.has(id) && opening === undefined && mark === undefined) {
+        return [];
+      }
       const condition =
         !answers ? "notAnswering"
         : windows > 0 ? "open"
@@ -196,7 +214,7 @@ export function appStatesJoiner(): {
         : opening === undefined ? "open"
         : opening.isLate ? "takingLong"
         : "opening";
-      return [{ key: keyOf({ id }), appId: id, program: undefined, claimed: undefined, windows, condition }];
+      return [{ key: keyOf({ id }), appId: id, of, program: undefined, claimed: undefined, windows, condition }];
     };
 
     const apps = told.apps.flatMap(row);

@@ -343,3 +343,14 @@ fn an_element_may_name_its_appearance() {
     // The appearance is part of the cache's bucket, so a named subtree is rebuilt, not reused.
     assert_ne!(window(false).bucket(), outer.bucket());
 }
+
+/// What a backend draws is merged into an empty style first (`overrides.rs`): a field left out of
+/// the merge is never drawn (T1677).
+#[test]
+fn a_merge_keeps_flex_auto() {
+    let mut s = Style::default();
+    s.merge(&style(json!({"grow": 1, "shrink": 1, "basisAuto": true})));
+    assert_eq!(s.basis_auto, Some(true));
+    s.merge(&style(json!({"grow": 1, "shrink": 1, "basisAuto": false})));
+    assert_eq!(s.basis_auto, Some(false));
+}
