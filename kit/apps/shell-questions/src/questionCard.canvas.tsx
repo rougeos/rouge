@@ -68,6 +68,15 @@ const VIEW: QuestionView = {
 };
 
 //
+// Props.
+//
+
+interface DeskProps {
+  readonly words: Words;
+  readonly behind: Behind;
+}
+
+//
 // Style.
 //
 
@@ -86,8 +95,16 @@ const Screen = tiwi(Column)`
   bg-linear-to-br
 
   ${{
-    bright: "from-[#fdf3c4] via-[#f7c9d8] to-[#bfe3f7]",
-    dark: "from-[#101820] via-[#2a1f3d] to-[#3b2418]",
+    bright: `
+      from-[#fdf3c4]
+      via-[#f7c9d8]
+      to-[#bfe3f7]
+    `,
+    dark: `
+      from-[#101820]
+      via-[#2a1f3d]
+      to-[#3b2418]
+    `,
   }}
 `;
 
@@ -100,11 +117,6 @@ const Controls = tiwi(Row)`
 //
 // Component.
 //
-
-interface DeskProps {
-  readonly words: Words;
-  readonly behind: Behind;
-}
 
 const Desk: FC<DeskProps> = props => {
   const { words, behind } = props;
