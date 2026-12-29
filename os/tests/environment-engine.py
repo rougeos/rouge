@@ -11,7 +11,7 @@ that somebody uses: it makes an account, puts the two programs under
 it away at the end. It refuses to start where any of these is there already.
 
 The environment's image is made here from the machine's own programs, so no
-network outside is needed. EE1 to EE13; one line each, exit 1 when one failed.
+network outside is needed. EE1 to EE17; one line each, exit 1 when one failed.
 """
 import glob
 import json
@@ -658,6 +658,200 @@ def ee13():
     env_cmd("remove", env)
 
 
+def idle_after(env, seconds):
+    """The environment's engine ends this long after its last container."""
+    drop = f"{UNITS}/rouge-environments-engine@{env}.service.d"
+    folder(drop)
+    write(f"{drop}/idle.conf", f"[Service]\nEnvironment=ROUGE_ENV_IDLE_SECONDS={seconds}\n")
+    ctl("daemon-reload")
+
+
+def until(what, seconds=20):
+    end = time.monotonic() + seconds
+    while not (done := what()) and time.monotonic() < end:
+        time.sleep(0.2)
+    return bool(done)
+
+
+def running(*envs):
+    """The processes of the engines that are engines or containers."""
+    found = []
+    for env in envs:
+        for pid in unit_processes(env):
+            cmd = alive(pid)
+            if cmd and re.search(r"(^|/)(podman|conmon|sleep|catatonit)( |$)", cmd.split(" -")[0]):
+                found.append(cmd)
+    return found
+
+
+def ping(env, timeout=60):
+    """One call at the engine's socket, as any client makes it."""
+    c = socket.socket(socket.AF_UNIX)
+    c.settimeout(timeout)
+    try:
+        c.connect(f"{RUNTIME}/rouge-environments/engine-{env}.sock")
+        c.sendall(b"GET /_ping HTTP/1.1\r\nHost: d\r\nConnection: close\r\n\r\n")
+        return c.recv(100).startswith(b"HTTP/1.1 200")
+    except OSError:
+        return False
+    finally:
+        c.close()
+
+
+def switches(pid):
+    status = open(f"/proc/{pid}/status").read()
+    return sum(int(n) for n in re.findall(r"ctxt_switches:\s+(\d+)", status))
+
+
+def ee14():
+    """Rename and other folders, with the checks of create."""
+    env = create("before", WORK)
+    engine_socket(env)
+    rc, out = env_cmd("run", env, "--", "touch", "/kept-in-the-container")
+    renamed = env_cmd("rename", env, "after")
+    bad = {"config": f"{HOME}/config", "the person's whole folder": HOME, "a link": f"{WORK}/link-out",
+           "the computer": "/etc", "a way up": f"{USERDIR}/../config", "none": f"{USERDIR}/none"}
+    checks = {"it runs": rc == 0, "renamed": renamed[0] == 0 and state_of(env)["name"] == "after"}
+    for name, path in bad.items():
+        checks[f"folders refuses {name}"] = env_cmd("folders", env, "--folder", SECOND, "--folder", path)[0] != 0
+    checks["folders refuses none at all"] = env_cmd("folders", env)[0] != 0
+    checks["an empty name is refused"] = env_cmd("rename", env, "")[0] != 0
+    dev_mode(False)
+    checks["dev mode off: neither"] = env_cmd("rename", env, "x")[0] != 0 and env_cmd("folders", env, "--folder", SECOND)[0] != 0
+    dev_mode(True)
+    row = state_of(env)
+    checks["the record is as it was"] = row["name"] == "after" and row["folders"] == [WORK]
+    # Dev mode went off: the engine ended.
+    env_cmd("run", env, "--", "sh", "-c", ":")
+    rc, said = env_cmd("folders", env, "--folder", SECOND)
+    checks["set, and said that a running engine takes them later"] = rc == 0 and "next starts" in said
+    rc, old = env_cmd("run", env, "--", "sh", "-c", "pwd; cat MARK-work")
+    checks["until then it is as it was"] = rc == 0 and old.split() == [WORK, "x"]
+    env_cmd("stop", env)
+    rc, new = env_cmd("run", env, "--", "sh", "-c",
+                      f"pwd; cat MARK-second; ls /kept-in-the-container; ls {WORK}/MARK-work")
+    checks["after a start: the new folder, first"] = new.splitlines()[:1] == [SECOND] and new.splitlines()[1].startswith("x")
+    checks["and not the old one"] = "MARK-work" in new and "No such file" in new
+    checks["what was in the container is there still"] = "x/kept-in-the-container" in new.splitlines()
+    check("EE14 rename and folders", checks, {"said": said, "old": old, "new": new, "row": row})
+    env_cmd("remove", env)
+
+
+def ee15():
+    """The engine ends when no container has run for a while, and no call is lost."""
+    env = create("idle", WORK)
+    idle_after(env, 3)
+    engine_socket(env)
+    env_cmd("run", env, "--", "sh", "-c", ":")
+    main = int(ctl("show", "-p", "MainPID", "--value", f"rouge-environments-engine@{env}.service")[1])
+    time.sleep(5)
+    checks = {"a container that runs keeps it": engine_pid(env) is not None}
+    before = switches(main)
+    time.sleep(7)
+    checks["and nothing wakes while it does"] = switches(main) == before
+    podman(env, "stop", "-t", "0", "main")
+    checks["without one it ends"] = until(lambda: engine_pid(env) is None and running(env) == [])
+    row = state_of(env)
+    checks["list says stopped, and starts nothing"] = (row["engine"] == "stopped" and row["containers"] == []
+                                                       and engine_pid(env) is None)
+    checks["its socket still listens"] = ctl("is-active", f"rouge-environments-engine@{env}.socket")[1] == "active"
+    rc, out = env_cmd("run", env, "--", "cat", "MARK-work")
+    checks["run starts it again, the same container"] = rc == 0 and out.splitlines()[-1] == "x"
+    podman(env, "stop", "-t", "0", "main")
+    until(lambda: engine_pid(env) is None)
+    checks["a call starts it again"] = ping(env) and engine_pid(env) is not None
+    # A client that stays connected, with no container: the engine stays.
+    held = socket.socket(socket.AF_UNIX)
+    held.connect(f"{RUNTIME}/rouge-environments/engine-{env}.sock")
+    pid = engine_pid(env)
+    time.sleep(8)
+    checks["a connected client keeps it"] = engine_pid(env) == pid
+    held.close()
+    checks["and once it has gone, it ends"] = until(lambda: engine_pid(env) is None, 30)
+    # Calls that come as it ends: many, at every moment about the deadline.
+    env_cmd("stop", env)
+    idle_after(env, 1)
+    env_cmd("socket", env)
+    lost, starts_before = [], starts(env)
+    ended = 0
+    for i in range(60):
+        time.sleep(0.9 + (i % 20) * 0.012)
+        ended += engine_pid(env) is None
+        if not ping(env):
+            lost.append(i)
+    checks["no call is lost as it ends"] = lost == []
+    checks["it did end between them"] = ended > 0
+    check("EE15 the engine ends without containers, and loses no call", checks,
+          {"row": row, "lost": lost, "ended": ended, "out": out, "journal": journal(env)})
+    env_cmd("remove", env)
+
+
+def ee16():
+    """Dev mode off: everything of the environments stops, and nothing starts."""
+    one, two, three = create("off-1", WORK), create("off-2", SECOND), create("off-3", WORK)
+    idle_after(three, 2)
+    for env in (one, two, three):
+        engine_socket(env)
+    env_cmd("run", one, "--", "sh", "-c", ":")
+    env_cmd("run", two, "--", "sh", "-c", ":")
+    until(lambda: engine_pid(three) is None)
+    checks = {"two run containers, one has ended for want of them":
+              len(running(one)) > 2 and len(running(two)) > 2 and running(three) == []}
+    # Not known is not off.
+    os.unlink(ACCOUNT)
+    time.sleep(2)
+    checks["not known: what runs goes on"] = engine_pid(one) is not None
+    # As the account service does it: its folder anew, and the file replaced.
+    os.rmdir(os.path.dirname(ACCOUNT))
+    time.sleep(0.5)
+    os.mkdir(os.path.dirname(ACCOUNT))
+    time.sleep(0.5)
+    write(ACCOUNT + ".new", json.dumps({"version": 1, "accounts": [{"own": True, "dev_mode": False}]}), uid=0)
+    os.rename(ACCOUNT + ".new", ACCOUNT)
+    envs = (one, two, three)
+    checks["every engine and container stops at once"] = until(lambda: running(*envs) == [], 10)
+    checks["no unit runs"] = until(lambda: all(
+        ctl("is-active", f"rouge-environments-engine@{e}.service")[1] != "active" for e in envs), 10)
+    rows = [state_of(e) for e in envs]
+    checks["list says why"] = all(r["engine"] == "stopped" and "dev mode is off" in r.get("why", "") for r in rows)
+    checks["a call gets no answer, and starts nothing"] = not ping(one, 20) and running(one) == []
+    checks["records and stores stay"] = all(
+        os.path.exists(f"{HOME}/config/environments/{e}/environment.json")
+        and os.listdir(f"{HOME}/config/environments/{e}/store") for e in envs)
+    dev_mode(True)
+    rc, out = env_cmd("run", one, "--", "sh", "-c", ":")
+    checks["on again: it runs"] = rc == 0
+    check("EE16 dev mode off stops every engine", checks, {"rows": rows, "out": out, "journal": journal(one)})
+    for env in envs:
+        env_cmd("remove", env)
+
+
+def ee17():
+    """The person's network is replaced."""
+    env = create("moved", WORK)
+    engine_socket(env)
+    env_cmd("run", env, "--", "sh", "-c", ":")
+    pid = engine_pid(env)
+    old = os.readlink(f"/proc/{pid}/ns/net")
+    ctl("restart", "rouge-person-net.service")
+    time.sleep(3)
+    checks = {"a holder that keeps its network: nothing changes": engine_pid(env) == pid}
+    ctl("stop", "rouge-person-net.service")
+    ctl("start", "rouge-person-net.service")
+    checks["another network: every process of the engine ends"] = until(lambda: running(env) == [], 10)
+    row = state_of(env)
+    checks["list says why"] = row["engine"] == "stopped" and "network was replaced" in row.get("why", "")
+    rc, out = env_cmd("run", env, "--", "readlink", "/proc/self/ns/net")
+    holder = int(ctl("show", "-p", "MainPID", "--value", "rouge-person-net.service")[1])
+    new = out.splitlines()[-1] if out else ""
+    now = engine_pid(env)
+    checks["the next start is in the new one"] = (rc == 0 and new != old and new.startswith("net:[")
+                                                  and now is not None and os.readlink(f"/proc/{now}/ns/net") == new)
+    check("EE17 a network that was replaced", checks, {"old": old, "new": new, "row": row, "holder": holder,
+                                                       "journal": journal(env)})
+    env_cmd("remove", env)
+
+
 def cleanup():
     try:
         pwd.getpwnam(USER)
@@ -707,6 +901,10 @@ def main():
         guard("EE11", lambda: ee11(other))
         guard("EE12", lambda: ee12(other))
         guard("EE13", ee13)
+        guard("EE14", ee14)
+        guard("EE15", ee15)
+        guard("EE16", ee16)
+        guard("EE17", ee17)
     finally:
         cleanup()
     print(f"{len(FAILED)} failed: {', '.join(FAILED)}" if FAILED else "all passed")
