@@ -195,9 +195,11 @@ mod tests {
         file
     }
 
-    fn open_buffers() -> usize {
-        let links = std::fs::read_dir("/proc/self/fd").unwrap().filter_map(|f| std::fs::read_link(f.ok()?.path()).ok());
-        links.filter(|to| to.to_string_lossy().contains("kit-chip")).count()
+    /// How many of the files of these numbers are open.
+    fn open_of(inodes: &[u64]) -> usize {
+        use std::os::unix::fs::MetadataExt;
+        let files = std::fs::read_dir("/proc/self/fd").unwrap().filter_map(|f| std::fs::metadata(f.ok()?.path()).ok());
+        files.filter(|file| inodes.contains(&file.ino())).count()
     }
 
     fn symbol<F: Copy>(library: &CStr, name: &CStr) -> F {
@@ -263,9 +265,9 @@ mod tests {
             assert_eq!((fourcc, modifier), (0x3231_564e, 0x0100_0000_0000_0002));
             let want: Vec<_> = places.iter().map(|&(i, offset)| (inodes[i], offset, 64)).collect();
             assert_eq!(planes, want);
-            assert_eq!(open_buffers(), count, "lent: the buffer is still there");
+            assert_eq!(open_of(&inodes), count, "lent: the buffer is still there");
             drop(lent);
-            assert_eq!(open_buffers(), 0, "given back: the sample and its buffer are let go");
+            assert_eq!(open_of(&inodes), 0, "given back: the sample and its buffer are let go");
         }
     }
 }
