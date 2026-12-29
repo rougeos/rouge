@@ -64,7 +64,8 @@
 //   `"question":{"mayShow":true,"hidden":0}`: false while no question may be seen (the lock), and
 //   `hidden` counts how often that began, so that one that was over before the line came is heard
 //   of too. With one up it also has `"up":"7"` and `"asked"`: whether the person's own press started the app. The program
-//   says `{"question":"up","number":"7","app":"…","token":"…"}`, then `"answered"` or `"down"`.
+//   says `{"question":"up","number":"7","app":"…","token":"…"}`, then `"answered"` or `"down"`,
+//   and `"move"` at a press on an empty part of the card.
 //
 // - For the piece that asks what to end when memory runs out (`memory`, T2487), the state line also
 //   says `"memory":{"enough":true,"units":[…]}` while everything is paused, whole at each change, and
@@ -200,6 +201,8 @@ export type QuestionLine =
   | { readonly question: "up"; readonly number: string; readonly app: string; readonly token: string | undefined }
   /** A button was pressed: does the person's press count? `press` is the piece's own number for it. */
   | { readonly question: "answered"; readonly number: string; readonly press: number }
+  /** The person pressed an empty part of the card: the compositor moves it while they hold. */
+  | { readonly question: "move"; readonly number: string }
   /** `saved`: the person's yes is kept, and the app opens. */
   | { readonly question: "down"; readonly number: string; readonly saved?: true };
 

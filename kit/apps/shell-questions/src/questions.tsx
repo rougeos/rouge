@@ -45,7 +45,7 @@ const Said = tiwi.view`
 //
 
 export const Questions: FC = () => {
-  const { view, drawn, change, answer, refuse, close } = useQuestion();
+  const { view, drawn, change, answer, refuse, close, move } = useQuestion();
   const drawing = view?.drawing;
   useEffect(() => drawing === undefined ? undefined : whenHanded(() => drawn(drawing)), [drawing]);
 
@@ -64,8 +64,8 @@ export const Questions: FC = () => {
         </Corner>
       ) : (
         <Middle role="none" assistiveRefusal={refusal}>
-          <QuestionCard key={view.question.number} view={view} onChange={(word, isAllowed) => change(word, isAllowed, inputBegan())} onAnswer={() => answer(inputBegan())} onRefuse={() => refuse(inputBegan())}
-            onClose={() => close(inputBegan())} />
+          <QuestionCard key={view.question.number} view={view} words={undefined} onChange={(word, isAllowed) => change(word, isAllowed, inputBegan())} onAnswer={() => answer(inputBegan())} onRefuse={() => refuse(inputBegan())}
+            onClose={() => close(inputBegan())} onMove={move} />
         </Middle>
       )}
     </ShellSurface>
