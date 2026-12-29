@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-28T23:43Z
+updated: 2026-12-29T00:04Z
 parent: T826
 ---
 
@@ -53,3 +53,4 @@ It is the first piece of the dev environments (T826, D432, D457).
   - Repaired on base/dev-mode, not pushed; both rows are still to run on the image, and the part of AC19 after the restart has never run.
 - 2026-12-28T23:43Z The three red checks were the tests' own, and the service does what its interface says: from the moment a change of the right is written down it refuses that person.
   - Repaired (a5f20d52f3), and the account rows (AC) run by hand on the same image.
+- 2026-12-29T00:04Z Dev mode's rows are green on an image (run 52410689808), the part after a restart of the computer too. It goes in with the twenty-third.
