@@ -46,6 +46,13 @@ const Failed = tiwi.text`
   whitespace-normal
 `;
 
+// Read by assistive technology alone: a status is announced as it is added.
+const Said = tiwi.view`
+  absolute
+  w-px
+  h-px
+`;
+
 //
 // Component.
 //
@@ -55,6 +62,7 @@ export const MemoryQuestionDialog: FC<MemoryQuestionDialogProps> = props => {
   const { apps, otherBytes, stage } = question;
   let description;
   if (apps.length === 0) {
+    // (The compositor asks nothing while only other people's apps are paused. Better these words than an empty question.)
     description = t`Everything is paused, and nothing is lost. Only the other people who are signed in can quit what takes up the memory.`;
   } else if (stage === "notEnough") {
     description = t`That was not enough. Force quit one more app to make room. What you have not saved in it will be lost.`;
@@ -67,6 +75,8 @@ export const MemoryQuestionDialog: FC<MemoryQuestionDialogProps> = props => {
   return (
     <Dialog title={t`Your Computer Is Out of Memory`} description={description} confirmLabel={t`Resume`} isWide shouldFocusButtons hasOwnSurface testID="memory-question" onConfirm={onResume}>
       <Lists role="none">
+        {apps.map(({ id, name, isEnding }) => (isEnding ? <Said key={id} role="status" aria-label={t`Quitting ${name}…`} /> : undefined))}
+        {stage !== "asking" ? <Said key={stage} role="status" aria-label={description} /> : undefined}
         {apps.length > 0 ? (
           <Section>
             {apps.map(app => <PausedAppRow key={app.id} app={app} onEnd={onEnd} />)}
