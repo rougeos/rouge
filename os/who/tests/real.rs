@@ -98,7 +98,17 @@ fn a_working_folder() {
 #[test]
 fn a_mapping_with_no_descriptor() {
     let folder = Folder::new("maps");
-    let map = |kind: &str| format!("fd = os.open(sys.argv[1] + '/a', os.O_RDWR)\nm = mmap.mmap(fd, 1, flags=mmap.{kind}, trackfd=False)\nos.close(fd)");
+    // The C library's mmap keeps no descriptor of its own. Python's does, unless told not to, and can
+    // be told so only from 3.13 on.
+    let map = |kind: &str| {
+        format!(
+            "import ctypes\nc = ctypes.CDLL(None, use_errno=True)\nc.mmap.restype = ctypes.c_void_p\n\
+             c.mmap.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_long]\n\
+             fd = os.open(sys.argv[1] + '/a', os.O_RDWR)\n\
+             at = c.mmap(None, 1, mmap.PROT_READ | mmap.PROT_WRITE, mmap.{kind}, fd, 0)\n\
+             assert at != ctypes.c_void_p(-1).value, os.strerror(ctypes.get_errno())\nos.close(fd)"
+        )
+    };
     let held = program(&map("MAP_SHARED"), &[&folder.0]);
     assert_eq!(short(&folder.0), [(python(), true)]);
     drop(held);
