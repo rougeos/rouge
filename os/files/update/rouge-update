@@ -1171,13 +1171,31 @@ def odd_entries(folder):
     return out
 
 
-def set_aside_strangers():
-    """Move the entries that are not ours out of the loader's folders. True
-    when one was moved."""
+def empty_and_spare(folder, name):
+    """Whether our entry `name` of the loader's folder holds nothing and is
+    surely neither the running version's nor the kept one's: other entries of
+    ours name the version that runs and one more. An empty file names none,
+    so with fewer it may be either's, and stays."""
+    if folder != ENTRIES:
+        return False  # a staged one goes at the next start
+    try:
+        st = os.lstat(os.path.join(folder, name))
+        if not stat.S_ISREG(st.st_mode) or st.st_size:
+            return False
+        named = {e["files"] for e in boot_entries(folder)}
+        running = running_files()
+    except (OSError, ValueError):
+        return False
+    return running in named and len(named) >= 2
+
+
+def set_aside_entries():
+    """Move out of the loader's folders the entries that are not ours, and ours
+    that are empty and spare. True when one was moved."""
     moved = False
     for folder in (ENTRIES, STAGED_ENTRIES):
         for name, ours in odd_entries(folder):
-            if ours:
+            if ours and not empty_and_spare(folder, name):
                 continue
             loader = os.path.dirname(folder)
             aside = os.path.join(loader, ASIDE)
@@ -1195,11 +1213,26 @@ def set_aside_strangers():
                 finally:
                     os.close(fd)
             except OSError as e:
-                say(4, f"a start entry that is not this system's cannot be moved aside ({str(e)[:TEXT_MAX]})")
+                say(4, f"a start entry cannot be moved aside ({str(e)[:TEXT_MAX]})")
                 continue
-            say(4, f"{text(name)} in {folder} is not a start entry of this system and kept the system's state from "
-                   f"being read; it was moved to {aside}, nothing was deleted")
+            what = "an empty start entry" if ours else "not a start entry of this system"
+            say(4, f"{text(name)} in {folder} is {what} and kept the system's state from being read; it was moved "
+                   f"to {aside}, nothing was deleted")
     return moved
+
+
+def aside_line():
+    """What `status` says of the entries moved aside, or None."""
+    folder = os.path.join(os.path.dirname(ENTRIES), ASIDE)
+    try:
+        names = sorted(os.listdir(folder))
+    except OSError:
+        return None
+    if not names:
+        return None
+    shown = ", ".join(text(n, 80) or "?" for n in names[:10])
+    more = f" and {len(names) - 10} more" if len(names) > 10 else ""
+    return f"Start entries moved out of the start list, kept in {folder}: {shown}{more}"
 
 
 def entry_notes():
@@ -1209,7 +1242,10 @@ def entry_notes():
     for folder in (ENTRIES, STAGED_ENTRIES):
         for name, ours in odd_entries(folder):
             path = os.path.join(folder, text(name) or "?")
-            if ours:
+            if ours and empty_and_spare(folder, name):
+                out.append(f"The start entry {path} is empty and may be the reason: the next update or "
+                           f"`rouge-update back` moves it aside.")
+            elif ours:
                 out.append(f"The start entry {path} is damaged. It is left as it is, as this computer may need it to "
                            f"start. If it has no line that begins with 'version ', add the line 'version 1'; if it is "
                            f"empty, move it out of that folder.")
@@ -1837,7 +1873,7 @@ def step_good(c):
 def bootc_status():
     """bootc's status as an object."""
     r, out, err = bounded([BOOTC, "status", "--format", "json"])
-    if r and MAY_MOVE and set_aside_strangers():
+    if r and MAY_MOVE and set_aside_entries():
         r, out, err = bounded([BOOTC, "status", "--format", "json"])
     if r:
         raise Stop(1, f"Cannot read the system's state: {tail(err) or tail(out.decode(errors='replace'))}"
@@ -3441,6 +3477,9 @@ def run_status(as_json, busy, records=None):
                     boot=boot_bundle(),
                     withdrawal=withdrawal_shown((dep["running"] or {}).get("files")))
     print(json.dumps(v, indent=1, sort_keys=True) if as_json else status_text(v), flush=True)
+    moved = None if as_json else aside_line()
+    if moved:
+        print(moved, flush=True)
 
 
 def lock_busy(path):

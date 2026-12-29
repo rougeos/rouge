@@ -363,6 +363,7 @@ def self_test(only_keep_screen=False):
     self_test_between(check)
     self_test_points(check)
     self_test_strangers(check)
+    self_test_empty_entries(check)
     self_test_trial(check, stops)
     self_test_refusal(check)
     self_test_signer(check, stops)
@@ -3614,6 +3615,51 @@ def self_test_strangers(check):
             check("strangers: where bootc answers, nothing is moved", lambda: os.listdir(entries) == ["other.conf"])
         finally:
             globals().update(was)
+
+
+def self_test_empty_entries(check):
+    """An empty entry of ours: moved only when it is surely neither the
+    running version's nor the kept one's; and what status says of those moved."""
+    import contextlib
+    import tempfile
+    run, kept = "a" * 128, "b" * 128
+
+    def entry(files):
+        return f"title x\nversion 1\nuki /EFI/Linux/bootc/bootc_composefs-{files}.efi\n"
+
+    for what, there, odd, answers, gone in (
+            ("beside the running and the kept one", [run, kept], "", False, True),
+            ("beside the running one only (it may be the kept one's)", [run], "", False, False),
+            ("beside the kept one only (it may be the running one's)", [kept], "", False, False),
+            ("with one byte in it", [run, kept], "x", False, False),
+            ("where bootc answers", [run, kept], "", True, False)):
+        with tempfile.TemporaryDirectory() as d:
+            entries = os.path.join(d, "entries")
+            os.mkdir(entries)
+            for i, files in enumerate(there):
+                with open(os.path.join(entries, f"bootc_x-{i}.conf"), "w") as f:
+                    f.write(entry(files))
+            empty = os.path.join(entries, "bootc_x-9.conf")
+            with open(empty, "w") as f:
+                f.write(odd)
+
+            def bootc(*a, **k):
+                return (0, b"{}", b"") if answers or not os.path.exists(empty) else (1, b"", b"Parsing bls config")
+
+            was = {n: globals()[n] for n in ("bounded", "ENTRIES", "STAGED_ENTRIES", "MAY_MOVE", "running_files")}
+            globals().update(bounded=bootc, ENTRIES=entries, STAGED_ENTRIES=entries + ".staged", MAY_MOVE=True,
+                             running_files=lambda: run)
+            try:
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                    _ok(bootc_status)
+                    line = aside_line()
+                check(f"empty entry {what}: {'moved' if gone else 'left'}",
+                      lambda: os.path.exists(empty) != gone)
+                check(f"empty entry {what}: status {'names it' if gone else 'says nothing'}",
+                      lambda: (line is not None and line.endswith(": bootc_x-9.conf")
+                               and os.path.join(d, "entries.aside") in line) if gone else line is None)
+            finally:
+                globals().update(was)
 
 
 def _ok(f):
