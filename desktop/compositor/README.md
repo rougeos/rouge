@@ -622,6 +622,11 @@ shares no build with the renderer.
   app is in front, its app id and its title, from a descriptor only the pieces that ask for it get
   (`feed = yes`; `ROUGE_SHELL_FEED`, lines of JSON; who can read it and what it says are in
   "Security notes").
+- **The screen reader's keys** (T2603; `src/reader.rs`, whose top has the rules): in a person's
+  session the compositor serves `org.freedesktop.a11y.KeyboardMonitor` under the name
+  `org.freedesktop.a11y.Manager`, for the unit `rouge-screen-reader.service` alone. Nothing starts
+  that unit yet, so no key goes anywhere. Not there: `PointerLocator`, and key repeat for a grabbed
+  key.
 - **The lock** (T1360; `src/lock.rs`, `docs/proposals/lock-and-sign-in.md`). Whether the screen is locked is a
   state of the compositor and of nobody else: open, locking (1.2 s), locked, opening (1 s).
   - **It holds from the order on**, not from the end of the move. No client gets a key, the pointer or a
