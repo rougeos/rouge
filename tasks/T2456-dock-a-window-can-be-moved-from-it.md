@@ -1,11 +1,11 @@
 ---
 id: T2456
 title: Dock: a window can be moved from it
-status: queued
-owner: t2390-dock-windows
+status: in-progress
+owner: t2395-grid-frame
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T00:00Z
+updated: 2026-12-29T00:15Z
 parent: T780
 ---
 
@@ -30,3 +30,6 @@ To be proposed first: which line of the menu begins it, and how the window then 
   - The window comes to the front and the pointer goes to its top edge and holds it. A press or Return puts it down, Escape puts it back, the arrow keys move it.
   - The drag that exists does the rest and asks nothing of the app. It lacks a form without a held button, the keys, and the dock's word for it.
   - Nothing is built before the answer. The owner would settle the line's name and that the pointer goes to the window.
+- 2026-12-29T00:05Z assigned: t2395-grid-frame
+- 2026-12-29T00:05Z The proposal is taken: the line is called Move Window, and the pointer goes to the window. Both can be changed after the owner has seen it. It is built for the sixty-ninth.
+- 2026-12-29T00:15Z started

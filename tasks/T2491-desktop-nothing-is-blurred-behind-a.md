@@ -5,7 +5,7 @@ status: in-progress
 owner: t1118-zoom
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T23:55Z
+updated: 2026-12-29T00:20Z
 parent: T203
 ---
 
@@ -76,3 +76,12 @@ Found on 2026-12-28 while T1598 was looked at, in a picture of the desktop's own
 - 2026-12-28T23:55Z The banner, first run of its framework half (gh-52408875220, arm64, on 4dbd4b7449): the blur follows the fade on both renderers, and with the fault put in (it does not follow) 4 of 4 lines are red.
   - Five lines were red by the check itself: the plate was read before it was at rest, and the material check did not know the new tint in the answer. Both repaired, runs gh-52412368132 and gh-52412384679.
   - The rule for a computer that draws in software has a second form: no banner changes while it is there. Once a blur was slow over a film, the banners that come after have today's look, for the session. Its checks and its own fault: gh-52411972249, gh-52411992567.
+- 2026-12-29T00:06Z The switcher, the question and the input methods' list are ready for the 68th: kit/t2491-blur 3b571701fe.
+  - Each check passes with the change and fails without it, on both processors: switcher gh-52407230793 and gh-52407257616, question gh-52411396924 and gh-52411413730, list gh-52410679956 and gh-52410701892. The pictures before and after were looked at.
+  - Left: the banner, whose runs are going.
+- 2026-12-29T00:07Z The switcher, the question about the microphone and the list of words are read by the coordinator and in the 68th's joint tree. The banner is its own piece and still runs.
+- 2026-12-29T00:11Z The rule for a computer that draws in software, on both processors (gh-52411972249, gh-52411992567, on 1874bf09a3): 24 of 24, the other materials 382 of 382, unit tests and clippy clean, the two earlier faults seen on both renderers.
+  - Its own fault was not seen, and both runs are red for that alone. The fault was put in wrongly: the cut picture stayed, so nothing changed on the screen. Put in right it runs again: gh-52414756435, gh-52414771073.
+- 2026-12-29T00:20Z The rule's own fault is seen on both processors: gh-52414756435, gh-52414771073 (a banner that stands and loses its blur differs by 30 of 255; the check is red, green without the fault).
+  - The banner's framework half (gh-52412368132, arm64): the blur follows the fade on both renderers, notices and the material check green. One line of the new check read the plate's color before it was at rest; repaired in e4203e838f, runs gh-52415900134, gh-52415919801.
+  - Found in the pictures, with and without this change: with motion slowed, a second banner begins to come 1.5 s after the first has made room for it. Measured at normal speed now (gh-52415891751) before anything is handed over.

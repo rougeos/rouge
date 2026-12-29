@@ -1,11 +1,11 @@
 ---
 id: T2496
 title: Popovers: one with a field opens 4 ms later since the sixty-seventh build
-status: queued
+status: in-progress
 owner: t2418-web-door
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T00:03Z
+updated: 2026-12-29T00:05Z
 parent: T2448
 ---
 
@@ -24,3 +24,7 @@ A guess from reading alone: a ping is answered a turn later since T2448, once wh
 - [ ] The cause of the 4 ms is measured, not read: which commit between a936014a4d and d3b0f05777, and what waits for what
 - [ ] It is repaired without giving up what that commit repaired, or the reason why it stays is written down
 - [ ] The check os.surface.field.open-soon is red for a slower opening and not for where in a frame the press fell, over 20 runs in a row on arm64
+
+## Log
+
+- 2026-12-29T00:05Z started
