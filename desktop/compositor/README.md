@@ -3341,7 +3341,9 @@ restarts `dev`'s session with them, with no image built. It is a trial on your o
 
 ```sh
 os/tools/mac-vm make RUN_ID && os/tools/mac-vm start   # once (os/docs/mac-vm.md)
-os/tools/desktop-loop --branch kit/NAME                # what CI kept of the branch's newest build
+os/tools/desktop-loop --branch kit/NAME                # what CI kept of the branch, and shell and lock of that commit
+os/tools/desktop-loop --checkout DIR                   # shell and lock built from DIR as it is, unpushed work too
+os/tools/desktop-loop --checkout DIR --app task-manager  # and another app of the image; --app may be repeated
 os/tools/desktop-loop --run RUN_ID                     # or a `desktop` or `kit` run's (give --run twice for both)
 os/tools/desktop-loop PATH...                          # or local ones, together
 os/tools/desktop-loop --undo                           # the image's again; a restart does it too
@@ -3352,26 +3354,37 @@ os/tools/desktop-loop --undo                           # the image's again; a re
 | the compositor | `rouge-compositor` | `desktop-bin-arm64`, 3 days |
 | the system helper | `kit-system` | `kit-bin-ARM64`, 7 days |
 | the menus reader | `rouge-menus` | `kit-bin-ARM64`, 7 days |
-| the menu bar, Dock, launcher and the rest | `desktop/apps/shell`, built | not kept |
-| the lock's program | `desktop/apps/lock`, built | not kept |
+| the menu bar, Dock, launcher and the rest | `desktop/apps/shell`, built | not kept: built here |
+| the lock's program | `desktop/apps/lock`, built | not kept: built here |
 
 - It says `UP` and exits 0 when each program given runs from that very file, still running 5 s after it was seen, and
   the session did not restart. Otherwise it shows the journal, puts everything of the image back and exits 1.
   `rouge-menus` starts only for a focused window with menus: until then it says `IN PLACE, NOT JUDGED` of it.
   The helper is several processes: one that fails to start while the others run is not seen.
   A step that fails between stopping the session and starting it starts the image's own again.
+- `--checkout` with `--branch` or `--run` takes the compositor and helper from there and the apps from DIR.
+- An app is built on the Mac with `node`, as its image element builds it, with no install step: a checkout with
+  no `node_modules` borrows a clone of the main checkout's for the build. A build that fails (a new string with
+  no translation fails it) leaves the machine as it was. A build runs that code on your Mac: `--branch` fetches
+  only this repository's own branches; give `--checkout` only a folder you trust.
+- `--app NAME` is an app in `apps/` or `desktop/apps/` that the image has. One that nothing has opened yet is
+  `IN PLACE, NOT JUDGED`, and the tool says how to open it.
+- A branch that changes apps alone has no `kit-bin-ARM64`: `--branch` builds the apps of its newest commit and
+  the image's helper stays. For that branch's helper, the `plan` job's summary names the matching `main` runs
+  (`kit/docs/ci.md`, "A change to our apps alone"); give one with `--run` beside `--checkout`.
 - What is not given is the image's. Each use starts from the image again, so give all you want in one command.
 - What passes between the programs changes together: give the ones of one commit. A helper of another commit
-  than the image's apps is told of. The native module (`kit_node_host.node`) is not replaced.
+  than the apps is told of. The native module (`kit_node_host.node`) is not replaced.
 - A local program is aarch64 Linux, with libraries no newer than the image's (above); the compositor built with
-  `--features test-hooks` for the control socket. An app is built as its image element does it (`os/elements/kit/launcher.bst`, `lock.bst`).
+  `--features test-hooks` for the control socket.
 - The compositor runs from `/run/desktop-loop/`. The others are mounted read-only over the image's own paths,
   so their user and sandbox are the image's. An app already open keeps the helper it started with.
 - With 2048 MB and the windows the session opens, the "Out of Memory" window may come up; the VM's default
   is 4096.
 - Measured on 2026-12-29 (2048 MB VM): compositor, helper and menus reader of a branch, about 30 s from the
   command to `UP`, half of it the download; the helper and both apps from local files, 11 s; `--undo` 4 s. One
-  that cannot work takes about 80 s to be refused: 60 of them are the wait for it to start.
+  that cannot work takes about 80 s to be refused: 60 of them are the wait for it to start. An app builds in
+  about 1 s; `--checkout` to `UP` took 15 s, `--branch` with everything 42 s.
 
 ## Troubleshooting
 

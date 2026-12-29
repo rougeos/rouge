@@ -7,8 +7,14 @@ building an image (task T210; how to use it: desktop/compositor/README.md,
                                            rouge-compositor, kit-system,
                                            rouge-menus, and the folders shell
                                            and lock (desktop/apps/, built)
-    os/tools/desktop-loop --branch NAME    the newest commit of a branch that
-                                           CI kept a compositor or a helper of
+    os/tools/desktop-loop --branch NAME    what CI kept of a branch's compositor
+                                           and helper, and shell and lock built
+                                           here from that same commit
+    os/tools/desktop-loop --checkout DIR   shell and lock built here from that
+                                           checkout as it is; with --branch or
+                                           --run, the rest comes from there
+    ... --app NAME                         with either, one more app of the image
+                                           (task-manager, settings, files)
     os/tools/desktop-loop --run RUN_ID     what a `desktop` or `kit` run kept
                                            (twice for one of each, of one commit)
     os/tools/desktop-loop --undo           everything of the image again
@@ -22,6 +28,7 @@ restart. What is not given is the image's. `--user NAME` is the person whose
 session it is (default: dev). Exit 0: it came up. Exit 1: it did not, and
 everything of the image was put back.
 """
+import glob
 import hashlib
 import io
 import json
@@ -44,12 +51,12 @@ PUT = PUT_DIR + "/" + COMPOSITOR
 # from that path; a bundle is the dist/ folder of an app that Node runs.
 PROGRAMS = {"kit-system": "/usr/lib/rouge/kit/kit-system",
             "rouge-menus": "/usr/lib/rouge/kit/rouge-menus"}
-BUNDLES = {"shell": "/usr/lib/rouge/apps/shell/dist",
-           "lock": "/usr/lib/rouge/apps/lock/dist"}
-TARGETS = {**PROGRAMS, **BUNDLES}
-# Started by the desktop only for a focused window with menus, so a session
-# that has just started need not run it: nothing is said of it then.
-ON_DEMAND = {"rouge-menus"}
+APPS = "/usr/lib/rouge/apps"
+# The apps that the session starts itself. Any other app, and the menus reader
+# (started for a focused window with menus), need not run in a session that has
+# just started: nothing is said of it then.
+SHELL = ("shell", "lock")
+AT_START = (COMPOSITOR, "kit-system", *SHELL)
 # What CI keeps: artifact -> where each program is in it.
 ARTIFACTS = {"desktop-bin-arm64": {COMPOSITOR: COMPOSITOR},
              "kit-bin-ARM64": {"kit-system": "addon/kit-system", "rouge-menus": "addon/rouge-menus"}}
@@ -66,6 +73,15 @@ APPEAR = 60
 
 class Fault(Exception):
     pass
+
+
+def target(name):
+    """The image's path that a program or an app's bundle goes over."""
+    return PROGRAMS.get(name, f"{APPS}/{name}/dist")
+
+
+def is_app(name):
+    return name != COMPOSITOR and name not in PROGRAMS
 
 
 def say(text):
@@ -99,7 +115,7 @@ def read_given(given):
     program is one file, "" its name; a bundle is what its dist/ holds."""
     builds = {}
     for name, path in given.items():
-        if name not in BUNDLES:
+        if not is_app(name):
             builds[name] = {"": read_program(path)}
             continue
         dist = os.path.join(path, "dist")
@@ -155,7 +171,7 @@ def preflight(user, run, names=()):
         "command -v rouge-session >/dev/null || exit 3\n"
         '. /etc/os-release; case "$VARIANT" in "TEST and development"*) ;; *) exit 3 ;; esac\n'
         f"mountpoint -q /home/{user} || exit 4\n"
-        + "".join(f"[ -e {TARGETS[n]} ] || {{ echo {n}; exit 5; }}\n" for n in names if n in TARGETS)
+        + "".join(f"[ -e {target(n)} ] || {{ echo {n}; exit 5; }}\n" for n in names if n != COMPOSITOR)
         + "cat /usr/lib/rouge/kit/source-commit 2>/dev/null; true")
     if code == 3:
         raise Fault("the machine does not run a TEST image: nothing done")
@@ -175,7 +191,7 @@ def reset_script(user):
     d = dropin_of(user)
     return ("bad=\n"
             f"rouge-session stop {user} >/dev/null 2>&1 || true\n"
-            f"for t in {' '.join(TARGETS.values())}; do\n"
+            f"for t in {' '.join(PROGRAMS.values())} {APPS}/*/dist; do\n"
             "  while mountpoint -q $t; do umount -l $t || { bad=1; break; }; done\n"
             "done\n"
             f"rm -f {d} || bad=1\n"
@@ -220,7 +236,7 @@ def look_script(user, names):
             s += (f"pid=$(systemctl show -P MainPID {unit})\n"
                   'echo exe=$(readlink /proc/$pid/exe)\n'
                   f'echo "{n}=$pid $(sha256sum /proc/$pid/exe | cut -c1-64)"\n')
-        elif n in PROGRAMS:
+        elif not is_app(n):
             s += (f"for p in $(pgrep -u {user}); do\n"
                   f'  [ "$(readlink /proc/$p/exe)" = {PROGRAMS[n]} ] || continue\n'
                   f'  echo "{n}=$p $(sha256sum /proc/$p/exe | cut -c1-64)"\n'
@@ -228,9 +244,12 @@ def look_script(user, names):
         else:
             # Node's own path says nothing: the bundle it was started with,
             # read as that process sees it.
-            f = f"{BUNDLES[n]}/app.mjs"
+            f = f"{target(n)}/app.mjs"
+            # An app is started with its bundle named, or with its folder alone.
             s += (f"for p in $(pgrep -u {user}); do\n"
-                  f"  tr '\\0' '\\n' </proc/$p/cmdline 2>/dev/null | grep -qxF {f} || continue\n"
+                  f"  a=$(tr '\\0' '\\n' </proc/$p/cmdline 2>/dev/null)\n"
+                  '  echo "$a" | grep -qxF /usr/lib/rouge/kit/kit-react.mjs || continue\n'
+                  f'  echo "$a" | grep -qxF -e {f} -e {APPS}/{n} || continue\n'
                   f'  echo "{n}=$p $(sha256sum /proc/$p/root{f} | cut -c1-64)"\n'
                   "done\n")
     return s + "true"
@@ -258,8 +277,8 @@ def judge(builds, facts, first, last):
     if COMPOSITOR in builds and facts.get("exe") != PUT:
         why.append(f"the compositor is {facts.get('exe')}")
     for name, files in builds.items():
-        sha = hashlib.sha256(files["app.mjs" if name in BUNDLES else ""]).hexdigest()
-        if name in ON_DEMAND and not first[name] and not last[name]:
+        sha = hashlib.sha256(files["app.mjs" if is_app(name) else ""]).hexdigest()
+        if name not in AT_START and not first[name] and not last[name]:
             continue
         if not last[name]:
             why.append(f"{name} does not run")
@@ -271,7 +290,13 @@ def judge(builds, facts, first, last):
     return why
 
 
-def put(given, user, run=machine, sleep=time.sleep, commit=None):
+def opener(user, name):
+    return (f"setpriv --reuid={user} --regid={user} --init-groups env XDG_RUNTIME_DIR=/run/user/$(id -u {user}) "
+            f"systemd-run --user -q /usr/bin/kit-react start --app {APPS}/{name}")
+
+
+def put(given, user, run=machine, sleep=time.sleep, commits=(None, None)):
+    """`commits`: what the helper and the apps given are of, where known."""
     builds = read_given(given)
     started = time.monotonic()
     images = preflight(user, run, builds)
@@ -279,9 +304,12 @@ def put(given, user, run=machine, sleep=time.sleep, commit=None):
     say(f"copying {', '.join(builds)} ({size / 2**20:.0f} MB)")
     if COMPOSITOR in builds and options_of(builds[COMPOSITOR][""]) != OPTIONS:
         say("a compositor for people: no control socket, so no `rouge-session scale`")
-    if commit and images and commit != images and set(builds) & set(PROGRAMS):
-        say(f"the image's apps are of commit {images[:10]}, this build of {commit[:10]}: "
-            "if what they say to the helper has changed, give shell and lock of the same commit too")
+    # What is not given is the image's, of the image's commit.
+    helper = commits[0] if set(builds) & set(PROGRAMS) else images
+    apps = commits[1] if any(map(is_app, builds)) else images
+    if helper and apps and helper != apps:
+        say(f"the helper is of commit {helper[:10]}, the apps of {apps[:10]}: if what they say to each "
+            "other has changed, give both of one commit")
     new = PUT_DIR + ".new"
     code, out = run(
         f"set -e; rm -rf {new}; mkdir -m 755 {new}; tar -x --no-same-owner -p -f - -C {new}\n"
@@ -304,8 +332,8 @@ def put(given, user, run=machine, sleep=time.sleep, commit=None):
               '[ -z "$bad" ]\n'
               f"mv {new} {PUT_DIR}\n")
     for name in builds:
-        if name in TARGETS:
-            script += f"mount --bind -o ro {PUT_DIR}/{name} {TARGETS[name]}\n"
+        if name != COMPOSITOR:
+            script += f"mount --bind -o ro {PUT_DIR}/{name} {target(name)}\n"
     if COMPOSITOR in builds:
         script += (f"mkdir -p {os.path.dirname(d)}\n"
                    f"printf '[Service]\\nExecStart=\\nExecStart={PUT} {options_of(builds[COMPOSITOR][''])}\\n' >{d}\n"
@@ -320,21 +348,22 @@ def put(given, user, run=machine, sleep=time.sleep, commit=None):
         # A program starts after the compositor is ready: wait for each.
         for _ in range(APPEAR // 2):
             facts, first = look(user, builds, run)
-            if all(seen for n, seen in first.items() if n not in ON_DEMAND) or facts.get("state") != "active":
+            if all(seen for n, seen in first.items() if n in AT_START) or facts.get("state") != "active":
                 break
             sleep(2)
         sleep(SETTLE)
         facts, last = look(user, builds, run)
         why = judge(builds, facts, first, last)
     if not why:
-        unseen = [n for n in builds if n in ON_DEMAND and not last[n]]
+        unseen = [n for n in builds if n not in AT_START and not last[n]]
         ran = [n for n in builds if n not in unseen]
         if ran:
             say(f"UP: {', '.join(ran)} of this build, still running {SETTLE} s after they were seen, "
                 f"{time.monotonic() - started:.0f} s after the start of the copy")
         for n in unseen:
-            say(f"IN PLACE, NOT JUDGED: {n} has not started (the desktop starts it for a focused window "
-                "with menus): nothing is known of this build of it")
+            how = ("the desktop starts it for a focused window with menus" if n in PROGRAMS else
+                   f"open it from the launcher or the Dock, or: os/tools/mac-vm ssh '{opener(user, n)}'")
+            say(f"IN PLACE, NOT JUDGED: {n} has not started ({how}): nothing is known of this build of it")
         say("back: os/tools/desktop-loop --undo, or restart the machine")
         return 0
     if out.strip() and code:
@@ -381,15 +410,13 @@ def of_one_commit(found):
 
 
 def chosen(how, values):
-    """{artifact name: artifact} for --branch NAME or --run IDs."""
+    """{artifact name: artifact} for --branch NAME or --run IDs: none for a
+    branch that CI kept nothing of."""
     found = []
     if how == "--branch":
         for name in ARTIFACTS:
             listed = json.loads(gh("api", f"repos/{{owner}}/{{repo}}/actions/artifacts?name={name}&per_page=100"))
             found += [(name, a) for a in kept(listed["artifacts"], values[0])]
-        if not found:
-            raise Fault(f"no build of branch {values[0]} is kept: a `desktop` run keeps the compositor 3 days, "
-                        "a `kit` run the helper 7")
     else:
         for run_id in values:
             listed = json.loads(gh("api", f"repos/{{owner}}/{{repo}}/actions/runs/{run_id}/artifacts?per_page=100"))
@@ -400,6 +427,59 @@ def chosen(how, values):
         if len({a["workflow_run"]["head_sha"] for _, a in found}) > 1:
             raise Fault("these runs are of different commits: one build is one commit")
     return of_one_commit(found)
+
+
+def git(where, *args):
+    r = subprocess.run(["git", "-C", where, *args], capture_output=True, text=True)
+    if r.returncode:
+        raise Fault(f"git {args[0]} failed: {r.stderr.strip()[-300:]}")
+    return r.stdout.strip()
+
+
+def source_of(root, name):
+    for at in (f"apps/{name}", f"desktop/apps/{name}"):
+        if os.path.isfile(os.path.join(root, at, "src", "main.tsx")):
+            return os.path.join(root, at)
+    raise Fault(f"no app {name} in {root} (looked in apps/ and desktop/apps/)")
+
+
+def build_apps(root, names, out):
+    """{name: folder holding its dist/}, each built from `root` as it is, as
+    its image element builds it. No install step: the packages are the main
+    checkout's, cloned for the time of the build where `root` has none."""
+    sources = {n: source_of(root, n) for n in names}
+    lacks = []
+    if not os.path.exists(os.path.join(root, "node_modules")):
+        main_checkout = os.path.dirname(git(CHECKOUT, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+        if not os.path.isdir(os.path.join(main_checkout, "node_modules")):
+            raise Fault(f"{main_checkout} has no node_modules to build with: nothing done")
+        # The workspace's, and the few that a package of it keeps of its own.
+        for have in ["node_modules", *glob.glob("kit/packages/*/node_modules", root_dir=main_checkout)]:
+            want = os.path.join(root, have)
+            if os.path.isdir(os.path.dirname(want)) and not os.path.exists(want):
+                lacks.append((os.path.join(main_checkout, have), want))
+    try:
+        for have, want in lacks:
+            if subprocess.run(["cp", "-cR", have, want]).returncode:
+                raise Fault("the packages could not be cloned: nothing done")
+        built = {}
+        for name, source in sources.items():
+            built[name] = os.path.join(out, name)
+            started = time.monotonic()
+            # The branch's code runs on this computer: it gets no token of ours.
+            r = subprocess.run(
+                ["node", os.path.join(root, "kit/packages/cli/node/cli.mjs"), "build", "--entry", "src/main.tsx",
+                 "--out", os.path.join(built[name], "dist", "app.mjs"), "--css", "src/app.css"],
+                cwd=source, capture_output=True, text=True,
+                env={k: os.environ[k] for k in ("PATH", "HOME", "TMPDIR") if k in os.environ})
+            if r.returncode:
+                raise Fault(f"{name} did not build: nothing on the machine was touched\n"
+                            f"{(r.stdout + r.stderr).strip()[-2000:]}")
+            say(f"built {name} in {time.monotonic() - started:.1f} s")
+        return built
+    finally:
+        for _, want in lacks:
+            shutil.rmtree(want, ignore_errors=True)
 
 
 def fetch(artifacts, folder):
@@ -413,44 +493,149 @@ def fetch(artifacts, folder):
     return given
 
 
+def parse(argv):
+    """({option: [values]}, paths), or None for a command line that is not one."""
+    given, paths, args = {"--user": [], "--branch": [], "--run": [], "--checkout": [], "--app": []}, [], list(argv)
+    while args:
+        a = args.pop(0)
+        if a in given and args:
+            given[a].append(args.pop(0))
+        elif a.startswith("-"):
+            return None
+        else:
+            paths.append(a)
+    sources = [a for a in ("--branch", "--run", "--checkout") if given[a]]
+    if (bool(paths) == bool(sources) or len(given["--run"]) > 2 or (given["--branch"] and given["--run"])
+            or any(len(given[a]) > 1 for a in ("--user", "--branch", "--checkout"))
+            or (given["--app"] and not (given["--branch"] or given["--checkout"]))):
+        return None
+    return given, paths
+
+
 def main(argv):
-    args = list(argv)
-    user = "dev"
-    if "--user" in args:
-        i = args.index("--user")
-        user = "".join(args[i + 1:i + 2])
-        del args[i:i + 2]
-    if args == ["self-test"]:
+    if argv == ["self-test"]:
         return self_test()
-    if not re.fullmatch(r"[a-z_][a-z0-9_-]*", user):
+    user = argv[argv.index("--user") + 1:][:1] if "--user" in argv else ["dev"]
+    if not re.fullmatch(r"[a-z_][a-z0-9_-]*", "".join(user)):
         raise Fault("--user takes a user's name")
-    if args == ["--undo"]:
+    user = user[0]
+    if [a for a in argv if a not in ("--user", user)] == ["--undo"]:
         return undo(user)
-    if args and not any(a.startswith("-") for a in args):
-        given = {}
-        for path in args:
-            name = os.path.basename(os.path.normpath(path))
-            if name != COMPOSITOR and name not in TARGETS:
-                raise Fault(f"{path}: known by their names only: {', '.join([COMPOSITOR, *TARGETS])}")
-            given[name] = path
-        return put(given, user)
-    how, values = args[0::2], args[1::2]
-    if len(args) % 2 or not values or how not in (["--branch"], ["--run"], ["--run", "--run"]):
+    parsed = parse(argv)
+    if not parsed:
         print(__doc__)
         return 2
-    if how[0] == "--run" and not all(v.isdigit() for v in values):
+    options, paths = parsed
+    if paths:
+        given = {}
+        for path in paths:
+            name = os.path.basename(os.path.normpath(path))
+            if name not in (COMPOSITOR, *PROGRAMS, *SHELL):
+                raise Fault(f"{path}: known by their names only: {', '.join([COMPOSITOR, *PROGRAMS, *SHELL])}")
+            given[name] = path
+        return put(given, user)
+    if not all(v.isdigit() for v in options["--run"]):
         raise Fault("--run takes a run's number")
-    artifacts = chosen(how[0], values)
-    commit = next(iter(artifacts.values()))["workflow_run"]["head_sha"]
-    missing = [p for name, files in ARTIFACTS.items() if name not in artifacts for p in files]
-    say(f"the build of commit {commit[:10]}" + (f"; the image's {', '.join(missing)}: CI kept none of it" if missing else ""))
+    if not all(re.fullmatch(r"[a-z0-9][a-z0-9-]*", n) for n in options["--app"]):
+        raise Fault("--app takes an app's folder name")
+    branch, checkout = "".join(options["--branch"]), "".join(options["--checkout"])
+    names = list(dict.fromkeys([*SHELL, *options["--app"]]))
+    artifacts, commit, apps_commit, head = {}, None, None, None
+    if branch or options["--run"]:
+        artifacts = chosen("--branch", [branch]) if branch else chosen("--run", options["--run"])
+        commit = next((a["workflow_run"]["head_sha"] for a in artifacts.values()), None)
+    if branch:
+        # Only this repository's own branch is fetched, so only its code is
+        # ever built here.
+        git(CHECKOUT, "fetch", "-q", "origin", f"refs/heads/{branch}")
+        head = git(CHECKOUT, "rev-parse", "FETCH_HEAD")
+    if artifacts:
+        missing = [p for name, files in ARTIFACTS.items() if name not in artifacts for p in files]
+        say(f"the build of commit {commit[:10]}"
+            + (f"; the image's {', '.join(missing)}: CI kept none of it" if missing else "")
+            + (f"; the branch is at {head[:10]} by now" if head and head != commit else ""))
+    elif branch:
+        say(f"CI kept no build of {branch}: its newest commit {head[:10]}, with the image's compositor and helper")
     build = os.path.join(CHECKOUT, "build")
     os.makedirs(build, exist_ok=True)
     folder = tempfile.mkdtemp(prefix="desktop-loop-", dir=build)
+    tree = os.path.join(folder, "tree")
     try:
-        return put(fetch(artifacts, folder), user, commit=commit)
+        given = {}
+        if checkout:
+            root = os.path.realpath(checkout)
+            apps_commit = git(root, "rev-parse", "HEAD")
+            given = build_apps(root, names, folder)
+        elif branch:
+            apps_commit = commit or head
+            git(CHECKOUT, "worktree", "add", "-q", "--detach", tree, apps_commit)
+            given = build_apps(tree, names, folder)
+        given.update(fetch(artifacts, folder))
+        return put(given, user, commits=(commit, apps_commit))
     finally:
+        if os.path.exists(tree):
+            subprocess.run(["git", "-C", CHECKOUT, "worktree", "remove", "--force", tree])
         shutil.rmtree(folder, ignore_errors=True)
+
+
+def choosing(expect, quiet):
+    """What each command line takes from where, and the building of the apps,
+    with stand-ins for GitHub, git, node and the machine."""
+    g = globals()
+    real = {n: g[n] for n in ("chosen", "git", "build_apps", "fetch", "put")}
+    for bad in (["--app", "files"], ["--run", "1", "--app", "files"], ["--branch", "a", "--run", "1"],
+                ["x", "--checkout", "d"], ["--checkout"], ["--run", "1", "--run", "2", "--run", "3"]):
+        expect(f"refused: {' '.join(bad)}", parse(bad) is None)
+    got = {}
+
+    def chosen_(how, values):
+        return {} if values == ["apps-only"] else {"kit-bin-ARM64": {"workflow_run": {"head_sha": "c" * 40}}}
+
+    def git_(where, *args):
+        got.setdefault("git", []).append(args)
+        return "f" * 40 if args[-1] == "FETCH_HEAD" else "h" * 40 if args[-1] == "HEAD" else ""
+
+    def build_(root, names, out):
+        got["built"] = (os.path.basename(root), names)
+        return {n: "b" for n in names}
+
+    def put_(given, user, commits=(None, None)):
+        got["put"] = (sorted(given), commits)
+        return 0
+    g.update(chosen=chosen_, git=git_, build_apps=build_, fetch=lambda a, f: {"kit-system": "k"} if a else {},
+             put=put_)
+    try:
+        def use(*argv):
+            got.clear()
+            return quiet(main, list(argv))[1]
+
+        use("--branch", "kit/x")
+        expect("a branch: the apps from the very commit of what CI kept",
+               ("worktree", "add") == got["git"][-1][:2] and got["git"][-1][-1] == "c" * 40
+               and got["built"] == ("tree", ["shell", "lock"])
+               and got["put"] == (["kit-system", "lock", "shell"], ("c" * 40,) * 2))
+        out = use("--branch", "apps-only")
+        expect("a branch CI kept nothing of: its newest commit, and it is said",
+               got["git"][-1][-1] == "f" * 40 and got["put"] == (["lock", "shell"], (None, "f" * 40))
+               and "image's compositor and helper" in out)
+        use("--checkout", "/x/mine", "--app", "task-manager")
+        expect("a checkout: its apps, built where they are",
+               got["built"] == ("mine", ["shell", "lock", "task-manager"])
+               and got["put"] == (["lock", "shell", "task-manager"], (None, "h" * 40))
+               and not any(a[0] in ("fetch", "worktree") for a in got["git"]))
+        use("--run", "1", "--checkout", "/x/mine")
+        expect("a checkout with a run: the rest from the run",
+               got["put"] == (["kit-system", "lock", "shell"], ("c" * 40, "h" * 40)))
+        use("--run", "1")
+        expect("a run alone builds nothing", "built" not in got and got["put"][0] == ["kit-system"])
+
+        def fails(root, names, out):
+            raise Fault("shell did not build")
+        g["build_apps"] = fails
+        out = use("--checkout", "/x/mine")
+        expect("a build that fails leaves the machine alone", "put" not in got and "did not build" in out)
+    finally:
+        g.update(real)
 
 
 def real_shell(expect, quiet):
@@ -615,7 +800,7 @@ def self_test():
         main_part = s.split("trap 'exit 129'")[-1]
         expect("the drop-in names our compositor, with the control socket", f"ExecStart={PUT} {OPTIONS}\\n" in s)
         expect("each other program is mounted read-only over the image's path",
-               all(f"mount --bind -o ro {PUT_DIR}/{n} {TARGETS[n]}\n" in s for n in ("kit-system", "shell"))
+               all(f"mount --bind -o ro {PUT_DIR}/{n} {target(n)}\n" in s for n in ("kit-system", "shell"))
                and s.count("mount --bind") == 2)
         expect("what an earlier put left goes first, then the mounts, then the start",
                0 <= main_part.find("rouge-session stop dev") < main_part.find("umount")
@@ -673,15 +858,29 @@ def self_test():
         expect("an app that is not built never reaches the machine", code == "fault" and not calls)
         expect("a build for people gets no --control", options_of(b"") == PLAIN_OPTIONS)
         run, calls = stand_in([seen(kit_system=h)], said="a" * 40)
-        code, out = quiet(put, {"kit-system": program(folder, "kit-system", b"helper")}, "dev", run, wait, "b" * 40)
-        expect("a helper of another commit than the image's apps is told of", "give shell and lock" in out)
+        code, out = quiet(put, {"kit-system": program(folder, "kit-system", b"helper")}, "dev", run, wait,
+                          ("b" * 40, None))
+        expect("a helper of another commit than the image's apps is told of", "give both of one commit" in out)
+        app = {"task-manager": shell}
+        run, calls = stand_in([seen()], said="a" * 40)
+        code, out = quiet(put, app, "dev", run, wait, (None, "b" * 40))
+        expect("an app a person opens is in place, not called up, and how to open it is said",
+               code == 0 and "UP:" not in out and "NOT JUDGED: task-manager" in out and "apps/task-manager" in out)
+        expect("apps of another commit than the image's helper are told of", "give both of one commit" in out)
+        expect("its bundle is mounted over its own folder, and a reset takes any app's mount",
+               f"mount --bind -o ro {PUT_DIR}/task-manager {APPS}/task-manager/dist\n" in calls[2][0]
+               and f" {APPS}/*/dist;" in calls[2][0])
+        run, calls = stand_in([seen(task_manager=f"50 {'0' * 64}")])
+        code, out = quiet(put, app, "dev", run, wait)
+        expect("an app that runs is judged", code == 1 and "task-manager runs from another" in out)
+        choosing(expect, quiet)
     real_shell(expect, quiet)
     u = undo_script("dev")
     expect("undo restarts nothing when nothing was put and the session runs",
            u.startswith(f"if [ ! -e {PUT_DIR} ]") and "is-active" in u.splitlines()[1]
            and "exit 0; fi" in u.splitlines()[1])
     expect("undo takes every mount and the drop-in away before it starts the session",
-           all(t in u for t in TARGETS.values())
+           all(t in u for t in [*PROGRAMS.values(), f"{APPS}/*/dist"])
            and 0 <= u.find("umount") < u.find(f"rm -f {dropin_of('dev')}") < u.find("daemon-reload")
            < u.find("rouge-session start dev"))
     with open(os.path.join(CHECKOUT, "os", "files", "test-session", "40-rouge-test-open.conf")) as f:
