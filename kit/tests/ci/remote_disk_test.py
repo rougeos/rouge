@@ -44,6 +44,8 @@ if sys.platform != "darwin":
     STAND_INS |= {
         "lockf": '#!/bin/sh\n# lockf -k -t SECONDS FILE COMMAND…\nshift; shift; t=$1; shift; exec flock -o -w "$t" -E 75 "$@"\n',
         "stat": '#!/bin/sh\nshift; shift; exec /usr/bin/stat -c %Y "$@"\n',
+        # (Not in the checks' image, which has no Perl.)
+        "shasum": '#!/bin/sh\nexec sha1sum "$@"\n',
     }
 
 
