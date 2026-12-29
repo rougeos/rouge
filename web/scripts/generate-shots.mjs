@@ -1,5 +1,5 @@
 // Regenerates all marketing app/OS screenshots from the real native components and apps
-// in `kit/apps/website-shots/` and syncs optimized light/dark assets + manifest into `web/`.
+// in `tools/website-shots/` and syncs optimized light/dark assets + manifest into `web/`.
 //
 // Usage (from web/):
 //   npm run shots:generate
@@ -36,7 +36,7 @@ function parseArgs(argv) {
 
 const { locale, scale, only, format } = parseArgs(process.argv.slice(2))
 const stageDir = join(repoRoot, 'build', 'website-shots', locale)
-const entriesDir = join(repoRoot, 'kit', 'apps', 'website-shots')
+const entriesDir = join(repoRoot, 'tools', 'website-shots')
 const env = { ...process.env, KIT_CANVAS_LOCALE: locale }
 
 if (process.platform === 'darwin') {

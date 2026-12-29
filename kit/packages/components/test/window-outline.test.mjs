@@ -86,7 +86,7 @@ test("the light line inside the edge is the window frame's, whoever draws it", (
     return style.ring;
   };
   const frame = ring("kit/packages/components/src/windowFrame.tsx");
-  assert.deepEqual(ring("kit/apps/shell-painter/src/rimPiece.tsx"), frame, "the painter's piece");
+  assert.deepEqual(ring("desktop/apps/shell-painter/src/rimPiece.tsx"), frame, "the painter's piece");
   const [width, , color] = frame;
   const number = (path, name) => Number(read(path).match(new RegExp(`const ${name}: f32 = ([\\d.]+);`))?.[1]);
   assert.equal(number("kit/crates/core/src/theme.rs", "WINDOW_RIM_WIDTH"), width, "the framework's");

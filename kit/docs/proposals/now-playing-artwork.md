@@ -318,7 +318,7 @@ picture, or no more than is said:
 The local server is reached in tests by replacing the address rule in a test build, never by a
 setting the shipped program reads.
 
-The first step's are in `kit/system/tests/artwork.py`, over a stand-in decoder and control groups
+The first step's are in `desktop/system/tests/artwork.py`, over a stand-in decoder and control groups
 written by hand. They do not show:
 
 - a real sandboxed player's scope, facts and folders, the base's own decoder with its limits, or

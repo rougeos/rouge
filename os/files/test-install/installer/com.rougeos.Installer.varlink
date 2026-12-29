@@ -86,8 +86,8 @@ type Computer (
   # that the protection is on for every drive (manage-bde -status)", when the
   # person is refused, turns back or switches off too. After a Start, Watch's
   # start_windows counts.
-  # Say how: our system starts by itself, and our start menu does not list
-  # Windows on another disk. It is chosen in the computer's own start menu
+  # Say how: our system starts by itself. Windows is chosen in the computer's
+  # own start menu
   # (often F12, F11, F9 or Esc, right after switching on).
   start_windows: bool,
   # What protecting this computer's start would take. can: the installation

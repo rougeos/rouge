@@ -94,5 +94,6 @@ reserved rouge-stick
 reserved rouge-system-programs
 reserved rouge-terminal
 reserved rouge-test
+reserved rouge-translate-32
 reserved rouge-update
 reserved rouge-zram-setup

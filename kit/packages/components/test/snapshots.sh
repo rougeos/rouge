@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The components' snapshot check (Linux, inside the build machine): renders every entry of the
-# component library, and of the prototypes and apps built from it (apps/prototypes, apps/tasks), in light and dark at
+# component library, and of the prototypes and apps built from it (apps/prototypes, tools/tasks), in light and dark at
 # scale 1 (an external display) and at scale 2 (a Retina screen), fails if an entry fails to
 # render, then runs the alignment and ring checks (test/checks.mjs) and, when a resvg binary is
 # given, the icon comparison against resvg, on each. The prototypes are drawn at scale 2 only
@@ -78,16 +78,16 @@ for scale in 1 2; do
     limited 60 node packages/components/test/material-buttons.mjs "$out/prototypes/scale-$scale" "$scale"
     # The locked screen as its program draws it, against the approved design in the prototypes (T2218).
     # The installer's pages: every control has its words and no sentence is cut off (T2445).
-    limited 300 node packages/canvas/node/cli.mjs snapshot apps/installer --out "$out/installer/scale-$scale" --scale "$scale"
+    limited 300 node packages/canvas/node/cli.mjs snapshot ../desktop/apps/installer --out "$out/installer/scale-$scale" --scale "$scale"
     limited 120 node packages/components/test/checks.mjs "$out/installer/scale-$scale"
-    limited 60 node apps/installer/test/pictures.mjs "$out/installer/scale-$scale" "$scale"
-    limited 300 node packages/canvas/node/cli.mjs snapshot apps/lock --out "$out/lock/scale-$scale" --scale "$scale"
+    limited 60 node ../desktop/apps/installer/test/pictures.mjs "$out/installer/scale-$scale" "$scale"
+    limited 300 node packages/canvas/node/cli.mjs snapshot ../desktop/apps/lock --out "$out/lock/scale-$scale" --scale "$scale"
     limited 120 node packages/components/test/checks.mjs "$out/lock/scale-$scale"
-    limited 120 node apps/lock/test/pictures.mjs "$out/lock/scale-$scale" "$out/prototypes/scale-$scale" "$scale"
+    limited 120 node ../desktop/apps/lock/test/pictures.mjs "$out/lock/scale-$scale" "$out/prototypes/scale-$scale" "$scale"
   fi
-  limited 900 node packages/canvas/node/cli.mjs snapshot apps/tasks --out "$out/tasks/scale-$scale" --scale "$scale"
+  limited 900 node packages/canvas/node/cli.mjs snapshot ../tools/tasks --out "$out/tasks/scale-$scale" --scale "$scale"
   limited 120 node packages/components/test/checks.mjs "$out/tasks/scale-$scale"
-  limited 60 node apps/tasks/test/layout.mjs "$out/tasks/scale-$scale"
+  limited 60 node ../tools/tasks/test/layout.mjs "$out/tasks/scale-$scale"
   # The code examples' pages (apps/canvas/examples, T148): every page renders in light and dark.
   limited 900 node packages/canvas/node/cli.mjs snapshot apps/canvas/examples --out "$out/examples/scale-$scale" --scale "$scale"
 done

@@ -1,7 +1,7 @@
 // What the arrows do in the menus of a row (src/menuRow.tsx, menu.tsx, menuList.tsx), and that a Menu in no
 // row is as it was. The sources are compiled as an app's and rendered with react-test-renderer: no native
 // host, and each trigger stands 100 points after the one before. The order alone: menuRow.test.mjs. On the
-// real bar: apps/shell-menubar/test/bar_walk.py.
+// real bar: desktop/apps/shell-menubar/test/bar_walk.py.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { build } from "esbuild";

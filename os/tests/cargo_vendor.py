@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """Tests of the cargo-vendor source (os/plugins/cargo-vendor.py).
 
-They need no network. Run them where BuildStream and cargo are installed,
-for example in the builder image os/tools/bst uses:
+They need no network. Run them where BuildStream and cargo are installed: in
+the builder image os/tools/bst uses, as base.yml's x86_64 image job does:
 
-    podman run --rm -v "$PWD/os:/src" -w /src <the image in os/tools/bst> \
-        python3 -m unittest tests/cargo_vendor.py
+    BST_COMMAND=python3 os/tools/bst -B -m unittest -v tests/cargo_vendor.py
 
 The unit tests check the digest, the source table and the staged config;
 the last test runs BuildStream on a throwaway project whose workspace has

@@ -9,6 +9,8 @@ PartOf=graphical-session.target
 After=graphical-session.target
 
 [Service]
+# A helper of the desktop, not an app: never paused or offered to end (spec 32).
+Slice=session.slice
 Type=oneshot
 TimeoutStartSec=10
 ExecStart=-/usr/libexec/rouge-dev/rouge-dev-app tasks

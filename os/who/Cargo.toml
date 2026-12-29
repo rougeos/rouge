@@ -6,7 +6,7 @@ license = "MIT"
 description = "Which of a person's own apps holds a folder or a disk (os/who/README.md)"
 publish = false
 
-# Each feature is named, and nothing else is on. All of it is in kit/system's lock file, which takes
+# Each feature is named, and nothing else is on. All of it is in desktop/system's lock file, which takes
 # this crate in.
 [dependencies]
 rustix = { version = "1", default-features = false, features = ["std", "fs", "process"] }

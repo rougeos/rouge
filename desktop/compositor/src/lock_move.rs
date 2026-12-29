@@ -12,7 +12,7 @@
 //!   from its place, at its speed, by the standard spring (spring.rs).
 //! - **With reduced motion** it fades, and nothing moves or blurs. Without a graphics card, and where there is
 //!   no memory for the picture, it fades too, in the time of the move.
-//! - What is inside the locked screen moves by itself (kit/apps/lock).
+//! - What is inside the locked screen moves by itself (desktop/apps/lock).
 
 use std::time::Duration;
 

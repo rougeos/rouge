@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T11:44Z
+updated: 2026-12-29T13:25Z
 parent: T1600
 ---
 
@@ -33,3 +33,4 @@ Two things to weigh first: that way also puts the address right, which would und
 - 2026-12-29T11:43Z checked: The check for keys near their end covers Flathub's, and says when to act
 - 2026-12-29T11:43Z checked: What happens to a mirror that a person has set is decided and written down
 - 2026-12-29T11:44Z Read, and right. A mirror stays: a system update changes only Flathub's key in an account, never its address, filter or switch (D459). It goes with image 27.
+- 2026-12-29T13:25Z In the twenty-seventh joint branch, whose build runs now. Nothing is left to write; it is checked on that image.

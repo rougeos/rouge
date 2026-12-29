@@ -3,6 +3,7 @@ import { Component, type ContextType, type ReactNode } from "react";
 import type { serveFileRequests, serveShowRequests, ShowAnswer, ShownItem, ShowTurn } from "@rouge-kit/apps";
 import { identifyEntries } from "@rouge-kit/fs";
 import type { LiveDb } from "@rouge-kit/live-query";
+import type { Disks } from "@rouge-kit/system/disks";
 import {
   isWindowlessStart, log, onClosing, onLaunch, quit, render, setUnfinishedWork, Window,
   type ClosingReason, type WindowSize,
@@ -30,6 +31,7 @@ export async function startFiles(
   serve?: typeof serveShowRequests,
   thumbnails?: ReturnType<typeof thumbnailStore>,
   serveDialogs?: typeof serveFileRequests,
+  disks?: Disks,
 ) {
   // Only the session queue owns Kit's work summary. Transfer commands need
   // a presenter for that queue's Quit question even after the last browser closes.
@@ -343,6 +345,7 @@ export async function startFiles(
               <FolderCacheContext.Provider value={browser.source}>
                 <Files
                   isAppWindow
+                  disks={disks}
                   testID="files"
                   onNewWindow={() => newWindow(active)}
                   onVisit={deliver}

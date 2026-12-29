@@ -14,7 +14,7 @@ libc = "=0.2.192"
 quick-xml = "=0.41.0"
 serde_json = "=1.0.157"
 
-# Match kit/system for the native package trial.
+# Match desktop/system for the native package trial.
 [profile.release]
 opt-level = "s"
 lto = "thin"

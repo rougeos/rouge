@@ -1,0 +1,33 @@
+import { useLayoutEffect, useRef, useState } from "react";
+import { controller } from "@rouge-kit/react";
+import type { WindowStateController } from "./useWindowState.ts";
+import type { WindowState } from "./windowState.ts";
+
+// A disk visit belongs to one opening. Never persist its relative paths,
+// selections or sort changes as if they were locations in Home.
+export const useVolumeWindow = controller(function useVolumeWindow(
+  home: WindowStateController, isOnVolume: boolean,
+): WindowStateController {
+  const [state, setState] = useState<WindowState>(() => ({ path: "", selected: [], direction: home.state.direction }));
+  const current = useRef<WindowState | undefined>(state);
+  useLayoutEffect(() => {
+    current.current = state;
+    return () => { current.current = undefined; };
+  }, [state]);
+  if (!isOnVolume) return home;
+
+  function update(change: Partial<WindowState>) {
+    if (!current.current) return;
+    current.current = { ...current.current, ...change };
+    setState(current.current);
+  }
+
+  return {
+    state,
+    get: () => current.current,
+    retainSelection: (shown, names) => {
+      if (current.current === shown) update({ selected: shown.selected.filter(key => names.has(key)) });
+    },
+    update,
+  };
+});

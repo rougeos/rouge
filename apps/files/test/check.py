@@ -4,6 +4,7 @@ import json
 import os
 import shlex
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -13,7 +14,7 @@ from PIL import Image, ImageStat
 APP = Path(__file__).resolve().parents[1]
 KIT = APP.parents[1] / "kit"
 sys.path.insert(0, str(KIT / "tests/lib"))
-from kitapp import App, centre, pointer, window_rect
+from kitapp import App, CLI, NODE, centre, pointer, window_rect
 from checks import check, failures
 from driving import click, key, typed, wait_for
 from reading import focused, in_view, node, walk
@@ -525,6 +526,144 @@ def show_item(bundle):
         shutil.rmtree(world.root)
 
 
+def disk_scenes(root):
+    """T2032. The shipped Files view with sample volumes and a simulated system dialog."""
+    bundle = str(root / "disks.mjs")
+    subprocess.run([NODE, CLI, "build", "--entry", "test/disks.tsx", "--css", "src/app.css", "--out", bundle],
+                   cwd=APP, check=True, timeout=30)
+    side = "files-sidebar-"
+    studio, archive, travel, first, first_archive, second, second_archive = [
+        side + "disk-v" + str(index) for index in range(1, 8)]
+    toolbar = "files-toolbar-eject"
+
+    def label(item):
+        return node(app, item).get("label")
+
+    def selected(item):
+        return "selected" in node(app, item).get("states", [])
+
+    def title():
+        return [child.get("label") for child in node(app, "files-toolbar-title").get("children", [])]
+
+    def browse():
+        # The device name appears on both partitions that eject together, never on Travel.
+        sidebar = walk(node(app, "files-sidebar"))
+        start = next((i for i, n in enumerate(sidebar) if n.get("role") == "heading" and n.get("label") == "External Disks"), len(sidebar))
+        items = [n for n in sidebar[start:] if n.get("role") == "treeitem"]
+        names = [item.get("label") for item in items]
+        check("files-disks.flat", names == ["Studio, Field SSD · In use", "Archive, Read Only · Field SSD · In use",
+              "Travel, Safe to unplug"]
+              and not any("expanded" in item.get("states", []) for item in items), names)
+        width = ((app.inspect.drawn("files-split-sidebar") or {}).get("bounds") or [0, 0, 0])[2]
+        check("files-disks.width", width == 296, width)
+        actions = [label(item + "-eject") for item in (studio, archive, travel)]
+        check("files-disks.targets", actions == ["Eject “Field SSD”", "Eject “Field SSD”", None]
+              and label(toolbar) == actions[0], actions)
+        app.action("files-sidebar", "focus")
+        check("files-disks.focus", wait_for(lambda: focused(app) == ["files-sidebar"]), focused(app))
+        key("Down")
+        check("files-disks.keyboard", wait_for(lambda: selected(archive) and title() == ["Archive", "Read Only · 5 items"]),
+              [title(), focused(app)])
+        key("Up")
+        check("files-disks.return", wait_for(lambda: selected(studio) and focused(app) == ["files-sidebar"]),
+              [title(), focused(app)])
+        key("Down")
+        check("files-disks.repeat", wait_for(lambda: selected(archive) and focused(app) == ["files-sidebar"]),
+              [title(), focused(app)])
+        click(app, toolbar)
+        check("files-disks.ejecting", wait_for(lambda: all("Ejecting…" in (label(row) or "") and not node(app, row + "-eject")
+              for row in (studio, archive))), [label(studio), label(archive)])
+        check("files-disks.home", wait_for(lambda: not node(app, studio) and not node(app, archive)
+              and selected(side + "/") and "Documents" in rows(app) and label(travel) == "Travel, Safe to unplug", 32),
+              [title(), rows(app), label(travel)])
+        click(app, travel)
+        check("files-disks.open", wait_for(lambda: selected(travel) and label(travel) == "Travel, In use"
+              and "Inventory.pdf" in rows(app) and label(toolbar) == "Eject “USB Drive”"), [label(travel), title(), rows(app)])
+
+    def matching():
+        def still_open():
+            return (selected(second_archive) and title() == ["Archive", "Read Only · 3 items"]
+                    and label(second) == "Studio, Disk 2 · In use" and label(second_archive) == "Archive, Read Only · Disk 2 · In use"
+                    and label(second_archive + "-eject") == label(toolbar) == "Eject Disk 2"
+                    and "Mountains" in rows(app))
+
+        check("files-disks.matching", still_open() and label(first) == "Studio, Disk 1 · In use"
+              and label(first_archive) == "Archive, Read Only · Disk 1 · In use" and label(first + "-eject") == "Eject Disk 1",
+              [title(), label(first), label(first_archive), label(second), label(second_archive), rows(app)])
+        click(app, first + "-eject")
+        check("files-disks.survivor", wait_for(lambda: not node(app, first) and not node(app, first_archive)
+              and still_open(), 32), [title(), label(second_archive), label(toolbar), rows(app)])
+        capture(app, "disks-survivor")
+
+    def busy():
+        dialog = "system-disk-busy"
+        description = [n.get("label") for n in walk(node(app, dialog + "-middle")) if n.get("role") == "text"]
+        check("files-disks.busy", label(dialog) == "Can’t Eject Disk" and label(dialog + "-alternate") == "Show Photos"
+              and label(dialog + "-confirm") == "Quit and Eject" and any("Harbor.jpg" in (line or "") for line in description),
+              [label(dialog), description])
+        click(app, dialog + "-confirm")
+        check("files-disks.save", wait_for(lambda: label("photos-edits") == "Save Changes Before Quitting?"
+              and label("photos-edits-confirm") == "Save and Quit" and label("photos-edits-cancel") == "Cancel"),
+              label("photos-edits"))
+        click(app, "photos-edits-cancel")
+        # The simulated eject removes both partitions after 1.4 seconds. A cancelled save must outlast it.
+        time.sleep(1.6)
+        check("files-disks.cancel", not node(app, "photos-edits") and not node(app, dialog) and selected(studio)
+              and "Harbor.jpg" in rows(app) and label(archive + "-eject") == label(toolbar) == "Eject “Field SSD”",
+              [title(), label(studio), label(archive), rows(app)])
+
+    for name, exercise_scene in (("browse", browse), ("matching", matching), ("busy", busy)):
+        app = App(bundle=bundle, cwd=APP, size=None, env={**launch_env(root / name), "KIT_LANG": "en", "FILES_DISK_SCENE": name})
+        try:
+            app.wait_first_frame()
+            app.wait_sockets()
+            for dark in (True, False):
+                app.inspect.call("appearance", dark=dark)
+                capture(app, "disks-" + name + ("-dark" if dark else "-light"))
+            exercise_scene()
+        finally:
+            app.stop()
+
+    # Exercise the application against Kit’s disk service stand-in as well.
+    # The same relative path exists under Home, with different contents.
+    trial = root / "service"
+    (trial / "user/Photos").mkdir(parents=True)
+    (trial / "user/Photos/Home.jpg").touch()
+    app = App(bundle=bundle, cwd=APP, size=None, env={
+        **launch_env(trial), "KIT_LANG": "en", "FILES_DISK_SCENE": "service", "FILES_TRIAL": str(trial),
+    })
+    try:
+        app.wait_first_frame()
+        app.wait_sockets()
+
+        def partitions():
+            return [row["id"] for row in walk(node(app, "files-sidebar"))
+                    if row.get("role") == "treeitem" and row.get("id", "").startswith(side + "disk-")]
+
+        check("files-disks.service", wait_for(lambda: len(partitions()) == 2 and rows(app) == ["Photos"], 60), partitions())
+        if len(partitions()) != 2:
+            return
+        studio, archive = partitions()
+        click(app, studio)
+        check("files-disks.root", wait_for(lambda: selected(studio) and rows(app) == ["Photos"]
+              and label(toolbar) == label(archive + "-eject") and bool(label(toolbar)), 60), [title(), rows(app)])
+        capture(app, "disks-service")
+        click(app, "files-table-Photos")
+        pointer("click")
+        check("files-disks.child", wait_for(lambda: rows(app) == ["Harbor.jpg"], 60), rows(app))
+        click(app, archive + "-eject")
+        check("files-disks.retired", wait_for(lambda: selected(side + "/") and rows(app) == ["Photos"]
+              and not node(app, toolbar) and not node(app, archive + "-eject"), 60), [title(), rows(app)])
+        check("files-disks.safe", wait_for(lambda: all("Safe to unplug" in (label(item) or "")
+              and not node(app, item + "-eject") for item in (studio, archive)), 60), [label(studio), label(archive)])
+        capture(app, "disks-safe")
+        click(app, "files-table-Photos")
+        pointer("click")
+        check("files-disks.separate", wait_for(lambda: rows(app) == ["Home.jpg"]), rows(app))
+    finally:
+        app.stop()
+
+
 def main():
     kit = MANIFEST["kit"]
     scripts = MANIFEST["scripts"]
@@ -556,6 +695,8 @@ def main():
         finally:
             app.stop()
     show_item(bundle)
+    with tempfile.TemporaryDirectory(dir=output, prefix="files-disks-") as root:
+        disk_scenes(Path(root).resolve())
 
 
 if __name__ == "__main__":

@@ -4,6 +4,6 @@
 part accent 4
 build() {
   (cd "$kit/packages/components/test/app" && timeout 120 node "$cli" build --entry accent.tsx --css app.css --out dist/accent.mjs) || return
-  (cd "$kit/apps/shell" && timeout 120 node "$cli" build --entry src/main.tsx --css src/app.css --out dist/app.mjs)
+  (cd "$kit/../desktop/apps/shell" && timeout 120 node "$cli" build --entry src/main.tsx --css src/app.css --out dist/app.mjs)
 }
 run() { timeout 300 python3 packages/components/test/accent.py; }

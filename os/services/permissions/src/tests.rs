@@ -664,7 +664,7 @@ fn an_other_that_has_no_place() {
 #[test]
 fn who_an_app_is_from() {
     let about = |maker, title: Option<&str>| {
-        let about = About { name: Some("The App".into()), name_from: Some(NameFrom::Source), title: title.map(String::from), maker, publisher: Some("example.org".into()), running: false, reasons: vec![] };
+        let about = About { name: Some("The App".into()), name_from: Some(NameFrom::Source), title: title.map(String::from), maker, publisher: Some("example.org".into()), is_packaged_by_source: None, running: false, reasons: vec![] };
         let q = question(Kind::First, APP, &["files".into()], None, Some(about));
         (q.source, q.publisher, q.risks, q.permissions[0].on)
     };
@@ -674,6 +674,21 @@ fn who_an_app_is_from() {
     assert_eq!(about(Maker::Ours, Some("Rouge")), ("Rouge".into(), None, vec![], true));
     assert_eq!(about(Maker::Confirmed, None), (String::new(), publisher, vec!["unknown-source"], true));
     assert_eq!(about(Maker::Ours, None), (String::new(), None, vec![], true), "one that comes with the image");
+}
+
+/// The question says who made the package as `rouge-apps` says it, and
+/// nothing where that says nothing.
+#[test]
+fn who_packaged_an_app() {
+    for said in [Some(true), Some(false), None] {
+        let mut about = json!({"name": "The App", "name_from": "source", "title": "Flatport", "maker": "confirmed", "running": false});
+        if let Some(is_packaged) = said {
+            about["is_packaged_by_source"] = is_packaged.into();
+        }
+        let q = question(Kind::First, APP, &["files".into()], None, Some(serde_json::from_value(about).unwrap()));
+        assert_eq!(serde_json::to_value(&q).unwrap().get("is_packaged_by_source").and_then(Value::as_bool), said);
+        assert!(q.risks.is_empty() && q.permissions[0].on);
+    }
 }
 
 /// The rule beside the sound server.

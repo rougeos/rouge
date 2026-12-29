@@ -47,6 +47,10 @@ type Question (
   # account, as an address: jan.ai, github.com/name. Left out when the source
   # confirmed them without saying by what.
   publisher: ?string,
+  # There only for an app of a source that the image confirms as a whole, whose
+  # list names this build (com.rougeos.Apps.About). true: the source made the
+  # package, not the app's maker. false: its list says that the maker verified it.
+  is_packaged_by_source: ?bool,
   # What to warn of; empty: nothing. Today maker-not-confirmed, and
   # unknown-source: the image does not know where the app comes from. A word you
   # do not know is a risk too: warn without saying which.

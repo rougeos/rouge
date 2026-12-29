@@ -5,7 +5,7 @@ status: done
 owner: hosted-jobs
 area: os
 created: 2026-12-29
-updated: 2026-12-29T12:24Z
+updated: 2026-12-29T13:13Z
 ---
 
 ## Goal
@@ -37,3 +37,4 @@ Decided by the lead coordinator, 2026-12-29: a workflow of the base's own, on wo
 - 2026-12-29T12:24Z It works, and agents use it. A service's tests gave their result 105 seconds after the command was typed, for both processors; a small virtual machine with a test image took under 6 minutes. The Mac's line is no longer in the way of either.
   - ARM runners cannot run virtual machines this way; Intel ones can.
 - 2026-12-29T12:24Z done
+- 2026-12-29T13:13Z The base's hosted runner is Ubuntu 24.04, whose OpenSSL lacks what the account service's tests of sealed records need (the root tests use 26.04 for that), so those fail there.

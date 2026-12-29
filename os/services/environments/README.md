@@ -2,7 +2,7 @@
 
 A service of each person's session that answers `org.freedesktop.Flatpak`, the name Flatpak's session helper takes on other systems (task T2355, decision [D457](../../../decisions/D457-a-linked-app-opens-in-its-environment-and-shares-it.md)). The helper runs a caller's command on the computer. This service runs no command for anybody, and the image has no helper.
 
-Later tasks give it dev environments: links between apps and environments, and a linked app's commands inside one (T2353, T2356; [spec 37](../../../specs/37-containers.md)). None of that is here yet, and it reads no dev mode.
+The environments themselves are made by a command of the same element, `rouge-env` ([below](#dev-environments-rouge-env)). Links between apps and environments, and a linked app's commands inside one, come later (T2356; [spec 43](../../../specs/43-dev-environments.md)). The service itself reads no dev mode yet.
 
 ## What it answers
 
@@ -27,7 +27,7 @@ The socket is a unit of the person's manager (`rouge-environments-certs.socket`)
 
 A restart or a crash of either unit leaves running apps their certificates: the processes of open connections stay (`KillMode=process`), and a new connection is answered by the next server. With Flatpak's helper, whose server dies with it, a running app would trust no certificate at all.
 
-**An app given a socket where nobody answers trusts no certificate at all.** So the service opens a connection and waits up to 5 s for the server's first byte before it names the socket. If there is none, the app is started without it and trusts its runtime's own certificates.
+**An app given a socket where nobody answers trusts no certificate at all.** So the service opens a connection and waits up to 5 s for the server's first byte before it names the socket, asking again where the connection is closed without one (a server that is starting anew closes those that waited). If there is none, the app is started without it and trusts its runtime's own certificates.
 
 ### How many connections
 
@@ -39,7 +39,42 @@ A restart or a crash of either unit leaves running apps their certificates: the 
 - It hangs as it starts: the app's start waits until `TimeoutStartSec=` ends it.
 - It dies while apps run: their copies stay as they are until it is back. Their certificates keep working.
 
+## Dev environments: rouge-env
+
+The first piece of [spec 43](../../../specs/43-dev-environments.md) (T2353): named environments, by command. `/usr/libexec/rouge-environments/rouge-env`, run as the person.
+
+| Command | What it does |
+| --- | --- |
+| `create --name N --image IMAGE --folder DIR...` | Writes the record and prints the id. Which image an environment starts from is not decided: there is no default |
+| `run ID [--] COMMAND...` | Starts the engine and the main container where they do not run, and runs the command in the first folder. Its exit code is the command's |
+| `socket ID` | Starts the engine and prints its socket's address, for a Podman or Docker client |
+| `stop ID` | Ends the engine and every container of it |
+| `list` | JSON: `id`, `name`, `image`, `folders`, `engine` (`running`, `stopped`, `failed`) and `containers` (`name`, `image`, `state`). Starts nothing |
+| `remove ID` | Stops it and deletes the store and the record. The folders stay |
+
+`create`, `run` and `socket` need dev mode on (the own row of the account's file). A folder of an environment is a directory at or under `~/user`, with no symbolic link, colon or line break in its path.
+
+**What is kept.** `~/config/environments/<id>/environment.json` and `store/`, the engine's. Its state while it runs is under `$XDG_RUNTIME_DIR/rouge-environments/run-<id>/` and is emptied at each start.
+
+**The engine.** `rouge-environments-engine@<id>.socket` and `.service`, units of the person's manager, in `app.slice` with 4096 tasks at most. The service runs `rouge-person-net podman rouge-env engine <id>`, so it is in the person's network, and does not run without it ([os/person-net](../../person-net/README.md)). `rouge-env engine` then builds what Podman sees:
+
+- `/usr` and `/etc` of the computer, read only;
+- a `/proc` of its own processes, a `/sys` with the unit's own cgroups, a few nodes in `/dev`, fresh `/tmp` and `/run`;
+- the environment's store, its runtime folder, and its folders at the same paths.
+
+Nothing else of the person's is there, so nothing else can be mounted into a container, by any path or link. Every folder is opened without following a link before it is mounted, as containers can write them. The socket is the service manager's and is not in the view.
+
+The engine has a user namespace of its own, below the one that owns the person's network, with the same ID map, and uses the person's network. The sysfs that shows that network and the unit's cgroups are mounted before the engine goes down, as only the namespace above may. Containers with a network of their own (what compose makes) work: they reach each other by name, what they publish is on the `localhost` of the person's apps, and they reach an app at `169.254.1.3`.
+
+**A start that fails.** The socket closes the connections that wait ([os/docs/service.md](../../docs/service.md), "A start that fails"), so each call costs one try and the socket stays. `rouge-env` asks the launcher alone first, and so says when there is no network; an engine that fails after that leaves why, its own line or Podman's last, in `$XDG_RUNTIME_DIR/rouge-environments/why-<id>`, which is not in its view. A person cannot read the journal.
+
+The main container uses the engine's network as its own (`--network=host`), so a port it listens on is on the `localhost` of the person's apps.
+
+**Not yet:** rename and changing folders; the engine ending when no container runs (the socket closes what waits when the service exits, so that end must not lose a call: os/docs/service.md); an engine started anew when the person's network is; the graphics card (its description is not in the view); the Varlink interface.
+
 ## Tests
+
+- `os/tests/environment-engine.py`, on a Linux machine with real rootless Podman and `sudo` (not part of the image suite yet): `sudo python3 -I os/tests/environment-engine.py FOLDER`, where `FOLDER` holds `rouge-env` and `rouge-person-net` built for it.
 
 - `cargo test` here: the copies and the watch, what counts as an answer on the socket.
 - `os/tools/service-check`: it alone may install the bus file of `org.freedesktop.Flatpak`, and every image is checked for who is named there.

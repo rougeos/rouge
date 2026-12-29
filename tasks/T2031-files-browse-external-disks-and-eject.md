@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-29T11:56Z
-blocked: Waiting for the image 26 VM results on df51840afd and Kit’s desktop 72 integration of 65d2a9cf16 after T2570. Recheck New Window on the installed desktop. The chooser and NTFS Save trials still need T659, T2035 and T2305.
+updated: 2026-12-29T13:05Z
+blocked: Waiting for image 27 VM results on df51840afd and Kit’s desktop 72 integration of 65d2a9cf16 after T2570. Recheck New Window on the installed desktop. The chooser and NTFS Save trials still need T659, T2035 and T2305.
 parent: T117
 ---
 
@@ -388,3 +388,7 @@ Start with a focused design round and the interface with the system. Check the i
   - Use an attached save dialog to allow automatic eject after Save. For a question inside the window, expect a separate Eject press after Save as well. A retry that did nothing must restore the dialog.
   - T2580 owns warnings and gives no unplug advice. Files checks the connected row with isSafeNow for its current attachment and reading. A specific eject result still needs the exact number.
 - 2026-12-29T11:56Z Clarified the Files spec and agreed the division with Kit. The current sidebar check and the exact result of a particular eject are separate. Recorded the installed retest for both save prompts. No product code changed.
+- 2026-12-29T12:04Z Checked Files at 65d2a9cf16 against the T2570 paths. It imports the unchanged @rouge-kit/system package and has no direct references to the moved folders. After the move lands, refresh workspace links from the root lockfile before checking the desktop 72 joint build.
+- 2026-12-29T12:56Z OS moved the external disk trial at df51840afd to image 27 on arm64. It will run in a VM once that image is available. Its desktop 71 lacks the integrated disk changes. Repeat the in-image checks on the first image with desktop 72.
+- 2026-12-29T12:56Z blocked: Waiting for image 27 VM results on df51840afd and Kit’s desktop 72 integration of 65d2a9cf16 after T2570. Recheck New Window on the installed desktop. The chooser and NTFS Save trials still need T659, T2035 and T2305.
+- 2026-12-29T13:05Z Checked the candidate desktop 72 at 98b52d0e38 against 65d2a9cf16. The Files source and the disk checks match. Only the two test lines for the platform-specific screen reader roles in T2607 differ. Await the final combined run.

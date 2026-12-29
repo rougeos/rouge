@@ -10,7 +10,7 @@ its patch is taken off the fork. Linux, in the headless session:
   handed over ("sent"). Without the patch the CPU painter's frame answers "sent" on the next turn
   of its loop, before the compositor has shown it.
 - `patches.layer-only` ("Overlays: a layer surface or nothing"): the desktop's background
-  (apps/shell-background) started as an ordinary client of our compositor, which offers
+  (../desktop/apps/shell-background) started as an ordinary client of our compositor, which offers
   layer-shell to its own shell process only, exits 69 within 30 s, its last line kit's
   (`kit: no shell surface: `; the renderer may say why on a line of its own before it). Without the patch the renderer falls back to an ordinary window and the
   process stays up. Needs our compositor (KIT_COMPOSITOR or target/compositor/rouge-compositor,
@@ -59,7 +59,7 @@ def layer_only():
         env = {k: v for k, v in os.environ.items() if k not in ("WAYLAND_SOCKET", "DISPLAY")}
         env.update(XDG_RUNTIME_DIR=rt, WAYLAND_DISPLAY="wl-patches")
         try:
-            p = subprocess.run([NODE, CLI, "start"], cwd=os.path.join(KIT, "apps", "shell-background"), env=env,
+            p = subprocess.run([NODE, CLI, "start"], cwd=os.path.join(KIT, "..", "desktop", "apps", "shell-background"), env=env,
                                capture_output=True, text=True, timeout=30)
             code, lines = p.returncode, [l for l in p.stderr.splitlines() if l.strip()]
         except subprocess.TimeoutExpired as e:

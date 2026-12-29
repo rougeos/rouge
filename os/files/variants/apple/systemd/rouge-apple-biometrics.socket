@@ -13,6 +13,10 @@ SocketMode=0600
 DirectoryMode=0755
 # One service for all connections; it threads them itself.
 Accept=no
+# A start that fails costs one try for each caller, and never stops the
+# socket for good (os/docs/service.md, "A start that fails").
+FlushPending=yes
+TriggerLimitIntervalSec=0
 
 [Install]
 WantedBy=sockets.target

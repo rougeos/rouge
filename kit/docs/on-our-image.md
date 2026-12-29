@@ -448,7 +448,7 @@ Base run 50457118931's TEST image (our compositor at `/usr/libexec/rouge-composi
 method, a payload of the native module (the workflow's `kit-bin-ARM64`), `kit/` with `npm ci`, and
 Node's binary in `/home/dev/user/t242`. The compositor was started by hand with a drop-in to its
 unit: `ExecStart=/usr/libexec/rouge-compositor --control --shell "<payload>/run.sh background"`,
-where `run.sh background` runs `kit-react start` in `apps/shell-background`. Then
+where `run.sh background` runs `kit-react start` in `desktop/apps/shell-background`. Then
 `rouge-session start dev`, and the canvas as a window (`systemd-run -M dev@ --user`, `--size 960x600`).
 
 - The compositor: ready in 295 ms, pixman (software EGL device), 1280x800 at 75 Hz; the shell

@@ -55,6 +55,7 @@ pub struct About {
     pub title: Option<String>,
     pub maker: Maker,
     pub publisher: Option<String>,
+    pub is_packaged_by_source: Option<bool>,
     pub running: bool,
     /// Why the app wants something, in its own words.
     #[serde(default)]

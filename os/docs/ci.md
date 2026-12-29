@@ -36,7 +36,7 @@ os/tools/hosted start --setup vm --image RUN_ID base/x -- '...'
 
 ## Getting a run on a work branch
 
-`base.yml` runs on pushes to `main`, on pushes to a work branch (`base/<name>`) and on pull requests; `accounts-root.yml` runs on the same pushes when they change `os/accounts`. A branch adds nothing to a workflow to get its runs (until 2026-12-24 each added its own name to the push trigger, which was the largest single source of merge conflicts, task T1389).
+`base.yml` runs on pushes to `main`, on pushes to a work branch (`base/<name>`) and on pull requests; `accounts-root.yml` runs on the same pushes when they change `os/accounts`, `os/metadata-room`, `os/disk-views`, `os/peer` or that workflow. A branch adds nothing to a workflow to get its runs (until 2026-12-24 each added its own name to the push trigger, which was the largest single source of merge conflicts, task T1389).
 
 **So a push to any `base/` branch whose head commit names no job runs everything.** Agents push once, when the work is ready, and otherwise say what they want:
 
@@ -49,7 +49,7 @@ A branch's runs restore `main`'s cache entries and save their own (below); a bra
 
 ## Naming the jobs a push wants
 
-A push to a work branch runs every job (about 50, 45 to 60 minutes) unless its head commit's message names the jobs it wants, with words in square brackets anywhere in the message (task T327):
+A push to a work branch runs every job (about 70, 45 to 60 minutes; a full run of `main` ran 78 in run 52484587034, and a branch leaves out those that publish) unless its head commit's message names the jobs it wants, with words in square brackets anywhere in the message (task T327):
 
 | Word | Runs, beside the x86_64 image (which always runs) |
 | --- | --- |
@@ -57,6 +57,7 @@ A push to a work branch runs every job (about 50, 45 to 60 minutes) unless its h
 | `[integrity:T1,tamper-2]` | only those integrity tests or groups (`os/tests/integrity_groups.py`); an unknown name fails the run at its first job. NW0, a measurement of 15 minutes that judges nothing, runs only when it is named here or in a run by hand (`only=NW0`), never in a full run |
 | `[updates]` | the update tests (`updates.yml`) |
 | `[accounts]` | the accounts tests (`accounts.yml`) |
+| `[web-engine]` | the web engine's job (`web-engine.yml`), which otherwise runs only when its files changed |
 | `[lint]` | the lint and measurements of the x86_64 images (of both architectures, with `[aarch64]`) |
 | `[aarch64]` | the aarch64 image and its lint |
 | `[image]` | nothing more: the x86_64 images alone (the TEST image, and the product images' job) |
@@ -74,7 +75,7 @@ A selective run is a way to iterate, not a verdict: **the last run before a merg
 
 A push starts a run only where it changes a file that `base.yml` watches. An empty commit that names jobs starts none.
 
-One exception, since 2026-12-22 (asked by the desktop coordinator after a one-file fix to a session test cost a second full run of 50 minutes): **a fix to a test's own code after a full run that was red on that test only.** When the full run on the branch failed in one test group and nowhere else, and the commit after it changes nothing but that test's code under `os/tests/` (the OS coordinator reads the diff: no helper another group calls, no element, no file of the image), the fix is pushed with that group's word (`[integrity:graphics,play]` for the G tests) and the merge is made on the two runs together: the full one for everything else, the selective one for the fixed test. Such a run builds no new image (every element comes from the cache) and runs 4 jobs where a full run has about 38; measured on two branches of 2026-12-21, 29 and 39 minutes against 50 to 76. `main`'s own run after the merge is full and is what moves the tags, so a mistake in this judgment costs a red run on `main`, never a published image. The same holds for two groups (2026-12-24, T1110): each failure is explained by a fault in that group's own test, each fix changes only that test, and the push names both groups. Three or more, or one that is not explained, is a second full run.
+One exception, since 2026-12-22 (asked by the desktop coordinator after a one-file fix to a session test cost a second full run of 50 minutes): **a fix to a test's own code after a full run that was red on that test only.** When the full run on the branch failed in one test group and nowhere else, and the commit after it changes nothing but that test's code under `os/tests/` (the OS coordinator reads the diff: no helper another group calls, no element, no file of the image), the fix is pushed with that group's word (`[integrity:graphics,play]` for the G tests) and the merge is made on the two runs together: the full one for everything else, the selective one for the fixed test. Such a run builds no new image (every element comes from the cache) and runs 8 jobs (`plan`, `lint (sources)`, the x86_64 image, `cache housekeeping`, and the integrity call's plan, two groups and verdict) where a full run of a branch has about 70; measured on two branches of 2026-12-21, 29 and 39 minutes against 50 to 76. `main`'s own run after the merge is full and is what moves the tags, so a mistake in this judgment costs a red run on `main`, never a published image. The same holds for two groups (2026-12-24, T1110): each failure is explained by a fault in that group's own test, each fix changes only that test, and the push names both groups. Three or more, or one that is not explained, is a second full run.
 
 ## The x86_64 product images, in a job of their own
 
@@ -150,7 +151,7 @@ Every machine of the image tests times itself, so no test starts one for this (t
 
 The image's build runs `cargo test` for the account service, and that leaves out the tests that need root, dm-crypt and btrfs: they are listed as "ignored", so a green base run says nothing about them (found on 2026-12-23, task T617; until then they had run on one build machine only).
 
-`accounts-root.yml` runs the ones of `os/accounts/src/space.rs` on hosted runners when a push changes `os/accounts`. It is a run of its own beside the base run, so a merge reads both. The kernel and the tools are the runner's, not ours.
+`accounts-root.yml` runs the ones of `os/accounts/src/space.rs` on hosted runners when a push changes `os/accounts` or one of the other paths it watches (above). It is a run of its own beside the base run, so a merge reads both. The kernel and the tools are the runner's, not ours.
 
 Its jobs run side by side, one test at a time in each. The longest tests are named in the workflow (`ALONE`) and have a job each; every other test, a new one too, is in the part `others`. A name there that is no test fails the run.
 
@@ -186,6 +187,7 @@ The group `graphics` (`os/tests/integrity_groups.py`) boots its own machines for
 | G7's step on the launcher (T972): Command-Space on the VM's keyboard, Escape, `files` and Return, then Command-Space twice; the time from the key to the panel's first frame is printed, not judged (no graphics card) | not timed apart: G7's machine with it, G8's step on the session and G15 was 441 s and 375 s (base runs 51492199995 and 51504923165) |
 | G8's step on the session (T1032): the compositor killed four times and Files back each time, a launch, then one kill with a copy of the unit that lacks its two lines | 13 s, of which 6.4 s for the four kills and the launch (base runs 51492199995 and 51504923165) |
 | G12, recorded from G7's machine (T657): what an app of the image starts: a Flatpak app, a file handed to it, Podman | 1.5 s for the opener; the rest not measured by itself. G7 to G10 and this together 251 s, before the picture helper's G11 (base run 51338353759) |
+| G46, recorded from G7's machine in G8's second session (T2055): web links from the tests' Flatpak app, opened after a press on the VM's pointer and not without one, with two stand-in browsers and with none | not yet timed on an image; 15 s of it are its own waits, and G46 prints it |
 | G14, recorded from G7's machine in G8's second session (T882): the picture of the song that plays, for a made-up player outside a sandbox and one inside the tests' Flatpak app, the unit's limits, a crash, 60 songs one after the other, 300 connections at once | 36 s (base run 51511654341), of which 12 s are the socket's wait after the connections |
 | G10, recorded from G7's machine in G8's second session (T591): the tests' Flatpak app made and installed, its sandboxed Activate to Files refused with Files running and with Files stopped (the bus starting it), 75 s for what that start does, then the session's own Activate | 100 s, of which 8 s make the repository, install the app and write the grant, and 75 s wait after the second refusal (base run 51231885539); at most about 3 minutes more when Files does not answer (10 s of readings for each state, 15 s for its stop, 30 s for the last window) |
 | G15, recorded from G7's machine at the end of G8's second session (T899, T1620): the power modes with nothing to drive and with a processor's files made for it, who may change them, a sandboxed app, a switch to the text console and back, a charger, a processor that comes back, a kill and a two-mode profile | 10 s for the parts before T1620, of which 5 s are its own waits (base run 51388618222); not timed since |
@@ -253,7 +255,7 @@ A run started by hand with a variant and `variant-only=true` runs the plan and t
 
 ## A crash of our programs in an image test
 
-The integrity tests' desktop machine (G7 and what it records) ends by saying which programs of a person's crashed (task T1888): in G7's evidence, under "programs of a person's that crashed", each with its stack as systemd-coredump made it (module and offset for each frame) and the build id of each of our modules it had mapped, or the file's SHA-256 where it has none (our Rust programs). Each is given with the last lines it wrote, which is where a panic says itself. The kernel's own lines on the machine's faults follow them: module and offset of a segmentation fault, core or not. The cores of our programs are in the group's artifact, `results/cores/core-<pid>.zst` (`zstd -d`); not the compositor's, which holds the lock's password, nor the secrets service's. A crash of one of ours makes G7 red.
+The integrity tests' desktop machine (G7 and what it records) ends by saying which programs of a person's crashed (task T1888): in G7's evidence, under "programs of a person's that crashed", each with its stack as systemd-coredump made it (module and offset for each frame) and the build id of each of our modules it had mapped, or the file's SHA-256 where it has none (our Rust programs). Each is given with the last lines it wrote, which is where a panic says itself. One of ours that no test asked to crash, which is what makes the row red, is given with the last 200 journal lines of the process and of its unit since it started (a piece of the desktop writes to a pipe that the compositor reads, so its words are among the unit's). Where the main thread has no stack, one line says why: no core was kept, or the core is cut and by whom. The kernel's own lines on the machine's faults follow them: module and offset of a segmentation fault, core or not. The cores of our programs are in the group's artifact, `results/cores/core-<pid>.zst` (`zstd -d`); not the compositor's, which holds the lock's password, nor the secrets service's. A crash of one of ours makes G7 red.
 
 The machine writes its cores to a folder of its disk, not to `/var`, which there is in memory and too small: a core cut short has no stack, or is not kept. To show that the way still works, G7 ends Files with `SIGABRT` last and checks the stack and the core. `os/tests/crash-guest.py` is what reads them.
 

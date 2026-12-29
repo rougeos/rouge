@@ -39,6 +39,7 @@ use asking::Yes;
 use login::{connect, Fault, Login, NotTaken, SIGN_IN_SCREEN};
 use messages::{Answer, Call, How, Reason, ASKING, BEGUN, CALL_MAX, READY};
 use rouge_peer::screen::{timer, Moment, Written, SEATS, SESSIONS};
+use rouge_peer::has_left_within as is_gone;
 use rouge_peer::{read_message, session, write_message, Caller, ReadError, Slots};
 use rule::Decision;
 use std::cell::Cell;
@@ -140,17 +141,6 @@ impl Drop for Order {
             std::process::exit(0);
         }
     }
-}
-
-/// Is the other end closed? Waits for that at most `time`.
-fn is_gone(s: &UnixStream, time: Duration) -> bool {
-    let mut p = libc::pollfd { fd: s.as_raw_fd(), events: 0, revents: 0 };
-    // SAFETY: one pollfd of ours.
-    let n = unsafe { libc::poll(&mut p, 1, time.as_millis() as libc::c_int) };
-    if n < 0 {
-        std::thread::sleep(time); // a signal: not a reason to turn in circles
-    }
-    n > 0 && p.revents & (libc::POLLHUP | libc::POLLERR | libc::POLLNVAL) != 0
 }
 
 fn kill(mut c: Child) {
