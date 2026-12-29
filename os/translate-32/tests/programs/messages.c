@@ -188,7 +188,7 @@ int main(void)
     files(0, 0);
     files(1, 0);
     files(0, 1);
-    too_much();
     lists();
+    too_much();
     return 0;
 }

@@ -123,7 +123,7 @@ static void bits(void)
 /* Files that are no controller keep their bytes, whatever they look like. */
 static void others(void)
 {
-    struct input_event events[3] = { { 1, 2, EV_KEY, 3, 4 }, { 5, 6, EV_ABS, 7, 8 }, { 9, 10, EV_SYN, 11, 12 } };
+    struct input_event events[3] = { { { 1, 2 }, EV_KEY, 3, 4 }, { { 5, 6 }, EV_ABS, 7, 8 }, { { 9, 10 }, EV_SYN, 11, 12 } };
     unsigned char back[64];
     int file = open("events", O_CREAT | O_RDWR | O_TRUNC, 0600), pipe_ends[2];
     SHOW(write(file, events, sizeof events));
