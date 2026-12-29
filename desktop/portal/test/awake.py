@@ -487,6 +487,20 @@ def goes_on(desk):
     other.end(desk)
     desk.bus.read_all()
     check("started again, it goes on with what was open, and not for an app that went meanwhile", held and gone and desk.are(FILM) and desk.settled(FILM), (held, gone, desk.compositor.apps()))
+    # Its question for the name is kept from the bus, so that it stays as it is before it has an answer.
+    aside = Between(desk.work / "run/bus", desk.work / "run/aside")
+    aside.keep = [b"RequestName\0"]
+    environment = dict(entry.split("=", 1) for entry in Path(f"/proc/{desk.between.pid()}/environ").read_text().split("\0") if entry)
+    disks, holds = desk.work / "disks/2000", desk.work / "run/rouge-portal/holds.json"
+    disks.mkdir()
+    (disks / "state.json").write_text('{"version":1,"written":7,"disks":[]}')
+    second = subprocess.Popen([desk.program, "--folder", desk.bus.folder, "--disks", disks], env={**environment, "DBUS_SESSION_BUS_ADDRESS": f"unix:path={desk.work}/run/aside"},
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    has_asked, says = until(lambda: aside.kept, WITHIN), until(lambda: desk.compositor.apps() != [FILM], 1.0)
+    second.kill()
+    second.wait()
+    check("a second copy that has not the name says nothing of what is kept", has_asked and not says and desk.are(FILM), (has_asked, says, desk.compositor.apps()))
+    check("nor for whom a drive is held", not holds.exists(), holds.exists())
     desk.close(path)
     check("the app ends its request: it is over", desk.are() and desk.settled(), desk.compositor.apps())
     gone = down()

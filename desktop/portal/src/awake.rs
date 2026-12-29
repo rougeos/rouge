@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 
 use rouge_portal::app::is_app_id;
 use rouge_portal::bus::{BUS, is_from_bus, send};
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{mpsc, oneshot, watch};
 use zbus::message::{Flags, Type};
 use zbus::zvariant::{DynamicType, ObjectPath, Value};
 use zbus::{Connection, Message};
@@ -339,8 +339,12 @@ impl Awake {
         (Self { bus, events, gate, requests: Requests::default(), followed: HashMap::new(), watches: 0, out: Vec::new(), apps, said: HashMap::new(), file, kept: None }, told)
     }
 
-    /// Returns only when it cannot go on, and says why.
-    pub async fn run(mut self) -> String {
+    /// Returns only when it cannot go on, and says why. `named`: the bus gave this program its name. Until then
+    /// another one may have it, and what is kept is that one's to go on with.
+    pub async fn run(mut self, named: oneshot::Receiver<()>) -> String {
+        if named.await.is_err() {
+            return "this program has no name on the bus".into();
+        }
         let mut done = self.go_on().await;
         loop {
             let failed = match done {
@@ -367,7 +371,7 @@ impl Awake {
                 self.follow(&name)?;
             }
         }
-        // (The file is not written for this: a second copy of this program comes this far too.)
+        // (The file says all of this already.)
         self.requests.has_changed = false;
         self.apps.send_replace(self.requests.apps());
         Ok(())

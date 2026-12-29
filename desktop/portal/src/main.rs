@@ -24,7 +24,7 @@ use std::task::{Context, Poll};
 use std::time::Duration;
 
 use rouge_portal::{alive::alive, bus};
-use tokio::sync::{Notify, mpsc, watch};
+use tokio::sync::{Notify, mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 use zbus::fdo::RequestNameFlags;
 use zbus::object_server::SignalEmitter;
@@ -145,16 +145,18 @@ async fn serve(
     let parts = async {
         // Tasks of their own, and at work before the name is asked for: what the bus answers goes past them.
         let (awake, told) = Awake::new(connection.clone(), awake_gate, awake_events, own("awake.json"));
-        let (awake, told) = (tokio::spawn(awake.run()), tokio::spawn(told));
+        let (named, is_named) = oneshot::channel();
+        let (awake, told) = (tokio::spawn(awake.run(is_named)), tokio::spawn(told));
         let dialogs = tokio::spawn(Dialogs::new(connection.clone(), gate, events, tell, tell_disks.clone()).await?.run());
-        let for_callers = tell_disks.clone();
+        // (Another program that has it is an error of this call's.)
+        connection.request_name_with_flags(NAME, RequestNameFlags::DoNotQueue.into()).await?;
+        // Only now: a second start of this program must not take the first one's socket away, nor say to the
+        // compositor, or for whom a drive is held, what that one says.
+        hold_for_callers(tell_disks.clone());
+        let _ = named.send(());
         let keeper = disks::Keeper::new(places(), own("holds.json"), tell_disks);
         let disks = tokio::spawn(disks::run(connection.clone(), keeper, of_disks, news));
         let mut tasks = [("the file dialogs", dialogs), ("the requests to keep the screen on", awake), ("what tells the compositor of them", told), ("the files on external disks", disks)];
-        // (Another program that has it is an error of this call's.)
-        connection.request_name_with_flags(NAME, RequestNameFlags::DoNotQueue.into()).await?;
-        // Only now: a second start of this program must not take the first one's socket away.
-        hold_for_callers(for_callers);
         let emitter = SignalEmitter::new(&connection, PATH)?;
         let mut announcer = pin!(settings::announce(&emitter, file, show, &front_end_came));
         let why: String = poll_fn(|context| match first_end(&mut tasks, context) {
