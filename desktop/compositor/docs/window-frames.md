@@ -723,8 +723,11 @@ geometry, or what was granted before the person took the window out).
   outstanding, the latest token answered at its next acknowledgement (and one configure each, not
   two). The take-out keeps the point pressed on the window, bar included. A move keeps some of
   every window reachable: at least 40 points of it across on the output (`MOVE_REACH`), and its top
-  (its bar's, on a server frame) between the usable area's top and 40 points above the output's
-  bottom. The copy out of a client's pool puts its barrier on the destination, as its comment said
+  (its bar's, on a server frame) between the usable area's top and 40 points above its bottom, so
+  behind neither the menu bar nor the dock. The edges that a resize moves stop at the same places, and
+  a resize leaves at least 40 points each way (T122). A window that this no longer holds for comes
+  back by as little as that takes: its client took another size, or the menu bar or the dock came
+  over it (`Comp::reach_again`). The copy out of a client's pool puts its barrier on the destination, as its comment said
   and its code did not (it passed `()`; read in the IR of a small sample, that too gave the
   barrier with its memory clobber and the guard read after it, so it was the comment that was
   wrong, not the fence), and the corner copies make their memory before the pool is read.
