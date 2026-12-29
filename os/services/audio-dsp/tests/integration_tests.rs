@@ -71,7 +71,43 @@ const TEST_J313_JSON: &str = r#"{
     "hw_buffer_frames": 2048,
     "ceiling_db": "-30.00",
     "dc_blocker_hz": 20,
-    "idle_release_ms": 500
+    "idle_release_ms": 500,
+    "dsp": {
+      "excursion_hp_hz": 150,
+      "eq": [
+        {
+          "kind": "low_shelf",
+          "freq_hz": 220.0,
+          "q": 0.7071,
+          "gain_db": 2.0
+        },
+        {
+          "kind": "peaking",
+          "freq_hz": 450.0,
+          "q": 1.4,
+          "gain_db": -2.5
+        },
+        {
+          "kind": "peaking",
+          "freq_hz": 2800.0,
+          "q": 1.6,
+          "gain_db": -1.5
+        },
+        {
+          "kind": "high_shelf",
+          "freq_hz": 7500.0,
+          "q": 0.7071,
+          "gain_db": 2.0
+        }
+      ],
+      "envelope": {
+        "peak_threshold_db": "-30.50",
+        "attack_ms": 2,
+        "release_ms": 80,
+        "rms_target_db": "-33.00",
+        "rms_window_ms": 2000
+      }
+    }
   }
 }
 "#;
@@ -297,7 +333,7 @@ fn test_cli_behavior_and_unit_hardening() {
 fn test_other_apple_models_stay_muted_no_profile_match() {
     let j313 = SignalPathProfile::from_json_str(&real_j313_json()).unwrap();
     assert_eq!(
-        match_profile(&[j313.clone()], &["apple,j313".to_string()])
+        match_profile(std::slice::from_ref(&j313), &["apple,j313".to_string()])
             .unwrap()
             .unwrap()
             .id,
@@ -315,7 +351,7 @@ fn test_other_apple_models_stay_muted_no_profile_match() {
         "apple,t8103",
     ] {
         assert!(
-            match_profile(&[j313.clone()], &[other.to_string()])
+            match_profile(std::slice::from_ref(&j313), &[other.to_string()])
                 .unwrap()
                 .is_none(),
             "unexpected speaker profile match for untested model {other}"
