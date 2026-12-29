@@ -88,11 +88,22 @@ sudo REGISTER=1 tests/compare.sh FOLDER TRANSLATOR
 sudo tests/refused.sh FOLDER TRANSLATOR
 ```
 
+`runs` is also run with `personality` refused, as a Flatpak sandbox refuses it.
+
+In an app's sandbox: the accounts test's part T32 runs one 32-bit program in a Flatpak app on a TEST
+disk, with the switch off and on (TS1). `tests/sandbox.sh FOLDER` makes a tar with which the same part
+also runs the test programs there, to be read and not judged (`TRANSLATE_32_TRIAL`).
+
 `compare.sh` runs each program twice: as the kernel runs it, and through the translator under a
 filter that ends whoever makes a 32-bit request. Both must show the same. A new translation gets a
 line in one of `tests/programs/`. `anything.c` throws senseless values at
 most numbers; its two lists say which it leaves out, and of which it compares only that they fail.
 `options.c` reads and sets every option of the usual sockets by its number, but those that it names.
+
+On the image's kernel, against the same programs run outside a sandbox by the kernel itself (2026-12-29):
+as a user outside a sandbox 25 of 29 are the same, in a Flatpak sandbox 25 of 34. What differs there is
+partly the sandbox (its process numbers, its devices, its network) and partly the list below. On the
+hosted runner all are the same.
 
 ## Known limits
 
@@ -138,5 +149,10 @@ four are the ones worth knowing.
 - **Another error** may be told first when several things are wrong at once.
 - **A program started from an open file** that is marked to close then finds that file open.
 - **The highest 16 MB** of the 4 GB stay free, and a stack grows to 64 MB at most.
+- **In a Flatpak sandbox** its filter refuses `personality` and `modify_ldt`. A program that asks for
+  segments of its own with `modify_ldt` gets `EPERM`.
+- **Old programs whose file says nothing of its stack** may run code from whatever they may read, as on
+  the kernel alone. Where the kernel may not be told so (a sandbox), the translator adds the permission
+  itself, to what the program maps, protects, attaches and grows its heap by.
 - **It needs** a kernel with Syscall User Dispatch, and a processor that lets programs set the base of
   a segment (FSGSBASE). Without them it says so and ends.

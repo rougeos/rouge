@@ -7,6 +7,9 @@
 #
 # With REGISTER=1, for root, the kernel is told of the translator while the second one runs. Without it a
 # program that starts itself again differs, because then nobody starts the translator for it.
+#
+# `runs` is run a third time, through the translator where the kernel may not be told which memory may
+# run, as in a Flatpak sandbox.
 programs=$1 translator=$2
 shift 2
 [ $# -gt 0 ] || set -- $(cat "$programs/names")
@@ -41,6 +44,7 @@ if [ "$(id -u)" = 0 ]; then
         touch mounts/lower/below-1 mounts/lower/below-2 mounts/upper/up/above &&
         mount_at large -t overlay -o "lowerdir=$work/mounts/lower,upperdir=$work/mounts/upper/up,workdir=$work/mounts/upper/work,xino=on" none &&
         export LARGE_NUMBERS="$work/mounts/large"
+    mount_at noexec -t tmpfs -o noexec none && export NOEXEC_PLACE="$work/mounts/noexec"
     # A folder of an ext4 file system, seen through an overlay.
     mkdir -p under/only over scratch && touch under/only/a under/only/b under/only/c under/only/d under/only/e &&
         mount_at through -t overlay -o "lowerdir=$work/under,upperdir=$work/over,workdir=$work/scratch" none &&
@@ -61,6 +65,19 @@ for name; do
     register
     (cd folder && timeout -k 5 $limit "$programs/refuse32" "$translator" "$programs/$name" >../translated.txt 2>&1; echo "exit $?" >>../translated.txt)
     unregister
+    if [ "$name" = runs ] || [ "$name" = dyn-runs ]; then
+        rm -rf folder && mkdir folder
+        register
+        (cd folder && REFUSE_PERSONALITY=1 timeout -k 5 $limit "$programs/refuse32" "$translator" "$programs/$name" >../refused.txt 2>&1; echo "exit $?" >>../refused.txt)
+        unregister
+        if ! cmp -s native.txt refused.txt; then
+            echo "NOT THE SAME, personality refused: $name"
+            diff native.txt refused.txt | head -${LINES_SHOWN:-60}
+            failed=$((failed + 1))
+        else
+            echo "the same, personality refused: $name"
+        fi
+    fi
     if ran_out native.txt; then
         # Nothing to compare with, also when the other side ran out of time as well.
         echo "NO RESULT: $name (out of time as the kernel runs it)"

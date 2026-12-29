@@ -2,7 +2,7 @@
 //! above them, so the places are chosen here.
 #![forbid(unsafe_code)]
 use crate::border::lock::Lock;
-use crate::errno::{Answer, Errno, EEXIST, EINVAL, ENOMEM, EPERM};
+use crate::errno::{Answer, Errno, EACCES, EEXIST, EINVAL, ENOMEM, EPERM};
 use crate::numbers as n;
 use crate::own;
 
@@ -30,6 +30,8 @@ const PRIVATE_ANONYMOUS: u32 = 0x22;
 const BELOW_2_GB: u32 = 0x40;
 const RESERVES_NOTHING: u32 = 0x4000;
 const READ_WRITE: u32 = 3;
+const READ: u32 = 1;
+const RUN: u32 = 4;
 
 pub struct AddressSpace {
     /// One bit a page. It says where to look for room, and is not trusted further: a place chosen by it
@@ -39,6 +41,9 @@ pub struct AddressSpace {
     ceiling: u32,
     break_start: u32,
     break_now: u32,
+    /// What the program may read it may also run, and this translator gives that itself: the kernel
+    /// would not be told so (`read_implies_run`).
+    adds_run: bool,
 }
 
 pub static SPACE: Lock<AddressSpace> = Lock::new(AddressSpace::new());
@@ -54,7 +59,7 @@ fn pages_in(length: u64) -> u32 {
 
 impl AddressSpace {
     const fn new() -> AddressSpace {
-        AddressSpace { used: [0; PAGES / 64], ceiling: 0, break_start: 0, break_now: 0 }
+        AddressSpace { used: [0; PAGES / 64], ceiling: 0, break_start: 0, break_now: 0, adds_run: false }
     }
 
     /// Chooses the places by chance, before anything is mapped.
@@ -64,9 +69,58 @@ impl AddressSpace {
         self.ceiling = END_PAGE - chance % STACK_CHOICES;
     }
 
+    /// For an old program, whose file says nothing of its stack, where the kernel is not let to be told
+    /// that what it may read may also run (a sandbox refuses `personality`). The kernel's own rule is
+    /// then kept here, by requests that the program could make itself.
+    pub fn read_implies_run(&mut self) {
+        self.adds_run = true;
+    }
+
+    /// What is asked of the kernel first, when what may be read may also run.
+    fn with_run(&self, protection: u32) -> Option<u32> {
+        (self.adds_run && protection & (READ | RUN) == READ).then_some(protection | RUN)
+    }
+
+    /// The kernel's `mmap`, at this very place. A file on a file system that lets nothing run is mapped
+    /// as asked, as the kernel does.
+    pub fn map_here(
+        &self,
+        address: u64,
+        length: u32,
+        protection: u32,
+        flags: u32,
+        file: i32,
+        offset: u64,
+    ) -> Answer {
+        if let Some(more) = self.with_run(protection) {
+            match own!(n::MMAP, address, length, more, flags, file, offset) {
+                Err(EPERM) => {}
+                answer => return answer,
+            }
+        }
+        own!(n::MMAP, address, length, protection, flags, file, offset)
+    }
+
     /// `mprotect`
     pub fn protect(&self, address: u32, length: u32, protection: u32) -> Answer {
+        if let Some(more) = self.with_run(protection) {
+            match own!(n::MPROTECT, address, length, more) {
+                Err(EACCES) => {}
+                answer => return answer,
+            }
+        }
         own!(n::MPROTECT, address, length, protection)
+    }
+
+    /// `pkey_mprotect`
+    pub fn protect_with_key(&self, address: u32, length: u32, protection: u32, key: u32) -> Answer {
+        if let Some(more) = self.with_run(protection) {
+            match own!(n::PKEY_MPROTECT, address, length, more, key) {
+                Err(EACCES) => {}
+                answer => return answer,
+            }
+        }
+        own!(n::PKEY_MPROTECT, address, length, protection, key)
     }
 
     /// Below the stack, once it stands.
@@ -148,8 +202,6 @@ impl AddressSpace {
         if count == 0 {
             return Err(EINVAL);
         }
-        let map_at =
-            |address: u64, flags: u32| own!(n::MMAP, address, length, protection, flags, file, offset);
         if flags & (FIXED | FIXED_BUT_ONLY_IF_FREE) != 0 {
             let end = wish as u64 + count as u64 * PAGE;
             if page_of(wish) < FIRST_PAGE {
@@ -158,12 +210,13 @@ impl AddressSpace {
             if end > END {
                 return Err(ENOMEM);
             }
-            let answer = map_at(wish as u64, flags)?;
+            let answer = self.map_here(wish as u64, length, protection, flags, file, offset)?;
             self.mark(page_of(wish), count, true);
             return Ok(answer);
         }
         if page_of(wish) >= FIRST_PAGE && self.is_free(page_of(wish), count) {
-            match map_at((page_of(wish) as u64) * PAGE, flags | FIXED_BUT_ONLY_IF_FREE) {
+            let address = page_of(wish) as u64 * PAGE;
+            match self.map_here(address, length, protection, flags | FIXED_BUT_ONLY_IF_FREE, file, offset) {
                 Err(EEXIST) => {}
                 answer => return self.marked(answer, page_of(wish), count),
             }
@@ -171,7 +224,8 @@ impl AddressSpace {
         let mut top = self.ceiling;
         loop {
             let page = self.find_below(top, count).ok_or(ENOMEM)?;
-            match map_at(page as u64 * PAGE, flags | FIXED_BUT_ONLY_IF_FREE) {
+            let address = page as u64 * PAGE;
+            match self.map_here(address, length, protection, flags | FIXED_BUT_ONLY_IF_FREE, file, offset) {
                 // Something is there that did not go through here: step past it.
                 Err(EEXIST) => top = page + count - 1,
                 answer => return self.marked(answer, page, count),
@@ -318,6 +372,12 @@ impl AddressSpace {
             place
         };
         self.mark(page_of(place), count, true);
+        if self.adds_run {
+            // Not `SHM_EXEC`, which asks the segment's own permission to run, as the kernel does not.
+            const ONLY_READ: u32 = 0o10000;
+            let write = if flags & ONLY_READ != 0 { 0 } else { 2 };
+            let _ = self.protect(place, count * PAGE as u32, READ | write);
+        }
         Ok(place)
     }
 

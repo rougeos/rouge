@@ -15,7 +15,7 @@ machine area's key comes from it).
         [--mode short|full] [--parts JSON]   (the table of the parts, for accounts.yml)
 
 Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F17 to F20, F22 to F30, F32, F33, F34, F36, os/tests/flatpak-guest.py;
-F14 and F31, os/tests/apps-service-guest.py), SV (the
+F14 and F31, os/tests/apps-service-guest.py), T32 (the translator for 32-bit programs in an app's sandbox: TS1, os/tests/translate-32-sandbox-guest.py), SV (the
 service skeleton rouge-example: SV1 to SV18, os/tests/service-guest.py), AN (rouge-answers, what each person said an
 app may do: AN1 to AN8, os/tests/answers-guest.py), RP (a start that waits for that
 answer: RP1 to RP9, os/tests/permissions-guest.py), CT (containers: CT1 to CT11,
@@ -1997,6 +1997,70 @@ def part_tr():
     b.poweroff()
 
 
+def part_t32():
+    """The translator for 32-bit programs in an app's sandbox (task T2408;
+    os/tests/translate-32-sandbox-guest.py). With TRANSLATE_32_TRIAL, a tar of
+    programs made by os/translate-32/tests/sandbox.sh, a trial as well, whose
+    facts are recorded and not judged."""
+    title = "A 32-bit program in an app's sandbox runs only while the translator is switched on"
+    crit = ("In a signed-in person's Flatpak app, under the sandbox's filter: a 32-bit program is ended (exit 159) with the "
+            "translator off; after `systemctl start rouge-translate-32` it writes its line and ends as written; after "
+            "stop it is ended again and nothing is registered")
+    if A.arch != "x86_64":
+        record("TS1", title, crit, "recorded", "the translator is x86_64 only")
+        return
+    trial = os.environ.get("TRANSLATE_32_TRIAL")
+    b = Box("T32")
+    b.netdev = ",restrict=on"
+    if trial:
+        # Whole blocks: a disk's end is otherwise cut off.
+        disk = os.path.join(A.work, "trial.raw")
+        shutil.copyfile(trial, disk)
+        os.truncate(disk, (os.path.getsize(disk) + 1048575) // 1048576 * 1048576)
+        # A screen and a way to take its picture, for the trial's window; a socket path has a length limit.
+        qsock = os.path.join(tempfile.mkdtemp(prefix="t32-"), "qmp.sock")
+        atexit.register(shutil.rmtree, os.path.dirname(qsock), True)
+        b.extra_args = ["-drive", f"file={disk},format=raw,if=none,id=t32,readonly=on",
+                        "-device", "virtio-blk-pci,drive=t32,serial=t32", "-vga", "none",
+                        "-device", "virtio-vga,xres=1280,yres=800", "-qmp", f"unix:{qsock},server=on,wait=off"]
+    b.boot()
+    for name, dst in (("flatpak-guest.py", "fg.py"), ("flatpak-repo.sh", "flatpak-repo.sh"),
+                      ("translate-32-guest.py", "g40.py"), ("translate-32-sandbox-guest.py", "t32.py")):
+        b.push(os.path.join(os.path.dirname(FG), name), f"/run/ag/{dst}")
+    b.ag("setup", "u1")
+    b.ag("prep", "u1", "in")
+    _, out = b.run("python3 -I -B /run/ag/t32.py u1 2>/run/ag/t32.err", timeout=900)
+    try:
+        r = last_json(out)
+    except ValueError:
+        r = {"harness_error": out[-2000:]}
+    want = {"filter": "2\nexit 0", "off": "exit 159", "on": "ran32\nexit 7", "off-after": "exit 159"}
+    got = {k: r.get(k, "").replace("\r", "") for k in want}
+    switched = [r.get(k, {}).get("registered") for k in ("start", "stop")]
+    record("TS1", title, crit, got == want and switched == [True, False], json.dumps(r, indent=1))
+    if trial:
+        _, out = b.run("python3 -I -B /run/ag/t32.py u1 /dev/disk/by-id/virtio-t32 2>/run/ag/t32.err", timeout=2400)
+        try:
+            r = last_json(out)
+        except ValueError:
+            r = {"harness_error": out[-4000:]}
+        record("TS2", "The trial: the translator's test programs in the sandbox", "recorded, not judged",
+               "error" if "harness_error" in r else "recorded", json.dumps(r, indent=1))
+        r = {}
+        for step, args in (("shown", "window /dev/disk/by-id/virtio-t32"), ("end", "window-end")):
+            _, out = b.run(f"python3 -I -B /run/ag/t32.py u1 {args} 2>/run/ag/t32.err", timeout=900)
+            try:
+                r[step] = last_json(out)
+            except ValueError:
+                r[step] = {"harness_error": out[-4000:]}
+            if step == "shown":
+                picture = os.path.join(os.path.abspath(A.out), "t32-window.png")
+                qmp(qsock, "screendump", {"filename": picture, "format": "png"})
+        record("TS3", "The trial: a 32-bit program with a window in the sandbox", "recorded, not judged",
+               "error" if any("harness_error" in v for v in r.values()) else "recorded", json.dumps(r, indent=1))
+    b.poweroff()
+
+
 # --- the parts --------------------------------------------------------------
 # The one table of the parts (task T1498). A part is one row: its function,
 # the job of the short test that runs it, the job of the full test (run by
@@ -2028,6 +2092,8 @@ TABLE = [
     # The ordinary path (500 s) and speaker protection (45 s).
     Part("O", part_o, "O", "O", ids=numbered("O", 36, (24,))),
     Part("AD", part_ad, "O", "O", ids=numbered("AD", 3)),
+    # A 32-bit program in an app's sandbox (T2408; a start, one account, five runs).
+    Part("T32", part_t32, "O", "O", ids=("TS1",)),
     # The Flatpak tests (640 s).
     Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4,)) + ("F22", "F23", "F24", "F25", "F26", "F27", "F28", "F29", "F30", "F31", "F32", "F33", "F34", "F36", "SPC7")),
     # Part P's power cuts (790 s).
