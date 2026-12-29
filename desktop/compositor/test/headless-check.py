@@ -26670,7 +26670,16 @@ class Accounts:
             threading.Thread(target=self.serve, args=(s,), daemon=True).start()
 
     def has_gone(self, s):
-        return s.fileno() < 0 or bool(select.select([s], [], [], 0)[0]) and not s.recv(1, socket.MSG_PEEK)
+        """Whether its other end has closed and all that it said is read. Never waits: another thread may read
+        what is there first, and a peek at `s` then waited its whole time, with nobody let in meanwhile (T1394)."""
+        try:
+            # (Another object for the same connection, without a time: with one, Python waits by itself.)
+            with socket.socket(fileno=os.dup(s.fileno())) as same:
+                return not same.recv(1, socket.MSG_PEEK | socket.MSG_DONTWAIT)
+        except BlockingIOError:
+            return False
+        except OSError:
+            return True
 
     def serve(self, s):
         try:
