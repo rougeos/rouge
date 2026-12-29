@@ -38,6 +38,7 @@ mod devices;
 mod dialogs;
 mod disk;
 mod dock;
+mod dock_keys;
 mod display_props;
 mod drag;
 mod dumping;

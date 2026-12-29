@@ -114,7 +114,10 @@
 //   called is private: no line of a log here has it. One that is full screen has `"fullscreen":true`, the one
 //   that is moved so now `"moving":true`. One that is minimized has `"minimized":true`, and
 //   `"picture":[48,30]` where the compositor has a small picture of it, in pixels: the size alone (T2393). It says `{"dock":"look"}` too, as an app that could
-//   not open gets its mark: a dock that hides is shown for a few seconds.
+//   not open gets its mark: a dock that hides is shown for a few seconds. While Control-F3 has the keyboard
+//   on the dock the line says `"dockKeys":2`, how often it brought it, and the program says
+//   `{"dock":"leave"}` as it opens something. The piece that has the launcher says `{"toDock":true}` for a
+//   press on the dock's row in the list of shortcuts (T2613).
 //
 // - For the piece that shows the apps' menus (`showsAppMenus`, `app_menus = yes`; T741), the focus also says
 //   which window it is, whose, and where its menus are: `"window":12,"isOnly":true,"client":{…},"menus":{…}`.
@@ -475,6 +478,8 @@ let canLock: boolean | undefined;
 const readerListeners = new Set<(isReaderOn: boolean | undefined) => void>();
 let isReaderOn: boolean | undefined;
 let areLevelsWanted = false;
+const dockKeysListeners = new Set<() => void>();
+let dockKeys: number | undefined;
 const awakeListeners = new Set<(awake: Awake | undefined) => void>();
 let awake: Awake | undefined;
 const gameListeners = new Set<(game: GameMode | undefined) => void>();
@@ -659,6 +664,14 @@ function publishReader(value: boolean | undefined): void {
   }
   isReaderOn = value;
   readerListeners.forEach((listener) => listener(value));
+}
+
+function publishDockKeys(times: number | undefined): void {
+  if (times === dockKeys) {
+    return;
+  }
+  dockKeys = times;
+  dockKeysListeners.forEach((listener) => listener());
 }
 
 function publishLocked(isLocked: boolean): void {
@@ -946,6 +959,7 @@ function openFeed(): void {
       publishAwake(awakeOf(message.awake, message.awakeUntil));
       publishMemory(pausedMemoryOf(message.memory));
       publishWindows(message.windows);
+      publishDockKeys(typeof message.dockKeys === "number" ? message.dockKeys : undefined);
     }
     if (Array.isArray(message.apps)) {
       const { apps, programs, focus: value } = message;
@@ -1282,6 +1296,32 @@ export function moveWindow(window: number): void {
 
 /** Anything else is no word to the compositor, which would hear nothing more of this program. */
 const isWindowNumber = (window: number): boolean => toldWindows !== undefined && Number.isSafeInteger(window) && window >= 0;
+
+/** For the dock: each change of `dockKeys`, for `useSyncExternalStore`. Returns the way to stop. */
+export function watchDockKeys(listener: () => void): () => void {
+  openFeed();
+  dockKeysListeners.add(listener);
+  return () => dockKeysListeners.delete(listener);
+}
+
+/** How often Control-F3 has brought the dock the keyboard, while it has it; undefined while it has not. */
+export function dockKeysNow(): number | undefined {
+  return dockKeys;
+}
+
+/** The dock has opened something: the keyboard that was brought to it goes back to the window that had it.
+ *  Nothing where it has none. */
+export function leaveDock(): void {
+  if (dockKeys !== undefined) {
+    sayBack("the keyboard could not be given back", { dock: "leave" });
+  }
+}
+
+/** For the piece that has the launcher, at a press of the person's on it: the keyboard goes to the dock, as
+ *  Control-F3 does. Says whether the order was sent. */
+export function askForDockKeys(): boolean {
+  return sayBack("the keyboard could not be brought to the dock", { toDock: true });
+}
 
 /** Has a dock that hides shown for a moment: there is something in it to be seen now. It is heard once in
  *  10 seconds, and not while a window covers the screen; for a dock that does not hide it is nothing. */
