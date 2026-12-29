@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-29T01:44Z
+updated: 2026-12-29T01:56Z
 ---
 
 ## Goal
@@ -272,3 +272,11 @@ A firmware update being written always holds a restart, whatever you choose here
 - 2026-12-29T01:44Z Our half of the question for an administrator's password is finished in its first form, and read by the coordinator. The whole suite of the account service is green: 474 tests.
   - New since the last entry: a password typed in time counts, however long its check takes.
   - Both outside readers have it now. Beside that, it is being tried with the desktop's real code for the question.
+- 2026-12-29T01:46Z The question for an administrator: the account service's own code and the desktop's compositor have run together, without an image. All 15 steps pass: yes, wrong password, no, lock, somebody else in front, the longest list of names. Still to come: the same on an image.
+- 2026-12-29T01:47Z Both halves of the question ran together for the first time: the account service's own code and the desktop's real code, without an image. All 15 steps passed.
+  - Among them: a wrong password and then the right one, Escape, a lock with half a password typed, somebody else in front, and the longest question.
+  - The accounts were made up, so nothing is said yet of a real folder or of the system's own units. That needs an image.
+- 2026-12-29T01:56Z Both outside readers have read our half of the question. At its core they find it right: no yes reaches another asker or counts twice, and nobody guesses faster here than at the lock.
+  - To repair: a yes that crosses a computer going to sleep in that very moment, and the order of two messages when somebody else comes forward while a question stands.
+  - One worry was tried on a real login service and does not hold: a lock is noticed.
+  - Smaller points and four tests that judged too little are repaired with it.

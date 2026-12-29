@@ -5,7 +5,7 @@ status: in-progress
 owner: t104-shares
 area: os
 created: 2026-12-17
-updated: 2026-12-29T01:37Z
+updated: 2026-12-29T01:56Z
 ---
 
 ## Goal
@@ -165,3 +165,6 @@ The work, in the coordinator's reading:
   - Now: the elements are built again from the committed state, for the guest test.
 - 2026-12-29T01:37Z The service's new checks on the machine, on the final program: all right, the switch between two people at the screen included. The elements are built from the committed state, and their paths and sources pass the checks.
   - Next: the older trial once more on the final program, then the guest test on a freshly started machine.
+- 2026-12-29T01:56Z The guest test has run its first half on an image with the elements laid over it. It found two faults in the service, both repaired and committed locally, each with a test that fails without the repair: an address of four numbers with a port was refused, and what waits for a server was shown as not known after half a minute when a second share had been open.
+  - Nothing that an app had been told was saved got lost in it.
+  - Now: the elements once more from the committed state, then both halves on a freshly started machine.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t1619-beside
 area: os
 created: 2026-12-26
-updated: 2026-12-29T01:26Z
+updated: 2026-12-29T02:02Z
 parent: T1558
 ---
 
@@ -200,3 +200,7 @@ Lean: 1
   - The answer is less code that decides by itself: one strict rule for a damaged start-up partition, a question where the installer used to assume, and a refusal that names the file where it is not clear whose it is.
   - It is offered to nobody before it was tried beside a real Windows.
 - 2026-12-29T01:26Z Review points repaired in the working tree, each seen red once with its repair taken out; the trials with the real tools run next.
+- 2026-12-29T02:02Z Review points repaired: three commits on the merge of main, ending at e192769c7f, not pushed; for the coordinator to read.
+  - Each repair was taken out once and its test seen red. The source checks pass on the Mac (37) and on Linux (41), 0 failed.
+  - The start check, the seed and the loader's update were tried on a real systemd in a small VM, with one and with two start-up partitions.
+  - Not run yet: I15 and I19 with their new texts, which need an image.
