@@ -7,7 +7,7 @@
         "src/askedList.tsx:43"
       ],
       "state": "draft",
-      "translation": "查看和更改您文件夹中的文件"
+      "translation": "查看和更改你文件夹中的文件"
     },
     "xsjaRO2G": {
       "source": "Record video with the camera",
@@ -261,7 +261,7 @@
         "src/questionCard.tsx:191"
       ],
       "state": "draft",
-      "translation": "下次打开此应用时，它可以使用您的文件。"
+      "translation": "下次打开此应用时，它可以使用你的文件。"
     },
     "6jcTK3Fa": {
       "source": "The app calls itself {$name}.",
@@ -318,7 +318,7 @@
         "src/questionCard.tsx:215"
       ],
       "state": "draft",
-      "translation": "下次打开时，{$name}即可使用您的文件。"
+      "translation": "下次打开时，{$name}即可使用你的文件。"
     },
     "P2p6E97G": {
       "source": "Asks for no permissions",
@@ -446,7 +446,7 @@
         "src/riskLines.ts:16"
       ],
       "state": "draft",
-      "translation": "仅在您信任此 App 时才允许。"
+      "translation": "仅在你信任此 App 时才允许。"
     },
     "rdY_lIQX": {
       "source": "Open this app only if you trust it.",
