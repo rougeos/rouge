@@ -203,4 +203,4 @@ export const Accents = entry("Six accents, on what carries them", () => (
       </Pair>
     ))}
   </Sheets>
-), { group: "Foundations/Color", size: "content" });
+), { group: "Foundations/Color", size: "content", moving: true });
