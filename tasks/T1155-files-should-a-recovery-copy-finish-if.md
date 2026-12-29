@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-29T22:10Z
+updated: 2026-12-29T22:37Z
 blocked: Waiting for OS T770 on an installed image to try removal and same-build reinstall during a real copy. T2655 tracks changes outside the service, including a manually deleted data folder.
 parent: T771
 ---
@@ -67,3 +67,4 @@ Lean: 1
 - 2026-12-29T22:10Z Kit T1331 landed in desktop 76 at 87ec495aa9. Compared the installed app reader and change notices with the version reviewed at a537b565bc. They match.
   - Take the watch mark before reading. Discard pending authorizations on a changed installation or a lost watch. A fresh read must still match after opening the source. Preserve the already authorized open file through removal.
 - 2026-12-29T22:10Z blocked: Waiting for OS T770 on an installed image to try removal and same-build reinstall during a real copy. T2655 tracks changes outside the service, including a manually deleted data folder.
+- 2026-12-29T22:37Z OS accepted app records at f9c4cfdfea for image 31. The service may return an unknown data reading during installation or after 2,000 entries. An unknown answer must preserve the warning and cannot authorize a new copy. Waiting for that image.
