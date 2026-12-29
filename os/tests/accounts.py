@@ -16,7 +16,7 @@ machine area's key comes from it).
 
 Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F17 to F20, F22 to F30, F32, F33, os/tests/flatpak-guest.py;
 F14 and F31, os/tests/apps-service-guest.py), SV (the
-service skeleton rouge-example: SV1 to SV17, os/tests/service-guest.py), AN (rouge-answers, what each person said an
+service skeleton rouge-example: SV1 to SV18, os/tests/service-guest.py), AN (rouge-answers, what each person said an
 app may do: AN1 to AN8, os/tests/answers-guest.py), RP (a start that waits for that
 answer: RP1 to RP9, os/tests/permissions-guest.py), CT (containers: CT1 to CT11,
 os/tests/containers-guest.py), AD (rouge-audio-dsp: AD1 to AD3,
@@ -2060,7 +2060,7 @@ TABLE = [
     # The two layouts of a folder (370 s), and the services, by the skeleton
     # rouge-example (190 s).
     Part("TR", part_tr, "short-8", "O2", ids=numbered("TR", 3) + ("F21",)),
-    Part("SV", part_sv, "short-8", "O2", ids=numbered("SV", 14) + ("SV17",)),
+    Part("SV", part_sv, "short-8", "O2", ids=numbered("SV", 14) + ("SV17", "SV18")),
     # Part F (350 s), the account service restarted during requests (150 s),
     # and what each person said an app may do.
     stressed("F", part_f, "short-9"),

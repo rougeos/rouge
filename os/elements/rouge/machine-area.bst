@@ -33,6 +33,6 @@ config:
   - install -Dm755 machine-secret "%{install-root}%{libexecdir}/rouge/machine-secret"
   - install -Dm755 machine-secret-tpm2 "%{install-root}%{libexecdir}/rouge/machine-secret.d/tpm2"
   - install -Dm644 backends "%{install-root}%{indep-libdir}/rouge/machine-secret/backends"
-  - install -Dm644 -t "%{install-root}%{unitdir}" rouge-machine-area.service
+  - install -Dm644 -t "%{install-root}%{unitdir}" rouge-machine-area.service rouge-start-gate@.service
   - install -d "%{install-root}%{unitdir}/multi-user.target.wants"
   - ln -s ../rouge-machine-area.service "%{install-root}%{unitdir}/multi-user.target.wants/rouge-machine-area.service"
