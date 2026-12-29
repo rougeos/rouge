@@ -43,8 +43,12 @@ pub struct Limits {
 }
 
 pub const LIMITS: Limits = Limits { entries: 2_000, depth: 32, time: Duration::from_secs(2) };
-/// How long the second half may be on its way out, and then to answer.
+/// How long the second half may take to begin.
 const TURN: Duration = Duration::from_secs(1);
+/// How long it is asked again when it is on its way out or at work: whoever asks
+/// for the list waits as long.
+const BUSY: Duration = Duration::from_millis(200);
+/// How long it may take to answer.
 const ANSWER: Duration = Duration::from_secs(5);
 
 /// A folder by its name in an open one, no link to it.
@@ -151,14 +155,14 @@ pub fn ask(socket: &Path, ids: BTreeSet<String>) -> BTreeMap<String, Has> {
     }
     let said = || -> Result<BTreeMap<String, Has>, String> {
         let task = serde_json::to_vec(&Task::Data { ids }).map_err(|e| e.to_string())?;
-        let turn = Instant::now() + TURN;
+        let turn = Instant::now() + BUSY;
         let (mut s, heard) = loop {
             let s = UnixStream::connect(socket).map_err(|e| format!("{}: {e}", socket.display()))?;
             let heard = words::<Word>(s.try_clone().map_err(|e| e.to_string())?);
             match heard.recv_timeout(TURN) {
                 Ok(Ok(Word::Begun)) => break (s, heard),
                 // Closed at once: the one before is on its way out, or busy.
-                Err(RecvTimeoutError::Disconnected) if Instant::now() < turn => std::thread::sleep(Duration::from_millis(100)),
+                Err(RecvTimeoutError::Disconnected) if Instant::now() < turn => std::thread::sleep(Duration::from_millis(50)),
                 other => return Err(format!("it did not begin: {other:?}")),
             }
         };

@@ -5142,3 +5142,14 @@ fn the_walk_ends_at_two_thousand_entries() {
     empty(2000, 2001);
     assert_eq!(of(), data::Has::NotKnown);
 }
+
+/// While the second half is at work it closes each call at once.
+#[test]
+fn a_second_half_at_work_holds_the_list_up_only_briefly() {
+    let socket = fresh("busy").join("place");
+    let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+    std::thread::spawn(move || listener.incoming().for_each(drop));
+    let begun = std::time::Instant::now();
+    assert_eq!(data::ask(&socket, [EDITOR.to_string()].into()), Default::default());
+    assert!(begun.elapsed() < std::time::Duration::from_millis(600), "{:?}", begun.elapsed());
+}
