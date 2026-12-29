@@ -1800,8 +1800,14 @@ fn a_join_that_comes_to_no_end_is_ended() {
     assert_eq!(bed.ask(join("Work", RIGHT)), not_joined(NotJoined::TimedOut));
     assert!(begun.elapsed() >= JOIN && begun.elapsed() < JOIN + Duration::from_secs(1), "{:?}", begun.elapsed());
     assert_eq!(bed.profiles(), [(HOME.into(), "Home".into(), true)]);
-    // A saved one that is replaced, and no answer to its end.
-    bed.world(|w| w.stations[0].meets = Meets::Waits);
+    // A saved one that is replaced, and no answer to its end. The computer goes
+    // back to Home by itself. It is taken off it once it is there, and not
+    // before: a wish to join what it is on is answered at once.
+    bed.until_on("Home");
+    bed.world(|w| {
+        w.stations[0].meets = Meets::Waits;
+        w.end(39);
+    });
     std::thread::scope(|t| {
         let first = t.spawn(|| bed.ask(join_saved(HOME, "")));
         bed.until("joining", |s| s["wifi"]["joining"]["asked"] == true);
