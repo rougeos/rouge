@@ -652,6 +652,8 @@ pub struct Udev {
     pub keyboards: Vec<smithay::reexports::input::Device>,
     /// Shift was held on one of the input devices as it was opened (devices.rs).
     pub is_shift_down: Rc<Cell<bool>>,
+    /// The input devices that are open (devices.rs).
+    pub open_devices: crate::devices::Open,
     /// The DRM render node of a hardware GPU; none on a software path.
     pub render_node: Option<DrmNode>,
     pub renderer_desc: String,
@@ -1448,7 +1450,8 @@ impl UdevOpen {
             .map_err(|e| format!("DRM events: {e}"))?;
 
         let is_shift_down = Rc::new(Cell::new(false));
-        let mut libinput = Libinput::new_with_udev(Devices { session: session.clone().into(), is_shift_down: is_shift_down.clone() });
+        let open_devices = crate::devices::Open::default();
+        let mut libinput = Libinput::new_with_udev(Devices { session: session.clone().into(), is_shift_down: is_shift_down.clone(), open: open_devices.clone() });
         if active {
             libinput.udev_assign_seat(&session.seat()).map_err(|_| "libinput: cannot assign the seat".to_string())?;
         }
@@ -1504,6 +1507,7 @@ impl UdevOpen {
             libinput,
             keyboards: Vec::new(),
             is_shift_down,
+            open_devices,
             render_node,
             renderer_desc,
             device_path,
@@ -2650,7 +2654,14 @@ impl Comp {
             }
             InputEvent::PointerAxis { event } => {
                 let axes = [Axis::Horizontal, Axis::Vertical];
+                let device = event.device();
+                let pad = (event.source() == smithay::backend::input::AxisSource::Finger).then(|| crate::edge_swipe::Pad {
+                    device: device.sysname().to_string(),
+                    is_natural: device.config_scroll_natural_scroll_enabled(),
+                    said: None,
+                });
                 self.scroll_input(crate::scroll::Scroll {
+                    pad,
                     source: event.source(),
                     amount: axes.map(|a| event.amount(a)),
                     v120: axes.map(|a| event.amount_v120(a)),

@@ -145,6 +145,8 @@ pub struct Scroll {
     /// A wheel's clicks, in 120ths of a click.
     pub v120: [Option<f64>; 2],
     pub time: InputTime,
+    /// The touchpad of a finger's scroll (edge_swipe.rs).
+    pub pad: Option<crate::edge_swipe::Pad>,
 }
 
 /// How a finger's travel becomes scroll distance: each movement of the
@@ -304,6 +306,10 @@ impl Comp {
     /// A scroll from the seat, sent to the client under the pointer as one
     /// axis frame.
     pub fn scroll_input(&mut self, mut s: Scroll) {
+        // Before all else: one that is the desktop's stays so up to its lift, whatever comes.
+        if self.edge_swipe(&s) {
+            return;
+        }
         if self.input_is_taken() {
             return;
         }
@@ -462,6 +468,7 @@ impl Comp {
     pub fn hold_device_removed(&mut self, device: &str) {
         self.glide_end();
         self.swipe_device_removed(device);
+        self.edge_swipe_device_removed(device);
         let sent = self.holds.removed(device);
         self.send_gesture(sent, InputTime::now());
     }
