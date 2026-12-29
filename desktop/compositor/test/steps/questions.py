@@ -6,7 +6,7 @@ import os
 import socket
 import time
 
-SECONDS = (1, 6)
+SECONDS = (15, 20)
 
 APP = "org.example.Mail"
 OTHER = "org.example.Other"
@@ -342,6 +342,72 @@ def step(hc, renderer, target, work):
         hc.ask(ctl, {"cmd": "unlock"})
         hc.check(behind is False and stands == "10" and over == {"mayShow": False} and APP not in opening(),
                  f"{renderer}: behind the lock no press counts, and a yes with no press that counted opens no app: {behind} {stands} {over} {opening()} (T1734)")
+
+        # T2572: a start that nobody pressed for (a command, another program) has no token. The yes to its
+        # question is a press for that app: the first window of its sandbox takes it, once.
+        def sandbox_of(name, app):
+            box = hc.Sandbox(rt, name, os.path.join(rt, "questions"), engine="org.flatpak", app=app)
+            boxes.append(box)
+            return dict(cenv, WAYLAND_DISPLAY=box.path)
+
+        mail, stranger = sandbox_of("started", APP), sandbox_of("started-other", OTHER)
+
+        def opens(env):
+            """A program with a window, which shows no token: the window, and it is closed again."""
+            before = {w["id"] for w in windows()}
+            app = hc.Probe(target, env)
+            app("asked off")
+            app("toplevel 200 150 aa5533")
+            hc.wait_for(lambda: {w["id"] for w in windows()} - before, 5)
+            hc.wait_for(lambda: any(w["focused"] or w["attention"] for w in windows() if w["id"] not in before), 2)
+            w = next((w for w in windows() if w["id"] not in before), None)
+            app.close()
+            hc.check(bool(hc.wait_for(lambda: not {x["id"] for x in windows()} - before, 5)), f"{renderer}: that window is gone (set-up) (T2572)")
+            return w
+
+        def in_front(w):
+            return bool(w and w["focused"] and not w["attention"])
+
+        def behind(w):
+            return bool(w and w["attention"] and not w["focused"])
+
+        def question_of_a_command(number, saved):
+            """The person is in a window, the question comes by itself, and they press on it."""
+            click(400, 390)
+            hc.check(bool(hc.wait_for(lambda: focused(), 5)), f"{renderer}: the person is in a window (set-up) (T2572)")
+            say(question="up", number=number, app=APP)
+            becomes({"mayShow": True, "up": number, "asked": False}, question)
+            press_on_question()
+            hc.check(counts(number) is True, f"{renderer}: the press on the question counts (set-up) (T2572)")
+            say(question="down", number=number, **({"saved": True} if saved else {}))
+            becomes({"mayShow": True}, question)
+
+        click(400, 390)
+        w = opens(mail)
+        hc.check(behind(w), f"{renderer}: a start with no question opens behind: {w} (T2572)")
+
+        question_of_a_command("30", saved=True)
+        other_one = opens(stranger)
+        first_one = opens(mail)
+        click(400, 390)
+        second_one = opens(mail)
+        hc.check(behind(other_one), f"{renderer}: after a yes, a window of another app stays behind: {other_one} (T2572)")
+        hc.check(in_front(first_one), f"{renderer}: after a yes to the question of a start with no token, the app's window comes to the front: {first_one} (T2572)")
+        hc.check(behind(second_one), f"{renderer}: the press counts once: {second_one} (T2572)")
+
+        question_of_a_command("31", saved=False)
+        w = opens(mail)
+        hc.check(behind(w), f"{renderer}: a question that goes with no yes kept brings nothing forward: {w} (T2572)")
+
+        question_of_a_command("32", saved=True)
+        click(400, 390)
+        w = opens(mail)
+        hc.check(behind(w), f"{renderer}: the person pressed elsewhere since the yes: the app's window stays behind: {w} (T2572)")
+
+        question_of_a_command("33", saved=True)
+        time.sleep(10.5)
+        w = opens(mail)
+        hc.check(behind(w), f"{renderer}: a window long after the yes stays behind: {w} (T2572)")
 
         # T2540: the card can be moved. As the shell's: a surface over the whole screen that takes
         # the pointer on its card alone, which is in the middle here.
