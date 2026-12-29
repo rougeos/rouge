@@ -161,6 +161,8 @@ struct Shared {
     /// The system's decoder's socket, where there was one when the file was opened.
     socket: Option<PathBuf>,
     /// The elements that talk to it, one a stream. Each goes only once its element is at rest.
+    /// Boxed: the pads hold their element's address.
+    #[allow(clippy::vec_box)]
     system: Mutex<Vec<Box<system::Element>>>,
     /// A format that the system's decoder also takes was left to a chip's.
     is_chip_tried: AtomicBool,

@@ -7,7 +7,7 @@
 //! is mapped, a picture before a byte of it is read, and what breaks a rule ends the stream.
 
 use std::collections::VecDeque;
-use std::io::{self, Read as _};
+use std::io;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::path::Path;

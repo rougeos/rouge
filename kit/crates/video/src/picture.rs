@@ -15,11 +15,11 @@ pub fn nv12(planes: [&[u8]; 3], strides: [usize; 3], width: usize, height: usize
     let (half_width, half_height) = (width.div_ceil(2), height.div_ceil(2));
     let mut out = vec![0; stride * rows * 3 / 2];
     let (luma, chroma) = out.split_at_mut(stride * rows);
-    let eight = |pair: &[u8]| (u16::from_le_bytes([pair[0], pair[1]]) >> 2).min(255) as u8;
+    let eight = |pair: &[u8; 2]| (u16::from_le_bytes(*pair) >> 2).min(255) as u8;
     for (y, row) in luma.chunks_exact_mut(stride).take(height).enumerate() {
         let from = &planes[0][y * strides[0]..][..width * sample];
         if is_ten_bits {
-            row.iter_mut().zip(from.chunks_exact(2)).for_each(|(to, from)| *to = eight(from));
+            row.iter_mut().zip(from.as_chunks::<2>().0).for_each(|(to, from)| *to = eight(from));
         } else {
             row[..width].copy_from_slice(from);
         }
@@ -27,14 +27,14 @@ pub fn nv12(planes: [&[u8]; 3], strides: [usize; 3], width: usize, height: usize
     for (y, row) in chroma.chunks_exact_mut(stride).take(half_height).enumerate() {
         let blue = &planes[1][y * strides[1]..][..half_width * sample];
         let red = &planes[2][y * strides[2]..][..half_width * sample];
-        let pairs = row.chunks_exact_mut(2);
+        let pairs = row.as_chunks_mut::<2>().0.iter_mut();
         if is_ten_bits {
-            for ((to, blue), red) in pairs.zip(blue.chunks_exact(2)).zip(red.chunks_exact(2)) {
-                (to[0], to[1]) = (eight(blue), eight(red));
+            for ((to, blue), red) in pairs.zip(blue.as_chunks::<2>().0).zip(red.as_chunks::<2>().0) {
+                *to = [eight(blue), eight(red)];
             }
         } else {
             for ((to, blue), red) in pairs.zip(blue).zip(red) {
-                (to[0], to[1]) = (*blue, *red);
+                *to = [*blue, *red];
             }
         }
     }

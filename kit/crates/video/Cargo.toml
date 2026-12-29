@@ -24,3 +24,9 @@ serde_json.workspace = true
 name = "play"
 harness = false
 required-features = ["test-hooks"]
+
+# H.264, H.265 and AAC through the system's decoder, against a stand-in of it (or the real one).
+[[test]]
+name = "system"
+harness = false
+required-features = ["test-hooks"]
