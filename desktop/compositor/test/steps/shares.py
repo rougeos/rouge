@@ -193,7 +193,7 @@ def heavy(hc, path):
         time.sleep(0.05)
 
 
-MARK_MB = 2  # an eighth of it is a large part, 256 KB: the small app has 150, the heavy one 16 MB
+MARK_MB = 2  # an eighth of it is a large part, 256 KB: the small app has 150, the heavy one 4 MB and more
 
 
 def too_much_together(hc, renderer, target, work, say):
