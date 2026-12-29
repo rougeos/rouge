@@ -1083,6 +1083,14 @@ impl Comp {
         true
     }
 
+    /// Whether the keyboard is on something that stands: a window in sight, or a layer surface that takes it.
+    pub fn keyboard_is_somewhere(&self) -> bool {
+        let focus = self.seat.get_keyboard().unwrap().current_focus().filter(|f| f.alive());
+        focus.is_some_and(|f| {
+            self.window_of(&f).is_some_and(|w| self.space.is_in_sight(&w)) || self.layer_root(&f).is_some_and(|l| self.layer_takes_keyboard(&l))
+        })
+    }
+
     /// Whether this layer surface asked for a size since it was last asked
     /// here, at its commit.
     pub fn take_size_asked(&mut self, layer: &WlrLayerSurface) -> bool {
@@ -2148,7 +2156,7 @@ impl Comp {
         time: smithay::backend::input::InputTime,
         field: Option<u64>,
     ) -> Option<i32> {
-        use smithay::input::keyboard::{FilterResult, keysyms};
+        use smithay::input::keyboard::{FilterResult, KeyboardTarget, keysyms};
         let pressed = state == smithay::backend::input::KeyState::Pressed;
         // The kernel's number of the key.
         let number = code.raw().saturating_sub(8);
@@ -2165,8 +2173,8 @@ impl Comp {
         }
         // The dock's key the same way; where the dock can not have the keyboard it is nobody's
         // (dock_keys.rs).
-        let is_dock = pressed && !is_kept_back && !self.input_is_taken() && self.is_dock_key(code);
-        let is_for_dock = is_dock && self.dock_key_pressed();
+        let is_dock = pressed && !is_kept_back && self.is_dock_key(code);
+        let is_for_dock = is_dock && !self.input_is_taken() && self.dock_key_pressed();
         // The panel that waits for its picture has this key.
         if pressed {
             self.launcher_turned();
@@ -2226,6 +2234,8 @@ impl Comp {
         let is_asked = self.asking.has_keys() || is_kept_back;
         // While one stands, also without the keys, none of them moves the keyboard, or a window.
         let is_taken = is_locked || self.asking.has_input() || is_kept_back;
+        // A question stands and the keys are the app's all the same.
+        let is_beside = !is_locked && !is_asked && self.asking.has_input();
         // The screen reader is to be turned on or off (reader_switch.rs).
         let mut switches_reader = false;
         // The key that locks; and what a key did to the password.
@@ -2292,32 +2302,40 @@ impl Comp {
             } else if crate::lock::is_key(|| crate::layout::letter_of(&keysym), held) {
                 is_lock = true;
                 KeyFate::Locked
-            } else if is_dock && !is_for_dock {
+            } else if is_dock && !is_for_dock
+                || is_beside
+                    && (waiting_goes.is_some()
+                        || crate::desktops::way_of_key(first, held).is_some()
+                        || crate::launcher::view_of_key(first, sym, held).is_some()
+                        || crate::switcher::act_of(number, first, held, data.shortcut_key, data.switching()).is_some()
+                        || crate::shortcut_key::closes(first, held, data.shortcut_key)
+                        || crate::shortcut_key::quits_or_shuts(crate::layout::letter_of(&keysym), held, data.shortcut_key)
+                        || crate::minimize::is_key(|| crate::layout::letter_of(&keysym), held)
+                        || crate::minimize::hide_key(|| crate::layout::letter_of(&keysym), held).is_some())
+            {
+                // What would switch, close, minimize or hide is nobody's while it stands, and no app's either.
                 KeyFate::Dropped
             } else if data.dock_move.is_some() {
                 let act = crate::dock_move::act_of(sym, held);
                 moves = Some(act);
                 if matches!(act, crate::dock_move::Act::Step(_)) { KeyFate::Moves } else { KeyFate::Dropped }
-            } else if let Some(act) = crate::switcher::act_of(number, first, held, data.shortcut_key, data.switching()).filter(|_| !is_taken) {
+            } else if let Some(act) = crate::switcher::act_of(number, first, held, data.shortcut_key, data.switching()) {
                 switch = Some(act);
                 KeyFate::Dropped
             } else if let Some(is_held) = crate::typing::switch_of(first, held).filter(|_| data.typing_may_switch()) {
                 turns = Some(is_held);
                 KeyFate::Dropped
             } else if crate::shortcut_key::closes(first, held, data.shortcut_key)
-                && !is_taken
                 && let Some(w) = focus.as_ref().and_then(|f| data.window_of(f))
             {
                 closes = Some(w);
                 KeyFate::Dropped
             } else if crate::minimize::is_key(|| crate::layout::letter_of(&keysym), held)
-                && !is_taken
                 && let Some(w) = focus.as_ref().and_then(|f| data.window_of(f))
             {
                 minimizes = Some(w);
                 KeyFate::Dropped
             } else if let Some(others) = crate::minimize::hide_key(|| crate::layout::letter_of(&keysym), held)
-                && !is_taken
                 && let Some(w) = focus.as_ref().and_then(|f| data.window_of(f))
             {
                 hides = Some((w, others));
@@ -2390,6 +2408,17 @@ impl Comp {
                 }
             }
         });
+        // The release of a key that a question had is sent to nobody, and with it what it does to the modifiers:
+        // the app that has the keyboard since was told of them on its way in, and is told that they are up.
+        if !pressed
+            && kept.is_some()
+            && modifier == Some(true)
+            && !self.keys_are_taken()
+            && let Some(focus) = kb.current_focus()
+        {
+            let (seat, held) = (self.seat.clone(), kb.modifier_state());
+            focus.modifiers(&seat, self, held, serial);
+        }
         if let Some((sym, modifiers)) = heard {
             self.reader.says(code.raw(), pressed, sym, modifiers, is_readers);
         }
@@ -2659,6 +2688,10 @@ impl Comp {
         let only_lights = is_down && self.unused.only_lights;
         if is_down {
             self.asking_pointed();
+        }
+        if is_down && !self.input_is_taken() && self.asking_was_missed() {
+            self.button_is_down(button);
+            return self.press_kept(button);
         }
         if only_lights && !self.lock.is_shut() {
             self.button_is_down(button);

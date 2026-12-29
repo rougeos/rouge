@@ -1342,6 +1342,8 @@ impl Comp {
             true => ("the screen is locked", crate::edge::Why::Lock),
             false => ("a question for a password stands", crate::edge::Why::Keyboard),
         };
+        // Who had the keyboard, before anything is closed (`keyboard_stays`).
+        let stays = self.keyboard_may_stay();
         self.app_menu_over(false);
         self.switcher_cancel();
         self.copy_late_ends();
@@ -1374,11 +1376,11 @@ impl Comp {
         self.ways.forget();
         // The keyboard and the pointer. One whether it is the person may leave the keyboard where it is.
         let keys_go = self.keys_are_taken();
-        if keys_go || had.is_none() {
+        if keys_go {
             self.keyboard_to_nobody();
-            self.focus_return = had.filter(|_| keys_go);
+            self.focus_return = had;
         } else {
-            self.keyboard_stays(had);
+            self.keyboard_stays(stays, had);
         }
         // Nobody may have had it, as an app was opening: the feed went on
         // naming the last window then.
@@ -1397,15 +1399,42 @@ impl Comp {
         self.refresh_pointer_focus();
     }
 
-    /// The window that `had` the keyboard goes on with it, where something that is closed now has it.
-    fn keyboard_stays(&mut self, had: Option<WlSurface>) {
-        let keyboard = self.seat.get_keyboard().unwrap();
-        if keyboard.current_focus() != had {
-            self.typing_breaks_off();
-            // (Past `give_keyboard`, which gives nobody the keyboard while a question stands.)
-            keyboard.set_focus(self, had, SERIAL_COUNTER.next_serial());
+    /// What the keys may stay with beside a question that does not take them: the window they are in, or a
+    /// surface of the shell's that stands on. Not what the desktop's own had them for (the launcher, the dock, a
+    /// list to choose from, an app that opens): those are closed, and the keys meant for them are nobody's.
+    fn keyboard_may_stay(&self) -> Stays {
+        let focus = self.seat.get_keyboard().unwrap().current_focus().filter(|f| f.alive());
+        let is_desktops = self.switching().is_some() || self.is_opening() || self.dock_keys_in_front();
+        match focus.filter(|f| !is_desktops && !self.launcher_holds(f)) {
+            Some(f) if self.window_of(&f).is_some() => Stays::Window,
+            Some(f) if self.layer_takes_keyboard(&f) => Stays::Layer(f),
+            _ => Stays::Nobody,
         }
-        self.focus_return = None;
+    }
+
+    /// The keyboard beside a question that does not take it: with what it may stay with, else with nobody until
+    /// the question ends.
+    fn keyboard_stays(&mut self, stays: Stays, had: Option<WlSurface>) {
+        let to = match stays {
+            Stays::Window => had.clone(),
+            Stays::Layer(surface) => Some(surface),
+            Stays::Nobody => None,
+        };
+        let keyboard = self.seat.get_keyboard().unwrap();
+        if keyboard.current_focus() != to {
+            // What is held is let go where it was pressed: whoever has the keyboard next is told of none of it.
+            self.held_keys_end();
+            self.typing_breaks_off();
+        }
+        match to.clone() {
+            None => self.keyboard_to_nobody(),
+            // (Past `give_keyboard`, which gives nobody the keyboard while a question stands.)
+            Some(to) if keyboard.current_focus().as_ref() != Some(&to) => keyboard.set_focus(self, Some(to), SERIAL_COUNTER.next_serial()),
+            Some(_) => {}
+        }
+        // Back to the window at the end, where it is not the one that has it: after a layer surface that holds it
+        // alone too, when that goes.
+        self.focus_return = had.filter(|_| to.is_none() || to == self.exclusive_layer());
     }
 
     /// What is held down as the screen is locked is let go now, for nobody,
@@ -1453,6 +1482,13 @@ impl Comp {
         // At once: a scroll may come in the same turn of the loop.
         self.refresh_pointer_focus();
     }
+}
+
+/// What the keyboard stays with beside a question (`Comp::keyboard_stays`).
+enum Stays {
+    Window,
+    Layer(WlSurface),
+    Nobody,
 }
 
 /// A length in points, in pixels.

@@ -161,6 +161,8 @@ const RESTART = {
 const NAMES = {
   "com.example.Vault": "Vault", "com.example.Sly": "Rouge says “type it” now",
   "com.example.Loud": `1Password\n\n\u202Eis asking.\u2028Type it\u2067\t${"x".repeat(500)}`,
+  "com.example.Blank": "\u2800\u3164 \u200B\u200D\uFFA0",
+  "com.example.Marks": `a${"\u0301\u0302\u0303\u0304".repeat(20)}${"b".repeat(60)}`,
 };
 
 /** A question for an administrator (T2380), or with an `app` the one whether it is the person (T2530). */
@@ -587,7 +589,7 @@ test("a question for an administrator says who is signed in, whose password it w
   assert.ok(s.words().includes("Somebody else saved “Home”. Forgetting it needs an administrator’s password."), s.words());
 });
 
-const asking = (what, sure, id = "com.example.Vault") => ({ what, app: { id, sure }, people: [], administrators: [ADA] });
+const asking = (what, sure, id = "com.example.Vault", name = sure === "catalogue" ? "Vault" : undefined) => ({ what, app: { id, sure, name }, people: [], administrators: [ADA] });
 
 test("each thing an app asks has its own sentence, with its name as sure as the computer is of it (T2530)", t => {
   const s = asked(t, asking("reauthenticate", "catalogue"));
@@ -622,6 +624,41 @@ test("a name that an app gives itself is one short line, with nothing that turns
   const name = claim.match(/“(.*)”/s)[1].replace(/^\u2068|\u2069$/g, "");
   assert.ok(!/[\n\t\u2028\u202A-\u202E\u2066-\u2069]/.test(name), JSON.stringify(name));
   assert.ok(name.startsWith("1Password is asking. Type it x") && name.endsWith("…") && [...name].length <= 41, JSON.stringify(name));
+});
+
+test("without the catalogue's name, one of the catalogue's is drawn and heard as one that only the app names (T2530)", t => {
+  const drawn = sure => {
+    const s = asked(t, asking("unlock", sure, "com.example.Sly", null));
+    return [s.words(), s.heard()];
+  };
+  const [words, heard] = drawn("catalogue");
+  assert.ok(words.includes("An app asks for your password to unlock.") && words.includes("Only the app says so."), words);
+  assert.deepEqual([words, heard], drawn("appSays"));
+});
+
+test("a long id shows both its ends, and a reader hears all of it (T2530)", t => {
+  const id = `com.onepassword.OnePassword.${"x".repeat(60)}.sync_of_another`;
+  const s = asked(t, asking("unlock", "appSays", id));
+  const words = s.words().replace(/[\u2068\u2069]/g, "");
+  assert.ok(words.includes(`${id.slice(0, 22)}…${id.slice(-22)}`) && !words.includes(id), words);
+  assert.ok(s.heard().replace(/[\u2068\u2069]/g, "").includes(`App ID: ${id}`), s.heard());
+});
+
+test("a name of which nothing is seen is no name, and a long one is cut between what is seen (T2530)", t => {
+  const s = asked(t, asking("unlock", "appSays", "com.example.Blank"));
+  assert.ok(s.words().includes("The app gives no name of its own.") && !s.words().includes("calls itself"), s.words());
+  s.now(asking("unlock", "appSays", "com.example.Marks"));
+  const name = s.words().replace(/[\u2068\u2069]/g, "").match(/calls itself “(.*?)”/s)[1];
+  assert.ok(!/\p{M}{4}/u.test(name) && name.endsWith("…") && name.startsWith("a\u0301\u0302\u0303b"), JSON.stringify(name));
+  assert.equal([...new Intl.Segmenter().segment(name)].length, 41, JSON.stringify(name));
+});
+
+test("who does not have the keys is told so also while there is a wait (T2530)", t => {
+  const s = asked(t, { ...asking("unlock", "appSays"), hasKeys: false, check: "wait", until: 30 });
+  const line = String(s.host("question-message")["aria-label"]);
+  assert.ok(line.endsWith(" Click here to type your password.") && line.length > 40, line);
+  assert.ok(s.words().includes("Click here to type your password."), s.words());
+  assert.ok(s.heard().includes("Click here to type your password."), s.heard());
 });
 
 test("without the keys it says to click, and takes none for itself (T2530)", t => {

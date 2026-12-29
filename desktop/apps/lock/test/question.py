@@ -395,8 +395,19 @@ def run(work, bus):
         check("question.the-persons-own-password-is-sent", sent and accounts.says("confirm") and is_gone(), {"sent": sent, "said": accounts.heard[-1]})
         accounts.ended("answered")
 
-        # Later, with a name that the computer is sure of.
+        # One of the catalogue's whose line brings no name is as one that only the app names.
         accounts.puts(**{**own, "what": "unlock"}, sure="catalogue")
+        accounts.says("asked")
+        counts()
+        ok, saw = says(title="Unlock with Your Password?", line="Click here to type your password.")
+        check("question.a-catalogues-without-its-name-is-the-apps-word", ok and "An app asks for your password to unlock." in saw["drawn"] and claim in saw["drawn"], saw)
+        click(*middle("question-cancel"))
+        accounts.says("decline", why="person")
+        is_gone()
+        accounts.ended("declined")
+
+        # Later, with the catalogue's own name in the line.
+        accounts.puts(**{**own, "what": "unlock"}, sure="catalogue", app_name="Vault Keeper")
         accounts.says("asked")
         counts()
         ok, saw = says(title="Unlock with Your Password?", line="Click here to type your password.")

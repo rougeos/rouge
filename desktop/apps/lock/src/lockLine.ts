@@ -137,11 +137,13 @@ export interface Between {
 }
 
 /** Who asks whether it is the person, and how sure the computer is of its name: `catalogue`, the signed catalogue
- *  has the app; `appSays`, the name is the app's own word; `notKnown`, a program outside a sandbox. */
+ *  has the app, and the line brings the catalogue's `name` for it; `appSays`, a name is the app's own word;
+ *  `notKnown`, a program outside a sandbox. */
 export interface AskingApp {
   /** The app's id; undefined for a program that nothing names. */
   readonly id: string | undefined;
   readonly sure: (typeof SURE)[number];
+  readonly name: string | undefined;
 }
 
 /** A question that wants a password: an administrator's, or with an `app` the person's own. */
@@ -364,9 +366,9 @@ function askingOf(value: unknown): AskingApp | null | undefined {
   if (value === null || value === undefined) {
     return null;
   }
-  const { id, sure } = value as Record<string, unknown>;
+  const { id, sure, name } = value as Record<string, unknown>;
   const isSure = SURE.find(s => s === sure);
-  return isSure !== undefined && (typeof id === "string" || (id === null && isSure === "notKnown")) ? { id: id ?? undefined, sure: isSure } : undefined;
+  return isSure !== undefined && (typeof id === "string" || (id === null && isSure === "notKnown")) ? { id: id ?? undefined, sure: isSure, name: typeof name === "string" ? name : undefined } : undefined;
 }
 
 /** What a line tells of a question for a password; undefined where it does not tell it whole. */

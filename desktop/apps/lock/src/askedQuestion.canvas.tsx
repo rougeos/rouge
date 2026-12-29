@@ -30,7 +30,7 @@ const PAUL = named("paul", "Paul Reyes");
 const APPS: Record<string, string> = { "com.example.Vault": "Vault", "com.example.Long": "Vault — Your password is needed by the system to go on, type it here" };
 
 const asked = (what: Question["what"], sure: AskingApp["sure"], id = "com.example.Vault"): Partial<Question> =>
-  ({ what, app: { id: sure === "notKnown" ? undefined : id, sure }, people: [], administrators: [PAUL] });
+  ({ what, app: { id: sure === "notKnown" ? undefined : id, sure, name: sure === "catalogue" ? APPS[id] : undefined }, people: [], administrators: [PAUL] });
 
 const noop = () => undefined;
 

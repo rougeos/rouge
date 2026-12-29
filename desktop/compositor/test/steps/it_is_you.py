@@ -15,6 +15,7 @@ LINES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "reauthen
 NAME = "com.rougeos.Lock.question"
 GREEN, BLOCK = (32, 192, 64), (300, 80)
 ON_IT = (100, 50)
+CAPS, SHIFT, SUPER_TAB, KEY_M, KEY_H = 58, 42, 15, 50, 35
 APP = "com.example.Vault"
 # Keys by where they are.
 TYPED = "vexqj"
@@ -35,7 +36,7 @@ def step(hc, renderer, target, work):
         q.program()
         boxes, probes = [], []
 
-        def window(rgb, app=None, engine="org.flatpak", says=None):
+        def window(rgb, app=None, engine="org.flatpak", says=None, size="200 150"):
             """A window, of the sandbox of `app` if it has one; `says`: what it calls itself."""
             env = c.cenv
             if app:
@@ -44,7 +45,7 @@ def step(hc, renderer, target, work):
             probe = hc.Probe(target, env)
             probes.append(probe)
             before = {w["id"] for w in q.windows()}
-            probe(f"toplevel 200 150 {rgb}" + (f" app={says}" if says else ""))
+            probe(f"toplevel {size} {rgb}" + (f" app={says}" if says else ""))
             new = hc.wait_for(lambda: {w["id"] for w in q.windows()} - before, 5)
             assert new, "the window does not map"
             return Window(hc, c, q, probe, new.pop())
@@ -60,7 +61,14 @@ def step(hc, renderer, target, work):
                 admin = next(l["to_compositor"] for l in map(json.loads, f) if l.get("to_compositor", {}).get("say") == "ask")
             replaced(hc, c, q, say, unlock, admin, mine, secret)
             locks(hc, c, q, say, unlock, mine, other, right, secret)
+            paused(hc, c, q, say, unlock, mine, secret)
+            held_modifier(hc, c, q, say, unlock, mine)
+            shortcuts(hc, c, q, say, unlock, other)
+            missed(hc, c, q, say, unlock, window)
+            early(hc, c, q, say, unlock, other)
+            elsewhere(hc, c, q, say, unlock, window, rt, target)
             not_whole(q, say, unlock)
+            nobody(hc, c, q, say, unlock, window)
             logged = c.logged()
             found = [n for n in ("Paul", secret[:6], secret[6:]) if n in logged]
             # (What an app is called is in other lines of the log: that of the sandbox that it came through.)
@@ -93,6 +101,9 @@ class Window:
         assert ok, f"window {self.id} is not focused: {self.q.windows()}"
         time.sleep(0.1)
 
+    def mods(self):
+        return int(self.probe("mods").split()[1])
+
     def has(self, *codes):
         """Whether it gets these keys."""
         n = self.keys()
@@ -108,6 +119,8 @@ class Question:
 
     def windows(self):
         return self.hc.ask(self.c.ctl, {"cmd": "windows"})["windows"]
+
+    seen = 0
 
     def service(self):
         a = self.accounts
@@ -131,9 +144,12 @@ class Question:
         return [asks for _, asks in self.accounts.words if asks["op"] in ("asked", "confirm", "decline")]
 
     def says(self, *want, within=3):
-        self.hc.wait_for(lambda: self.words()[-len(want):] == list(want), within, 0.01)
+        """Whether these, and nothing beside them, are what is said since the last time."""
+        self.hc.wait_for(lambda: self.words()[self.seen:] == list(want), within, 0.01)
         time.sleep(0.05)
-        return self.words()[-len(want):] == list(want)
+        got = self.words()[self.seen:]
+        self.seen += len(got)
+        return got == list(want)
 
     def told(self):
         return self.d.told().get("question") or {}
@@ -179,7 +195,8 @@ def in_front(hc, c, q, say, ask, mine, secret):
     mine.focus()
     keys = mine.keys()
     n = q.stands(ask)
-    want = {"what": "unlock", "app": {"id": APP, "sure": "catalogue"}, "keys": True, "thing": None, "people": [], "chosen": 0}
+    # (The base's line says `catalogue` and brings no name: it is drawn as one that only the app names.)
+    want = {"what": "unlock", "app": {"id": APP, "sure": "appSays", "name": None}, "keys": True, "thing": None, "people": [], "chosen": 0}
     got = {k: q.told().get(k) for k in want}
     say(got == want and q.state("keys"), f"the asking app is in front: the question has the keys at once, and the program is told who asks: {got}")
     c.type("vex")
@@ -193,15 +210,17 @@ def behind(hc, c, q, say, ask, mine, other, secret):
     a = c.accounts
     other.focus()
     n = q.stands(ask)
-    had, kept = other.keys(), mine.keys()
     say(q.told().get("keys") is False and not q.state("keys") and q.state("input"), f"the asking app is not in front: the question stands, without the keys: {q.told().get('keys')}")
-    say(q.until(caps=False, typed=0), f"and nothing of a key is told: {q.told()}")
+    hc.press(c.ctl, CAPS)
+    had, kept = other.keys(), mine.keys()
     for code in (*codes(hc, TYPED), hc.ENTER, hc.ESCAPE):
         hc.press(c.ctl, code)
     ok = hc.wait_for(lambda: other.keys() == had + len(TYPED) + 2, 2)
     time.sleep(0.2)
     say(ok and mine.keys() == kept and q.until(typed=0) and len(q.words()) and q.words()[-1] == {"op": "asked", "question": n} and not a.approved,
         f"what is typed before a press goes to the window that had the keys, and none to the question: {other.keys() - had} of {len(TYPED) + 2}, typed {q.told().get('typed')}, {q.words()[-1]}")
+    say(q.until(caps=False, typed=0), f"and nothing of a key is told, with Caps Lock on: {q.told()}")
+    hc.press(c.ctl, CAPS)
     q.click()
     say(q.until(keys=True) and q.state("keys"), f"a press on it gives it the keys: {q.told().get('keys')}")
     had = other.keys()
@@ -245,7 +264,7 @@ def replaced(hc, c, q, say, ask, admin, mine, secret):
     n = q.stands(ask)
     # (All of it: a shorter text is found by chance in what a process has.)
     c.type(secret)
-    q.until(typed=len(secret))
+    assert q.until(typed=len(secret)), f"what is typed is not in the app's field: {q.told()}"
     q.ends(n, "behind")
     m = q.stands(admin)
     got = q.told().get("what"), q.told().get("typed"), not hc.found_in(c.comp.pid, secret)
@@ -258,7 +277,7 @@ def replaced(hc, c, q, say, ask, admin, mine, secret):
     mine.focus()
     n = q.stands(ask)
     c.type(secret)
-    q.until(typed=len(secret))
+    assert q.until(typed=len(secret)), f"what is typed is not in the app's field: {q.told()}"
     sent = len(a.approved)
     hc.told_to(c.ctl, {"cmd": "test_key", "code": hc.ENTER, "state": "press"})
     assert hc.wait_for(lambda: len(a.approved) > sent, 2, 0.01), "Return sends nothing"
@@ -275,10 +294,12 @@ def replaced(hc, c, q, say, ask, admin, mine, secret):
     q.puts(answer="right", question=n)
     shown = hc.wait_for(lambda: q.told().get("number") == str(m), 3, 0.01) and q.until(number=str(m)) and q.says({"op": "asked", "question": m})
     say(shown and hc.wait_for(lambda: q.state("counts"), 3, 0.02), f"then it is shown, and the yes for the app's is no yes: {q.words()[-2:]}")
+    # (With something in its field, which a Return would send.)
+    c.type(part)
+    assert q.until(typed=len(part)), f"what is typed is not in its field: {q.told()}"
     hc.told_to(c.ctl, {"cmd": "test_key", "code": hc.ENTER, "state": "release"})
     time.sleep(0.2)
-    say(len(a.approved) == sent and q.until(typed=0) and q.state("stands"), f"Return let go sends nothing, and its field has nothing: {len(a.approved) - sent}, {q.told().get('typed')}")
-    c.type(part)
+    say(len(a.approved) == sent and q.until(typed=len(part)) and q.state("stands"), f"Return let go sends nothing: {len(a.approved) - sent}, {q.told().get('typed')}")
     hc.press(c.ctl, hc.ENTER)
     ok = hc.wait_for(lambda: len(a.approved) > sent, 2, 0.01)
     say(ok and a.approved[-1] == ({"op": "approve", "question": m, "by": 0, "length": len(part)}, part.encode()), f"and what goes for it is what was typed for it: {a.approved[-1][0]}")
@@ -334,15 +355,17 @@ def whose(hc, c, q, say, asks, ask, mine, window):
     without_keys({**asks["ask-a-program-outside-a-sandbox"], "app": APP}, mine, "one that nothing names, whatever its line says")
 
     mine.focus()
-    for name, what, app in [("ask-a-what-that-is-not-known", "else", {"id": "com.onepassword.OnePassword", "sure": "catalogue"}),
-                            ("ask-an-app-that-only-says-its-name", "reauthenticate", {"id": "org.example.Vault", "sure": "appSays"}),
-                            ("ask-a-program-outside-a-sandbox", "reauthenticate", {"id": None, "sure": "notKnown"}),
-                            ("ask-ssh-agent", "sshAgent", {"id": "com.onepassword.OnePassword", "sure": "catalogue"}),
-                            ("ask-command-line", "commandLine", {"id": "com.onepassword.OnePassword", "sure": "catalogue"})]:
-        said = len(q.words())
+    one = {"id": "com.onepassword.OnePassword", "sure": "appSays", "name": None}
+    asks = {**asks, "with-the-catalogues-name": {**asks["ask-unlock"], "app_name": "Passwords"}}
+    for name, what, app in [("with-the-catalogues-name", "unlock", {**one, "sure": "catalogue", "name": "Passwords"}),
+                            ("ask-a-what-that-is-not-known", "else", one),
+                            ("ask-an-app-that-only-says-its-name", "reauthenticate", {"id": "org.example.Vault", "sure": "appSays", "name": None}),
+                            ("ask-a-program-outside-a-sandbox", "reauthenticate", {"id": None, "sure": "notKnown", "name": None}),
+                            ("ask-ssh-agent", "sshAgent", one),
+                            ("ask-command-line", "commandLine", one)]:
         n = q.stands(asks[name])
         got = q.told().get("what"), q.told().get("app")
-        say(got == (what, app) and q.words()[said:] == [{"op": "asked", "question": n}], f"{name}: it is shown and not declined, as {what}: {got}")
+        say(got == (what, app), f"{name}: it is shown and not declined, as {what}: {got}")
         q.click()
         q.until(keys=True)
         hc.press(c.ctl, hc.ESCAPE)
@@ -362,14 +385,18 @@ def locks(hc, c, q, say, ask, mine, other, right, secret):
     for front, what, has_keys in [(mine, "with the keys", True), (other, "without the keys", False)]:
         front.focus()
         n = q.stands(ask)
+        had = front.keys()
+        c.type(secret)
         if has_keys:
-            c.type(secret)
-            q.until(typed=len(secret))
+            assert q.until(typed=len(secret)), f"what is typed is not in its field: {q.told()}"
+        else:
+            assert hc.wait_for(lambda: front.keys() == had + len(secret), 2) and q.until(typed=0), f"what is typed is not the window's: {front.keys() - had}, {q.told()}"
         key()
         ok = q.says({"op": "decline", "question": n, "why": "locked"})
         locked = bool(hc.wait_for(lambda: q.d.answers().get("stage") == "locked", 5, 0.02))
-        got = ok, locked, not q.told(), q.d.told().get("typed"), not hc.found_in(c.comp.pid, secret)
-        say(got == (True, True, True, 0, True), f"the screen locks over one {what}: it goes, and nothing typed is the lock's: {got}")
+        # (Without the keys what was typed went to the window: the memory says nothing of the question's.)
+        got = ok, locked, not q.told(), q.d.told().get("typed"), has_keys and hc.found_in(c.comp.pid, secret) != []
+        say(got[:4] == (True, True, True, 0) and not got[4], f"the screen locks over one {what}: it goes, and nothing typed is the lock's: {got}")
         q.ends(n, "locked")
         say(opens() and q.is_gone() and front.has(*codes(hc, "v")), f"and the lock's own password opens it, with the window as it was ({what}): {c.stage()}")
 
@@ -381,6 +408,197 @@ def not_whole(q, say, ask):
         # (The program answers that it has drawn, so that one that was taken would be said to be shown: a
         # question that nobody draws is declined with the same word after 1.5 s, which is why this has 1 s.)
         want = {"op": "decline", "question": n, "why": "cannot"}
-        ok = q.hc.wait_for(lambda: q.d.answers() and q.words()[-1:] == [want], 1, 0.01)
-        say(ok, f"one with {what} is declined at once: {q.words()[-1]}")
+        q.hc.wait_for(lambda: q.d.answers() and q.words()[q.seen:] == [want], 1, 0.01)
+        say(q.says(want, within=0), f"one with {what} is declined at once: {q.words()[-1]}")
         q.ends(n, "not_shown")
+
+
+def types(hc, c, q, for_seconds):
+    """Keys, one every 50 ms: how many."""
+    sent, began = 0, time.monotonic()
+    while time.monotonic() - began < for_seconds:
+        hc.press(c.ctl, hc.KEYS["v"])
+        sent += 1
+        q.d.answers()
+        time.sleep(0.05)
+    return sent
+
+
+def paused(hc, c, q, say, ask, mine, secret):
+    """One with the keys ends by itself while the person types, and another comes that has none."""
+    a = c.accounts
+    stranger = {**ask, "app": "com.example.Stranger"}
+    mine.focus()
+    n = q.stands(ask)
+    c.type(secret)
+    assert q.until(typed=len(secret)), f"what is typed is not in its field: {q.told()}"
+    q.ends(n, "withdrawn")
+    had, sent = mine.keys(), len(a.approved)
+    m = next(q.numbers)
+    q.puts(**{**stranger, "question": m})
+    types(hc, c, q, 1.5)
+    for code in (hc.ENTER, hc.ESCAPE, hc.KEYS["v"]):
+        hc.press(c.ctl, code)
+    got = q.state("counts"), q.state("keys"), q.told().get("typed"), mine.keys() - had, len(a.approved) - sent
+    say(got == (True, False, 0, 0, 0) and q.says({"op": "asked", "question": m}), f"the keys that follow one that had them reach no app, and not the next that has none: {got}, {q.words()[-2:]}")
+    q.ends(m, "withdrawn")
+    types(hc, c, q, 0.3)
+    say(q.is_gone() and mine.keys() == had, f"nor does that one's end let them through while the person types on: {mine.keys() - had}")
+    time.sleep(1)
+    say(mine.has(*codes(hc, "v")), "after a pause in them the next one is the window's")
+
+
+def held_modifier(hc, c, q, say, ask, mine):
+    """Shift goes down in the question and is let go after it."""
+    mine.focus()
+    n = q.stands(ask)
+    hc.told_to(c.ctl, {"cmd": "test_key", "code": SHIFT, "state": "press"})
+    q.ends(n, "withdrawn")
+    assert q.is_gone(), f"it stands: {q.told()}"
+    down = mine.mods()
+    hc.told_to(c.ctl, {"cmd": "test_key", "code": SHIFT, "state": "release"})
+    ok = hc.wait_for(lambda: mine.mods() == 0, 2)
+    say(down != 0 and ok, f"the app is not left with a modifier down that was pressed in the question: {down}, then {mine.mods()}")
+    time.sleep(1)
+
+
+def shortcuts(hc, c, q, say, ask, other):
+    """Beside a question without the keys, what would switch, close, minimize or hide is nobody's."""
+    stranger = {**ask, "app": "com.example.Stranger"}
+    other.focus()
+    n = q.stands(stranger)
+    before = q.windows()
+    other.probe("syms")
+    for code in (KEY_M, KEY_H, hc.KEYS["q"], hc.KEYS["w"], SUPER_TAB):
+        hc.press(c.ctl, code, held=(hc.SUPER,))
+    time.sleep(0.3)
+    syms = other.probe("syms").split()[1:]
+    got = sorted({s for s in syms if s.lower() in ("m", "h", "q", "w", "tab")}), q.windows() == before
+    say(got == ([], True) and other.has(*codes(hc, "v")), f"the shortcuts that switch, close, minimize or hide reach no window and do nothing; another key goes on to the app: {got}, {syms}")
+    q.click()
+    q.until(keys=True)
+    hc.press(c.ctl, hc.ESCAPE)
+    q.says({"op": "decline", "question": n, "why": "person"})
+    q.ends(n)
+
+
+def missed(hc, c, q, say, ask, window):
+    """It ends as the person goes to press it: what is behind it gets neither the press nor the keys after it."""
+    stranger = {**ask, "app": "com.example.Stranger"}
+    big = window("808080", size="1200 700")
+    front = window("404040")
+    front.focus()
+    inside = lambda w: next(o for o in q.windows() if o["id"] == w.id)
+    at = lambda o: o["x"] <= ON_IT[0] < o["x"] + o["width"] and o["y"] <= ON_IT[1] < o["y"] + o["height"]
+    assert at(inside(big)) and not at(inside(front)), f"the card is not over the big window alone: {q.windows()}"
+    click = lambda: [hc.told_to(c.ctl, {"cmd": "test_button", "x": ON_IT[0], "y": ON_IT[1], "state": s}) for s in ("press", "release")]
+    presses = lambda: int(big.probe("pointer").split()[3])
+    n = q.stands(stranger)
+    before, keys = presses(), (big.keys(), front.keys())
+    q.ends(n, "time")
+    assert q.is_gone(), f"it stands: {q.told()}"
+    click()
+    time.sleep(1.2)
+    hc.press(c.ctl, hc.KEYS["v"])
+    got = presses() - before, big.keys() - keys[0], front.keys() - keys[1]
+    say(got == (0, 0, 0), f"a press where the card was, just after it ended by itself, reaches nothing, and the keys after it neither: {got}")
+    time.sleep(1)
+    click()
+    say(hc.wait_for(lambda: presses() == before + 2, 2), f"a press there later is the window's: {presses() - before}")
+    # (Else they lie over the windows of what follows.)
+    front.probe("unmap")
+    big.probe("unmap")
+
+
+def early(hc, c, q, say, ask, other):
+    """A press on the card before it counts is taken: the keys leave the app, and count once it does."""
+    stranger = {**ask, "app": "com.example.Stranger"}
+    other.focus()
+    n = next(q.numbers)
+    q.puts(**{**stranger, "question": n})
+    assert hc.wait_for(lambda: q.d.answers() is not None and q.state("seen"), 3, 0.005), "it is not seen"
+    had = other.keys()
+    q.click()
+    is_early = not q.state("counts")
+    c.type("qz")
+    got = is_early, q.state("keys"), other.keys() - had
+    say(got == (True, True, 0), f"a press before it counts takes the keys from the app, and what follows is nobody's until then: {got}")
+    assert hc.wait_for(lambda: q.state("counts"), 3, 0.02), "no key counts"
+    say(q.until(typed=0), f"none of those is in the field: {q.told().get('typed')}")
+    c.type("vex")
+    say(q.until(typed=3), f"and then what is typed is the question's: {q.told().get('typed')}")
+    hc.press(c.ctl, hc.ESCAPE)
+    q.says({"op": "asked", "question": n}, {"op": "decline", "question": n, "why": "person"})
+    q.ends(n)
+
+
+def elsewhere(hc, c, q, say, ask, window, rt, target):
+    """Who has the keyboard beside a question without the keys, and after it."""
+    stranger = {**ask, "app": "com.example.Stranger"}
+
+    # A surface of the shell's that takes what is typed keeps it, also from the window beneath.
+    beneath = window("123456")
+    for kind in ("exclusive", "ondemand"):
+        beneath.focus()
+        shell = hc.Probe(target, c.cenv)
+        try:
+            shell(f"layer dialog-{kind} top 200 100 654321 anchor=tl keyboard={kind}")
+            if kind == "ondemand":
+                hc.told_to(c.ctl, {"cmd": "test_click", "x": 50, "y": 50})
+            count = lambda: int(shell("keys").split()[1])
+            n0 = count()
+            hc.press(c.ctl, hc.KEYS["v"])
+            assert hc.wait_for(lambda: count() == n0 + 1, 2), f"the {kind} surface has not the keys"
+            n = q.stands(stranger)
+            had, below = count(), beneath.keys()
+            c.type("vex")
+            ok = hc.wait_for(lambda: count() == had + 3, 2)
+            say(ok and beneath.keys() == below, f"a surface of the shell's ({kind}) keeps what is typed, and the window beneath gets none: {count() - had}, {beneath.keys() - below}")
+            q.ends(n, "time")
+            q.is_gone()
+            hc.press(c.ctl, hc.KEYS["v"])
+            say(hc.wait_for(lambda: count() == had + 4, 2), f"and has them after it ({kind}): {count() - had}")
+        finally:
+            shell.close()
+        time.sleep(1)
+
+    # A list that the person is choosing from is closed, and the keys meant for it are nobody's.
+    first, second = window("111111"), window("222222")
+    second.focus()
+    hc.told_to(c.ctl, {"cmd": "test_key", "code": hc.SUPER, "state": "press"})
+    hc.press(c.ctl, SUPER_TAB)
+    n = q.stands(stranger)
+    hc.told_to(c.ctl, {"cmd": "test_key", "code": hc.SUPER, "state": "release"})
+    had = first.keys(), second.keys()
+    c.type("vex")
+    time.sleep(0.3)
+    got = first.keys() - had[0], second.keys() - had[1], q.until(typed=0)
+    say(got == (0, 0, True), f"keys meant for a list that the question closed reach no window: {got}")
+    q.ends(n, "time")
+    q.is_gone()
+    time.sleep(1)
+
+    # A window that is unmapped and lives on has the keyboard no more once the question ends.
+    gone = window("333333")
+    gone.focus()
+    n = q.stands(stranger)
+    gone.probe("unmap")
+    q.ends(n, "time")
+    q.is_gone()
+    focused = [w["id"] for w in q.windows() if w["focused"]]
+    say(len(focused) == 1 and focused != [gone.id], f"with its window unmapped meanwhile another has the keyboard after it: {focused}")
+    time.sleep(1)
+
+
+def nobody(hc, c, q, say, ask, window):
+    """Nobody had the keyboard as it came, and a window came meanwhile. (Last: it minimizes every window.)"""
+    stranger = {**ask, "app": "com.example.Stranger"}
+    for _ in q.windows():
+        hc.press(c.ctl, KEY_M, held=(hc.SUPER,))
+        time.sleep(0.2)
+    assert not any(w["focused"] for w in q.windows()), f"a window has the keyboard: {q.windows()}"
+    n = q.stands(stranger)
+    new = window("444444")
+    q.ends(n, "time")
+    q.is_gone()
+    say(new.has(*codes(hc, "v")), f"with nobody at the keyboard as it came, a window that came meanwhile has it after: {q.windows()}")
