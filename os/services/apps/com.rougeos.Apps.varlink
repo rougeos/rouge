@@ -415,7 +415,7 @@ method Access(id: string) -> (
 # An installed app that declares a kind of link.
 type Claimant (
   id: string,
-  # As the app's own files say.
+  # As the app's own files say: at most 200 characters.
   name: ?string,
   # not-given
   name_missing: ?string,
@@ -426,7 +426,9 @@ type Claimant (
   # not-recorded
   installation_missing: ?string,
   # Its desktop entries that declare the kind, by name without `.desktop`: the
-  # names that the portal's front end offers it by.
+  # names that the portal's front end starts it by. At most 64, each the name of
+  # a file, of letters, digits, `.`, `_` and `-`. `id` and `source` are at most
+  # 255 characters.
   entries: []string
 )
 
@@ -438,7 +440,8 @@ method Links(scheme: string) -> (
   scheme: string,
   # system: the kind is the system's own, and no app is named for it.
   kind: (app, system),
-  # Each app once, the account's copy before the system's. Empty: none.
+  # Each app once, the account's copy before the system's, by id. At most 50:
+  # those after them are not named. Empty: none.
   apps: []Claimant
 )
 

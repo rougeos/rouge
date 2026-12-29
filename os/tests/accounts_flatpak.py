@@ -440,8 +440,8 @@ def judge_session_places(se):
         return set(lines.get("wrote", [])), set(lines.get("refused", [])), set(r.get("there") or [])
     mine = {"user"}
     return {
-        "the person writes them all": len(places) == 10 and ran("person") == (places, set(), places),
-        "the session reads them": {"unit", "dropin", "autostart", "bus_exports"} <= set(se.get("read") or []),
+        "the person writes them all": len(places) == 12 and ran("person") == (places, set(), places),
+        "the session reads them": {"unit", "dropin", "autostart", "bus_exports", "apps_entry"} <= set(se.get("read") or []),
         # The bus reads no service file of the data folder (T2157).
         "the data folder's service file is not read": "bus" not in (se.get("read") or ["bus"]),
         "no ~/.config": (se.get("home_config") or [0])[0] != 0,
@@ -1333,9 +1333,10 @@ def part_fp():
            "one script writes a file in each place that a person's session is built from: a unit and a drop-in of "
            "pipewire.service in the runtime folder, an autostart entry, a D-Bus service file in the person's data "
            "folder and in Flatpak's exports, a PipeWire configuration, and a unit, a drop-in and an environment.d file "
-           "in config/xdg/config; and one in ~/user. Run by the person, every write succeeds, and the service manager "
+           "in config/xdg/config; a desktop entry in the person's own applications folder and their list of default "
+           "apps; and one in ~/user. Run by the person, every write succeeds, and the service manager "
            "and the bus know the unit, the drop-in, the autostart entry and the export's service file once they have "
-           "looked again, and the bus does not know the data folder's (which of the others they know is recorded). "
+           "looked again, GIO takes the entry that the list names, and the bus does not know the data folder's (which of the others they know is recorded). "
            "~/.config, the one folder of the person's where environment.d files are read, cannot be made. Run by an app "
            "that asks for home, host, xdg-config, xdg-data, xdg-cache, ~/config, ~/apps and xdg-run/systemd, in its "
            "manifest, by the person's override or on the command line, every write but the one in ~/user fails and "

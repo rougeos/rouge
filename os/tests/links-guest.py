@@ -409,15 +409,15 @@ def links_call(scheme):
     return json.loads(said.rstrip(b"\0"))
 
 
-def chosen(declaring, choices, asker, browser):
+def chosen(declaring, asker, browser):
     """The stand-in's answer for a link of an app's own kind: the entry to open it with, or None. It stands for the
     desktop's half (os/docs/apps-service.md, "For the desktop's half"): the asker is the person's browser, one app
-    alone declares the kind, and its entry is one the front end offers."""
+    alone declares the kind. What the front end offers is not looked at."""
     parameters = declaring.get("parameters", {})
     apps = parameters.get("apps", []) if "error" not in declaring and parameters.get("kind") == "app" else []
     if not asker or asker != browser or len(apps) != 1:
         return None
-    return min((entry for entry in apps[0]["entries"] if entry in choices), default=None)
+    return min(apps[0]["entries"], default=None)
 
 
 def read_request(body):
@@ -516,7 +516,7 @@ def standin(choices_path):
             asker, choices, content = read_request(body)
             entry = None
             if content and content.startswith("x-scheme-handler/"):
-                entry = chosen(links_call(content.split("/", 1)[1]), choices, asker, browser())
+                entry = chosen(links_call(content.split("/", 1)[1]), asker, browser())
             print(f"asked by {asker} for {content}, of {choices}: {entry}", flush=True)
             if entry is None:
                 reply(number, sender, "ua{sv}", struct.pack("<II", 1, 0))

@@ -28,6 +28,11 @@ const SCHEME_MAX: usize = 255;
 /// that are read.
 const ENTRY_MAX: u64 = 256 * 1024;
 const ENTRIES_MAX: usize = 64;
+/// The most apps that one answer names, the first by id: with the bounds of
+/// each app's fields this keeps the largest answer under `wire::ANSWER_MAX`.
+pub const APPS_MAX: usize = 50;
+/// The most of a source's name that is given on, in characters.
+pub const SOURCE_MAX: usize = 255;
 
 /// A scheme as we take one: two characters or more, in small letters.
 pub fn is_scheme(s: &str) -> bool {
@@ -45,7 +50,8 @@ pub fn is_system(scheme: &str) -> bool {
 /// The desktop entries of the app `id` that declare this kind of link, by their
 /// names without `.desktop`, in order. `folder`: where the installed build has
 /// what it exports, as Flatpak rewrote it. Only a plain file that is named for
-/// the app counts, and nothing the app says while it runs.
+/// the app counts, its name of letters, digits, `.`, `_` and `-`, and nothing
+/// the app says while it runs. At most ENTRIES_MAX of them are read.
 pub fn declaring(folder: &Path, id: &str, scheme: &str) -> Vec<String> {
     let kind = format!("x-scheme-handler/{scheme}");
     let is_own = |name: &str| name.strip_prefix(id).is_some_and(|rest| rest.is_empty() || rest.starts_with('.'));
@@ -54,7 +60,7 @@ pub fn declaring(folder: &Path, id: &str, scheme: &str) -> Vec<String> {
         .flatten()
         .flatten()
         .filter_map(|entry| entry.file_name().to_str()?.strip_suffix(".desktop").map(String::from))
-        .filter(|name| is_own(name))
+        .filter(|name| is_own(name) && name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-')))
         .collect();
     names.sort();
     names.truncate(ENTRIES_MAX);
@@ -112,11 +118,43 @@ mod tests {
         entry("org.example.A.other.desktop", "MimeType=x-scheme-handler/examples;\n");
         entry("org.example.A.action.desktop", &format!("[Desktop Action x]\n{takes}"));
         entry("org.example.Ab.desktop", takes);
+        // Not a name of a desktop entry: it would grow sixfold in the answer.
+        entry("org.example.A.\u{1}.desktop", takes);
         entry("org.example.A.large.desktop", &format!("{takes}#{}\n", "x".repeat(ENTRY_MAX as usize)));
         std::os::unix::fs::symlink("org.example.A.desktop", folder.join("org.example.A.link.desktop")).unwrap();
         assert_eq!(declaring(&folder, "org.example.A", "example"), ["org.example.A", "org.example.A.links"]);
         assert_eq!(declaring(&folder, "org.example.B", "example"), [""; 0]);
         assert_eq!(declaring(&folder.join("none"), "org.example.A", "example"), [""; 0]);
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    // One app cannot make the answer unreadable for the others: its entries and
+    // its texts are cut, and as many apps as an answer names fit at their worst.
+    #[test]
+    fn the_largest_answer_fits() {
+        use crate::wire::{answer, Claimant, KindOf, LinksAnswer, Place};
+        let folder = std::env::temp_dir().join(format!("rouge-apps-links-many-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        let id = format!("org.example.{}", "a".repeat(255 - 12));
+        let short = "org.example.Many";
+        for n in 0..=ENTRIES_MAX {
+            std::fs::write(folder.join(format!("{short}.{n:03}.desktop")), "[Desktop Entry]\nMimeType=x-scheme-handler/example;\n").unwrap();
+        }
+        assert_eq!(declaring(&folder, short, "example").len(), ENTRIES_MAX, "of {} that declare it", ENTRIES_MAX + 1);
+        let name = crate::names::clean(&"\u{1f600}".repeat(100_000)).unwrap();
+        assert_eq!(name.chars().count(), 200);
+        let claimant = || Claimant {
+            id: id.clone(),
+            name: Ok(name.clone()),
+            source: "\u{1}".repeat(SOURCE_MAX),
+            place: Place::Account,
+            installation: Ok("f".repeat(64)),
+            // A file's name is at most 255 bytes, `.desktop` with it.
+            entries: vec!["a".repeat(255 - ".desktop".len()); ENTRIES_MAX],
+        };
+        let all = LinksAnswer { scheme: "a".repeat(SCHEME_MAX), kind: KindOf::App, apps: (0..APPS_MAX).map(|_| claimant()).collect() };
+        answer(&all, false).unwrap();
         std::fs::remove_dir_all(&folder).unwrap();
     }
 }

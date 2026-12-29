@@ -383,7 +383,7 @@ impl Apps {
             (!entries.is_empty()).then(|| Claimant {
                 id: id.into(),
                 name: app.name.as_deref().and_then(names::clean).ok_or("not-given"),
-                source: app.source.clone(),
+                source: app.source.chars().take(links::SOURCE_MAX).collect(),
                 place,
                 installation: match place {
                     Place::Account => install_of(&self.folder(&app.piece)).map(|(name, _)| name),
@@ -392,7 +392,7 @@ impl Apps {
                 entries,
             })
         };
-        answer(KindOf::App, ids.into_iter().filter_map(claimant).collect())
+        answer(KindOf::App, ids.into_iter().filter_map(claimant).take(links::APPS_MAX).collect())
     }
 
     pub fn list(&self) -> Result<ListAnswer, Reason> {

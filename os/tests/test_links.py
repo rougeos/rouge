@@ -66,11 +66,10 @@ class StandIn(unittest.TestCase):
         one = {"parameters": {"kind": "app", "apps": [{"id": "a.b.C", "entries": ["a.b.C"]}]}}
         two = {"parameters": {"kind": "app", "apps": one["parameters"]["apps"] + [{"id": "a.b.D", "entries": ["a.b.D"]}]}}
         system = {"parameters": {"kind": "system", "apps": one["parameters"]["apps"]}}
-        self.assertEqual(guest.chosen(one, ["a.b.C", "a.b.D"], "x.Browser", "x.Browser"), "a.b.C")
-        for declaring, choices, asker, browser in (
-                (one, ["a.b.C"], "x.Other", "x.Browser"), (one, ["a.b.C"], "", None), (one, ["a.b.D"], "x", "x"),
-                (two, ["a.b.C", "a.b.D"], "x", "x"), (system, ["a.b.C"], "x", "x"), ({"error": "no"}, ["a.b.C"], "x", "x")):
-            self.assertIsNone(guest.chosen(declaring, choices, asker, browser), (declaring, choices, asker, browser))
+        self.assertEqual(guest.chosen(one, "x.Browser", "x.Browser"), "a.b.C")
+        for declaring, asker, browser in ((one, "x.Other", "x.Browser"), (one, "", None), (two, "x", "x"), (system, "x", "x"),
+                                          ({"error": "no"}, "x", "x")):
+            self.assertIsNone(guest.chosen(declaring, asker, browser), (declaring, asker, browser))
 
 
 class Rows(unittest.TestCase):
