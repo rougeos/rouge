@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-29T05:25Z
+updated: 2026-12-29T18:20Z
 ---
 
 ## Goal
@@ -60,3 +60,5 @@ It reads the processor and memory use of this account's running apps from the ke
 - 2026-12-29T05:01Z Quit and Force Quit are being switched on (T2544, the owner's wish of 28 December). The base needs nothing new for it.
   - When a desktop version with it is in the image, the test gets three rows: Quit closes an app that has a helper, Force Quit ends one that does not answer, and another person's programs stay as they are.
 - 2026-12-29T05:25Z Apps has approved its half of Quit and Force Quit (T2544). The rows for the image wait for the desktop version that has it together with T1151.
+- 2026-12-29T18:16Z Trial of Task Manager on image 28 (run 52568480452, arm64) in an own virtual machine started: making the disk.
+- 2026-12-29T18:20Z The trial moved to hosted x86_64 runners (the coordinator's word): two runs on image 28 started, one for figures and two accounts, one for installed apps and Quit.

@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T16:17Z
+updated: 2026-12-29T17:25Z
 parent: T2479
 ---
 
@@ -44,3 +44,4 @@ Giving the folder more room at 90 % of the bookkeeping put the refusals off by a
 - 2026-12-29T16:17Z The last silent case is closed. Where the disk is all given out, the other folders give a folder of small files its room, those with the most free first; none gives what it needs itself.
   - Where no room can be had, the person is now warned: the figures say that nothing is free, and Settings counts the unused rest as kept.
   - All 530 unit tests pass. The test on a real file system is red without the change and green with it. In image 29.
+- 2026-12-29T17:25Z In image 29. Its first build is ending; the full run comes right after.

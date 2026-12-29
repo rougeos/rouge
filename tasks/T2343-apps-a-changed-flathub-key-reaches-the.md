@@ -1,11 +1,11 @@
 ---
 id: T2343
 title: Apps: a changed Flathub key reaches the accounts that exist already
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T15:45Z
+updated: 2026-12-29T18:12Z
 parent: T1600
 ---
 
@@ -40,3 +40,6 @@ Two things to weigh first: that way also puts the address right, which would und
 - 2026-12-29T15:45Z Hosted trial: F30 holds 16 of 16 on an image; with the step at sign-in taken out, the two rows for Flathub's key fail.
 - 2026-12-29T15:45Z The missing test exists and is green on an image: Flathub's key is replaced, and later withdrawn, in an account that had the old one, while the person's mirror, filter and switched-off source stay, and Flathub's servers are not asked. With the step at sign-in taken out it fails.
   - The change itself is in image 28, the test in image 29. The task closes when 28 is on main.
+- 2026-12-29T17:25Z Image 28's second full run is in its tests, none red at 17:25Z; the task goes on when that image is on main.
+- 2026-12-29T18:12Z On main with images 27 and 28 (5388602ded), after a green full run on both architectures.
+- 2026-12-29T18:12Z done

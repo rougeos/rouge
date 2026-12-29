@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T16:12Z
+updated: 2026-12-29T18:01Z
 parent: T1749
 ---
 
@@ -44,3 +44,12 @@ It begins with a page: how an app reaches it, what one app can use up, how the p
 - 2026-12-29T16:12Z checked: The page is written and the way is agreed with the kit coordinator
 - 2026-12-29T16:12Z The lead's word: the program apart stays, although no GPL code is needed, and an app that asks for the decoder in its package gets it without a question to the person. Both are in D479's record. The element and the service are being built.
 - 2026-12-29T16:12Z checked: The page is written and the way is agreed with the kit coordinator
+- 2026-12-29T17:29Z Decoder element and service built in the test image's list; tests pass in the build sandbox on arm64, both architectures resolve. Still to do: units' shut-in and per-app shares (piece 3), the player (piece 4).
+- 2026-12-29T17:32Z Pushed base/media-decoder; fuzz runs clean. No image built yet: units untried under systemd.
+- 2026-12-29T17:33Z The decoder's program and its library are built on ARM: H.264, H.265 and AAC, nothing else, and without any GPL part, which the build checks. 23 tests pass and four minutes of broken streams did not make it fall over.
+  - 1080p at 30 pictures a second takes 5 to 6 ms of processor time a picture.
+  - Next: the program is shut in and each app gets a share; then both outside readings. It is in no image yet.
+- 2026-12-29T17:34Z Kit read the protocol. Six changes are agreed: a paused stream is not ended, sound names the order of its channels, the picture says its primaries and whether it is interlaced, a time can be none, and a stream goes on after its end when a person seeks back.
+- 2026-12-29T17:34Z Piece 3 taken up; first the protocol changes from the desktop's reading.
+- 2026-12-29T17:41Z Protocol changes from the desktop's reading pushed on base/media-decoder as 9984cdbfc4; piece 3 goes on.
+- 2026-12-29T18:01Z Piece 3 code pushed (closing and shares, tests red first); trial under systemd next.

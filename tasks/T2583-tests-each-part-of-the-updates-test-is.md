@@ -1,11 +1,11 @@
 ---
 id: T2583
 title: Tests: each part of the updates test is described in one place
-status: in-progress
+status: done
 owner: updates-table
 area: os
 created: 2026-12-29
-updated: 2026-12-29T15:39Z
+updated: 2026-12-29T18:12Z
 ---
 
 ## Goal
@@ -32,3 +32,6 @@ Today a part is written in many places. The workflow alone has two lists of 19 a
 - 2026-12-29T12:55Z Its work is in image 27, whose full run is building now. No agent is at work on it until that run is read.
 - 2026-12-29T14:35Z In image 27, whose tests are nearly through. It closes when that image is on main.
 - 2026-12-29T15:39Z Built and in image 28, whose full run is going. It closes when that image is on main.
+- 2026-12-29T17:19Z Finished and in image 28, whose second full run is in its tests. It closes when that image is on main.
+- 2026-12-29T18:12Z On main with images 27 and 28 (5388602ded), after a green full run on both architectures.
+- 2026-12-29T18:12Z done

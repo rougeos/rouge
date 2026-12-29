@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T16:58Z
+updated: 2026-12-29T18:04Z
 parent: T2034
 ---
 
@@ -236,3 +236,8 @@ First a design with a trial, at most one page: when a drive at rest can honestly
 - 2026-12-29T16:11Z Both outside readings are in and name the same weak spots: a stuck part of a disk must not hold up the healthy ones, the last look before a quiet close must come right before it, and a failed write must be remembered even if the service restarts at that moment. They are being repaired.
 - 2026-12-29T16:11Z Review points of the writing out: both readings being judged and repaired on base/volume-sync, base/joint-29 merged in.
 - 2026-12-29T16:58Z Review points of the writing out repaired and pushed (cb9a57c4ff): unit and root tests pass, each repair's test fails without it. Trials on an image are running.
+- 2026-12-29T18:03Z Writing out: trials on an image and the whole external-disks test pass (base/volume-sync 12458ca44b). The ext4 delay came from the test answering only the first rest notice; with each answered, 13 to 20 s against 30. Ready for the coordinator's review.
+- 2026-12-29T18:04Z Both outside readings are judged: of 19 points 14 were right and are repaired, 2 in part, 1 was not so, 2 stay with a reason. The repair is read by the coordinator and is in image 30's branch.
+  - A round of writing is noted before it begins, so a loss is known even if the service starts anew in the middle of it.
+  - A partition that hangs no longer keeps the others of the disk from closing; the eject says after a minute that it did not work.
+  - Left: the full run of image 30, and a real stick.
