@@ -5234,11 +5234,11 @@ def t_stick():
                          *(f"voice: {k}" for k in (
                              "before the ask nothing of sound runs", "the same user is refused every unit and verb",
                              "another user cannot reach the voice", "the first line starts it",
-                             "a line is heard from the output", "outputs only, at 60 percent",
+                             "a line is heard from the output", "outputs only at 60 percent",
                              "the sound server's tool reads the level", "only what may run",
-                             "when the compositor dies, nothing of sound stays", "from nothing, with cold caches",
+                             "when the compositor dies nothing of sound stays", "from nothing with cold caches",
                              "a line asked while it ends is answered", "nothing is left once nobody speaks",
-                             "installed with no voice, 1 GiB", "installed while the voice speaks, 1 GiB",
+                             "installed with no voice on 1 gib", "installed while the voice speaks on 1 gib",
                              "switched off with the voice gone"))]})
     sets = ("m1", "m2", "l1", "l2", "l3", "b1", "b2")
     disks = {n: os.path.join(A.work, f"is-{n}.raw") for n in ("t", "c", *sets)}

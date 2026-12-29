@@ -240,7 +240,7 @@ def main():
         and active("rouge-voice.socket") and not active("polkit.service"), json.dumps(answers))
     other = sh("setpriv", "--reuid=65534", "--regid=65534", "--clear-groups", "python3", "-I", "-c",
                f"import socket; socket.socket(socket.AF_UNIX).connect({SOCKET!r})")
-    say("another user cannot reach the voice", "PermissionError" in other.stderr and nothing(), other.stderr[-120:])
+    say("another user cannot reach the voice", "PermissionError" in other.stderr and nothing(), other.stderr.strip().splitlines()[-1:])
 
     before = memory()
     client = Client()
@@ -251,7 +251,7 @@ def main():
     say("a line is heard from the output", got["loud"] > RATE // 4, f"{got}; output seen after {ready} s")
     levels = [l.strip() for l in own("pactl", "list", "sinks").stdout.splitlines() if l.strip().startswith(("Volume:", "Mute:"))]
     sources = [l.split("\t")[1] for l in own("pactl", "list", "short", "sources").stdout.splitlines() if "\t" in l]
-    say("outputs only, at 60 percent", levels and all("60%" in l or l == "Mute: no" for l in levels)
+    say("outputs only at 60 percent", levels and all("60%" in l or l == "Mute: no" for l in levels)
         and sources and all(s.endswith(".monitor") for s in sources), f"{levels}; sources: {sources}")
     wp = own("wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@")
     say("the sound server's tool reads the level", wp.stdout.strip() == "Volume: 0.60", wp.stdout + wp.stderr)
@@ -273,7 +273,7 @@ def main():
     client.end()
     gone = until(nothing, 30)
     back = until(lambda: active(SCREEN) and int(sh("systemctl", "show", "-P", "MainPID", SCREEN).stdout or 0) not in (0, pid), 60)
-    say("when the compositor dies, nothing of sound stays", pid > 1 and gone is not None and back is not None,
+    say("when the compositor dies nothing of sound stays", pid > 1 and gone is not None and back is not None,
         f"gone after {gone} s; the screen back after {back} s; {json.dumps(left())}")
 
     cold = []
@@ -285,7 +285,7 @@ def main():
         client = Client()
         cold.append((client.answered, client.say("Screen reader on")))
         client.end()
-    say("from nothing, with cold caches", all(a < 10 for a, _ in cold), f"(first answer, line said) s: {cold}")
+    say("from nothing with cold caches", all(a < 10 for a, _ in cold), f"(first answer, line said) s: {cold}")
 
     # A line asked while it is ending, 5 s after the last client went.
     rows = []
@@ -298,11 +298,11 @@ def main():
     say("nothing is left once nobody speaks", until(nothing, 30) is not None, json.dumps(left()))
 
     quiet = installed()
-    say("installed with no voice, 1 GiB", quiet["state"] == "installed", json.dumps(quiet))
+    say("installed with no voice on 1 gib", quiet["state"] == "installed", json.dumps(quiet))
     client = Client()
     loud = installed(client)
     ends = killed_for_memory()
-    say("installed while the voice speaks, 1 GiB", loud["state"] == "installed" and loud["lines said"] > 0 and not ends,
+    say("installed while the voice speaks on 1 gib", loud["state"] == "installed" and loud["lines said"] > 0 and not ends,
         f"{json.dumps(loud)}; ended for memory: {ends[-5:]}")
     client.end()
     say("switched off with the voice gone", until(nothing, 30) is not None, json.dumps(left()))
