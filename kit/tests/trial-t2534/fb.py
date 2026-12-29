@@ -170,4 +170,5 @@ def main():
     print(f"WHOLE fallback: {seen} starts", flush=True)
 
 
-main()
+if __name__ == "__main__":
+    main()
