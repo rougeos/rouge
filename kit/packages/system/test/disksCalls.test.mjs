@@ -77,8 +77,8 @@ async function plain(t, answer, { isMountRoot = async () => true } = {}) {
   return { disks: disksAt({ file, socket: join(folder, "disks"), isMountRoot }), write, stateOf, folder, calls: service.calls };
 }
 
-const said = (name, examples = EXAMPLES) => (call) => {
-  const { error, parameters } = examples[name].answer;
+const said = (name) => (call) => {
+  const { error, parameters } = EXAMPLES[name].answer;
   if (error) call.fail(error.slice("com.rougeos.Disks.".length), parameters);
   else call.answer(parameters);
 };
@@ -413,13 +413,7 @@ test("two disks with one name, and the same disk again", { skip }, async (t) => 
   assert.equal(state().vanished[0].wasOpen, false);
 });
 
-// Rests (T2325) and several people at one disk (T2421). The words are the base's next ones:
-// disks-next-examples.jsonl.
-const NEXT = Object.fromEntries(readFileSync(new URL("disks-next-examples.jsonl", import.meta.url), "utf8").trim().split("\n")
-  .map((line) => {
-    const { name, ...rest } = JSON.parse(line);
-    return [name, rest];
-  }));
+// Rests (T2325) and several people at one disk (T2421).
 const pause = () => new Promise((resolve) => setTimeout(resolve, 500));
 
 /** A volume of the stand-in, opened by one who agrees to rest. */
@@ -577,7 +571,7 @@ async function overExamples(t) {
     call.answer({ opening, folder: "/" });
   });
   const write = (name) => {
-    const state = structuredClone(NEXT[name].state);
+    const state = structuredClone(EXAMPLES[name].state);
     for (const volume of state.disks[0].volumes) {
       if (volume.folder === undefined) continue;
       volume.opening = opening;
@@ -789,11 +783,11 @@ test("shared: how an eject ends, by the examples' replies and files", { skip }, 
   let answer, then;
   const { disks, write } = await plain(t, (call, at) => {
     at.write(then);
-    said(answer, NEXT)(call);
+    said(answer)(call);
   });
   const E = 812350003;
   const state = (name, change = () => {}) => {
-    const made = structuredClone(NEXT[name].state);
+    const made = structuredClone(EXAMPLES[name].state);
     change(made);
     return made;
   };
