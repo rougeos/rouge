@@ -590,7 +590,9 @@ change comes whole in the manager's own signals, and nothing is read again but a
 for a Flatpak that program is `flatpak run`, which may wait for the person's answer about what the app may do
 ([Flatpak's patch](../../os/docs/flatpak-ceiling.md)), for an hour if it stands so long. So a service whose main
 process is `flatpak run` and is in no Flatpak scope is told as `starting`, with `waits`. `apps.running` and
-`apps.copies` leave such a unit out.
+`apps.copies` leave such a unit out. It is `flatpak` by the file that the process runs, the image's own
+`/usr/bin/flatpak`, never by what the process calls itself: a program could otherwise hide itself from Task
+Manager. Where the file cannot be read, or is another, the start is as any.
 
 - **What ends the wait** is the sandbox's scope: `flatpak run` moves into it before it starts the sandbox, and
   stays the unit's main process. Its unit's appearing is a signal that the helper follows.
