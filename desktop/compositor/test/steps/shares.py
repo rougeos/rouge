@@ -197,8 +197,9 @@ MARK_MB = 2  # an eighth of it is a large part, 256 KB: the small app has 150, t
 
 
 def too_much_together(hc, renderer, target, work, say):
-    """The desktop's own memory is past its mark, which here is under what it begins with: the app that has a large
-    part of it is ended, and neither one that has little nor a program of the desktop's, whatever that has."""
+    """The desktop's own memory is past its mark, which here is under what it begins with, so that all that an app has
+    came since: the app that has a large part of it is ended, and neither one that has little nor a program of the
+    desktop's, whatever that has. (Who is ended among several, and who never is, is in the tests of shares.rs.)"""
     rt = os.path.join(work, f"{renderer}-together")
     folder = os.path.join(rt, "shell.d")
     os.makedirs(folder, 0o700)
@@ -218,14 +219,14 @@ def too_much_together(hc, renderer, target, work, say):
             own = int(next(l for l in f if l.startswith("RssAnon:")).split()[1])
         say(own > MARK_MB << 10, f"all together too much: the desktop's own memory is past the mark: {own} KB of {MARK_MB << 10}")
         how, n, goes = ending(hc, os.path.join(rt, "wayland-together"), heavy)
-        say(how is not None and how.startswith("the desktop has ") and how.endswith("MB of it for this"), f"all together too much: who has a large part is ended, and told why: {how!r} after {n}")
+        say(how is not None and how.startswith("the desktop has ") and how.endswith("MB for this"), f"all together too much: who has a large part is ended, and told why: {how!r} after {n}")
         goes()
         # Four more looks.
         end = time.monotonic() + 5
         while time.monotonic() < end:
             small("sync")
             time.sleep(0.05)
-        its, none = lines(": disconnected"), lines("no app has a large part of it")
+        its, none = lines(": disconnected"), lines("no app made it grow")
         say(len(its) == 1 and "process" in its[0], f"all together too much: one line in the log says who: {[l[-120:] for l in its]}")
         say(small("sync") == "synced" and piece("sync") == "synced" and comp.poll() is None, "all together too much: an app that has little and the desktop's own program go on")
         say(len(none) == 1, f"all together too much: with nobody left who has a large part, the log says so once: {len(none)}")

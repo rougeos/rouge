@@ -16,7 +16,7 @@
 //!   shape, as an X11 program may have, has one for each of its rows.
 //! - **Pictures** in shared memory are copied to the graphics card's memory, or to ours.
 //! - **All of them together** (`weigh`): where the desktop's own memory comes to more than half of the
-//!   computer's, the app that made it grow is ended.
+//!   computer's, the app that made it grow is ended, and never one that has what it had before.
 
 use std::{
     collections::HashMap,
@@ -82,7 +82,7 @@ pub struct Share {
     waits: AtomicU32,
     rects: AtomicU32,
     pictures: AtomicU64,
-    /// The objects it had when it was last looked at, and its weight when the desktop was last under `HEAVY`.
+    /// The objects it had when it was last looked at, and its weight when the desktop was last under half of `HEAVY`.
     objects: AtomicU32,
     before: AtomicU64,
     /// The most of each it was seen with.
@@ -178,11 +178,27 @@ impl Default for Weighed {
     }
 }
 
-/// Of apps that weigh `.0`, and weighed `.1` before the desktop was past `most`: the one that grew most.
-/// None where no app has a large part of it: then it is no app's doing, and ending them would not help.
-fn pushed(most: u64, apps: &[(u64, u64)]) -> Option<usize> {
-    let large = apps.iter().enumerate().filter(|(_, (weight, _))| *weight >= most / 8);
-    large.max_by_key(|(_, (weight, before))| (weight.saturating_sub(*before), *weight)).map(|(i, _)| i)
+/// What the desktop's own memory, `has`, says with `most` as its mark.
+#[derive(Debug, PartialEq, Eq)]
+enum Weight {
+    Fine,
+    /// It is past the mark. The app that made it grow, by its place among them, and by how much. None: it is no
+    /// app's doing, and to end one would not help.
+    TooMuch(Option<(usize, u64)>),
+}
+
+/// The one that grew most since the desktop was last under half of the mark, so that it is the same whether it grew
+/// at once or slowly, and if that is a large part of the mark. One that has what it had then is never named,
+/// however much that is. One that came later had nothing.
+fn judge(has: u64, most: u64, apps: &[&Share]) -> Weight {
+    if has <= most {
+        if has <= most / 2 {
+            apps.iter().for_each(|a| a.before.store(a.weight(), Relaxed));
+        }
+        return Weight::Fine;
+    }
+    let grew = apps.iter().map(|a| a.weight().saturating_sub(a.before.load(Relaxed))).enumerate();
+    Weight::TooMuch(grew.filter(|(_, by)| *by >= most / 8).max_by_key(|(_, by)| *by))
 }
 
 /// This process's own memory, without what it shares with the apps.
@@ -278,22 +294,20 @@ impl Comp {
             // SAFETY: gives the system back what is free, and touches nothing else.
             unsafe { libc::malloc_trim(0) };
         }
-        let peers = self.peers.all();
-        let most = heavy_here();
-        let has = own_memory().unwrap_or(0);
-        if has <= most {
-            self.weighed.is_told = false;
-            peers.iter().for_each(|p| p.share.before.store(p.share.weight(), Relaxed));
-            return;
-        }
-        let peers = self.look_at_everyone();
-        let weights: Vec<(u64, u64)> = peers.iter().map(|p| (p.share.weight(), p.share.before.load(Relaxed))).collect();
-        if let Some(i) = pushed(most, &weights) {
-            self.end_app(&peers[i], &format!("the desktop has {} MB, about {} MB of it for this", has >> 20, weights[i].0 >> 20));
-            self.weighed.has_ended = true;
-            self.weighed.next = now + GOES;
-        } else if !std::mem::replace(&mut self.weighed.is_told, true) {
-            tracing::warn!("the desktop has {} MB, and no app has a large part of it", has >> 20);
+        let (has, most) = (own_memory().unwrap_or(0), heavy_here());
+        let peers = if has > most { self.look_at_everyone() } else { self.peers.all() };
+        let shares: Vec<&Share> = peers.iter().map(|p| &*p.share).collect();
+        match judge(has, most, &shares) {
+            Weight::Fine => self.weighed.is_told = false,
+            Weight::TooMuch(Some((i, by))) => {
+                self.end_app(&peers[i], &format!("the desktop has {} MB, and grew by about {} MB for this", has >> 20, by >> 20));
+                self.weighed.has_ended = true;
+                self.weighed.next = now + GOES;
+            }
+            Weight::TooMuch(None) if !std::mem::replace(&mut self.weighed.is_told, true) => {
+                tracing::warn!("the desktop has {} MB, and no app made it grow", has >> 20);
+            }
+            Weight::TooMuch(None) => {}
         }
     }
 
@@ -415,12 +429,41 @@ mod tests {
         assert!(has(OBJECTS + 1, SURFACES + 1, WINDOWS + 1).unwrap().contains("windows"));
     }
 
+    /// An app whose pictures come to that.
+    fn weighs(share: &Share, bytes: u64) {
+        share.pictures.store(bytes, Relaxed);
+    }
+
     #[test]
-    fn the_app_that_made_the_desktop_grow_is_named() {
-        assert_eq!(pushed(800, &[]), None);
-        assert_eq!(pushed(800, &[(99, 0), (20, 0)]), None, "none has a large part");
-        assert_eq!(pushed(800, &[(300, 300), (200, 20), (90, 0)]), Some(1), "not the heaviest, which was there all day");
-        assert_eq!(pushed(800, &[(300, 300), (200, 200)]), Some(0), "none grew: the heaviest");
+    fn the_app_that_made_the_desktop_grow_is_named_and_no_other() {
+        let [all_day, slow, small] = [0; 3].map(|_| Share::default());
+        let apps = [&all_day, &slow, &small];
+        weighs(&all_day, 300);
+        weighs(&slow, 20);
+        assert_eq!(judge(400, 800, &apps), Weight::Fine);
+        // A little at each look, and none of these is a jump.
+        for more in 1..=40 {
+            weighs(&slow, 20 + more * 10);
+            assert_eq!(judge(400 + more * 10, 800, &apps), Weight::Fine);
+        }
+        weighs(&small, 99);
+        assert_eq!(judge(900, 800, &apps), Weight::TooMuch(Some((1, 400))), "it grew most, and is the heaviest by now");
+        weighs(&slow, 200);
+        assert_eq!(judge(900, 800, &apps), Weight::TooMuch(Some((1, 180))), "also with less than one that was there all day");
+        weighs(&slow, 0);
+        assert_eq!(judge(900, 800, &apps), Weight::TooMuch(None), "neither who has what it had, nor who grew by a little");
+    }
+
+    #[test]
+    fn what_an_app_had_is_known_again_once_the_desktop_is_light() {
+        let app = Share::default();
+        weighs(&app, 300);
+        assert_eq!(judge(900, 800, &[&app]), Weight::TooMuch(Some((0, 300))), "it came since");
+        assert_eq!(judge(401, 800, &[&app]), Weight::Fine);
+        assert_eq!(judge(900, 800, &[&app]), Weight::TooMuch(Some((0, 300))), "over half of the mark is not light");
+        assert_eq!(judge(400, 800, &[&app]), Weight::Fine);
+        assert_eq!(judge(900, 800, &[&app]), Weight::TooMuch(None));
+        assert_eq!(judge(900, 800, &[]), Weight::TooMuch(None));
     }
 
     #[test]

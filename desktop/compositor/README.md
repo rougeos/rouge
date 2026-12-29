@@ -2900,8 +2900,10 @@ What a client can and cannot do today:
   - Past a limit the app is ended with the protocol's error, which names it, and one line in the log says who
     and why. A region's rectangles are the exception: the ones past the limit are not taken, and nobody is ended.
   - **All together.** Where the compositor's own memory comes to more than half of the computer's, or 8 GiB,
-    the app that made it grow is ended, and that is looked at again after 2 s. An app with less than an eighth
-    of that mark is never ended for it: then the log says that it is no app's doing.
+    the app that made it grow is ended, and that is looked at again after 2 s. It is the one that grew most
+    since that memory was last under half of the mark, at once or slowly, by an eighth of the mark or more. An
+    app that has what it had then is never ended for it, however much that is. Where none grew so, the log says
+    once that it is no app's doing.
 - **Each app has its turn** (T109, `CLIENTS_TURN` in `src/main.rs`; step `turns`). One client's socket is read
   once, some 4 KB, then the next one's that waits, and after 4 ms what is left waits until input, drawing and
   the heartbeat had theirs. The reading itself is the library's, which is in the tree for this with one change
