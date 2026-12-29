@@ -155,6 +155,9 @@ BOUND = [
     "usr/lib/systemd/system/sockets.target.wants/{name}-*.socket",
     "usr/lib/systemd/system/timers.target.wants/{name}.timer",
     "usr/lib/systemd/system/timers.target.wants/{name}-*.timer",
+    # Started again when the machine area, where its state is, is opened again
+    # (T2449): a service that stops with the area.
+    "usr/lib/systemd/system/rouge-machine-area.service.wants/{name}.service",
     "usr/lib/systemd/user/{name}.service",
     "usr/lib/systemd/user/{name}.socket",
     # A template that whoever needs it starts, one instance each time (T919).
