@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-29T07:36Z
-blocked: Check New Window from the launcher and the shortcut list with overlapping Files windows once desktop 68 is installed (T741). Check the menu bar on desktop 69 (T2369).
+updated: 2026-12-29T08:50Z
+blocked: OS has the launcher and shortcut-list steps for the next installed image 24 session. Check the menu bar on desktop 69 or later (T2369).
 parent: T1490
 preview: canvas kit/t1709-new-window: Apps/Files/New Window
 ---
@@ -156,3 +156,6 @@ Keep ordinary activation and folder Open distinct from New Window. T1684 covers 
 - 2026-12-29T07:24Z blocked: Check New Window from the launcher and the shortcut list with overlapping Files windows once desktop 68 is installed (T741). Check the menu bar on desktop 69 (T2369).
 - 2026-12-29T07:36Z Correction after inspecting the sign-in picture from image 23. I previously recorded both windows at 680 × 360. Only Documents was that size. Home was larger.
   - Documents is in front in List. Home behind it has Trip Plan.md selected in Columns. OS will check New Window with two windows during a later test PC session.
+- 2026-12-29T08:50Z Image 24 reached main in 9f1333da64 with desktop 68 (fbf812412d). Asked OS to check New Window through Command-Space and Command-? with Documents in front of Home. Each new window should start in Documents with nothing selected. The original selection and Home should stay unchanged.
+  - The image’s own main run is 52484587034. The separate menu bar check requires desktop 69.
+- 2026-12-29T08:50Z blocked: OS has the launcher and shortcut-list steps for the next installed image 24 session. Check the menu bar on desktop 69 or later (T2369).

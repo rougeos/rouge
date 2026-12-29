@@ -135,7 +135,9 @@ const BottomBar = tiwi.div`
   sm:mt-10
 `
 
-const MetaNote = tiwi.span`
+const LicenseLink = tiwi(InternalLink)`
+  flex-wrap
+  gap-x-4
   text-code-xs
   text-secondary-solid
 `
@@ -187,9 +189,10 @@ export const SiteFooter: FC<SiteFooterProps> = props => {
           <span>
             {BRAND.name} &middot; {t('footer.statusNote')}
           </span>
-          <MetaNote>
-            {BRAND.domain} &middot; {BRAND.license}
-          </MetaNote>
+          <LicenseLink to={localize('/rfds/D477')}>
+            <span>{t('footer.defaultLicense', { license: BRAND.license })}</span>
+            <span>{t('footer.kitLicense', { license: BRAND.frameworkLicense })}</span>
+          </LicenseLink>
         </BottomBar>
       </Inner>
     </Container>

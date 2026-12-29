@@ -2,7 +2,7 @@
 
 **Installed on image 23.** Files lets people [rename an item](16-files-app.md#new-folder-and-rename) in Large Icons, List and Columns without leaving the view (T634, T775). Two overlapping windows returned in order after sign-in (T1709). Settings let a person without administrator rights change their own password (T2446).
 
-**Next installed checks.** Check New Window with overlapping Files windows (T1709), the Rename context menu on desktop 70 (T2536) and Return while Favorites has focus (T776). The [board](14-task-board.md) holds evidence and outstanding work. The [app list](17-first-party-apps.md) records the product scope.
+**Next installed checks.** Image 24 on main includes desktop 68. Check New Window through the launcher and shortcut list with overlapping Files windows (T1709). Compare sound output names in the menu and Settings (T498). On desktop 70, check the Rename context menu (T2536) and Return while Favorites has focus (T776). The [board](14-task-board.md) holds evidence and outstanding work. The [app list](17-first-party-apps.md) records the product scope.
 
 The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner’s authority for priorities and approvals (T2284). Apps owns design follow-up, review, verification and landing. T2286 groups related changes and checks into one task and one branch per Kit cycle. Use the [shared listener](../agents/coordinators.md#checking-that-a-listener-wakes-its-session) for actual board and mailbox events.
 
@@ -16,6 +16,8 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 6. **Design access to shared folders on the network.** Start with finding a server in Files and opening a film directly in a sandboxed editor (T2364). Work through a failed save, reconnect and a busy disconnect with OS and Kit alongside the external disk design (T2032). OS will bring the open choices together in T104 under [D169](../decisions/D169-great-built-in-smb.md) and Q164.
 
 ## Integration and review
+
+After Kit updates the shared license and notice checks in T2563, align the first-party app manifests and license file with [D477](../decisions/D477-gpl3-with-permissive-kit-and-cla.md) in T2565. Verify the notices with Kit. Keep this out of the desktop 70 and image 25 builds already in progress.
 
 While installed checks wait, compare Notes with one editor and the shared sidebar row (T496, T791, T1593). The first paragraph supplies the title. Try Search and New Note together with the list in a narrow window. Use temporary notes for this design round. Keep conversion of existing libraries separate (T2241).
 
@@ -79,7 +81,9 @@ Use Kit’s shared field error (T1900) for refused names in New Folder and both 
 
 The eighteenth joint image is the first candidate for a test app to request a dialog from Files through Kit (T659). Verify which desktop it includes before testing. Sandboxed callers also need the portal front end in T1701.
 
-When checking app permissions (T498, T503), compare the installed app’s requests with the switches in Settings. In the [microphone trial](17-first-party-apps.md#app-permissions-in-settings) planned for image 24 (T2299), verify that the first approval changes silence to live input on the same recording. Check withdrawal during a call, another attempt after restoring access, and removal and reinstallation. A playback-only app should never prompt. Check the [D450](../decisions/D450-a-package-names-the-microphone-in-a-section-of-ours.md) launch question and camera separately when available.
+Image 24 asks about the microphone when an app starts recording (T2299). Once Kit exposes this answer in T2569, let people change a saved yes or no in Settings (T498). Keep the switch hidden until they answer. Verify a change leaves the app’s other permissions intact.
+
+In the [Cosmos trial](17-first-party-apps.md#app-permissions-in-settings) (T503), check that approval changes silence to live input on the same call. Check withdrawal during the call, another attempt after restoring access, and removal and reinstallation. A playback-only app should never prompt. Check the [D450](../decisions/D450-a-package-names-the-microphone-in-a-section-of-ours.md) launch question and camera separately when available.
 
 The sixteenth base image uses desktop 47. Check window restoration across a restart (T1678), automatic locking and the language and region that apps receive after signing in again (T498).
 

@@ -98,7 +98,7 @@ Today the engine refuses site questions. Camera and microphone withdrawal and a 
 
 [D255](../decisions/D255-web-pages-inside-apps.md) calls for camera and microphone support in the first Cosmos release. Its Flatpak must declare both under [D450](../decisions/D450-a-package-names-the-microphone-in-a-section-of-ours.md). The system’s answer applies to Cosmos. A site still needs permission in the profile and tab that asked. Check that withdrawing access in Settings stops capture while playback continues (T503).
 
-**Microphone trial (T503, T2299).** On the test and development branch planned for image 24, start with no saved microphone answer for Cosmos. Start a call on a site allowed by the current profile. Check for silence until the person approves the system question for the first time. The same recording should then pick up speech without restarting the call.
+**Microphone trial (T503, T2299).** The image 24 system check heard a test tone on the same recording after approval. A first launch clears answers given before the app has opened. For the Cosmos check, start with no saved microphone answer and call from a site allowed by the current profile. Check for silence until the person approves the system question. The same recording should then pick up speech without restarting the call.
 
 After a refusal, silence can also mean the system denied access. When the person turns the microphone back on in Settings, check whether the page must ask again or the browser needs to look for devices again.
 
@@ -376,9 +376,9 @@ Use the saved answer for the switch. When the app has already had its first laun
 
 **Image 23 (T2299).** An app can record without a system microphone question. `About(id)` omits `reasons`, and trying to save an answer for `microphone` returns `UnknownWord`. Keep the microphone switch hidden on this image.
 
-**Package explanations (T2299).** In the trial planned for image 24, `About(id)` includes an optional `reasons` list. Each entry pairs a permission (`word`) with one line of up to 120 characters (`text`) in a preferred language or English. Attribute it to the app. The system has not verified it. A missing reason leaves the request visible, and an explanation alone never adds a switch.
+**Package explanations (T2299).** On image 24, `About(id)` includes an optional `reasons` list. Each entry pairs a permission (`word`) with one line of up to 120 characters (`text`) in a preferred language or English. Attribute it to the app. The system has not verified it. A missing reason leaves the request visible, and an explanation alone never adds a switch.
 
-**First use in the trial (T498, T2299).** [D450](../decisions/D450-a-package-names-the-microphone-in-a-section-of-ours.md) calls for asking about a declared microphone at first launch. On the test and development branch planned for image 24, Flatpak reports only files and notifications for the launch question. The microphone question comes when recording starts, even if the package gives a reason. The app receives silence until the person allows access.
+**First use on image 24 (T498, T2299).** [D450](../decisions/D450-a-package-names-the-microphone-in-a-section-of-ours.md) calls for asking about a declared microphone at first launch. On image 24, Flatpak reports only files and notifications for the launch question. The microphone question comes when recording starts, even if the package gives a reason. The app receives silence until the person allows access.
 
 Read `microphone` from `Answers.Read(app)` even when it is absent from `Access.asks`. Show the switch on for `yes`, off for `no`, and hide it for `unanswered`. After removing and reinstalling the app, check that the switch stays hidden until the person answers again.
 

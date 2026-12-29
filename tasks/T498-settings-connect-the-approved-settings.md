@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T07:25Z
+updated: 2026-12-29T08:50Z
 blocked: Waiting for desktop 70 combined checks and an installed menu trial with live services. T372 design review remains open.
 parent: T118
 ---
@@ -337,3 +337,6 @@ Kit is designing the layout in T372. Start with one real setting or status, such
   - Desktop 69 brought the section changes in T1630 to main. Next check the Sound output note with isStatus and a screen reader. Keep the volume percentage out of status announcements.
 - 2026-12-29T06:05Z blocked: Waiting for desktop 70 combined checks and an installed menu trial with live services. T372 design review remains open.
 - 2026-12-29T07:25Z OS exercised Power and Password as a non-administrator on image 23. Power correctly explained that only an administrator can change sleep times. The password change survived sign-out and sign-in (T2446). The menu links and live setting changes still require their own checks.
+- 2026-12-29T08:50Z Image 24 on main at 9f1333da64 includes desktop 68. Asked OS to compare the active output name in Settings with the sound menu on the next test PC visit.
+  - T2299 corrected the earlier microphone result. The first launch cleared an answer the test gave too early. The same recording heard the tone when the service received approval after launch.
+  - Kit’s answers reader still omits microphone. Filed T2569 to let Settings show a saved yes or no and change just that choice. Keep it hidden while unanswered. Playback alone never requests input.

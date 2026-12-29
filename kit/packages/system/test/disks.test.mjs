@@ -19,7 +19,8 @@ const EXAMPLES = Object.fromEntries(readFileSync(COPY, "utf8").trim().split("\n"
 
 const STATES = Object.keys(EXAMPLES).filter((name) => name.startsWith("state-"));
 const stateOf = (name) => structuredClone(EXAMPLES[name].state);
-const read = (name) => readDisksFile(JSON.stringify(stateOf(name))).state;
+const readState = (state) => readDisksFile(JSON.stringify(state)).state;
+const read = (name) => readState(stateOf(name));
 const ID = "3f9a1c2b-41";
 
 test("the copy of the examples is the base's", { skip: !existsSync(OWN) }, () => {
@@ -105,7 +106,9 @@ test("a name cannot turn the writing around it", () => {
 });
 
 test("a disk can be taken out after `done` only while nothing of it is opening, open or closing", () => {
-  const free = ["state-ejected-done", "state-ejected-done-power-on", "state-ejected-sign-out", "state-same-names-first-ejected"];
+  const free = ["state-ejected-done", "state-ejected-done-power-on", "state-ejected-sign-out", "state-same-names-first-ejected",
+    // Ejected by somebody else, and nothing opened since.
+    "state-shared-ejected-done", "state-shared-closed-by-other"];
   for (const name of STATES) {
     const state = read(name);
     assert.equal(canBeTakenOut(state, ID), free.includes(name) ? 812350003 : undefined, name);
@@ -163,26 +166,15 @@ test("the state is followed: no folder, not known, a state, and not known again"
   assert.deepEqual(told, ["unknown", 1, "unknown"]);
 });
 
-// The base's examples with the words for a rest and for several people at one disk, until its service
-// is on main and they are disks-examples.jsonl. These are those of its commit 073473e124.
-const NEXT_COPY = new URL("disks-next-examples.jsonl", import.meta.url);
-const NEXT = Object.fromEntries(readFileSync(NEXT_COPY, "utf8").trim().split("\n")
-  .map((line) => {
-    const { name, ...rest } = JSON.parse(line);
-    return [name, rest];
-  }));
-const nextState = (name) => structuredClone(NEXT[name].state);
-const readNext = (state) => readDisksFile(JSON.stringify(state)).state;
-
 test("a rest, and whether a disk can be taken out, as the examples have them", () => {
-  for (const name of Object.keys(NEXT).filter((name) => name.startsWith("state-"))) readNext(nextState(name));
-  const rest = (name) => readNext(nextState(name)).disks[0].volumes[0].rest;
+  for (const name of STATES) readState(stateOf(name));
+  const rest = (name) => readState(stateOf(name)).disks[0].volumes[0].rest;
   assert.equal(rest("state-open-rest-soon"), "soon");
   assert.equal(rest("state-closed-at-rest"), "closed");
   assert.equal(rest("state-newer-service-rest"), "other");
   assert.equal(rest("state-open"), undefined);
 
-  const takingOut = (name) => readNext(nextState(name)).disks[0].takingOut;
+  const takingOut = (name) => readState(stateOf(name)).disks[0].takingOut;
   assert.deepEqual(takingOut("state-closed"), { now: "safe", since: 812401500, why: undefined });
   assert.deepEqual(takingOut("state-closed-not-known"), { now: "notKnown", since: 812401600, why: undefined });
   assert.deepEqual(takingOut("state-open-written-to"), { now: "notSafe", since: 812403500, why: "writing" });
@@ -191,9 +183,9 @@ test("a rest, and whether a disk can be taken out, as the examples have them", (
 test("only the word `safe`, with its number, is a yes", () => {
   const unknown = { now: "notKnown", since: undefined, why: undefined };
   const read = (change) => {
-    const state = nextState("state-closed");
+    const state = stateOf("state-closed");
     change(state.disks[0]);
-    return readNext(state).disks[0].takingOut;
+    return readState(state).disks[0].takingOut;
   };
   assert.deepEqual(read((disk) => delete disk.taking_out), unknown);
   assert.equal(read((disk) => delete disk.taking_out.since).now, "notKnown");
@@ -209,7 +201,7 @@ test("a file older than one already told says of no disk that it can be taken ou
   t.after(() => rm(folder, { recursive: true, force: true }));
   const file = join(folder, "state.json");
   const write = async (name, written) => {
-    await writeFile(`${file}.new`, JSON.stringify({ ...nextState(name), written }));
+    await writeFile(`${file}.new`, JSON.stringify({ ...stateOf(name), written }));
     await rename(`${file}.new`, file);
   };
   await write("state-ejected-done-power-on", 20);
@@ -237,7 +229,7 @@ test("safe now: only `safe` with the same number, of a file that is not older th
   const file = join(folder, "state.json");
   const place = (at) => disksAt({ file: at, socket: join(folder, "none") });
   const write = async (written, takingOut, more = {}) => {
-    const state = { ...nextState("state-closed"), written, ...more };
+    const state = { ...stateOf("state-closed"), written, ...more };
     state.disks = [{ ...state.disks[0], taking_out: takingOut }];
     await writeFile(`${file}.new`, JSON.stringify(state));
     await rename(`${file}.new`, file);
@@ -273,16 +265,9 @@ test("safe now: only `safe` with the same number, of a file that is not older th
   assert.equal(await disks.isSafeNow(ID, 7), false, "half a file");
 });
 
-// Red: the base's words changed after 073473e124. Put its file in disks-examples.jsonl, see what the
-// reader and these tests have to say to it, and delete disks-next-examples.jsonl.
-const hasLanded = existsSync(OWN) && readFileSync(OWN, "utf8").includes('"shared_open"');
-test("once the base has the words for several people, the next examples are its own", { skip: !hasLanded }, () => {
-  assert.equal(readFileSync(NEXT_COPY, "utf8"), readFileSync(OWN, "utf8"));
-});
-
 const texts = (names) => names.map((name) => name.text);
-const oneDisk = (name) => readNext(nextState(name)).disks[0];
-const oneEnd = (name) => readNext(nextState(name)).ejected[0];
+const oneDisk = (name) => readState(stateOf(name)).disks[0];
+const oneEnd = (name) => readState(stateOf(name)).ejected[0];
 
 test("several people at one disk, as the examples have them", () => {
   for (const [name, others] of [
@@ -309,7 +294,7 @@ test("several people at one disk, as the examples have them", () => {
 
 test("a disk that somebody else closed, one that both hold, and one opened again", () => {
   const read = (name) => {
-    const state = readNext(nextState(name));
+    const state = readState(stateOf(name));
     const [disk] = state.disks, [end] = state.ejected;
     return {
       volumes: disk.volumes.map((volume) => volume.state), others: texts(disk.alsoOpenFor),
@@ -330,27 +315,27 @@ test("a disk that somebody else closed, one that both hold, and one opened again
 });
 
 test("a service where people cannot share: the other has it alone, and is named", () => {
-  const older = readNext(nextState("state-used-by-somebody-else")).disks[0];
+  const older = readState(stateOf("state-used-by-somebody-else")).disks[0];
   assert.equal(older.isUsedByAnother, true);
   assert.deepEqual(texts(older.alsoOpenFor), ["bob"]);
-  const alone = readNext(nextState("state-closed")).disks[0];
+  const alone = readState(stateOf("state-closed")).disks[0];
   assert.equal(alone.isUsedByAnother, false);
   assert.deepEqual(alone.alsoOpenFor, []);
   // The word is in each file, and a word that is new here is passed over.
-  const can = (words) => readNext({ ...nextState("state-used-by-somebody-else"), can: words }).disks[0].isUsedByAnother;
+  const can = (words) => readState({ ...stateOf("state-used-by-somebody-else"), can: words }).disks[0].isUsedByAnother;
   assert.equal(can([]), true);
   assert.equal(can(["more"]), true);
   assert.equal(can(["more", "shared_open"]), false);
 });
 
 test("an account's name is the file's own, hidden in print, and what is no name is not understood", () => {
-  const state = nextState("state-shared-open-three");
+  const state = stateOf("state-shared-open-three");
   state.disks[0].also_open_for = ["bob\u202E", "eve"];
-  const [disk] = readNext(state).disks;
+  const [disk] = readState(state).disks;
   // Unchanged, to be found among the accounts.
   assert.equal(disk.alsoOpenFor[0].text, "bob\u202E");
-  assert.doesNotMatch(inspect(readNext(nextState("state-shared-ejected-busy")), { depth: 10 }), /bob/);
-  assert.doesNotMatch(inspect(readNext(nextState("state-shared-closing")), { depth: 10 }), /bob/);
+  assert.doesNotMatch(inspect(readState(stateOf("state-shared-ejected-busy")), { depth: 10 }), /bob/);
+  assert.doesNotMatch(inspect(readState(stateOf("state-shared-closing")), { depth: 10 }), /bob/);
 
   for (const [name, change] of [
     ["state-shared-open", (state) => (state.can = "shared_open")],
@@ -361,26 +346,21 @@ test("an account's name is the file's own, hidden in print, and what is no name 
     ["state-shared-ejected-done", (state) => (state.ejected[0].asked_by_other = ["bob"])],
     ["state-shared-ejected-busy", (state) => (state.ejected[0].held_by = "bob")],
   ]) {
-    const wrong = nextState(name);
+    const wrong = stateOf(name);
     change(wrong);
-    assert.throws(() => readNext(wrong), `${name}: ${change}`);
+    assert.throws(() => readState(wrong), `${name}: ${change}`);
   }
 });
 
 test("a disk that somebody else has open is not said to be free to take out", () => {
-  for (const name of Object.keys(NEXT).filter((name) => name.startsWith("state-shared-"))) {
-    // Ejected by somebody else, and nothing opened since.
-    const free = ["state-shared-ejected-done", "state-shared-closed-by-other"].includes(name) ? 812350003 : undefined;
-    assert.equal(canBeTakenOut(readNext(nextState(name)), ID), free, name);
-  }
   // A card stayed on after `done`, and bob has opened it since.
-  const state = nextState("state-ejected-done-power-on");
-  assert.equal(canBeTakenOut(readNext(state), ID), 812350003);
+  const state = stateOf("state-ejected-done-power-on");
+  assert.equal(canBeTakenOut(readState(state), ID), 812350003);
   Object.assign(state, { can: ["shared_open"] });
   Object.assign(state.disks[0], { used_by: "bob", also_open_for: ["bob"] });
-  assert.equal(canBeTakenOut(readNext(state), ID), undefined);
+  assert.equal(canBeTakenOut(readState(state), ID), undefined);
   // Theirs alone, though the list beside `used_by` is empty.
   delete state.can;
   Object.assign(state.disks[0], { also_open_for: [], volumes: [] });
-  assert.equal(canBeTakenOut(readNext(state), ID), undefined);
+  assert.equal(canBeTakenOut(readState(state), ID), undefined);
 });

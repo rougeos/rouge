@@ -3,7 +3,7 @@
 # prints the packages: kit/docs/notices.md. Checked by kit/tests/ci/notices.py.
 #
 # [[notice]] fields
-#   name, license, used (where), keeper (the area that keeps the line: kit, os, mac, apps)
+#   name, license, used (where), keeper (the area that keeps the line: kit, os, mac, apps, branding)
 #   text       files of this repository that hold the license or notice text
 #   elsewhere  where the text lies, when it is not in this repository
 #   files      what the notice is for, when it is files of this repository
@@ -438,6 +438,15 @@ used = "nothing we ship yet: video in apps, on Macs"
 keeper = "os"
 text = ["os/video-translator/NOTICE"]
 files = ["os/video-translator/src/border/kernel_abi.rs"]
+ships = false
+
+[[notice]]
+name = "Website and web preview tool"
+license = "GPL-3.0-only"
+used = "the public website and its local preview window"
+keeper = "branding"
+text = ["web/LICENSE"]
+decision = "D477"
 ships = false
 
 # Apps: the folders under apps/ ask for no npm package of their own. What their bundles hold is
