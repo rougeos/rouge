@@ -156,7 +156,7 @@ For an app with `in_image: true`, `update` is true only when the source has some
 
 - `yes`: something is in it besides the record, the kept picture, `cache`, `tmp`, folders with no file beneath them, and the empty folders `apps`, `config` and `user` in the app's home. An empty folder of its own in that home counts.
 - `no`: nothing of that, or there is no folder.
-- `not-known`: it could not be read, the folder is a link, the walk came to its end (20,000 entries an app, 32 folders deep, 2 seconds for one answer), or `rouge-apps-place` was busy putting an app in place. Never take it for `no`.
+- `not-known`: it could not be read, the folder is a link, the walk came to its end (2,000 entries an app, 32 folders deep, 2 seconds for one answer), or `rouge-apps-place` was busy putting an app in place. Never take it for `no`.
 
 No link is followed. The service does not see `~/apps`; it asks `rouge-apps-place`, which reads names and kinds only.
 

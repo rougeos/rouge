@@ -42,7 +42,7 @@ pub struct Limits {
     pub time: Duration,
 }
 
-pub const LIMITS: Limits = Limits { entries: 20_000, depth: 32, time: Duration::from_secs(2) };
+pub const LIMITS: Limits = Limits { entries: 2_000, depth: 32, time: Duration::from_secs(2) };
 /// How long the second half may be on its way out, and then to answer.
 const TURN: Duration = Duration::from_secs(1);
 const ANSWER: Duration = Duration::from_secs(5);

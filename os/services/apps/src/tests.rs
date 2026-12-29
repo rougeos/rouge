@@ -5126,3 +5126,19 @@ fn a_kept_app_that_is_still_open_is_running() {
     std::fs::remove_dir_all(session.join(".flatpak/1")).unwrap();
     assert_eq!(running(), (false, false));
 }
+
+#[test]
+fn the_walk_ends_at_two_thousand_entries() {
+    let home = fresh("edge");
+    let folder = home.join("apps").join(EDITOR);
+    let empty = |from: usize, to: usize| (from..to).for_each(|n| std::fs::create_dir_all(folder.join(format!("f{n}"))).unwrap());
+    let of = || data::of(&home, EDITOR, data::LIMITS, std::time::Instant::now() + data::LIMITS.time);
+    empty(0, 1999);
+    std::fs::write(folder.join("mine"), "x").unwrap();
+    assert_eq!(of(), data::Has::Yes);
+    std::fs::remove_file(folder.join("mine")).unwrap();
+    empty(1999, 2000);
+    assert_eq!(of(), data::Has::No);
+    empty(2000, 2001);
+    assert_eq!(of(), data::Has::NotKnown);
+}
