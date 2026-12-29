@@ -40,7 +40,7 @@ for folder in (("tests", "lib"), ("packages", "components", "test"), ("apps", "s
     sys.path.insert(0, os.path.join(KIT, *folder))
 from atspi import Announced, Client, said  # noqa: E402
 from checks import check, failures, not_judged  # noqa: E402
-from painter import COMPOSITOR, ask, wait_for  # noqa: E402
+from painter import COMPOSITOR, ask, pixel, wait_for  # noqa: E402
 from shell import window  # noqa: E402
 import launcher  # noqa: E402
 from launcher import BUNDLE, Desktop, ask_ok  # noqa: E402
@@ -781,14 +781,25 @@ def moved():
     q = Questions("rouge-flatpak-ceiling 1\nask files\nask notifications\n")
     try:
         up = bool(wait_for(lambda: q.d.node("menu-bar-clock"), 30)) and bool(wait_for(lambda: q.service.watcher, 10))
-        q.opened.append(Window(q.d, "behind", (WIDTH, 700), "02000000"))
+        behind = Window(q.d, "behind", (WIDTH, 700), "02000000")
         there = wait_for(lambda: next((w for w in q.windows() if w["app_id"] == "behind" and w["mapped"]), None), 10)
         q.service.ask(question("20"))
         came, shown = q.comes(), q.shown("20")
         card = lambda: q.d.node("question-card")["bounds"]
         x, y, w, h = place = card()
-        is_blurred, how = launcher.blur_behind(q.d, "question", [x, y, w, h, 20], (x, y), round(h) - 6)
-        check("questions.card-has-the-desktop-blurred-behind", up and bool(there) and came and shown and is_blurred, how)
+        # Its place may be on half a point, where the compositor paints none of its background: only
+        # the blur, and the opaque form with the blur off, are read.
+        rows = {}
+        for on in (True, False):
+            ask(q.d.ctl, {"cmd": "set_material", "on": on})
+            heard = wait_for(lambda: ((q.d.app.call("window").get("material") or {}).get("question") or {}).get("drawn") is on, 5, 0.02)
+            time.sleep(0.4)
+            picture = q.d.picture()
+            row = [pixel(picture, round(x) + i, round(y + h) - 6) for i in range(20, int(w) - 20)]
+            rows[on] = (bool(heard), max(abs(p - r) for a, b in zip(row, row[1:]) for p, r in zip(a, b)), sorted(set(row))[:3])
+        ask(q.d.ctl, {"cmd": "set_material", "on": True})
+        check("questions.card-has-the-desktop-blurred-behind", up and bool(there) and came and shown and rows[True][0] and rows[True][1] <= 4
+              and launcher.OPAQUE not in rows[True][2] and rows[False][0] and rows[False][2] == [launcher.OPAQUE], rows)
 
         def middle(id):
             bx, by, bw, bh = q.d.node(id)["bounds"]
@@ -857,8 +868,9 @@ def moved():
         q.goes()
         q.service.ask(question("21"))
         came, shown = q.comes(), q.shown("21")
-        check("questions.the-next-one-is-in-the-middle", came and shown and switched((0, 0)), {"came": came, "shown": shown})
+        # A switch turns only half a second on.
         time.sleep(0.8)
+        check("questions.the-next-one-is-in-the-middle", came and shown and switched((0, 0)), {"came": came, "shown": shown})
         # Moved and then answered, at its new place.
         x, y, w, h = card()
         drag(title(), title((120, 60)))
@@ -866,6 +878,7 @@ def moved():
         q.click(ax + 120, ay + 60)
         answered = bool(wait_for(lambda: q.service.of("Answer", "21"), 5))
         check("questions.answers-where-it-was-moved-to", answered, {"calls": [c[:2] for c in q.service.calls[-3:]]})
+        behind.close()
     finally:
         q.stop("questions-moved")
 

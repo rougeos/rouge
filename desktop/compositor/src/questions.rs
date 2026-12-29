@@ -326,6 +326,8 @@ impl Comp {
         self.screens.ids().find_map(|screen| {
             layer_map_for_output(&self.screens[screen].output)
                 .layers()
+                // The newest: what an older one of the program's left behind is under it.
+                .rev()
                 .find(|l| crate::launcher::is_of(self, l, i, self.shell[i].questions.as_deref()) == Some(true))
                 .map(|l| (screen, l.clone()))
         })
