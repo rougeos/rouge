@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! Whether the internet is there: asked of rouge-online (os/services/online),
 //! which has a network, no rights and no secrets, and is gone with its answer.
 //! It has read what a stranger sent, so it may say four words, and with one of

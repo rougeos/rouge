@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
 # Sign out, restart, shut down (T878, D422; spec 34). For the person at the screen,
 # and for the sign-in screen's compositor while that is in front (T2455), which may
 # not sign out and is asked nothing. README.md beside this has the rest, and

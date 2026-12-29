@@ -6,7 +6,7 @@
 # compositor beside it (the build for people, or test/compositor-hooks.bst). In no
 # product image yet (os/files/product-absent); what only a test has is
 # test/session.bst.
-# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
+# License texts: none. Only our own files (GPL-3.0-only): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

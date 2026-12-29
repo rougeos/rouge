@@ -8,6 +8,7 @@ use core::ops::RangeInclusive;
 
 use crate::border::guest;
 use crate::border::plain::Plain;
+use crate::border::scratch::Scratch;
 use crate::border::thread::Thread;
 use crate::errno::{Answer, EBADF, EFAULT, EINVAL, ENOENT, ENOTTY, ESPIPE};
 use crate::journal;
@@ -290,7 +291,24 @@ fn next_picture(thread: &'static Thread, file: u32, code: Code, place: u32) -> A
     Ok(answer)
 }
 
+/// Whether the file's driver is Intel's older one, as the driver itself says.
+fn is_intel(file: u32) -> bool {
+    let mut name = [0u8; 8];
+    let mut version = DriverVersion64::zero();
+    version.name_length = name.len() as u64;
+    version.name = crate::border::kernel::Arg::from(&mut name).address();
+    let asked = code::<DriverVersion64>(BOTH, b'd', 0);
+    own!(n::IOCTL, file, asked.0, &mut version).is_ok()
+        && version.name_length == 4
+        && name.starts_with(b"i915")
+}
+
+/// Intel asks for a value with this code. Under another driver the code is another request, of the same
+/// form for both.
 fn intel_parameter(thread: &'static Thread, file: u32, code: Code, place: u32) -> Answer {
+    if !is_intel(file) {
+        return same(thread, file, code, place);
+    }
     let from: IntelParameter32 = guest::read(place)?;
     let mut parameter = IntelParameter64 { which: from.which, gap: 0, value: from.value as u64 };
     pass(thread, file, code, &mut parameter)
@@ -552,32 +570,41 @@ fn interface_with_data(thread: &'static Thread, file: u32, code: Code, place: u3
 }
 
 fn interfaces(thread: &'static Thread, file: u32, code: Code, place: u32) -> Answer {
-    const MOST: usize = 64;
+    const FEW: usize = 64;
     const SIZE32: i32 = size_of::<Interface32>() as i32;
     const SIZE64: i32 = size_of::<Interface64>() as i32;
+    /// How many 64-bit numbers one of the kernel's entries has.
+    const NUMBERS: usize = size_of::<Interface64>() / 8;
     let from: InterfaceList32 = guest::read(place)?;
-    let mut entries = [Interface64::zero(); MOST];
     // Without a place for them it only asks how much room they need.
-    let room = match from.entries {
-        0 => 0,
-        _ if from.length < 0 => return Err(EINVAL),
-        _ => (from.length / SIZE32).min(MOST as i32),
-    };
-    let mut list = InterfaceList64 {
-        length: room * SIZE64,
-        gap: 0,
-        entries: match from.entries {
-            0 => 0,
-            _ => crate::border::kernel::Arg::from(&mut entries).address(),
-        },
-    };
+    let mut list = InterfaceList64 { length: 0, gap: 0, entries: 0 };
+    let mut few = [0u64; FEW * NUMBERS];
+    let mut many = None;
+    let mut entries: &mut [u64] = &mut few;
+    if from.entries != 0 {
+        if from.length < 0 {
+            return Err(EINVAL);
+        }
+        // Room for as many as there are now, not for as many as the program says it has.
+        own!(n::IOCTL, file, code.0, &mut list)?;
+        let count = (from.length / SIZE32).min(list.length / SIZE64) as usize;
+        if count > FEW {
+            entries = many.insert(Scratch::new(count * NUMBERS)?).numbers();
+        }
+        list.length = count as i32 * SIZE64;
+        list.entries = crate::border::kernel::Arg::from(entries.first_mut()).address();
+    }
     let answer = ask!(thread, n::IOCTL, file, code.0, &mut list)?;
     let count = list.length / SIZE64;
     if from.entries != 0 {
-        for (i, entry) in entries[..count as usize].iter().enumerate() {
-            let [ab, cd, _] = entry.value;
+        for (i, &[first, second, ab, cd, _]) in
+            entries.as_chunks::<NUMBERS>().0.iter().take(count as usize).enumerate()
+        {
+            let mut name = [0u8; 16];
+            name[..8].copy_from_slice(&first.to_ne_bytes());
+            name[8..].copy_from_slice(&second.to_ne_bytes());
             let value = [ab as u32, (ab >> 32) as u32, cd as u32, (cd >> 32) as u32];
-            guest::write_at(from.entries, i, &Interface32 { name: entry.name, value })?;
+            guest::write_at(from.entries, i, &Interface32 { name, value })?;
         }
     }
     guest::write(place, &InterfaceList32 { length: count * SIZE32, ..from })?;

@@ -1,0 +1,18 @@
+# Which system starts by itself (com.rougeos.StartChoice, T2351): a second
+# socket of the idle sleep guard, so that its callers hold none of the sleep
+# part's connections. Checked as the first is.
+[Unit]
+Description=Which system starts (socket)
+
+[Socket]
+ListenStream=/run/rouge-start-choice/socket
+SocketMode=0666
+FileDescriptorName=choice
+Service=rouge-idle-guard.service
+DirectoryMode=0755
+Accept=no
+FlushPending=yes
+TriggerLimitIntervalSec=0
+
+[Install]
+WantedBy=sockets.target

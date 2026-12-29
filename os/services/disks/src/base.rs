@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! What the service asks of the computer, and what it gets back. The rules
 //! (disks.rs) know only this; real.rs is the computer, and the tests have one
 //! of their own.

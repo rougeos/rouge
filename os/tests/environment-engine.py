@@ -11,7 +11,7 @@ that somebody uses: it makes an account, puts the two programs under
 it away at the end. It refuses to start where any of these is there already.
 
 The environment's image is made here from the machine's own programs, so no
-network outside is needed. EE1 to EE13 and EE18 to EE20; one line each, exit 1 when one failed.
+network outside is needed. EE1 to EE28; one line each, exit 1 when one failed.
 """
 import fcntl
 import glob
@@ -660,6 +660,200 @@ def ee13():
     env_cmd("remove", env)
 
 
+def idle_after(env, seconds):
+    """The environment's engine ends this long after its last container."""
+    drop = f"{UNITS}/rouge-environments-engine@{env}.service.d"
+    folder(drop)
+    write(f"{drop}/idle.conf", f"[Service]\nEnvironment=ROUGE_ENV_IDLE_SECONDS={seconds}\n")
+    ctl("daemon-reload")
+
+
+def until(what, seconds=20):
+    end = time.monotonic() + seconds
+    while not (done := what()) and time.monotonic() < end:
+        time.sleep(0.2)
+    return bool(done)
+
+
+def running(*envs):
+    """The processes of the engines that are engines or containers."""
+    found = []
+    for env in envs:
+        for pid in unit_processes(env):
+            cmd = alive(pid)
+            if cmd and re.search(r"(^|/)(podman|conmon|sleep|catatonit)( |$)", cmd.split(" -")[0]):
+                found.append(cmd)
+    return found
+
+
+def ping(env, timeout=60):
+    """One call at the engine's socket, as any client makes it."""
+    c = socket.socket(socket.AF_UNIX)
+    c.settimeout(timeout)
+    try:
+        c.connect(f"{RUNTIME}/rouge-environments/engine-{env}.sock")
+        c.sendall(b"GET /_ping HTTP/1.1\r\nHost: d\r\nConnection: close\r\n\r\n")
+        return c.recv(100).startswith(b"HTTP/1.1 200")
+    except OSError:
+        return False
+    finally:
+        c.close()
+
+
+def switches(pid):
+    status = open(f"/proc/{pid}/status").read()
+    return sum(int(n) for n in re.findall(r"ctxt_switches:\s+(\d+)", status))
+
+
+def ee14():
+    """Rename and other folders, with the checks of create."""
+    env = create("before", WORK)
+    engine_socket(env)
+    rc, out = env_cmd("run", env, "--", "touch", "/kept-in-the-container")
+    renamed = env_cmd("rename", env, "after")
+    bad = {"config": f"{HOME}/config", "the person's whole folder": HOME, "a link": f"{WORK}/link-out",
+           "the computer": "/etc", "a way up": f"{USERDIR}/../config", "none": f"{USERDIR}/none"}
+    checks = {"it runs": rc == 0, "renamed": renamed[0] == 0 and state_of(env)["name"] == "after"}
+    for name, path in bad.items():
+        checks[f"folders refuses {name}"] = env_cmd("folders", env, "--folder", SECOND, "--folder", path)[0] != 0
+    checks["folders refuses none at all"] = env_cmd("folders", env)[0] != 0
+    checks["an empty name is refused"] = env_cmd("rename", env, "")[0] != 0
+    dev_mode(False)
+    checks["dev mode off: neither"] = env_cmd("rename", env, "x")[0] != 0 and env_cmd("folders", env, "--folder", SECOND)[0] != 0
+    dev_mode(True)
+    row = state_of(env)
+    checks["the record is as it was"] = row["name"] == "after" and row["folders"] == [WORK]
+    # Dev mode went off: the engine ended.
+    env_cmd("run", env, "--", "sh", "-c", ":")
+    rc, said = env_cmd("folders", env, "--folder", SECOND)
+    checks["set, and said that a running engine takes them later"] = rc == 0 and "next starts" in said
+    rc, old = env_cmd("run", env, "--", "sh", "-c", "pwd; cat MARK-work")
+    checks["until then it is as it was"] = rc == 0 and old.split() == [WORK, "x"]
+    env_cmd("stop", env)
+    rc, new = env_cmd("run", env, "--", "sh", "-c",
+                      f"pwd; cat MARK-second; ls /kept-in-the-container; ls {WORK}/MARK-work")
+    checks["after a start: the new folder, first"] = new.splitlines()[:1] == [SECOND] and new.splitlines()[1].startswith("x")
+    checks["and not the old one"] = "MARK-work" in new and "No such file" in new
+    checks["what was in the container is there still"] = "x/kept-in-the-container" in new.splitlines()
+    check("EE14 rename and folders", checks, {"said": said, "old": old, "new": new, "row": row})
+    env_cmd("remove", env)
+
+
+def ee15():
+    """The engine ends when no container has run for a while, and no call is lost."""
+    env = create("idle", WORK)
+    idle_after(env, 3)
+    engine_socket(env)
+    env_cmd("run", env, "--", "sh", "-c", ":")
+    main = int(ctl("show", "-p", "MainPID", "--value", f"rouge-environments-engine@{env}.service")[1])
+    time.sleep(5)
+    checks = {"a container that runs keeps it": engine_pid(env) is not None}
+    before = switches(main)
+    time.sleep(7)
+    checks["and nothing wakes while it does"] = switches(main) == before
+    podman(env, "stop", "-t", "0", "main")
+    checks["without one it ends"] = until(lambda: engine_pid(env) is None and running(env) == [])
+    row = state_of(env)
+    checks["list says stopped, and starts nothing"] = (row["engine"] == "stopped" and row["containers"] == []
+                                                       and engine_pid(env) is None)
+    checks["its socket still listens"] = ctl("is-active", f"rouge-environments-engine@{env}.socket")[1] == "active"
+    rc, out = env_cmd("run", env, "--", "cat", "MARK-work")
+    checks["run starts it again, the same container"] = rc == 0 and out.splitlines()[-1] == "x"
+    podman(env, "stop", "-t", "0", "main")
+    until(lambda: engine_pid(env) is None)
+    checks["a call starts it again"] = ping(env) and engine_pid(env) is not None
+    # A client that stays connected, with no container: the engine stays.
+    held = socket.socket(socket.AF_UNIX)
+    held.connect(f"{RUNTIME}/rouge-environments/engine-{env}.sock")
+    pid = engine_pid(env)
+    time.sleep(8)
+    checks["a connected client keeps it"] = engine_pid(env) == pid
+    held.close()
+    checks["and once it has gone, it ends"] = until(lambda: engine_pid(env) is None, 30)
+    # Calls that come as it ends: many, at every moment about the deadline.
+    env_cmd("stop", env)
+    idle_after(env, 1)
+    env_cmd("socket", env)
+    lost, starts_before = [], starts(env)
+    ended = 0
+    for i in range(60):
+        time.sleep(0.9 + (i % 20) * 0.012)
+        ended += engine_pid(env) is None
+        if not ping(env):
+            lost.append(i)
+    checks["no call is lost as it ends"] = lost == []
+    checks["it did end between them"] = ended > 0
+    check("EE15 the engine ends without containers, and loses no call", checks,
+          {"row": row, "lost": lost, "ended": ended, "out": out, "journal": journal(env)})
+    env_cmd("remove", env)
+
+
+def ee16():
+    """Dev mode off: everything of the environments stops, and nothing starts."""
+    one, two, three = create("off-1", WORK), create("off-2", SECOND), create("off-3", WORK)
+    idle_after(three, 2)
+    for env in (one, two, three):
+        engine_socket(env)
+    env_cmd("run", one, "--", "sh", "-c", ":")
+    env_cmd("run", two, "--", "sh", "-c", ":")
+    until(lambda: engine_pid(three) is None)
+    checks = {"two run containers, one has ended for want of them":
+              len(running(one)) > 2 and len(running(two)) > 2 and running(three) == []}
+    # Not known is not off.
+    os.unlink(ACCOUNT)
+    time.sleep(2)
+    checks["not known: what runs goes on"] = engine_pid(one) is not None
+    # As the account service does it: its folder anew, and the file replaced.
+    os.rmdir(os.path.dirname(ACCOUNT))
+    time.sleep(0.5)
+    os.mkdir(os.path.dirname(ACCOUNT))
+    time.sleep(0.5)
+    write(ACCOUNT + ".new", json.dumps({"version": 1, "accounts": [{"own": True, "dev_mode": False}]}), uid=0)
+    os.rename(ACCOUNT + ".new", ACCOUNT)
+    envs = (one, two, three)
+    checks["every engine and container stops at once"] = until(lambda: running(*envs) == [], 10)
+    checks["no unit runs"] = until(lambda: all(
+        ctl("is-active", f"rouge-environments-engine@{e}.service")[1] != "active" for e in envs), 10)
+    rows = [state_of(e) for e in envs]
+    checks["list says why"] = all(r["engine"] == "stopped" and "dev mode is off" in r.get("why", "") for r in rows)
+    checks["a call gets no answer, and starts nothing"] = not ping(one, 20) and running(one) == []
+    checks["records and stores stay"] = all(
+        os.path.exists(f"{HOME}/config/environments/{e}/environment.json")
+        and os.listdir(f"{HOME}/config/environments/{e}/store") for e in envs)
+    dev_mode(True)
+    rc, out = env_cmd("run", one, "--", "sh", "-c", ":")
+    checks["on again: it runs"] = rc == 0
+    check("EE16 dev mode off stops every engine", checks, {"rows": rows, "out": out, "journal": journal(one)})
+    for env in envs:
+        env_cmd("remove", env)
+
+
+def ee17():
+    """The person's network is replaced."""
+    env = create("moved", WORK)
+    engine_socket(env)
+    env_cmd("run", env, "--", "sh", "-c", ":")
+    pid = engine_pid(env)
+    old = os.readlink(f"/proc/{pid}/ns/net")
+    ctl("restart", "rouge-person-net.service")
+    time.sleep(3)
+    checks = {"a holder that keeps its network: nothing changes": engine_pid(env) == pid}
+    ctl("stop", "rouge-person-net.service")
+    ctl("start", "rouge-person-net.service")
+    checks["another network: every process of the engine ends"] = until(lambda: running(env) == [], 10)
+    row = state_of(env)
+    checks["list says why"] = row["engine"] == "stopped" and "network was replaced" in row.get("why", "")
+    rc, out = env_cmd("run", env, "--", "readlink", "/proc/self/ns/net")
+    holder = int(ctl("show", "-p", "MainPID", "--value", "rouge-person-net.service")[1])
+    new = out.splitlines()[-1] if out else ""
+    now = engine_pid(env)
+    checks["the next start is in the new one"] = (rc == 0 and new != old and new.startswith("net:[")
+                                                  and now is not None and os.readlink(f"/proc/{now}/ns/net") == new)
+    check("EE17 a network that was replaced", checks, {"old": old, "new": new, "row": row, "holder": holder,
+                                                       "journal": journal(env)})
+    env_cmd("remove", env)
+
+
 def ee18():
     """An engine that runs and is slow to answer is not stopped."""
     env = create("slow", WORK)
@@ -728,6 +922,249 @@ def ee20():
     }, {"run": out, "remove": out2})
 
 
+def ee21():
+    """A main container that has no note of its folders, as the first piece made it."""
+    env = create("unmarked", WORK)
+    engine_socket(env)
+    podman(env, "run", "-d", "--name", "main", "--network=host", "-v", f"{WORK}:{WORK}", IMAGE, "sleep", "infinity")
+    podman(env, "exec", "main", "sh", "-c", ": > /kept-in-the-container")
+    rc, out = env_cmd("run", env, "--", "cat", "MARK-work")
+    checks = {"run works on it as it runs": rc == 0 and out.splitlines()[-1] == "x"}
+    env_cmd("stop", env)
+    rc, out2 = env_cmd("run", env, "--", "ls", "/kept-in-the-container")
+    checks["and after a stop, with what was in it"] = rc == 0 and out2.splitlines()[-1] == "/kept-in-the-container"
+    check("EE21 a main container with no note of its folders", checks, {"running": out, "stopped": out2})
+    env_cmd("remove", env)
+
+
+def ee22():
+    """A change of folders that was cut off keeps what was in the container."""
+    env = create("cut", WORK)
+    engine_socket(env)
+    env_cmd("run", env, "--", "sh", "-c", ": > /kept-in-the-container")
+    podman(env, "stop", "-t", "0", "main")
+    env_cmd("folders", env, "--folder", SECOND)
+    # The running engine does not have the new folder: the new container fails.
+    rc, out = env_cmd("run", env, "--", "sh", "-c", ":")
+    env_cmd("stop", env)
+    rc2, out2 = env_cmd("run", env, "--", "ls", "/kept-in-the-container")
+    check("EE22 what was in the main container outlasts a change of folders that failed", {
+        "it failed": rc != 0,
+        "and at the next start all is there": rc2 == 0 and out2.splitlines()[-1] == "/kept-in-the-container",
+    }, {"failed": out, "again": out2})
+    env_cmd("remove", env)
+
+
+def ee23():
+    """A change of the record waits for whoever has the environment."""
+    env = create("held", WORK)
+    held = os.open(f"{HOME}/config/environments/{env}", os.O_RDONLY)
+    fcntl.flock(held, fcntl.LOCK_EX)
+    got, threads = {}, []
+    for args in (("rename", env, "other"), ("folders", env, "--folder", SECOND)):
+        threads.append(threading.Thread(target=lambda a=args: got.__setitem__(a[0], env_cmd(*a, timeout=120))))
+        threads[-1].start()
+    time.sleep(3)
+    checks = {"both wait": got == {}}
+    os.close(held)
+    for t in threads:
+        t.join(120)
+    row = state_of(env)
+    checks["and neither undoes the other"] = row["name"] == "other" and row["folders"] == [SECOND]
+    check("EE23 rename and folders take turns", checks, {"got": got, "row": row})
+    env_cmd("remove", env)
+
+
+def ee24():
+    """An engine that ends by a signal: why is said."""
+    env = create("killed", WORK)
+    engine_socket(env)
+    first = int(open(f"/proc/{engine_pid(env)}/status").read().split("PPid:")[1].split()[0])
+    os.kill(first, signal.SIGKILL)
+    until(lambda: running(env) == [])
+    time.sleep(1)
+    row = state_of(env)
+    check("EE24 an engine that was killed: list says why", {
+        "not running": row["engine"] != "running",
+        "why is said": "ended" in row.get("why", ""),
+    }, row)
+    env_cmd("remove", env)
+
+
+def ee25():
+    """No time without containers is too short to wait out."""
+    env = create("zero", WORK)
+    idle_after(env, 0)
+    env_cmd("socket", env)
+    held = socket.socket(socket.AF_UNIX)
+    held.connect(f"{RUNTIME}/rouge-environments/engine-{env}.sock")
+    main = int(ctl("show", "-p", "MainPID", "--value", f"rouge-environments-engine@{env}.service")[1])
+    time.sleep(2)
+    before = switches(main)
+    time.sleep(5)
+    woke = switches(main) - before
+    held.close()
+    check("EE25 a time of nothing does not spin", {"it sleeps between its looks": woke < 100}, woke)
+    env_cmd("remove", env)
+
+
+def prefix():
+    gid = pwd.getpwnam(USER).pw_gid
+    return ["setpriv", f"--reuid={UID}", f"--regid={gid}", "--init-groups", "--", "env", "-i", "PATH=/usr/bin:/usr/sbin",
+            f"HOME={HOME}", f"USER={USER}", f"XDG_RUNTIME_DIR={RUNTIME}", f"DBUS_SESSION_BUS_ADDRESS=unix:path={RUNTIME}/bus"]
+
+
+# Some work that a signal to a child of the shell cannot cut short: a second or so.
+BUSY = "i=0; while [ $i -lt 400000 ]; do i=$((i+1)); done"
+
+
+def saver(name, sig="TERM", first=""):
+    """A program that writes a file a moment after it is asked to end."""
+    return (f"{first}trap '{BUSY}; echo saved > {WORK}/{name}; exit 0' {sig}; touch {WORK}/{name}.ready; "
+            "while :; do sleep 0.1; done")
+
+
+def deaf(name):
+    return f"trap '' TERM HUP INT; touch {WORK}/{name}.ready; while :; do sleep 0.1; done"
+
+
+def two_programs(env, ran, own, sig="TERM"):
+    """One program run in the environment, one that is a container's own, and
+    that container stops with `sig`."""
+    for f in glob.glob(f"{WORK}/kept-*"):
+        os.unlink(f)
+    engine_socket(env)
+    held = subprocess.Popen(prefix() + [ENV_PROG, "run", env, "--", "sh", "-c", ran], stdin=subprocess.DEVNULL,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    podman(env, "rm", "-f", "-t", "0", "own")
+    rc, out = podman(env, "run", "-d", "--name", "own", "--network=host", "--stop-signal", sig, "-v", f"{WORK}:{WORK}",
+                     IMAGE, "sh", "-c", own)
+    ready = until(lambda: len(glob.glob(f"{WORK}/kept-*.ready")) == 2, 30)
+    if not ready:
+        raise RuntimeError(f"the programs did not start: {rc} {out}\n{journal(env)}")
+    return held
+
+
+def saved(name):
+    try:
+        return open(f"{WORK}/{name}").read() == "saved\n"
+    except OSError:
+        return False
+
+
+def ee26():
+    """Stop: programs are asked first, and have a moment."""
+    env = create("asked", WORK)
+    held = two_programs(env, saver("kept-ran"), saver("kept-own", "USR1", "trap '' TERM; "), "SIGUSR1")
+    before = unit_processes(env)
+    began = time.monotonic()
+    rc, out = env_cmd("stop", env)
+    took = time.monotonic() - began
+    held.wait(timeout=30)
+    env_cmd("run", env, "--", "true")
+    began = time.monotonic()
+    env_cmd("stop", env)
+    idle = time.monotonic() - began
+    check("EE26 stop: a program asked to end saves its work, one run there and a container's own", {
+        "stopped": rc == 0,
+        "the program that was run there saved": saved("kept-ran"),
+        "the container got its own stop signal and saved": saved("kept-own"),
+        "no longer than they took": took < 9,
+        "with nothing run there, at once": idle < 3,
+        "no process is left": not any(alive(p) for p in before),
+    }, {"took": [took, idle], "out": out, "files": os.listdir(WORK), "journal": journal(env)})
+    env_cmd("remove", env)
+
+
+def ee27():
+    """One that does not end is ended all the same; dev mode off waits for nothing."""
+    env = create("deaf", WORK)
+    held = two_programs(env, deaf("kept-ran"), deaf("kept-own"))
+    before = unit_processes(env)
+    began = time.monotonic()
+    rc, out = env_cmd("stop", env)
+    took = time.monotonic() - began
+    held.wait(timeout=30)
+    left = [alive(p) for p in before if alive(p)]
+    held = two_programs(env, deaf("kept-ran"), deaf("kept-own"))
+    again = unit_processes(env)
+    began = time.monotonic()
+    dev_mode(False)
+    gone = until(lambda: not any(alive(p) for p in again if p != str(network_pid(env))), 8)
+    off = time.monotonic() - began
+    held.wait(timeout=30)
+    dev_mode(True)
+    check("EE27 programs that ignore the request are killed after their time, and at once when dev mode goes off", {
+        "stopped": rc == 0,
+        "they had their time": took >= 8,
+        "and no more": took < 14,
+        "no process is left": left == [],
+        "dev mode off: all gone at once": gone and off < 3,
+    }, {"took": took, "off": off, "out": out, "left": left, "journal": journal(env)})
+    env_cmd("remove", env)
+
+
+def sign_out():
+    """What the account service does at a sign-out (os/accounts/src/procs.rs):
+    SIGTERM to every process of the person, 5 s, SIGKILL. Gives how long."""
+    low, count = next((int(a), int(b)) for n, a, b in (line.split(":") for line in open("/etc/subuid")) if n == USER)
+
+    def theirs():
+        found = []
+        for pid in os.listdir("/proc"):
+            try:
+                text = open(f"/proc/{pid}/status").read()
+            except (OSError, ValueError):
+                continue
+            ids = re.search(r"^Uid:(.*)$", text, re.M)
+            if ids and "State:\tZ" not in text and any(u == UID or low <= u < low + count for u in map(int, ids[1].split())):
+                found.append(int(pid))
+        return found
+
+    def send(pids, what):
+        for pid in pids:
+            try:
+                os.kill(pid, what)
+            except ProcessLookupError:
+                pass
+
+    began = time.monotonic()
+    told = set(theirs())
+    sh(["systemctl", "kill", "--kill-whom=all", "--signal=SIGTERM", f"user-{UID}.slice"])
+    send(told, signal.SIGTERM)
+    while (left := theirs()) and time.monotonic() - began < 15:
+        if time.monotonic() - began > 5:
+            sh(["systemctl", "kill", "--kill-whom=all", "--signal=SIGKILL", f"user-{UID}.slice"])
+            send(left, signal.SIGKILL)
+        else:
+            send(set(left) - told, signal.SIGTERM)
+            told |= set(left)
+        time.sleep(0.05)
+    return time.monotonic() - began
+
+
+def ee28():
+    """Sign-out. Last: it ends the person's service manager."""
+    env = create("signed-out", WORK)
+    held = two_programs(env, saver("kept-ran"), saver("kept-own"))
+    took = sign_out()
+    held.wait(timeout=30)
+    checks = {
+        "the program that was run there saved": saved("kept-ran"),
+        "the container's own program saved": saved("kept-own"),
+        "over once they had": took < 4.5,
+    }
+    sh(["systemctl", "stop", f"user@{UID}.service"])
+    sh(["systemctl", "start", f"user@{UID}.service"])
+    start_network()
+    held = two_programs(env, deaf("kept-ran"), deaf("kept-own"))
+    long = sign_out()
+    held.wait(timeout=30)
+    checks["one that ignores it is ended, the sign-out under 10 s"] = 4.5 < long < 10
+    check("EE28 sign-out: programs in containers have the sign-out's moment, and it is no longer for them", checks,
+          {"took": [took, long], "files": os.listdir(WORK)})
+
+
 def cleanup():
     try:
         pwd.getpwnam(USER)
@@ -777,9 +1214,21 @@ def main():
         guard("EE11", lambda: ee11(other))
         guard("EE12", lambda: ee12(other))
         guard("EE13", ee13)
+        guard("EE14", ee14)
+        guard("EE15", ee15)
+        guard("EE16", ee16)
+        guard("EE17", ee17)
         guard("EE18", ee18)
         guard("EE19", ee19)
         guard("EE20", ee20)
+        guard("EE21", ee21)
+        guard("EE22", ee22)
+        guard("EE23", ee23)
+        guard("EE24", ee24)
+        guard("EE25", ee25)
+        guard("EE26", ee26)
+        guard("EE27", ee27)
+        guard("EE28", ee28)
     finally:
         cleanup()
     print(f"{len(FAILED)} failed: {', '.join(FAILED)}" if FAILED else "all passed")

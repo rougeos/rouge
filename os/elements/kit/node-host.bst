@@ -57,10 +57,10 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 5d1470103d7a255cf7abd7db182aa51be6c6d170
+  ref: c921faf3daea42bca26aa81d0b2dd05a87380d6c
 - kind: cargo-vendor
   manifest: kit/Cargo.toml
-  ref: 670274eaa8b4e7e9f1e7b671f3ccd324d5b29903794fbfe5a9271c5e5c4e1b1c
+  ref: 76817513e34932ce81260de133c1749ee2e0e9ecd7b8e6e55e0292ce72ad1a84
 - kind: local
   path: files/kit
   directory: os-files
@@ -155,7 +155,8 @@ config:
   - install -Dm644 kit/fonts/files/FiraCode-VF.ttf "%{install-root}%{kitdir}/fonts/FiraCode-VF.ttf"
   - install -Dm644 kit/fonts/files/RougeSystemThai.ttf "%{install-root}%{kitdir}/fonts/RougeSystemThai.ttf"
   - install -Dm644 kit/fonts/files/RougeSystemKorean.ttf "%{install-root}%{kitdir}/fonts/RougeSystemKorean.ttf"
-  - install -Dm644 LICENSE "%{install-root}%{licensedir}/LICENSE"
+  # The framework's own licence (D477: MIT OR Apache-2.0), not the root's.
+  - install -Dm644 -t "%{install-root}%{licensedir}" kit/LICENSE kit/LICENSE-MIT kit/LICENSE-APACHE
   # Tailwind's colors and sizes are compiled into the module (kit/crates/style-resolve).
   - install -Dm644 kit/crates/style-resolve/assets/LICENSE-tailwindcss "%{install-root}%{licensedir}/tailwindcss/LICENSE"
   - install -Dm644 kit/fonts/files/Inter-LICENSE.txt "%{install-root}%{licensedir}/fonts/Inter-LICENSE.txt"
@@ -165,7 +166,7 @@ config:
   # Autocorrect's word lists (T343), where kit-autocorrect reads them
   # (crates/autocorrect/src/load.rs: /usr/share/rouge-kit/autocorrect), each
   # checked against the folder's SHA256SUMS. They are not under the
-  # repository's MIT licence: their notice (D221) goes with this element's
+  # licence of our own code: their notice (D221) goes with this element's
   # licences, as data/<set>/NOTICE. The test sample (tests/data) is not
   # installed: it is used only by the crate's own checks.
   - |
@@ -227,7 +228,7 @@ config:
       esac
       d="$v/$c"
       if [ ! -d "$d" ]; then
-        # Our own workspace crates (path packages): the repository's LICENSE.
+        # Our own workspace crates (path packages): kit/'s LICENSE files.
         case "$p" in *"(/"*) ours=$((ours + 1)); mkdir -p "$out/$c"; continue ;; esac
         echo "licences: $c is compiled but not vendored"; exit 1
       fi

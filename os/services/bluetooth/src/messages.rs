@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! The words of com.rougeos.Bluetooth.varlink as types. The tests hold them to
 //! examples.jsonl.
 

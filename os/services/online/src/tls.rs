@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! HTTPS with the system's OpenSSL, and all of this program that is unsafe.
 //!
 //! OpenSSL never has the connection. It is handed the bytes that came and hands

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! From what BlueZ and the kernel say to what a caller is told. Nothing here
 //! waits or speaks to anybody, so the tests run it as it is.
 

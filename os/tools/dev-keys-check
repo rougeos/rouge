@@ -22,8 +22,8 @@ w=$d/check
 rm -rf "$w/out-"*
 mkdir -p "$w/reg.d"
 # The boot half: the notice is one sealing would take.
-python3 -I "$here/../files/update/rouge_signer.py" notice "$d/public/lab/keys/KEK.crt" \
-  "$d/public/lab/keys/offline-1.crt" "$d/public/lab/keys/offline-2.crt" "$d/public/lab/keys/db.crt" \
+python3 -I "$here/../files/update/rouge_signer.py" notice "$d/public/os/files/image-policy/keys/KEK.crt" \
+  "$d/public/os/files/image-policy/keys/offline-1.crt" "$d/public/os/files/image-policy/keys/offline-2.crt" "$d/public/os/files/image-policy/keys/db.crt" \
   -- "$d"/public/os/files/update/dbx/*.auth
 echo "the notice: signed by a KEK of ours, of the form firmware takes, and names neither a root nor the new key"
 
@@ -31,14 +31,14 @@ failed=0
 # A start file signed with the boot key and with the image key, asked of db's
 # roots as firmware would, and of the image roots: each the other way round.
 efi=$(ls /usr/lib/systemd/boot/efi/systemd-boot*.efi | head -1)
-for k in "lab-signing/DEV_DB_KEY lab/keys/db.crt boot taken refused" \
+for k in "lab-signing/DEV_DB_KEY os/files/image-policy/keys/db.crt boot taken refused" \
   "dev-image-signing/DEV_SIGN_KEY os/files/image-policy/TEST-dev-sign.crt image refused taken"; do
   read -r key crt what by_db by_image <<< "$k"
   sbsign --key "$d/github/$key" --cert "$d/public/$crt" --output "$w/start.efi" "$efi" >/dev/null 2>&1
   for roots in "db offline $by_db" "image image $by_image"; do
     read -r name file want <<< "$roots"
     got=refused
-    for i in 1 2; do ! sbverify --cert "$d/public/lab/keys/$file-$i.crt" "$w/start.efi" >/dev/null 2>&1 || got=taken; done
+    for i in 1 2; do ! sbverify --cert "$d/public/os/files/image-policy/keys/$file-$i.crt" "$w/start.efi" >/dev/null 2>&1 || got=taken; done
     echo "a start file signed with the $what key | against the $name roots: $got"
     [ "$got" = "$want" ] || { echo "  WRONG: expected $want" >&2; failed=1; }
   done
@@ -62,7 +62,7 @@ printf 'basicConstraints=critical,CA:FALSE\nextendedKeyUsage=codeSigning\nsubjec
 openssl x509 -req -in "$w/other.csr" -CA "$w/other-root.crt" -CAkey "$w/other-root.key" -set_serial 7 -days 30 \
   -extfile "$w/other.ext" -out "$w/other.crt" 2>/dev/null
 
-cat "$d/public/lab/keys/offline-1.crt" "$d/public/lab/keys/offline-2.crt" > "$w/db-roots.pem"
+cat "$d/public/os/files/image-policy/keys/offline-1.crt" "$d/public/os/files/image-policy/keys/offline-2.crt" > "$w/db-roots.pem"
 for g in 1 2; do
   # The other way round: the same policy trusting db's roots.
   printf '{"default":[{"type":"reject"}],"transports":{"docker":{"%s":[{"type":"sigstoreSigned","pki":{"caRootsPath":"%s","subjectEmail":"gen-%s@rouge-dev.invalid"},"signedIdentity":{"type":"matchRepository"}}]}}}\n' \
@@ -134,11 +134,11 @@ one "$w/other.key" "$w/other.crt" "a key no root of ours issued" refused refused
 one "" "" "a key with no certificate" refused refused
 # The boot key and its certificate, which no image root issued (and which names
 # no generation: two reasons).
-one "$d/github/lab-signing/DEV_DB_KEY" "$d/public/lab/keys/db.crt" "the boot key" refused refused
+one "$d/github/lab-signing/DEV_DB_KEY" "$d/public/os/files/image-policy/keys/db.crt" "the boot key" refused refused
 rules=swapped
 one "$d/github/dev-image-signing/DEV_SIGN_KEY" "$d/public/os/files/image-policy/TEST-dev-sign.crt" \
   "roots swapped: generation 2" refused refused
-one "$d/github/lab-signing/DEV_DB_KEY" "$d/public/lab/keys/db.crt" "roots swapped: the boot key" refused refused
+one "$d/github/lab-signing/DEV_DB_KEY" "$d/public/os/files/image-policy/keys/db.crt" "roots swapped: the boot key" refused refused
 sudo rm -rf "$w"/out-*
 [ $failed = 0 ] && echo "all as expected"
 exit $failed

@@ -8,7 +8,7 @@
 # (T2157): no container unit files and no temporary-file rules of theirs,
 # and no lingering that a person turns on themselves.
 # Listed by rouge/system.bst.
-# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
+# License texts: none. Only our own files (GPL-3.0-only): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

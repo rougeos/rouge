@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! The talking for cable.rs: what networkd says of the links, whose each place
 //! is, and the asking of rouge-cable-write. Only where this computer's cables
 //! are networkd's.

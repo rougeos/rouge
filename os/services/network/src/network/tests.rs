@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! The thread that joins networks against a NetworkManager of the tests' own,
 //! over a private connection. It says what the real one was heard to say with
 //! virtual radios (os/tests/network-answers-guest.py).

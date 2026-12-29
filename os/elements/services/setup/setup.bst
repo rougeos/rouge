@@ -5,7 +5,7 @@
 # (os/files/product-absent).
 # The first start's setup (task T1757) is its other unit; what that unit may
 # do, and what root does around it, is the base's (rouge/setup-rights.bst).
-# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
+# License texts: none. Only our own files (GPL-3.0-only): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

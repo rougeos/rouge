@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! Zero-dependency Linux ALSA Control & PCM UAPI and card discovery (`T600`).
 
 #[cfg(all(

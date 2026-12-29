@@ -6,7 +6,8 @@ desktop as the image ships them. The keys come from outside, on the machine's ow
 Run as root, beside first-question-guest.py, whose account and sign-in this uses, and guest_lib.py:
 
     sign-in    an account, its sign-in and its desktop
-    load       an app with a window, one without, and one that takes memory without end
+    load       an app with a window, one without, one of ours, and one that takes memory without end
+    open-ours  the app of ours is asked to open, over the session bus as a launcher asks
     state      one line of JSON: the desktop's question and where its keyboard is, and the person's units
 """
 import importlib.util
@@ -35,6 +36,12 @@ def unit(name):
 
 def start(name):
     desk.as_person(lambda: desk.must(f"systemd-run --user -q --collect --unit='{unit(name)}' --slice=app.slice -- {APPS[name]}"))
+
+
+def open_ours():
+    """Settings, which runs only while it has a window: a start of it is the bus's to make."""
+    desk.as_person(lambda: desk.must("busctl --user --timeout=60 call com.rougeos.Settings /com/rougeos/Settings "
+                                     "org.freedesktop.Application Activate 'a{sv}' 0"))
 
 
 def sign_in():
@@ -116,8 +123,11 @@ def main():
     elif what == "load":
         start("Window")
         start("Idle")
+        open_ours()
         start("Hog")
         no_desktop()
+    elif what == "open-ours":
+        open_ours()
     elif what == "state":
         found = units()
         desk.as_person(lambda: tree(found))

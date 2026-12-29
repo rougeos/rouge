@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! rouge-bluetooth: what the desktop, Settings and the setup of a new computer
 //! speak to about Bluetooth (os/docs/bluetooth-service.md). As its own user,
 //! with no capability and no network or Bluetooth socket of its own.

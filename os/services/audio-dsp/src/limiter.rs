@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! Pure, zero-device, zero-crate Stage 1 speaker protection limiter (`T600`).
 //!
 //! Safety boundary: ONLY the Stage 1 fixed per-sample ceiling (`ceiling_cdb <= -600`),

@@ -3,7 +3,7 @@ use crate::border::guest;
 use crate::border::kernel::read_clock;
 use crate::border::plain::Plain;
 use crate::border::thread::Thread;
-use crate::errno::{Answer, Errno, EINTR, EINVAL};
+use crate::errno::{Answer, Errno, EFAULT, EINTR, EINVAL};
 use crate::layouts::signals::{Notice32, Notice64};
 use crate::layouts::time::{
     ClockChange32, ClockChange64, FileTimes32, FileTimes64, LongTimespec32, Times32, Times64, Timespec32,
@@ -277,7 +277,8 @@ pub fn make_timer(thread: &'static Thread, [clock, notice, id, ..]: Args) -> Ans
 /// Sets a timer, or one behind a file; answers how it was set until now.
 fn set_any(thread: &Thread, number: u16, [timer, flags, new, old, ..]: Args, form: Form) -> Answer {
     if new == 0 {
-        return Err(EINVAL);
+        // A file's timer is given the address as it is, a program's is asked about first.
+        return Err(if number == n::TIMERFD_SETTIME { EFAULT } else { EINVAL });
     }
     let new = form.read_two(new)?;
     let mut before = [Timespec64::zero(); 2];

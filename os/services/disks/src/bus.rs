@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! udisks and the login service on the system bus: how things are, read whole,
 //! and the few calls that change something. Their words end in this file.
 

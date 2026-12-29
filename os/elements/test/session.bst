@@ -4,7 +4,7 @@
 # (rouge/compositor.bst) by default or anvil (test/anvil.bst) when asked; the
 # sign-in screen comes only when asked for, and a start without a screen ends at
 # the text login.
-# License texts: none. Only our own files (MIT): that text is in the image with rouge/memory-guard.bst.
+# License texts: none. Only our own files (GPL-3.0-only): that text is in the image with rouge/memory-guard.bst.
 kind: manual
 
 sources:

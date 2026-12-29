@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! What the callers' threads and the one thread that drives BlueZ share: the
 //! orders one way, what there is to tell the other. Only the one thread
 //! changes anything.

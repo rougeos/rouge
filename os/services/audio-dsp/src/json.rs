@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 //! Minimal RFC 8259 JSON parser (zero deps, depth limit, no duplicate keys).
 //!
 //! dB ceiling/threshold fields use zero-float exact integer `cdB` parsing

@@ -129,10 +129,21 @@ static void timers(void)
     SHOW(alarm(0) > 0);
 }
 
+/* A timer of a file takes no empty new value for the old one. */
+static void without_a_new_time(void)
+{
+    int timer = timerfd_create(CLOCK_MONOTONIC, 0);
+    SHOW(syscall(SYS_timerfd_settime, timer, 0, 0, 0));
+    SHOW(syscall(SYS_timerfd_settime64, timer, 0, 0, 0));
+    SHOW(syscall(SYS_timerfd_settime, -1, 0, 0, 0));
+    close(timer);
+}
+
 int main(void)
 {
     clocks();
     sleeping();
     timers();
+    without_a_new_time();
     return 0;
 }
