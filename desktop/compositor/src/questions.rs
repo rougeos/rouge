@@ -345,7 +345,7 @@ impl Comp {
         room.loc -= self.output_rect(screen).loc;
         let card = with_states(&surface, |states| {
             let region = states.cached_state.get::<SurfaceAttributes>().current().input_region.clone();
-            let added = region.into_iter().flat_map(|r| r.rects).filter(|(kind, _)| *kind == RectangleKind::Add);
+            let added = region.into_iter().flat_map(|r| r.rects).filter(|(kind, _)| matches!(kind, RectangleKind::Add));
             added.map(|(_, r)| r).reduce(|a, b| a.merge(b))
         });
         let had = self.questions.moved;
