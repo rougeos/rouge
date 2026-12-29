@@ -16,7 +16,7 @@ specs:
 
 An app has one folder for its temporary files, `~/apps/<id>/tmp`, on disk. What a sandboxed app writes to `/tmp` goes there too. The folder is emptied at the first sign-in after a restart, and a file that nothing has touched for 10 days is deleted. Closing the app, a crash, or signing out and in again deletes nothing.
 
-**Status:** decided on 2026-12-29 by the owner (task T2546). It refines [D513](D513-app-data-cache-and-temporary-folders.md), which gave each app the folder and left open how temporary storage is made. Nothing of it is built.
+**Status:** decided on 2026-12-29 by the owner (task T2546). It refines [D513](D513-app-data-cache-and-temporary-folders.md), which gave each app the folder and left open how temporary storage is made. Built and on `main` since the same day; shown on an image over a close, a crash, a sign-out and a restart (test F12).
 
 ## Context
 

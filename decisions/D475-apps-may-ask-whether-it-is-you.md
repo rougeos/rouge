@@ -16,7 +16,7 @@ specs:
 
 An app may ask the computer to check that the person at the keyboard is the one who is signed in. The computer shows its own prompt, the person types their account's password there, and the app is told yes or no. It is a permission like the others: it stands in the dialog at the app's first start, its switch is on, and it can be changed later in Settings.
 
-**Status:** decided on 2026-12-29 by the owner (task T2530). It refines [D143](D143-one-permission-dialog-at-first-launch.md) by one more permission. Of the building, only the list of names under which an app may ask exists so far.
+**Status:** decided on 2026-12-29 by the owner (task T2530). It refines [D143](D143-one-permission-dialog-at-first-launch.md) by one more permission. The base's half is built and on `main`: the permission, and the names under which an app may ask. The window that asks the person is not built yet, so no app gets an answer today.
 
 ## Context
 
