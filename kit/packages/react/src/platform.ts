@@ -155,6 +155,8 @@ export interface NativeHost {
   quit(): void;
   /** The logo key is Command here (absent from older modules). */
   isCommandLogo?(): boolean;
+  /** The accent in light, `#rrggbb`, the person's or ours (accent.ts; absent from older modules). */
+  accent?(): string;
   /** The app has finished what it does on `closing` (closing.ts; absent from older modules). */
   closingDone?(): void;
   /** A write of a database begins or is over: a process that is ending waits for it (absent from
