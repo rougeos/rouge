@@ -6,7 +6,7 @@ export XDG_RUNTIME_DIR=/run/user/$(id -u) XDG_CURRENT_DESKTOP=Rouge XDG_CONFIG_H
 export XDG_DATA_DIRS=$HOME/.local/share/flatpak/exports/share:/usr/local/share:/usr/share
 if [ "${1:-}" = in ]; then
   flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-  for app in md.obsidian.Obsidian; do
+  for app in com.google.Chrome org.chromium.Chromium org.mozilla.firefox org.gnome.Calculator org.gnome.gedit md.obsidian.Obsidian; do
     flatpak --user install -y --noninteractive flathub "$app" >"$O/install.log" 2>&1 || { echo "not installed: $app: $(tail -1 "$O/install.log")"; continue; }
     flatpak --user info "$app" | grep -E "^ *(ID|Version):" | tr -s ' ' | tr '\n' ' '; echo
   done

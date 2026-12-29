@@ -141,7 +141,7 @@ def browsers():
 
 
 def others():
-    for app, name in (("org.mozilla.firefox", "firefox"), ("org.gnome.Calculator", "gtk4"), ("org.gnome.gedit", "gtk3"), ("md.obsidian.Obsidian", "electron")):
+    for app, name in (("org.mozilla.firefox", "firefox"), ("org.gnome.Calculator", "gtk4"), ("org.gnome.gedit", "gtk3")):
         for scheme in ("light", "dark"):
             try:
                 one(scheme, app, f"{name}-{scheme}")
@@ -175,7 +175,7 @@ def electron():
     said("ELECTRON", log=(W / "md.obsidian.Obsidian.log").read_text(errors="replace")[-700:])
 
 
-for part in (electron, x11):
+for part in (browsers, others, electron, x11):
     try:
         part()
     except Exception:
