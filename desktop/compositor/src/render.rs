@@ -3441,6 +3441,12 @@ impl Comp {
             );
         };
         for w in self.windows_shown(screen) {
+            // One that has left another screen, which has drawn no frame since: what that one showed of it
+            // counts no more. (Else it is still that screen's here, and no screen's once that one has drawn.)
+            let on = self.window_screens(w);
+            for left in self.screens.ids().filter(|s| *s != screen && on & s.bit() == 0 && crate::screens::in_pass(w, *s)) {
+                w.with_surfaces(self.forgets(left));
+            }
             w.with_surfaces(update);
         }
         for l in layer_map_for_output(&output).layers() {

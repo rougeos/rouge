@@ -1,0 +1,71 @@
+"""A window that jumps from one screen to another belongs to that one at once, whichever of the two draws first
+(T2504, render.rs `update_primary_outputs`)."""
+import json
+import os
+import threading
+import time
+
+SECONDS = (12, 13)  # pixman and gles on a hosted runner, as the check prints them
+
+
+def step(hc, renderer, target, work):
+    say = lambda ok, what: hc.check(ok, f"{renderer}: a window that jumps: {what} (T2504)")
+    rt = os.path.join(work, f"{renderer}-window-jumps")
+    os.makedirs(rt, 0o700)
+    comp, ctl, cenv, log = hc.start(renderer, target, rt, "window-jumps", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}, corners=False)
+    ask, probes, (width, height) = lambda **r: hc.told_to(ctl, r), [], hc.SIZE  # noqa: E731
+    windows = lambda: ask(cmd="windows")["windows"]  # noqa: E731
+    stats = lambda: ask(cmd="leaving")["leaving"]["window_stats"]  # noqa: E731
+
+    def held(at):
+        """A window on a screen, 0 or 1, held by the pointer."""
+        ask(cmd="test_motion", x=at * width + 300, y=200)
+        p = hc.Probe(target, cenv)
+        probes.append(p)
+        p("toplevel 300 200 3355aa app=org.example.App")
+        p("frame 500")
+        time.sleep(0.4)
+        w = windows()[-1]
+        assert w["x"] // width == at, f"it is not on screen {at}: {w}"
+        x, y = w["x"] + 20, w["y"] + 20
+        ask(cmd="test_motion", x=x, y=y)
+        ask(cmd="test_button", x=x, y=y, state="press")
+        p("move")
+        ask(cmd="test_motion", x=x + 10, y=y)
+        time.sleep(0.2)
+        return p, x + 10, y
+
+    try:
+        ask(cmd="test_screen_add", width=width, height=height)
+        time.sleep(0.3)
+        # Each way, for the order in which the two draw.
+        for at in (0, 1, 0, 1):
+            p, x, y = held(at)
+            x += width if at == 0 else -width
+            ask(cmd="test_motion", x=x, y=y)
+            ask(cmd="test_button", x=x, y=y, state="release")
+            time.sleep(0.3)
+            on, before = windows()[-1]["x"] // width, stats()
+            p("drop-main")
+            time.sleep(0.4)
+            after = stats()
+            say(on == 1 - at and after["made"] == before["made"] + 1,
+                f"from screen {at} to {1 - at} in one step, and closed: it leaves as it was seen there: on {on}, {after['made'] - before['made']} pictures, {after['why']}")
+
+        # Its app draws at the screen's pace all along.
+        p, x, y = held(0)
+        told = []
+        film = threading.Thread(target=lambda: told.extend(json.loads(p("pace 2400 0"))["told"]))
+        film.start()
+        for n in range(8):
+            time.sleep(0.25)
+            x += width if n % 2 == 0 else -width
+            ask(cmd="test_motion", x=x, y=y)
+        film.join()
+        ask(cmd="test_button", x=x, y=y, state="release")
+        longest = max(b - a for a, b in zip(told, told[1:]))
+        say(len(told) > 40 and longest < 400, f"an app that draws all along while it jumps eight times waits {longest:.0f} ms for a frame at most, {len(told)} frames")
+    finally:
+        for p in probes:
+            p.close()
+        hc.stop(comp, log)
