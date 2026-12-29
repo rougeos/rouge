@@ -21,7 +21,7 @@ use std::io;
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// The directory, in the images' directory.
 const DIR: &str = ".bookkeeping-room";
@@ -38,10 +38,16 @@ const MOST: u64 = 256 << 20;
 const LEAST: u64 = 4 << 20;
 /// The files made between two looks, so that the looks go on.
 const BATCH: u64 = 256;
-/// Between looks: while the disk has nothing unallocated, and otherwise.
+/// Between looks near the end of the disk; otherwise the space manager's tick.
 const SOON: Duration = Duration::from_secs(1);
+/// Near the end: less room than this left, with nothing unallocated. The
+/// fastest filler of the trial took 85 MiB of bookkeeping a second, so this
+/// is more than it takes in one tick of 5 s.
+const NEAR: u64 = 2 * MOST;
 /// Between two batches.
 const NEXT: Duration = Duration::from_millis(100);
+/// Nothing is made this long after the service's start.
+pub(crate) const HOLD: Duration = Duration::from_secs(60);
 
 /// What is kept on a partition of `size` bytes: 1/256 of it, `MOST` at
 /// most; 0 on one too small.
@@ -74,22 +80,28 @@ fn step(b: &Books, there: bool, missing: u64, want: u64) -> Step {
     if missing > 0 && room(b) >= missing.saturating_add(want) { Step::Make } else { Step::Wait }
 }
 
-/// How long to the next look: a second while no chunk can be made, else the
-/// space manager's tick.
+/// How long to the next look: a second while no chunk can be made and
+/// little room is left, else the space manager's tick. A disk whose room is
+/// given out to folders has nothing unallocated for months.
 fn pause(b: &Books, tick: Duration) -> Duration {
-    if b.unallocated < space::STEP { SOON.min(tick) } else { tick }
+    if b.unallocated < space::STEP && room(b) < NEAR { SOON.min(tick) } else { tick }
 }
 
 pub struct Spare {
     images: PathBuf,
+    /// Nothing is made this long from `started`.
+    hold: Duration,
+    started: Instant,
+    /// Which files are there; none until the directory's names are read.
+    there: Option<Vec<bool>>,
     /// The files below this number are there.
     next: u64,
     said_small: bool,
 }
 
 impl Spare {
-    pub fn new(images: &Path) -> Spare {
-        Spare { images: images.to_path_buf(), next: 0, said_small: false }
+    pub fn new(images: &Path, hold: Duration) -> Spare {
+        Spare { images: images.to_path_buf(), hold, started: Instant::now(), there: None, next: 0, said_small: false }
     }
 
     /// One look, and one batch of work at most; the time to the next.
@@ -105,22 +117,28 @@ impl Spare {
         }
         let files = want / FILE;
         let at = self.images.join(DIR);
-        while self.next < files && complete(&at.join(self.next.to_string())) {
-            self.next += 1;
+        if !at.exists() {
+            (self.there, self.next) = (None, 0);
         }
-        let missing = files.saturating_sub(self.next) * FILE;
+        // Not asked while nothing may be made: letting go needs no count.
+        let missing = if may_make(self.started.elapsed(), self.hold, busy) {
+            let there = self.there.get_or_insert_with(|| present(&at, files));
+            there.resize(files as usize, false);
+            there.iter().filter(|t| !**t).count() as u64 * FILE
+        } else {
+            0
+        };
         match step(&b, at.exists(), missing, want) {
             Step::Wait => {}
             Step::LetGo => {
-                self.next = 0;
+                (self.there, self.next) = (None, 0);
                 match std::fs::remove_dir_all(&at).map_err(|e| e.to_string()).and_then(|()| space::commit(&dir)) {
                     Ok(()) => rouge_peer::log!("space: the disk's bookkeeping is full: the room kept for it is let go"),
                     Err(e) => rouge_peer::log!("space: the bookkeeping room could not all be let go: {e}"),
                 }
                 return SOON.min(tick);
             }
-            Step::Make if busy => {}
-            Step::Make => match self.make(&at, files) {
+            Step::Make => match self.make(&at) {
                 Ok(()) if self.next < files => return NEXT,
                 Ok(()) => rouge_peer::log!("space: {} MiB of bookkeeping room are kept", want >> 20),
                 Err(e) => rouge_peer::log!("space: making the bookkeeping room: {e}"),
@@ -129,25 +147,55 @@ impl Spare {
         pause(&b, tick)
     }
 
-    fn make(&mut self, at: &Path, files: u64) -> io::Result<()> {
+    fn make(&mut self, at: &Path) -> io::Result<()> {
         std::fs::DirBuilder::new().recursive(true).mode(0o700).create(at)?;
+        let Some(there) = self.there.as_mut() else { return Ok(()) };
         let mut made = 0;
-        while self.next < files && made < BATCH {
-            let path = at.join(self.next.to_string());
-            if !complete(&path) {
-                let f = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&path)?;
+        while let Some(t) = there.get_mut(self.next as usize).filter(|_| made < BATCH) {
+            if !*t {
+                let f = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(at.join(self.next.to_string()))?;
                 for name in ATTRIBUTES {
                     // SAFETY: a valid name, and as many bytes as are said.
                     if unsafe { libc::fsetxattr(f.as_raw_fd(), name.as_ptr(), VALUE.as_ptr().cast(), VALUE.len(), 0) } != 0 {
                         return Err(io::Error::last_os_error());
                     }
                 }
+                *t = true;
                 made += 1;
             }
             self.next += 1;
         }
         Ok(())
     }
+}
+
+/// Which of the first `files` are there, by the directory's names. They are
+/// made in order, so only the highest can be unfinished, and that one alone
+/// is opened: each file is a node of its own, and opening all of them read
+/// 260 MiB. (A cut while the holes of a cut letting go are filled can leave
+/// one lower file short, which keeps that much less.)
+fn present(at: &Path, files: u64) -> Vec<bool> {
+    let mut there = vec![false; files as usize];
+    let mut highest = None;
+    for e in std::fs::read_dir(at).into_iter().flatten().flatten() {
+        let Some(n) = e.file_name().to_str().and_then(|n| n.parse::<u64>().ok()) else { continue };
+        highest = highest.max(Some(n));
+        if let Some(t) = there.get_mut(n as usize) {
+            *t = true;
+        }
+    }
+    let unfinished = highest.filter(|n| !complete(&at.join(n.to_string())));
+    if let Some(t) = unfinished.and_then(|n| there.get_mut(n as usize)) {
+        *t = false;
+    }
+    there
+}
+
+/// Whether files may be made now: not while a request waits, and not until
+/// the service has run for `hold`, so that it is in nobody's way at a start
+/// or a first sign-in.
+fn may_make(age: Duration, hold: Duration, busy: bool) -> bool {
+    !busy && age >= hold
 }
 
 /// Whether the file at `path` has its last attribute.
@@ -161,7 +209,7 @@ fn complete(path: &Path) -> bool {
 /// may wait for a folder for many seconds.
 pub fn start() {
     let made = std::thread::Builder::new().name("spare".into()).spawn(|| {
-        let mut spare = Spare::new(Path::new(crate::folder::IMAGES));
+        let mut spare = Spare::new(Path::new(crate::folder::IMAGES), HOLD);
         loop {
             std::thread::sleep(spare.look(space::somebody_waits()));
         }
@@ -207,9 +255,39 @@ mod tests {
     }
 
     #[test]
-    fn looked_at_every_second_while_nothing_is_unallocated() {
+    fn looked_at_every_second_only_near_the_end() {
         let tick = Duration::from_secs(5);
-        assert_eq!(pause(&books(M, 1024 * M, M), tick), Duration::from_secs(1));
-        assert_eq!(pause(&books(G, 1024 * M, M), tick), tick);
+        let soon = Duration::from_secs(1);
+        // Nothing unallocated, little room left.
+        assert_eq!(pause(&books(M, 1024 * M, 700 * M), tick), soon);
+        // Nothing unallocated, as a disk given out to folders is for months:
+        // its chunks have room.
+        assert_eq!(pause(&books(M, 19 * G, G), tick), tick);
+        // Chunks can still be made.
+        assert_eq!(pause(&books(2 * G, 1024 * M, 700 * M), tick), tick);
+    }
+
+    // The files are made in order: the names are read once and only the
+    // highest is opened. (Empty files stand for complete ones here, so one
+    // that was opened would be taken as unfinished.)
+    #[test]
+    fn at_a_start_only_the_highest_file_is_checked() {
+        let dir = crate::store::temp_dir("spare-names");
+        for n in [0, 1, 3, 4] {
+            std::fs::write(dir.join(n.to_string()), b"").unwrap();
+        }
+        assert_eq!(present(&dir, 6), [true, true, false, true, false, false]);
+        // More files than are wanted: the highest is not one of ours to make.
+        assert_eq!(present(&dir, 2), [true, true]);
+        assert_eq!(present(&dir.join("none"), 2), [false, false]);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn nothing_is_made_in_the_first_minute() {
+        assert!(!may_make(Duration::ZERO, HOLD, false));
+        assert!(!may_make(Duration::from_secs(59), HOLD, false));
+        assert!(may_make(HOLD, HOLD, false));
+        assert!(!may_make(HOLD, HOLD, true));
     }
 }

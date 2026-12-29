@@ -3923,7 +3923,11 @@ fn a_folder_stays_writable_when_the_disks_bookkeeping_is_full() {
         }
         panic!("the room is still being made");
     };
-    let mut spare = crate::spare::Spare::new(images);
+    // Nothing is made in the service's first minute.
+    let mut young = crate::spare::Spare::new(images, crate::spare::HOLD);
+    young.look(false);
+    assert!(!kept.exists(), "made at once after a start");
+    let mut spare = crate::spare::Spare::new(images, Duration::ZERO);
     make(&mut spare);
     let all = files();
     assert_eq!(all, crate::spare::want(2 * G) / (16 << 10));
@@ -3932,7 +3936,7 @@ fn a_folder_stays_writable_when_the_disks_bookkeeping_is_full() {
         std::fs::remove_file(kept.join(n.to_string())).unwrap();
     }
     std::fs::File::create(kept.join((all / 2 - 1).to_string())).unwrap();
-    let mut spare = crate::spare::Spare::new(images);
+    let mut spare = crate::spare::Spare::new(images, Duration::ZERO);
     make(&mut spare);
     assert_eq!(files(), all);
 
@@ -3961,7 +3965,8 @@ fn a_folder_stays_writable_when_the_disks_bookkeeping_is_full() {
     sh("sync");
     let dir = std::fs::File::open(images).unwrap();
     assert!(books_full(&books(&dir).unwrap()), "{:?}", books(&dir));
-    spare.look(false);
+    // Also in the first minute after a start.
+    crate::spare::Spare::new(images, crate::spare::HOLD).look(false);
     assert!(!kept.exists(), "the room was not let go: {:?}", books(&dir));
 
     let mut buffer = vec![7u8; 8192];
