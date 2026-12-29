@@ -24,7 +24,6 @@ import { BatteryStatus } from "./batteryStatus.tsx";
 import { BluetoothStatus } from "./bluetoothStatus.tsx";
 import { Clock } from "./clock.tsx";
 import { DesktopDots } from "./desktopDots.tsx";
-import { FocusedAppName } from "./focusedAppName.tsx";
 import { RecordingStatus } from "./recordingStatus.tsx";
 import { SessionWaitingItem } from "./sessionWaitingItem.tsx";
 import { SoundStatus } from "./soundStatus.tsx";
@@ -69,8 +68,8 @@ const Band = tiwi(Row)`
   bg-black
 `;
 
-// The app's name, and its menus after it. It gives way first when the bar is short of room: the name is cut, then
-// the last menus, and the end is not.
+// The app's name, and its menus after it. It gives way first when the bar is short of room: the last menus are cut,
+// and the end is not.
 const Start = tiwi(Row)`
   items-center
   shrink
@@ -114,7 +113,6 @@ export const TopBar: FC<TopBarProps> = props => {
       <MenuRow>
         <Start role="none">
           <SystemMenu isInitiallyOpen={isSystemMenuOpen} openRequest={systemMenuRequest ?? keyRequest} />
-          <FocusedAppName />
           <AppMenus initiallyOpen={openAppMenu} />
         </Start>
         <Spacer role="none" />

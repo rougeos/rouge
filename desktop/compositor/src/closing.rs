@@ -265,7 +265,7 @@ impl Comp {
     fn ask_no_more(&mut self, asked: &Asked) {
         self.close_taken_back(&asked.windows);
         for w in asked.minimized.iter().filter(|w| w.alive()) {
-            self.minimize(w);
+            self.minimize_back(w);
         }
     }
 

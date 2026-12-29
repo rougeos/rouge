@@ -16,6 +16,13 @@
 //!   what an app still had to answer then, as with a dialog, does not undo it. It comes to its desktop, on
 //!   top there, and that desktop comes into sight. An app whose windows are asked to close before the session ends has them
 //!   back to ask its question; they go again if the end is called off (closing.rs).
+//! - **Hiding an app** (T2537): Command-H, Option-Command-H (every other app) and the bar's menu under the
+//!   app's name. All its windows that are on a desktop go the same way, one in full screen too, but with no
+//!   picture and no way to the dock: the dock is not told that they are minimized, so the app has its icon
+//!   alone there. A press on it, the switcher, a press that leads to one of them and Show All bring back
+//!   those that hiding took, and none that the person had minimized. Who is one app is the compositor's own
+//!   word (apps.rs), never what a window says of itself. Only while the dock is there; not while the screen is
+//!   locked, a question stands or the session ends.
 //! - **None is lost.** When the dock goes, they wait `DOCK_WAITS` for its next start, and Command-Tab
 //!   reaches them all the while. Then all come back to their desktops, behind what is there, and the
 //!   keyboard stays where it is.
@@ -36,6 +43,7 @@ use smithay::{
 };
 
 use crate::{
+    apps::Which,
     desktops::{DesktopId, MINIMIZED},
     dialogs::{parent_of, root_of},
     mode::{Mode, mode_of},
@@ -64,6 +72,29 @@ pub fn capabilities(minimizes: bool) -> impl Iterator<Item = WmCapabilities> {
     always.into_iter().chain(minimizes.then_some(WmCapabilities::Minimize))
 }
 
+/// The keys that hide the app in front, by the letter as `is_key`'s: Command-H, and with Option every
+/// other app (true).
+pub fn hide_key(letter: impl FnOnce() -> Option<char>, held: &ModifiersState) -> Option<bool> {
+    (held.logo && !(held.ctrl || held.shift) && letter() == Some('h')).then_some(held.alt)
+}
+
+/// What the bar's menu says (feed.rs), at a press: `{"hide":"app","window":12}` hides the app whose window
+/// that is, `"others"` every other app, and `{"hide":"none"}` brings back every hidden window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Say {
+    pub hide: Hide,
+    pub window: Option<u64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Hide {
+    App,
+    Others,
+    None,
+}
+
 /// The desktop that a minimized window goes back to.
 pub fn desktop_before(w: &Window) -> Option<DesktopId> {
     Some(w.user_data().get::<RefCell<WinData>>()?.borrow().minimized_from?.0)
@@ -72,6 +103,17 @@ pub fn desktop_before(w: &Window) -> Option<DesktopId> {
 /// The number of the person's last press as the window was minimized (activation.rs).
 fn press_before(w: &Window) -> Option<u64> {
     Some(w.user_data().get::<RefCell<WinData>>()?.borrow().minimized_from?.1)
+}
+
+/// Whether hiding was what last took the window off the screen.
+fn was_hidden(w: &Window) -> bool {
+    w.user_data().get::<RefCell<WinData>>().is_some_and(|d| d.borrow().is_hidden)
+}
+
+fn set_hidden(w: &Window, to: bool) {
+    if let Some(d) = w.user_data().get::<RefCell<WinData>>() {
+        d.borrow_mut().is_hidden = to;
+    }
 }
 
 fn set_before(w: &Window, to: Option<(DesktopId, u64)>) {
@@ -83,6 +125,11 @@ fn set_before(w: &Window, to: Option<(DesktopId, u64)>) {
 impl Comp {
     pub fn is_minimized(&self, w: &Window) -> bool {
         self.space.away(w) == Some(MINIMIZED)
+    }
+
+    /// Minimized by hiding its app: it is no item of the dock's.
+    pub fn is_hidden(&self, w: &Window) -> bool {
+        self.is_minimized(w) && was_hidden(&root_of(w))
     }
 
     /// Whether the window was minimized since the person made that press: then it leads there no more, as to
@@ -105,24 +152,138 @@ impl Comp {
             tracing::debug!("window {}: it is not minimized: it cannot be, or not now", win_id(&root));
             return;
         }
-        let its = self.with_dialogs(&root);
-        let before = self.desktop_of(&root);
-        if self.space.is_in_sight(&root) {
-            self.end_menus_on(self.window_screen(&root), "a window is minimized");
+        self.put_away(&root, false);
+        self.minimized_changed();
+    }
+
+    /// A window that is on a desktop goes off the screen, with its dialogs: to the dock, or hidden.
+    fn put_away(&mut self, root: &Window, is_hidden: bool) {
+        let its = self.with_dialogs(root);
+        let before = self.desktop_of(root);
+        if self.space.is_in_sight(root) {
+            self.end_menus_on(self.window_screen(root), "a window is minimized");
             for o in &its {
                 self.window_is_put_away(o);
             }
-            self.picture_window(&root);
-            self.goes_to_dock(&root, &its);
+            if !is_hidden {
+                self.picture_window(root);
+                self.goes_to_dock(root, &its);
+            }
         }
-        set_before(&root, Some((before, self.activation.presses.number())));
-        self.send_away(&root, &its, MINIMIZED);
+        set_before(root, Some((before, self.activation.presses.number())));
+        set_hidden(root, is_hidden);
+        self.send_away(root, &its, MINIMIZED);
+    }
+
+    /// A window that was brought back for a while (closing.rs) goes again as it had gone.
+    pub fn minimize_back(&mut self, w: &Window) {
+        let root = root_of(w);
+        if !was_hidden(&root) {
+            return self.minimize(&root);
+        }
+        if self.space.element_location(&root).is_some() && !self.is_minimized(&root) {
+            self.put_away(&root, true);
+            self.minimized_changed();
+        }
+    }
+
+    /// Whether an app may be hidden, or be brought back by the order to show all, now.
+    fn hiding_is_free(&mut self) -> bool {
+        self.minimizing.is_on && self.closing.is_none() && !self.restore.is_ending() && self.switcher_is_free("hiding")
+    }
+
+    /// The app whose window `w` is goes off the screen, or with `others` every other app. The app after it
+    /// in the order of use comes to the front; with `others`, the window's own app does.
+    pub fn hide_app(&mut self, w: &Window, others: bool) {
+        if !self.hiding_is_free() {
+            return;
+        }
+        let root = root_of(w);
+        let windows = self.switch_windows();
+        let Some(app) = windows.iter().find(|(_, o)| *o == root).map(|(a, _)| a.clone()) else { return };
+        // (The one used last goes last, so that the keyboard passes none of those that go.)
+        let goes: Vec<Window> = windows.iter().rev().filter(|(a, o)| (*a != app) == others && !self.is_minimized(o)).map(|(_, o)| o.clone()).collect();
+        if goes.is_empty() {
+            return;
+        }
+        let front = self.switch_front();
+        let is_front_going = front.as_ref().is_none_or(|f| goes.contains(f));
+        let next = if !is_front_going {
+            None
+        } else if others {
+            Some(root.clone())
+        } else {
+            windows.iter().find(|(a, o)| *a != app && self.space.away(o).is_none()).map(|(_, o)| o.clone())
+        };
+        // (The menu that the order came from goes first, as ended later it would give the keyboard back to a
+        // window that is hidden by then.)
+        if let Some((serial, grab)) = self.client_grab.as_ref().and_then(|g| Some((g.serial, g.popup.clone()?))) {
+            self.end_menus(serial, grab);
+        }
+        for o in &goes {
+            self.put_away(o, true);
+        }
         self.minimized_changed();
+        self.focus_return = None;
+        match next {
+            Some(n) => {
+                let top = self.front_of(&n);
+                self.raise_group(&top);
+                self.focus_window(&n);
+                self.ping_window(&n);
+            }
+            None if is_front_going => self.keyboard_to_top(),
+            None => {}
+        }
+    }
+
+    /// The hidden windows of the app come back to their desktops, on top in the order they were used.
+    pub fn unhide_app(&mut self, app: &Which) {
+        let its: Vec<Window> = self.switch_windows().into_iter().rev().filter(|(a, w)| a == app && self.is_hidden(w)).map(|(_, w)| w).collect();
+        for w in &its {
+            self.comes_back(w, false, false);
+        }
+    }
+
+    /// As `unhide_app`, for the app whose window `w` is.
+    pub fn unhide_app_of(&mut self, w: &Window) {
+        let root = root_of(w);
+        if let Some((app, _)) = self.switch_windows().into_iter().find(|(_, o)| *o == root) {
+            self.unhide_app(&app);
+        }
+    }
+
+    /// Show All: every hidden window is back, behind what is there, and the keyboard stays where it is.
+    fn all_shown(&mut self) {
+        let hidden: Vec<Window> = self.switch_windows().into_iter().map(|(_, w)| w).filter(|w| self.is_hidden(w)).collect();
+        // (The one used last first, so that each goes under those before it.)
+        for w in &hidden {
+            self.comes_back(w, true, false);
+        }
+    }
+
+    /// The bar's word, which counts with a press of the person's on it.
+    pub fn hide_said(&mut self, i: usize, say: Say) {
+        if !self.feed_is_pressed(i, "apps to hide") {
+            return;
+        }
+        let window = say.window.and_then(|n| self.windows().find(|w| win_id(w) == n && w.alive()).cloned());
+        match (say.hide, window) {
+            (Hide::None, _) if self.hiding_is_free() => self.all_shown(),
+            (Hide::App, Some(w)) => self.hide_app(&w, false),
+            (Hide::Others, Some(w)) => self.hide_app(&w, true),
+            _ => tracing::debug!("nothing is hidden or shown: the window is gone, or not now"),
+        }
     }
 
     /// A minimized window is on its desktop again, with its dialogs: on top there, or behind all.
     /// Nothing for one that is not minimized.
     pub fn unminimize(&mut self, w: &Window, is_behind: bool) {
+        self.comes_back(w, is_behind, true);
+    }
+
+    /// `unminimize`, with `from_dock` false for one that was never seen to go there.
+    fn comes_back(&mut self, w: &Window, is_behind: bool, from_dock: bool) {
         let root = root_of(w);
         if !self.is_minimized(&root) {
             return;
@@ -146,7 +307,7 @@ impl Comp {
                 }
                 self.window_enters(o);
             }
-            if !is_behind {
+            if !is_behind && from_dock {
                 self.comes_from_dock(&root, &its);
             }
         }
@@ -224,6 +385,25 @@ mod tests {
         for other in [held(false, false, false), held(true, true, false), held(true, false, true), ModifiersState { alt: true, ..held(true, false, false) }] {
             assert!(!is_key(|| Some('m'), &other));
         }
+    }
+
+    #[test]
+    fn the_keys_that_hide_are_command_and_the_letter_with_or_without_option() {
+        let held = |logo, ctrl, alt, shift| ModifiersState { logo, ctrl, alt, shift, ..Default::default() };
+        assert_eq!(hide_key(|| Some('h'), &held(true, false, false, false)), Some(false));
+        assert_eq!(hide_key(|| Some('h'), &held(true, false, true, false)), Some(true));
+        assert_eq!(hide_key(|| Some('g'), &held(true, false, false, false)), None);
+        for other in [held(false, false, false, false), held(true, true, false, false), held(true, false, false, true), held(false, false, true, false)] {
+            assert_eq!(hide_key(|| Some('h'), &other), None);
+        }
+    }
+
+    #[test]
+    fn the_bar_says_what_is_hidden() {
+        let said = |line: &str| serde_json::from_str::<Say>(line).ok().map(|s| (s.hide, s.window));
+        assert_eq!(said(r#"{"hide":"app","window":12}"#), Some((Hide::App, Some(12))));
+        assert_eq!(said(r#"{"hide":"none"}"#), Some((Hide::None, None)));
+        assert_eq!(said(r#"{"hide":"app","window":12,"id":"a"}"#), None);
     }
 
     #[test]

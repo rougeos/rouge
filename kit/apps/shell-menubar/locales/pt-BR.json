@@ -4,7 +4,7 @@
     "Pwqkdw1v": {
       "source": "Loading…",
       "where": [
-        "src/appMenus.tsx:62"
+        "src/appMenus.tsx:85"
       ],
       "state": "draft",
       "translation": "Carregando…"
@@ -12,7 +12,7 @@
     "CSzi3mag": {
       "source": "No Items",
       "where": [
-        "src/appMenus.tsx:65"
+        "src/appMenus.tsx:88"
       ],
       "state": "draft",
       "translation": "Nenhum item"
@@ -20,10 +20,42 @@
     "n6PpTGCj": {
       "source": "Not Answering",
       "where": [
-        "src/appMenus.tsx:68"
+        "src/appMenus.tsx:91"
       ],
       "state": "draft",
       "translation": "Não responde"
+    },
+    "k4uk1nf5": {
+      "source": "Hide {$name}",
+      "where": [
+        "src/appMenus.tsx:98"
+      ],
+      "state": "draft",
+      "translation": "Ocultar {$name}"
+    },
+    "vO2v-0tZ": {
+      "source": "Hide Others",
+      "where": [
+        "src/appMenus.tsx:99"
+      ],
+      "state": "draft",
+      "translation": "Ocultar Outros"
+    },
+    "MWB7fVW6": {
+      "source": "Show All",
+      "where": [
+        "src/appMenus.tsx:100"
+      ],
+      "state": "draft",
+      "translation": "Mostrar Tudo"
+    },
+    "YhDVQU2t": {
+      "source": "Quit {$name}",
+      "where": [
+        "src/appMenus.tsx:101"
+      ],
+      "state": "draft",
+      "translation": "Encerrar {$name}"
     },
     "BkLXeJvV": {
       "source": "{$title}, wants attention",
@@ -234,7 +266,8 @@
     "O_44acap": {
       "source": "{$date}  {$time}",
       "where": [
-        "src/clock.tsx:82"
+        "src/clock.tsx:97",
+        "src/clock.tsx:99"
       ],
       "state": "draft",
       "translation": "{$date}  {$time}"
@@ -242,7 +275,7 @@
     "YtWZv3Sq": {
       "source": "Do Not Disturb is on",
       "where": [
-        "src/clock.tsx:92"
+        "src/clock.tsx:109"
       ],
       "state": "draft",
       "translation": "Não Perturbe está ativado"
@@ -250,7 +283,7 @@
     "1dPuqti2": {
       "source": "Controls and Notifications",
       "where": [
-        "src/clock.tsx:95"
+        "src/clock.tsx:112"
       ],
       "state": "draft",
       "translation": "Controles e notificações"
@@ -258,7 +291,7 @@
     "FmVxc3hk": {
       "source": "{$words}, new notifications",
       "where": [
-        "src/clock.tsx:95"
+        "src/clock.tsx:112"
       ],
       "state": "draft",
       "translation": "{$words}, novas notificações"
@@ -929,7 +962,7 @@
     "H09FjAtE": {
       "source": "Menu bar",
       "where": [
-        "src/topBar.tsx:113"
+        "src/topBar.tsx:112"
       ],
       "state": "draft",
       "translation": "Barra de menus"
@@ -937,7 +970,7 @@
     "uAQUqIoZ": {
       "source": "Status",
       "where": [
-        "src/topBar.tsx:123"
+        "src/topBar.tsx:121"
       ],
       "state": "draft",
       "translation": "Status"

@@ -1295,6 +1295,12 @@ shares no build with the renderer.
   - *No window is lost:* when the dock goes, they wait 5 s for its next start; then all come back to their
     desktops, behind what is there, and the keyboard stays. As a session ends, those that are asked to close come
     back for their question, and are minimized again if the end is called off.
+  - *Hiding an app* (T2537): Command-H hides the app in front, Option-Command-H every other one, and the piece with
+    `app_menus = yes` says the same on its feed at a press, `{"hide":"app","window":12}`, `"others"`, or
+    `{"hide":"none"}` to show all. Its windows go the same way, one in full screen too, with no picture, and the dock
+    is not told that they are minimized. The dock, the switcher, an activation and Show All bring back what hiding
+    took and nothing that the person minimized. Who is one app is the compositor's word (apps.rs). Check:
+    `app_hide` in `test/steps/`.
   - *Its small picture* (T2393, `src/pictures.rs`): made once as the window goes, of the picture its fade has: the
     window's body without its shadow, 48 points at its screen's scale on the longer side, 144 pixels at most. 64
     windows have one, 5.3 MB in all. It is in memory alone, for as long as the window is minimized, through the

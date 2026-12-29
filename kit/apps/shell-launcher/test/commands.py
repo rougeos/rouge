@@ -51,10 +51,10 @@ QUIET_S = 0.5
 class Writer:
     """The app, with these windows at its start."""
 
-    def __init__(self, d, address, *windows, n=0):
+    def __init__(self, d, address, *windows, n=0, app=WRITER):
         self.sock = d.at(f"writer-{n}.sock")
         self.a = App(bundle=APP, size=None, painter="cpu", n=n, cwd=os.path.dirname(APP), args=("--title-bar", "hidden"),
-                     env={"MENUS_SOCK": self.sock, "MENUS_START": json.dumps(windows), "KIT_APP_ID": WRITER, "XDG_CURRENT_DESKTOP": "Rouge",
+                     env={"MENUS_SOCK": self.sock, "MENUS_START": json.dumps(windows), "KIT_APP_ID": app, "XDG_CURRENT_DESKTOP": "Rouge",
                           "DBUS_SESSION_BUS_ADDRESS": address, **d.ours})
         self.a.wait_first_frame(30)
         self.a.wait_sockets()
