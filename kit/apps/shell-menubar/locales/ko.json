@@ -407,6 +407,38 @@
       "state": "draft",
       "translation": "Caps Lock 꺼짐"
     },
+    "GSVM8t8D": {
+      "source": "Microphone in use",
+      "where": [
+        "src/recordingStatus.tsx:53"
+      ],
+      "state": "draft",
+      "translation": "마이크 사용 중"
+    },
+    "7sI1Vtxm": {
+      "source": "Microphone use not known",
+      "where": [
+        "src/recordingStatus.tsx:53"
+      ],
+      "state": "draft",
+      "translation": "마이크 사용 여부를 알 수 없음"
+    },
+    "6ZWlodf1": {
+      "source": "Using the microphone",
+      "where": [
+        "src/recordingStatus.tsx:56"
+      ],
+      "state": "draft",
+      "translation": "마이크를 사용 중"
+    },
+    "i8SU2st6": {
+      "source": "Your computer cannot tell whether the microphone is in use",
+      "where": [
+        "src/recordingStatus.tsx:59"
+      ],
+      "state": "draft",
+      "translation": "마이크가 사용 중인지 컴퓨터에서 확인할 수 없습니다"
+    },
     "JcfItAnx": {
       "source": {
         "match": [
@@ -953,7 +985,7 @@
     "H09FjAtE": {
       "source": "Menu bar",
       "where": [
-        "src/topBar.tsx:110"
+        "src/topBar.tsx:111"
       ],
       "state": "draft",
       "translation": "메뉴 막대"
@@ -961,7 +993,7 @@
     "uAQUqIoZ": {
       "source": "Status",
       "where": [
-        "src/topBar.tsx:119"
+        "src/topBar.tsx:120"
       ],
       "state": "draft",
       "translation": "상태"
@@ -985,7 +1017,7 @@
     "1CXDzdf6": {
       "source": "{$appName} Can’t Take {$name}",
       "where": [
-        "src/typingStatus.tsx:55"
+        "src/typingStatus.tsx:62"
       ],
       "state": "draft",
       "translation": "{$appName} 앱에서 {$name} 입력 불가"
@@ -993,7 +1025,7 @@
     "S1R8oScm": {
       "source": "Keyboard, {$name}",
       "where": [
-        "src/typingStatus.tsx:56"
+        "src/typingStatus.tsx:63"
       ],
       "state": "draft",
       "translation": "키보드, {$name}"
@@ -1005,6 +1037,30 @@
       ],
       "state": "draft",
       "translation": "응답 없음. 저장하지 않고 닫힙니다."
+    },
+    "vEHSxKZ-": {
+      "source": "A program that calls itself {$text}",
+      "where": [
+        "src/useRecording.ts:80"
+      ],
+      "state": "draft",
+      "translation": "스스로를 {$text}(이)라고 하는 프로그램"
+    },
+    "Pep4gq7J": {
+      "source": "A program with no name",
+      "where": [
+        "src/useRecording.ts:80"
+      ],
+      "state": "draft",
+      "translation": "이름 없는 프로그램"
+    },
+    "rBSeR9N6": {
+      "source": "{$label} is using the microphone",
+      "where": [
+        "src/useRecording.ts:98"
+      ],
+      "state": "draft",
+      "translation": "{$label}에서 마이크를 사용 중입니다"
     },
     "v05deFvr": {
       "source": "Network: connected by cable",
