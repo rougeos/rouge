@@ -695,12 +695,13 @@ export const MenuList: FC<MenuListProps> = props => {
             const isCheckable = role === "listbox" || e.isChecked !== undefined;
             const alternate = alternateOf(e);
             const isDestructive = alternate ? alternate.isDestructive : e.isDestructive;
+            const percent = Math.round((e.level ?? 0) * 100);
             return (
               <Row
                 key={e.value}
                 $tone={e.isWarning ? "warning" : isDestructive ? "danger" : "normal"}
                 role={isSlider(e) ? "slider" : isSwitch(e) ? "switch" : role === "menu" ? "menuitem" : "option"}
-                range={isSlider(e) ? { v: e.level!, min: 0, max: 1, step: LEVEL_STEP, text: t.string`${Math.round(e.level! * 100)}%` } : undefined}
+                range={isSlider(e) ? { v: e.level!, min: 0, max: 1, step: LEVEL_STEP, text: t.string`${percent}%` } : undefined}
                 onAdjust={isSlider(e) ? (a: AdjustEvent) => setLevel(e, a.limit ? (a.limit === "min" ? 0 : 1) : a.value ?? e.level! + (a.step ?? 0) * LEVEL_STEP) : undefined}
                 aria-label={shownLabel(e)}
                 aria-description={e.detail ?? headings.get(e.value)}

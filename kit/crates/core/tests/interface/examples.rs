@@ -175,6 +175,7 @@ pub const TEXTS: &[(&str, &[&str])] = &[
     ("props::Props.text", &[]),
     ("props::Props.value", &[]),
     ("props::ScrollPlace.row", &[]),
+    ("props::RangeValue.text", &[]),
     ("props::ScrollPlace.top.key", &[]),
     ("props::ScrollPlace.visible", &[]),
     ("props::WindowProps.id", &[]),
