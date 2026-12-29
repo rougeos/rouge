@@ -28,9 +28,9 @@ os/tools/hosted start --setup vm --image RUN_ID base/x -- '...'
 - **A trial, not a check.** Nothing lands on a green one.
 - Push the branch first (`[skip ci]`). It must hold `.github/workflows/os-job.yml`, so merge `main` once if it does not.
 - The command runs at the repository's root, on the runner itself (systemd, a user manager, `sudo`), with `$CI`, `$OS_JOB_FILES` (files written there come back in `build/hosted-jobs/ID/files`, up to 500 MB) and nothing else of the runner's variables. It has 45 minutes.
-- x86_64 (with `/dev/kvm`) unless `--arm64`; `--both` only when both are wanted, since runners are shared. Whether an arm64 runner has `/dev/kvm` is said at the end of each run.
+- x86_64 (with `/dev/kvm`) unless `--arm64`; `--both` only when both are wanted, since runners are shared. An arm64 runner has no `/dev/kvm` (seen 2026-12-29): virtual machines go to x86_64.
 - Rust is the version the elements build with; `--rust runner` takes the runner's. `--setup vm` installs QEMU, swtpm and the disk tools; `--setup disks` the file system tools.
-- `--image RUN_ID` puts that base run's `image-x86_64` (or `image-aarch64`) artifact in `$OS_JOB_IMAGE`, so a virtual machine needs no build.
+- `--image RUN_ID` puts that base run's `image-x86_64` (or `image-aarch64`) artifact in `$OS_JOB_IMAGE`, so a virtual machine needs no build: load it (`os/tools/load-image`), seal it with throwaway keys (`test-keys`, `seal-image`), install it (`make-disk-subvol`) and start it with `os/tools/vmtest.py`, about 6 minutes in all.
 - Runners differ in speed: compare no figures from them.
 - The workflow reads only, holds no secret, and no step of it uses the Actions cache. Its command has `sudo` on a runner that is thrown away, so this is no wall against a command made to get round it: no step after the command may ever get more than reading. The words, refusals and reading of a run are `kit/tests/tools/remote`'s; `os/tools/hosted self-test` (in `check-sources`) holds the refusals and reads the workflow.
 
