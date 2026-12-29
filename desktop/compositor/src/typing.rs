@@ -573,9 +573,9 @@ impl Comp {
         self.layout_is(listed);
     }
 
-    /// The screen has locked or opened, a question for an administrator has come or gone, the computer sleeps or another session comes in front, or the cover is where
-    /// the program would say which layout is on. A password is typed in the account's own then, whatever the person
-    /// was writing in.
+    /// The screen has locked or opened, a question for an administrator has come or gone, the computer sleeps or
+    /// another session comes in front, or the cover is where the program would say which layout is on. A password is
+    /// typed in the account's own then, whatever the person was writing in.
     pub fn typing_at_lock_forgets(&mut self) {
         let was = self.typing.at_lock.take();
         (self.typing.before_at_lock, self.typing.is_choosing) = (None, false);
@@ -615,9 +615,9 @@ impl Comp {
         self.typing_lays();
     }
 
-    /// For the locked screen or a question for an administrator: the layouts by their names, the account's own first, and which of them the seat has,
-    /// whatever was asked of it. (As it opens, and open, that is the session's: the account's own is said.) None:
-    /// there is that one alone.
+    /// For the locked screen or a question for an administrator: the layouts by their names, the account's own first,
+    /// and which of them the seat has, whatever was asked of it. (As it opens, and open, that is the session's: the
+    /// account's own is said.) None: there is that one alone.
     pub fn typing_at_lock(&self) -> Option<serde_json::Value> {
         let layouts = self.typing.layouts();
         let mut all: Vec<_> = std::iter::once(self.layouts.own()).chain(layouts.iter().map(|l| &**l)).collect();
