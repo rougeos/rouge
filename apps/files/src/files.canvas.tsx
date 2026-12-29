@@ -1,6 +1,8 @@
 import { useLayoutEffect, useMemo, useState, type ContextType, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { fake, Fakes, realOf } from "@rouge-kit/react";
+import { tiwi } from "@rouge-kit/style";
+import { Column, SegmentedControl, SidebarHeadingContext, type SegmentOption, type SidebarHeadingLook } from "@rouge-kit/components";
 import { Files, type FilesProps } from "./files.tsx";
 import type { EntryDetails, FolderEntry, FolderSnapshot } from "./folderCache.ts";
 import { useFileEdits } from "./useFileEdits.ts";
@@ -93,6 +95,15 @@ const LIST: WindowState = { path: "Downloads", selected: ["Coast map 11.pdf"], d
 const WINDOW = { group: "Apps/Files", size: [1028, 648], padding: 24, background: "sunken" } as const;
 const MINIMUM = [680, 360] as const;
 const COMPACT = { ...WINDOW, size: [728, 408] } as const;
+
+// For the comparison only (T2555).
+const HEADINGS: SegmentOption<SidebarHeadingLook>[] = [
+  { value: "today", label: "A  Today" },
+  { value: "small", label: "B  Smaller, lighter" },
+  { value: "mac", label: "C  As on macOS" },
+  { value: "caps", label: "D  Capitals" },
+  { value: "room", label: "E  More room" },
+];
 
 //
 // Props.
@@ -217,11 +228,43 @@ const SampleFiles: FC<SampleFilesProps> = props => {
   );
 };
 
+const Compared = tiwi(Column)`
+  h-full
+  items-center
+  gap-3
+`;
+
+const Stage = tiwi(Column)`
+  w-full
+  grow
+  min-h-0
+`;
+
+// For the comparison only (T2555): the window with one of the heading looks, chosen above it.
+// The window is made anew on a change, since a sidebar's row is written once.
+const HeadingsInFiles: FC = () => {
+  const [look, setLook] = useState<SidebarHeadingLook>("today");
+
+  return (
+    <Compared>
+      <SegmentedControl label="Section headings" options={HEADINGS} value={look} onChange={setLook} />
+      <Stage>
+        <SidebarHeadingContext key={look} value={look}>
+          <SampleFiles initial={HOME} />
+        </SidebarHeadingContext>
+      </Stage>
+    </Compared>
+  );
+};
+
 //
 // Entries.
 //
 
 export const Home = entry("Browse Home", () => <SampleFiles initial={HOME} />, WINDOW);
+
+export const SectionHeadings = entry("Sidebar: section headings in Files (compare)", () => <HeadingsInFiles />,
+  { ...WINDOW, size: [1028, 700] });
 
 export const Views = entry("Folder views", () => (
   <SampleFiles initial={{ ...HOME, selected: ["Lake at dusk.jpg"] }} initialView="icons" />

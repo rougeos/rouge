@@ -45,6 +45,7 @@ import { useOnMaterial } from "./material-context.ts";
 import { ROW_INKS, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 import { useSidebarEnds } from "./sidebar-ends.ts";
 import { PaneMarginContext } from "./window-context.ts";
+import { SidebarHeadingContext } from "./sidebar-heading.ts";
 import { t, type Text } from "@rouge-kit/intl";
 
 //
@@ -563,6 +564,17 @@ const Header = tiwi.view`
   h-full
   px-2.5
   pb-1
+
+  ${{
+    // For the comparison only (T2555).
+    look: {
+      today: "",
+      small: "",
+      mac: "",
+      caps: "",
+      room: "pb-0",
+    },
+  }}
 `;
 
 const HeaderText = tiwi.text`
@@ -576,6 +588,27 @@ const HeaderText = tiwi.text`
 
   ${{
     material: `text-secondary-material`,
+  }}
+
+  ${{
+    // For the comparison only (T2555). After `material`, so that the lighter ink stands on it.
+    look: {
+      today: "",
+      small: `
+        text-code-xs
+        font-medium
+        text-disabled
+      `,
+      mac: `
+        text-code-xs
+        font-bold
+      `,
+      caps: `
+        text-code-xs
+        tracking-wider
+      `,
+      room: "",
+    },
   }}
 `;
 
@@ -597,6 +630,7 @@ export const Sidebar: FC<SidebarProps> = props => {
   const isPreview = useFocusPreview();
   const look = useSelectionLook(ownLook, "sidebar");
   const isOnMaterial = useOnMaterial();
+  const headingLook = useContext(SidebarHeadingContext);
   const sel = selectedProp !== undefined ? selectedProp : selOwn;
   const openIds = expandedProp ?? openOwn;
   const open = useMemo(() => new Set(openIds), [openIds]);
@@ -695,7 +729,7 @@ export const Sidebar: FC<SidebarProps> = props => {
         : look === "tint" ? (isRinged ? "tintKeys" : "tint")
         : isRinged ? "selectedKeys" : "selected";
       const made: Rec = {
-        key: f.key, isHeader: !it, isItem: !!it, label: String(it?.label ?? f.title ?? ""), name, glyph: it?.icon ?? null,
+        key: f.key, isHeader: !it, isItem: !!it, label: !it && headingLook === "caps" ? String(f.title ?? "").toLocaleUpperCase() : String(it?.label ?? f.title ?? ""), name, glyph: it?.icon ?? null,
         badge, hasCount: hasBadge && !hasWord, hasWord, fit: hasWord ? "word" : "grow",
         block: f.top?.id ?? f.key, group: f.section, isMovable: !!f.top?.isMovable && !f.top.isDisabled,
         depth: DEPTHS[Math.min(f.depth, 4)]!, isExpandable: !!it?.children?.length, hasLeafIcon: !it?.children?.length,
@@ -717,7 +751,7 @@ export const Sidebar: FC<SidebarProps> = props => {
     });
     cache.current = next;
     return out;
-  }, [flat, sel, cursor, open, actions, actionsShown, look, hasAccent, menu?.isOpen, outlined]);
+  }, [flat, sel, cursor, open, actions, actionsShown, look, hasAccent, menu?.isOpen, outlined, headingLook]);
 
   // The template's handlers are captured once; they reach the current state through this.
   const live = useRef({
@@ -876,8 +910,8 @@ export const Sidebar: FC<SidebarProps> = props => {
           return (
           <RowBox role="none" style={{ h: rowHeight }}>
             {when(r.isHeader, (
-              <Header role="none" onContextMenu={menu ? noMenu : undefined}>
-                <HeaderText $material={isOnMaterial} role="heading">{r.label}</HeaderText>
+              <Header $look={headingLook} role="none" onContextMenu={menu ? noMenu : undefined}>
+                <HeaderText $material={isOnMaterial} $look={headingLook} role="heading">{r.label}</HeaderText>
               </Header>
             ))}
             {when(r.isItem, (
