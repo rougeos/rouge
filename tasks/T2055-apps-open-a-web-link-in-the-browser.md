@@ -5,7 +5,7 @@ status: in-progress
 owner: t2055-links
 area: os
 created: 2026-12-27
-updated: 2026-12-29T14:54Z
+updated: 2026-12-29T14:55Z
 parent: T1733
 ---
 
@@ -60,3 +60,4 @@ The system's part is the request an app makes for this. It is refused today.
 - 2026-12-29T13:02Z The call is on main, and its test for the image is written. The test runs once image 27 is built, in a virtual machine.
 - 2026-12-29T14:44Z The rows for web links run on image 27 in a virtual machine; two mistakes of the test's own are repaired and the third trial is under way.
 - 2026-12-29T14:54Z Image rows for web links (G46) passed on the twenty-seventh image in a trial on a hosted runner, about 40 s; the run inside the integrity tests is still to come.
+- 2026-12-29T14:55Z All eleven rows are green on image 27 in a virtual machine: a web link opens in the chosen browser, and what is no web link does not. The rows go in with image 28.

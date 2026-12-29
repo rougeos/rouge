@@ -49,8 +49,8 @@ export function noteWords({ code, names }: InstallerNote): Text {
     case "finishing": return t`The installation could not be finished.`;
     case "discard_stuck": return t`The disk did not finish erasing. Switch the computer off.`;
     case "room_short": return t`This disk does not have the room that Rouge needs.`;
-    // How a good installation ended.
-    case "start_menu": return t`This computer's start list could not be changed. Pick Rouge in the computer's own start menu, often with F12, F11, F9 or Esc right after switching on.`;
+    // What a good installation could not do.
+    case "start_menu": return t`This computer's start list could not be changed. If Rouge does not start by itself, choose it in the computer's own start menu, often with F12, F11, F9 or Esc right after switching on.`;
     default: return t`Something went wrong that this stick has no words for.`;
   }
 }

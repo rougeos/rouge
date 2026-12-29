@@ -60,8 +60,8 @@ workspace’s React, React Reconciler and Scheduler. Kit supplies their
 licenses, the shared fonts and the runtime. Keep
 [the Lucide and Feather notices](../../kit/packages/icons/LICENSE-lucide)
 for bundled Kit icons at `/usr/share/licenses/rouge-kit/lucide/LICENSE`
-even when the play set is absent. Files is MIT-licensed and carries no
-other data files.
+even when the play set is absent. Files is licensed under
+[`GPL-3.0-only`](../LICENSE) and carries no other data files.
 
 ## Runtime
 

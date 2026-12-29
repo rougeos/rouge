@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T14:18Z
+updated: 2026-12-29T15:34Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T246
@@ -65,3 +65,6 @@ Lean: 1
 - 2026-12-29T12:56Z started
 - 2026-12-29T14:17Z Built the first half of the way back, on a local branch: each administrator's folder now holds a key to the computer's encrypted area, and a small tool opens the area with it. Tried on a virtual computer with a cleared security chip; not reviewed or landed yet. The start-up screen is still to be built.
 - 2026-12-29T14:18Z The first half is written: an administrator's own folder holds a key to the area, so that an administrator can open it when the computer's own key does not work. It is tried in a virtual machine and with two outside readers now. The screen for it is the second half.
+- 2026-12-29T15:15Z Both outside readings judged; repairs made locally on the work branch, tests being run.
+- 2026-12-29T15:33Z Review repairs committed locally on the work branch; the account service's tests pass. Not pushed.
+- 2026-12-29T15:34Z The points of both outside readings are judged and the review points repaired. It goes into image 30, after two more tests and another trial in a virtual machine.

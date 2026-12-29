@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T14:50Z
+updated: 2026-12-29T15:44Z
 parent: T826
 ---
 
@@ -36,3 +36,5 @@ It waits for dev mode's switch and for the network of each person's apps (T2143)
 - 2026-12-29T14:40Z Rename, other folders, an engine that ends without containers, dev mode off and a new network: written; all 17 rows of the engine test pass in a Linux machine (arm64). Local commit, not pushed.
 - 2026-12-29T14:50Z Rename, other folders, an engine that ends five minutes after its last container, and an end at once when dev mode goes off: read and in image 29. A call that comes while the engine ends is not lost.
   - Both outside readers get the service now, before its first piece goes to main with image 28.
+- 2026-12-29T15:41Z Review points repaired; the engine test's 25 rows pass in a Linux machine (arm64). Local commits, not pushed.
+- 2026-12-29T15:44Z Two outside readings are judged; what was right is repaired. The first piece is in image 28, the second (the engine ends when nobody uses it, and starts again at the next command) in image 29.

@@ -1,11 +1,11 @@
 ---
 id: T2563
 title: Licensing (D477): root GPL-3.0-only, kit MIT OR Apache-2.0, desktop GPL-3.0-only, and notices checks
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T13:20Z
+updated: 2026-12-29T15:24Z
 ---
 
 ## Goal
@@ -24,10 +24,10 @@ Schedule after Build 70 lands so nothing in flight is disturbed.
 
 ## Done when
 
-- [ ] Root LICENSE is GPL-3.0-only (noting kit/ exception), and kit/ carries LICENSE-MIT, LICENSE-APACHE, and a short kit/LICENSE explaining MIT OR Apache-2.0
-- [ ] kit/ crates and packages shipped to third-party app developers declare MIT OR Apache-2.0 and link zero GPL-3.0-only code (including checking kit/system/ and kit/crates/core/src/password_calls.rs)
-- [ ] desktop/ crates and packages declare GPL-3.0-only
-- [ ] settings-notices.toml, kit/tests/ci/notices.py, and kit/system/tests/spdx.py support the D477 split license cleanly and pass CI
+- [x] Root LICENSE is GPL-3.0-only (noting kit/ exception), and kit/ carries LICENSE-MIT, LICENSE-APACHE, and a short kit/LICENSE explaining MIT OR Apache-2.0
+- [x] kit/ crates and packages shipped to third-party app developers declare MIT OR Apache-2.0 and link zero GPL-3.0-only code (including checking kit/system/ and kit/crates/core/src/password_calls.rs)
+- [x] desktop/ crates and packages declare GPL-3.0-only
+- [x] settings-notices.toml, kit/tests/ci/notices.py, and kit/system/tests/spdx.py support the D477 split license cleanly and pass CI
 
 ## Log
 
@@ -61,3 +61,21 @@ Schedule after Build 70 lands so nothing in flight is disturbed.
   - Not run yet: the notice card's check in its new place, which the 73rd's run shows.
 - 2026-12-29T13:15Z assigned: kit-coordinator
 - 2026-12-29T13:20Z The last border is decided (lead, 2026-12-29): what describes an interface is MIT OR Apache-2.0. That is the compositor's window protocols and the services' examples, beside the .varlink files. In the branch now, with the record D477; the check has no open entries left.
+- 2026-12-29T14:32Z OS half started on base/licences-73: interface files, notes beside the examples, os/ manifests and license texts.
+- 2026-12-29T14:52Z OS half pushed (base/licences-73, head 8dec3342e2), to land with the desktop's 73rd pin. Source checks and notices pass, also in a trial merge with Kit's branch; the services' tests that could run here are as before the change.
+- 2026-12-29T14:52Z The base's half is written and checked: the interface files and examples may be used by anyone, our own programs are under the GPL. It goes in together with the desktop's 73rd version. One folder, a driver that is loaded into apps, waits for a decision.
+- 2026-12-29T14:56Z The video translator is MIT OR Apache-2.0 on base/licences-73 (11aa4e93d6); notices and source checks pass.
+- 2026-12-29T14:56Z Decided by the lead: the driver that is loaded into apps may be used by anyone, as the framework may. Everything of the base's half is ready and waits for the desktop's 73rd version.
+- 2026-12-29T15:23Z checked: Root LICENSE is GPL-3.0-only (noting kit/ exception), and kit/ carries LICENSE-MIT, LICENSE-APACHE, and a short kit/LICENSE explaining MIT OR Apache-2.0
+- 2026-12-29T15:23Z checked: Root LICENSE is GPL-3.0-only (noting kit/ exception), and kit/ carries LICENSE-MIT, LICENSE-APACHE, and a short kit/LICENSE explaining MIT OR Apache-2.0
+- 2026-12-29T15:23Z checked: Root LICENSE is GPL-3.0-only (noting kit/ exception), and kit/ carries LICENSE-MIT, LICENSE-APACHE, and a short kit/LICENSE explaining MIT OR Apache-2.0
+- 2026-12-29T15:23Z checked: Root LICENSE is GPL-3.0-only (noting kit/ exception), and kit/ carries LICENSE-MIT, LICENSE-APACHE, and a short kit/LICENSE explaining MIT OR Apache-2.0
+- 2026-12-29T15:23Z done
+- 2026-12-29T15:24Z checked: Root LICENSE is GPL-3.0-only (noting kit/ exception), and kit/ carries LICENSE-MIT, LICENSE-APACHE, and a short kit/LICENSE explaining MIT OR Apache-2.0
+- 2026-12-29T15:24Z checked: kit/ crates and packages shipped to third-party app developers declare MIT OR Apache-2.0 and link zero GPL-3.0-only code (including checking kit/system/ and kit/crates/core/src/password_calls.rs)
+- 2026-12-29T15:24Z checked: desktop/ crates and packages declare GPL-3.0-only
+- 2026-12-29T15:24Z checked: settings-notices.toml, kit/tests/ci/notices.py, and kit/system/tests/spdx.py support the D477 split license cleanly and pass CI
+
+## Result
+
+On main with the 73rd build (038043d043): GPL-3.0-only for the repository, MIT OR Apache-2.0 for the framework and for what describes an interface, and a check that holds the border. The base's half is T2564.

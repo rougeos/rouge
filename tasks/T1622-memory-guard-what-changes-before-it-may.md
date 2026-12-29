@@ -5,7 +5,7 @@ status: in-progress
 owner: t1622-guard
 area: os
 created: 2026-12-26
-updated: 2026-12-29T14:32Z
+updated: 2026-12-29T15:38Z
 parent: T1308
 ---
 
@@ -81,3 +81,5 @@ The desktop's dialog (T1485) and this come before the switch. The switch itself 
   - Two points stay open because no test shows them yet: that the ended app opens again, and that one person's programs cannot end the pause for somebody else.
 - 2026-12-29T14:30Z The tests for the last two points are being written.
 - 2026-12-29T14:32Z Writing the two missing rows; trying them on the arm64 test image.
+- 2026-12-29T15:38Z The two rows are written and were seen failing and passing on the arm64 test image; a local commit waits for the coordinator's reading.
+- 2026-12-29T15:38Z Two open tests are written and green on a virtual machine: an app of ours that is ended from the question opens again afterwards, and the guard's rules between two signed-in people hold. The first goes into image 29's suite.

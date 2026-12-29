@@ -487,6 +487,13 @@ def signed_in_registry(ref, digest, roots, email, folder, what="the index"):
     raise Fault(f"{ref}@{digest} ({what}) has no signature by a key of our roots")
 
 
+def attach_too(texts, ref):
+    """What registries.d needs besides the image's own files (their TEXTS), to
+    fetch REF's signatures: None where they do that. skopeo refuses a name
+    that two files have."""
+    return None if any(turns_on(t, ref) for t in texts) else attachments(ref)
+
+
 def native():
     """This machine's architecture, as an index names it."""
     return ARCHES[os.uname().machine]
@@ -585,8 +592,10 @@ def verify(ref, digest, stand_in=None, judged_by=None):
                 roots = stand_in or os.path.join(out, "keys", os.path.basename(pki["caRootsPath"]))
                 with open(os.path.join(out, "verify-policy.json"), "w") as f:
                     json.dump(made, f)
-                with open(os.path.join(out, "registries.d", "verify.yaml"), "w") as f:
-                    f.write(attachments(ref))
+                more = attach_too(texts, ref)
+                if more:
+                    with open(os.path.join(out, "registries.d", "verify.yaml"), "w") as f:
+                        f.write(more)
                 done(*judge_command(
                     judge, out, os.path.abspath(roots), pki["caRootsPath"],
                     ["--policy", os.path.join(out, "verify-policy.json"), "--registries.d",
@@ -1195,6 +1204,11 @@ def self_test():
           made["transports"]["docker"]["localhost:5000/rouge-dev"], asked["transports"]["docker"][PUBLISHED])
     check("the image's registries.d fetches signatures for the published name", turns_on(conf, PUBLISHED), True)
     check("but not for another", turns_on(conf, "ghcr.io/rougeos/rouge-lab"), False)
+    # The published names are in the image's own file, a rehearsal's is not.
+    check("read-back: no name is in two files of registries.d",
+          [attach_too([conf], name) for name in NAMES], [None] * len(NAMES))
+    check("read-back: a rehearsal's name is added", attach_too([conf], "localhost:5000/rouge-dev"),
+          attachments("localhost:5000/rouge-dev"))
     # A computer asks each name for its own signature (D449).
     for name in NAMES:
         short = name.rsplit("/", 1)[1]

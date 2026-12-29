@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-only
 """Hardened, read-only APFS container and file reader (Python stdlib only).
 
 All on-disk metadata and file data are treated as untrusted input:

@@ -22,6 +22,11 @@ used = "everything we ship but the app framework"
 keeper = "kit"
 text = [
     "LICENSE",
+    "apps/LICENSE",
+    "hardware/apple/biometrics/LICENSE",
+    "hardware/apple/fwextract/LICENSE",
+    "hardware/apple/hil/LICENSE",
+    "hardware/apple/sep/LICENSE",
     "os/accounts/LICENSE",
     "os/picture-helper/LICENSE",
     "os/memory-guard/LICENSE",
@@ -59,20 +64,6 @@ text = [
     "kit/LICENSE",
     "kit/LICENSE-MIT",
     "kit/LICENSE-APACHE",
-]
-
-# Folders that have not switched to D477 yet: each area takes its own off here as it does.
-
-[[notice]]
-name = "Rouge's own code under hardware/, not yet switched"
-license = "MIT"
-used = "the Apple Silicon image"
-keeper = "mac"
-text = [
-    "hardware/apple/biometrics/LICENSE",
-    "hardware/apple/fwextract/LICENSE",
-    "hardware/apple/hil/LICENSE",
-    "hardware/apple/sep/LICENSE",
 ]
 
 [[notice]]
