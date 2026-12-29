@@ -25,7 +25,7 @@ Every `.scope` and `.service` with processes under `app.slice`, `user.slice` and
 | --- | --- |
 | paused | Its file written |
 | running | Its file thawed, tried again after 5 s where that failed |
-| ended | Its file thawed, then `cgroup.kill`, and looked at until it is gone. Where the kill fails, or it is not known whether there is anything to kill, it goes on instead and `End` answers `Failed`. An empty group is not killed |
+| ended | Its file thawed, then `cgroup.kill`, and looked at until it is gone, for 10 s at most: what still has processes then was started again by its manager, or cannot die, and is not listed any longer. Where the kill fails, or it is not known whether there is anything to kill, it goes on instead and `End` answers `Failed`. An empty group is not killed |
 
 A unit leaves the table when its group is gone, or when it is not wanted paused and its file reads thawed. Until then the desktop is told of it: also one that was ended and is not gone, and one whose thaw is still being tried, and `paused` stays true with it.
 
@@ -34,7 +34,7 @@ A person's manager must go on answering, so a unit that it is busy with is not l
 - **While it is being started.** Right after a freeze, a unit that holds a child of the manager which has not run its program yet (parent, the kernel's flag, the manager's memory) is thawed. Where the manager cannot be read, nothing of that person is frozen.
 - **While it changes.** At each look, a frozen unit whose processes are others than at its freeze is thawed.
 
-Both look at the groups below the unit too. What was thawed so stays in the list the desktop is told and is frozen again at the next look but one. A unit that tells its manager when it is ready (`Type=notify`) and is paused before it has, can run out of its start time.
+Both look at the groups below the unit too; a unit with more than 512 of them is not paused. What was thawed so stays in the list the desktop is told and is frozen again at the next look but one. A unit that tells its manager when it is ready (`Type=notify`) and is paused before it has, can run out of its start time.
 
 A service manager does not know that a unit is paused, so it does not refuse to stop or restart one: the unit is then ended after its stop timeout, with no chance to save. Whoever stops an app in an orderly way has it thawed first, as End, a sign-out (`Release`) and the guard's own end do. At a shut-down the guard is stopped, and has thawed everything, before a person's manager or session is told to stop (`Before=rouge-memory.service` on `user@.service` and `rouge-session@.service`), so that paused apps get their `SIGTERM`.
 

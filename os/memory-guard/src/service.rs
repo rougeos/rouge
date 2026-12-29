@@ -11,7 +11,6 @@ use crate::session;
 use crate::sys;
 use crate::turn::{Core, Walk};
 use std::os::fd::OwnedFd;
-use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -45,10 +44,7 @@ fn host() -> Host {
 /// Thaw what the list holds: what the unit runs after the service stops,
 /// however it stopped.
 pub fn thaw() -> std::io::Result<()> {
-    if Path::new(LIST).exists() {
-        thaw_all(&mut Guard::new(host()), Duration::from_secs(1))?;
-    }
-    Ok(())
+    thaw_all(&mut Guard::new(host()), Duration::from_secs(1))
 }
 
 /// An error where something may still be frozen: the unit then has failed,

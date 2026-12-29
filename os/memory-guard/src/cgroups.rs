@@ -25,6 +25,9 @@ pub const MOST_UNITS: usize = 512;
 const LONGEST: usize = 512;
 /// That a person has more groups than are looked at was said.
 pub static SAID_TOO_MANY: AtomicBool = AtomicBool::new(false);
+/// Groups below one unit. One with more is not paused: whether its manager
+/// waits for something in it could not be told in time.
+const MOST_BELOW: usize = 512;
 /// The most of one group's list of processes that is read.
 const MOST_PROCS: u64 = 1 << 20;
 /// People's IDs (login.defs); root's manager and system users' are not looked at.
@@ -197,13 +200,18 @@ impl Tree {
                 continue;
             }
             for e in fs::read_dir(format!("/proc/self/fd/{}", dir.as_raw_fd()))?.filter_map(Result::ok) {
-                if seen >= MOST_DIRS || !e.file_type().is_ok_and(|t| t.is_dir()) {
+                if !e.file_type().is_ok_and(|t| t.is_dir()) {
                     continue;
                 }
                 seen += 1;
+                if seen > MOST_BELOW {
+                    return Err(io::Error::other("too many groups below it"));
+                }
                 let Some(name) = e.file_name().to_str().map(str::to_string) else { continue };
-                if let Ok(below) = open_at(&dir, &name, libc::O_RDONLY | libc::O_DIRECTORY) {
-                    todo.push((below, depth + 1));
+                match open_at(&dir, &name, libc::O_RDONLY | libc::O_DIRECTORY) {
+                    Ok(below) => todo.push((below, depth + 1)),
+                    Err(e) if is_gone(&e) => {}
+                    Err(e) => return Err(e),
                 }
             }
         }
