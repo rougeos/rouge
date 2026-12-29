@@ -1,0 +1,28 @@
+#!/bin/sh
+# switch on|off: tells the kernel that 32-bit programs go through the translator, or no longer
+# (rouge-translate-32.service).
+set -eu
+here=/usr/libexec/rouge-translate-32
+binfmt=/proc/sys/fs/binfmt_misc
+entry=$binfmt/rouge-translate-32
+# A file that only the test image has. A product image has none, however this program came there.
+test_image=/usr/libexec/rouge-test/dev/rouge-dev
+
+case ${1-} in
+on)
+    if [ ! -e "$test_image" ]; then
+        echo "This is not a test image: the translator for 32-bit programs is a trial and is not switched on here." >&2
+        exit 1
+    fi
+    [ ! -e "$entry" ] || echo -1 >"$entry"
+    # In one write, and without the line's end.
+    printf %s "$(cat "$here/registration")" >"$binfmt/register"
+    ;;
+off)
+    [ ! -e "$entry" ] || echo -1 >"$entry"
+    ;;
+*)
+    echo "usage: switch on|off" >&2
+    exit 2
+    ;;
+esac

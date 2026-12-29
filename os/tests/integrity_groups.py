@@ -79,6 +79,9 @@ GROUPS = {
         # Idle sleep's system half (D166, D430): one start, about four and a half minutes,
         # three and a half of them waiting.
         "G23",
+        # The translator for 32-bit programs, off, on and off again (T2408):
+        # one start, under a minute of test.
+        "G40",
     ],
     # An update from main's image, and the machine area's migration (T260).
     "update": [

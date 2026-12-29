@@ -52,6 +52,9 @@ CHECKS = [
     # The absence list's own check: a clean image passes; a listed
     # element carried, a failed listing and a name that is no element fail.
     check("self-test of the product absence check", ["os/tools/product-absent", "self-test"]),
+    # The translator for 32-bit programs is off in an image (T2408): each way
+    # of turning it on, planted in a made-up root.
+    check("self-test of os/tools/translate-32-off", PY + ["os/tools/translate-32-off", "self-test"]),
     # Which keepers of the machine's secret an image carries (T260).
     check("self-test of os/tools/keepers-check", PY + ["os/tools/keepers-check", "self-test"]),
     # How long the keys of other people's app sources last (T1172).
