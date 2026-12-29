@@ -183,7 +183,7 @@
         "src/administratorQuestion.tsx:67"
       ],
       "state": "draft",
-      "translation": "Zu wenig Speicher, um das Passwort zu prüfen. Schließen Sie etwas und versuchen Sie es erneut."
+      "translation": "Zu wenig Speicher, um das Passwort zu prüfen. Etwas schließen und erneut versuchen."
     },
     "S3miadsO": {
       "source": "The account of {$name} cannot be checked ({$why}).",
@@ -481,7 +481,7 @@
         "src/lockLeave.tsx:20"
       ],
       "state": "draft",
-      "translation": "Einige Apps sind noch geöffnet. Entsperren Sie zuerst den Bildschirm."
+      "translation": "Einige Apps sind noch geöffnet. Zuerst den Bildschirm entsperren."
     },
     "OPRGkqKw": {
       "source": "Other people are signed in. Unlock the screen first.",
@@ -489,7 +489,7 @@
         "src/lockLeave.tsx:23"
       ],
       "state": "draft",
-      "translation": "Andere Personen sind angemeldet. Entsperren Sie zuerst den Bildschirm."
+      "translation": "Andere Personen sind angemeldet. Zuerst den Bildschirm entsperren."
     },
     "9yqusutl": {
       "source": "The computer could not go to sleep.",
