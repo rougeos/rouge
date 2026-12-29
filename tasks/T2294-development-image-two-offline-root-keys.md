@@ -5,7 +5,7 @@ status: in-progress
 owner: dev-keys
 area: os
 created: 2026-12-28
-updated: 2026-12-29T14:44Z
+updated: 2026-12-29T15:59Z
 parent: T1546
 priority: high
 ---
@@ -107,3 +107,5 @@ Until you delete the file, any program on your Mac can read it, agents included.
 - 2026-12-29T14:25Z The rehearsal with the new keys runs in GitHub: images and tests. It lands alone when it is green.
 - 2026-12-29T14:44Z checked: One script makes the two roots and the first signing key, puts the latter into GitHub's secrets without writing it anywhere, and is tried from end to end with throwaway keys
 - 2026-12-29T14:44Z On main. A branch's rehearsal sealed, signed and read back both images with keys of the new layout, and the image's own policy accepted them. Main's run now signs with the real ones for the first time; then the test PC moves over.
+- 2026-12-29T15:54Z The first image signed with the new keys is published, and every test of its run is green. The last step, which reads the published image back as a computer would, stopped on a fault of the checking tool: it wrote one setting twice, and only for the real name, so the rehearsal could not show it. It is repaired and being tried on the published image. Until it is through, computers are still offered the earlier image.
+- 2026-12-29T15:59Z The published images are accepted by the rule inside them, on both architectures, and the index carries a signature of the new keys. The repaired check is on main; its run moves the version that computers are offered. Then the test PC changes over.

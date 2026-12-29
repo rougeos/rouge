@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T15:30Z
+updated: 2026-12-29T16:06Z
 ---
 
 ## Goal
@@ -21,3 +21,4 @@ The computer has to be put into setup mode by the person first. What the screen 
 - 2026-12-29T15:27Z started
 - 2026-12-29T15:30Z started
 - 2026-12-29T15:30Z Design: add our certificates beside those the firmware holds, never replace a list. Building on a work branch from the start-list branch.
+- 2026-12-29T16:06Z Built on base/both-keys: the installer adds our certificates beside those the firmware holds, also with Windows on the computer. On virtual firmware the updates test passes, and a power cut before or after each write leaves both systems starting.

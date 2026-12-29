@@ -48,6 +48,14 @@ Nearly every video then plays on every computer, and the framework keeps its lic
 - Pictures cross from one process to another. What that costs is to be measured.
 - Decoding on the processor takes more power than on the chip.
 
+## What was found since (2026-12-29)
+
+- **No GPL code is needed at all.** The decoders for H.264, H.265 and AAC in FFmpeg itself are under the LGPL, version 2.1 or later. The build that the apps' runtime offers is under the GPL because of other parts in it. The system's decoder uses a small build of its own, with these three decoders and nothing else.
+- **The decision stands, for the other reason.** An app could load such decoders itself. The program apart stays, since a damaged or hostile file then meets something that reaches no file and no network. The lead coordinator confirmed this on 2026-12-29.
+- **What it costs, measured on ARM:** less than half a millisecond for each picture on its way between the two programs; 1 to 5 % more processor time at 4K, no clear difference at 1080p. About 5 MB on the image.
+- **Sound too.** The decoder takes AAC, which most phone videos have, on every computer.
+- **No question to the person.** Every app that asks for it in its package may use the decoder: it takes compressed data and gives pictures or sound back, and nothing of the person's. Each app has a limit of its own. The lead coordinator decided this on 2026-12-29. Both outside reviews come before it lands.
+
 ## What it does not settle
 
 - **Patents.** H.264 and H.265 are covered by patents in some countries, whoever supplies the decoder. A lawyer's word is needed before the first release.

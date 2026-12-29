@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T14:58Z
+updated: 2026-12-29T15:41Z
 ---
 
 ## Goal
@@ -22,3 +22,4 @@ To find out first: whether a write into room that is already set aside can need 
 
 - 2026-12-29T14:58Z started
 - 2026-12-29T14:58Z Reading what the test did, then a trial on a loop image; no code before the page is read.
+- 2026-12-29T15:41Z Reproduced on a loop image: writes into set-aside room that was never written fail on a full disk, writes into written room do not. A page with the proposed repair is ready to be read.
