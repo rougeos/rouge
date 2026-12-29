@@ -16,7 +16,7 @@ specs:
 
 Rouge ships fcitx5, an existing open program, to type Korean and Simplified and Traditional Chinese, on the condition that everything it shows can be drawn in our own look. Control-Space switches between typing methods. The menu bar shows the current one while a person has more than one.
 
-**Status:** decided by the owner on 2026-12-28, in task T1922. Nothing is built or tried yet. The condition looks possible from the program's source, and is the first thing to be tried.
+**Status:** decided by the owner on 2026-12-28, in task T1922. fcitx5 with Korean and pinyin is in the development image since 2026-12-28; the desktop's part starts it.
 
 ## Context
 

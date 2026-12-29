@@ -15,6 +15,14 @@
 //! We type with a source's layout and variant, the first of each where it has
 //! several, and follow a change.
 //!
+//! A layout without Latin letters, such as the Russian one, comes second in its
+//! keymap, after the American one, and is the group that is typed with (T2376).
+//! Every program is given the keymap, and those that are not ours look in its
+//! groups for the letter of a shortcut: with the Russian one alone Control-C
+//! copies nothing. The American one is first since a terminal, foot, looks there
+//! alone. A key that the person's layout leaves empty types what the American one
+//! has there.
+//!
 //! - **The person's file** is on a memory disk. It is read where the loop runs, at
 //!   the start before any key is taken, and again at each change in its folder.
 //!   The folder, and the one above, may be made after our start. Once it is
@@ -110,13 +118,14 @@ pub struct Names {
     pub variant: String,
 }
 
-/// The keymap of one, and what the keyboard's data calls it ("French (Switzerland)"). The menu bar finds the
-/// translation by this name, so it is told as it is here, in English.
+/// The keymap of one, what the keyboard's data calls it ("French (Switzerland)"), and the group that is typed
+/// with. The menu bar finds the translation by this name, so it is told as it is here, in English.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Keymap {
     pub names: Names,
     pub name: String,
     text: String,
+    group: xkb::LayoutIndex,
 }
 
 /// The keymaps of the sources, and which one the seat has.
@@ -226,8 +235,10 @@ pub fn begins(state: &mut Comp) {
         Some(layout) => Names { layout, variant: said("XKB_DEFAULT_VARIANT").unwrap_or_default() },
         None => Names { layout: "us".into(), variant: String::new() },
     };
-    state.layouts.seats = Keymap { names, name, text };
-    state.layouts.has = state.layouts.seats.clone();
+    let after_american = keymap_of(&names.layout, &names.variant).ok().filter(|k| k.group != 0);
+    state.layouts.has = Keymap { names, name, text, group: 0 };
+    state.layouts.seats = after_american.unwrap_or_else(|| state.layouts.has.clone());
+    state.keymap_take();
 }
 
 /// `folder`: instead of the base system's (the check's).
@@ -452,9 +463,34 @@ pub fn keymap_of(layouts: &str, variants: &str) -> Result<Keymap, &'static str> 
     context.set_log_level(xkb::LogLevel::Critical);
     context.include_path_append(Path::new(XKB));
     // "": the model and the rules of the environment, or the library's; no options of ours.
-    let keymap = xkb::Keymap::new_from_names(&context, "", "", layout, variant, None, xkb::KEYMAP_COMPILE_NO_FLAGS);
+    let compile = |layout: &str, variant: &str| xkb::Keymap::new_from_names(&context, "", "", layout, variant, None, xkb::KEYMAP_COMPILE_NO_FLAGS).ok_or(UNKNOWN);
+    let alone = compile(layout, variant)?;
+    let (keymap, group) = if has_latin_letters(&alone) {
+        (alone, 0)
+    } else {
+        // (The data has Y and Z where the first layout has them. So Germany's Russian one comes after
+        // Germany's American one: after the other, two of its letters change places.)
+        let (american, its) = if layout == "de" { ("de", "us") } else { ("us", "") };
+        (compile(&format!("{american},{layout}"), &format!("{its},{variant}"))?, 1)
+    };
     let names = Names { layout: layout.into(), variant: variant.into() };
-    keymap.map(|k| Keymap { names, name: k.layout_get_name(0).into(), text: k.get_as_string(xkb::KEYMAP_FORMAT_TEXT_V1) }).ok_or(UNKNOWN)
+    Ok(Keymap { names, name: keymap.layout_get_name(group).into(), text: keymap.get_as_string(xkb::KEYMAP_FORMAT_TEXT_V1), group })
+}
+
+/// Whether the only layout of `keymap` types Latin letters with no modifier. One
+/// alone is a stray: the Bengali, Gujarati and Punjabi ones type a "z". (Our own
+/// apps go by the same rule for a shortcut: the renderer's `command_sym`.)
+fn has_latin_letters(keymap: &xkb::Keymap) -> bool {
+    let codes = keymap.min_keycode().raw()..=keymap.max_keycode().raw();
+    codes.filter(|&code| typed_letter(keymap, 0, code.into()).is_some()).nth(1).is_some()
+}
+
+/// The Latin letter that the key `code` types with no modifier in `layout` of `keymap`.
+fn typed_letter(keymap: &xkb::Keymap, layout: xkb::LayoutIndex, code: xkb::Keycode) -> Option<char> {
+    match keymap.key_get_syms_by_level(code, layout, 0) {
+        [sym] => sym.key_char().filter(char::is_ascii_lowercase),
+        _ => None,
+    }
 }
 
 /// The American layout's three rows of letters, each from its first key's code.
@@ -465,10 +501,7 @@ const AMERICAN: [(u32, &str); 3] = [(24, "qwertyuiop"), (38, "asdfghjkl"), (52, 
 /// that the American layout has in this key's place, the key stands for that
 /// one, by its place: no two keys stand for one letter so.
 pub fn latin_letter(keymap: &xkb::Keymap, layout: xkb::LayoutIndex, code: xkb::Keycode) -> Option<char> {
-    let types = |code| match keymap.key_get_syms_by_level(code, layout, 0) {
-        [sym] => sym.key_char().filter(char::is_ascii_lowercase),
-        _ => None,
-    };
+    let types = |code| typed_letter(keymap, layout, code);
     let american = AMERICAN.iter().find_map(|(first, row)| row.chars().nth(code.raw().checked_sub(*first)? as usize));
     let (min, max) = (keymap.min_keycode().raw(), keymap.max_keycode().raw());
     american.filter(|&letter| !(min..=max).any(|c| types(c.into()) == Some(letter))).or_else(|| types(code))
@@ -530,9 +563,10 @@ impl Comp {
             self.layouts.once(NOT_TAKEN);
             return;
         }
+        let group = keymap.group;
         self.layouts.has = keymap;
         let now = keyboard.modifier_state().serialized;
-        keyboard.with_xkb_state(self, |mut xkb| xkb.set_modifier_mask(now.depressed, now.latched, locked & REAL, 0));
+        keyboard.with_xkb_state(self, |mut xkb| xkb.set_modifier_mask(now.depressed, now.latched, locked & REAL, group));
         tracing::info!("the keyboard's layout has changed");
     }
 }
@@ -566,11 +600,8 @@ mod tests {
         std::fs::remove_dir_all(&folder).unwrap();
     }
 
-    /// Every layout and variant that the system offers (evdev.lst): one key
-    /// locks, and it is not one that types another Latin letter, unless it is
-    /// the key that types q with AltGr (Sinhala (US) has d there).
-    #[test]
-    fn one_key_locks_on_every_layout() {
+    /// Every layout and variant that the system offers (evdev.lst).
+    fn offered() -> Vec<(String, String)> {
         let list = std::fs::read_to_string(Path::new(XKB).join("rules/evdev.lst")).unwrap();
         let (mut section, mut names) = ("", Vec::new());
         for line in list.lines() {
@@ -580,29 +611,79 @@ mod tests {
             }
             let mut words = line.split_whitespace();
             match (section, words.next(), words.next()) {
-                ("layout", Some(layout), _) if layout != "custom" => names.push((layout, "")),
-                ("variant", Some(variant), Some(layout)) => names.push((layout.trim_end_matches(':'), variant)),
+                ("layout", Some(layout), _) if layout != "custom" => names.push((layout.to_owned(), String::new())),
+                ("variant", Some(variant), Some(layout)) => names.push((layout.trim_end_matches(':').to_owned(), variant.to_owned())),
                 _ => {}
             }
         }
+        names
+    }
+
+    /// With each of them one key locks, and it is not one that types another Latin letter, unless it is
+    /// the key that types q with AltGr (Sinhala (US) has d there).
+    #[test]
+    fn one_key_locks_on_every_layout() {
+        let names = offered();
         assert!(names.len() > 300, "{} names", names.len());
         let held = ModifiersState { ctrl: true, logo: true, ..ModifiersState::default() };
         let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
         let mut wrong = Vec::new();
         for (layout, variant) in &names {
-            let Keymap { names, name, text } = keymap_of(layout, variant).unwrap_or_else(|e| panic!("{layout}({variant}): {e}"));
-            assert_eq!((&*names.layout, &*names.variant, name.is_empty()), (*layout, *variant, false));
+            let Keymap { names, name, text, group } = keymap_of(layout, variant).unwrap_or_else(|e| panic!("{layout}({variant}): {e}"));
+            assert_eq!((names.layout, names.variant, name.is_empty()), (layout.clone(), variant.clone(), false));
             let keymap = xkb::Keymap::new_from_string(&context, text, xkb::KEYMAP_FORMAT_TEXT_V1, xkb::KEYMAP_COMPILE_NO_FLAGS).unwrap();
             let codes = keymap.min_keycode().raw()..=keymap.max_keycode().raw();
-            let locks: Vec<_> = codes.filter(|&c| crate::lock::is_key(|| latin_letter(&keymap, 0, c.into()), &held)).collect();
-            let is_other = |&c: &u32| keymap.key_get_syms_by_level(c.into(), 0, 0).iter().any(|s| s.key_char().is_some_and(|c| c.is_ascii_alphabetic() && c != 'q'));
-            let has_q = |&c: &u32| (0..keymap.num_levels_for_key(c.into(), 0)).any(|l| keymap.key_get_syms_by_level(c.into(), 0, l).iter().any(|s| s.key_char() == Some('q')));
+            let locks: Vec<_> = codes.filter(|&c| crate::lock::is_key(|| latin_letter(&keymap, group, c.into()), &held)).collect();
+            let is_other = |&c: &u32| keymap.key_get_syms_by_level(c.into(), group, 0).iter().any(|s| s.key_char().is_some_and(|c| c.is_ascii_alphabetic() && c != 'q'));
+            let has_q = |&c: &u32| (0..keymap.num_levels_for_key(c.into(), group)).any(|l| keymap.key_get_syms_by_level(c.into(), group, l).iter().any(|s| s.key_char() == Some('q')));
             if locks.len() != 1 || locks.iter().any(|c| is_other(c) && !has_q(c)) {
                 wrong.push(format!("{layout}({variant}): {locks:?}"));
             }
         }
         println!("{} layouts and variants", names.len());
         assert!(wrong.is_empty(), "{} of {}: {wrong:#?}", wrong.len(), names.len());
+    }
+
+    /// What each layout types, with Shift and AltGr too, is the same after the
+    /// American one as alone, but for the keys that it leaves empty; and only one
+    /// without Latin letters comes after it.
+    #[test]
+    fn a_layout_types_the_same_after_the_american_one() {
+        let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
+        let alone = |layout: &str, variant: &str| xkb::Keymap::new_from_names(&context, "", "", layout, variant, None, xkb::KEYMAP_COMPILE_NO_FLAGS).unwrap();
+        let (shift, altgr) = (50_u32.into(), 108_u32.into());
+        let types = |keymap: &xkb::Keymap, group| {
+            let mut all = Vec::new();
+            for held in [&[][..], &[shift], &[altgr], &[shift, altgr]] {
+                let mut state = xkb::State::new(keymap);
+                state.update_mask(0, 0, 0, 0, 0, group);
+                held.iter().for_each(|&key| _ = state.update_key(key, xkb::KeyDirection::Down));
+                all.extend((10..=61).map(|code: u32| state.key_get_syms(code.into()).to_vec()));
+            }
+            all
+        };
+        let (mut second, mut wrong) = (Vec::new(), Vec::new());
+        for (layout, variant) in offered() {
+            let its = keymap_of(&layout, &variant).unwrap();
+            let keymap = xkb::Keymap::new_from_string(&context, its.text, xkb::KEYMAP_FORMAT_TEXT_V1, xkb::KEYMAP_COMPILE_NO_FLAGS).unwrap();
+            assert_eq!(keymap.num_layouts(), its.group + 1, "{layout}({variant})");
+            if its.group == 0 {
+                continue;
+            }
+            let alone = alone(&layout, &variant);
+            let is_same = types(&alone, 0).iter().zip(types(&keymap, 1)).all(|(alone, after)| alone.is_empty() || *alone == after);
+            let mut american = AMERICAN.iter().flat_map(|(first, row)| (*first..).zip(row.chars()));
+            let is_american = american.all(|(code, letter)| typed_letter(&keymap, 0, code.into()) == Some(letter));
+            if !is_same || !is_american || keymap.layout_get_name(1) != alone.layout_get_name(0) {
+                wrong.push(format!("{layout}({variant})"));
+            }
+            second.push(format!("{layout}({variant})"));
+        }
+        println!("{} after the American one", second.len());
+        assert!(wrong.is_empty(), "{} of {}: {wrong:?}", wrong.len(), second.len());
+        for (name, is_second) in [("ru()", true), ("gr()", true), ("il()", true), ("in(guj)", true), ("us()", false), ("de()", false), ("rs(latin)", false)] {
+            assert_eq!(second.iter().any(|n| n == name), is_second, "{name}");
+        }
     }
 
     #[test]

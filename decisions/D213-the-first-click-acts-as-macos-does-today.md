@@ -28,6 +28,13 @@ rule is the owner's choice. The side rules are the coordinator's proposal, put w
 which the owner did not change. Nothing of it is built: today every click acts, and the window
 comes forward at the press.
 
+**A later exception in the order, not in the rule** (2026-12-29, the desktop coordinator, T1683). The
+rule for other makers' apps is that the app has the click first and the window comes forward as the
+hand lets go. For an app that draws with GTK 3, and only while something copied in another app waits
+for it, the window comes forward first and the app hears of the release 30 ms later. Else a Paste
+button in a window behind pastes nothing, or old text: LibreOffice Writer did in 27 of 27 clicks. The
+detail is in `desktop/compositor/README.md`.
+
 ## The problem
 
 When a person clicks in a window that is not the active one, the system must choose. Either the

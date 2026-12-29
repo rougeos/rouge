@@ -117,6 +117,10 @@ config:
       patch -p1 --no-backup-if-mismatch -i "$p"
     done
     rm -r .rouge-patches
+  # A sandbox without the person's network gets `--unshare-net` ahead of
+  # Flatpak's own arguments (os/person-net): none of them may take it back.
+  - |
+    if grep -rn -- '--share-net' common app portal; then exit 1; fi
   - |
     meson setup %{conf-root} %{build-dir} \
       --prefix=%{prefix} \
@@ -135,6 +139,13 @@ config:
   - ninja -v -j ${JOBS} -C %{build-dir}
   install-commands:
   - env DESTDIR="%{install-root}" meson install -C %{build-dir} --no-rebuild
+  # Flatpak's session helper owns org.freedesktop.Flatpak and runs a caller's
+  # command on the computer. services/environments/environments.bst takes the
+  # name (T2355). Without -f: a file that moved stops the build.
+  - |
+    rm "%{install-root}%{libexecdir}/flatpak-session-helper" \
+      "%{install-root}%{indep-libdir}/systemd/user/flatpak-session-helper.service" \
+      "%{install-root}%{datadir}/dbus-1/services/org.freedesktop.Flatpak.service"
   # Flatpak's licence files, as freedesktop-sdk's elements install them
   # (its include/install-extra.yml), under /usr/share/licenses/rouge/flatpak.
   - |

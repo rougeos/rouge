@@ -5,7 +5,7 @@ status: in-progress
 owner: t741-commands
 area: kit
 created: 2026-12-23
-updated: 2026-12-28T17:22Z
+updated: 2026-12-28T23:41Z
 blocked: waiting for the owner's answer
 waiting: the owner
 preview: canvas kit/t741-round-2: Launcher: an app's commands
@@ -139,6 +139,12 @@ Lean: 1
   - So reading Qt apps' menus does not depend on the standard, and with my pick (1) we do it from the start: our apps use ours, Qt apps' menus are read as they send them today.
 - 2026-12-28T10:49Z owner: Ok. We can do that. Use our own standard as part of windows API, and also support the DBus one. We should also prevent other apps from reading the menu of a different app. We should also make sure that our protocol allows updating the menu while the window is already open (to remove an item, or gray out).
 - 2026-12-28T14:03Z agent: A correction to what I wrote on December 27: Electron apps do give their menus to the desktop, whole, as Qt apps do, so our menu bar and launcher will be able to show them. My first test was faulty; of the apps I tried, only GTK's still need a way of their own.
+- 2026-12-28T23:40Z agent: What the round left open, as it is built now. None of it waits for an answer.
+  - A command that is in none of the app's menus says "In Writer" in gray, where the others say their menu.
+  - There is no row for emoji and symbols: the desktop has nothing for it to open yet.
+  - Keys that the list cannot run for you, such as Command-Tab, are not in it.
+  - A command that is on has its check in the launcher. In the list it has none, and a screen reader says "On".
+  - From the launcher the shortcut key goes to the list, and from the list the launcher's key goes back.
 
 ## Done when
 
@@ -276,3 +282,82 @@ Lean: 1
   - The compositor's half (kit/t741-appmenu-65) joins the 65th build.
   - The framework's export: clippy and all unit tests pass, and 15 faults put in were each caught by its check. One claim that no fault could turn red was taken out of the check.
   - The whole path was tried once with real apps on arm64 (Qt 6, Qt 5, Electron, ours): the menus of the window in front in 1 to 2 ms, and an item that is chosen runs 10 to 40 ms later. Electron with two windows shows none, as designed.
+- 2026-12-28T18:15Z The registrar and the framework's export are both with the two outside readers. Their checks pass on arm64 (kit/system whole, twice), and every fault put into them is caught: 26 in the registrar and the desk, 15 in the export.
+  - Measured under load: the menu in front and other programs stay quick.
+  - Next: what the readings find, then both on top of the 65th, a commit each, for the 66th. Not run yet: x86_64, and a whole run of the export.
+- 2026-12-28T18:28Z Both rounds are written and on their branches.
+  - The registrar: a connection whose program the bus does not say has its place, and is asked for again.
+  - The menus of our own apps: told what is new since they were read, and no window waits for the bus.
+  - Both checks passed on x86_64 before that. The cases and faults of the rounds run now.
+- 2026-12-28T19:03Z The registrar's round is done and accepted by the coordinator (kit/t741-registrar-66 at f13f6fb1d).
+  - The whole check of the system helper passed twice (731 lines), and each of its 32 faults was caught.
+  - It lands as one commit once the 65th build is on main.
+  - The reader of one menu is moved into the helper's library, on a branch of its own, so that an icon's menu is read by it too (with T2301).
+  - The menus of our own apps: repaired, the last faults run.
+- 2026-12-28T19:13Z The export of our apps' menus: its round is written and checked (kit/t741-menu-export at 4d18e45af), and reported to the coordinator.
+  - The check has 22 lines, one of them new for an app in a sandbox, which gets nothing.
+  - 24 faults were caught. A whole run follows on the landing commit.
+- 2026-12-28T19:15Z Both outside readings of the menu reader are in and judged; five repairs go to its author. The export of an app's menus is read and accepted, for the 66th.
+- 2026-12-28T19:26Z The reader of one menu: both outside readings were received and judged, and the coordinator's five points are written (kit/t741-menu-reader).
+  - What an app is told of a menu is now sent to its end, whatever the person does meanwhile.
+  - A menu that cannot be read is tried again after the pauses only.
+  - Its cases and their faults run.
+- 2026-12-28T19:41Z The reader of the apps' menus is read again after its repairs and accepted for the 66th build, with the registrar and our apps' export. Next: the launcher finds the front app's commands, for our own apps first, by the design the owner approved on 2026-12-27.
+- 2026-12-28T19:52Z The three commits for the 66th are on kit/t741-menus-66 (a70224aed), cut from the 65th's joint branch: the registrar, the export, the reader's move. Read by kit-coordinator, no further reading.
+  - kit/system whole, twice each: arm64 854 PASS, x86_64 854 PASS, 0 FAIL, 0 UNJUDGED (gh-52370958086, gh-52370956784); clippy and unit tests clean (gh-52370957137); the seventeenth fault is caught (gh-52370958103).
+  - Still running: the export's parts on arm64 and x86_64. Then one whole kit run with x86_64.
+  - Build order 6 has begun on kit/t741-launcher-commands: the launcher finds the commands of the app in front, for our own apps.
+- 2026-12-28T19:56Z On main with the 65th build (3d698d72c). The compositor's half: which program a window's menus belong to. Left: the reader of the apps' menus, for the 66th.
+- 2026-12-28T20:01Z Build order 6 is written and pushed (3e01deff2 on kit/t741-launcher-commands): the launcher finds the commands of the app in front, for our own apps
+  - Its unit tests and the types pass on the Mac; its own check on a real desktop runs on a hosted runner now.
+  - The landing branch's parts for the 66th: our apps' menus 22 of 22, on arm64. Three older parts were red in that hosted job, whose build left out the checks' hooks: they run again with them, beside the tree of the 65th.
+- 2026-12-28T20:10Z Measured which window a registered menu is for, with Qt 5.15 and Electron 45 and two to four windows (a trial that does not land; hosted gh-52374808047, 9 stories each)
+  - Nobody says it, and no order is always right. The number that the app gives is wrong when windows are shown in another order than they were made, and when one is hidden and shown again.
+  - The order in which the menus were last registered was right for Electron in every story, and for Qt 5 where every window has a menu and none is hidden: Qt 5 tells nothing of a window without a menu, and keeps the menu of a hidden one.
+  - Nothing guesses yet: an app of several windows shows no menu, as designed. Next: the coordinator reads this.
+- 2026-12-28T20:17Z The measurement is read by the coordinator. Nothing guesses: a command for the wrong window can lose somebody's work.
+  - One more small trial for Electron, only measuring: whether the menus of an app's windows are the same, and on which window a command then acts.
+- 2026-12-28T20:24Z The landing branch for the 66th, a70224aed: the three parts that were red pass twice, 281 checks each time (gh-52374282741), as on the 65th's tree beside it (gh-52374256215). The red job had built the module without the checks' hooks
+  - With kit/system on both architectures and our apps' menus green, its one whole run with x86_64 is started.
+- 2026-12-28T20:25Z Measured an Electron app with one menu for the whole app and two windows (a trial that does not land; hosted gh-52377690884, Electron 45.8.2)
+  - Its two menus are the same, row for row, also after a tick was changed in one of them. Only the items' numbers differ.
+  - What is chosen acts on the window in front, whichever window's menu it was chosen in: 8 of 8 presses, and Close closed the one in front.
+  - Not judged: Minimize and Close in the menu that Electron gives by itself, where the trial could not tell what became of them.
+- 2026-12-28T20:26Z Decided by the coordinator, after the trial with Electron: where all menus of an Electron app are the same, any of them is shown, since a command acts on the window in front.
+  - Not for Qt 5, where a command acts on the window that its menu is of. Where the kind cannot be told, an app of several windows shows no menu, as now.
+  - The list of shortcuts in the launcher is a piece of its own, after this one.
+- 2026-12-28T20:31Z The launcher finds the commands of the app in front on the real desktop, with the Files app too (hosted gh-52376029218: "new" finds New Window, its place and its keys). Its check, its faults and pictures run again after repairs of the check itself
+  - The menus' reader has a memory limit of its own, 64 MB: its whole check passes with 12 (gh-52374581265).
+  - Next step, agreed with the coordinator: the list of shortcuts in the launcher, as a piece of its own. Each of the two keys goes to its own panel from the other one too, as the owner wants it, so the compositor gets the second key and a word for the launcher.
+- 2026-12-28T20:40Z Electron apps with several windows keep their menus in their windows for now, decided by the coordinator after a measurement (hosted gh-52377690884 and gh-52379701265)
+  - Tried with Electron 45.8.2 and two windows. Electron says that it has a menu for each window, and does not say which window a menu belongs to.
+  - An app with one menu for all its windows sends two equal menus, and an item of either acts on the window in front.
+  - An app that makes a menu for each window can send two equal menus too, and there an item acts on its own window, also if that is behind: "Close This" closed the window behind.
+  - Nothing that the app sends tells the two kinds apart. An app with one window keeps its menu.
+  - What would lift it: a word from the app which window a menu belongs to.
+- 2026-12-28T20:49Z A correction to the entry on Electron apps with several windows: they keep their menus in their windows only as long as our desktop does not take the registrar's name, as now
+  - Once it does, Qt 5 and Electron apps take the menu out of their windows. With one window it is then in the bar and the launcher; with several it would be nowhere. So this is to be weighed before the name is taken, and it is on the proposal's list of open points.
+- 2026-12-28T20:57Z The whole run of the landing branch was red with two lines, both of checks: a count of readings with no room for one more, and the disks' check on real mounts, which took a box without what had been installed in it
+  - Repaired in cfa93e990c, with a third case that was red on a slow x86_64 machine. The whole run with x86_64 runs again on it.
+  - The launcher's commands: their part passed three times on both processors. The compositor's part of the list of shortcuts passes on both renderers.
+- 2026-12-28T21:25Z The landing branch's second whole run was red in one unit test: a component of the menus' test app did not take its props as the rule says. It was red in the first run too, and was missed there
+  - Repaired in fd8444b690. Its whole unit suite runs as a hosted job first, then the whole run with x86_64.
+  - The list of shortcuts: its check found that Command-Space right after the list showed the list for a moment. The program now says which picture is there, and the compositor waits for that one.
+- 2026-12-28T21:27Z The first piece is on the joint tree of the 66th build (fd8444b690): an app's menus are told to the desktop, and read by a program of its own. The launcher shows them with the next piece.
+- 2026-12-28T21:46Z The launcher's commands: the first outside reading is received and with the author. Repairs come first, so this part is likely for the 68th build.
+- 2026-12-28T21:48Z Both outside readings of the launcher's commands are received and with the author.
+- 2026-12-28T22:03Z Order 6 (kit/t741-launcher-commands, 4583318cc1): both outside readings were received and judged, and the repairs are written
+  - Rules that come out of it: an app's menus are read once for each opening of the launcher. Its commands go at once when they can run no more, and an app whose name begins with the letters is never left out for a command
+  - Hosted jobs run on both processors, then the whole run. It holds the 66th's joint tree
+- 2026-12-28T22:08Z Order 6: both readings were received and judged, their repairs are 4583318cc1. The framework's focus fault found with the list of shortcuts is T2486, on its own branch from kit/joint-67
+- 2026-12-28T22:37Z Order 6: all its hosted jobs are read and green on both processors: menus.py 99 lines three times (gh-52395053387, gh-52395069467), the launcher's part 19 lines three times (gh-52395084787, gh-52395099538), and 21 faults put in, all caught (gh-52395114572, gh-52395129640)
+  - One of these faults made the check stop halfway: it goes on now
+  - The whole run with x86_64 is started on 5d6a0f3359
+- 2026-12-28T22:49Z On main with the desktop's sixty-sixth build (a936014a4), 2026-12-28.
+- 2026-12-28T22:55Z The list of shortcuts (kit/t741-shortcuts-list): its part is green on both processors, 29 lines (gh-52398816448, gh-52396134574), now that T2486 is in it; the compositor's part and its 618 unit tests too (gh-52401533380)
+  - Ten of eleven faults put in are caught (gh-52396150393). The one that is not: a list that does not wait for the app's menus. A check with an app that answers a few milliseconds late is written for it, and runs
+- 2026-12-28T23:10Z Order 6 (5d6a0f3359): its whole run is read (52400640432). Its own part passes, 19 of 19. Red are five lines of others, which are red on three other branches too, so x86_64 did not start; there it has its hosted jobs. It is joined on kit/joint-68
+- 2026-12-28T23:40Z The list of shortcuts is handed in for the 68th: bc8e31ced2 on kit/t741-shortcuts-list
+  - The launcher's part passed three times on each processor (gh-52406182071, gh-52406205663), and so did the compositor's steps, its 632 unit tests and clippy (gh-52406230313, gh-52406252296)
+  - The one fault that had been missed, a list that does not wait for the app's menus, is caught now on both
+- 2026-12-28T23:41Z The list of the shortcuts of the app in front (Command-?) is read by the coordinator and in the 68th's joint tree.
