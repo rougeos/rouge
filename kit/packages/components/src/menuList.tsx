@@ -90,7 +90,7 @@ import { labelStyle, useMetrics, type ControlSize } from "./scale.ts";
 import { Slider } from "./slider.tsx";
 import { Switch } from "./switch.tsx";
 import { useDrawnIcons } from "./useDrawnIcons.ts";
-import type { Text } from "@rouge-kit/intl";
+import { t, type Text } from "@rouge-kit/intl";
 
 //
 // Constants.
@@ -414,11 +414,11 @@ export const MenuList: FC<MenuListProps> = props => {
   // Timers and the pointer's way toward an open submenu: the triangle's apex, the apex before it
   // (to judge the move that brought the pointer onto another row), and the row (or none: a
   // disabled row) waiting to take the highlight while the pointer is on its way.
-  const t = useRef({
+  const timers = useRef({
     open: null as ReturnType<typeof setTimeout> | null, grace: null as ReturnType<typeof setTimeout> | null,
     pending: undefined as string | null | undefined, apex: null as Pt | null, back: null as Pt | null,
   });
-  useEffect(() => () => { if (t.current.open) clearTimeout(t.current.open); if (t.current.grace) clearTimeout(t.current.grace); }, []);
+  useEffect(() => () => { if (timers.current.open) clearTimeout(timers.current.open); if (timers.current.grace) clearTimeout(timers.current.grace); }, []);
 
   // The system's menu, if it shows ours. What it answers goes to the handlers of the last render.
   const isSystem = !isPreview && !openSubmenu && !keysTo && !onSide && native.hasSystemMenus();
@@ -467,13 +467,13 @@ export const MenuList: FC<MenuListProps> = props => {
   const turn = (v: string) => { if (!chosenNow.current) onSwitch?.(v); };
 
   const itemOf = (v: string | null) => (v == null ? undefined : items.find((i) => i.value === v));
-  const clearOpen = () => { if (t.current.open) clearTimeout(t.current.open); t.current.open = null; };
-  const clearGrace = () => { if (t.current.grace) clearTimeout(t.current.grace); t.current.grace = null; };
+  const clearOpen = () => { if (timers.current.open) clearTimeout(timers.current.open); timers.current.open = null; };
+  const clearGrace = () => { if (timers.current.grace) clearTimeout(timers.current.grace); timers.current.grace = null; };
   // The row waiting on the way to the submenu takes the highlight once the pointer has stopped
   // for SUBMENU_GRACE_MS (restarted by every move judged inside the triangle).
   const startGrace = () => {
     clearGrace();
-    t.current.grace = setTimeout(() => { t.current.grace = null; const v = t.current.pending; if (v !== undefined) highlight(v); }, SUBMENU_GRACE_MS);
+    timers.current.grace = setTimeout(() => { timers.current.grace = null; const v = timers.current.pending; if (v !== undefined) highlight(v); }, SUBMENU_GRACE_MS);
   };
   const openSub = (v: string, hasKeys: boolean) => {
     clearOpen();
@@ -487,11 +487,11 @@ export const MenuList: FC<MenuListProps> = props => {
   const highlight = (v: string | null) => {
     clearGrace();
     clearOpen();
-    t.current.pending = undefined;
+    timers.current.pending = undefined;
     light(v);
     if (openSubNow.current && openSubNow.current.value !== v) { showSub(null); setAreKeysInSub(false); }
     const it = itemOf(v);
-    if (v && it?.submenu && !it.isDisabled && openSubNow.current?.value !== v) t.current.open = setTimeout(() => openSub(v, false), SUBMENU_OPEN_MS);
+    if (v && it?.submenu && !it.isDisabled && openSubNow.current?.value !== v) timers.current.open = setTimeout(() => openSub(v, false), SUBMENU_OPEN_MS);
   };
   // A row lights under the pointer only once the pointer has moved over the menu (AppKit): a
   // menu that opens under a resting pointer (a submenu, or one opened from the keyboard) draws
@@ -521,10 +521,10 @@ export const MenuList: FC<MenuListProps> = props => {
     if (openSubNow.current && openSubNow.current.value !== v) {
       // The move that brought the pointer here, if it was long enough to judge (a jump), and
       // otherwise the moves that follow.
-      const r = subRect(), a = t.current.back, p = t.current.apex;
-      if (t.current.pending === undefined && r && a && p && far(a, p) && !towardRect(a, p, r)) { highlight(v); return; }
-      t.current.pending = v;
-      if (!t.current.grace) startGrace();
+      const r = subRect(), a = timers.current.back, p = timers.current.apex;
+      if (timers.current.pending === undefined && r && a && p && far(a, p) && !towardRect(a, p, r)) { highlight(v); return; }
+      timers.current.pending = v;
+      if (!timers.current.grace) startGrace();
       return;
     }
     highlight(v);
@@ -533,7 +533,7 @@ export const MenuList: FC<MenuListProps> = props => {
     if (!isOver) {
       if (openSubNow.current) {
         // The open submenu's item stays highlighted; a row the pointer leaves no longer waits.
-        if (t.current.pending === v) { t.current.pending = undefined; clearGrace(); }
+        if (timers.current.pending === v) { timers.current.pending = undefined; clearGrace(); }
         return;
       }
       clearOpen();
@@ -542,33 +542,33 @@ export const MenuList: FC<MenuListProps> = props => {
     }
     setAreKeysInSub(false);
     onPointerInside?.();
-    if (openSubNow.current?.value === v) { t.current.pending = undefined; clearGrace(); return; }
+    if (openSubNow.current?.value === v) { timers.current.pending = undefined; clearGrace(); return; }
     enterRow(v);
   };
   const onDisabledHover = (v: string, isOver: boolean) => {
     if (!hasMoved.current || chosenNow.current) return;
     if (isOver) enterRow(null);
-    else if (openSubNow.current && t.current.pending === null) { t.current.pending = undefined; clearGrace(); }
+    else if (openSubNow.current && timers.current.pending === null) { timers.current.pending = undefined; clearGrace(); }
   };
   // Every move over the menu: the safe triangle toward an open submenu (see the top of the file).
   const subRect = () => (openSubNow.current && subSurface.current ? native.rect(subSurface.current) : null);
   const onPointer = ({ x, y }: { x: number; y: number }) => {
     const p: Pt = [x, y];
     const r = subRect();
-    if (!r || !t.current.apex || t.current.pending === undefined) {
+    if (!r || !timers.current.apex || timers.current.pending === undefined) {
       // No submenu, or the pointer has not yet gone over another row: the apex follows it.
-      t.current.back = t.current.apex;
-      t.current.apex = p;
+      timers.current.back = timers.current.apex;
+      timers.current.apex = p;
       return;
     }
     if (x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3]) return; // in the submenu
-    const a = t.current.apex;
+    const a = timers.current.apex;
     if (!far(a, p)) return;
     if (towardRect(a, p, r)) {
-      t.current.apex = p;
+      timers.current.apex = p;
       startGrace();
     } else {
-      highlight(t.current.pending);
+      highlight(timers.current.pending);
     }
   };
 
@@ -700,7 +700,7 @@ export const MenuList: FC<MenuListProps> = props => {
                 key={e.value}
                 $tone={e.isWarning ? "warning" : isDestructive ? "danger" : "normal"}
                 role={isSlider(e) ? "slider" : isSwitch(e) ? "switch" : role === "menu" ? "menuitem" : "option"}
-                range={isSlider(e) ? { v: e.level!, min: 0, max: 1, step: LEVEL_STEP } : undefined}
+                range={isSlider(e) ? { v: e.level!, min: 0, max: 1, step: LEVEL_STEP, text: t.string`${Math.round(e.level! * 100)}%` } : undefined}
                 onAdjust={isSlider(e) ? (a: AdjustEvent) => setLevel(e, a.limit ? (a.limit === "min" ? 0 : 1) : a.value ?? e.level! + (a.step ?? 0) * LEVEL_STEP) : undefined}
                 aria-label={shownLabel(e)}
                 aria-description={e.detail ?? headings.get(e.value)}
@@ -761,7 +761,7 @@ export const MenuList: FC<MenuListProps> = props => {
           onClose={onClose}
           onBack={() => { setAreKeysInSub(false); showSub(null); }}
           onLeaving={leave}
-          onPointerInside={() => { clearGrace(); clearOpen(); t.current.pending = undefined; setAreKeysInSub(true); light(sub.value); }}
+          onPointerInside={() => { clearGrace(); clearOpen(); timers.current.pending = undefined; setAreKeysInSub(true); light(sub.value); }}
           surfaceRef={subSurface}
           drive={childDrive}
           size={size}

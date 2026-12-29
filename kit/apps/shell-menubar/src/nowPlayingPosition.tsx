@@ -196,6 +196,7 @@ export const NowPlayingPosition: FC<NowPlayingPositionProps> = props => {
   const time = nowPlayingTime(played, false);
   const total = nowPlayingTime(length, false);
   const label = t`Position, ${time} of ${total}`;
+  const valueText = t.string`${time} of ${total}`;
 
   return (
     <Position role="group" aria-label={label} testID={testID} style={{ w: NOW_PLAYING_PANEL.w }}>
@@ -206,7 +207,7 @@ export const NowPlayingPosition: FC<NowPlayingPositionProps> = props => {
           <Catcher
             role="slider"
             aria-label={t`Position`}
-            range={{ v: elapsed, min: 0, max: length, step: NOW_PLAYING_SEEK_STEP }}
+            range={{ v: elapsed, min: 0, max: length, step: NOW_PLAYING_SEEK_STEP, text: valueText }}
             focusable={false}
             style={{ abs: [-REACH.x, -REACH.y, -REACH.x, -REACH.y] }}
             testID={`${testID}-line`}

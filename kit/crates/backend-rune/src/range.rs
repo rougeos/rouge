@@ -13,8 +13,11 @@ use crate::view::Host;
 /// Adds a node's range value, its adjust keys, its pointer tracking and what it is the handle of,
 /// when it has them.
 pub(crate) fn range_control(mut e: El, id: NodeId, p: &Props) -> El {
-    if let Some(r) = p.range {
+    if let Some(r) = &p.range {
         e = e.range_value(r.v, r.min, r.max);
+        if let Some(text) = &r.text {
+            e = e.a11y_value(text.clone());
+        }
         if let Some(s) = r.step {
             e = e.range_step(s);
         }

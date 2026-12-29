@@ -13,6 +13,7 @@ reading (tests/lib/session.sh assistive on):
   (the app counts one press).
 - `assistive.value.slider`: the Volume slider's value, set to 70 over AT-SPI, moves it (the app
   reads 70, and so does the client).
+- `assistive.value.said`: the slider's value in words, a percentage here.
 - `assistive.focus.tab`: Tab from the Name field puts the focus on the Search field, and the
   client is told, by a focused state change on that object.
 - `assistive.opens.menu`, `.select`, `.row`: a menu's button and a select say that they open something, and
@@ -142,6 +143,9 @@ def controls():
         read = s and c.prop(s["path"], "Value", "CurrentValue")
         check("assistive.value.slider", moved == "70" and read and re.search(r"\b70(\.0+)?\b", read) is not None,
               {"found": bool(s), "reply": reply, "app": out(a, "slider"), "read": read})
+        # A reader says words for the value, not the bare number: here the share, after the change.
+        said = s and c.prop(s["path"], "Value", "Text")
+        check("assistive.value.said", bool(said) and "'70%'" in said, {"text": said})
 
         # Tab moves the focus to the next field, and the client hears it on that object.
         search = c.find("Search", role=79)  # the field (an entry); the icon button has that name too
