@@ -144,21 +144,28 @@ fn check(args: &[std::ffi::OsString]) -> ExitCode {
         }
     };
     // (Its kind and size before it is read.)
-    let read = |path: &Path| -> Result<Vec<u8>, String> {
+    let read = |path: &Path, most: u64, too_large: &str| -> Result<Vec<u8>, String> {
         let is = std::fs::metadata(path).map_err(|why| why.to_string())?;
         if !is.is_file() {
             return Err("it is not a plain file".into());
         }
-        if is.len() > declared::MOST_BYTES {
-            return Err(declared::TOO_LARGE.into());
+        if is.len() > most {
+            return Err(too_large.into());
         }
         std::fs::read(path).map_err(|why| why.to_string())
     };
-    let of = |path: &std::ffi::OsString| read(Path::new(path)).map_err(|why| println!("{}: {why}", Path::new(path).display()));
-    let Ok(bytes) = of(file) else { return ExitCode::FAILURE };
-    let entry = match entry.map(of) {
-        Some(Ok(bytes)) => Some(declared::Entry::read(&bytes)),
-        Some(Err(())) => return ExitCode::FAILURE,
+    let said = |path: &std::ffi::OsString, why: &str| println!("{}: {why}", Path::new(path).display());
+    let of = |path: &std::ffi::OsString, most, too_large| read(Path::new(path), most, too_large).map_err(|why| said(path, &why));
+    let Ok(bytes) = of(file, declared::MOST_BYTES, declared::TOO_LARGE) else { return ExitCode::FAILURE };
+    let entry = match entry {
+        Some(path) => {
+            let Ok(bytes) = of(path, declared::MOST_ENTRY_BYTES, declared::ENTRY_TOO_LARGE) else { return ExitCode::FAILURE };
+            let Some(entry) = declared::Entry::read(&bytes) else {
+                said(path, declared::ENTRY_UNREADABLE);
+                return ExitCode::FAILURE;
+            };
+            Some(entry)
+        }
         None => None,
     };
     match declared::check(&bytes, entry.as_ref(), true) {

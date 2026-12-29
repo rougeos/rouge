@@ -1774,7 +1774,7 @@ impl Comp {
             let (window, client) = (self.window_for_surface(s), crate::app_menus::client_told(s));
             v["focus"]["window"] = window.as_ref().map(win_id).into();
             // A declared menu's shortcuts are gray with a dialog in front, and where no layout gives the key.
-            if window.as_ref().is_some_and(|w| crate::dialogs::parent_of(w).is_some()) {
+            if window.as_ref().is_some_and(|w| self.takes_no_chord(w)) {
                 v["focus"]["isDialog"] = true.into();
             }
             if !self.layouts.has().lacks.is_empty() {

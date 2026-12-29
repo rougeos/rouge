@@ -1246,6 +1246,20 @@ def declared_menus():
     report(said == [f"rouge-menus: {app_id}: {os.path.join(image, app_id + '.json')}: the file is an object: left out"],
            "a-broken-image-file-is-named", said)
     os.remove(os.path.join(image, app_id + ".json"))
+
+    # The longest a file can make a line: every row there can be, of the longest titles in signs of four bytes.
+    wide = {"title": {"en": "\U0001F600" * 64}, "shortcut": ["F1"]}
+    full = json.dumps({"version": 1, "menus": [{"title": {"en": "Full"}, "items": [wide] * 200}]}, ensure_ascii=False, separators=(",", ":"))
+    write(file, full)
+    with open(os.path.join(os.path.dirname(__file__), "../../packages/system/src/family.ts")) as f:
+        most = 1 << int(f.read().split("const MAX_LINE = 1 << ")[1].split(";")[0])
+    desk.front(113, client)
+    desk.ask(113, all=12)
+    whole = desk.until(lambda l: l.get("all") == 12)
+    length = len(json.dumps(whole, ensure_ascii=False, separators=(",", ":")).encode())
+    rows = len((whole or {}).get("items", [{"items": []}])[0]["items"])
+    report(60000 < len(full.encode()) <= 65536 and rows == 200 and length < most, "the-longest-file-fits-a-line",
+           f"a file of {len(full.encode())} bytes, {rows} rows, a line of {length} of {most}")
     desk.end(), a.end(), other.end()
 
     def check(*args):

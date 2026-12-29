@@ -59,6 +59,13 @@ impl Chord {
             || (chord.is_control && chord.is_alt && (f.is_some() || key == "Delete"));
         (is_key && !is_text && !is_the_desktops).then_some(chord)
     }
+
+    /// Whether `Shift` is held for it, where its key gives the sign only with `Shift` (`only_shifted`). Not for a
+    /// digit: where the digits are on the shifted level (French, Czech), people press the digit's key alone, and
+    /// apps take it so.
+    fn takes_shift(&self, only_shifted: bool) -> bool {
+        self.is_shift || only_shifted && !matches!(self.key.as_bytes(), [b'0'..=b'9'])
+    }
 }
 
 fn f_key(key: &str) -> Option<u8> {
@@ -113,15 +120,16 @@ impl Comp {
             // SAFETY: it is not kept.
             let keymap = unsafe { xkb.keymap() };
             let (layout, code, is_shifted) = find(keymap, real.layout_effective, sym_of(&chord.key))?;
-            let bit = |name| 1u32 << keymap.mod_get_index(name);
+            // (None for a keymap that has no such modifier: nothing is pressed.)
+            let bit = |name| Some(keymap.mod_get_index(name)).filter(|&index| index < u32::BITS).map(|index| 1u32 << index);
             let mut held = 0;
             for (is_held, name) in [
                 (chord.is_control, xkb::MOD_NAME_CTRL),
                 (chord.is_alt, xkb::MOD_NAME_ALT),
-                (chord.is_shift || is_shifted, xkb::MOD_NAME_SHIFT),
+                (chord.takes_shift(is_shifted), xkb::MOD_NAME_SHIFT),
             ] {
                 if is_held {
-                    held |= bit(name);
+                    held |= bit(name)?;
                 }
             }
             Some((layout, code, held))
@@ -200,6 +208,12 @@ mod tests {
         assert_eq!(at("us,ru", 1, "T"), Some((0, 20, false)));
         assert_eq!(at("us,ru", 1, "F5"), Some((1, 63, false)));
         assert_eq!(at("de,us", 1, "plus"), Some((1, 13, true)));
+    }
+
+    #[test]
+    fn a_digit_is_pressed_without_shift() {
+        let of = |keys: &[&str], only_shifted| chord(keys).expect("a chord").takes_shift(only_shifted);
+        assert!(!of(&["Control", "1"], true) && of(&["Control", "Shift", "1"], true) && of(&["Control", "plus"], true) && !of(&["Control", "plus"], false));
     }
 
     #[test]

@@ -39,7 +39,7 @@
 //! **A row of a declared menu** (T2542; chord.rs) says its shortcut with the item (`keys`). It goes by
 //! the same steps, and where the item would be `now` we press the keys in that window ourselves: the
 //! piece says nothing to any app. Refused also for a chord that the desktop does not press, and while
-//! the window is a dialog of its app.
+//! the window is a dialog of its app or one holds it.
 
 use std::{
     cell::RefCell,
@@ -64,7 +64,7 @@ use smithay::{
 
 use crate::{
     chord::Chord,
-    clients, dialogs,
+    clients,
     state::{ClientState, Comp, client_id, win_id},
 };
 
@@ -224,7 +224,7 @@ impl Comp {
             Some(keys) => Some(Chord::new(keys).ok_or("a shortcut that the desktop does not press")?),
             None => None,
         };
-        if chord.is_some() && dialogs::parent_of(&window).is_some() {
+        if chord.is_some() && self.takes_no_chord(&window) {
             return Err("the window is a dialog");
         }
         if let Some(root) = self.client_grab.as_ref().filter(|g| piece.as_ref() == Some(&g.client)).and_then(|g| g.popup_root.clone()) {
@@ -309,8 +309,8 @@ impl Comp {
             self.handle.remove(t);
         }
         if self.feed_stands(c.piece, c.generation) {
-            // (Looked at again: a parent may have come since.)
-            let is_dialog = || self.window_for_surface(&c.window).is_none_or(|w| dialogs::parent_of(&w).is_some());
+            // (Looked at again: a dialog may have come since.)
+            let is_dialog = || self.window_for_surface(&c.window).is_none_or(|w| self.takes_no_chord(&w));
             let may_run = may_run && (c.chord.is_none() || !is_dialog() && !self.input_is_taken());
             let may_run = may_run && c.chord.as_ref().is_none_or(|chord| self.chord_press(&c.window, chord));
             if may_run {

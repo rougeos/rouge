@@ -211,9 +211,8 @@ if (process.argv[2] === "program") {
     front(2, "/menus");
     await reads(null);
     does({ choose: 2, from: 0 });
-    await until(() => back.length === 1, () => "the compositor was not asked");
-    feed({ app_menu: "now", n: 1 });
-    await until(() => logged.some((line) => line.includes("does not listen")), () => JSON.stringify(logged));
+    await until(() => logged.some((line) => line.includes("has other menus")), () => JSON.stringify(logged));
+    assert.equal(back.length, 0);
     const starts = () => told().filter((line) => line === "started").length;
     await until(() => starts() === 2, () => JSON.stringify(logged));
     await sleep(300);
@@ -326,14 +325,13 @@ if (process.argv[2] === "program") {
     await until(() => back.length === 2, () => "the compositor was not asked again");
     feed({ app_menu: "refused", n: 2 });
     await until(() => logged.length === 1, () => "nothing was said of it");
-    // The window changed while it was there to be chosen: it is still the first window that is asked for.
+    // The window changed while it was there to be chosen: nothing is handed over, so the press stays the person's.
     front(3, "/menus");
     await reads(null);
     does({ choose: 2, from: 0 });
-    await until(() => back.length === 3, () => "the compositor was not asked for the first window");
-    assert.deepEqual(JSON.parse(back[2]), { app_menu: "press", window: 2, n: 3 });
-    feed({ app_menu: "refused", n: 3 });
+    await until(() => logged.length === 2, () => "nothing was said of it");
     await sleep(100);
+    assert.equal(back.length, 2);
     assert.equal(told().filter((line) => line.press !== undefined).length, 1);
   }));
 
@@ -365,13 +363,12 @@ if (process.argv[2] === "program") {
     await reads(menusOf(2));
     const before = told().length;
     does({ choose: 2, from: 0 });
-    await until(() => back.length === 2, () => "the compositor was not asked again");
-    feed({ app_menu: "now", n: 2 });
     await sleep(200);
+    assert.equal(back.length, 1);
     assert.equal(told().length, before);
     does({ choose: 2, from: 1 });
-    await until(() => back.length === 3, () => "the compositor was not asked for the new one");
-    feed({ app_menu: "now", n: 3 });
+    await until(() => back.length === 2, () => "the compositor was not asked for the new one");
+    feed({ app_menu: "now", n: 2 });
     await until(() => told().at(-1).press === 2, () => JSON.stringify(told()));
   }));
 }

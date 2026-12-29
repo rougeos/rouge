@@ -447,9 +447,17 @@ impl Comp {
         self.set_over(w, None);
     }
 
+    /// Whether no shortcut of a declared menu is pressed in this window (T2542): it has a parent, it is modal
+    /// also with none just now, or a modal dialog holds it.
+    pub fn takes_no_chord(&self, w: &Window) -> bool {
+        parent_of(w).is_some() || is_modal(w) || self.holder(w).is_some()
+    }
+
     /// A dialog on the screen may hold its window from now on, or no more: it
     /// was marked, has another parent, or its app answers again.
     pub fn holds_now(&mut self, dialog: &Window) {
+        // (Where a declared menu's shortcuts are gray: feed.rs.)
+        self.feed_apps();
         self.pointer_recheck = true;
         self.schedule_redraw();
         let Some(held) = self.held_by(dialog).filter(|_| is_shown(dialog)) else { return };

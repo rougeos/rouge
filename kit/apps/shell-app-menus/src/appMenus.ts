@@ -133,8 +133,13 @@ export function openInAppMenu(menu: AppMenu, item: number, listener: Opening["li
 
 /** The person chose this item, with a press on this program. It runs in its app, or nowhere. */
 export async function chooseInAppMenu(menu: AppMenu, item: number): Promise<void> {
+  // (One of menus that are no more takes no press of the person's: nothing is handed over for it.)
+  if (!isPresent(menu)) {
+    log("[app-menus] an item was chosen, and its app is not there or has other menus: it does not run");
+    return;
+  }
   // (Read now: the menus may be others by the time of the answer.)
-  const chord = isPresent(menu) ? chords.get(item) : undefined;
+  const chord = chords.get(item);
   if (!(await handOverTo(menu.window, chord))) {
     log("[app-menus] an item was chosen, and its window is not in front or does not answer: it does not run");
   } else if (!chord && menu.run === run && !reader?.say({ window: menu.window, binding: menu.binding, press: item })) {

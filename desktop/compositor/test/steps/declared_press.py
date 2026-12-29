@@ -30,8 +30,10 @@ def step(hc, renderer, target, work):
     listener.listen(4)
     with open(os.path.join(folder, "bar.shell"), "w") as f:
         f.write(f"command = {probe} --connect {path}\nfeed = yes\napp_menus = yes\n")
-    comp, ctl, cenv, log = hc.start(renderer, target, rt, f"wayland-declared-press-{renderer}",
-                                    {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_KEYBOARD_FOLDER": keyboards}, ("--shell-folders", folder))
+    # (A session alone follows the person's own keyboard layout.)
+    _bus, note, env = hc.as_session(rt)
+    env.update(ROUGE_COMPOSITOR_TEST_INPUT="1", ROUGE_KEYBOARD_FOLDER=keyboards)
+    comp, ctl, cenv, log = hc.start(renderer, target, rt, f"wayland-declared-press-{renderer}", env, ("--shell-folders", folder))
     probes, bar, count = [], None, [0]
     say = lambda ok, what: hc.check(ok, f"{renderer}: {what} (T2542)")
 
@@ -152,7 +154,7 @@ def step(hc, renderer, target, work):
         say(is_german and "bracketleft" in lacks and "A" not in lacks, f"the keys that no layout gives are told: {lacks}")
         nothing(b, chooses(on_b, "Control", "bracketleft"), "a key that no layout gives")
         is_french = layout_is(b, "fr", "French")
-        pressed(b, on_b, ["Control", "1"], 2, CONTROL | SHIFT, "1", 0, "a digit that takes Shift")
+        pressed(b, on_b, ["Control", "1"], 2, CONTROL, "ampersand", 0, "a digit that is typed with Shift there goes without it")
         say(is_french and layout_is(b, "us", "English (US)") and hc.wait_for(lambda: "noKeys" not in focus(), 3), "the American layout again")
 
         # A dialog of the app in front.
@@ -166,6 +168,34 @@ def step(hc, renderer, target, work):
         nothing(b, said, "in a dialog")
         say(chooses(on_dialog) == ["now"], "while a row of the app's own menu runs in it")
         b("d close sheet")
+        press_window(on_b)
+
+        # A modal dialog comes while the app has yet to answer, and does not take the keyboard.
+        time.sleep(1.1)  # (a second is between two pings of an ordinary press)
+        b("pong-delay 600")
+        b("kevents")
+        got(b)
+        press(MENU + 10, 10)
+        n = says(on_b, ["Control", "T"])
+        b("d open ask 200 150 445566 over=main modal")
+        kept = b("kevents")
+        nothing(b, answer(n), "with a modal dialog that came meanwhile")
+        say(kept == "kevents -", f"which the keyboard did not go to: {kept}")
+        say(front() == on_b and focus().get("isDialog") is True, f"and its window is told as one with a dialog: {focus()}")
+        b("pong-delay 0")
+        b("d close ask")
+        hc.wait_for(lambda: "isDialog" not in focus(), 3)
+
+        # A modal window that has no parent.
+        b("d open lone 200 150 778899 modal")
+        on_lone = hc.wait_for(lambda: next((w["id"] for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["id"] not in (on_a, on_b)), None), 3)
+        press_window(on_lone)
+        is_told = hc.wait_for(lambda: front() == on_lone and focus().get("isDialog") is True, 3)
+        got(b)
+        said = chooses(on_lone, "Control", "T")
+        say(is_told, f"a modal window with no parent is told as a dialog: {focus()}")
+        nothing(b, said, "in a modal window with no parent")
+        b("d close lone")
         press_window(on_b)
 
         # The person goes elsewhere before the app has answered.
@@ -213,3 +243,4 @@ def step(hc, renderer, target, work):
             bar.close()
         listener.close()
         hc.stop(comp, log)
+        note.close()
