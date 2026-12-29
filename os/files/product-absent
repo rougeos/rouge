@@ -92,6 +92,7 @@ test/accounts-test-hook.bst  # the account service built with its test hook (T19
 /usr/share/rouge/shell.d/dev-strip.shell
 /usr/share/rouge/flatpak/confirmed
 /usr/lib/bootc/kargs.d/*rouge-test*
+/usr/lib/modules/*mac80211_hwsim.ko*
 /usr/lib/rouge/keys/TEST-*
 /usr/lib/rouge/machine-secret/backends-test
 /usr/libexec/rouge/session/keeps-text-login
