@@ -90,18 +90,23 @@ fn main() -> ExitCode {
     let read = || desktop.as_deref().map_or_else(|| Err("the session has no HOME".to_owned()), chosen);
     let failures = settled(read, |chosen| {
         let appearance = understood(chosen);
-        // Each is done whether or not the other could be.
-        let kde = match &data {
-            Some(data) => look(is_on, appearance.as_ref(), data).map_err(|reason| format!("Qt's apps keep what they had: {reason}")),
-            None => Err("the session has no HOME".into()),
-        };
-        let colors = appearance.as_ref().map(colors);
-        let gtk = turn(is_on, colors.as_deref(), &settings, &runtime).map(drop);
-        [kde, gtk].into_iter().filter_map(Result::err).collect::<Vec<_>>()
+        apply(is_on, appearance.as_ref(), data.as_deref(), &settings, &runtime)
     });
     let code = if failures.is_empty() { ExitCode::SUCCESS } else { ExitCode::FAILURE };
     failures.into_iter().for_each(say);
     code
+}
+
+/// Both kinds of apps, each done whether or not the other could be. What failed. On and off are GTK's text
+/// size alone: Qt's colors have no switch, and an app that found no file of ours would be hard to read.
+fn apply(is_on: bool, appearance: Option<&Appearance>, data: Option<&Path>, settings: &Path, runtime: &Path) -> Vec<String> {
+    let kde = match data {
+        Some(data) => look(appearance, data).map_err(|reason| format!("Qt's apps keep what they had: {reason}")),
+        None => Err("the session has no HOME".into()),
+    };
+    let colors = appearance.map(colors);
+    let gtk = turn(is_on, colors.as_deref(), settings, runtime).map(drop);
+    [kde, gtk].into_iter().filter_map(Result::err).collect()
 }
 
 /// Writes for what was read, and again while that has changed since: the unit's watch sees nothing while
@@ -148,28 +153,19 @@ fn understood(chosen: &Result<Option<String>, String>) -> Option<Appearance> {
     read.map_err(|reason| say(format_args!("{APPEARANCE} is not taken, so other apps keep what they had: {reason}"))).ok()
 }
 
-/// Our `kdeglobals` for this look, what is there for none, or no file when off.
-fn look(is_on: bool, appearance: Option<&Appearance>, data: &Path) -> Result<(), String> {
+/// Our `kdeglobals` for this look, or what is there for none.
+fn look(appearance: Option<&Appearance>, data: &Path) -> Result<(), String> {
     let failed = |error: Errno| error.to_string();
     // Flatpak gives a sandbox the icons only if their folder is there as the app starts, so it is made
     // here, before the session's apps.
     let mut folder = open(data, FOLDER, Mode::empty()).map_err(failed)?;
     for (name, follows) in LOOK.into_iter().zip([true, false]) {
-        if is_on {
-            match mkdirat(&folder, name, Mode::RWXU | Mode::RGRP | Mode::XGRP | Mode::ROTH | Mode::XOTH) {
-                Ok(()) | Err(Errno::EXIST) => {}
-                Err(error) => return Err(failed(error)),
-            }
+        match mkdirat(&folder, name, Mode::RWXU | Mode::RGRP | Mode::XGRP | Mode::ROTH | Mode::XOTH) {
+            Ok(()) | Err(Errno::EXIST) => {}
+            Err(error) => return Err(failed(error)),
         }
         let flags = if follows { FOLDER } else { FOLDER | OFlags::NOFOLLOW };
-        folder = match openat(&folder, name, flags, Mode::empty()) {
-            Ok(folder) => folder,
-            Err(Errno::NOENT) if !is_on => return Ok(()),
-            Err(error) => return Err(failed(error)),
-        };
-    }
-    if !is_on {
-        return gone(unlinkat(&folder, KDE, AtFlags::empty())).map_err(failed);
+        folder = openat(&folder, name, flags, Mode::empty()).map_err(failed)?;
     }
     let Some(appearance) = appearance else { return Ok(()) };
     let new = rouge_portal::appearance::kde_file(appearance);
@@ -541,20 +537,20 @@ mod tests {
         let data = account.0.join("data");
         fs::create_dir(&data).expect("a folder");
         let ours = data.join("icons/rouge-look").join(KDE);
-        let run = |is_on| look(is_on, understood(&chosen(&account.0.join("desktop"))).as_ref(), &data);
+        let run = || look(understood(&chosen(&account.0.join("desktop"))).as_ref(), &data);
         // A new account: no icons folder and no file of how the system looks.
-        assert_eq!(run(true), Ok(()));
+        assert_eq!(run(), Ok(()));
         assert_eq!(fs::read_to_string(&ours).expect("a file"), rouge_portal::appearance::kde_file(&Appearance::default()));
         let number = || fs::metadata(&ours).expect("a file").ino();
         let first = number();
-        assert_eq!((run(true), number()), (Ok(()), first), "a file that is right is not written again");
+        assert_eq!((run(), number()), (Ok(()), first), "a file that is right is not written again");
         for (appearance, name) in [
             (r#"{"colorScheme":"dark"}"#, "RougeDark-f0b100"),
             (r##"{"colorScheme":"dark","accentColor":"#9141ac"}"##, "RougeDark-9141ac"),
             (r##"{"colorScheme":"light","accentColor":"#2ec27e","contrast":"high"}"##, "RougeLight-2ec27e-high"),
         ] {
             account.choose(appearance);
-            assert_eq!(run(true), Ok(()));
+            assert_eq!(run(), Ok(()));
             let text = fs::read_to_string(&ours).expect("a file");
             assert!(text.contains(&format!("ColorScheme={name}\n")) && !text.contains("person-only"), "{appearance}: {text}");
         }
@@ -562,17 +558,22 @@ mod tests {
         let too_long = format!(r#"{{"colorScheme":"dark","later":"{}"}}"#, "a".repeat(16 * 1024));
         for appearance in ["half a", "", &too_long] {
             account.choose(appearance);
-            assert_eq!(run(true), Ok(()));
+            assert_eq!(run(), Ok(()));
             assert_eq!(fs::read_to_string(&ours).expect("a file"), last, "what was last understood stays");
         }
         fs::remove_file(account.0.join("desktop").join(APPEARANCE)).expect("a file");
-        assert_eq!(run(true), Ok(()));
+        assert_eq!(run(), Ok(()));
         assert_eq!(fs::read_to_string(&ours).expect("a file"), rouge_portal::appearance::kde_file(&Appearance::default()), "not there is our own look");
         account.choose("half a");
         assert_eq!(account.names("data/icons/rouge-look"), [KDE]);
         assert_eq!(fs::read_to_string(&own).expect("a file"), "[Private]\nsecret=person-only-marker\n");
-        assert_eq!(run(false), Ok(()));
-        assert!(!ours.exists() && own.exists());
+        // Off is for GTK's text alone: Qt's file is written all the same, and stays.
+        let failures = |is_on| apply(is_on, Some(&Appearance::default()), Some(&data), &account.0.join("settings"), &account.0.join("runtime"));
+        assert_eq!((failures(true), failures(false)), (Vec::new(), Vec::new()));
+        assert!(ours.is_file() && own.exists() && account.text("gtk-4.0").is_none());
+        fs::remove_file(&ours).expect("a file");
+        assert_eq!(failures(false), Vec::<String>::new());
+        assert!(ours.is_file());
     }
 
     #[test]
@@ -595,7 +596,7 @@ mod tests {
         fs::create_dir_all(data.join("icons")).expect("a folder");
         fs::create_dir(&elsewhere).expect("a folder");
         symlink(&elsewhere, data.join("icons/rouge-look")).expect("a link");
-        assert!(look(true, Some(&Appearance::default()), &data).is_err());
+        assert!(look(Some(&Appearance::default()), &data).is_err());
         assert!(account.names("elsewhere").is_empty());
     }
 
