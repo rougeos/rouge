@@ -18,6 +18,8 @@
 //! surface, and Chromium leaves one in use alone, most of the time.
 //!
 //! `KIT_WEB_FLAGS` has extra Chromium switches for a trial, separated by spaces.
+//!
+//! On Linux Chromium shuts each page's process in, or no page is shown (`walls.rs`).
 
 mod download;
 mod keys;
@@ -28,6 +30,8 @@ mod paint;
 mod profile;
 mod stroke;
 mod view;
+#[cfg(target_os = "linux")]
+mod walls;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -42,7 +46,7 @@ use kit_web::line::Surface;
 #[cfg(target_os = "linux")]
 use kit_web::line::{HANDLES, Plane};
 use kit_web::line::{Handle, Pixels};
-use kit_web::serve::{Lender, OPEN, Served, serve, shorten};
+use kit_web::serve::{Lender, OPEN, OPEN_PAGES, Served, serve, shorten};
 use kit_web::ViewOptions;
 
 use crate::view::{CefView, Event, Events};
@@ -75,19 +79,40 @@ fn main() {
     if code >= 0 {
         std::process::exit(code);
     }
-    let (served, folder) = match serve(wake) {
+    let main_thread = std::thread::current();
+    let (served, folder) = match serve(move || {
+        main_thread.unpark();
+        wake();
+    }) {
         Ok(served) => served,
         Err(e) => {
             eprintln!("kit-web-engine: {e}");
             std::process::exit(1);
         }
     };
-    let _ = SERVED.set(served);
+    let _ = SERVED.set(served.clone());
+    // Chromium reads the program's own arguments too.
+    #[cfg(target_os = "linux")]
+    let walls = walls::look(&beside, &std::env::args().skip(1).chain([trial_flags()]).collect::<Vec<_>>().join(" "));
+    #[cfg(target_os = "linux")]
+    if let walls::Walls::None(why) = walls {
+        walls::refuse(&served, why);
+        folder.remove();
+        return;
+    }
+    // On macOS nothing is shut in yet.
+    #[cfg(target_os = "macos")]
+    let is_open = false;
+    #[cfg(target_os = "linux")]
+    let is_open = matches!(walls, walls::Walls::Down);
+    if is_open {
+        eprintln!("kit-web-engine: pages are not shut in here");
+    }
     profile::keeps_in(&folder.path);
     #[cfg(target_os = "macos")]
     mac::install_app_protocol();
     let settings = Settings {
-        no_sandbox: 1,
+        no_sandbox: (cfg!(target_os = "macos") || is_open).into(),
         windowless_rendering_enabled: 1,
         #[cfg(target_os = "linux")]
         resources_dir_path: CefString::from(beside.as_str()),
@@ -107,7 +132,7 @@ fn main() {
         std::process::exit(1);
     }
     if let Some(served) = SERVED.get() {
-        served.hello(vec![]);
+        served.hello(if is_open { vec![OPEN_PAGES.into()] } else { vec![] });
     }
     // What came before there was a thread to hear it.
     IS_POSTED.store(false, Ordering::Release);
@@ -116,6 +141,15 @@ fn main() {
     profile::let_go();
     shutdown();
     folder.remove();
+}
+
+/// A trial's switches, `KIT_WEB_FLAGS`. A package reads none: a switch can take the walls away.
+fn trial_flags() -> String {
+    #[cfg(target_os = "linux")]
+    if walls::is_packaged() {
+        return String::new();
+    }
+    std::env::var("KIT_WEB_FLAGS").unwrap_or_default()
 }
 
 wrap_app! {
@@ -127,11 +161,11 @@ wrap_app! {
             // Linux: a page has no window that could tell a scale, and with this feature on the engine asks one
             // anyway and draws at 1, whatever we answer (`screen_info` in view.rs).
             let off = if cfg!(target_os = "macos") { "disable-features=MacAppCodeSignClone" } else { "disable-features=WaylandFractionalScaleV1" };
-            let extra = std::env::var("KIT_WEB_FLAGS").unwrap_or_default();
+            let extra = trial_flags();
             // Set for a program that takes the place of one that ended by itself.
             let card = SERVED.get().filter(|served| served.is_again()).map(|_| "disable-gpu");
             for s in ["no-startup-window", "noerrdialogs", "use-mock-keychain", off].into_iter().chain(card).chain(extra.split_whitespace()) {
-                let s = s.trim_start_matches("--");
+                let s = s.trim_start_matches('-');
                 match s.split_once('=') {
                     Some((k, v)) => cl.append_switch_with_value(Some(&k.into()), Some(&v.into())),
                     None => cl.append_switch(Some(&s.into())),
@@ -300,7 +334,8 @@ fn open(page: u32, size: SurfaceSize, options: ViewOptions) {
 /// Its profile's store takes pages.
 fn start(page: u32, context: &mut RequestContext) {
     let view = PAGES.with(|p| p.borrow().get(&page).cloned());
-    if view.is_some_and(|view| !view.open(context)) {
+    if let Some(view) = view.filter(|view| !view.open(context)) {
+        say(ToApp::LoadFailed { page, address: view.address(), reason: "the web engine could not make the page".into() });
         closed(page);
     }
 }
@@ -359,7 +394,7 @@ fn events(page: u32) -> Events {
                     n.life = Life::Live;
                 }
             }
-            Event::Crashed(ended) => (n.life, n.ended) = (Life::Crashed, Some(ended)),
+            Event::Crashed(ended) => (n.life, n.ended, n.loading[0]) = (Life::Crashed, Some(ended), false),
             Event::ErrorPage(shows) => {
                 if std::mem::replace(&mut n.shows_error, shows) == shows {
                     return;

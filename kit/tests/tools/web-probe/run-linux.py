@@ -32,6 +32,8 @@ import zlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 # The engine asks no server for anything of its own.
 QUIET = "--disable-component-update --disable-background-networking"
+# As root the engine shows no page unless it is asked for open ones.
+QUIET += " --no-sandbox" if os.geteuid() == 0 else ""
 # (name, the pattern a good run's output holds)
 CHECKS = (
     ("the first page drew a first frame", r"^cold first frame: Some\("),

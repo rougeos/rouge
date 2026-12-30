@@ -36,6 +36,7 @@ use crate::line::{Arrived, End, Ledger, Line, NUMBER, PROFILES, Picture, Room, U
 #[cfg(target_os = "linux")]
 use crate::line::{Opened, Pixels};
 use crate::program::{Far, How, Program, way};
+use crate::serve::OPEN_PAGES;
 
 /// How long the engine may take to answer before its pages say so.
 pub const ANSWER: Duration = Duration::from_secs(5);
@@ -73,6 +74,8 @@ const PASSED_ON: [&str; 12] = [
 const ERRORS: &str = "KIT_WEB_ENGINE_ERRORS";
 /// How far a picture may go past its view, in pixels a side: a graphics card rounds sizes up.
 const SPARE: u32 = 64;
+/// What a page is told when the engine's program never said its first word.
+const NOT_STARTED: &str = "the web engine did not start";
 /// How long the engine's start waits for the app's first window to say what draws it.
 const PAINTER: Duration = Duration::from_secs(3);
 /// How long the engine has to give what a copy or a cut asked for. A later answer is not taken.
@@ -1199,6 +1202,22 @@ impl Shared {
         self.minder.notify_all();
     }
 
+    /// Stops the pages of a program that never said its first word, and tells each that.
+    fn fail_start(&self, s: &mut State, why: End, after: &mut After) {
+        let pages: Vec<u64> = s.run.iter().flat_map(|run| run.shown_by.values().copied()).collect();
+        self.stop(s, why, after);
+        for id in pages {
+            if let Some(slot) = s.views.get_mut(&id) {
+                let (address, reason) = (slot.state.address.clone(), NOT_STARTED.to_string());
+                // The page's state says it too, as of an address that failed.
+                slot.state.shows_error = true;
+                slot.state.fails(PageError { address: address.clone(), reason: reason.clone() });
+                slot.tell(Event::State(slot.state.clone()), after);
+                slot.tell(Event::LoadFailed { address, reason }, after);
+            }
+        }
+    }
+
     // -----------------------------------------------------------------------------------------
     // The program
 
@@ -1275,6 +1294,15 @@ impl Shared {
                 break;
             }
             if answer.is_some_and(|t| t <= now) {
+                // One that has not said its first word in that time will say none: it is ended.
+                if !run.has_greeted {
+                    let mut after = After::default();
+                    self.fail_start(&mut s, End::Broken("it does not answer"), &mut after);
+                    drop(s);
+                    after.tell();
+                    s = self.lock();
+                    break;
+                }
                 s = self.fall_silent(s);
                 continue;
             }
@@ -1361,7 +1389,8 @@ impl Shared {
             }
         };
         self.with(|s, after| {
-            if s.run.as_ref().is_some_and(|r| r.number == number) {
+            if let Some(run) = s.run.as_ref().filter(|r| r.number == number) {
+                let has_greeted = run.has_greeted;
                 // In words of ours, with nothing in them that a page wrote.
                 after.error = Some(match why {
                     End::Closed => "the web engine is gone".into(),
@@ -1372,7 +1401,11 @@ impl Shared {
                     s.lost = s.run.as_ref().map(|r| r.shown_by.values().copied().collect()).unwrap_or_default();
                     s.lost.retain(|id| s.views.get(id).is_some_and(|slot| slot.state.standing != Standing::Stopped));
                 }
-                self.stop(s, why, after);
+                if has_greeted {
+                    self.stop(s, why, after);
+                } else {
+                    self.fail_start(s, why, after);
+                }
             }
             // Also for a program that was asked to end, and did.
             self.minder.notify_all();
@@ -1476,6 +1509,9 @@ impl State {
         let Some(run) = self.run.as_mut().filter(|r| r.number == number) else { return Ok(None) };
         if run.ledger.take(&message)? == Verdict::Leave {
             return Ok(None);
+        }
+        if matches!(&message, ToApp::Hello { can, .. } if can.iter().any(|c| c == OPEN_PAGES)) {
+            eprintln!("kit: web pages are not shut in here: a development run asked for open pages (docs/web-view.md)");
         }
         if matches!(message, ToApp::Hello { .. } | ToApp::Here { .. }) {
             run.has_greeted = true;

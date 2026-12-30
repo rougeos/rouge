@@ -409,6 +409,37 @@ app has an engine and a folder of its own.
 
 Today's engine does not report visits or ask permission questions yet.
 
+## What shuts a page in
+
+On Linux, Chromium shuts each page's process in twice: a place of its own, and a filter on what it may ask of
+the kernel. The engine runs with both on (`crates/web-cef/src/walls.rs`).
+
+| Where it runs | What a page's process gets |
+| --- | --- |
+| Outside a package, on a system that lets a program make namespaces | Chromium's own, both |
+| Outside a package, on a system that does not, or as root | No page. Its `error` says why and names the switch that asks for open pages |
+| Outside a package, with `--no-sandbox` in `KIT_WEB_FLAGS` | Nothing, as asked. The app's output says that pages are not shut in |
+| In a package, with a helper beside the engine where Chromium looks for its own (`chrome-sandbox`) | Whatever the helper gives |
+| In a package without one | No page. Its `error` says why, and the page counts as stopped |
+| In a package with a helper, where Flatpak gives no smaller sandbox that holds this program | No page, and why |
+| In a package whose engine was updated while the app was open | No page, and why: the app is to be restarted |
+
+Every switch that takes a wall away or makes one weaker counts as `--no-sandbox` does, however it is written
+(`WEAKENING` in `walls.rs`). A package takes none of them: it reads no `KIT_WEB_FLAGS`, and an engine that
+was started with one shows no page.
+
+Flatpak lets nothing inside it make a namespace, so in a package the first wall needs a helper that asks
+Flatpak's portal for a smaller sandbox. Chromium asks only whether a helper is there, and where the helper then gets
+nothing a page stays empty with nothing said. So the engine first asks Flatpak itself (`flatpak-spawn --sandbox`,
+10 s at most) for a sandbox that holds its own program, from a portal that is new enough for the helper. Flatpak
+starts one with the newest files of an extension, not with those the app was started with, which is why an engine
+that finds `.updated` beside itself or above it shows nothing. **We ship no helper yet** (T2732), so a packaged
+app shows no page; the changes that the helper needs are in `os/patches/zypak/`. On macOS nothing is shut in yet.
+
+An engine that never says its first word leaves each page with an `error` that says that it did not start.
+
+The checks are `crates/web/tests/walls.rs`, run by hand or in a job.
+
 ## A sideways stroke
 
 A stroke of two fingers over a page goes to the engine, as every wheel does. A view with `hasFreeStrokes` hands a
@@ -502,6 +533,8 @@ and `isAnswering`.
   is hidden, moved to another view or taken from an offer. `address` stays the last document's meanwhile (a
   first address that failed: `about:blank`, or the one that the page was opened at), so an address bar shows
   `pending?.address ?? error?.address ?? address`.
+  - A page that was never opened, because it may not be or the engine did not start, has it too, with nothing on
+    screen.
   - It ends when another document is there. A newer failure takes its place.
   - `back`, `forward`, `reload` and `stop` leave it until then. It is undefined while a `go` is on its way, and
     there again if that comes to nothing and the engine's page is still shown.

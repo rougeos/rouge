@@ -89,8 +89,9 @@ def step(hc, renderer, target, work):
 
     def settled():
         """The restore is over: an end that nobody told, in the middle of one, would only offer it all."""
-        over = lambda: not ask("test_places")["restore"]["guard"]["is_restoring"]
-        assert hc.wait_for(over, 10), ask("test_places")["restore"]
+        # (While the guard is being written nobody knows what it says, and it is None.)
+        guard = lambda: ask("test_places")["restore"]["guard"]
+        assert hc.wait_for(lambda: (guard() or {}).get("is_restoring") is False, 10), ask("test_places")["restore"]
 
     def windows():
         return [w for w in ask("windows")["windows"] if w["mapped"]]
