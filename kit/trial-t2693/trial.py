@@ -8,7 +8,7 @@ import toolkits  # noqa: E402
 
 ap = argparse.ArgumentParser()
 for a in ("--app", "--root", "--compositor"): ap.add_argument(a, required=True)
-ap.add_argument("--electron"); ap.add_argument("--modes"); ap.add_argument("--parts", default="type,order,cost,told,hold"); ap.add_argument("--tries", type=int, default=50)
+ap.add_argument("--electron"); ap.add_argument("--modes"); ap.add_argument("--stall-only", action="store_true"); ap.add_argument("--parts", default="type,order,cost,told,hold"); ap.add_argument("--tries", type=int, default=50)
 A = ap.parse_args()
 ROOT = os.path.abspath(A.root); LIB = os.path.join(ROOT, "usr/lib64"); PARTS = A.parts.split(",")
 WORK = tempfile.mkdtemp(prefix="t2693-"); FILES = os.environ.get("KIT_JOB_FILES", WORK)
@@ -514,7 +514,7 @@ def part_repeat(app, mode):
 
 
 def part_hold(app, mode):
-    part_repeat(app, mode)
+    if not A.stall_only: part_repeat(app, mode)
     if mode == "none": return
     term, web = app.out is not None, APP in BROWSERS
     for how in ("delete", "backspace", "backspace later", "preedit"):
@@ -538,6 +538,18 @@ def part_hold(app, mode):
         for what, keys, want in scenes:
             got = [app.attempt(keys) for _ in range(5)]
             say(mode, f"replace by {how}: {what}", alive=bool(app.procs()), ok=sum(g == want for g in got), of=5, **({"got": tally(g for g in got if g != want)} if any(g != want for g in got) else {}))
+        if A.stall_only:
+            # The menu is open (the field asked and answered) when the app stands still.
+            def still():
+                app.type("caf"); time.sleep(0.2); letter(); ask_field(app)
+                for p in app.procs(): os.kill(int(p), signal.SIGSTOP)
+                try: replace(app, how); app.type("x")
+                finally:
+                    time.sleep(0.3)
+                    for p in app.procs(): os.kill(int(p), signal.SIGCONT)
+            got = [app.attempt(still, quiet=0.6) for _ in range(10)]
+            say(mode, f"replace by {how}: menu open, app stopped 0.3 s, a letter right behind", ok=sum(g == "caf\u00e9x" for g in got), of=10, got=tally(g for g in got if g != "caf\u00e9x"))
+            continue
         if not term:
             # The app stands still as the choice is made, and the next letter comes before it is back.
             def stalled():
@@ -563,6 +575,7 @@ def part_hold(app, mode):
     if not app.field(): ask_field(app)
     f = app.field()
     say(mode, "hold: the field, and what it sent round the caret", field=f and {k: f[k] for k in ("secret", "caret")}, surrounding=len(re.findall(r"zwp_text_input_v3[#@]\d+\.set_surrounding_text\(", open(app.log, errors="replace").read())))
+    if A.stall_only: return
     if web:
         order = ["text", "password", "ac", "own", "bi"]
         for target in ("ac", "own", "bi"):
