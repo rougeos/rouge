@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T07:57Z
-blocked: Waiting for the owner to review Devices on the Same Network on the Checkers page. The separate PC checks still need the lab visit.
+updated: 2026-12-30T14:29Z
+blocked: Waiting for the review of Devices on the Same Network on the Checkers page. The image 31 permission checks passed. Sound remains for a hardware visit.
 waiting: the owner
 parent: T118
 preview: canvas kit/t498-reached: Settings: Devices on your network
@@ -423,3 +423,6 @@ Kit is designing the layout in T372. Start with one real setting or status, such
 - 2026-12-30T07:05Z OS confirmed image 30 is on the test PC after the update. Asked for the saved app permissions and Files checks at the next desktop visit in the OS lab slot. Sound can go with the routine hardware check.
 - 2026-12-30T07:06Z OS will check Settings and Files together after image 31 passes and reaches the PC. That image includes T776’s focus repair, T2544 and T2661. This avoids repeating the Files visit. No hour is set.
 - 2026-12-30T07:57Z Updated the Apps plan and the PC checklist for the shared image 31 visit. I checked that the new candidate c4a7643989 still pins Files and Settings to desktop 77. Run 52696776991 was cancelled after an arm64 failure. Its replacement 52700542398 is in progress. The PC still runs image 30.
+- 2026-12-30T14:26Z Seen on the test PC with image 31 (desktop 77): this part of the visit list passes. What is left open went to the apps coordinator.
+- 2026-12-30T14:29Z Reviewed the desktop 77 pictures from the image 31 test PC. Settings showed the saved microphone refusal and let the person turn it on. When OS restarted the apps service, the page reported that permissions were unavailable. Both switches returned within 12 seconds. The microphone was on and identity confirmation was off. OS found revision 6 both before and after the restart.
+- 2026-12-30T14:29Z blocked: Waiting for the review of Devices on the Same Network on the Checkers page. The image 31 permission checks passed. Sound remains for a hardware visit.

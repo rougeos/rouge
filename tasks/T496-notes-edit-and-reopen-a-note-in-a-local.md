@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T14:22Z
-blocked: All 32 macOS pictures match. Waiting for the Linux swipe result in 52768223959 before handing the scroll change to T978 for desktop 82.
+updated: 2026-12-30T14:24Z
+blocked: Scrolling and the approved layout passed. Waiting for Kit’s T791 editor in desktop 82 and the integrated package checks in T978. The clean installation remains open.
 parent: T118
 preview: canvas kit/t2738-notes: Apps/Notes/Local library; Apps/Notes/Empty library; Apps/Notes/Empty library at minimum size; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Long note at minimum size; Apps/Notes/Unsaved changes at minimum size
 priority: high
@@ -274,3 +274,5 @@ Start with durable notes in one local library. Preserve library identity so a se
 - 2026-12-30T14:17Z blocked: Repeating the swipe check in 52768223959 on arm64 with the corrected window references. Still need the Mac module and offscreen pictures on this branch.
 - 2026-12-30T14:18Z The Notes branch module from 52766663865 passed its source, feature and branch checks. Notes and the focused canvas passed type checking. All 32 light and dark pictures at 1× and 2× are byte-for-byte identical to the approved layout. Checked the local library and compact empty window by eye.
 - 2026-12-30T14:22Z blocked: All 32 macOS pictures match. Waiting for the Linux swipe result in 52768223959 before handing the scroll change to T978 for desktop 82.
+- 2026-12-30T14:24Z The corrected arm64 trial 52768223959 passed. In the actual Notes canvas, swipes in both directions moved a short document 62.9 points, a sidebar row 63.0 points and the empty list message 63.0 to 63.1 points. All six returned exactly to rest. The document text was unchanged. This used the virtual pointer on Linux.
+- 2026-12-30T14:24Z blocked: Scrolling and the approved layout passed. Waiting for Kit’s T791 editor in desktop 82 and the integrated package checks in T978. The clean installation remains open.

@@ -1,12 +1,11 @@
 ---
 id: T2536
 title: Files: remove toolbar Rename button and support inline rename in all views
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-30T07:58Z
-blocked: OS will check Files after Settings on the test PC with image 31. Check Rename from the item menu in Large Icons, List and Columns. Switch between two folders with identically named files and verify that only the intended file changes.
+updated: 2026-12-30T14:28Z
 ---
 
 ## Goal
@@ -21,7 +20,7 @@ Update Files:
 
 - [x] Toolbar Rename button is removed; renaming works via context menu and Enter
 - [x] Inline renaming works directly in Icons, List, and Columns without switching views
-- [ ] Verified in tests and on the running Files app
+- [x] Verified in tests and on the running Files app
 
 ## Log
 
@@ -66,3 +65,14 @@ Update Files:
 - 2026-12-29T14:19Z blocked: OS moved the installed trial to image 27 with desktop 71. Verify Rename from the item menu in all three views, including a switch between folders with the same file name.
 - 2026-12-29T18:15Z blocked: Images 27 and 28 landed together. On the test PC with desktop 72, check Rename from the item menu in Large Icons, List and Columns, then switch between two folders with an identically named file.
 - 2026-12-30T07:58Z blocked: OS will check Files after Settings on the test PC with image 31. Check Rename from the item menu in Large Icons, List and Columns. Switch between two folders with identically named files and verify that only the intended file changes.
+- 2026-12-30T14:26Z Seen on the test PC with image 31 (desktop 77): this part of the visit list passes. What is left open went to the apps coordinator.
+- 2026-12-30T14:28Z unblocked: OS completed the image 31 visit. I checked the Files pictures against D560, the earlier 156 behavior checks per architecture and the code on main at 9ecd629438.
+- 2026-12-30T14:28Z On desktop 77 the item menu opened an inline field in List, Columns and Large Icons. Escape preserved the filename. With the same name in two folders, Return renamed only the file in the second folder, preserved its extension and returned focus to the row. The first folder kept its file.
+- 2026-12-30T14:28Z checked: Verified in tests and on the running Files app
+- 2026-12-30T14:28Z done
+
+## Result
+
+Rename starts from the item menu or Return and keeps the current view. The toolbar no longer has a Rename button.
+
+Verified on both Linux architectures and on the installed Files app on image 31. The field uses the displayed name and preserves a hidden extension on an ordinary rename.

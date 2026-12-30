@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-30T03:38Z
-blocked: Waiting for image 31 to check Save and reopen, then an installed desktop 78 for group Quit and the remaining selection. Both need arm64 and x86_64. A visible X11 case needs T919.
+updated: 2026-12-30T15:09Z
+blocked: Waiting for the x86_64 comparison on image 32 and Kit’s fix for X11 in T2798. Repeat on arm64 and x86_64 with desktop 82 or later. Check that a message about a failed request is cleared when changing selection after that app exits.
 ---
 
 ## Goal
@@ -133,3 +133,36 @@ Coordinate with kit-coordinator (which is wiring Quit / Force Quit for running a
 - 2026-12-30T00:35Z blocked: Waiting for image 31 to check Save and reopen, then an installed desktop 78 for group Quit and the remaining selection. Both need arm64 and x86_64. A visible X11 case needs T919.
 - 2026-12-30T03:32Z On main with the desktop's 78th build (4a6fe5f21b), 2026-12-30: green in every job on both processors (kit run 52663864143, desktop run 52662798587).
 - 2026-12-30T03:38Z Checked the whole Task Manager folder on main and desktop 78 at 4a6fe5f21b against the reviewed work at 80e415679d. They match. Image 31 still carries desktop 77. The installed group Quit check needs a later image.
+- 2026-12-30T14:41Z T919 landed with desktop 77 on image 31. OS saw an X11 app draw on the PC. That establishes the window opens. Quit still needs a separate check.
+  - Requested the x86_64 side of the agreed visit from OS. Use the same arm64 image as T1105 in a fresh guest once the shared disk is ready.
+- 2026-12-30T14:41Z blocked: Waiting for the shared arm64 disk in T1105 and the x86_64 check with OS. Try Save, reopen, helpers and a visible X11 window. The group selection fix requires an image with desktop 78 or later.
+- 2026-12-30T14:42Z OS confirmed the x86_64 check for image 32 with desktop 79. Use an edited, previously saved document so that Cancel and Save can be checked independently of the Save As dialog. Confirm that the added line survives reopening.
+- 2026-12-30T14:53Z started: The image 31 disk for arm64 is cached. Prepare a fresh guest for Quit, Cancel, Save and reopening the edited document while T1105 finishes its reader checks.
+- 2026-12-30T14:53Z unblocked: The shared disk is ready. Start only when the shared VM memory is free. OS is covering x86_64 with image 32.
+- 2026-12-30T14:54Z Verified the cached 32 GiB arm64 image from run 52733309392 at 302c7af90c. The tool made a fresh clone in 1 second. Preparing the selected-copy checks while T1105 uses the shared VM memory.
+- 2026-12-30T14:55Z blocked: The clean arm64 disk and a check of the selected row, label and live unit IDs are ready. Waiting for T1105 to release its VM memory before starting.
+- 2026-12-30T15:00Z unblocked: T1105 released its guest after about four minutes of waiting. Starting the arm64 trial with the installed desktop and normal memory guard.
+- 2026-12-30T15:00Z A second trial uses 1.5 GiB. The VM tool allowed 2 GiB. The fresh TEST guest reached SSH in 25.5 seconds and reports desktop 904a450a45.
+  - The installed memory guard started in its usual watch-only mode for systems below 3 GiB. Started the signed-in test account’s desktop and generated a disposable text file.
+- 2026-12-30T15:02Z Task Manager from the launcher enabled both buttons for Settings. Quit removed the Settings window and row.
+  - Installed Text Editor 51.0, Calculator 51.1 and VLC 3.0.24 in the guest. Opening the saved file with gio reached the permission prompt, then the editor reported that it could not open the display. Trying the launcher.
+- 2026-12-30T15:04Z After launching Text Editor, opening the same file succeeded. Two ordinary Quit presses on the same confirmed launch brought up Save Changes twice.
+  - Cancel kept the same editor processes and my added line. I typed another line. The disk still held the original line until Save.
+  - Save ended all five editor processes and removed the row. A fresh editor process reopened the file with all three lines visible. They match the file on disk.
+- 2026-12-30T15:05Z I compared the arm64 snapshots and document copies. The five editor processes remained after Cancel, all five left after Save and a new launch opened the saved text. Both copies taken before Save match and contain one line. The saved and reopened copies match at 47 bytes and three lines.
+  - Keep the failed first launch through gio separate from Task Manager. Opening the app from the launcher worked.
+- 2026-12-30T15:05Z Calculator appeared as two processes with two child rows. Both displayed the same start minute. I checked the selected child against the second scope’s InvocationID before Quit.
+  - Only the selected copy’s five processes and window closed. The first copy kept its window and all five process IDs.
+- 2026-12-30T15:06Z Tried ordinary Quit on Calculator with a child and a separate sandbox helper. The Calculator window and app process closed. Both helpers stayed alive.
+  - Task Manager kept a single row at 14.5 MB and warned that some Calculator processes may still be running. No forced action ran.
+- 2026-12-30T15:07Z Visible X11 failed. Two Quit presses on the same selected VLC launch left the window, five VLC processes and two X11 processes. Task Manager said “Couldn’t ask ‘VLC media player’ to quit.”
+  - Ctrl+Q in VLC closed all seven. Task Manager removed the row but still showed the refusal 30 seconds later. The Calculator helpers and row disappeared after the helpers timed out.
+  - The VM tool confirmed the guest stopped. Removed only its disposable disk. No Force Quit, hung app, second account or group selection check in this visit.
+- 2026-12-30T15:07Z I checked both pictures of the selected VLC row and visible X11 window. The message matches the noWindow branch in Task Manager. After VLC’s own Quit, the window and row disappeared. I sent the comparison to Kit and OS for T1151 and the image 32 x86_64 check.
+  - Do not substitute Force Quit. Confirm the desktop can direct an ordinary close to the selected launch.
+- 2026-12-30T15:08Z OS identified a likely cause in the compositor. The visible window belongs to the X11 bridge process, whose launch differs from the selected app. Kit has the report. OS will repeat the X11 trial on image 32 x86_64 and after a repair.
+  - Task Manager currently checks whether the original launches have exited for asked and partial replies only. The noWindow message persists after VLC exits. Cover that case separately from matching the correct window.
+- 2026-12-30T15:09Z Rechecked 43 recorded window and process snapshots against eight confirmed selections. The VLC refusal remained 30 seconds after the processes exited, or 26 seconds after the first reading without its row.
+- 2026-12-30T15:09Z Kit assigned the X11 window fix to T2798 for desktop 82. Check that the selected VLC window receives the ordinary close request. Keep the other copy running and repeat the helper check. Image 32 on x86_64 remains a comparison before that change.
+- 2026-12-30T15:09Z assigned: apps-coordinator
+- 2026-12-30T15:09Z blocked: Waiting for the x86_64 comparison on image 32 and Kit’s fix for X11 in T2798. Repeat on arm64 and x86_64 with desktop 82 or later. Check that a message about a failed request is cleared when changing selection after that app exits.
