@@ -8,6 +8,7 @@
 
 use crate::command::{self, Call};
 use crate::record::dev_mode_of;
+use serde::de::{self, Deserialize, Deserializer};
 use std::collections::HashMap;
 use std::os::fd::{AsFd, AsRawFd, OwnedFd};
 use std::path::{Path, PathBuf};
@@ -20,6 +21,72 @@ use tokio::sync::mpsc;
 use zbus::export::ordered_stream::OrderedStreamExt;
 use zbus::message::Header;
 use zbus::zvariant;
+
+/// The words and the variables of a command, read no further than a command
+/// may be long: a message can hold millions of them, each of which costs far
+/// more memory here than in the message, more than the service is given.
+struct Words(Vec<Vec<u8>>);
+struct Variables(HashMap<String, String>);
+
+fn too_long<E: de::Error>() -> E {
+    E::custom("the command is too long")
+}
+
+impl zvariant::Type for Words {
+    const SIGNATURE: &'static zvariant::Signature = <Vec<Vec<u8>> as zvariant::Type>::SIGNATURE;
+}
+
+impl zvariant::Type for Variables {
+    const SIGNATURE: &'static zvariant::Signature = <HashMap<String, String> as zvariant::Type>::SIGNATURE;
+}
+
+impl<'de> Deserialize<'de> for Words {
+    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Words, D::Error> {
+        struct Read;
+        impl<'de> de::Visitor<'de> for Read {
+            type Value = Words;
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("the words of a command")
+            }
+            fn visit_seq<S: de::SeqAccess<'de>>(self, mut seq: S) -> Result<Words, S::Error> {
+                let (mut words, mut length) = (Vec::new(), 0);
+                while let Some(word) = seq.next_element::<Vec<u8>>()? {
+                    length += word.len() + 1;
+                    if length > command::MOST {
+                        return Err(too_long());
+                    }
+                    words.push(word);
+                }
+                Ok(Words(words))
+            }
+        }
+        from.deserialize_seq(Read)
+    }
+}
+
+impl<'de> Deserialize<'de> for Variables {
+    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Variables, D::Error> {
+        struct Read;
+        impl<'de> de::Visitor<'de> for Read {
+            type Value = Variables;
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("the variables of a command")
+            }
+            fn visit_map<M: de::MapAccess<'de>>(self, mut map: M) -> Result<Variables, M::Error> {
+                let (mut variables, mut length) = (HashMap::new(), 0);
+                while let Some((name, value)) = map.next_entry::<String, String>()? {
+                    length += name.len() + value.len() + 2;
+                    if length > command::MOST {
+                        return Err(too_long());
+                    }
+                    variables.insert(name, value);
+                }
+                Ok(Variables(variables))
+            }
+        }
+        from.deserialize_map(Read)
+    }
+}
 
 pub const PATH: &str = "/org/freedesktop/Flatpak/Development";
 const INTERFACE: &str = "org.freedesktop.Flatpak.Development";
@@ -221,9 +288,9 @@ impl Development {
         #[zbus(header)] header: Header<'_>,
         #[zbus(connection)] bus: &zbus::Connection,
         cwd_path: Vec<u8>,
-        argv: Vec<Vec<u8>>,
+        argv: Words,
         fds: HashMap<u32, zvariant::OwnedFd>,
-        envs: HashMap<String, String>,
+        envs: Variables,
         flags: u32,
     ) -> zbus::fdo::Result<u32> {
         use zbus::fdo::Error;
@@ -241,11 +308,11 @@ impl Development {
 
         // `rouge-env` and Podman take words that are text.
         let text = || Error::InvalidArgs("a command is text".into());
-        let argv = argv.into_iter().map(word).collect::<Option<Vec<_>>>().ok_or_else(text)?;
+        let argv = argv.0.into_iter().map(word).collect::<Option<Vec<_>>>().ok_or_else(text)?;
         let cwd = word(cwd_path).ok_or_else(text)?;
         let fds = descriptors(fds)
             .ok_or_else(|| Error::NotSupported("only the standard descriptors are passed on".into()))?;
-        let call = Call { argv, cwd, env: envs, fds: fds.iter().map(|(n, _)| *n).collect() };
+        let call = Call { argv, cwd, env: envs.0, fds: fds.iter().map(|(n, _)| *n).collect() };
         let mut call = serde_json::to_vec(&call).map_err(|e| Error::Failed(e.to_string()))?;
         if call.len() > command::MOST {
             return Err(Error::LimitsExceeded("the command is too long".into()));
@@ -300,6 +367,18 @@ impl Development {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_command_is_read_no_further_than_it_may_be_long() {
+        let read = |words: Vec<Vec<u8>>| {
+            let context = zvariant::serialized::Context::new_dbus(zvariant::LE, 0);
+            let sent = zvariant::to_bytes(context, &words).unwrap();
+            sent.deserialize::<Words>().map(|(words, _)| words.0.len())
+        };
+        assert_eq!(read(vec![b"true".to_vec()]).unwrap(), 1);
+        // Empty words count too: each costs far more than in the message.
+        assert!(read(vec![Vec::new(); command::MOST + 1]).is_err());
+    }
 
     #[test]
     fn a_word_loses_its_one_nul_and_only_three_descriptors_pass() {

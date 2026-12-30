@@ -54,6 +54,9 @@ SystemCallFilter=@system-service
 SystemCallFilter=~@privileged @resources @aio
 SystemCallErrorNumber=EPERM
 LimitCORE=0
-MemoryMax=32M
+# A message of the bus is read whole before anything can be said to it: the
+# largest a call can be, two 63 MB values, took 202 MB (2026-12-29). Its words
+# and variables are read no further than a command may be long.
+MemoryMax=384M
 MemorySwapMax=0
 TasksMax=16

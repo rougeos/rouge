@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 
 /// Commands running at once: of one app, and of all.
 const OF_ONE: usize = 32;
-const MOST: usize = 128;
+const MOST: usize = 64;
 /// Connections at once: the commands and some that are being refused.
 const CONNECTIONS: usize = MOST + 16;
 /// How long the service has to send a call, whole.
@@ -236,6 +236,19 @@ struct Program {
 
 impl Program {
     fn start(command: &mut Command) -> std::io::Result<Program> {
+        // When the unit's memory runs out, a command's program is what the
+        // kernel ends, not the service. Raising the figure asks no privilege.
+        // SAFETY: only calls that may be made between a fork and an exec.
+        unsafe {
+            command.pre_exec(|| {
+                let fd = libc::open(c"/proc/self/oom_score_adj".as_ptr(), libc::O_WRONLY | libc::O_CLOEXEC);
+                if fd >= 0 {
+                    libc::write(fd, b"500".as_ptr().cast(), 3);
+                    libc::close(fd);
+                }
+                Ok(())
+            });
+        }
         let mut child = command.spawn()?;
         // SAFETY: no conditions; a new descriptor of ours.
         let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, child.id() as libc::pid_t, 0) };
@@ -533,7 +546,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn one_app_has_32_places_and_all_have_128() {
+    fn a_commands_program_is_the_first_to_go_when_memory_runs_out() {
+        let program = Program::start(Command::new("/usr/bin/sleep").arg("30")).unwrap();
+        let score = std::fs::read_to_string(format!("/proc/{}/oom_score_adj", program.child.id())).unwrap();
+        assert_eq!(score.trim(), "500");
+    }
+
+    #[test]
+    fn one_app_has_32_places_and_all_have_64() {
         let held: Vec<Place> = (0..OF_ONE).map(|_| Place::of("a.b").unwrap()).collect();
         assert!(Place::of("a.b").is_none());
         let others: Vec<Place> =

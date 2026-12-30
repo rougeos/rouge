@@ -34,7 +34,7 @@ Then `rouge-env ready` starts the environment, with no descriptor of the app's; 
 
 **What `Unlink` promises.** It ends the commands that the app started, as far as they did not hide on purpose, and from its answer on none of the app's commands is taken or begins. A process that cleared its variables, or runs as another user of the container, and has lost the parent that had the mark, is not found: it stays in the environment, as anything that ran there may leave something behind.
 
-**Limits.** Commands run in the environment linked first: there is no choice per start yet. At most 32 commands of one app run at once, 128 of all. A variable of several lines is not passed on. No descriptor but the three standard ones is passed on; a call that brings more is refused. A folder's name with a control character, or that is not UTF-8, is refused when an environment takes it.
+**Limits.** Commands run in the environment linked first: there is no choice per start yet. At most 32 commands of one app run at once, 64 of all (about 25 MB of memory each; when the unit's 2 GB run out, a command's client is ended, not the service). A command of more than 1 MiB is refused, its words read no further than that; the unit that hears the apps has 384 MB, for a message of the bus is read whole first. A variable of several lines is not passed on. No descriptor but the three standard ones is passed on; a call that brings more is refused. A folder's name with a control character, or that is not UTF-8, is refused when an environment takes it.
 
 **Not yet:** the engine's socket in the app (`DOCKER_HOST`), the app's icon opening it in an environment and the choice among several, the offer at install (`OfferLink`), saying to Settings that an open app has to be started anew.
 

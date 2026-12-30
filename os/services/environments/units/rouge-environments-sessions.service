@@ -37,8 +37,11 @@ LimitCORE=0
 # 64 connections a thread each, and one Podman client at a time for each. Its
 # own buffers for a window that is attached, both ways and its thread's stack,
 # are at most 1.5 MiB (64 that read nothing measured about 1 MiB each, T2354).
-# An app's command is a thread and a client of Podman, about 30 MB; 128 at once.
+# An app's command is a thread and a client of Podman: 32 of them, with their
+# monitors, held 791 MB (2026-12-29), so about 25 MB each; 64 at once. When the
+# memory runs out the kernel ends a command's client first (oom_score_adj),
+# and OOMPolicy= leaves the rest.
 TasksMax=4096
-MemoryMax=1G
+MemoryMax=2G
 MemorySwapMax=0
 OOMPolicy=continue
