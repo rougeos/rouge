@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t1105-image31
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T14:42Z
+updated: 2026-12-30T15:00Z
 parent: T118
 ---
 
@@ -132,3 +132,18 @@ Use an isolated Linux desktop, a private session bus and generated Home. Leave t
 - 2026-12-30T14:40Z The desktop 77 pin 904a450a45 includes T2644. Its first-arrow change applies when the reader is already on the first row. The keyboard return change applies to both the table and Large Icons.
   - Use Shift+Tab then Tab before the first Down and again after extending the selection. Check Ctrl+O from Back against the same shortcut from the table, with one and five rows.
 - 2026-12-30T14:42Z After three minutes about 1.5 GiB of the TEST image has arrived. The walk is ready to compare the installed reader’s output with Files, AT-SPI and recordings from the virtual output monitor.
+- 2026-12-30T14:47Z The download and checksum check took 415 seconds. Run 52733309392 is at 302c7af90c on main and pins Files to 904a450a45. The shared build lock is preparing the disk.
+- 2026-12-30T14:52Z The sealed disk is ready for reuse. Starting the isolated TEST guest and checking its desktop version before opening Files.
+- 2026-12-30T14:52Z Another guest already holds 1.5 GiB of the shared 4 GiB. Starting this one with the tool’s suggested 2 GiB and checking its available memory.
+- 2026-12-30T14:53Z The guest reports aarch64 TEST and desktop 904a450a45, with 508 MiB available after the desktop opened. Starting the installed reader’s user unit in this session only.
+- 2026-12-30T14:55Z With no selection, Shift+Tab then Tab put AT-SPI focus on Change. The first Down selected Change in Files and on the bus. The guest recording says “one chosen” exactly once.
+- 2026-12-30T14:56Z Shift+Tab then Tab restored each two-item selection. The recordings say “two chosen” once in List and once in Large Icons. Files and AT-SPI agree about the selected names.
+  - Large Icons also says “List with 1 available item” on both entries despite three visible items. In the installed Orca, that phrase counts sensitive children. Checking what the bus exposes for these three icons.
+- 2026-12-30T14:57Z The one-row control read “table with 1 row 4 columns” and Marker. Clicking Back restored Study selected. Ctrl+O reopened it with Back still focused in both Files and AT-SPI.
+  - Only “Study” played over 10.36 seconds, with no row count or file name. Repeating for the five-item folder.
+- 2026-12-30T14:59Z Confirmed the five-row case. Ctrl+O from the table gave five rows and Alpha. After toolbar Back, Ctrl+O reopened the same five rows with focus on Back and the voice said only “Change” in 10.42 seconds.
+  - In both folders it took six Tab presses to reach the table and hear the count and first item. The main walk took five minutes. All seven generated documents kept their names.
+- 2026-12-30T14:59Z Orca 51.2 counts sensitive direct children of the list box for “available”. AT-SPI reports setsize 3 and one direct child, a sensitive panel containing three sensitive list items.
+  - This explains “one available item” independently of the correct selection count. The installed reader checks this in speech_generator.py at line 786 and ax_utilities.py at line 1292.
+- 2026-12-30T15:00Z I compared the installed speech log with the public accessibility trees. Both Ctrl+O cases left focus on Back. The sixth Tab restored Marker or Alpha and the correct count. I will keep the Files focus work here.
+  - Kit has T2797 for the extra panel in Large Icons. The repeated reports of one available item are independent of the correct “2 chosen”.

@@ -2,11 +2,10 @@
 id: T2544
 title: Task Manager: wire Quit and Force Quit buttons so actions are not permanently disabled
 status: in-progress
-owner: apps-coordinator
+owner: apps-t2544-arm31
 area: apps
 created: 2026-12-29
-updated: 2026-12-30T14:42Z
-blocked: Waiting for the shared arm64 disk in T1105 and the x86_64 check with OS. Try Save, reopen, helpers and a visible X11 window. The group selection fix requires an image with desktop 78 or later.
+updated: 2026-12-30T15:00Z
 ---
 
 ## Goal
@@ -137,3 +136,8 @@ Coordinate with kit-coordinator (which is wiring Quit / Force Quit for running a
   - Requested the x86_64 side of the agreed visit from OS. Use the same arm64 image as T1105 in a fresh guest once the shared disk is ready.
 - 2026-12-30T14:41Z blocked: Waiting for the shared arm64 disk in T1105 and the x86_64 check with OS. Try Save, reopen, helpers and a visible X11 window. The group selection fix requires an image with desktop 78 or later.
 - 2026-12-30T14:42Z OS confirmed the x86_64 check for image 32 with desktop 79. Use an edited, previously saved document so that Cancel and Save can be checked independently of the Save As dialog. Confirm that the added line survives reopening.
+- 2026-12-30T14:53Z started: The image 31 disk for arm64 is cached. Prepare a fresh guest for Quit, Cancel, Save and reopening the edited document while T1105 finishes its reader checks.
+- 2026-12-30T14:53Z unblocked: The shared disk is ready. Start only when the shared VM memory is free. OS is covering x86_64 with image 32.
+- 2026-12-30T14:54Z Verified the cached 32 GiB arm64 image from run 52733309392 at 302c7af90c. The tool made a fresh clone in 1 second. Preparing the selected-copy checks while T1105 uses the shared VM memory.
+- 2026-12-30T14:55Z blocked: The clean arm64 disk and a check of the selected row, label and live unit IDs are ready. Waiting for T1105 to release its VM memory before starting.
+- 2026-12-30T15:00Z unblocked: T1105 released its guest after about four minutes of waiting. Starting the arm64 trial with the installed desktop and normal memory guard.
