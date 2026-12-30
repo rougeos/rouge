@@ -258,7 +258,7 @@ libdir=$(dirname "$(ls /usr/lib/*/libwayland-client.so.0)")
 # A file or folder at its own path below /usr, and what its link leads to.
 take() { for p in "$1" "$(readlink -f "$1")"; do r=$rt${p#/usr}; [ -e "$r" ] || [ -L "$r" ] || { mkdir -p "$(dirname "$r")"; cp -a "$p" "$r"; }; done; }
 with() { take "$1"; { "$ld" --list "$1" 2>/dev/null || true; } | { grep -o '/[^ ]*' || true; } | while read -r l; do case "$l" in *libcares*) ;; *) take "$l" ;; esac; done; }
-for b in bash sh env cat dirname readlink ldconfig; do with "/usr/bin/$b"; done
+for b in bash sh env cat dirname readlink ldconfig test; do with "/usr/bin/$b"; done
 for l in wayland-client wayland-cursor wayland-egl xkbcommon fontconfig vulkan EGL GLESv2 gio-2.0; do
   for f in $libdir/lib$l.so.*; do [ ! -e "$f" ] || with "$f"; done
 done
