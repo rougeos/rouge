@@ -37,8 +37,9 @@ dev=/dev/$part
 # overwrite. (Blind to our own ciphertext, which has no signature.) blkid ends
 # with 2 for "nothing found" and, for signatures of two file systems that it
 # cannot choose between, prints nothing and may end with 2 as well: so wipefs,
-# which lists every signature, has to find none too.
-held=$(blkid -p -u filesystem,raid,crypto -o value -s TYPE "$dev" 2>/dev/null)
+# which lists every signature, has to find none too. (-D: without the
+# partition's own entry, with which blkid always finds something.)
+held=$(blkid -p -D -u filesystem,raid,crypto -o value -s TYPE "$dev" 2>/dev/null)
 rc=$?
 [ "$rc" = 2 ] && [ -z "$held" ] || no "$dev is not empty (${held:-blkid cannot tell, status $rc})"
 signs=$(wipefs --no-act --noheadings --output TYPE "$dev") || no "$dev could not be looked at"
