@@ -22,8 +22,7 @@ const Layout = tiwi.scroll`
 const Controls = tiwi(Row)`
   flex-wrap
   items-center
-  gap-x-4
-  gap-y-2
+  gap-3
   px-4
   py-2
 `;
