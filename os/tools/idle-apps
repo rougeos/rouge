@@ -671,7 +671,7 @@ def apply_setup(setup, state, o):
             sh("swapon", "--priority", "100", "--discard", z["dev"])
     else:
         path = state["swapfile"]
-        make_swapfile(path, o.swap_gib << 30)
+        make_swapfile(path, state["swap_gib"] << 30)
         for p, _, _ in swaps():
             sh("swapoff", p, timeout=600)
         sh("swapon", "--priority", "10", path)
@@ -941,6 +941,15 @@ def options(argv):
     return o
 
 
+def swap_gib(o):
+    """The swap file's size: as asked, or what the disk has with 4 GiB to spare, and 4 at the least."""
+    where = os.path.dirname(swap_home())
+    free = shutil.disk_usage(where).free >> 30
+    if free < 8:
+        raise RuntimeError(f"{free} GiB free at {where}: the swap file wants 4 and 4 to spare")
+    return min(o.swap_gib, free - 4)
+
+
 def checks(o):
     """Refused before anything changes."""
     if os.geteuid():
@@ -966,10 +975,7 @@ def checks(o):
     if m["MemTotal"] < leave:
         raise RuntimeError("less memory than is to be left")
     if set(o.setups) & set("BCD"):
-        where = os.path.dirname(swap_home())
-        free = shutil.disk_usage(where).free
-        if free < (o.swap_gib + 8) << 30:
-            raise RuntimeError(f"{free >> 30} GiB free at {where}: the swap file wants {o.swap_gib} and 8 to spare")
+        swap_gib(o)
         if not os.path.exists(ZSWAP + "enabled"):
             raise RuntimeError("no zswap in this kernel")
     return person
@@ -981,6 +987,7 @@ def found(o, person):
                  sysctl={k: read("/proc/sys/" + k.replace(".", "/")) for k in SYSCTLS},
                  zswap={k: read(ZSWAP + k) for k in ZSWAP_KEYS if os.path.exists(ZSWAP + k)},
                  swapfile=(swap_home() + "/swapfile") if set(o.setups) & set("BCD") else "/nonexistent/swapfile",
+                 swap_gib=swap_gib(o) if set(o.setups) & set("BCD") else 0,
                  guard_masked_by_us=not os.path.lexists(GUARD_DROPIN),
                  guard_active=subprocess.run(["systemctl", "is-active", "--quiet", "rouge-memory.service"]).returncode == 0)
     for path, _, _ in state["swaps"]:
