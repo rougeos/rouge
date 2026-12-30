@@ -192,12 +192,12 @@ def step(hc, renderer, target, work):
     def unit(app, n):
         return f"app-flatpak-{app}-{n}.scope"
 
-    def window(app, group, says=None):
+    def window(app, group, says=None, instance=None):
         """A window of the app `app` in a sandbox (None: of no sandbox), whose program came from that unit."""
         do("test_units", entries="/none", group=SLICE + group)
         env = cenv
         if app:
-            boxes.append(hc.Sandbox(rt, f"box-{len(boxes)}", os.path.join(rt, name), engine="org.flatpak", app=app, instance=str(len(boxes))))
+            boxes.append(hc.Sandbox(rt, f"box-{len(boxes)}", os.path.join(rt, name), engine="org.flatpak", app=app, instance=str(len(boxes) if instance is None else instance)))
             env = dict(cenv, WAYLAND_DISPLAY=boxes[-1].path)
         p = hc.Probe(target, env)
         opened.append(p)
@@ -300,7 +300,7 @@ def step(hc, renderer, target, work):
 
         # Another game in front, an X11 app: its connection came from its X server's unit.
         t0 = time.monotonic()
-        x_game = window(X_GAME, f"rouge-x11@{X_GAME}-3.service")
+        x_game = window(X_GAME, f"rouge-x11@{X_GAME}-3.service", instance=3)
         x_game("fullscreen on")
         ok, got = is_told(on(X_GAME))
         started = bus.of("StartUnit", t0)

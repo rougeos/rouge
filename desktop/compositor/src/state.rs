@@ -3616,9 +3616,10 @@ pub struct ClientState {
     pub app_by_unit: Option<String>,
     /// It runs in the unit of the desktop's portal service (globals.rs).
     pub is_portal: bool,
-    /// The control group of the unit it ran in when it connected, and the service manager's id of
-    /// that unit's start (awake.rs).
-    pub unit_start: Option<(String, String)>,
+    /// The unit of the copy of an app that it is of, and the service manager's id of that unit's start
+    /// as it connected (awake.rs, `copy_unit`).
+    pub copy_unit: Option<String>,
+    pub start: Option<String>,
     /// The unit that the guard may pause it with, as it was when it connected; and whether it has
     /// (paused.rs).
     pub unit: Option<String>,
