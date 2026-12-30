@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T16:17Z
-blocked: Waiting for review of the two same-name conflicts in iteration 15. Then check the revised wording, keyboard and screen reader descriptions with live transfers on both architectures. Keep the installed sign-out check in T856.
+updated: 2026-12-30T22:08Z
+blocked: Waiting for feedback on the conflict and copy comparison in iteration 16. Then verify live copy and move conflicts on both architectures. Installed sign-out remains in T856.
 waiting: the owner
 parent: T117
 preview: canvas kit/t797-conflict: Apps/Files/Same name in two folders
@@ -111,6 +111,11 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
 - 2026-12-30T16:17Z agent, iteration 15: Can you tell which original would move if you chose Keep Both?
   - The Linux trial showed two files named Same.txt going to the same folder. Both rows offered Same 2.txt and neither said where the file came from.
   - The sample now shows “Copy from North” and “Move from South” beside the buttons. The window and buttons stay where you approved them. This is a still example. The buttons don’t change any files.
+- 2026-12-30T22:06Z owner: Show me the normal copy dialog under so that I can compare.
+- 2026-12-30T22:06Z agent, state: I’ll put the regular copy window directly below the two conflicts at the same size, so you can compare them in one view.
+- 2026-12-30T22:08Z agent, iteration 16: The regular copy window now sits directly below the two conflicts. Both are the same width.
+  - Compare the name, progress bar and speed below with the file name, source and choices above. Both examples are still images of the layout. No files change.
+  - your turn: Does the conflict layout work alongside the regular copy window?
 
 ## Done when
 
@@ -424,3 +429,8 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
   - The mixed-script proposal now keeps 2.txt together. A second conflict shows Same 2.txt is taken and offers Same 3.txt. Very long folder paths may still shorten in the middle. The static preview does not exercise a live transfer or an installed screen reader.
 - 2026-12-30T16:17Z preview: canvas kit/t797-conflict: Apps/Files/Same name in two folders
 - 2026-12-30T16:17Z blocked: Waiting for review of the two same-name conflicts in iteration 15. Then check the revised wording, keyboard and screen reader descriptions with live transfers on both architectures. Keep the installed sign-out check in T856.
+- 2026-12-30T22:06Z unblocked: The owner, 2026-12-30 at 22:06 UTC, on iteration 15: “Show me the normal copy dialog under so that I can compare.”
+- 2026-12-30T22:06Z started: Adding the standard copy window under the two conflicts in the same preview. Keep the approved transfer controls and layout.
+- 2026-12-30T22:08Z On kit/t797-conflict at 18fd5a0171, Same name in two folders shows the regular 428 × 108 pt copy window 24 pt below the conflicts. Both use the Files transfer row. I checked both appearances at 1× and 2×. Both windows start at the same edge. The titles and progress bar start 64 pt inside the frame. The stop button and bar are centered on the same line.
+  - Files types passed. The examples use fixed sample data. The change is confined to the preview.
+- 2026-12-30T22:08Z blocked: Waiting for feedback on the conflict and copy comparison in iteration 16. Then verify live copy and move conflicts on both architectures. Installed sign-out remains in T856.
