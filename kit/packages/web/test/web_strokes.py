@@ -73,7 +73,7 @@ def main():
     moved, took = stroke(a, STEP, 0)
     check("strokes.unwatched", moved == 0 and took >= MOVES, (moved, took))
     a.stop()
-    return failures()
+    return len(failures)
 
 
 if __name__ == "__main__":

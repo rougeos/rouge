@@ -30,8 +30,9 @@ const Content = tiwi(Row)`
   gap-2
 `;
 
+// Wide enough that its middle stays in the window when the row has gone on by a stroke and its glide.
 const Place = tiwi.view`
-  w-80
+  w-160
   h-48
 `;
 
