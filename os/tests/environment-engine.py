@@ -1352,17 +1352,18 @@ def ee39():
         evidence["beside"] = first_word(terminal(BESIDE, [f"--filesystem={SOCKET}"]))
         checks["another app of the image, given the socket, is refused before any call"] = refused(evidence["beside"])
 
-        fp = f"{HOME}/config/flatpak"
+        def has(app):
+            return as_user(["systemd-run", "--user", "--quiet", "--collect", "--wait", "--pipe", "flatpak", "info", "--user", app])[0] == 0
         mine = as_user(["systemd-run", "--user", "--quiet", "--collect", "--wait", "--pipe", "sh", "-c",
                         f"flatpak remote-add --user --no-gpg-verify ee file://{repo} && flatpak install --user -y --noninteractive ee {ELSEWHERE}; "
                         f"flatpak install --user -y --noninteractive ee {TERMINAL}; echo answered $?"], timeout=900)
         evidence["copy"] = mine
         checks["a copy with the Terminal's id from another source is not installed"] = (
-            "part of the system" in mine[1] and "answered 0" not in mine[1] and not os.path.exists(f"{fp}/app/{TERMINAL}"))
+            "part of the system" in mine[1] and "answered 0" not in mine[1] and not has(TERMINAL))
         grant(ELSEWHERE)
         evidence["developer"] = first_word(terminal(ELSEWHERE, [f"--filesystem={SOCKET}"]))
         checks["a developer's build under an id of its own is refused before any call"] = (
-            os.path.exists(f"{fp}/app/{ELSEWHERE}") and refused(evidence["developer"]))
+            has(ELSEWHERE) and refused(evidence["developer"]))
         check("EE39 no other sandboxed app, copy or developer's build reaches the sessions", checks,
               {**evidence, "journal": journal(env)})
 
