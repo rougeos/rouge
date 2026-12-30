@@ -114,13 +114,15 @@ static void controls_of_their_own(void)
     int memory = shmget(IPC_PRIVATE, 4096, IPC_CREAT | 0600);
     int semaphores = semget(IPC_PRIVATE, 2, IPC_CREAT | 0600);
     int queue = msgget(IPC_PRIVATE, IPC_CREAT | 0600);
-    union { struct shmid64_ds memory; struct semid64_ds semaphores; struct msqid64_ds queue; char all[256]; } about;
+    /* Where the kernel's later forms have these numbers, in words. */
+    enum { SIZE_AT = 9, SEMAPHORES_AT = 13, MOST_BYTES_AT = 17 };
+    union { unsigned words[64]; unsigned char all[256]; } about;
     SHOW(syscall(SYS_shmctl, memory, IPC_STAT | LATER, &about));
-    NUMBER("size", about.memory.shm_segsz);
+    NUMBER("size", about.words[SIZE_AT]);
     SHOW(syscall(SYS_semctl, semaphores, 0, IPC_STAT | LATER, &about));
-    NUMBER("semaphores", about.semaphores.sem_nsems);
+    NUMBER("semaphores", about.words[SEMAPHORES_AT]);
     SHOW(syscall(SYS_msgctl, queue, IPC_STAT | LATER, &about));
-    NUMBER("most bytes", about.queue.msg_qbytes);
+    NUMBER("most bytes", about.words[MOST_BYTES_AT]);
     /* Without it they mean the first forms, which are shorter. Nothing is written past those. */
     memset(about.all, 7, sizeof about.all);
     syscall(SYS_shmctl, memory, IPC_STAT, &about);
