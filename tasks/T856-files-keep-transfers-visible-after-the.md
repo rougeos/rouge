@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T15:47Z
+updated: 2026-12-30T16:06Z
 blocked: Waiting for the native window trial in T797. Keep the installed session-end check separate and verify that an interrupted transfer is never repeated automatically.
 parent: T797
 ---
@@ -161,3 +161,5 @@ Use the existing queue. Keep the production lifecycle and the generated T797 des
 - 2026-12-30T15:47Z assigned: apps-coordinator
 - 2026-12-30T15:47Z T2779 is on main and the Files bundle with transfer commands is on b82ccd1fc3. T797 is preparing the Linux window trial. Check that closing the last browser keeps pending transfers visible, that the Quit choices work and that a saved result remains after its success row disappears.
 - 2026-12-30T15:47Z blocked: Waiting for the native window trial in T797. Keep the installed session-end check separate and verify that an interrupted transfer is never repeated automatically.
+- 2026-12-30T16:05Z In gh-52787034386 the collapsed group came back when the last browser closed. Ctrl+W and Ctrl+Q kept both pending rows. After SIGTERM the destination and source remained intact, the saved move said Stopped, and Files did not retry it. Explicit Quit and installed sign-out are still separate.
+- 2026-12-30T16:06Z The x86_64 comparison is in gh-52787810558. Check the last browser, both close shortcuts, the stopped row and the bytes after relaunch.

@@ -2,11 +2,10 @@
 id: T797
 title: Files — Show copy and move progress with transfer speeds
 status: in-progress
-owner: apps-coordinator
+owner: apps-t797-conflict
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T16:02Z
-blocked: Waiting for gh-52787034386 on arm64. Check Ctrl+W and restoration against the active surface, then check the same-name conflict and the remaining interactions. Read by 16:17 UTC.
+updated: 2026-12-30T16:06Z
 parent: T117
 preview: canvas kit/t797-rows: Apps/Files/Copy and move; Apps/Files/Copy and move — sidebar; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — folder
 priority: high
@@ -396,3 +395,9 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
 - 2026-12-30T15:59Z blocked: Waiting for gh-52786534137 on arm64. The driver now gives the focused chooser 650 ms before confirming and checks that it closes. Read by 16:14 UTC.
 - 2026-12-30T16:02Z unblocked: On gh-52786534137, the delayed press confirmed the folder. Real Copy and Move both committed their bytes. Each saved result survived the row clearing. The next driver step wrongly treated the default window ID as the focused window. The transfer report showed active and the browser showed inactive. Use each window’s focus report.
 - 2026-12-30T16:02Z blocked: Waiting for gh-52787034386 on arm64. Check Ctrl+W and restoration against the active surface, then check the same-name conflict and the remaining interactions. Read by 16:17 UTC.
+- 2026-12-30T16:05Z unblocked: I inspected the arm64 conflict trial gh-52787034386. A copy from North and a move from South each read Target/Same.txt and Keep both as Same 2.txt. The labels hide which source will move. The fixture needed its internal ID to choose the right row. This prevents landing.
+- 2026-12-30T16:05Z Both originals and the earlier Target file remained intact. Keep Both created the requested North copy only. Closing the last browser restored both rows, Ctrl+W and Ctrl+Q kept them visible and Tab reached Skip. After process termination, Files reopened the pending move as Stopped and never replayed it.
+  - Stop canceled the selected copy in a six-file batch and preserved all sources. The 32 MiB copies finished before a one-second rate was visible. Try a larger regular file and repeat on x86_64.
+- 2026-12-30T16:06Z Prepare a focused design check for the conflict text only. Keep the approved 428 pt frame, 13 pt type, icons, buttons, motion and the successful rows unchanged. The interrupted cases in T1689 stay separate.
+- 2026-12-30T16:06Z assigned: apps-t797-conflict
+- 2026-12-30T16:06Z started: Trying copy and move labels with the source in the live conflict row on kit/t797-conflict. Keep the approved progress layout and interrupted transfers unchanged.

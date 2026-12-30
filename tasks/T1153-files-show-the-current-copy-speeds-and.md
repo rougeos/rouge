@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-30T15:47Z
+updated: 2026-12-30T16:06Z
 blocked: Waiting for the T797 Linux window trial on both processors, including keyboard, Close, Stop and Keep Both. Check that people can tell conflicting files apart before acting.
 parent: T797
 ---
@@ -44,3 +44,5 @@ Keep every transfer simulated. Preserve the choices under review, including the 
 - 2026-12-30T15:47Z assigned: apps-coordinator
 - 2026-12-30T15:47Z T2779 landed in desktop 81. The transfer window on b82ccd1fc3 requests animated resizing and the browser does not. The combined window test passed. Added keyboard, Stop, Close and Keep Both to the native T797 check.
 - 2026-12-30T15:47Z blocked: Waiting for the T797 Linux window trial on both processors, including keyboard, Close, Stop and Keep Both. Check that people can tell conflicting files apart before acting.
+- 2026-12-30T16:05Z I saw the two identical proposed names in the arm64 window. Marking the proposed name alone is insufficient when the source may move. Tab and Stop worked and the original files were intact. No one-second rate was available for a 32 MiB file.
+- 2026-12-30T16:06Z Started the x86_64 transfer trial in gh-52787810558. It uses a larger regular file when space allows, checks whether the window displays a measured speed and again checks for ambiguous file choices. Review by 16:21 UTC.

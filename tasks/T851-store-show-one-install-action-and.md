@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T16:00Z
+updated: 2026-12-30T16:07Z
 blocked: Waiting for full run 52785374414 on f148979be1 and the signed package on image 33. Check Install, Update and Remove, a lost reply, retained documents and catalog reload on both processors. Check the run by 16:27 UTC.
 parent: T508
 ---
@@ -265,3 +265,4 @@ Show when an update is installed while the earlier version is still running. Kee
 - 2026-12-30T15:53Z Signed and pushed f148979be1 to main for image 33. I verified the tree against the tested branch including the shared framework. Only task files differ. OS, Kit and lead have the common revision. The short run took under nine minutes, with arm64 unit last at 8 min 8 s.
 - 2026-12-30T15:54Z blocked: Waiting for full run 52785374414 on f148979be1 and the signed package on image 33. Check Install, Update and Remove, a lost reply, retained documents and catalog reload on both processors. Check the run by 16:27 UTC.
 - 2026-12-30T16:00Z OS confirmed the full image 33 run 52786450312 at 231cdf883a uses f148979be1. Check the signed application on both architectures separately from the service tests.
+- 2026-12-30T16:07Z The preceding Kit run 52781693482 passed. The desktop rerun passed all eight parts on each processor. The full run 52785374414 for the Apps revision has started its builds, and both catalog reader jobs passed.
