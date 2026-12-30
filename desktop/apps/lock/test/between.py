@@ -5,6 +5,7 @@ holds what is asked and answered, and when a key counts; this one holds the prog
 
 - the button for somebody else is there only where the account service can bring somebody, and shows its name
   under the pointer; a press asks once, and while a change runs it takes none;
+- where the computer is known to have one account, there is no such button;
 - while a change runs there is no field, the line under it stays where it is, and a change that takes long is
   said; and each reason for one that came to nothing has its sentence, also a reason that is not known here;
 - a screen that nobody picked has no field, and says how it comes: by Escape, or a press anywhere on it. One
@@ -35,6 +36,8 @@ V, ESCAPE = 47, 1
 # A shared runner is slow: how long something may take that is not timed here.
 SOON = 20
 ADA = "ada"
+# Where the program reads the list of accounts (packages/system/src/accountsList.ts), here a folder of the check's.
+LISTS = "/run/rouge/accounts-list/"
 FIELD, BUTTON, NOTE = f"Password for {ADA}", "Sign In as Someone Else", "Signed in"
 HINT = "Click or press Escape to enter your password."
 CLOCK = """import { readFileSync as readAhead } from "node:fs";
@@ -97,7 +100,7 @@ def main():
     # (Its first line says which framework it was built for.)
     first, rest = open(BUILT).read().split("\n", 1)
     with open(BUNDLE, "w") as f:
-        f.write(f"{first}\n{CLOCK}{rest}")
+        f.write(f"{first}\n{CLOCK}{rest.replace(LISTS, work + '/lists/')}")
     try:
         run(work)
     finally:
@@ -112,6 +115,15 @@ def main():
 
 def run(work):
     folder, ahead, script = (os.path.join(work, n) for n in ("shell.d", "ahead", "start"))
+    lists = os.path.join(work, "lists")
+    os.mkdir(lists, 0o700)
+
+    def list_accounts(*names):
+        """The account service's list for this person, an administrator: the first name is theirs."""
+        rows = [{"account": name, "revision": 1, "name": name, "administrator": name == names[0], "own": name == names[0], "may": []} for name in names]
+        with open(os.path.join(lists, "new"), "w") as f:
+            json.dump({"version": 1, "complete": True, "accounts": rows}, f)
+        os.replace(os.path.join(lists, "new"), os.path.join(lists, f"{os.getuid()}.json"))
     os.mkdir(folder, 0o700)
     with open(ahead, "w") as f:
         f.write("0")
@@ -215,6 +227,13 @@ def run(work):
             print("without it nothing else can be asked for: the rest is not run", flush=True)
             return
         at = saw.get("line at")
+        # A computer with one account has nobody to go to, whatever the service can do (T2595).
+        list_accounts(ADA)
+        alone, saw = says(field=FIELD, button=None)
+        picture("one-account")
+        list_accounts(ADA, "meifang")
+        two, after = says(field=FIELD, button=BUTTON)
+        check("between.no-button-where-there-is-one-account", alone and two, {"with one": saw, "with two": after})
         at_first = named()
         x, y = button()
         told(cmd="test_motion", x=x, y=y)

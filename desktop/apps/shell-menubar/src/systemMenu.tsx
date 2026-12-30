@@ -10,9 +10,9 @@
 // placeholder.").
 import type { FC } from "react";
 import { asterisk } from "@rouge-kit/icons";
-import { Icon, Menu, Pressable, type MenuEntry } from "@rouge-kit/components";
+import { Icon, Menu, type MenuEntry } from "@rouge-kit/components";
 import { t, type Text } from "@rouge-kit/intl";
-import { tiwi } from "@rouge-kit/style";
+import { BarItem } from "./barItem.tsx";
 import { useSystemMenu, type SystemMenuRow } from "./useSystemMenu.ts";
 
 //
@@ -25,25 +25,6 @@ interface SystemMenuProps {
   /** As Menu's: the key into the bar. */
   readonly openRequest?: number;
 }
-
-//
-// Style.
-//
-
-const Mark = tiwi(Pressable)`
-  flex
-  flex-row
-  items-center
-  h-6
-  px-2
-  rounded-md
-  corner-continuous
-  text-white/90
-
-  open:bg-white/20
-  focus-visible:ring-2
-  ring-focus-ring
-`;
 
 //
 // Component.
@@ -79,10 +60,11 @@ export const SystemMenu: FC<SystemMenuProps> = props => {
       isInitiallyOpen={isInitiallyOpen}
       openRequest={openRequest}
       testID="menu-bar-system"
+      anchor="menu-bar-system-shape"
       trigger={
-        <Mark label={t`System menu`}>
+        <BarItem look="mark" label={t`System menu`}>
           <Icon icon={asterisk} />
-        </Mark>
+        </BarItem>
       }
       onAction={(row) => choose(row as SystemMenuRow)}
     />
