@@ -11,7 +11,7 @@ speech service that is not there; what it gave to speech is read from its debug 
 Linux, on a test machine, inside a session bus with the accessibility bus (orca-walk.sh):
 
     python3 -I test/orca-walk.py COMPOSITOR PLACE...     # or: all"""
-import importlib.util, json, os, re, socket, subprocess, sys, tempfile, threading, time, traceback
+import gzip, importlib.util, json, os, re, socket, subprocess, sys, tempfile, threading, time, traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 APP = os.path.dirname(HERE)
@@ -131,7 +131,7 @@ class Reader:
 class Stick:
     """One start of the stick: the service's stand-in, the compositor, a program on it."""
 
-    def __init__(self, place, ending="installed", seconds=8, options=(), bundle=None, extra=None):
+    def __init__(self, place, ending="installed", seconds=8, options=(), bundle=None, extra=None, program=None):
         self.place, self.n = place, 0
         self.work = tempfile.mkdtemp(prefix="walk-", dir="/tmp")
         real = os.path.join(self.work, "service")
@@ -146,10 +146,11 @@ class Stick:
         self.reader = Reader(self.work, {"XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": name, "DBUS_SESSION_BUS_ADDRESS": bus})
         os.mkdir(os.path.join(rt, "speech-dispatcher"), 0o700)
         self.voice = hc.Voice(os.path.join(rt, "speech-dispatcher", "speechd.sock"))
-        program = os.path.join(self.work, "program")
         bundle = bundle or installer.BUNDLE
+        script = program or f"#!/bin/sh\ncd {APP} && exec {os.environ.get('KIT_NODE', 'node')} {CLI} start --app {APP} --bundle {bundle}\n"
+        program = os.path.join(self.work, "program")
         with open(program, "w") as f:
-            f.write(f"#!/bin/sh\ncd {APP} && exec {os.environ.get('KIT_NODE', 'node')} {CLI} start --app {APP} --bundle {bundle}\n")
+            f.write(script)
         os.chmod(program, 0o700)
         env = {"XDG_SESSION_CLASS": "greeter", "ROUGE_SETUP": "stick", "HOME": self.work, "KIT_LANG": "en", "LANG": "C.UTF-8",
                "DBUS_SESSION_BUS_ADDRESS": bus, "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={rt}/no-bus",
@@ -191,6 +192,12 @@ class Stick:
         self.key(*[TAB] * n)
 
     def stop(self):
+        keep = os.environ.get("KIT_JOB_FILES")
+        if keep:
+            for i, d in enumerate(self.reader.debugs):
+                if os.path.exists(d):
+                    with open(d, "rb") as src, gzip.open(os.path.join(keep, f"orca-{self.place}-{i}.log.gz"), "wb") as out:
+                        out.write(src.read())
         try:
             hc.stop(self.comp, self.log)
         finally:
@@ -329,7 +336,32 @@ def password(plain):
         s.stop()
 
 
-PLACES = {"way": way, "failed": failed, "refused": refused, "blocked": blocked, "lost": lost,
+GTK = """#!/usr/bin/python3
+import gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk
+w = Gtk.Window(title="Small program")
+box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+for name in ("First button", "Second button", "Third button"):
+    box.add(Gtk.Button(label=name))
+w.add(box)
+w.connect("destroy", Gtk.main_quit)
+w.show_all()
+Gtk.main()
+"""
+
+
+def gtk():
+    """The same harness over a GTK program: whether the reader speaks here at all."""
+    s = Stick("gtk", program=GTK)
+    try:
+        s.on()
+        s.tabs(3)
+    finally:
+        s.stop()
+
+
+PLACES = {"gtk": gtk, "way": way, "failed": failed, "refused": refused, "blocked": blocked, "lost": lost,
           "password": lambda: password(False), "password-plain": lambda: password(True)}
 
 if __name__ == "__main__":
