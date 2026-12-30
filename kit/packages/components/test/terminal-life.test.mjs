@@ -3,7 +3,7 @@
 // module's terminal calls; a terminal's thread is counted where the system names it (Linux). No
 // window: what a view asks of the tree goes nowhere.
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { afterEach, test } from "node:test";
 import { build } from "esbuild";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -77,6 +77,9 @@ const App = ({ isShown }) => {
   handle = terminal;
   return isShown ? h(TerminalView, { terminal, label: "Terminal", onInput: written, onResize: written, onInputRefused: nothing, onTitleChange: nothing, onBell: nothing, onOpenLink: nothing }) : null;
 };
+
+// A case that failed leaves nothing mounted for the next.
+afterEach(() => render(null));
 
 for (const [mode, wrap] of [["as it ships", app => app], ["with React's second run of effects", app => h(StrictMode, null, app)]]) {
   test(`a terminal lives as long as its hook, ${mode}`, async () => {
