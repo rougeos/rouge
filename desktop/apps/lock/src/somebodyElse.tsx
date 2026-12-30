@@ -1,9 +1,10 @@
 // The way to another person from one's own locked screen, beside its bar, where the others' pictures will
 // stand (T2316). A press asks for the sign-in screen, and the compositor and the account service decide.
-import type { FC } from "react";
+import { useContext, type FC } from "react";
 import { Icon, Pressable, Tooltip } from "@rouge-kit/components";
 import { usersRound } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
+import { GlassLook, LockGlass } from "@rouge-kit/lock-look";
 import { tiwi } from "@rouge-kit/style";
 
 //
@@ -53,12 +54,14 @@ const Place = tiwi.view``;
 
 export const SomebodyElse: FC<SomebodyElseProps> = props => {
   const { isDisabled, onPress } = props;
+  const glass = useContext(GlassLook);
 
   // It never has the keyboard, which is the compositor's: the bar's keys come to it.
   return (
-    <Place takesPointer role="none">
+    <Place takesPointer role="none" appearance={glass && "dark"}>
       <Tooltip label={t`Sign In as Someone Else`} side="bottom">
         <Ring label={t`Sign In as Someone Else`} isDisabled={isDisabled} isFocusable={false} testID={SOMEBODY_ELSE} $disabled={isDisabled} onPress={onPress}>
+          <LockGlass isField={false} />
           <Icon icon={usersRound} size={16} stroke={2} />
         </Ring>
       </Tooltip>

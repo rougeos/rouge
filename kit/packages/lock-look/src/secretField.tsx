@@ -5,10 +5,12 @@
 // The dots are drawn alone. What the field says of itself is that it is one for a password, and whose.
 //
 // No caret: on a locked screen one that blinks would wake the computer twice a second, all night.
-import type { FC, ReactNode } from "react";
+import { useContext, type FC, type ReactNode } from "react";
 import { Preview, TextInput, useMetrics, type ControlSize } from "@rouge-kit/components";
 import type { Text } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
+import { GlassLook } from "./glassLook.ts";
+import { LockGlass } from "./lockGlass.tsx";
 
 //
 // Props.
@@ -60,19 +62,22 @@ const Beam = tiwi.view`
 export const SecretField: FC<SecretFieldProps> = props => {
   const { label, placeholder, size, typed, hasKeys, isInvalid, isClosed, trailing, testID } = props;
   const { height, line, lower, pad, text } = useMetrics(size);
+  const glass = useContext(GlassLook);
   // The button at the field's end keeps its own pointer.
   const end = trailing ? height : 0;
 
   // `Preview`: the field may be shown focused, and has no focus. `abs`: start, top, end, bottom; the dots stand
   // where the field has its text.
   return (
-    <Layout role="none">
+    <Layout role="none" appearance={glass && "dark"}>
+      <LockGlass isField isFocused={hasKeys && !isClosed} />
       <Preview>
         <TextInput
           label={label}
           value=""
           placeholder={typed > 0 ? undefined : placeholder}
           size={size}
+          variant={glass ? "glass" : undefined}
           isSecure
           isInvalid={isInvalid}
           isDisabled={isClosed}

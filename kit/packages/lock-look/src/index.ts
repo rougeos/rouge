@@ -4,6 +4,7 @@
 export { Avatar, type AvatarMeasure } from "./avatar.tsx";
 export { DesktopTransition, LOCKING, SIGN_IN } from "./desktopTransition.tsx";
 export { Frost } from "./frost.ts";
+export { GlassLook, type GlassLookValue, type GlassVersion } from "./glassLook.ts";
 export { GoldBackground, TIME_LOOK, type BackgroundDensity, type GoldLight, type TimeLook } from "./goldBackground.tsx";
 export { LeavingScreen, type LockLeaving, type SceneMotion } from "./leavingScreen.tsx";
 export { LockBar } from "./lockBar.tsx";
@@ -11,6 +12,7 @@ export { LockBarItems, type LockBarItem, type LockBarKeys } from "./lockBarItems
 export { LockClock } from "./lockClock.tsx";
 export { dayTop, LockDay } from "./lockDay.tsx";
 export { LockField } from "./lockField.tsx";
+export { LockGlass } from "./lockGlass.tsx";
 export { LockPeople, type LockPeopleEntry } from "./lockPeople.tsx";
 export { LockPerson } from "./lockPerson.tsx";
 export { LockPrompt } from "./lockPrompt.tsx";

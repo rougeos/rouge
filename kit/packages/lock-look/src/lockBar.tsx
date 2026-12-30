@@ -6,7 +6,9 @@ import { Row } from "@rouge-kit/components";
 import type { Text } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import { Frost } from "./frost.ts";
+import { GlassLook } from "./glassLook.ts";
 import { LockBarItems, type LockBarItem, type LockBarKeys } from "./lockBarItems.tsx";
+import { LockGlass } from "./lockGlass.tsx";
 
 //
 // Props.
@@ -44,11 +46,13 @@ const Bar = tiwi(Row)`
   pe-1
   rounded-full
   corner-continuous
-  bg-material
-  border-hairline
-  border-line-1
 
   ${{
+    material: `
+      bg-material
+      border-hairline
+      border-line-1
+    `,
     frosted: "backdrop-material",
   }}
 `;
@@ -59,13 +63,15 @@ const Bar = tiwi(Row)`
 
 export const LockBar: FC<LockBarProps> = props => {
   const { label, testID, inset, items, keys, isResting, children } = props;
-  const isFrosted = useContext(Frost);
+  const glass = useContext(GlassLook);
+  const isFrosted = useContext(Frost) && !glass;
 
   // `abs`: start, top, end, bottom.
   return (
     <Corner role="none" style={{ abs: [null, inset, inset, null] }}>
       {children}
-      <Bar key={isResting ? "resting" : "seen"} $frosted={isFrosted} takesPointer role="toolbar" aria-label={label} testID={testID}>
+      <Bar key={isResting ? "resting" : "seen"} $material={!glass} $frosted={isFrosted} appearance={glass && "dark"} takesPointer role="toolbar" aria-label={label} testID={testID}>
+        <LockGlass isField={false} />
         <LockBarItems items={items} keys={keys} isResting={isResting} />
       </Bar>
     </Corner>

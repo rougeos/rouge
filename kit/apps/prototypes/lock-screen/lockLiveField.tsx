@@ -5,7 +5,7 @@ import { useEffect, useState, type FC } from "react";
 import { Preview, TextInput } from "@rouge-kit/components";
 import { arrowBigUpDash } from "@rouge-kit/icons";
 import { Icon } from "@rouge-kit/components";
-import { LockSubmit } from "@rouge-kit/lock-look";
+import { GlassLook, LockGlass, LockSubmit } from "@rouge-kit/lock-look";
 import { tiwi } from "@rouge-kit/style";
 import { strings } from "./strings.ts";
 
@@ -51,15 +51,6 @@ const Place = tiwi.view`
   w-full
 `;
 
-// The blur behind the input, whose own tint and line change with the focus.
-const Blur = tiwi.view`
-  absolute
-  inset-0
-  rounded-[10px]
-  corner-continuous
-  backdrop-blur-xl
-`;
-
 const Line = tiwi.view`
   flex
   flex-row
@@ -95,6 +86,7 @@ export const LockLiveField: FC<LockLiveFieldProps> = props => {
   const [check, setCheck] = useState<LiveCheck>(still?.check ?? "ready");
   const [sent, setSent] = useState("");
   const isChecking = check === "checking";
+  const [hasFocus, setHasFocus] = useState(false);
 
   useEffect(() => {
     if (still || (check !== "checking" && check !== "passed")) {
@@ -140,6 +132,7 @@ export const LockLiveField: FC<LockLiveFieldProps> = props => {
         }
       }}
       onSubmit={send}
+      onFocusChange={setHasFocus}
       onCancel={() => setTyped("")}
     />
   );
@@ -147,7 +140,10 @@ export const LockLiveField: FC<LockLiveFieldProps> = props => {
   return (
     <Layout role="none" appearance="dark">
       <Place role="none">
-        <Blur role="none" />
+        {/* The field's pane, clear glass as the owner first saw it. */}
+        <GlassLook.Provider value={{ version: "clear", isOpaque: false, isStrong: false }}>
+          <LockGlass isField isFocused={still ? still.hasKeys : hasFocus && !isClosed} />
+        </GlassLook.Provider>
         {still ? <Preview>{input}</Preview> : input}
       </Place>
       <Line role="none">

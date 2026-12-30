@@ -94,6 +94,9 @@ export interface TextInputProps {
   readonly onChange?: (text: string) => void;
   /** Return in the field. */
   readonly onSubmit?: (text: string) => void;
+  /** Told true as the field gets the focus, however it came, and false as it loses it: for what is drawn
+   *  around the field. */
+  readonly onFocusChange?: (isFocused: boolean) => void;
   /** Escape in the field; it then stops there. Without it, Escape goes on (a dialog's Cancel). */
   readonly onCancel?: () => void;
   /** Left or Right while the field is empty, for a field that also moves between items around it
@@ -141,31 +144,27 @@ const Field = tiwi.input`
         border-transparent
         focus:bg-surface-2
       `,
-      // On a pane that blurs what is behind it (the lock screen's, a design round, T2742): clear glass with
-      // a line round it, denser and its line solid with the focus, and no yellow ring. No caret, as the
-      // lock screen has none.
+      // On a pane that is drawn behind the field (lock-look's LockGlass, a design round, T2742), which has
+      // the tint and the line, and shows the focus (`onFocusChange`): a `focus:` fill and line are drawn
+      // for the keyboard alone, and not after a press. No ring of its own, and no caret, as the lock
+      // screen has none.
       glass: `
-        bg-black/35
-        border-white/35
+        bg-transparent
+        border-transparent
         placeholder:text-white/80
         caret-transparent
-        focus:bg-black/55
-        focus:border-white
         ring-transparent
       `,
       // The same with the ring of every control.
       glassRing: `
-        bg-black/35
-        border-white/35
+        bg-transparent
+        border-transparent
         placeholder:text-white/80
         caret-transparent
-        focus:bg-black/55
-        focus:border-white
       `,
     },
     invalid: `
       border-danger
-      focus:border-danger
       ring-danger/50
       caret-danger
     `,
@@ -254,7 +253,7 @@ function keysOf(hasCancel: boolean, hasArrows: boolean): string[] | undefined {
 }
 
 export const TextInput: FC<TextInputProps> = props => {
-  const { label, value, defaultValue, placeholder, variant, size: sizeGiven, error, isInvalid = error !== undefined, isDisabled, isSecure, password, isRevealed, spelling = "check", initialSelection, shouldAutoFocus, leading, trailing: trailingGiven, isClearable, clearLabel, shouldClearOnCancel, forceState, testID, onChange, onSubmit, onCancel, onEmptyArrow } = props;
+  const { label, value, defaultValue, placeholder, variant, size: sizeGiven, error, isInvalid = error !== undefined, isDisabled, isSecure, password, isRevealed, spelling = "check", initialSelection, shouldAutoFocus, leading, trailing: trailingGiven, isClearable, clearLabel, shouldClearOnCancel, forceState, testID, onChange, onSubmit, onFocusChange, onCancel, onEmptyArrow } = props;
   const forced = useForced(forceState);
   const isInToolbar = useInToolbar();
   const hasMaterial = useOnMaterial() && variant === "light";
@@ -294,8 +293,14 @@ export const TextInput: FC<TextInputProps> = props => {
           onSubmit(next);
           refusal.sayAgain();
         })}
-        onFocus={refusal.onFocus}
-        onBlur={refusal.onBlur}
+        onFocus={() => {
+          refusal.onFocus();
+          onFocusChange?.(true);
+        }}
+        onBlur={() => {
+          refusal.onBlur();
+          onFocusChange?.(false);
+        }}
         keys={keysOf(!!onCancel || !!shouldClearOnCancel, !!onEmptyArrow && text === "")}
         onKeyDown={(e) => {
           if (e.key === "ArrowLeft" || e.key === "ArrowRight") {

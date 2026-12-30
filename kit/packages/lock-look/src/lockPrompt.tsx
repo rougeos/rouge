@@ -2,11 +2,13 @@
 // checked, refused, a wait, Caps Lock on. A screen reader hears the line through whoever draws this
 // (apps/lock, heard.tsx); it keeps its height when empty, so nothing moves. The field is given: this holds
 // no password and hears no key.
-import type { FC, ReactNode } from "react";
+import { useContext, type FC, type ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { arrowBigUpDash } from "@rouge-kit/icons";
 import { Column, Icon, Row } from "@rouge-kit/components";
 import type { Text } from "@rouge-kit/intl";
+import { GlassLook } from "./glassLook.ts";
+import { LockGlass } from "./lockGlass.tsx";
 
 //
 // Props.
@@ -67,6 +69,16 @@ const Line = tiwi(Row)`
   text-white
 `;
 
+// On the glass, the line stands on a pill of its own, as wide as what it says.
+const Pill = tiwi(Row)`
+  relative
+  h-5
+  px-2.5
+  items-center
+  justify-center
+  gap-1.5
+`;
+
 const MessageText = tiwi.text`
   text-xs
   font-medium
@@ -78,6 +90,7 @@ const Note = tiwi.text`
   text-white/70
 
   ${{
+    onGlass: "text-white",
     fades: `
       enter-fade
       exit-fade
@@ -94,6 +107,13 @@ const Note = tiwi.text`
 
 export const LockPrompt: FC<LockPromptProps> = props => {
   const { message, isCapsLock, note, whose, isNoteFading, isHidden, children } = props;
+  const glass = useContext(GlassLook);
+  const said = (
+    <>
+      {message && isCapsLock ? <Icon icon={arrowBigUpDash} size={14} stroke={2} /> : null}
+      {!message && note ? <Note role="none" $onGlass={glass !== undefined} $fades={isNoteFading}>{note}</Note> : <MessageText role="none">{message ?? ""}</MessageText>}
+    </>
+  );
 
   // The line has no test id, so that with another key it is another element, and what was in it is gone.
   return (
@@ -101,8 +121,12 @@ export const LockPrompt: FC<LockPromptProps> = props => {
       <FieldRow role="none">{children}</FieldRow>
       <Message role="group" aria-label={message ?? note ?? ""} testID="lock-message">
         <Line key={whose} role="none">
-          {message && isCapsLock ? <Icon icon={arrowBigUpDash} size={14} stroke={2} /> : null}
-          {!message && note ? <Note role="none" $fades={isNoteFading}>{note}</Note> : <MessageText role="none">{message ?? ""}</MessageText>}
+          {glass && (message || note) ? (
+            <Pill role="none">
+              <LockGlass isField={false} />
+              {said}
+            </Pill>
+          ) : said}
         </Line>
       </Message>
     </Layout>
