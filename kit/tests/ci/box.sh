@@ -59,8 +59,7 @@ start)
   shift
   card=()
   # What the launch checks that need a caller with a root of its own take (T2800; kit/docs/ci.md,
-  # "The launch checks' own box"). Only on a GitHub runner, which is thrown away: the sysctl is the
-  # host's.
+  # "The launch checks' own box"). Only on a GitHub runner, which is thrown away.
   loose=()
   roots=
   if [ "${1:-}" = --roots ]; then
@@ -68,22 +67,10 @@ start)
     [ -n "${GITHUB_ACTIONS:-}" ] || { echo "box.sh: --roots is for a GitHub runner only" >&2; exit 2; }
     name=kit-box-roots
     roots=1
-    loose=(--security-opt seccomp=unconfined --security-opt apparmor=unconfined --security-opt systempaths=unconfined)
-    sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
-    # TEMPORARY (T2800): the flags one at a time.
-    if [ -n "${KIT_ROOTS_FLAGS+x}" ]; then
-      loose=(); off=1
-      for f in $KIT_ROOTS_FLAGS; do
-        case $f in
-        seccomp) loose+=(--security-opt seccomp=unconfined) ;;
-        apparmor) loose+=(--security-opt apparmor=unconfined) ;;
-        systempaths) loose+=(--security-opt systempaths=unconfined) ;;
-        sysctl) off=0 ;;
-        esac
-      done
-      sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=$off
-      echo "FLAGS: ${KIT_ROOTS_FLAGS:-none}; ${loose[*]-}; restrict_userns=$off"
-    fi
+    # The one thing they need: Docker's seccomp filter refuses a process without CAP_SYS_ADMIN a new
+    # user or mount namespace. AppArmor's profile, the masked paths under /proc and the host's own
+    # setting stay as they are (tried one by one on both processors, T2800).
+    loose=(--security-opt seccomp=unconfined)
   fi
   if [ "${1:-}" = --card ]; then
     shift
