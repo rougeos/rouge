@@ -10,7 +10,7 @@
 //!     rouge-env folders ID --folder DIR [--folder DIR...]
 //!
 //! `engine` and `wipe` are its own, run through `rouge-person-net podman`;
-//! `host` is the service's, for a linked app's command.
+//! `ready` is the service's, before a linked app's command.
 
 #[path = "../frame.rs"]
 #[allow(dead_code)]
@@ -549,6 +549,10 @@ fn ready(person: &Person, id: &str) -> Res<()> {
     let record = person.load(id)?;
     start(person, &record)?;
     let folders = main_container(person, &record)?;
+    // A command starts through the holder, which an older container has not.
+    if !holds_sessions(person, id)? {
+        return Err("the environment has to be stopped once before it can run an app's commands".into());
+    }
     say(&serde_json::to_string(&folders).map_err(|e| e.to_string())?);
     Ok(())
 }

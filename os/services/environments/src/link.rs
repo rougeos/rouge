@@ -336,55 +336,82 @@ fn mark_in(environ: &[u8]) -> Option<&[u8]> {
     environ.split(|&b| b == 0).find_map(|v| v.strip_prefix(MARK.as_bytes())?.strip_prefix(b"="))
 }
 
-fn parent_of(pid: i32) -> Option<i32> {
-    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-    stat.rsplit_once(')')?.1.split_whitespace().nth(1)?.parse().ok()
+/// A process's parent, and when it started: its number with that is one
+/// process, whoever its parent comes to be.
+fn parent_and_start(pid: i32) -> Option<(i32, u64)> {
+    let stat = std::fs::read(format!("/proc/{pid}/stat")).ok()?;
+    let stat = String::from_utf8_lossy(&stat);
+    let mut fields = stat.rsplit_once(')')?.1.split_whitespace();
+    let parent = fields.nth(1)?.parse().ok()?;
+    Some((parent, fields.nth(17)?.parse().ok()?))
+}
+
+/// Which of a command's processes a signal is for. The first of them is the
+/// holder's `--run` (src/session/main.rs), which stays for the others to be
+/// found by.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Reach {
+    All,
+    /// All but the first: the program and what it started.
+    Program,
+    /// The program alone.
+    Leader,
 }
 
 /// Sends `signal` to the processes of `group` whose mark `is` takes and to
-/// those that these started; with `leaders` only to those whose parent is none
-/// of them. Gives how many were found. One that cleared its variables, or runs
-/// as another user of the container, is found by its parent for as long as
-/// that one runs (spec 43 section 3).
-pub fn signal(group: &Path, is: impl Fn(&[u8]) -> bool, signal: i32, leaders: bool) -> usize {
-    let all: Vec<(i32, Option<i32>)> = processes(group).into_iter().map(|pid| (pid, parent_of(pid))).collect();
+/// those that these started, as far as `to` says. Gives how many it was for. One
+/// that cleared its variables, or runs as another user of the container, is
+/// found by its parent for as long as that one runs (spec 43 section 3).
+pub fn signal(group: &Path, is: impl Fn(&[u8]) -> bool, signal: i32, to: Reach) -> usize {
+    let all: Vec<(i32, i32, u64)> = processes(group)
+        .into_iter()
+        .filter_map(|pid| parent_and_start(pid).map(|(parent, start)| (pid, parent, start)))
+        .collect();
     let mut found: HashSet<i32> = all
         .iter()
-        .filter(|(pid, _)| mark_in(&std::fs::read(format!("/proc/{pid}/environ")).unwrap_or_default()).is_some_and(&is))
-        .map(|(pid, _)| *pid)
+        .filter(|p| mark_in(&std::fs::read(format!("/proc/{}/environ", p.0)).unwrap_or_default()).is_some_and(&is))
+        .map(|p| p.0)
         .collect();
     loop {
         let more: Vec<i32> = all
             .iter()
-            .filter(|(pid, parent)| !found.contains(pid) && parent.is_some_and(|p| found.contains(&p)))
-            .map(|(pid, _)| *pid)
+            .filter(|(pid, parent, _)| !found.contains(pid) && found.contains(parent))
+            .map(|p| p.0)
             .collect();
         if more.is_empty() {
             break;
         }
         found.extend(more);
     }
-    for (pid, parent) in all.iter().filter(|(pid, _)| found.contains(pid)) {
-        if leaders && parent.is_some_and(|p| found.contains(&p)) {
-            continue;
-        }
+    let is_first = |pid: i32| all.iter().any(|p| p.0 == pid && !found.contains(&p.1));
+    let targets = all.iter().filter(|(pid, parent, _)| {
+        found.contains(pid)
+            && match to {
+                Reach::All => true,
+                Reach::Program => found.contains(parent),
+                Reach::Leader => found.contains(parent) && is_first(*parent),
+            }
+    });
+    let mut count = 0;
+    for &(pid, _, start) in targets {
+        count += 1;
         // One descriptor at a time: however many there are.
         // SAFETY: no conditions; a new descriptor of ours.
-        let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, *pid, 0) };
+        let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0) };
         if fd < 0 {
             continue;
         }
         // SAFETY: as above.
         let fd = unsafe { OwnedFd::from_raw_fd(fd as i32) };
         // The number was not given to another in between.
-        if parent_of(*pid) == *parent {
+        if parent_and_start(pid).is_some_and(|now| now.1 == start) {
             // SAFETY: a descriptor that is open and no information.
             unsafe {
                 libc::syscall(libc::SYS_pidfd_send_signal, fd.as_raw_fd(), signal, std::ptr::null::<u8>(), 0)
             };
         }
     }
-    found.len()
+    count
 }
 
 /// Kills what carries a mark that begins with one of `prefixes`, until a pass
@@ -392,7 +419,7 @@ pub fn signal(group: &Path, is: impl Fn(&[u8]) -> bool, signal: i32, leaders: bo
 pub fn kill(groups: &[PathBuf], prefixes: &[String]) {
     let is = |mark: &[u8]| prefixes.iter().any(|p| mark.starts_with(p.as_bytes()));
     for _ in 0..PASSES {
-        if groups.iter().map(|g| signal(g, is, libc::SIGKILL, false)).sum::<usize>() == 0 {
+        if groups.iter().map(|g| signal(g, is, libc::SIGKILL, Reach::All)).sum::<usize>() == 0 {
             return;
         }
         std::thread::sleep(std::time::Duration::from_millis(100));
@@ -426,6 +453,42 @@ mod tests {
         assert_eq!(Link::read(&none.text()), Some(none));
         assert_eq!(Link::read("environments=0123456789ab;\n"), None);
         assert_eq!(Link::read("[link]\nenvironments=../x;\n").unwrap().environments, Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_child_with_no_mark_ends_though_its_parent_is_killed_first() {
+        let group = std::env::temp_dir().join(format!("rouge-env-kill-{}", std::process::id()));
+        std::fs::create_dir_all(&group).unwrap();
+        let script = "for i in $(seq 40); do env -i sleep 60 & done; echo up; wait";
+        let mut parent = std::process::Command::new("sh")
+            .args(["-c", script])
+            .env(MARK, "a.b:kill:1")
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut up = [0; 3];
+        std::io::Read::read_exact(parent.stdout.as_mut().unwrap(), &mut up).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        let children = format!("/proc/{0}/task/{0}/children", parent.id());
+        let children: Vec<i32> =
+            std::fs::read_to_string(children).unwrap().split_whitespace().map(|p| p.parse().unwrap()).collect();
+        assert_eq!(children.len(), 40);
+        // The parent first, as a group may list them.
+        let listed: String = std::iter::once(parent.id() as i32).chain(children.iter().copied()).map(|p| format!("{p}\n")).collect();
+        std::fs::write(group.join("cgroup.procs"), listed).unwrap();
+        assert_eq!(signal(&group, |m| m == b"a.b:kill:1", libc::SIGKILL, Reach::All), 41);
+        parent.wait().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        let left: Vec<&i32> = children
+            .iter()
+            .filter(|p| std::fs::read_to_string(format!("/proc/{p}/cmdline")).is_ok_and(|c| !c.is_empty()))
+            .collect();
+        for p in &left {
+            // SAFETY: what this test started.
+            unsafe { libc::kill(**p, libc::SIGKILL) };
+        }
+        std::fs::remove_dir_all(group).unwrap();
+        assert!(left.is_empty(), "{} run on", left.len());
     }
 
     #[test]

@@ -6,8 +6,9 @@
 //! the engine.
 
 use crate::command::{self, Call};
-use crate::link;
+use crate::link::{self, Reach};
 use crate::record::{Person, dev_mode_of};
+use crate::sessions;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::io::{ErrorKind, Read, Write};
@@ -366,6 +367,37 @@ fn ready(line: &mut Line, environment: &str) -> Result<Vec<PathBuf>, i32> {
     serde_json::from_str(&said).ok().filter(|_| status.success()).ok_or(NOT_RUN)
 }
 
+/// How the wait for a command to begin ended.
+#[derive(Debug, PartialEq)]
+enum Begun {
+    Seen,
+    /// Its client ended first.
+    Exited,
+    /// The command is to be ended, with this status.
+    End(i32),
+    /// It did not begin in its time.
+    Late,
+}
+
+/// Waits until `is_seen` for a command whose client `exited` is of, `taking`
+/// long at most, whatever is heard meanwhile: the links' lock is held.
+fn until_begun(line: &mut Line, exited: &OwnedFd, mut is_seen: impl FnMut() -> bool, taking: Duration) -> Begun {
+    let (began, mut pause) = (Instant::now(), SOON);
+    while !is_seen() {
+        if began.elapsed() > taking {
+            return Begun::Late;
+        }
+        match line.wait(exited, Some(Instant::now() + pause)) {
+            Event::Exited => return Begun::Exited,
+            Event::Signal(signal, _) if ENDS.contains(&signal) => return Begun::End(signal),
+            Event::Signal(..) => {}
+            Event::Closed => return Begun::End(libc::SIGKILL),
+            Event::Time => pause = (pause * 2).min(LATE),
+        }
+    }
+    Begun::Seen
+}
+
 /// Runs a call that was taken and gives its wait status.
 fn run(person: &Person, line: &mut Line, taken: Taken) -> Result<i32, i32> {
     let Taken { caller, environment, call, stdio, is_terminal, .. } = &mut { taken };
@@ -400,7 +432,9 @@ fn run(person: &Person, line: &mut Line, taken: Taken) -> Result<i32, i32> {
     }
     command.arg("--env-file").arg(format!("/proc/self/fd/{held}"));
     command.arg("--env").arg(format!("{}={mark}", link::MARK));
-    command.arg(crate::MAIN).args(&call.argv).env(link::MARK, &mark);
+    // The command is a child of the holder's, which shows the mark whatever the
+    // program keeps of its variables and whichever user it runs as.
+    command.args([crate::MAIN, sessions::PROGRAM, "--run"]).args(&call.argv).env(link::MARK, &mark);
     let [stdin, stdout, stderr] = std::mem::replace(stdio, [Stdio::null(), Stdio::null(), Stdio::null()]);
     command.stdin(stdin).stdout(stdout).stderr(stderr);
     // SAFETY: only calls that may be made between a fork and an exec.
@@ -429,28 +463,18 @@ fn run(person: &Person, line: &mut Line, taken: Taken) -> Result<i32, i32> {
         std::thread::sleep(LATE);
         link::kill(&groups, std::slice::from_ref(&mark));
     };
-    let (began, mut pause) = (Instant::now(), SOON);
     let mut has_exited = false;
-    while link::signal(&group, is_mine, 0, false) == 0 {
-        match line.wait(&program.exited, Some(Instant::now() + pause)) {
-            Event::Exited => {
-                has_exited = true;
-                break;
-            }
-            Event::Signal(signal, _) if ENDS.contains(&signal) => {
-                end(&program);
-                return Ok(signal);
-            }
-            Event::Signal(..) => continue,
-            Event::Closed => {
-                end(&program);
-                return Ok(libc::SIGKILL);
-            }
-            Event::Time if began.elapsed() > TAKING => {
-                end(&program);
-                return Err(NOT_RUN);
-            }
-            Event::Time => pause = (pause * 2).min(LATE),
+    let is_seen = || link::signal(&group, is_mine, 0, Reach::All) > 0;
+    match until_begun(line, &program.exited, is_seen, TAKING) {
+        Begun::Seen => {}
+        Begun::Exited => has_exited = true,
+        Begun::End(signal) => {
+            end(&program);
+            return Ok(signal);
+        }
+        Begun::Late => {
+            end(&program);
+            return Err(NOT_RUN);
         }
     }
     drop(lock);
@@ -461,7 +485,8 @@ fn run(person: &Person, line: &mut Line, taken: Taken) -> Result<i32, i32> {
             // A new size of the terminal is the client's to read and pass on.
             // And what is not in the environment is the client alone.
             Event::Signal(signal, to_group) => {
-                if signal == libc::SIGWINCH || link::signal(&group, is_mine, signal, !to_group) == 0 {
+                let to = if to_group { Reach::Program } else { Reach::Leader };
+                if signal == libc::SIGWINCH || link::signal(&group, is_mine, signal, to) == 0 {
                     program.send(signal);
                 }
             }
@@ -544,6 +569,21 @@ pub fn serve(person: Arc<Person>, listener: UnixListener) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn signals_without_a_pause_do_not_keep_a_command_beginning() {
+        let (conn, mut service) = UnixStream::pair().unwrap();
+        std::thread::spawn(move || while service.write_all(b"{\"signal\":10}\0").is_ok() {});
+        let (done, heard) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let mut line = Line { conn, said: Vec::new() };
+            // Never readable while its other end is open.
+            let (never, _open) = UnixStream::pair().unwrap();
+            let begun = until_begun(&mut line, &OwnedFd::from(never), || false, Duration::from_millis(200));
+            let _ = done.send(begun);
+        });
+        assert_eq!(heard.recv_timeout(Duration::from_secs(10)), Ok(Begun::Late));
+    }
 
     #[test]
     fn a_commands_program_is_the_first_to_go_when_memory_runs_out() {

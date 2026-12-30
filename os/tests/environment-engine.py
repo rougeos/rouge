@@ -1663,6 +1663,7 @@ import json, os, signal, socket, sys, time
 pid, cwd, variables, early = int(sys.argv[1]), sys.argv[2], json.loads(sys.argv[3]), int(sys.argv[4])
 conn = socket.socket(socket.AF_UNIX)
 conn.connect(os.environ["XDG_RUNTIME_DIR"] + "/rouge-environments/commands.sock")
+delay = float(variables.pop("DELAY"))
 call = json.dumps({"argv": sys.argv[5:], "cwd": cwd, "env": variables, "fds": [0, 1, 2]}).encode() + b"\\0"
 socket.send_fds(conn, [call], [os.pidfd_open(pid), 0, 1, 2])
 said = b""
@@ -1681,7 +1682,7 @@ if "error" in first:
     sys.exit(125)
 print("taken", file=sys.stderr, flush=True)
 if early:
-    time.sleep(0.2)
+    time.sleep(delay)
     conn.sendall(json.dumps({"signal": early, "group": False}).encode() + b"\\0")
 status = heard()["exit"]
 sys.exit(os.waitstatus_to_exitcode(status) % 256)
@@ -1765,8 +1766,8 @@ def ee39():
         "earlier install": stand_in(app, 5, "1-1"),
     }
 
-    def host(*command, cwd=WORK, popen=False, caller="editor", early=0):
-        variables = {"GIVEN": "a b", "ROUGE_HOST_COMMAND": "x"}
+    def host(*command, cwd=WORK, popen=False, caller="editor", early=0, delay=0.2):
+        variables = {"GIVEN": "a b", "ROUGE_HOST_COMMAND": "x", "DELAY": str(delay)}
         args = prefix() + ["systemd-run", "--user", "--quiet", "--collect", "--pipe", "--wait", sys.executable, "-I",
                            f"{TMP}/front.py", str(stands[caller][1]), cwd, json.dumps(variables), str(early),
                            *command]
@@ -1846,6 +1847,24 @@ def ee39():
     answered("Unlink", app=app)
     two_code = ended(two)
     after = host("sh", "-c", "echo no")
+
+    # Longer than the time a command has to begin, by a first program that keeps
+    # no variable and by one of another user of the container.
+    linked()
+    own = {"no variables": ("env", "-i", "/bin/sh", "-c"), "another user": ("sudo", "-u", "dev", "/bin/sh", "-c")}
+    loop = "trap 'exit 7' TERM; while :; do sleep 0.2; done"
+    ends = {k: host(*w, "sleep 35; exit 5", popen=True) for k, w in own.items()}
+    told_to = {k: host(*w, loop, popen=True, early=signal.SIGTERM, delay=33) for k, w in own.items()}
+    long = {k: ended(r, 60) for k, r in ends.items()}
+    signalled = {k: ended(r, 20) for k, r in told_to.items()}
+    taken = {k: host(*w, f"echo up; exec sleep {n}", popen=True) for n, (k, w) in zip((304, 305), own.items())}
+    taken_up = [r.stdout.readline().strip() for r in taken.values()]
+    time.sleep(1)
+    began = time.monotonic()
+    answered("Unlink", app=app)
+    unlink_took = time.monotonic() - began
+    taken_codes = {k: ended(r) for k, r in taken.items()}
+    taken_left = inside()
     linked()
     env_cmd("remove", env)
     removed = open(link).read()
@@ -1874,11 +1893,16 @@ def ee39():
         "the other environment's command goes on": two_up == "up" and two_runs,
         "and ends when that one is taken too": two_code not in (0, None),
         "the next is refused": after == refused,
+        "a long command ends by itself, whatever it shows": long == {k: 5 for k in own},
+        "a signal reaches it": signalled == {k: 7 for k in own},
+        "and unlink ends it at once": taken_up == ["up", "up"] and unlink_took < 10
+        and all(c not in (0, None) for c in taken_codes.values())
+        and "sleep\x00304" not in taken_left and "sleep\x00305" not in taken_left,
         "the watched file tells of a rename and an unlink": told,
         "a removed environment leaves the link": "environments=\n" in removed and "folders=\n" in removed,
     }, {"unlinked": unlinked, "ran": ran, "elsewhere": elsewhere, "others": others, "off": off, "again": again,
         "followed": followed, "held": [held_code, held_out], "cut": cut_code, "late": late_code, "one": one_code,
-        "left": left, "two": [two_up, two_runs, two_code], "after": after, "removed": removed,
+        "long": long, "signalled": signalled, "taken": [taken_up, unlink_took, taken_codes], "left": left, "two": [two_up, two_runs, two_code], "after": after, "removed": removed,
         "journal": journal(env)})
 
 
