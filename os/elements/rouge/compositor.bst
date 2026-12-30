@@ -74,7 +74,7 @@ sources:
   ref: 8fd874e7066407dc83e96b66730515c4ab7bdf12
 - kind: cargo-vendor
   manifest: desktop/compositor/Cargo.toml
-  ref: 512591319f207328b3221a2ed6d2fa17b9f940c0bc67c1f3ff19cfbb8759c05c
+  ref: 8c7bf537263eee115ae53e792722161020110658aca5a604a11c8502255051cd
 
 # As test/anvil.bst, without its patch tool.
 variables:
