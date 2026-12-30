@@ -468,7 +468,7 @@ if (process.argv[2] === "area") {
 
   test("the person's windows come at each change, one is brought by its number, and no title is logged (T2390)", async () => {
     const mail = { window: 4, id: "com.example.Mail", title: "A private title", minimized: true, picture: [48, 30] };
-    const loose = { window: 9, program: 3, title: "Another private title", front: true, fullscreen: true, moving: true, picture: [0, "30"] };
+    const loose = { window: 9, program: 3, title: "Another private title", front: true, fullscreen: true, moving: true, coming: 1, picture: [0, "30"] };
     const lines = [
       { feed: 1 },
       { focus: null, windows: [] },
@@ -481,7 +481,7 @@ if (process.argv[2] === "area") {
     ].map((l) => `${JSON.stringify(l)}\n`);
     // A line cut short, as by a fault: it is said that there was one, and nothing of what was in it.
     const { saw, back } = await seen([...lines, `${lines[2].slice(0, -20)}\n`, "x".repeat(1_100_000)], "windows");
-    const told = [{ window: 9, app: { program: 3 }, title: "Another private title", isInFront: true, isMinimized: false, isFullscreen: true, isMoving: true }, { window: 4, app: { id: "com.example.Mail" }, title: "A private title", isInFront: false, isMinimized: true, isFullscreen: false, isMoving: false, picture: [48, 30] }];
+    const told = [{ window: 9, app: { program: 3 }, title: "Another private title", isInFront: true, isMinimized: false, isFullscreen: true, isMoving: true, isComing: false }, { window: 4, app: { id: "com.example.Mail" }, title: "A private title", isInFront: false, isMinimized: true, isFullscreen: false, isMoving: false, isComing: false, picture: [48, 30] }];
     assert.deepEqual(saw, [[], told, null, [told[1]], null]);
     assert.equal(back, '{"bring":4}\n{"move":9}\n{"dock":"look"}\n');
     assert.match(logged, /not JSON.*\n[^]*no line end/);
