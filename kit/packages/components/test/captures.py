@@ -8,7 +8,7 @@ test/app/captures.tsx, read back through the compositor's control socket (`windo
 - a password field is covered where it is drawn, and follows as its scroll view scrolls (cut at the
   view's edge, and nothing once it is out), as what is above it grows, and as it goes;
 - the window is hidden as a whole while the app says so, and no longer;
-- a password field in a popover is covered, or the popover that left the window as a whole.
+- a popover with a password field that leaves its window is hidden as a whole.
 
 UNJUDGED without the compositor's binary (KIT_COMPOSITOR, or target/compositor/rouge-compositor),
 except where the run must have one.
@@ -141,8 +141,8 @@ def run(rt, ctl):
 
         a.inspect.act("more")
         wait_for(lambda: covered(ctl), 5)
-        # The popover is in its window (covered as the field) or left it (covered as a whole).
-        check("captures.popover", len(covered(ctl)) == 1 and covered(ctl)[0][2] >= 100, {"covered": covered(ctl), "field": bounds("other")})
+        # Taller than the window, it leaves it: the whole popover is covered, not the field alone.
+        check("captures.popover", wait_for(lambda: len(covered(ctl)) == 1 and covered(ctl)[0][2] >= 240 and covered(ctl)[0][3] >= 440, 5), {"covered": covered(ctl), "field": bounds("other")})
     finally:
         a.stop()
 

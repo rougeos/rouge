@@ -38,6 +38,16 @@ const Below = tiwi.view`
   shrink-0
 `;
 
+// Taller than the window, so that the popover leaves it.
+const Tall = tiwi(Column)`
+  w-[240px]
+`;
+
+const Room = tiwi.view`
+  h-[440px]
+  shrink-0
+`;
+
 //
 // Component.
 //
@@ -67,7 +77,10 @@ const App: FC = () => {
         </Row>
         {isOpen ? (
           <Popover anchor="more" label="More" testID="popover" onClose={() => setIsOpen(false)}>
-            <PasswordInput testID="other" label="Other" password={other} />
+            <Tall>
+              <Room />
+              <PasswordInput testID="other" label="Other" password={other} />
+            </Tall>
           </Popover>
         ) : undefined}
       </Page>
