@@ -1,23 +1,45 @@
 # Accents for everybody, and a held letter that offers its accents (T2693)
 
-A trial and a proposal for [D481](../../../../decisions/D481-accents-are-made-by-the-desktop.md). Nothing here is
-built. The trial's code was test-only and is in the branch's history, not in the tree.
+A trial and a proposal for D481, the owner's decision on task T332 (its record lands with the menu's look, T2699).
+Nothing here is built. The trial's code was test-only and is in the branch's history, not in the tree.
 
 ## The answer
 
-- **Offering text input to everybody changes nothing in typing**, if keys stay keys: the desktop makes accents only for
-  apps that leave them to it (GTK 4), as it does today with a typing method.
-- **A held letter can be replaced** in GTK 3, GTK 4, Qt 6, Firefox, Chromium and Electron, with one request: delete the
-  letter and commit the accented one together. Our framework needs two small fixes first. Terminals cannot, and do not
-  have to.
+- **Offering text input to everybody leaves typing as it is**, if keys stay keys: the desktop makes accents only for
+  apps that leave them to it (GTK 4). One case is worse, in GTK 4 only: an app that stands still for more than a second.
+- **A held letter can offer its accents** in GTK 3, GTK 4, Qt 6, Firefox, Chromium and Electron, with one request: delete the
+  letter and commit the accented one together.
+- **Our own apps get typed text only, for now.** Our framework ignores the delete and does not send the words round the
+  caret.
+- **Terminals keep a held key repeating.** They get typed text only.
 - **Some places lose the chosen accent** and keep the plain letter: web editors that make their text from `keydown`.
-  No letter was lost or doubled in a plain field.
+  No letter was lost or doubled in a plain field of the six toolkits above.
+
+| App | Offered: typing and order | Held letter, delete and commit | Gets |
+| --- | --- | --- | --- |
+| GTK 3 | as today | yes | menu |
+| GTK 4 | as today, but for an app stopped 1.5 s; vim mode works | yes (1) | menu |
+| Qt 6 | as today, order faults included | yes | menu |
+| Firefox, Chromium, Electron | as today | yes; not in an editor built on `keydown` | menu |
+| LibreOffice | not measured (3) | not measured (3) | not known |
+| Our framework | as today | no: the delete is ignored, "eé" | typed text |
+| Konsole | as today | no: "eé" | typed text |
+| Xfce's terminal, GNOME Console | as today (2) | no: a delete stops them | typed text |
+| foot, Alacritty, kitty | not offered; as today | not offered | typed text |
+| SDL programs and games | not offered; as today | not offered | keys |
+
+(1) Measured while the desktop still sent GTK 4's letters as text, not with keys kept as keys.
+(2) Console's order was not measured. It takes text input and says it is a terminal.
+(3) The test could not read the document back: its reading script ended as it set Writer up. Offered text input and
+asked, Writer gives a caret and sends surrounding text, so the menu would open; what a delete does there is not known.
+In T1594's trial an emoji typed as a key reached it.
 
 ## How it was tried
 
 Hosted arm64 machines, the compositor with no screen, Fedora 44's packages: GTK 4.22, GTK 3.24, Qt 6.11, Firefox 162,
-Chromium 159, Electron 45, our framework's text field, the terminals foot, Alacritty, kitty, Konsole and Xfce's, gVim,
-Kate, a small SDL 2 program. Keys were real key codes on "US, international" with a Compose key. Three setups:
+Chromium 159, Electron 45, LibreOffice Writer, our framework's text field, the terminals foot, Alacritty, kitty, Konsole,
+Xfce's and GNOME Console, gVim, Kate, GNOME's Text Editor, a small SDL 2 program. Keys were real key codes on "US,
+international" with a Compose key. Three setups:
 
 - **none:** nothing offered, a person without a typing method today;
 - **leaves:** offered, keys stay keys (proposed);
@@ -27,13 +49,14 @@ Kate, a small SDL 2 program. Keys were real key codes on "US, international" wit
 
 Ten cases (plain, Shift, dead key and letter, dead key and space, Compose, AltGr, Backspace, shortcut, caret moved, 35
 letters at once), a held key, and a dead key in a password field came out the same in all three setups in every app
-tried. One difference, seen once: with nothing offered, Qt 6's password field got "b" for "éb"; with it offered, "éb".
+tried (LibreOffice gave no result). One difference, seen once: with nothing offered, Qt 6's password field got "b" for "éb"; with it offered, "éb".
 
 **GTK 4 is the exception to "keys stay keys".** Once it is offered text input, the desktop today sends it every
 letter as text (so for a person with a typing method now). Text Editor's vim mode then does nothing: `x j x :w` left
 the file as it was. A second trial sent letters as keys and only the made accents as text: the ten cases and 50 tries
 at each speed were right, as was 20 of 20 with the app stopped 0.4 s; stopped 1.5 s, which is past the 1 s the desktop
-waits for an app to read a key, all 20 were out of order. Vim mode under it: still being run.
+waits for an app to read a key, all 20 were out of order. Vim mode works under it: the same `x j x :w` gave the three
+shortened lines.
 
 **Order.** The string "étésa©b " (two dead keys and a Compose) was typed 50 times at each of three speeds, and 20 times
 with the app stopped for 0.4 and 1.5 seconds. Wrong results:
@@ -111,7 +134,8 @@ made, with a letter right behind.
   press of such a letter would have to ask for the field first. Editors that read keys lose the letter itself.
 - **An app that stands still** as the choice is made, with a letter right behind: delete and commit was right 10 of 10
   in GTK 3, Qt 6, Firefox and Chromium, once the field had been asked. The Backspace key was wrong 10 of 10 in the
-  first three.
+  first three. GTK 4 was not tried this way. If the field was not asked before the app stopped, the é was dropped and
+  "e" stayed.
 - **An app that ignores the delete** (our framework, Konsole) shows both letters: "eé".
 - **It breaks Xfce's terminal and GNOME Console** (both VTE): after `delete_surrounding_text` they take nothing more
   (Console's process ends). Terminals send no surrounding text, so the rule never sends it to them. The emoji picker
@@ -174,7 +198,7 @@ Vietnamese is left out (17 accented forms of a; a typing method does it better).
 
 ## The emoji picker (T876, T1594)
 
-It can commit text into GTK 4, GTK 3, Qt 6, Firefox, Chromium, Electron, LibreOffice and our own apps. Typing it as a
+It can commit text into GTK 4, GTK 3, Qt 6, Firefox, Chromium, Electron and our own apps. Typing it as a
 key (text-insert.md, section 13) stays for programs that take no text input: foot, Alacritty, kitty, SDL and games.
 Chromium was the one engine where typing as a key fails, and it takes text.
 
@@ -184,10 +208,22 @@ Chromium was the one engine where typing as a key fails, and it takes text.
 | --- | --- | --- |
 | 1 | Offer text input to everybody with a tried toolkit, keys staying keys; order cases in the compositor's check | small |
 | 2 | Keep the one yes or no from surrounding text, drop the rest | small |
-| 3 | Our framework: take `delete_surrounding_text`, send surrounding text (area `kit`) | small |
+| 3 | Our framework: take `delete_surrounding_text`, send surrounding text (area `kit`, below) | not sized |
 | 4 | The held letter: the timer, the early release, the rule, delete and commit, the menu's keys; letters from the data file | medium |
 | 5 | The menu as designed (T2699) | medium |
 | 6 | The setting and its row in Settings > Keyboard | small |
+
+## What our own apps need
+
+A task for area `kit`: **our text fields take `delete_surrounding_text` and send the text round the caret.**
+
+The smallest example: a window with one `TextInput`, text input offered. Type "cafe". The desktop sends
+`delete_surrounding_text(1, 0)`, `commit_string("é")` and `done`. The field should read "café". It reads "cafeé".
+It also never sends `set_surrounding_text`, so the desktop's rule opens no menu there.
+
+Where it lies: a plain window hears the input method through winit, whose events in the version we build have no
+delete and no way to send surrounding text. Shell surfaces (the launcher, the bar) have their own text input code in
+our fork of the renderer. Both need it. Until then our apps get no menu.
 
 ## Open for the owner
 
@@ -198,5 +234,6 @@ Chromium was the one engine where typing as a key fails, and it takes text.
 
 ## Not tried
 
-A real screen and keyboard; X11 programs; real web editors and sites; the launcher itself; JetBrains, Emacs; a password
+A real screen and keyboard; the delete and commit in GTK 4 with keys kept as keys, and our framework's shell surfaces;
+X11 programs; real web editors and sites; the launcher itself; JetBrains, Emacs; a password
 field inside our own apps with the menu; right-to-left fields; the early release of a key.

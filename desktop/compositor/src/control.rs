@@ -338,9 +338,7 @@ enum Request {
     VoiceSay { text: String, #[serde(default)] lang: String },
     /// For the check: the app with the keyboard asked for its field, or no more (`ask`); a text put
     /// in the field of a number (text_input.rs, `Put`); and what that answers, with the field in use.
-    TestText { ask: Option<bool>, field: Option<u64>, #[serde(default)] finished: String, #[serde(default)] unfinished: String, marked: Option<[usize; 2]>, #[serde(default)] delete: u32 },
-    /// T2693, a trial: every keyboard is told this rate and delay of repeat.
-    TestRepeat { rate: i32, delay: i32 },
+    TestText { ask: Option<bool>, field: Option<u64>, #[serde(default)] finished: String, #[serde(default)] unfinished: String, marked: Option<[usize; 2]> },
     /// A typing method added for the person (`Typing::is_added`); one turned on or off, the small one
     /// (small_method.rs) where none is named, and what that does with the next questions; `without_sequences`: from now on as on a
     /// system that has none of dead keys. Answers whether it types already, how many were started and
@@ -1286,7 +1284,6 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             | Request::TestLookup { .. }
             | Request::TestQuietOver
             | Request::TestText { .. }
-            | Request::TestRepeat { .. }
             | Request::TestTyping { .. }
             | Request::TestLock { .. }
             | Request::TestLockMove { .. }
@@ -1370,15 +1367,11 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             let c = state.lookup_check(step.max(1));
             json!({"ok": true, "points": c.points, "hits": c.hits, "passed": c.passed, "misplaced": c.misplaced, "differ": c.wrong.len(), "wrong": c.wrong.iter().take(5).collect::<Vec<_>>()})
         }
-        Request::TestRepeat { rate, delay } => {
-            state.seat.get_keyboard().unwrap().change_repeat_info(rate, delay);
-            json!({"ok": true})
-        }
-        Request::TestText { ask, field, finished, unfinished, marked, delete } => {
+        Request::TestText { ask, field, finished, unfinished, marked } => {
             if let Some(ask) = ask {
                 state.text_ask(ask);
             }
-            let put = crate::text_input::Put { finished: &finished, unfinished: &unfinished, marked: marked.map(|[from, to]| from..to), is_typed: false, delete_before: delete };
+            let put = crate::text_input::Put { finished: &finished, unfinished: &unfinished, marked: marked.map(|[from, to]| from..to), is_typed: false };
             let is_put = field.map(|f| state.text_put(f, &put));
             let field = state.text_field().map(|f| {
                 json!({"number": f.number, "secret": f.kind.is_secret, "sensitive": f.kind.is_sensitive, "refuses_emoji": f.kind.refuses_emoji,

@@ -123,7 +123,7 @@ impl Answer {
     /// Whether an app can be sent it, and either text with the letter of the key besides (`typing_writes`).
     fn is_sound(&self) -> bool {
         let has_room = |text: &str| text.len() + char::MAX.len_utf8() <= TEXT_MAX;
-        has_room(&self.finished) && has_room(&self.unfinished) && Put { finished: &self.finished, unfinished: &self.unfinished, marked: self.marked.clone(), ..Put::default() }.is_sound()
+        has_room(&self.finished) && has_room(&self.unfinished) && Put { finished: &self.finished, unfinished: &self.unfinished, marked: self.marked.clone(), is_typed: false }.is_sound()
     }
 }
 
@@ -749,10 +749,6 @@ impl Comp {
         if self.typing.is_behind {
             self.typing_word_ends();
         }
-        // T2693, a trial: with `keys`, a key is a key also where the accents are made here.
-        if !self.typing.is_on() && crate::test_hooks::var(crate::test_hooks::Hook::Offer).as_deref() == Some("keys") {
-            return self.key_goes_on(key);
-        }
         let kind = self.text_field().map(|f| f.kind);
         let may_ask = self.typing.is_on() && !self.typing.owes && !self.typing.is_behind && kind.is_some_and(|k| !k.is_secret);
         if !may_ask || self.typing.asked_of.is_none() {
@@ -869,7 +865,7 @@ impl Comp {
                 self.typing.forgets();
             }
         }
-        let put = Put { finished: &answer.finished, unfinished: &answer.unfinished, marked: answer.marked, ..Put::default() };
+        let put = Put { finished: &answer.finished, unfinished: &answer.unfinished, marked: answer.marked, is_typed: false };
         self.typing_writes(put, Some(key), answer.is_taken);
         // (The app may not have shown it.)
         self.typing.words = if self.typing.shown.is_empty() { Words::default() } else { answer.words };
