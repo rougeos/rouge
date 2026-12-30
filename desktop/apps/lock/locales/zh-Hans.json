@@ -1,10 +1,50 @@
 {
   "language": "zh-Hans",
   "messages": {
+    "WXrsKqoD": {
+      "source": "Is It Really You?",
+      "where": [
+        "src/askedQuestion.tsx:45"
+      ],
+      "state": "draft",
+      "translation": "真的是你吗？"
+    },
+    "Dy-iW5j2": {
+      "source": "Unlock with Your Password?",
+      "where": [
+        "src/askedQuestion.tsx:46"
+      ],
+      "state": "draft",
+      "translation": "用你的密码解锁？"
+    },
+    "pZdWn1mN": {
+      "source": "Allow a Command in a Terminal?",
+      "where": [
+        "src/askedQuestion.tsx:47"
+      ],
+      "state": "draft",
+      "translation": "允许终端中的命令？"
+    },
+    "nFa4Gpjy": {
+      "source": "Allow the Use of a Key?",
+      "where": [
+        "src/askedQuestion.tsx:48"
+      ],
+      "state": "draft",
+      "translation": "允许使用密钥？"
+    },
+    "dEB_2KYP": {
+      "source": "Enter Your Password?",
+      "where": [
+        "src/askedQuestion.tsx:49"
+      ],
+      "state": "draft",
+      "translation": "输入你的密码？"
+    },
     "_JSe1gFY": {
       "source": "Restart the Computer?",
       "where": [
-        "src/administratorQuestion.tsx:31"
+        "src/askedQuestion.tsx:50"
       ],
       "state": "draft",
       "translation": "要重新启动电脑吗？"
@@ -12,7 +52,7 @@
     "N9YMxBpQ": {
       "source": "Shut Down the Computer?",
       "where": [
-        "src/administratorQuestion.tsx:32"
+        "src/askedQuestion.tsx:51"
       ],
       "state": "draft",
       "translation": "要关闭电脑吗？"
@@ -20,7 +60,7 @@
     "S1ooy4ZJ": {
       "source": "Forget Network?",
       "where": [
-        "src/administratorQuestion.tsx:33"
+        "src/askedQuestion.tsx:52"
       ],
       "state": "draft",
       "translation": "要忘记网络吗？"
@@ -28,7 +68,7 @@
     "bNBWSqQP": {
       "source": "Forget Device?",
       "where": [
-        "src/administratorQuestion.tsx:34"
+        "src/askedQuestion.tsx:53"
       ],
       "state": "draft",
       "translation": "要忘记设备吗？"
@@ -36,10 +76,130 @@
     "OnFsEIwb": {
       "source": "Show App Data?",
       "where": [
-        "src/administratorQuestion.tsx:35"
+        "src/askedQuestion.tsx:54"
       ],
       "state": "draft",
       "translation": "要显示 App 数据吗？"
+    },
+    "bVZh1j01": {
+      "source": "“{$name}” wants to check that it is you.",
+      "where": [
+        "src/askedQuestion.tsx:65"
+      ],
+      "state": "draft",
+      "translation": "“{$name}”要确认是你本人。"
+    },
+    "H4pCZYqc": {
+      "source": "An app wants to check that it is you.",
+      "where": [
+        "src/askedQuestion.tsx:66"
+      ],
+      "state": "draft",
+      "translation": "某个 App 要确认是你本人。"
+    },
+    "-iFW-X_1": {
+      "source": "A program on this computer wants to check that it is you.",
+      "where": [
+        "src/askedQuestion.tsx:67"
+      ],
+      "state": "draft",
+      "translation": "这台电脑上的某个程序要确认是你本人。"
+    },
+    "B9zblFdU": {
+      "source": "“{$name}” asks for your password to unlock.",
+      "where": [
+        "src/askedQuestion.tsx:69"
+      ],
+      "state": "draft",
+      "translation": "“{$name}”请求你的密码以解锁。"
+    },
+    "R-y2kGGe": {
+      "source": "An app asks for your password to unlock.",
+      "where": [
+        "src/askedQuestion.tsx:70"
+      ],
+      "state": "draft",
+      "translation": "某个 App 请求你的密码以解锁。"
+    },
+    "2bq9-w8p": {
+      "source": "A program on this computer asks for your password to unlock.",
+      "where": [
+        "src/askedQuestion.tsx:71"
+      ],
+      "state": "draft",
+      "translation": "这台电脑上的某个程序请求你的密码以解锁。"
+    },
+    "rujxCR_c": {
+      "source": "“{$name}” wants to let a command typed in a terminal use it.",
+      "where": [
+        "src/askedQuestion.tsx:73"
+      ],
+      "state": "draft",
+      "translation": "“{$name}”要让终端中输入的命令使用它。"
+    },
+    "I4I2rssN": {
+      "source": "An app wants to let a command typed in a terminal use it.",
+      "where": [
+        "src/askedQuestion.tsx:74"
+      ],
+      "state": "draft",
+      "translation": "某个 App 要让终端中输入的命令使用它。"
+    },
+    "fi_Twd_W": {
+      "source": "A program on this computer wants to let a command typed in a terminal use it.",
+      "where": [
+        "src/askedQuestion.tsx:75"
+      ],
+      "state": "draft",
+      "translation": "这台电脑上的某个程序要让终端中输入的命令使用它。"
+    },
+    "PQwMPmz5": {
+      "source": "“{$name}” wants to use one of your keys to sign in to another computer.",
+      "where": [
+        "src/askedQuestion.tsx:77"
+      ],
+      "state": "draft",
+      "translation": "“{$name}”要使用你的一个密钥登录到另一台电脑。"
+    },
+    "mBty-iE7": {
+      "source": "An app wants to use one of your keys to sign in to another computer.",
+      "where": [
+        "src/askedQuestion.tsx:78"
+      ],
+      "state": "draft",
+      "translation": "某个 App 要使用你的一个密钥登录到另一台电脑。"
+    },
+    "JncNNtZK": {
+      "source": "A program on this computer wants to use one of your keys to sign in to another computer.",
+      "where": [
+        "src/askedQuestion.tsx:79"
+      ],
+      "state": "draft",
+      "translation": "这台电脑上的某个程序要使用你的一个密钥登录到另一台电脑。"
+    },
+    "5dkozk8s": {
+      "source": "“{$name}” asks you to type your password.",
+      "where": [
+        "src/askedQuestion.tsx:81"
+      ],
+      "state": "draft",
+      "translation": "“{$name}”请你输入密码。"
+    },
+    "DP8H5bAO": {
+      "source": "An app asks you to type your password.",
+      "where": [
+        "src/askedQuestion.tsx:82"
+      ],
+      "state": "draft",
+      "translation": "某个 App 请你输入密码。"
+    },
+    "mOfSb7PN": {
+      "source": "A program on this computer asks you to type your password.",
+      "where": [
+        "src/askedQuestion.tsx:83"
+      ],
+      "state": "draft",
+      "translation": "这台电脑上的某个程序请你输入密码。"
     },
     "t4soKQxn": {
       "source": {
@@ -50,7 +210,7 @@
         "other": "{$all} and {$morePeople} more people"
       },
       "where": [
-        "src/administratorQuestion.tsx:43"
+        "src/askedQuestion.tsx:91"
       ],
       "state": "draft",
       "translation": {
@@ -63,7 +223,7 @@
     "9ZFLMJ6N": {
       "source": "This needs an administrator’s password.",
       "where": [
-        "src/administratorQuestion.tsx:46"
+        "src/askedQuestion.tsx:94"
       ],
       "state": "draft",
       "translation": "此操作需要管理员密码。"
@@ -71,7 +231,7 @@
     "xNAv5qeq": {
       "source": "Forgetting it needs an administrator’s password.",
       "where": [
-        "src/administratorQuestion.tsx:49"
+        "src/askedQuestion.tsx:97"
       ],
       "state": "draft",
       "translation": "忘记它需要管理员密码。"
@@ -79,7 +239,7 @@
     "Zgf7O5cS": {
       "source": "Somebody else",
       "where": [
-        "src/administratorQuestion.tsx:50",
+        "src/askedQuestion.tsx:98",
         "src/lockLeave.tsx:102"
       ],
       "state": "draft",
@@ -88,7 +248,7 @@
     "wwLHiUva": {
       "source": "{$who} saved “{$thing}”. {$needed}",
       "where": [
-        "src/administratorQuestion.tsx:51"
+        "src/askedQuestion.tsx:99"
       ],
       "state": "draft",
       "translation": "“{$thing}”由{$who}存储。{$needed}"
@@ -96,7 +256,7 @@
     "Yi35G_As": {
       "source": "{$who} paired “{$thing}”. {$needed}",
       "where": [
-        "src/administratorQuestion.tsx:51"
+        "src/askedQuestion.tsx:99"
       ],
       "state": "draft",
       "translation": "“{$thing}”由{$who}配对。{$needed}"
@@ -110,7 +270,7 @@
         "other": "A restart needs an administrator’s password."
       },
       "where": [
-        "src/administratorQuestion.tsx:53"
+        "src/askedQuestion.tsx:101"
       ],
       "state": "draft",
       "translation": {
@@ -130,7 +290,7 @@
         "other": "The computer restarts once the windows are closed."
       },
       "where": [
-        "src/administratorQuestion.tsx:57"
+        "src/askedQuestion.tsx:105"
       ],
       "state": "draft",
       "translation": {
@@ -144,7 +304,7 @@
     "4dLm9fxI": {
       "source": "{$needed} {$then}",
       "where": [
-        "src/administratorQuestion.tsx:59"
+        "src/askedQuestion.tsx:107"
       ],
       "state": "draft",
       "translation": "{$needed}{$then}"
@@ -158,7 +318,7 @@
         "other": "{$names} are signed in."
       },
       "where": [
-        "src/administratorQuestion.tsx:61"
+        "src/askedQuestion.tsx:109"
       ],
       "state": "draft",
       "translation": {
@@ -171,7 +331,7 @@
     "OgI3cvQv": {
       "source": "{$signedIn} {$needed} {$then}",
       "where": [
-        "src/administratorQuestion.tsx:62"
+        "src/askedQuestion.tsx:110"
       ],
       "state": "draft",
       "translation": "{$signedIn}{$needed}{$then}"
@@ -179,7 +339,7 @@
     "r6tdhq01": {
       "source": "There is not enough memory to check the password. Close something and try again.",
       "where": [
-        "src/administratorQuestion.tsx:68"
+        "src/askedQuestion.tsx:116"
       ],
       "state": "draft",
       "translation": "内存不足，无法检查密码。请关闭一些内容后重试。"
@@ -187,7 +347,7 @@
     "S3miadsO": {
       "source": "The account of {$name} cannot be checked ({$why}).",
       "where": [
-        "src/administratorQuestion.tsx:72"
+        "src/askedQuestion.tsx:120"
       ],
       "state": "draft",
       "translation": "无法检查{$name}的帐户（{$why}）。"
@@ -195,7 +355,7 @@
     "XoeQdNcy": {
       "source": "{$name} is no longer an administrator.",
       "where": [
-        "src/administratorQuestion.tsx:73"
+        "src/askedQuestion.tsx:121"
       ],
       "state": "draft",
       "translation": "{$name}不再是管理员。"
@@ -203,7 +363,7 @@
     "ZT0hPz5Y": {
       "source": "The password cannot be checked now.",
       "where": [
-        "src/administratorQuestion.tsx:74",
+        "src/askedQuestion.tsx:122",
         "src/lockPassword.tsx:32"
       ],
       "state": "draft",
@@ -212,7 +372,7 @@
     "J-8Selsv": {
       "source": "Still checking. This takes longer than usual.",
       "where": [
-        "src/administratorQuestion.tsx:212",
+        "src/askedQuestion.tsx:290",
         "src/lockPassword.tsx:104"
       ],
       "state": "draft",
@@ -221,7 +381,7 @@
     "RLe7VkF6": {
       "source": "Checking…",
       "where": [
-        "src/administratorQuestion.tsx:212",
+        "src/askedQuestion.tsx:290",
         "src/lockPassword.tsx:104"
       ],
       "state": "draft",
@@ -230,7 +390,7 @@
     "7QjEsVrl": {
       "source": "Too many attempts. Try again later.",
       "where": [
-        "src/administratorQuestion.tsx:214",
+        "src/askedQuestion.tsx:292",
         "src/lockPassword.tsx:108"
       ],
       "state": "draft",
@@ -239,7 +399,7 @@
     "WuBkjp8i": {
       "source": "Caps Lock is on",
       "where": [
-        "src/administratorQuestion.tsx:216",
+        "src/askedQuestion.tsx:294",
         "src/lockPassword.tsx:109"
       ],
       "state": "draft",
@@ -248,7 +408,7 @@
     "cJRvVHHV": {
       "source": "Incorrect password. Try again.",
       "where": [
-        "src/administratorQuestion.tsx:217",
+        "src/askedQuestion.tsx:295",
         "src/lockPassword.tsx:110"
       ],
       "state": "draft",
@@ -257,11 +417,43 @@
     "Fk8kqqt0": {
       "source": "Another check is going on. Try again in a moment.",
       "where": [
-        "src/administratorQuestion.tsx:218",
+        "src/askedQuestion.tsx:296",
         "src/lockPassword.tsx:113"
       ],
       "state": "draft",
       "translation": "正在进行另一项验证。请稍后重试。"
+    },
+    "N4q4QgZA": {
+      "source": "Click here to type your password.",
+      "where": [
+        "src/askedQuestion.tsx:299"
+      ],
+      "state": "draft",
+      "translation": "点按此处输入密码。"
+    },
+    "KwdX8Wf6": {
+      "source": "It never sees your password.",
+      "where": [
+        "src/askedQuestion.tsx:301"
+      ],
+      "state": "draft",
+      "translation": "它永远看不到你的密码。"
+    },
+    "Z3Q-huvb": {
+      "source": "The app gives no name of its own.",
+      "where": [
+        "src/askedQuestion.tsx:304"
+      ],
+      "state": "draft",
+      "translation": "该应用没有给出自己的名称。"
+    },
+    "AYodlw8M": {
+      "source": "The app calls itself “{$appName}”. Only the app says so.",
+      "where": [
+        "src/askedQuestion.tsx:305"
+      ],
+      "state": "draft",
+      "translation": "该 App 自称“{$appName}”。这只是它自己的说法。"
     },
     "0nbIV9K3": {
       "source": {
@@ -272,7 +464,7 @@
         "other": "{$moreAdministrators} more administrators can do this from their own account."
       },
       "where": [
-        "src/administratorQuestion.tsx:221"
+        "src/askedQuestion.tsx:307"
       ],
       "state": "draft",
       "translation": {
@@ -282,7 +474,7 @@
         "other": "另有 {$moreAdministrators} 位管理员可以用自己的帐户执行此操作。"
       }
     },
-    "wsV8Rzmc": {
+    "U4Vjxie6": {
       "source": {
         "match": [
           "what"
@@ -290,10 +482,15 @@
         "restart": "Restart",
         "shutDown": "Shut Down",
         "appData": "Show",
+        "reauthenticate": "Confirm",
+        "unlock": "Unlock",
+        "commandLine": "Allow",
+        "sshAgent": "Allow",
+        "else": "Confirm",
         "other": "Forget"
       },
       "where": [
-        "src/administratorQuestion.tsx:222"
+        "src/askedQuestion.tsx:308"
       ],
       "state": "draft",
       "translation": {
@@ -303,14 +500,37 @@
         "restart": "重新启动",
         "shutDown": "关机",
         "appData": "显示",
+        "reauthenticate": "确认",
+        "unlock": "解锁",
+        "commandLine": "允许",
+        "sshAgent": "允许",
+        "else": "确认",
         "other": "忘记"
       }
+    },
+    "9TO8nTka": {
+      "source": "Your password",
+      "where": [
+        "src/askedQuestion.tsx:309"
+      ],
+      "state": "draft",
+      "translation": "你的密码"
+    },
+    "NKoWUdA0": {
+      "source": "Password for {$name}",
+      "where": [
+        "src/askedQuestion.tsx:309",
+        "src/lockPassword.tsx:118",
+        "src/lockPassword.tsx:138"
+      ],
+      "state": "draft",
+      "translation": "{$name}的密码"
     },
     "uxe6oA9d": {
       "source": "Administrator: {$name}",
       "where": [
-        "src/administratorQuestion.tsx:229",
-        "src/administratorQuestion.tsx:258"
+        "src/askedQuestion.tsx:320",
+        "src/askedQuestion.tsx:356"
       ],
       "state": "draft",
       "translation": "管理员：{$name}"
@@ -318,29 +538,18 @@
     "dEgA5A3C": {
       "source": "Cancel",
       "where": [
-        "src/administratorQuestion.tsx:230",
-        "src/administratorQuestion.tsx:294",
+        "src/askedQuestion.tsx:321",
+        "src/askedQuestion.tsx:393",
         "src/lockLeave.tsx:109",
         "src/lockLeave.tsx:126"
       ],
       "state": "draft",
       "translation": "取消"
     },
-    "NKoWUdA0": {
-      "source": "Password for {$name}",
-      "where": [
-        "src/administratorQuestion.tsx:232",
-        "src/administratorQuestion.tsx:276",
-        "src/lockPassword.tsx:118",
-        "src/lockPassword.tsx:138"
-      ],
-      "state": "draft",
-      "translation": "{$name}的密码"
-    },
     "DmwYzpAN": {
       "source": "Keyboard Layout: {$layout}",
       "where": [
-        "src/administratorQuestion.tsx:235",
+        "src/askedQuestion.tsx:327",
         "src/lockStatus.tsx:142",
         "src/lockStatus.tsx:146",
         "src/lockStatus.tsx:173"
@@ -348,11 +557,19 @@
       "state": "draft",
       "translation": "键盘布局：{$layout}"
     },
+    "KzuNQWsU": {
+      "source": "App ID: {$id}",
+      "where": [
+        "src/askedQuestion.tsx:329"
+      ],
+      "state": "draft",
+      "translation": "应用 ID：{$id}"
+    },
     "FaptqtOC": {
       "source": "Administrator",
       "where": [
-        "src/administratorQuestion.tsx:245",
-        "src/administratorQuestion.tsx:248"
+        "src/askedQuestion.tsx:343",
+        "src/askedQuestion.tsx:346"
       ],
       "state": "draft",
       "translation": "管理员"
@@ -360,7 +577,7 @@
     "jWIftGiA": {
       "source": "Keyboard Layout",
       "where": [
-        "src/administratorQuestion.tsx:270",
+        "src/askedQuestion.tsx:368",
         "src/lockStatus.tsx:142"
       ],
       "state": "draft",
@@ -369,7 +586,7 @@
     "8ZsakTZc": {
       "source": "Password",
       "where": [
-        "src/administratorQuestion.tsx:277",
+        "src/askedQuestion.tsx:375",
         "src/lockPassword.tsx:139",
         "src/lockStatus.tsx:169"
       ],

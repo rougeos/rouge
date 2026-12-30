@@ -5,7 +5,8 @@
 #
 # Sixteen jobs per architecture (and on arm64 unit-first, beside the build): the build, then unit, unit-rust, pictures, conformance in two, and the
 # behaviour checks in ten shards (each part declares its shard, packages/components/test/parts/), then a check that the shards ran every
-# behaviour part once (tests/ci/shards.py). arm64 is the reference; x86_64 reports but does not
+# behaviour part once (tests/ci/shards.py). Beside them, two jobs compile the
+# web engine's own program when it changed (T2689). arm64 is the reference; x86_64 reports but does not
 # fail the run until it is proven, and runs on main always but on a kit/ branch only when asked or
 # when the branch touches what differs between architectures (the plan job below; T152), and
 # there only after every arm64 test has passed, unless the head commit asks for it at once with
@@ -253,6 +254,7 @@ jobs:
       macos: ${{ steps.plan.outputs.macos }}
       autocorrect: ${{ steps.plan.outputs.autocorrect }}
       debug: ${{ steps.plan.outputs.debug }}
+      engine: ${{ steps.plan.outputs.engine }}
       # The short path (T2287): "true", and the runs whose built files its jobs take.
       apps_only: ${{ steps.built.outputs.apps_only }}
       built_arm64: ${{ steps.built.outputs.arm64 }}
@@ -364,6 +366,14 @@ jobs:
           case "$1" in desktop/system/*.rs|desktop/system/*Cargo.toml|desktop/system/Cargo.lock|desktop/system/rust-toolchain.toml|os/who/*.rs|os/who/Cargo.toml|os/bus/*.rs|os/bus/Cargo.toml) return 0 ;; esac
           native "$1"
         }
+        engine() { # what the web engine's program is compiled from; the job checks it against what rustc read
+          case "$1" in
+            kit/*.md) return 1 ;;
+            kit/crates/web-cef/*|kit/crates/web/*|kit/crates/core/*|kit/design/theme.css|kit/Cargo.toml|kit/Cargo.lock|kit/rust-toolchain.toml|\
+            kit/.cargo/*|kit/tests/ci/engine-check.sh|.github/workflows/kit.yml) return 0 ;;
+          esac
+          return 1
+        }
         decide() { # decide KIND ASKED: KIND is also the name of its file matcher above
           local why= f
           # Nothing of kit's runs: neither do these (a list may hold a file the paths leave out).
@@ -395,6 +405,7 @@ jobs:
         decide macos "$ASK_MACOS"
         decide autocorrect "$ASK_AUTOCORRECT"
         decide debug false
+        decide engine false
 
     # The short path for a change to our apps (T2287): only the jobs that read apps/
     # (kit/tests/ci/apps-readers), on what a run of main built from the same sources, so nothing is
@@ -558,6 +569,33 @@ jobs:
         name: kit-logs-debug-${{ runner.arch }}
         path: build/ci-logs
         retention-days: 14
+
+  # The web engine's own program compiles (kit/crates/web-cef; T2689), which no other job of this
+  # workflow touches. On the runner itself, with no engine, no container and no cache
+  # (tests/ci/engine-check.sh). Beside everything: it needs no other job and no job needs it. On
+  # main always; on a branch when the plan says so (something the program is compiled from
+  # changed; or [engine] in the head commit). Red on either architecture makes the run red.
+  engine:
+    name: web engine (${{ matrix.arch }})
+    needs: plan
+    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || needs.plan.outputs.engine == 'true') }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - { arch: arm64, runner: ubuntu-24.04-arm }
+        - { arch: x86_64, runner: ubuntu-24.04 }
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: The toolchain of kit/rust-toolchain.toml
+      working-directory: kit
+      run: rustup toolchain install || rustup show
+    - name: Compile it
+      run: kit/tests/ci/engine-check.sh
 
   # x86_64's build, at once: on main always, as the arm64 build; on a branch only when its head
   # commit asks with [x86_64-now]. Otherwise a branch's x86_64 build is the next job, after the
@@ -1137,6 +1175,12 @@ jobs:
         name: kit-logs-macos-${{ runner.arch }}
         path: build/ci-logs
         retention-days: 14
+    # The web engine's own program, as macOS compiles it (mac.rs; T2689): the job `web engine`'s
+    # script. Last, so that a red one costs no other step of this job.
+    - name: The web engine's program compiles
+      if: ${{ !cancelled() && steps.module.outcome != 'skipped' }}
+      timeout-minutes: 8
+      run: kit/tests/ci/engine-check.sh
 
   # The same checks on macOS 27 (T1034), which has shown faults that macOS 15 does not, for a branch
   # that asks for macOS. It takes the module that the job above built, so one module is judged on both,

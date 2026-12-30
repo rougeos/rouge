@@ -13,6 +13,11 @@ export function useWebPage(options: WebPageOptions): WebPage {
     openWebPage({ ...options, onClosed: () => latest.current.onClosed?.(), onNewPage: (offer) => latest.current.onNewPage?.(offer) }),
   );
   const asked = useRef(options.address);
+  const [openedIn] = useState(() => options.profile?.id ?? "default");
+  // As a view with a `src`: a page does not go on in the old one without a word.
+  if ((options.profile?.id ?? "default") !== openedIn) {
+    throw new Error("a web page's profile cannot be changed: give the component another key");
+  }
 
   useEffect(() => () => page.close(), [page]);
 

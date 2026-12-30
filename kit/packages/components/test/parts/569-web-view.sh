@@ -2,7 +2,15 @@
 # comes back, and nothing of it is left behind (T2054).
 part web-view 6
 build() {
-  (cd "$kit/packages/web/test/app" && timeout 120 node "$cli" build --entry webView.tsx --css app.css --out dist/webView.mjs &&
-    timeout 120 node "$cli" build --entry webPages.tsx --css app.css --out dist/webPages.mjs)
+  (cd "$kit/packages/web/test/app" &&
+    timeout 120 node "$cli" build --entry webView.tsx --css app.css --out dist/webView.mjs &&
+    timeout 120 node "$cli" build --entry webPages.tsx --css app.css --out dist/webPages.mjs &&
+    timeout 120 node "$cli" build --entry webStrokes.tsx --css app.css --out dist/webStrokes.mjs)
 }
-run() { timeout 300 python3 packages/web/test/web_view.py; }
+run() {
+  timeout 300 python3 packages/web/test/web_view.py
+  local view=$?
+  timeout 120 python3 packages/web/test/web_strokes.py
+  local strokes=$?
+  return $((view + strokes))
+}

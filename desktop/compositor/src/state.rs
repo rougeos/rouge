@@ -268,6 +268,8 @@ pub struct Comp {
     pub reader_switch: crate::reader_switch::Switch,
     /// The words that are said where no reader runs (voice.rs).
     pub voice: crate::voice::Voice,
+    /// The volume keys where nobody is signed in (volume.rs).
+    pub volume: crate::volume::Volume,
     /// How each app is, for the shell's piece that shows it (apps.rs).
     pub apps: crate::apps::Apps,
 
@@ -688,6 +690,7 @@ impl Comp {
             reader: crate::reader::Reader::default(),
             reader_switch: crate::reader_switch::Switch::default(),
             voice: crate::voice::Voice::default(),
+            volume: Default::default(),
             apps: Default::default(),
             space,
             popups: PopupManager::default(),
@@ -1084,6 +1087,14 @@ impl Comp {
             None => return false,
         }
         true
+    }
+
+    /// Whether the keyboard is on something that stands: a window in sight, or a layer surface that takes it.
+    pub fn keyboard_is_somewhere(&self) -> bool {
+        let focus = self.seat.get_keyboard().unwrap().current_focus().filter(|f| f.alive());
+        focus.is_some_and(|f| {
+            self.window_of(&f).is_some_and(|w| self.space.is_in_sight(&w)) || self.layer_root(&f).is_some_and(|l| self.layer_takes_keyboard(&l))
+        })
     }
 
     /// Whether this layer surface asked for a size since it was last asked
@@ -1639,7 +1650,9 @@ impl Comp {
     /// grab (a nested menu). Neither the pointer nor the keyboard may be
     /// grabbed by anything else: a client can have the focus of a keyboard
     /// that something else holds, and that gives it no menu (T890). While the
-    /// screen is locked nobody has either, so each one is refused (lock.rs).
+    /// screen is locked or a question for a password stands, each one is
+    /// refused, also where the app has the keys beside the question: the
+    /// pointer is the question's.
     fn popup_grab_allowed(&self, surface: &PopupSurface, seat: &WlSeat, serial: Serial) -> Result<(), &'static str> {
         let seat = Seat::<Self>::from_resource(seat).ok_or("unknown seat")?;
         let root = find_popup_root_surface(&PopupKind::Xdg(surface.clone())).map_err(|_| "no root")?;
@@ -1677,6 +1690,10 @@ impl Comp {
         }
         if pointer.is_grabbed() && !(holds_grab || pointer.has_grab(serial)) {
             return Err("the pointer is grabbed");
+        }
+        // (Last, so that one after a menu keeps its own reason, `follows_menu`.)
+        if self.input_is_taken() {
+            return Err("the screen is locked, or a question stands");
         }
         Ok(())
     }
@@ -2168,15 +2185,15 @@ impl Comp {
         }
         // The dock's key the same way; where the dock can not have the keyboard it is nobody's
         // (dock_keys.rs).
-        let is_dock = pressed && !is_kept_back && !self.input_is_taken() && self.is_dock_key(code);
-        let is_for_dock = is_dock && self.dock_key_pressed();
+        let is_dock = pressed && !is_kept_back && self.is_dock_key(code);
+        let is_for_dock = is_dock && !self.input_is_taken() && self.dock_key_pressed();
         // The panel that waits for its picture has this key.
         if pressed {
             self.launcher_turned();
         }
         self.keyboard_follow();
         // The screen reader's own modifier never reaches the seat (reader.rs).
-        let may_hear = !self.input_is_taken() && !is_kept_back;
+        let may_hear = !self.keys_are_taken() && !is_kept_back;
         if !may_hear {
             self.reader.hushes();
         }
@@ -2186,6 +2203,7 @@ impl Comp {
             return None;
         }
         let waiting_goes = if pressed { self.waiting_key_goes(code) } else { None };
+        let is_waiting = pressed && self.is_waiting_key(code);
         let kb = self.seat.get_keyboard().unwrap();
         let focus = kb.current_focus();
         let keyed = focus.as_ref().and_then(|f| f.client()).map(|c| c.id());
@@ -2226,8 +2244,11 @@ impl Comp {
         let is_locked = self.lock.is_shut();
         // It is typed for a question for an administrator (administrator.rs), or on nothing while one stands and
         // for a moment after.
-        let is_asked = self.asking.has_input() || is_kept_back;
-        let is_taken = is_locked || is_asked;
+        let is_asked = self.asking.has_keys() || is_kept_back;
+        // While one stands, also without the keys, none of them moves the keyboard, or a window.
+        let is_taken = is_locked || self.asking.has_input() || is_kept_back;
+        // A question stands and the keys are the app's all the same.
+        let is_beside = !is_locked && !is_asked && self.asking.has_input();
         // The screen reader is to be turned on or off (reader_switch.rs).
         let mut switches_reader = false;
         // Control alone went down: what is said stops (voice.rs).
@@ -2265,6 +2286,10 @@ impl Comp {
             let fate = if data.reader_switch.is_enabled() && crate::reader_switch::is_key(first, || crate::layout::letter_of(&keysym), held) {
                 switches_reader = true;
                 KeyFate::Dropped
+            } else if let Some(key) = first.and_then(crate::feed::SystemKey::from_sym).filter(|&key| data.volume_takes(key)) {
+                // Where nobody is signed in and the reader is on (volume.rs): as its keys, also on
+                // a dark screen.
+                KeyFate::System(key)
             } else if data.unused.only_lights && !is_locked {
                 KeyFate::Dropped
             } else if (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12).contains(&sym) {
@@ -2297,7 +2322,20 @@ impl Comp {
             } else if crate::lock::is_key(|| crate::layout::letter_of(&keysym), held) {
                 is_lock = true;
                 KeyFate::Locked
-            } else if is_dock && !is_for_dock {
+            } else if is_dock && !is_for_dock
+                || is_beside
+                    && (is_menu
+                        || is_waiting
+                        || crate::desktops::way_of_key(first, held).is_some()
+                        || crate::launcher::view_of_key(first, sym, held).is_some()
+                        || crate::switcher::act_of(number, first, held, data.shortcut_key, data.switching()).is_some()
+                        || crate::shortcut_key::closes(first, held, data.shortcut_key)
+                        || crate::shortcut_key::quits_or_shuts(crate::layout::letter_of(&keysym), held)
+                        || sym == keysyms::KEY_Escape && !(held.ctrl || held.alt || held.logo || held.shift) && focus.as_ref().is_some_and(|f| data.is_banners(f))
+                        || crate::minimize::is_key(|| crate::layout::letter_of(&keysym), held)
+                        || crate::minimize::hide_key(|| crate::layout::letter_of(&keysym), held).is_some())
+            {
+                // What would switch, close, minimize or hide is nobody's while it stands, and no app's either.
                 KeyFate::Dropped
             } else if data.dock_move.is_some() {
                 let act = crate::dock_move::act_of(sym, held);
@@ -2367,7 +2405,7 @@ impl Comp {
             match fate {
                 KeyFate::Vt => FilterResult::Intercept((sym - keysyms::KEY_XF86Switch_VT_1 + 1) as i32),
                 KeyFate::System(key) => {
-                    if data.feed_key(key, false) {
+                    if data.system_key(key, false) {
                         data.key_repeat_start(code, Repeats::System(key));
                     } else {
                         // No feed took it: no repeat of a press nobody saw.
@@ -2600,6 +2638,16 @@ impl Comp {
         !p.stopped && (!p.is_running() || self.feed_is_open(i))
     }
 
+    /// A system key that the compositor kept: for the volume here (volume.rs), or told to the piece
+    /// that has the keys (feed.rs). True when somebody took it.
+    fn system_key(&mut self, key: crate::feed::SystemKey, repeat: bool) -> bool {
+        if self.volume_takes(key) {
+            self.volume_key(key);
+            return true;
+        }
+        self.feed_key(key, repeat)
+    }
+
     /// A system key was pressed and told: if it is a level, it steps again
     /// after the keyboard's delay, then at its rate, while it is held; a press
     /// of another system key ends the repeat of the one before. It also ends
@@ -2632,7 +2680,7 @@ impl Comp {
                 return TimeoutAction::Drop;
             }
             let goes_on = match what {
-                Repeats::System(key) => state.feed_key(key, true),
+                Repeats::System(key) => state.system_key(key, true),
                 Repeats::Typed(key) => state.typing_repeats(key),
                 Repeats::Moves(by) => state.dock_move_step(by),
             };
@@ -2669,8 +2717,9 @@ impl Comp {
         }
         // A press on a dark screen only lights it (unused.rs).
         let only_lights = is_down && self.unused.only_lights;
-        if is_down {
-            self.asking_pointed();
+        if is_down && !self.keys_are_taken() && self.asking_was_missed() {
+            self.button_is_down(button);
+            return self.press_kept(button);
         }
         if only_lights && !self.lock.is_shut() {
             self.button_is_down(button);
@@ -2704,6 +2753,10 @@ impl Comp {
         if is_down && self.opening_doubles(button) {
             self.button_is_down(button);
             return self.press_kept(button);
+        }
+        // It reaches an app or the desktop: a pause in the keys is over (administrator.rs).
+        if is_down {
+            self.asking_pointed();
         }
         // Up, or down again: it no longer keeps the pointer for a menu. Taken
         // out here, whatever way `button_does` returns.

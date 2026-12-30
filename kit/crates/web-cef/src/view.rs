@@ -10,10 +10,10 @@ use cef::*;
 use kit_core::surface::{self as ks, Alpha, Caret, Frame as Picture, FrameHandle, Input, Layer, SurfaceSize};
 use kit_web::ViewOptions;
 use kit_web::focus::{Ask, Focus};
-use kit_web::line::message::{Cause, Command as Do, Ended};
+use kit_web::line::message::{Cause, Command as Do, Editing, Ended, Profile};
 use kit_web::line::within;
 
-use crate::{Sent, keys, offered_view, page, say_offered, string};
+use crate::{Sent, keys, offered_view, page, say_offered, string, stroke};
 
 /// The platform's cursor handle in `on_cursor_change` (unused: we map the cursor type).
 #[cfg(target_os = "macos")]
@@ -44,6 +44,10 @@ thread_local! {
 /// Composed text goes where the caret is. With no range at all the Embedded Framework drops the text.
 const AT_THE_CARET: Range = Range { from: u32::MAX, to: u32::MAX };
 
+/// The app writes and reads the clipboard, at the person's press: a page's script has none of its own,
+/// whether the app opened the page or another page did.
+const NO_CLIPBOARD: State = State::DISABLED;
+
 pub struct CefView {
     surface: Sent,
     events: Events,
@@ -52,10 +56,24 @@ pub struct CefView {
     buttons: Mutex<u32>,
     /// Where text goes in the page, and what the app was told of it.
     focus: Mutex<(Focus, Option<Caret>)>,
+    /// The frame that was asked what it has selected, and for which ticket, until it says.
+    copying: Mutex<Option<(String, u64)>>,
+    /// The same of a cut, until the app has the text and asks for it to be removed.
+    cutting: Mutex<Option<(String, u64)>>,
     /// A page that another opened, until the app takes it. The app is told its state only, so the rest is
     /// held here or not said: whether it is one still, whether a press asked for it, the number of its
     /// opener, its address, and a load that failed meanwhile.
     offer: Option<Offer>,
+    /// What it is to be: until its browser is there, the newest address asked for.
+    options: Mutex<ViewOptions>,
+    /// Fixed for its life.
+    profile: Profile,
+    /// No browser yet, as its profile's store is not ready.
+    is_waiting: AtomicBool,
+    has_focus: AtomicBool,
+    /// Asked for of it, also while there is no browser yet.
+    is_hidden: AtomicBool,
+    is_watched: AtomicBool,
 }
 
 struct Offer {
@@ -67,8 +85,13 @@ struct Offer {
 }
 
 impl CefView {
-    pub fn new(surface: Sent, size: SurfaceSize, events: Events) -> CefView {
-        CefView { surface, events, size: Mutex::new(within(size)), buttons: Mutex::new(0), focus: Mutex::default(), offer: None }
+    pub fn new(surface: Sent, size: SurfaceSize, events: Events, options: ViewOptions) -> CefView {
+        let profile = options.profile.clone();
+        CefView { surface, events, size: Mutex::new(within(size)), buttons: Mutex::new(0), focus: Mutex::default(), copying: Mutex::default(), cutting: Mutex::default(), offer: None, options: Mutex::new(options), profile, is_waiting: AtomicBool::new(true), has_focus: AtomicBool::new(false), is_hidden: AtomicBool::new(false), is_watched: AtomicBool::new(false) }
+    }
+
+    pub fn profile(&self) -> &Profile {
+        &self.profile
     }
 
     fn with(&self, f: impl FnOnce(&Browser)) {
@@ -98,19 +121,32 @@ impl CefView {
         )
     }
 
-    /// Whether there is a page now.
-    pub fn open(self: &Arc<Self>, o: &ViewOptions) -> bool {
+    /// Whether there is a page now, in the store of `context`.
+    pub fn open(self: &Arc<Self>, context: &mut RequestContext) -> bool {
+        self.is_waiting.store(false, Ordering::Relaxed);
+        let o = self.options.lock().unwrap().clone();
         let info = window();
         let settings = BrowserSettings {
             windowless_frame_rate: if o.frame_rate == 0 { 60 } else { o.frame_rate as i32 },
             background_color: if o.transparent { 0 } else { 0xFFFF_FFFF },
+            javascript_access_clipboard: NO_CLIPBOARD,
+            javascript_dom_paste: NO_CLIPBOARD,
             ..Default::default()
         };
         let mut client = self.client();
         let url = CefString::from(o.url.as_str());
-        match browser_host_create_browser_sync(Some(&info), Some(&mut client), Some(&url), Some(&settings), None, None) {
+        match browser_host_create_browser_sync(Some(&info), Some(&mut client), Some(&url), Some(&settings), None, Some(context)) {
             Some(b) => {
                 BROWSERS.with(|m| m.borrow_mut().insert(self.surface.page, b));
+                if self.has_focus.load(Ordering::Relaxed) {
+                    self.with_host(|h| h.set_focus(1));
+                }
+                if self.is_hidden.load(Ordering::Relaxed) {
+                    self.with_host(|h| h.was_hidden(1));
+                }
+                if self.is_watched.load(Ordering::Relaxed) {
+                    self.watch();
+                }
                 true
             }
             None => {
@@ -147,6 +183,15 @@ impl CefView {
     fn hears(&self, browser: &Browser, frame: &Frame, message: &ProcessMessage) {
         let Some(said) = message.argument_list() else { return };
         let (id, focus) = (string(&frame.identifier()), said.int(0) as u32);
+        if string(&message.name()) == "selected" {
+            let (ticket, text) = page::selected(&said);
+            // Only the frame that was asked, once: another's process may be a hostile page's.
+            let was_asked = self.copying.lock().unwrap().take_if(|(f, t)| *f == id && *t == ticket).is_some();
+            if was_asked && !self.focus.lock().unwrap().0.is_secret(&id) {
+                self.surface.copied(ticket, &text);
+            }
+            return;
+        }
         self.update_focus(browser, |f| match string(&message.name()).as_str() {
             "takes" => f.takes(&id, page::element(&said)?),
             "is" => f.is(&id, focus, page::element(&said)),
@@ -369,13 +414,15 @@ wrap_life_span_handler! {
             if let Some(host) = browser.host() {
                 host.was_hidden(1);
             }
-            if !say_offered(self.view.clone(), offer.opener, &offer.address, offer.from_press) {
+            let context = browser.host().and_then(|host| host.request_context());
+            if !say_offered(self.view.clone(), context, offer.opener, &offer.address, offer.from_press) {
                 self.view.close();
             }
         }
         fn on_before_close(&self, _browser: Option<&mut Browser>) {
             // Here already for a view that we closed; still there for a page that closed itself.
             BROWSERS.with(|b| b.borrow_mut().remove(&self.view.surface.page));
+            stroke::closed(self.view.surface.page);
             (self.view.events)(Event::Closed)
         }
         #[allow(clippy::too_many_arguments)]
@@ -403,8 +450,10 @@ wrap_life_span_handler! {
             *info = window();
             settings.windowless_frame_rate = 60;
             settings.background_color = 0xFFFF_FFFF;
+            settings.javascript_access_clipboard = NO_CLIPBOARD;
+            settings.javascript_dom_paste = NO_CLIPBOARD;
             let size = *self.view.size.lock().unwrap();
-            *client = Some(offered_view(size, self.view.surface.page, address, user_gesture == 1).client());
+            *client = Some(offered_view(size, self.view.surface.page, self.view.profile.clone(), address, user_gesture == 1).client());
             0
         }
     }
@@ -460,6 +509,8 @@ impl CefView {
     pub fn offered(mut self, opener: u32, address: String, from_press: bool) -> CefView {
         self.offer = Some(Offer { is_open: AtomicBool::new(true), opener, address, from_press, failed: Mutex::default() });
         self.surface.is_held.store(true, Ordering::Relaxed);
+        // Chromium makes its browser: none of ours is waited for, and a close goes to it.
+        self.is_waiting.store(false, Ordering::Relaxed);
         self
     }
 
@@ -491,6 +542,7 @@ impl CefView {
 
     /// A hidden page runs on and draws nothing.
     pub fn show(&self, is_shown: bool) {
+        self.is_hidden.store(!is_shown, Ordering::Relaxed);
         self.with_host(|h| {
             h.was_hidden((!is_shown) as i32);
             if is_shown {
@@ -531,6 +583,20 @@ impl CefView {
                 })
             });
         }
+    }
+
+    /// Looks from now on at what the page has a use for (stroke.rs).
+    pub fn watch(&self) {
+        self.is_watched.store(true, Ordering::Relaxed);
+        self.with_host(|h| stroke::watch(self.surface.page, h.clone()));
+    }
+
+    /// The first movement of a sideways stroke: given to the page as any wheel, and answered.
+    pub fn stroke(&self, number: u32, input: Input) {
+        if let Input::Wheel { x, y, dx, dy, .. } = input {
+            stroke::ask(self.surface.page, number, [x, y], [dx, dy]);
+        }
+        self.input(input);
     }
 
     fn give(&self, input: Input) {
@@ -579,7 +645,8 @@ impl CefView {
             }
             Input::Key { key, down, mods, text, .. } => {
                 // Editing shortcuts are menu commands on macOS; a windowless browser has no
-                // menu, so they go to the frame directly.
+                // menu, so they go to the frame directly. Copy, Cut and Paste are not among them: the
+                // app does those (`edit`).
                 if down
                     && mods.meta
                     && cfg!(target_os = "macos")
@@ -590,9 +657,6 @@ impl CefView {
                         if let Some(f) = b.focused_frame() {
                             match t.as_str() {
                                 "a" => f.select_all(),
-                                "c" => f.copy(),
-                                "v" => f.paste(),
-                                "x" => f.cut(),
                                 "z" => f.undo(),
                                 _ => {}
                             }
@@ -629,16 +693,53 @@ impl CefView {
                 let sel = Range { from: at(cursor), to: at(cursor) };
                 self.with_host(|h| h.ime_set_composition(Some(&CefString::from(text.as_str())), Some(&lines), Some(&AT_THE_CARET), Some(&sel)));
             }
-            Input::Focus { on } => self.with_host(|h| h.set_focus(on as i32)),
+            Input::Focus { on } => {
+                self.has_focus.store(on, Ordering::Relaxed);
+                self.with_host(|h| h.set_focus(on as i32))
+            }
         }
     }
 
     pub fn go(&self, address: &str) {
+        if self.is_waiting.load(Ordering::Relaxed) {
+            self.options.lock().unwrap().url = address.into();
+        }
         self.with(|b| b.main_frame().iter().for_each(|f| f.load_url(Some(&CefString::from(address)))));
     }
 
     pub fn script(&self, script: &str) {
         self.with(|b| b.main_frame().iter().for_each(|f| f.execute_java_script(Some(&CefString::from(script)), None, 0)));
+    }
+
+    /// What the person asked of the page's text. Nothing here touches the clipboard: the app does.
+    pub fn edit(&self, what: Editing) {
+        self.with(|b| {
+            let Some(frame) = b.focused_frame() else { return };
+            let id = string(&frame.identifier());
+            match what {
+                Editing::Copy { ticket } | Editing::Cut { ticket } => {
+                    let is_cut = matches!(what, Editing::Cut { .. });
+                    *self.cutting.lock().unwrap() = is_cut.then(|| (id.clone(), ticket));
+                    *self.copying.lock().unwrap() = Some((id, ticket));
+                    page::send(&frame, ProcessId::RENDERER, "selection", 0, |list| {
+                        list.set_string(1, Some(&ticket.to_string().as_str().into()));
+                        list.set_bool(2, is_cut as i32);
+                    });
+                }
+                // From the frame that it was read in, wherever the keyboard is by now.
+                Editing::Delete { ticket } => {
+                    if let Some((of, _)) = self.cutting.lock().unwrap().take_if(|(_, t)| *t == ticket)
+                        && let Some(frame) = b.frame_by_identifier(Some(&of.as_str().into()))
+                    {
+                        frame.del();
+                    }
+                }
+                Editing::SelectAll => frame.select_all(),
+                Editing::Undo => frame.undo(),
+                Editing::Redo => frame.redo(),
+                Editing::Unknown => {}
+            }
+        });
     }
 
     pub fn command(&self, what: Do) {
@@ -659,7 +760,12 @@ impl CefView {
     }
 
     pub fn close(&self) {
+        // With no browser yet there is none to say that it has closed.
+        if self.is_waiting.swap(false, Ordering::Relaxed) {
+            return (self.events)(Event::Closed);
+        }
         let browser = BROWSERS.with(|b| b.borrow_mut().remove(&self.surface.page));
+        stroke::closed(self.surface.page);
         if let Some(host) = browser.and_then(|b| b.host()) {
             host.close_browser(1)
         }

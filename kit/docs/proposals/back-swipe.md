@@ -82,8 +82,9 @@ Nothing to write: a handler of `Back` with a right `isEnabled` is enough.
 - **Files:** Back and Forward walk its history. Nothing in its window scrolls sideways today, so a
   swipe works anywhere in it.
 - **A canvas or a map** that moves every way has no end to be at, so it keeps every stroke.
-- **A web page** scrolls inside its own engine, which has its own back swipe. Which of the two takes
-  the stroke is open.
+- **A web page** scrolls inside its own engine. With `hasFreeStrokes` on its `<WebView>`, a stroke that nothing in
+  the page can use goes on to the swipe around it, by the rule above
+  ([web-view.md](../web-view.md#a-sideways-stroke), "A sideways stroke").
 
 ## How it is built
 

@@ -54,5 +54,5 @@ The same pictures serve the update of an app while it is open (D170).
 
 ## Open
 
-- When a picture is taken, how old it may be, and what is never pictured (a password field, a window that asks not to be captured): on the design page, [restoring-apps.md](../kit/docs/proposals/restoring-apps.md), before anything is built.
+- When a picture is taken, how old it may be, and what is never pictured: settled in [D480](D480-keeping-a-window-out-of-captures.md); the detail is on the design page, [restoring-apps.md](../kit/docs/proposals/restoring-apps.md).
 - Whether a window that the person closed comes back to its old place when the app is opened again: yes, since 2026-12-26 ([D245](D245-a-window-opened-again-is-where-it-was.md)).

@@ -5,8 +5,8 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-27
-updated: 2026-12-29T11:07Z
-blocked: T2054: the page is drawn by a program of its own, and this window goes into the same kind of program
+updated: 2026-12-30T02:14Z
+blocked: T2686: the window needs a page that keeps nothing (a private profile), and the page object of T2685
 parent: T751
 ---
 
@@ -51,3 +51,4 @@ It waits for the web view in a program of its own (T2054) and for the Wi-Fi menu
   - Left: the small program with the page (after T2054), a row for a network by cable, never full screen, both outside reviews.
 - 2026-12-29T11:07Z assigned: kit-coordinator
 - 2026-12-29T11:07Z blocked: T2054: the page is drawn by a program of its own, and this window goes into the same kind of program
+- 2026-12-30T02:14Z blocked: T2686: the window needs a page that keeps nothing (a private profile), and the page object of T2685

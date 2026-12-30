@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T21:52Z
+updated: 2026-12-30T01:19Z
 parent: T2646
 ---
 
@@ -41,3 +41,4 @@ Keep the PDF programs separate as in the image. Use the same confined helper and
 - 2026-12-29T21:52Z Coordinator: the repair for a cancelled PDF page is read and accepted. When an app gives up on a page, nothing of the drawing is left within two seconds, and the next page opens; seen in a sandboxed app on both architectures.
   - An app cancels by closing the output. Ending the command it started cancels nothing: the drawing then goes on until its own limit of 10 s.
   - Next: the extension in the base's own build, with the app delivery test, is running. Not run yet: the apps' own readPicture call on it.
+- 2026-12-30T01:19Z The extension was built whole on x86_64 and its delivery test passes: an app that uses it installs, updates and starts. The run's one red check was a known fault of the check itself, repaired since. It lands with image 31.

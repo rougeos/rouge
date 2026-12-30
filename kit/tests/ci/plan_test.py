@@ -148,6 +148,24 @@ class ShortPath(unittest.TestCase):
         self.assertNotIn("apps", plan_of(["apps/files/src/a.ts"], message="all of it [x86_64]"))
 
 
+class Engine(unittest.TestCase):
+    """When the job that compiles the web engine's program starts on a branch (T2689). That its list
+    holds what the program is compiled from is the job's own check (engine-check.sh)."""
+
+    def test_only_what_the_program_is_made_of_starts_it(self):
+        for f in ("kit/crates/web-cef/src/view.rs", "kit/crates/web/src/engine.rs", "kit/crates/core/Cargo.toml",
+                  "kit/Cargo.lock", "kit/design/theme.css", "kit/tests/ci/engine-check.sh",
+                  ".github/workflows/kit.yml"):
+            self.assertEqual(plan_of([f])["engine"], "true", f)
+        for files in (["kit/crates/backend-rune/src/lib.rs"], ["kit/packages/components/src/button.tsx"],
+                      ["kit/crates/core/README.md"], ["apps/files/src/a.ts"], ["os/elements/a.bst"]):
+            self.assertEqual(plan_of(files)["engine"], "false", files)
+        self.assertEqual(plan_of(["kit/packages/a.ts"], message="all of it [engine]")["engine"], "true")
+
+    def test_a_comparison_that_is_cut_starts_it(self):
+        self.assertEqual(plan_of([f"kit/packages/a{i}.ts" for i in range(300)])["engine"], "true")
+
+
 APPS = os.path.join(HERE, "../../../apps")
 
 

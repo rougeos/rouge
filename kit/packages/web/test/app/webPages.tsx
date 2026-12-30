@@ -4,7 +4,7 @@ import { useRef, useState, type FC } from "react";
 import { Button, Column, Row } from "@rouge-kit/components";
 import { quit, render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { openWebPage, useWebState, WebView, type WebOffer, type WebPage } from "../../src/index.ts";
+import { openWebPage, useWebPage, useWebState, WebView, type WebOffer, type WebPage } from "../../src/index.ts";
 
 //
 // Constants.
@@ -16,6 +16,11 @@ const NEXT = process.env.WEB_NEXT ?? "stand-in:shown,next";
 //
 // Props.
 //
+
+interface OwnProps {
+  readonly address: string;
+  readonly onClosed: () => void;
+}
 
 interface OutProps {
   readonly id: string;
@@ -56,7 +61,23 @@ const Out: FC<OutProps> = props => {
   return <Readout testID={`out-${id}`} role="status" aria-label={`out-${id}=${value}`}>{`${id}=${value}`}</Readout>;
 };
 
+// A page of a component's own: opened with it, closed with it.
+const Own: FC<OwnProps> = props => {
+  const { address, onClosed } = props;
+  const page = useWebPage({ address, onClosed });
+  const { address: at } = useWebState(page);
+  return (
+    <>
+      <WebView page={page} testID="in-own" />
+      <Out id="own" value={at} />
+    </>
+  );
+};
+
 const App: FC = () => {
+  const [hasOwn, setOwn] = useState(false);
+  const [ownAddress, setOwnAddress] = useState("stand-in:own");
+  const [ownClosings, setOwnClosings] = useState(0);
   const [closings, setClosings] = useState(0);
   const [offers, setOffers] = useState(0);
   const [opened, setOpened] = useState<WebPage | undefined>(undefined);
@@ -85,16 +106,23 @@ const App: FC = () => {
         <Button testID="opens" onPress={() => page.go("stand-in:shown,opens")}>Opens</Button>
         <Button testID="back" onPress={() => page.back()}>Back</Button>
         <Button testID="forward" onPress={() => page.forward()}>Forward</Button>
-        <Button testID="close" onPress={() => page.close()}>Close</Button>
+        <Button testID="close" onPress={() => { page.close(); opened?.close(); }}>Close</Button>
         <Button testID="taking" onPress={() => setTaking((is) => !is)}>Take new pages</Button>
         <Button testID="quit" onPress={() => quit()}>Quit</Button>
+      </Line>
+      <Line>
+        <Button testID="own" onPress={() => setOwn((has) => !has)}>Own</Button>
+        <Button testID="own-next" onPress={() => setOwnAddress("stand-in:own,next")}>Own next</Button>
       </Line>
       <Line>
         <Place testID="left">{place === "left" ? <WebView page={page} testID="in-left" /> : undefined}</Place>
         <Place testID="right">{place === "right" ? <WebView page={page} testID="in-right" /> : undefined}</Place>
       </Line>
       <Line>
-        <Place testID="other">{hasSecond ? <WebView page={page} testID="in-other" /> : undefined}</Place>
+        <Place testID="other">
+          {hasSecond ? <WebView page={page} testID="in-other" /> : undefined}
+          {hasOwn ? <Own address={ownAddress} onClosed={() => setOwnClosings((n) => n + 1)} /> : undefined}
+        </Place>
         <Place testID="opened">{opened ? <WebView page={opened} testID="in-opened" /> : undefined}</Place>
       </Line>
       <Out id="address" value={address} />
@@ -105,6 +133,7 @@ const App: FC = () => {
       <Out id="error" value={error?.reason ?? "-"} />
       <Out id="closings" value={String(closings)} />
       <Out id="offers" value={String(offers)} />
+      <Out id="own-closings" value={String(ownClosings)} />
     </Page>
   );
 };

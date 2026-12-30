@@ -2,6 +2,7 @@
 // its history and what was typed in it, and is shown by whichever `<WebView page={page}/>` is there. With none
 // it keeps running and draws nothing.
 import { loadHost } from "@rouge-kit/react/platform";
+import type { WebProfile } from "./profile.ts";
 
 //
 // Types.
@@ -53,6 +54,9 @@ export interface WebOffer {
 export interface WebPageOptions extends WebPageHandlers {
   /** The first address. */
   readonly address: string;
+  /** Where the page keeps cookies and site data: `profile(name)` or `privateProfile()`. Default
+   *  `profile("default")`. Fixed for the page's life, and a page that it opens has the same. */
+  readonly profile?: WebProfile;
   /** The page's own background shows through where it is transparent. */
   readonly isTransparent?: boolean;
 }
@@ -78,6 +82,8 @@ export interface OwnWebPage extends WebPage {
   /** `viewer` wants to show the page. The newest one does; when it lets go, the one before it does again. */
   claim(viewer: object): () => void;
   viewer(): object | undefined;
+  /** Whether the sideways strokes that the page has no use for are for what is around its view. */
+  setFreeStrokes(isWanted: boolean): void;
   /** Runs a script in the page: the `src` form of `WebView` only. */
   eval(script: string): void;
 }
@@ -89,7 +95,7 @@ export interface OwnWebPageOptions extends WebPageOptions {
 }
 
 interface WebHost {
-  webOpen(source: string, url: string, isTransparent: boolean, onSaid: () => void): number;
+  webOpen(source: string, url: string, isTransparent: boolean, profile: string, onSaid: () => void): number;
   /** What the page said since the last call: `Said[]`. */
   webHear(id: number): string;
   webNavigate(id: number, url: string): void;
@@ -99,6 +105,7 @@ interface WebHost {
   webTake(offer: number, source: string, onSaid: () => void): number;
   webRefuse(offer: number): void;
   webEval(id: number, script: string): void;
+  webFreeStrokes(id: number, isWanted: boolean): void;
   webClose(id: number): void;
 }
 
@@ -128,7 +135,7 @@ let next = 1;
 
 export function openWebPage(options: WebPageOptions): WebPage {
   const host = loadHost() as unknown as WebHost;
-  return pageOf(host, options, (source, onSaid) => host.webOpen(source, options.address, !!options.isTransparent, onSaid));
+  return pageOf(host, options, (source, onSaid) => host.webOpen(source, options.address, !!options.isTransparent, options.profile?.id ?? "default", onSaid));
 }
 
 /** A page that `open` asks the native module for, or takes from it. */
@@ -281,6 +288,11 @@ function pageOf(host: WebHost, options: WebPageOptions, open: (source: string, o
       };
     },
     viewer: () => viewers.at(-1),
+    setFreeStrokes(isWanted) {
+      if (!isClosed) {
+        host.webFreeStrokes(id, isWanted);
+      }
+    },
     go(to) {
       if (!isClosed) {
         become({ pending: { address: to, isFromPerson: true }, error: undefined });
