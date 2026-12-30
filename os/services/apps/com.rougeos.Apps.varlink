@@ -213,7 +213,7 @@ type Source (
   catalogue_missing: ?string,
   # There while the catalogue is missing or old: fetching (the service is at
   # it), offline, failed (it is tried again later) or metered (the connection
-  # costs; Refresh fetches it all the same).
+  # costs; Refresh fetches it all the same, so call that only when the person asks).
   catalogue_fetch: ?string,
   # Which source this is, under this name: another one for another address,
   # collection, key of the account's or check of it. Not for another key of the
@@ -572,7 +572,8 @@ method Refresh(source: string) -> (
 #
 # `source_mark` and `catalogue_mark` are the Source.mark and the Catalogue.mark of
 # one List, and that Catalogue's source_mark has to equal the first of them. While
-# one of the three is missing there is nothing to ask for: Refresh first.
+# one of the three is missing there is nothing to ask for: call List again, which
+# starts the fetch or says why there is none.
 #
 # The text is there only with the answer that has `end: done`. Whatever ends it
 # otherwise makes all that came before void:

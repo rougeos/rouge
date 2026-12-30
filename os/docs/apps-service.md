@@ -222,6 +222,8 @@ Nobody has to call `Refresh` for a catalogue to come. When `List` is called and 
 
 With no `catalogue_fetch` and `catalogue_missing`, call `List` again. Nothing is tried again within five minutes of the last attempt, however that ended, unless a program of the person's calls `Refresh`: from Software, a `Refresh` in that time is answered `done` with `changed: false` after one that worked, and with the failure after one that did not, `Offline` too. A fetch of the service's own that waited for its turn looks at the network again before it asks.
 
+**Call `Refresh` only when the person asks for it**, with a button. One that nobody pressed can fetch over a connection that costs, as `Refresh` counts as the person's word. `List` starts every fetch that costs nothing by itself, and says `metered` where one would cost. A catalogue that is missing or another source's can come with no `catalogue_fetch`: for up to five minutes after a fetch that worked, when the source was changed since. Then call `List` again: at the next word of `Watch`, when your window comes to the front, and once after five minutes.
+
 ### Results that are kept
 
 A store that keeps what it read, from one start to the next, has to know without the network whether it still holds. Three marks say it. Each is compared and never read, and stays the same after a restart of the service or the computer and on a new system image, for as long as what it is of does.
@@ -234,7 +236,7 @@ A store that keeps what it read, from one start to the next, has to know without
 
 **When the image changes the keys of a source, its `mark` stays and its catalogue goes**, until the next `Refresh`. So show a copy of your own only while `List` names a catalogue with the `mark` that your copy is of. That its `source_mark` was this source's is not enough.
 
-**Is the catalogue this source's?** Only when `catalogue.source_mark` is there and equals the source's `mark`. Else show nothing from it, and `Refresh`: after an address was changed, what is there is still the old address's until a `Refresh` works.
+**Is the catalogue this source's?** Only when `catalogue.source_mark` is there and equals the source's `mark`. Else show nothing from it, and call `List` again (above): after an address was changed, what is there is still the old address's until a fetch works.
 
 - The service notes the source at each `Refresh` that works, also one that finds nothing new, and only if the source's `mark` was the same before and after the fetch. A `Refresh` that fails changes nothing.
 - It is `not-known` for a catalogue that something else fetched (the `flatpak` command), one from before the service noted this, and when its note cannot be read. The next `Refresh` that works puts it right.
@@ -317,7 +319,7 @@ The catalogue's `appstream.xml.gz` as it is, in parts. It reads only what is on 
 ← {"parameters": {"end": "done"}}
 ```
 
-- **The marks** are the `mark` of the source and that of its catalogue, from one `List`. The catalogue's `source_mark` has to equal the first. While one of the three is missing there is nothing to ask for: `Refresh` first.
+- **The marks** are the `mark` of the source and that of its catalogue, from one `List`. The catalogue's `source_mark` has to equal the first. While one of the three is missing there is nothing to ask for: call `List` again, which starts the fetch or says why there is none.
 - **A part** is at most 512 KiB of the file, in base64. The whole is at most 16 MiB, and `size` says how long it is.
 - **Only `end: done` makes it a text.** It says that all of the file came and that the catalogue was this one from the first part to the last.
 
