@@ -51,7 +51,7 @@ const App: FC = () => {
   const other = usePassword();
 
   return (
-    <Window isHiddenFromCaptures={isHidden}>
+    <Window isHiddenFromCaptures={isHidden} onClose={() => process.exit(0)}>
       <Page testID="page">
         <Scroller testID="scroll">
           <Above />
@@ -60,10 +60,10 @@ const App: FC = () => {
           <Below />
         </Scroller>
         <Row>
-          <Button testID="hide" onClick={() => setIsHidden(before => !before)}>Hide</Button>
-          <Button testID="move" onClick={() => setIsMoved(before => !before)}>Move</Button>
-          <Button testID="remove" onClick={() => setIsThere(false)}>Remove</Button>
-          <Button testID="more" onClick={() => setIsOpen(true)}>More</Button>
+          <Button testID="hide" onPress={() => setIsHidden(before => !before)}>Hide</Button>
+          <Button testID="move" onPress={() => setIsMoved(before => !before)}>Move</Button>
+          <Button testID="remove" onPress={() => setIsThere(false)}>Remove</Button>
+          <Button testID="more" onPress={() => setIsOpen(true)}>More</Button>
         </Row>
         {isOpen ? (
           <Popover anchor="more" label="More" testID="popover" onClose={() => setIsOpen(false)}>
