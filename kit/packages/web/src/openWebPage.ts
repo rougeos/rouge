@@ -24,7 +24,8 @@ export interface WebState {
   readonly isLoading: boolean;
   readonly canGoBack: boolean;
   readonly canGoForward: boolean;
-  /** The page itself failed to load. */
+  /** The page itself failed to load: what failed, for as long as the engine's page about that is what the
+   *  page shows. `address` stays the last document's. Undefined while a `go` is on its way. */
   readonly error: WebError | undefined;
   /** "crashed": its process or the engine is gone, and `reload` brings it back. "closed": for good. */
   readonly life: "live" | "crashed" | "closed";
@@ -115,6 +116,7 @@ interface SaidState {
   readonly isLoading: boolean;
   readonly canGoBack: boolean;
   readonly canGoForward: boolean;
+  readonly error: WebError | null;
 }
 
 type Said =
@@ -152,6 +154,8 @@ function pageOf(host: WebHost, options: WebPageOptions, open: (source: string, o
   let id = 0;
   // What a later `go` took the place of while it was on its way: what is said of those is not of that one.
   const replaced = new Set<string>();
+  // What the engine says that the page shows of a failure. The state has it while no `go` is on its way.
+  let failed: WebError | undefined;
   let state: WebState = {
     address,
     pending: undefined,
@@ -168,6 +172,7 @@ function pageOf(host: WebHost, options: WebPageOptions, open: (source: string, o
 
   const become = (changes: Partial<WebState>) => {
     state = { ...state, ...changes };
+    state = { ...state, error: state.pending || isClosed ? undefined : failed };
     tell();
   };
 
@@ -240,12 +245,14 @@ function pageOf(host: WebHost, options: WebPageOptions, open: (source: string, o
       if (isOfReplaced(said.url)) {
         return;
       }
-      become({ error: { address: said.url, reason: said.message }, pending: undefined });
+      become({ pending: undefined });
       onLoadError?.(said.url, said.message);
     } else if (said.life === "closed") {
       end();
     } else {
-      const { url, title, isLoading, canGoBack, canGoForward } = said.state;
+      const { url, title, isLoading, canGoBack, canGoForward, error } = said.state;
+      // The same object while it is the same failure: an app may compare.
+      failed = error ? (failed?.address === error.address && failed.reason === error.reason ? failed : error) : undefined;
       // The wait is over when another document is there, or the loading has ended.
       const hasEnded = state.isLoading && !isLoading;
       // A replaced address that arrives is shown, and ends no wait; one that was there and ends its load does.
@@ -258,7 +265,6 @@ function pageOf(host: WebHost, options: WebPageOptions, open: (source: string, o
         canGoBack,
         canGoForward,
         pending: isDone || isStopped ? undefined : state.pending,
-        error: isLoading && !state.isLoading ? undefined : state.error,
         life: isStopped ? "crashed" : "live",
         isAnswering: said.life !== "silent",
       });
@@ -267,11 +273,11 @@ function pageOf(host: WebHost, options: WebPageOptions, open: (source: string, o
 
   const isOfReplaced = (at: string) => !!state.pending && replaced.has(written(at)) && written(at) !== written(state.pending.address);
 
-  // Asked for by hand: it takes the place of what was on its way, and of what failed.
+  // Asked for by hand: it takes the place of what was on its way. What failed stays until a document is there.
   const command = (what: "back" | "forward" | "reload" | "stop") => {
     if (!isClosed) {
       replaced.clear();
-      become({ pending: undefined, error: undefined });
+      become({ pending: undefined });
       host.webCommand(id, what);
     }
   };
@@ -325,7 +331,7 @@ function pageOf(host: WebHost, options: WebPageOptions, open: (source: string, o
           replaced.clear();
         }
         replaced.delete(written(to));
-        become({ pending: { address: to, isFromPerson: true }, error: undefined });
+        become({ pending: { address: to, isFromPerson: true } });
         host.webNavigate(id, to);
       }
     },

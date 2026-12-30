@@ -5,6 +5,8 @@
 - `move`: a page goes to another view with its history, its scroll place and a half-written form;
 - `hidden`: a page that no view shows keeps running and stops drawing, and draws again when shown;
 - `history`: a followed link, back and forward;
+- `error`: the address that was not loaded is told for as long as the engine's page about it is shown, also
+  as the first one of a page, and never for a page that the engine does not show one for;
 - `new`: a link for a new window is refused unless the app takes the page, which keeps its opener.
 
 The pages come from a server of this script's, on this computer only.
@@ -12,7 +14,7 @@ The pages come from a server of this script's, on this computer only.
     KIT_WEB_ENGINE=…/kit-web-engine python3 packages/web/test/web_real.py
 
 Exit status: the number of failures."""
-import http.server, os, sys, tempfile, threading, time
+import http.server, os, socket, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -44,14 +46,28 @@ say();
 COLOURS = {"/one": ("#00c000", (0, 192, 0)), "/two": ("#c000c0", (192, 0, 192)), "/three": ("#c0c000", (0, 0, 192))}
 
 
+# Pages that go on by themselves: to where nothing answers, and to a scheme that nothing opens.
+LEAVES = """<!doctype html><title>%s</title><script>setTimeout(() => location.href = "%s", 500)</script>"""
+
+
 class Page(http.server.BaseHTTPRequestHandler):
-    def do_GET(self):
-        body = (PAGE % COLOURS.get(self.path, ("white",))[0]).encode()
+    def send(self, body):
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def do_GET(self):
+        if self.path == "/slow":
+            time.sleep(30)
+            return
+        if self.path == "/leaves":
+            return self.send((LEAVES % ("leaves", self.server.refused)).encode())
+        if self.path == "/astray":
+            return self.send((LEAVES % ("astray", "nope://other.example/")).encode())
+        body = (PAGE % COLOURS.get(self.path, ("white",))[0]).encode()
+        self.send(body)
 
     def log_message(self, *_):
         pass
@@ -89,10 +105,66 @@ def press(a, id, down):
     time.sleep(0.3)
 
 
+def errors(base, refused):
+    """A page that was opened on an empty one, as a browser opens its first."""
+    at = lambda a: (out(a, "address"), out(a, "error-at"), out(a, "pending"))
+    for which, astray in (("", "/astray"), (".from-a-page", "/leaves")):
+        a = App(bundle=BUNDLE, size="760x780", painter="shipped",
+                env={"KIT_WEB_ENGINE": os.environ["KIT_WEB_ENGINE"], "WEB_START": "about:blank", "WEB_NEXT": f"{base}/two",
+                     "WEB_REFUSED": refused, "WEB_SLOW": f"{base}/slow", "WEB_ASTRAY": base + astray})
+        try:
+            a.wait_first_frame(60)
+            a.wait_sockets()
+            wait_for(lambda: out(a, "address") == "about:blank" and out(a, "history") == "- -", 100)
+            time.sleep(2.0)
+
+            def holds(name, want, seconds=4.0):
+                there = wait_for(lambda: at(a) == want, 60)
+                # The engine's page loads once more about a second later.
+                time.sleep(seconds)
+                check(f"web.real.error.{name}{which}", there and at(a) == want, (want, at(a), out(a, "history"), out(a, "title")))
+
+            if which:
+                # What a page does by itself: over its document, to where nothing answers.
+                a.inspect.act("astray")
+                holds("over-its-document", (f"{base}/leaves", refused, "-"))
+                continue
+            a.inspect.act("refused")
+            holds("first", ("about:blank", refused, "-"))
+            a.inspect.act("move")
+            a.inspect.act("away")
+            time.sleep(1.0)
+            a.inspect.act("away")
+            holds("in-another-view", ("about:blank", refused, "-"), 2.0)
+            a.inspect.act("slow")
+            holds("asked-for-another", ("about:blank", "-", f"{base}/slow"), 1.0)
+            a.inspect.act("stop")
+            holds("stopped", ("about:blank", refused, "-"), 2.0)
+            a.inspect.act("go")
+            holds("corrected", (f"{base}/two", "-", "-"), 2.0)
+            a.inspect.act("refused")
+            holds("over-a-document", (f"{base}/two", refused, "-"))
+            a.inspect.act("back")
+            holds("back", (f"{base}/two", "-", "-"), 2.0)
+            a.inspect.act("refused")
+            a.inspect.act("go")
+            holds("replaced", (f"{base}/two", "-", "-"))
+            # To a scheme that nothing opens: the engine shows its page for that too.
+            a.inspect.act("astray")
+            holds("unknown-scheme", (f"{base}/astray", "nope://other.example/", "-"))
+        finally:
+            a.stop()
+
+
 def main():
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Page)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_port}"
+    # A port that was free a moment ago: nothing listens there.
+    with socket.socket() as free:
+        free.bind(("127.0.0.1", 0))
+        refused = server.refused = f"http://127.0.0.1:{free.getsockname()[1]}/not-there?q=1#part"
+    errors(base, refused)
     # The painter as shipped: the checks' own draws no surface.
     a = App(bundle=BUNDLE, size="760x780", painter="shipped",
             env={"KIT_WEB_ENGINE": os.environ["KIT_WEB_ENGINE"], "WEB_START": f"{base}/one", "WEB_NEXT": f"{base}/two"})
