@@ -482,6 +482,7 @@ fn a_page_gets_no_more_windows_than_may_wait() {
     let app = App::new(&folder, &server);
     let mut page = app.open("default", "/many");
     page.until("the page", |p| p.title == "ready" && p.pictures);
+    std::thread::sleep(Duration::from_millis(500));
     // The window that each press gets: none for the address that is too long, then eight that wait for the app,
     // and none past them.
     for (press, windows) in (1..).zip([0, 1, 2, 3, 4, 5, 6, 7, 8, 8, 8]) {
