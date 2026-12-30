@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T04:28Z
+updated: 2026-12-30T04:37Z
 blocked: Waiting for the Kit control and two-way connection in T2721 and T2723. Connect the local frame code to the image 31 service when those interfaces arrive. Installed sandbox access needs OS T2722, planned for image 32. No host shell fallback.
 parent: T118
 priority: high
@@ -38,3 +38,5 @@ Follow D502 and T458. Confirm how Terminal enters the chosen environment with OS
   - Compared both directions with the actual Rust frame module from image 31 candidate 2891fff53d. Terminal read 5 MiB of history, a new size, live output and the exit status in one chunk, in 71-byte chunks and in 64 KiB chunks. The OS reader accepted 1,048,587 input bytes, a resize and a detach.
   - This covers the wire format only. A real running shell, selection and clipboard use still need the control and connection.
 - 2026-12-30T04:28Z blocked: Waiting for the Kit control and two-way connection in T2721 and T2723. Connect the local frame code to the image 31 service when those interfaces arrive. Installed sandbox access needs OS T2722, planned for image 32. No host shell fallback.
+- 2026-12-30T04:37Z OS confirmed the image 32 target in T2722. The image’s own com.rougeos.Terminal will request just xdg-run/rouge-environments/sessions.sock:ro. No personal files are required. Kit has the declaration in T2723.
+  - Read any refusal even if the first write fails. A client outside the sandbox on image 31 can check the protocol, but the installed trial must use the image’s own Terminal.

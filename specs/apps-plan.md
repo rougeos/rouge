@@ -58,7 +58,7 @@ On image 29, leave App Permissions open during a service restart (T2618). Verify
 
 Revise the first setup preview (T497). Use the lock screen’s Accessibility menu, show the Wi-Fi password step and let people find a time zone by a nearby city such as San Francisco. Center the recovery check and the appearance choices. Show the selected wallpaper, visible accent colors and Light and Dark previews. Kit reviews the shared avatar border (T2594) and compares lock screen controls (T2595) separately.
 
-While installed checks wait, compare Notes with one editor and the shared sidebar row (T496, T791, T1593). The first paragraph supplies the title. Try Search and New Note together with the list in a narrow window. Use temporary notes for this design round. Keep conversion of existing libraries separate (T2241).
+While installed checks wait, compare Notes with one editor and the shared sidebar row (T496, T791, T1593). The first paragraph supplies the title. Place Search and New Note in the top toolbar and check both at the minimum window width. Use temporary notes for this design round. Keep conversion of existing libraries separate (T2241).
 
 Settings opens on the test PC from the launcher, dock and system menu (T2387). On a clean install, change a live setting and compare Power and Sound with the desktop controls (T498). Check that missing hardware and an unavailable service look different. Ship working pages while the visual review in T372 continues.
 

@@ -5,11 +5,12 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T03:45Z
-blocked: Waiting for the owner to review the single editor and sidebar in iteration 3. Stored libraries still use the original format.
+updated: 2026-12-30T04:36Z
+blocked: Waiting for the owner’s review of the toolbar in iteration 4. Stored library conversion remains separate in T2241.
 waiting: the owner
 parent: T118
-preview: canvas kit/t496-editor-preview: Apps/Notes/Local library; Apps/Notes/Long note; Apps/Notes/Unsaved changes at minimum size
+preview: canvas kit/t496-editor-preview: Apps/Notes/Local library; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Unsaved changes at minimum size
+priority: high
 ---
 
 ## Goal
@@ -33,6 +34,11 @@ Start with durable notes in one local library. Preserve library identity so a se
   - Try renaming Saturday by the sea, then search for sandwiches. Clear the search and use the pencil to start a new note.
   - The examples reset when you close the preview. The narrow example shows a failed save so you can try Retry.
   - your turn: Please tell me how the sidebar spacing and single editor feel, and what you’d change.
+- 2026-12-30T03:28Z owner: Yeah that's good. But move the search and compose button to the top toolbar.
+- 2026-12-30T04:33Z agent, state: I’ll move Search and New Note into the top toolbar and check that both fit in the narrow window.
+- 2026-12-30T04:36Z agent, iteration 4: Search and the New Note pencil are now at the top right of the window. The sidebar starts with the first note.
+  - Reopen the preview and compare Local library with Local library at minimum size. Does the toolbar placement work in both?
+  - the canvas around it is older than main's
 
 ## Done when
 
@@ -118,3 +124,15 @@ Start with durable notes in one local library. Preserve library identity so a se
 - 2026-12-29T03:45Z Iteration 3 on kit/t496-editor-preview at ba31c2e70d pairs T791 with the T1593 comparison row and the T1616 preview window fix. Notes and the focused canvas passed their type checks. All eight examples drew in light and dark. I inspected the short note, long note, empty library and narrow save warning.
   - This is a design preview with temporary notes. Live typing, search, focus and Retry still need hands-on review. No change to existing libraries or to the installed app. T2241 tracks conversion.
 - 2026-12-29T03:45Z blocked: Waiting for the owner to review the single editor and sidebar in iteration 3. Stored libraries still use the original format.
+- 2026-12-30T00:54Z priority: high
+- 2026-12-30T04:33Z unblocked
+- 2026-12-30T04:33Z The owner, 30 December 2026 UTC
+  - “Yeah that's good. But move the search and compose button to the top toolbar.”
+  - Keep the shared sidebar rows and single editor. Move both controls in the temporary preview only.
+- 2026-12-30T04:35Z preview: canvas kit/t496-editor-preview: Apps/Notes/Local library; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Unsaved changes at minimum size
+- 2026-12-30T04:35Z Iteration 4 at 5b29fb0772 moves Search and the New Note pencil to the right of the top toolbar. The sidebar starts with notes. Added the narrow library to the preview so the pencil can be tried without a save failure.
+  - The Notes and focused canvas type checks passed. All eight examples drew at 1× and 2× in light and dark. I inspected the 860 and 600 point windows, including the disabled pencil while a failed save awaits Retry.
+  - The preview uses temporary notes. No change to saved libraries. Live input and the installed app still need verification after design approval.
+- 2026-12-30T04:36Z The board flags the older T1616 change after applying the T2557 tabs. Compared the files. The 720 × 400 minimum and close handling are intact. Only one line of the T1616 comment changed.
+  - Compared with af1b0c1da3, the three canvas files differ only in the toolbar subtitle color token used by this older branch. Posting with the older canvas notice.
+- 2026-12-30T04:36Z blocked: Waiting for the owner’s review of the toolbar in iteration 4. Stored library conversion remains separate in T2241.
