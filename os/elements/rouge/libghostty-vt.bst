@@ -12,7 +12,7 @@
 # C++ compiler inside Zig, which ours has not), and no pictures in the
 # terminal (the same, for their decoder).
 #
-# The library's own tests run here. Left out: the compilation of
+# The library's own tests run here, in Debug. Left out: the compilation of
 # <ghostty/vt.h> as C11, C23 and C++17, which Zig's own C compiler does; the
 # same three are done below with clang (patches/ghostty/0002).
 kind: manual
@@ -46,7 +46,7 @@ variables:
   licensedir: '%{datadir}/licenses/rouge/libghostty-vt'
   vt-flags: >-
     --system .deps --prefix %{prefix} --prefix-lib-dir lib/%{gcc_triplet}
-    -Demit-lib-vt -Dsimd=false -Dcpu=baseline -Doptimize=ReleaseSafe
+    -Demit-lib-vt -Dsimd=false -Dcpu=baseline
     -Dvt-features=-kitty-graphics
 
 config:
@@ -58,8 +58,11 @@ config:
     rm -r .rouge-patches
 
   build-commands:
-  - DESTDIR="$PWD/.out" "%{zig}" build -j${JOBS} %{vt-flags}
-  # The library's own tests, in the same mode as the library.
+  - DESTDIR="$PWD/.out" "%{zig}" build -j${JOBS} %{vt-flags} -Doptimize=ReleaseSafe
+  # The library's own tests, in Zig's Debug mode and not as the library is
+  # built: some of them call checks that exist only there, and do not compile
+  # otherwise. So they say nothing about the ReleaseSafe archive; the link
+  # check below is on the archive that is installed.
   - '"%{zig}" build test-lib-vt -j${JOBS} -Dtest-shards=${JOBS} %{vt-flags} --summary all'
   - |
     set -eu
