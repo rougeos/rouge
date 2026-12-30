@@ -67,6 +67,7 @@ def launch(home, desktop, accounts_socket=None, *, device=None, language="en", p
             "methods": [{"typing": "korean"}, {"layout": "fr"}, {"typing": "pinyin"}],
         } if desktop else None),
         "computer": reading("computer", "computer.keyboard", None),
+        "reopen": reading("reopen", "reopen.settings", {} if desktop else None),
         "power": reading("power", "power.battery", {"isPresent": False} if desktop else None),
         "sound": reading("sound", "sound.output", {
             "isPresent": True, "volume": 0.4, "isMuted": False, **device,
@@ -106,6 +107,8 @@ def exercise(home, desktop):
             expect(app, "no-sound", "sound-status-label", "Sound service unavailable")
             controls = [key for key in ("settings-sound-volume-knob", "settings-sound-mute") if node(app, key)]
             check("settings.no-controls", not controls, controls)
+            click(app, "settings-area-general")
+            expect(app, "no-reopen-service", "title", "General")
         else:
             expect(app, "reopen", "title", "Sound")
             expect(app, "level", "sound-volume-row-value", "40%")
@@ -117,6 +120,10 @@ def exercise(home, desktop):
             expect(app, "desktop", "title", "Power")
             expect(app, "no-battery", "battery-status-label", "No battery detected")
             capture(app, "power")
+            click(app, "settings-area-general")
+            expect(app, "general", "title", "General")
+            expect(app, "general.reopen", "reopen-row-label", "Open Apps Again When You Sign In")
+            capture(app, "general")
     finally:
         app.stop()
 

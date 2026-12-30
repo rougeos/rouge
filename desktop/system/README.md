@@ -83,6 +83,14 @@ One source, `screen.settings`: how long with no input until the screen locks and
 anything else, is ten minutes. The compositor reads the file. The value, the writes and what becomes of
 a file that cannot be taken are as in `appearance` below.
 
+### `reopen`
+
+One source, `reopen.settings`: whether the apps that were open are opened again at the next sign-in
+(T1806), `~/config/desktop/reopen.json`, `{"isReopeningApps": false}` or `true`. Not set, and anything
+else, is yes. Settings writes it, the desktop's program tells the compositor, and the question before a
+restart or a sign-out has no box while it is off. The value, the writes and what becomes of a file that
+cannot be taken are as in `appearance` below.
+
 ### `network`
 
 One source, `network.settings`: whether the desktop looks for a sign-in page after it joins a network,

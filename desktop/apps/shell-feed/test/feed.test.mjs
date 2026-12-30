@@ -160,6 +160,16 @@ if (process.argv[2] === "area") {
     if (view === "shortcuts") goToLauncherView("apps");
     else sayLauncherDrawn(number);
   });
+} else if (process.argv[2] === "reopen") {
+  globalThis.__kitShellFeed = 3;
+  const { sayReopenAfterEnd, sayReopenSetting, watchCapsLock } = await import("../src/index.ts");
+  watchCapsLock((isOn) => {
+    process.stdout.write(`SAW ${JSON.stringify(isOn ?? null)}\n`);
+    if (isOn === true) {
+      sayReopenSetting(false);
+      sayReopenAfterEnd(true);
+    }
+  });
 } else if (process.argv[2] === "apps") {
   globalThis.__kitShellFeed = 3;
   const { askApps, endProgram, watchApps } = await import("../src/index.ts");
@@ -404,6 +414,11 @@ if (process.argv[2] === "area") {
     assert.deepEqual(saw, ["apps", "closed", "shortcuts", "opened", "apps", "closed", "shortcuts", "opened"]);
     const [turns, drawn] = ['{"launcher":"open","view":"apps"}\n', (n) => `{"launcher":"drawn","n":${n}}\n`];
     assert.equal(back, drawn(0) + turns + drawn(2) + turns);
+  });
+
+  test("the setting of opening apps again, and the word for one end, are lines of their own (T1806)", async () => {
+    const { back } = await seen([`{"feed":1}\n`, `{"focus":null,"capsLock":true}\n`], "reopen");
+    assert.equal(back, '{"restore":"setting","on":false}\n{"restore":"end","on":true}\n');
   });
 
   test("how each app is comes whole at each change, and the program can ask and end (T662)", async () => {

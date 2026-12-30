@@ -11,6 +11,8 @@
 //!   compositor reads it.
 //! - `network.settings`, `network.json`: whether the desktop looks for sign-in pages (T2160). A
 //!   file of this one that cannot be taken is told as not known, never as nothing set.
+//! - `reopen.settings`, `reopen.json`: whether the apps that were open are opened again at the next
+//!   sign-in (T1806). Nothing set is yes. The desktop's program reads it and tells the compositor.
 //! - `wallpaper.settings`, `wallpaper.json`: the desktop's picture (T1528). The compositor reads it.
 //!   What a write of it names is a file to make a copy of first: wallpaper.rs.
 //!
@@ -54,6 +56,7 @@ pub const APPEARANCE: Kind = Kind { family: "appearance", source: "appearance.se
 pub const KEYBOARD: Kind = Kind { family: "keyboard", source: "keyboard.settings", file: "keyboard.json", takes: keyboard, is_unknown_when_bad: false, told: as_set };
 pub const SCREEN: Kind = Kind { family: "screen", source: "screen.settings", file: "screen.json", takes: screen, is_unknown_when_bad: false, told: as_set };
 pub const NETWORK: Kind = Kind { family: "network", source: "network.settings", file: "network.json", takes: network, is_unknown_when_bad: true, told: as_set };
+pub const REOPEN: Kind = Kind { family: "reopen", source: "reopen.settings", file: "reopen.json", takes: reopen, is_unknown_when_bad: false, told: as_set };
 pub const WALLPAPER: Kind =
     Kind { family: "wallpaper", source: "wallpaper.settings", file: "wallpaper.json", takes: wallpaper::takes, is_unknown_when_bad: false, told: wallpaper::told };
 
@@ -248,6 +251,10 @@ fn screen(key: &str, value: &Json) -> Option<bool> {
 
 fn network(key: &str, value: &Json) -> Option<bool> {
     (key == "isSignInCheckOn").then(|| value.is_boolean())
+}
+
+fn reopen(key: &str, value: &Json) -> Option<bool> {
+    (key == "isReopeningApps").then(|| value.is_boolean())
 }
 
 /// The keys of ours that are set to something understood. Every other is the default.

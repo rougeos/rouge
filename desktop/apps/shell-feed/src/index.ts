@@ -43,7 +43,8 @@
 //   also says `"restore":{"start":["org.example.Mail"],"offer":[],…}`: the apps to start now, in that
 //   order, and those that did not come back by themselves and are offered to the person. Each of the
 //   first stays there until the program says `{"restore":"started","id":"…"}` or `"failed"`; the offer
-//   until it says `{"restore":"open"}` or `"dismiss"`, 7 days at most.
+//   until it says `{"restore":"open"}` or `"dismiss"`, 7 days at most. It says the person's setting as
+//   `{"restore":"setting","on":true}`, and their answer for one end as `{"restore":"end","on":false}`.
 //
 // - For the piece that has the column (`area`, T1731), the state line also says
 //   `"area":{"end":392,"backs":2}`: how far the desktop's end edge is in, and how many asks are over.
@@ -1412,6 +1413,28 @@ export function sayOfApp(word: "started" | "failed", id: string): void {
   } catch (e) {
     log(`[shell-feed] the compositor could not be told of an app of the last session: ${(e as Error).message}`);
   }
+}
+
+function sayOfReopening(word: "setting" | "end", isOn: boolean): void {
+  const fd = shellFeed();
+  if (fd === undefined) {
+    return;
+  }
+  try {
+    writeSync(fd, `${JSON.stringify({ restore: word, on: isOn })}\n`);
+  } catch (e) {
+    log(`[shell-feed] the compositor could not be told whether apps are opened again: ${(e as Error).message}`);
+  }
+}
+
+/** Says the person's setting, whether the apps that were open are opened again (T1806). */
+export function sayReopenSetting(isOn: boolean): void {
+  sayOfReopening("setting", isOn);
+}
+
+/** Says the answer for the end that is coming, and no other: the box in the question before it. */
+export function sayReopenAfterEnd(isOn: boolean): void {
+  sayOfReopening("end", isOn);
 }
 
 /** The choice of an app now (undefined: none is made), and each change of it; returns the way to
