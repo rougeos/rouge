@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw  # noqa: E402
 
 OUT = os.environ.get("KIT_JOB_FILES") or os.path.join(KIT, "tests", "results", "tabs")
 os.makedirs(OUT, exist_ok=True)
-IDS = ["s1", "s2"] + [f"several-new-{i}" for i in range(1, 12)] + ["o1", "one-new-12", "one-new-13"]
+IDS = ["s1", "s2", "o1"] + [f"several-new-{i}" for i in range(1, 17)] + [f"one-new-{i}" for i in range(5, 14)]
 WATCH = ",".join([f"tabs-{i}-{p}" for i in IDS for p in ("place", "title")]
                  + ["tabs-raised", "tabs-new", "tabs-sessions", "tabs-split-right"])
 
@@ -308,6 +308,12 @@ def strips():
     for _ in range(3):
         click("tabs-new", 0.7)
     strip("add-narrow-scrolled", add_scrolled)
+
+    def close_scrolled():
+        last = [n["id"] for n in walk(a.tree(), []) if n["role"] == "tab"][-1]
+        click(last + "-close")
+        away()
+    strip("close-narrow-scrolled", close_scrolled)
     click("tabs-narrow", 0.8)
 
 

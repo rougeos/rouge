@@ -46,6 +46,12 @@ interface Shown {
   readonly width?: number;
 }
 
+interface Room {
+  readonly before: number;
+  /** The width the row of tabs is held at. */
+  readonly width: number;
+}
+
 interface Drawn {
   /** The ids the app gave. */
   readonly ids: readonly string[];
@@ -54,6 +60,10 @@ interface Drawn {
   readonly entering: readonly string[];
   /** The raised look stays here until the tabs begin to move. */
   readonly selected: string | undefined;
+  /** Room before the first tab, which lets tabs that scroll move with the rest (see the effects). */
+  readonly room?: Room;
+  /** This commit lands with no motion: it changes what is scrolled, not what is seen. */
+  readonly isLanding?: boolean;
   /** Another one for another list: its tabs are new elements, so nothing travels to them. */
   readonly list: number;
 }
@@ -67,6 +77,8 @@ const CLOSED_AFTER_MS = 500;
 
 // How long the move waits for the frame before it, in a window that draws none.
 const DRAWN_WITHIN_MS = 100;
+
+const LEAST_WIDTH = 120;
 
 //
 // Props.
@@ -123,6 +135,17 @@ const UnderRow = tiwi.view`
   flex
   flex-row
   items-stretch
+`;
+
+const Room = tiwi.view`
+  shrink-0
+
+  ${{
+    motion: {
+      moving: `motion-resize`,
+      still: ``,
+    },
+  }}
 `;
 
 // A tab's place, the same in the row of tabs and in the row under them.
@@ -248,6 +271,9 @@ export const Tabs: FC<TabsProps> = props => {
   const metrics = useMetrics(controlSize);
   const strip = useRef<HostNode>(null);
   const nodes = useRef(new Map<string, HostNode>());
+  const places = useRef(new Map<string, HostNode>());
+  const scroller = useRef<HostNode>(null);
+  const offset = useRef(0);
   const [drawn, setDrawn] = useState<Drawn>(() => ({
     ids: tabs.map(tab => tab.id), shown: tabs.map(tab => ({ tab, isGone: false })), entering: [], selected, list: 0,
   }));
@@ -290,41 +316,78 @@ export const Tabs: FC<TabsProps> = props => {
     setDrawn({ ...drawn, selected });
   }
 
+  // What moves next waits for the frame before it. Where the tabs scroll, the row is also given room
+  // before its first tab: the scroll position is put where it will end, which lands at once, and the
+  // room then shrinks (a tab added) or grows (one closed) with the motion, so nothing jumps.
   useLayoutEffect(() => {
     if (!isPending) {
       return;
     }
     let isDone = false;
+    let isCanceled = false;
     const move = async () => {
-      if (isDone) {
+      if (isDone || isCanceled) {
         return;
       }
       isDone = true;
       const closed = drawn.shown.filter(item => item.isGone && item.width === undefined).map(item => item.tab.id);
       const widths = new Map(await Promise.all(closed.map(async id => {
-        const node = nodes.current.get(id);
+        const node = places.current.get(id);
         const rect = node ? await native.rect(node) : null;
         return [id, rect?.[2] ?? 0] as const;
       })));
+      const view = scroller.current ? (await native.rect(scroller.current))?.[2] ?? 0 : 0;
+      if (isCanceled) {
+        return;
+      }
+      const after = Math.max(view, drawn.ids.length * LEAST_WIDTH);
+      const before = Math.max(view, drawn.shown.filter(item => !drawn.entering.includes(item.tab.id)).length * LEAST_WIDTH);
+      const grow = () => setDrawn(last => ({
+        ...last,
+        isLanding: false,
+        room: undefined,
+        entering: last.entering.filter(id => !drawn.entering.includes(id)),
+      }));
+      const added = drawn.entering.length;
+      const isAppended = added > 0 && drawn.shown.slice(-added).every(item => drawn.entering.includes(item.tab.id));
+      const ahead = after - view - offset.current;
+      if (isAppended && ahead > 0 && scroller.current) {
+        setDrawn(last => ({ ...last, isLanding: true, room: { before: ahead, width: before + ahead } }));
+        native.scrollTo(scroller.current, after - view, 0);
+        void notifyOnNextCommit().then(grow);
+        setTimeout(grow, DRAWN_WITHIN_MS);
+        return;
+      }
+      if (added > 0) {
+        grow();
+        return;
+      }
+      const past = offset.current - (after - view);
       setDrawn(last => ({
         ...last,
-        entering: last.entering.filter(id => !drawn.entering.includes(id)),
+        room: past > 0 ? { before: past, width: offset.current + view } : undefined,
         shown: last.shown.map(item => widths.has(item.tab.id) ? { ...item, width: widths.get(item.tab.id) } : item),
       }));
     };
     void notifyOnNextCommit().then(move);
     const timer = setTimeout(move, DRAWN_WITHIN_MS);
     return () => {
-      isDone = true;
+      isCanceled = !isDone;
       clearTimeout(timer);
     };
   }, [drawn.ids]);
 
+  // Closed tabs that have shrunk to nothing go, and the room made for them with them.
   useEffect(() => {
-    if (!drawn.shown.some(item => item.isGone)) {
+    if (!drawn.shown.some(item => item.isGone && item.width !== undefined)) {
       return;
     }
-    const timer = setTimeout(() => setDrawn(last => ({ ...last, shown: last.shown.filter(item => !item.isGone) })), CLOSED_AFTER_MS);
+    const timer = setTimeout(() => {
+      if (drawn.room && scroller.current) {
+        native.scrollTo(scroller.current, Math.max(0, offset.current - drawn.room.before), 0);
+      }
+      setDrawn(last => ({ ...last, room: undefined, isLanding: !!last.room, shown: last.shown.filter(item => !item.isGone) }));
+    }, CLOSED_AFTER_MS);
     return () => clearTimeout(timer);
   }, [drawn.shown]);
 
@@ -340,7 +403,8 @@ export const Tabs: FC<TabsProps> = props => {
   const items = drawn.shown.map(item => ({ ...item, tab: current.get(item.tab.id) ?? item.tab, isGone: item.isGone || !current.has(item.tab.id) }));
   const isAlone = !!isHiddenWhenAlone && tabs.length === 1 && items.length === 1;
   const look = isPending ? drawn.selected : selected;
-  const motion = isMotionReduced ? "still" : "moving";
+  const motion = isMotionReduced || drawn.isLanding ? "still" : "moving";
+  const room = drawn.room ? <Room $motion={motion} style={{ w: drawn.room.before }} /> : <Room $motion={motion} />;
 
   const close = (id: string) => {
     const at = ids.indexOf(id);
@@ -349,10 +413,14 @@ export const Tabs: FC<TabsProps> = props => {
 
   return (
     <Strip role="none" ref={strip} testID={testID}>
-      <Scroller role="none" horizontal scrollBar={false} style={{ h: metrics.height }}>
-        <Content key={drawn.list} role="none" style={{ h: metrics.height }}>
+      <Scroller role="none" ref={scroller} measure horizontal scrollBar={false} style={{ h: metrics.height }}
+        onScroll={(at: { x: number }) => {
+          offset.current = at.x;
+        }}>
+        <Content key={drawn.list} role="none" style={{ h: metrics.height, min_w: drawn.room?.width }}>
           {isAlone ? undefined : (
             <UnderRow aria-hidden>
+              {room}
               {items.map((item, i) => {
                 const id = item.tab.id;
                 const isNone = item.width !== undefined && item.isGone || drawn.entering.includes(id);
@@ -369,13 +437,19 @@ export const Tabs: FC<TabsProps> = props => {
             </UnderRow>
           )}
           <Content role="tablist" aria-label={label} focusGroup focusFollows>
+            {room}
             {isAlone ? undefined : items.map(item => {
               const { id, title, icon } = item.tab;
               const isSelected = id === selected && !item.isGone;
               const isClosing = item.isGone && item.width !== undefined;
               const isNone = isClosing || drawn.entering.includes(id);
               return (
-                <Place key={id} $width={isNone ? "none" : "full"} $motion={motion} aria-hidden={item.isGone}
+                <Place key={id} $width={isNone ? "none" : "full"} $motion={motion} aria-hidden={item.isGone} measure
+                  ref={(node: HostNode | null) => {
+                    if (node) {
+                      places.current.set(id, node);
+                    }
+                  }}
                   testID={testID && `${testID}-${id}-place`}>
                   <TabFrame
                     ref={(node: HostNode | null) => {
