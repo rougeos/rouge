@@ -314,6 +314,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D465](D465-who-saved-a-network-may-forget-it.md) | Whoever saved a network may forget it, and an administrator any | decided | 2026-12-28 |
 | [D466](D466-choosing-and-losing-a-vpn.md) | Any app may offer a VPN, one is on at a time, and Settings has a page for it | decided | 2026-12-28 |
 | [D467](D467-finding-where-the-computer-is.md) | Finding where the computer is goes through a service of ours, offered at the first start | decided | 2026-12-28 |
+| [D565](D565-small-services-on-one-cloudflare-worker.md) | Our small services run on one Cloudflare Worker for now | decided | 2026-12-29 |
 | [D468](D468-zigs-one-compiled-file.md) | Our build may start from the one compiled file in Zig's own source package | decided | 2026-12-28 |
 | [D469](D469-programs-may-take-text-from-a-typing-method.md) | A program may take text from the typing method a person has added | decided | 2026-12-28 |
 | [D470](D470-folders-on-a-server-first-version.md) | Using folders on a server comes first; serving folders and company accounts come later | decided | 2026-12-28 |

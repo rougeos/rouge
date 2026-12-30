@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-30T01:07Z
+updated: 2026-12-30T02:47Z
 parent: T1901
 ---
 
@@ -127,3 +127,4 @@ Whoever builds it has not read NetworkManager's code (D411).
   - Tried with restarts, power cuts and killed programs on both processors: 66 checks each, all pass.
   - Every image keeps today's manager as its default.
   - Left: a run on an image that was built with it, then the test PC, sleep during the ten minutes, and USB modems.
+- 2026-12-30T02:47Z The first stage is written and reviewed, and waits for image 32, whose run holds its tests on an image. Nobody is at work on it until then.
