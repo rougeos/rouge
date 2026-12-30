@@ -2704,8 +2704,8 @@ What a client can and cannot do today:
     window is closed), any client's new window takes it.
 - An open window comes forward by itself only with an activation token (xdg-activation,
   `src/activation.rs`; the rule and its reasons are in `docs/activation.md`). A token stands for
-  the person's last press, a click or a key: it is good once, for at most 10 s, and only while
-  that press is still the last one. A request that names no such press gets a token that looks the
+  the person's last press, a click or a key: it is good once, for at most 10 s (60 s for an app
+  that the press started from the desktop), and only while that press is still the last one. A request that names no such press gets a token that looks the
   same and opens nothing; a window that uses one keeps its place and is marked as asking for
   attention (`attention` in the control socket's `windows`) until it has the keyboard. At most 16
   tokens are kept for a process, whatever its connections, or for an app in a sandbox with all its
