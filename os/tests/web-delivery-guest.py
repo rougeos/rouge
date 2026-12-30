@@ -172,6 +172,9 @@ def draws(user):
     # The development session's own apps lie over a window that opens under them.
     u("systemctl --user stop 'app-com.rougeos.Demo@*.service' 'app-com.rougeos.Tasks@*.service'")
     said = start(u)
+    # PLANTED (T2435): the engine's program is ended once, soon after its start.
+    sh("pkill -ABRT -f '^/app/lib/web-engine/kit-web-engine$'")
+    time.sleep(8)
     note("the windows", u.windows("title", "focused", "in_sight", "width", "height"))
     note("the processes", sh("ps -eo pid,ppid,stat,args | grep -E 'web-engine|kit|type=' | grep -v grep | cut -c1-220")[1])
     checks["the app's page is drawn and reports its title"] = said.get("title") == "web page drawn" and "firstFrameMs" in said
