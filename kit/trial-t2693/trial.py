@@ -204,7 +204,7 @@ class App:
             env.update(SAL_USE_VCLPLUGIN="gtk3", URE_BOOTSTRAP=f"vnd.sun.star.pathname:{prog}/fundamentalrc")
             env["LD_LIBRARY_PATH"] += ":" + prog
             env["PYTHONPATH"] += ":" + prog
-            argv = [os.path.join(prog, "soffice.bin"), "--writer", "--norestore", "--nologo", "--nofirststartwizard",
+            argv = [os.path.join(prog, "soffice"), "--writer", "--norestore", "--nologo", "--nofirststartwizard",
                     f"-env:UserInstallation=file://{self.dir}/profile", "--accept=pipe,name=t2693;urp;"]
         else:
             self.server = s = toolkits.PageServer(("127.0.0.1", 0), Web); s.page, s.app = PAGE, self
@@ -225,7 +225,7 @@ class App:
         self.helper = None
         if pipe: threading.Thread(target=self.read, args=(self.p, err if APP == "ours" else None), daemon=True).start()
         wins = self.until(lambda: [w for w in self.ask(cmd="windows")["windows"] if w.get("mapped")], 90)
-        if not wins: raise RuntimeError("no window: " + self.tail())
+        if not wins: raise RuntimeError(f"no window (exit {self.p.poll()}): " + " / ".join(l.strip()[:200] for l in open(self.log, errors="replace").read().split("\n") if l.strip() and not l.startswith("["))[-600:])
         time.sleep(4)
         if APP == "office":
             open(src, "w").write(UNO)
