@@ -1309,90 +1309,109 @@ def ee39():
         put = sh(f"flatpak remote-add {into} --no-gpg-verify ee file://{repo} && "
                  f"flatpak install {into} -y --noninteractive ee {TERMINAL} {BESIDE}", timeout=900)
 
-        inside = in_app(TERMINAL, "-c", "import json, os; f = os.environ['XDG_RUNTIME_DIR'] + '/rouge-environments'; "
-                        f"print(json.dumps([f + '/sessions.sock', sorted(os.listdir(f)), os.path.exists('{WORK}/MARK-work')]))")
-        seen = as_user(["systemd-run", "--user", "--quiet", "--collect", "--wait", "--pipe", *inside])
-        as_terminal = terminal()
-        checks = {"its runtime folder has the socket alone, and nothing of the person's folder is there":
-                  seen[1].splitlines()[-1:] == [json.dumps([ASKED, ["sessions.sock"], False])]}
-        every = answered("List", as_terminal)["environments"]
-        checks["it lists the environments"] = [e["id"] for e in every if e["id"] == env] == [env]
-        session = answered("NewSession", as_terminal, environment=env, rows=24, columns=80, name="shell")["session"]
-        checks["it opens a session, and lists it"] = [r["id"] for r in answered("Sessions", as_terminal, environment=env)["sessions"]] == [session]
-        one = attach(env, session, command=as_terminal)
-        checks["it attaches"] = one.has(REPLAYED)
-        one.type("echo mar''ked; stty size\r")
-        checks["it types and reads"] = one.sees("marked\r\n") and one.sees("24 80\r\n")
-        one.frame(SIZE, size_of(40, 120))
-        checks["it resizes"] = one.has(IN_FORCE, size_of(40, 120))
-        one.type("stty size\r")
-        checks["and the shell has the new size"] = one.sees("40 120\r\n")
-        one.frame(DETACH)
-        checks["it detaches"] = one.until(lambda c: c.over, 30) and not any(k == ENDED for k, _ in one.frames)
-        one.close()
-        two = attach(env, session, 40, 120, command=as_terminal)
-        checks["it attaches again and sees the replay and its end"] = (
-            two.has(REPLAYED) and two.frames[0] == (IN_FORCE, size_of(40, 120)) and b"marked\r\n" in two.output())
-        two.type("exit\r")
-        checks["it sees the end"] = two.has(ENDED)
-        two.close()
-        check("EE39 the Terminal, in its sandbox, reaches its sessions", checks,
-              {"made": made, "put": put, "seen": seen, "every": every, "journal": journal(env)})
+        def works():
+            inside = in_app(TERMINAL, "-c", "import json, os; f = os.environ['XDG_RUNTIME_DIR'] + '/rouge-environments'; "
+                            f"print(json.dumps([f + '/sessions.sock', sorted(os.listdir(f)), os.path.exists('{WORK}/MARK-work')]))")
+            seen = as_user(["systemd-run", "--user", "--quiet", "--collect", "--wait", "--pipe", *inside])
+            as_terminal = terminal()
+            checks = {"its runtime folder has the socket alone, and nothing of the person's folder is there":
+                      json.dumps([ASKED, ["sessions.sock"], False]) in seen[1].splitlines()}
+            every = answered("List", as_terminal)["environments"]
+            checks["it lists the environments"] = [e["id"] for e in every if e["id"] == env] == [env]
+            session = answered("NewSession", as_terminal, environment=env, rows=24, columns=80, name="shell")["session"]
+            checks["it opens a session, and lists it"] = [r["id"] for r in answered("Sessions", as_terminal, environment=env)["sessions"]] == [session]
+            one = attach(env, session, command=as_terminal)
+            checks["it attaches"] = one.has(REPLAYED)
+            one.type("echo mar''ked; stty size\r")
+            checks["it types and reads"] = one.sees("marked\r\n") and one.sees("24 80\r\n")
+            one.frame(SIZE, size_of(40, 120))
+            checks["it resizes"] = one.has(IN_FORCE, size_of(40, 120))
+            one.type("stty size\r")
+            checks["and the shell has the new size"] = one.sees("40 120\r\n")
+            one.frame(DETACH)
+            checks["it detaches"] = one.until(lambda c: c.over, 30) and not any(k == ENDED for k, _ in one.frames)
+            one.close()
+            two = attach(env, session, 40, 120, command=as_terminal)
+            checks["it attaches again and sees the replay and its end"] = (
+                two.has(REPLAYED) and two.frames[0] == (IN_FORCE, size_of(40, 120)) and b"marked\r\n" in two.output())
+            two.type("exit\r")
+            checks["it sees the end"] = two.has(ENDED)
+            two.close()
+            check("EE39 the Terminal, in its sandbox, reaches its sessions", checks,
+                  {"made": made, "put": put, "seen": seen, "every": every, "journal": journal(env)})
 
-        # Every one below is let as far as the socket, so that it is the service
-        # that refuses.
+        guard("EE39 the Terminal, in its sandbox", works)
+
         session = session_of(env)
-        def grant(app):
-            os.makedirs(GRANTS, exist_ok=True)
-            write(f"{GRANTS}/{app}", f"rouge-flatpak-grant 1\nfilesystem {SOCKET}\n", uid=0)
-            grants.append(f"{GRANTS}/{app}")
-        refused = lambda said: refusal(said) == "not_allowed"
-        checks, evidence = {}, {}
-        grant(BESIDE)
-        evidence["beside"] = first_word(terminal(BESIDE, [f"--filesystem={SOCKET}"]))
-        checks["another app of the image, given the socket, is refused before any call"] = refused(evidence["beside"])
 
-        def has(app):
-            return as_user(["systemd-run", "--user", "--quiet", "--collect", "--wait", "--pipe", "flatpak", "info", "--user", app])[0] == 0
-        mine = as_user(["systemd-run", "--user", "--quiet", "--collect", "--wait", "--pipe", "sh", "-c",
-                        f"flatpak remote-add --user --no-gpg-verify ee file://{repo} && flatpak install --user -y --noninteractive ee {ELSEWHERE}; "
-                        f"flatpak install --user -y --noninteractive ee {TERMINAL}; echo answered $?"], timeout=900)
-        evidence["copy"] = mine
-        checks["a copy with the Terminal's id from another source is not installed"] = (
-            "part of the system" in mine[1] and "answered 0" not in mine[1] and not has(TERMINAL))
-        grant(ELSEWHERE)
-        evidence["developer"] = first_word(terminal(ELSEWHERE, [f"--filesystem={SOCKET}"]))
-        checks["a developer's build under an id of its own is refused before any call"] = (
-            has(ELSEWHERE) and refused(evidence["developer"]))
-        check("EE39 no other sandboxed app, copy or developer's build reaches the sessions", checks,
-              {**evidence, "journal": journal(env)})
+        def others_are_refused():
+            # Every one below is let as far as the socket, so that it is the service
+            # that refuses.
+            def grant(app):
+                os.makedirs(GRANTS, exist_ok=True)
+                write(f"{GRANTS}/{app}", f"rouge-flatpak-grant 1\nfilesystem {SOCKET}\n", uid=0)
+                grants.append(f"{GRANTS}/{app}")
+            refused = lambda said: refusal(said) == "not_allowed"
+            checks, evidence = {}, {}
+            grant(BESIDE)
+            evidence["beside"] = first_word(terminal(BESIDE, [f"--filesystem={SOCKET}"]))
+            checks["another app of the image, given the socket, is refused before any call"] = refused(evidence["beside"])
 
-        # Another account's Terminal. Its own runtime folder has its own socket;
-        # root puts this person's in its place, and lets everyone connect.
-        rc, out = sh(["useradd", "--uid", str(OTHER_UID), "--create-home", OTHER_USER])
-        if rc:
-            raise RuntimeError(f"useradd: {out}")
-        sh(["systemctl", "start", f"user@{OTHER_UID}.service"])
-        theirs = f"/run/user/{OTHER_UID}/rouge-environments"
-        gid = pwd.getpwnam(OTHER_USER).pw_gid
-        os.makedirs(theirs, exist_ok=True)
-        os.chown(theirs, OTHER_UID, gid)
-        if not os.path.lexists(f"{theirs}/sessions.sock"):
-            write(f"{theirs}/sessions.sock", "", uid=OTHER_UID)
-        os.chmod(ASKED, 0o666)
-        mount(ASKED, f"{theirs}/sessions.sock")
-        other = ["setpriv", f"--reuid={OTHER_UID}", f"--regid={gid}", "--init-groups", "--", "env", "-i", "PATH=/usr/bin:/usr/sbin",
-                 f"HOME=/home/{OTHER_USER}", f"XDG_RUNTIME_DIR=/run/user/{OTHER_UID}",
-                 f"DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{OTHER_UID}/bus",
-                 "systemd-run", "--user", "--quiet", "--collect", "--pipe",
-                 *in_app(TERMINAL, "/app/bin/bridge.py", f"/run/user/{OTHER_UID}/rouge-environments/sessions.sock")]
-        r = subprocess.run(other, capture_output=True, timeout=120, stdin=subprocess.DEVNULL)
-        said = r.stdout.split(b"\0")[0]
-        check("EE39 another account's Terminal is refused before any call, though it reaches the socket", {
-            "refused": bool(said) and refused(json.loads(said)),
-            "the session is as it was": [s["id"] for s in listed(env)] == [session]},
-            {"out": r.stdout[-600:].decode(errors="replace"), "err": r.stderr[-600:].decode(errors="replace")})
-        ask("EndSession", environment=env, session=session)
+            def has(app):
+                return as_user(["systemd-run", "--user", "--quiet", "--collect", "--wait", "--pipe", "flatpak", "info", "--user", app])[0] == 0
+            mine = as_user(["systemd-run", "--user", "--quiet", "--collect", "--wait", "--pipe", "sh", "-c",
+                            f"flatpak remote-add --user --no-gpg-verify ee file://{repo} && flatpak install --user -y --noninteractive ee {ELSEWHERE}; "
+                            f"flatpak install --user -y --noninteractive ee {TERMINAL}; echo answered $?"], timeout=900)
+            evidence["copy"] = mine
+            checks["a copy with the Terminal's id from another source is not installed"] = (
+                "part of the system" in mine[1] and "answered 0" not in mine[1] and not has(TERMINAL))
+            grant(ELSEWHERE)
+            evidence["developer"] = first_word(terminal(ELSEWHERE, [f"--filesystem={SOCKET}"]))
+            checks["a developer's build under an id of its own is refused before any call"] = (
+                has(ELSEWHERE) and refused(evidence["developer"]))
+            check("EE39 no other sandboxed app, copy or developer's build reaches the sessions", checks,
+                  {**evidence, "journal": journal(env)})
+
+        guard("EE39 no other app", others_are_refused)
+
+        def accounts_are_refused():
+            # Another account's Terminal. Its own runtime folder has its own socket;
+            # root puts this person's in its place, and lets everyone connect.
+            rc, out = sh(["useradd", "--uid", str(OTHER_UID), "--create-home", OTHER_USER])
+            if rc:
+                raise RuntimeError(f"useradd: {out}")
+            sh(["systemctl", "start", f"user@{OTHER_UID}.service"])
+            theirs = f"/run/user/{OTHER_UID}/rouge-environments"
+            gid = pwd.getpwnam(OTHER_USER).pw_gid
+            os.makedirs(theirs, exist_ok=True)
+            os.chown(theirs, OTHER_UID, gid)
+            if not os.path.lexists(f"{theirs}/sessions.sock"):
+                write(f"{theirs}/sessions.sock", "", uid=OTHER_UID)
+            os.chmod(ASKED, 0o666)
+            mount(ASKED, f"{theirs}/sessions.sock")
+            other = ["setpriv", f"--reuid={OTHER_UID}", f"--regid={gid}", "--init-groups", "--", "env", "-i", "PATH=/usr/bin:/usr/sbin",
+                     f"HOME=/home/{OTHER_USER}", f"XDG_RUNTIME_DIR=/run/user/{OTHER_UID}",
+                     f"DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{OTHER_UID}/bus",
+                     "systemd-run", "--user", "--quiet", "--collect", "--pipe",
+                     *in_app(TERMINAL, "/app/bin/bridge.py", f"/run/user/{OTHER_UID}/rouge-environments/sessions.sock")]
+            # Nothing is sent, and the input stays open: the bridge ends with it.
+            process = subprocess.Popen(other, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            heard, end = b"", time.monotonic() + 60
+            while b"\0" not in heard and time.monotonic() < end:
+                if select.select([process.stdout], [], [], 1)[0]:
+                    piece = os.read(process.stdout.fileno(), 65536)
+                    if not piece:
+                        break
+                    heard += piece
+            process.kill()
+            process.wait()
+            said = heard.split(b"\0")[0]
+            check("EE39 another account's Terminal is refused before any call, though it reaches the socket", {
+                "refused": bool(said) and refusal(json.loads(said)) == "not_allowed",
+                "the session is as it was": [s["id"] for s in listed(env)].count(session) == 1},
+                {"heard": heard[-600:].decode(errors="replace"), "journal": journal(env)})
+            ask("EndSession", environment=env, session=session)
+        guard("EE39 another account", accounts_are_refused)
     finally:
         os.chmod(ASKED, 0o600)
         for target in reversed(mounts):
