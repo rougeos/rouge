@@ -78,6 +78,6 @@ And on the design that followed: "Ship it."
 - **Checked,** each chosen file keeps its own right: the app may save those that the person can save, and reads the others. Saving over one of the others fails in the app, which says so.
 - **Not checked,** the app reads them all and saves none.
 - **A Read Only column** is in the list where the folder has an item that the person cannot save, and only in this dialog. There is no message about it.
-- **What it costs:** the choice of several files may now give an app two kinds of files at once, so an app finds out file by file. The standard request has one word for the whole answer; the desktop's part that gives out the files therefore tries each file for saving first, and then for reading alone (T2782).
+- **What it costs:** the choice of several files may now give an app two kinds of files at once, so an app finds out file by file. The standard request has one word for the whole answer, and it is "may save" as soon as one chosen file may be saved. For the others the file system refuses the save, not the portal: tried with the portal of the base as it is, no chosen file is left out, and nothing in it had to change (T2782).
 
 How it is built: [desktop/portal/docs/file-dialogs.md](../desktop/portal/docs/file-dialogs.md).

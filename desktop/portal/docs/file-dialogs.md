@@ -31,7 +31,7 @@ Read, unless it says otherwise. These shape the rest.
 | It takes **addresses** (`file:`) from the service, never descriptors | The service hands over the kernel's own path, with every byte that an address cannot hold written as `%` and two digits |
 | A file it cannot open or register is left out, and the app is still told "done" (0) | The service checks first that the person can read each one. For `SaveFiles` the names and the answers would no longer match: so it is not offered (section 4) |
 | With `writable` left out, it gives the right to write | The service always says it for an Open |
-| If a file is to be writable and the person cannot write it, registering it for writing fails; ours then registers it for reading alone (T2782) | `writable` is said when the person can write any file chosen: each keeps its own right |
+| It registers every chosen file with a descriptor of its own, so one that the person cannot write is not refused and none is left out: the app reads it, and the file system refuses its save (tried on 1.22.2, T2782) | `writable` is said when the person can write any file chosen: each keeps its own right |
 | For a save it always gives the right to write, and to read | An app that replaces a file can read what was in it |
 | It turns an app's own path into the real one for `current_folder` and `current_file`. Any other path goes through as the app wrote it | Where a dialog begins can be the app's idea, in any folder. So Files shows the whole place of a save (section 4) |
 | Byte texts (`current_folder`, `current_file`, `files`) end with a zero byte | It is taken off before anything is measured or compared |
@@ -465,7 +465,8 @@ The request to Files has `access` where the choice can be kept, and only there (
 | Its entry cannot be read, Flatpak does not say what it reaches, or neither is known within 5 seconds (section 5) | none | reading only, and the journal names the app |
 | The app is outside a sandbox, or has no entry | none: nothing would hold the app to it | the plain path |
 | An app in a sandbox that has the person's folder, to read and write | none, for the same reason | the plain path in Home; elsewhere the right to save |
-| The person cannot write one of the chosen items | shows reading only, and cannot be changed while that item is chosen | reading only, for all of them: the portal has one word for a whole answer |
+| The person cannot write some of the chosen items | as above: it stays as it is | each item with its own right: the app may save those that the person can write, and only reads the others (the owner, 2026-12-30, on T659) |
+| The person cannot write any of them | the same | reading only |
 
 - **Why a viewer gets no choice:** the app itself says that it never saves. The right would be of no use to it, and D239 holds it to its word.
 - **An answer without the word is reading only,** and so is one with any other word than `save`. Where Files cannot draw the choice, the framework's half answers with the word that the request had.
@@ -528,7 +529,7 @@ interface OpenRequest {
 
 - **Whether it may be changed has no word of its own:** where the request has `access`, it may. A choice that is fixed is not sent.
 - **Where the request has no `access`, Files shows nothing about reading only,** not even as a fixed sentence (decided, the kit coordinator). That a viewer can only read is not the person's concern.
-- **An item that the person cannot write** is Files' to find out, as the item is selected, for what the dialog shows (decided, the apps coordinator). If one of several cannot be written, the whole selection shows reading only. The service looks again and takes the right away in any case.
+- **An item that the person cannot write** is Files' to find out, for the Read Only column that the list has where the folder holds one (the owner, 2026-12-30, on T659). It changes nothing else in the dialog: of several, each keeps its own right. The service looks again at what was chosen (section 5).
 - **Folders are in the interface already:** `picks: "folders"`, and `openFolders` and `openSeveralFolders` in `serves`. The folder that is shown is the item with the empty name.
 - **New for folders:** `pinChoice` goes by the list in section 5 and answers `notAllowed` for a folder that no app is given, Home as a whole among them. The dialog is still open then, and Files needs no list of its own.
 
