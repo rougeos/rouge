@@ -2,7 +2,9 @@
 
 **First goal (December 29).** Develop Rouge on an M1 MacBook Air running Rouge. On an installed arm64 system with 16 KiB pages, open a shell in the chosen development environment, browse in Cosmos, work with project files in Files and install an app through Software. Check the same workflows on x86_64. Defer unrelated polish.
 
-**Temporary Kit work for desktop 82 (December 30).** Check that Cosmos can receive or cancel a download after its tab closes (T2799), that a hung engine can recover while a slow page keeps loading (T2796), and that a scroll area with no semantic role still responds to a drag (T2792). Kit tracks the incorrect accessibility positions for scrolled content in T2801. Keep each on its own branch for Kit to review and land. The Cosmos trial uses a destination the app can already write.
+**Kit review for desktop 82 (December 30).** Three branches passed their workflows and await Kit review and integration. On both Linux architectures the web view kept a download with its original profile after the tab closed (T2799). It could cancel with no tabs open. Saving needs a writable folder with hard-link support. Cosmos recovered a stalled page on Reload and let a slow page finish (T2796). Touch and trackpad dragging already worked with the scroll area’s role set to none (T2792). T2801 tracks stale child positions reported to accessibility.
+
+When Kit joins the branches, repeat live downloads and recovery with T2732. Its startup failure needs the error-page field from desktop 81. Verify the installed package with T2783 before using personal accounts.
 
 **Installed on image 23.** Files lets people [rename an item](16-files-app.md#new-folder-and-rename) in Large Icons, List and Columns without leaving the view (T634, T775). Two overlapping windows returned in order after sign-in (T1709). Settings let a person without administrator rights change their own password (T2446).
 

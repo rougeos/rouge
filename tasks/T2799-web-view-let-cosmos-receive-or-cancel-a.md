@@ -2,11 +2,11 @@
 id: T2799
 title: Web view — Let Cosmos receive or cancel a download when a tab closes
 status: in-progress
-owner: apps-t2799
+owner: apps-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T17:59Z
-blocked: The full Kit workflow 52804257907 is still running. Its engine checks passed on both architectures.
+updated: 2026-12-30T18:07Z
+blocked: Kit to review and land kit/t2799-web-download at d4adac2b2e in desktop 82. Apps is checking the test settings for the combined sources on both Linux processors in 52808370152 and 52808372541, due by 18:24 UTC.
 parent: T503
 ---
 
@@ -48,3 +48,12 @@ T2097 checked both event orders with a model. The current web view gives Cosmos 
 - 2026-12-30T17:54Z Apps checked T2796 with this branch on x86_64 52805150583 and ARM64 52805154925. Cancel settled in about 30 seconds with no tabs left and the engine paused. A fresh engine then saved to the same path.
   - The control and four mixed-version combinations also passed between the previous desktop and this branch on ARM64 52804671327.
 - 2026-12-30T17:59Z A trial joining the web sources for desktop 82 passed on arm64 (52806303092) and x86_64 (52806312812) with the T2732 field correction. The 127 enabled tests included the three download regressions. The live trial covered refusal and page recovery. Repeat live downloads on the integrated branch.
+- 2026-12-30T18:00Z The desktop 82 recovery trial needed the documented development settings for a runner without user namespaces. The live download test replaces those settings before opening its first page. I will compare the existing test with a version that preserves the runner settings, using only the loopback server and a disposable build of the combined sources. No product or branch change.
+- 2026-12-30T18:01Z Arm64 52808370152 and x86_64 52808372541 are building the combined desktop 82 engine and native module. I checked the Rust sources, Cargo inputs and web package against the temporary merge before dispatch. Only the download test changes between attempts. Check by 18:24 UTC.
+- 2026-12-30T18:07Z unblocked: Full Kit workflow 52804257907 passed on d4adac2b2e, including both Linux architectures, the macOS build and the judged job. No unjudged check was reported.
+- 2026-12-30T18:07Z Handed the signed branch kit/t2799-web-download to Apps for Kit review and landing in desktop 82.
+  - The app must already have access to the destination and the file system must support hard links. This change adds no picker, permission, or app interface.
+- 2026-12-30T18:07Z assigned: apps-coordinator
+- 2026-12-30T18:07Z Correction to the earlier workflow summary. The status option for unjudged checks reads the compositor only. I read the final Kit report for 52804257907. All 42 scheduled jobs passed, with six unrelated cases per processor lacking a verdict. T2668 covers the external disk and T2800 covers GTK drag and four launch checks.
+  - On each Linux processor, all three Rust download checks and 69 web cases in behavior group 6 passed. Apps verified the signed head and clean trial merges with main and the desktop 82 branch.
+- 2026-12-30T18:07Z blocked: Kit to review and land kit/t2799-web-download at d4adac2b2e in desktop 82. Apps is checking the test settings for the combined sources on both Linux processors in 52808370152 and 52808372541, due by 18:24 UTC.
