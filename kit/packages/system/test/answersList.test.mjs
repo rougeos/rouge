@@ -58,7 +58,7 @@ test("the first watch reads once: the file that the reading writes is no reason 
   await pause(QUIET_MS);
   assert.deepEqual(current(list), {
     kind: "value",
-    value: { revision: 41, apps: [{ id: MAPS, words: [{ word: "notifications", state: "no", mayAsk: false }] }] },
+    value: { revision: 41, apps: [{ id: MAPS, words: [{ word: "notifications", state: "no", mayAsk: false }, { word: "reached", state: "unanswered", mayAsk: true }] }] },
   });
   assert.deepEqual([told, reads()], [[41], 1]);
 });
