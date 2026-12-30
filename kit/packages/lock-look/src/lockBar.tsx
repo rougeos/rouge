@@ -54,15 +54,15 @@ const Bar = tiwi(Row)`
         border-line-1
       `,
       clear: `
-        h-9
+        h-8
         bg-white/15
       `,
       smoke: `
-        h-9
+        h-8
         bg-black/60
       `,
       plain: `
-        h-9
+        h-8
         bg-material
       `,
       todayOpaque: `
@@ -72,15 +72,15 @@ const Bar = tiwi(Row)`
         border-line-1
       `,
       clearOpaque: `
-        h-9
+        h-8
         bg-[#404040]
       `,
       smokeOpaque: `
-        h-9
+        h-8
         bg-[#1c1c1e]
       `,
       plainOpaque: `
-        h-9
+        h-8
         bg-surface-2
       `,
     },
@@ -97,13 +97,14 @@ const APPEARANCE: Record<BarLookKind, "dark" | undefined> = { today: undefined, 
 
 export const LockBar: FC<LockBarProps> = props => {
   const { label, testID, inset, items, keys, isResting, children } = props;
-  const { kind, isOpaque } = useContext(BarLook);
+  const { kind, isOpaque, people } = useContext(BarLook);
   const isFrosted = useContext(Frost) && !isOpaque && kind !== "clear";
 
   // `abs`: start, top, end, bottom.
   return (
     <Corner role="none" style={{ abs: [null, inset, inset, null] }}>
       {children}
+      {people}
       <Bar key={isResting ? "resting" : "seen"} $look={isOpaque ? `${kind}Opaque` : kind} $frosted={isFrosted} appearance={APPEARANCE[kind]} takesPointer role="toolbar" aria-label={label} testID={testID}>
         <LockBarItems items={items} keys={keys} isResting={isResting} />
       </Bar>

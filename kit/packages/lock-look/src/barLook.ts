@@ -1,4 +1,4 @@
-import { createContext } from "react";
+import { createContext, type ReactNode } from "react";
 
 // The ways the bar may look, while the owner compares them (T2595; apps/prototypes/lock-screen/
 // lockControlLooks.canvas.tsx). The shipped screens give none, and are drawn as before.
@@ -14,6 +14,8 @@ export interface BarLookValue {
   readonly isOpaque: boolean;
   /** For previews: the item, by its `testID`, drawn pressed. */
   readonly pressed?: string;
+  /** For previews: the pictures of several people, beside the bar (T310), where the lock program has none yet. */
+  readonly people?: ReactNode;
 }
 
 export const BarLook = createContext<BarLookValue>({ kind: "today", isOpaque: false });
