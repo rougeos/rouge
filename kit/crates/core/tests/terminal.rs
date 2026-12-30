@@ -1098,13 +1098,16 @@ fn a_size_that_was_not_told_is_told_to_the_next_view() {
     assert_eq!(told, Call::Resize(size(30, 7)));
 }
 
+/// A paste of more than one piece, marked as a program that asked for that gets it.
+fn bracketed(of: char) -> Vec<u8> {
+    format!("\x1b[200~{}\x1b[201~", of.to_string().repeat(PIECE + 10)).into_bytes()
+}
+
 /// A bracketed paste of more than one piece, the view gone while its first is out, and a question
 /// of the program's waiting behind it. Gives the number of the first piece's call and what it held.
 fn paste_whose_view_goes(t: &Terminal, heard: &Receiver<News>) -> (u64, Vec<u8>) {
     t.go_live();
-    t.write(b"mode paste on\nt ready\n".to_vec());
-    assert_eq!(heard.recv_timeout(WAIT).expect("the title"), News::Title("ready".into()));
-    t.paste(&"x".repeat(PIECE + 10));
+    t.input(&bracketed('x'));
     let (ticket, Call::Input(first)) = call(heard) else { panic!("no paste") };
     t.set_view(false);
     t.write(b"q\nt asked\n".to_vec());
@@ -1122,7 +1125,7 @@ fn a_paste_that_has_begun_is_finished_before_anything_else() {
     t.answered(ticket, Took::Full);
     assert_eq!(call(&heard), (ticket, Call::Input(rest.clone())));
     t.answered(ticket, Took::Written);
-    assert_eq!([first, rest].concat(), format!("\x1b[200~{}\x1b[201~", "x".repeat(PIECE + 10)).into_bytes());
+    assert_eq!([first, rest].concat(), bracketed('x'));
     let (ticket, sent) = call(&heard);
     assert_eq!(sent, Call::Input(b"answer\n".to_vec()));
     t.answered(ticket, Took::Written);
@@ -1143,7 +1146,7 @@ fn a_paste_of_which_nothing_was_taken_is_dropped_whole() {
             t.answered(rest, Took::Written);
             let (answer, _) = call(&heard);
             t.answered(answer, Took::Written);
-            t.paste(&"y".repeat(PIECE + 10));
+            t.input(&bracketed('y'));
             ticket = call(&heard).0;
             t.answered(ticket, Took::Full);
             t.set_view(false);
