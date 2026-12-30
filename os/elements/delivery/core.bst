@@ -9,7 +9,7 @@
 # Platform, its translations and its graphics drivers at our pin (its own
 # flatpak-images elements, so their files are the image's, and the image step
 # stores them once: include/oci-image.yml), and our framework's extension and
-# apps (delivery/repo.bst).
+# apps (delivery/repo.bst: Software and the TEST app).
 #
 # An app is in it only when its whole metadata is what its list under
 # files/delivery/core/rights says: a new right, or a new app, stops the build.
