@@ -65,6 +65,7 @@ window, test/app/shell.tsx in the components' tests):
   starts it; the item goes with the service and comes back with it; there is none where the service
   says the computer has no battery, nor where there is no service;
 - no two boxes of what is pressed in the bar, which are their pressed shapes, overlap or touch (T2745);
+- the desktops' dots fade as they come and go (T2756), read and pictured with the motions' clock slowed;
 - the sign that the microphone is in use (T110), over a stand-in of the permissions service
   (com.rougeos.Permissions, method Uses): none while nothing records, one that waits or was refused
   and another device's use drawing none; orange and first of the status while a program records, with
@@ -94,7 +95,7 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
 COMPONENTS_TEST = os.path.join(KIT, "packages", "components", "test")
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, COMPONENTS_TEST)
-from kitapp import CLI, NODE, App, InspectError, centre, find, ids, pointer  # noqa: E402
+from kitapp import CLI, NODE, App, InspectError, centre, find, ids, pointer, results_folder  # noqa: E402
 from checks import check, failures  # noqa: E402
 from driving import typed  # noqa: E402
 from shell import colour_at, log_tail, near, output_size, pixels, shown_surface, sway, window, window_y_once_moved  # noqa: E402
@@ -623,6 +624,37 @@ def main():
         # The desktops.
         def row(numbers, shown):
             return {"focus": None, "area": {"end": 0, "backs": 0}, "desktops": {"all": numbers, "inSight": shown}}
+
+        # They fade in as they come and out as they go (T2756): the light of the last dot's place, read
+        # as the clock of the motions runs slowly, and the pictures of the way there for a person.
+        def fade(numbers, name):
+            """The most light in the dots' place, over some moments of the change to `numbers`."""
+            send(ours, row(numbers, 1))
+            lights = []
+            for moment in range(8):
+                _, _, px = pixels((place[0], 0, place[1], HEIGHT))
+                lights.append(max(px))
+                subprocess.run(["grim", "-g", f"{place[0] - 40},0 {place[1] + 80}x{HEIGHT}", os.path.join(results_folder(), f"desktop-dots-{name}-{moment}.png")], timeout=10, check=True)
+                time.sleep(0.4)
+            return lights
+
+        send(ours, row([1, 7], 1))
+        label_once(bar, "menu-bar-desktop-2", "Desktop 2")
+        x, _, w, _ = find(bar.tree(), "menu-bar-desktops")["bounds"]
+        place = (int(x), int(w))
+        send(ours, row([1], 1))
+        label_once(bar, "menu-bar-desktops", None)
+        time.sleep(1)
+        bar.inspect.call("motion_scale", scale=0.05, surface="menu-bar")
+        coming = fade([1, 7], "come")
+        time.sleep(4)
+        going = fade([1], "go")
+        time.sleep(4)
+        bar.inspect.call("motion_scale", scale=None, surface="menu-bar")
+        # The dot in sight is white, the others faint: between nothing and white, something on the way.
+        between = lambda lights: any(40 < light < 215 for light in lights)
+        check("menubar.desktops-fade", between(coming) and between(going) and coming[-1] > 215 and going[-1] < 40,
+              {"the most light, coming": coming, "going": going})
         send(ours, row([1], 1))
         time.sleep(0.3)
         alone = find(bar.tree(), "menu-bar-desktops")
