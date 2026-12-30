@@ -1163,11 +1163,15 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     let t0 = Instant::now();
     h.built.set(0);
     crate::accent::before_view(h);
+    // A test's stand-in for the system's reduced-motion setting (inspect `reduced_motion`): the
+    // renderer then drops travel and keeps a short fade, as it does for the real setting.
+    if let Some(on) = h.program.reduced_motion_override.get() {
+        cx.reduced_motion(on);
+    }
     let (width, height) = cx.window_size();
     if !crate::shell::active() {
         crate::resized::seen(h.slot, cx, (width, height));
         crate::app_size::seen(h.slot, cx);
-        crate::min_size::seen(h.slot, (width, height));
     }
     let mut env = Env {
         dark: h.program.dark_override.get().unwrap_or_else(|| cx.system_dark()),
@@ -1182,11 +1186,6 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     crate::capture::before_build(h, &env);
     #[cfg(target_os = "linux")]
     crate::window_pictures::before_build(h, cx, &env);
-    // A test's stand-in for the system's reduced-motion setting (inspect `reduced_motion`): the
-    // renderer then drops travel and keeps a short fade, as it does for the real setting.
-    if let Some(on) = h.program.reduced_motion_override.get() {
-        cx.reduced_motion(on);
-    }
     // The checks' own clock (inspect `motion_scale`, T2600): every motion of the window, and the
     // waits before one, take 1 / scale times as long.
     // Said at every run: the renderer keeps the last value it was given.
@@ -1271,11 +1270,12 @@ pub(crate) fn picture_view(h: &Host, cx: &mut Cx<Host>) -> El {
     content(h, col().key("kit-picture").w_full().h_full().min_h(0.0).motion(Spring::NONE), env)
 }
 
-pub fn poll(_h: &mut Host, _now: f64, _tx: &mut Tx) -> bool {
+pub fn poll(h: &mut Host, now: f64, tx: &mut Tx) -> bool {
+    let changed = crate::app_size::poll(h, now, tx);
     #[cfg(feature = "overlay-surfaces")]
-    return crate::popups::poll(_h, _tx);
+    return crate::popups::poll(h, tx) || changed;
     #[cfg(not(feature = "overlay-surfaces"))]
-    false
+    changed
 }
 
 #[cfg(test)]
