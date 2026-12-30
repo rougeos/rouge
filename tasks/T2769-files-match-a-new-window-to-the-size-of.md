@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-30T08:21Z
-blocked: Waiting for Kit’s desktop 81 group with T2754 and T2760. Check New Window from the menu and shortcut, dock Open Folder and the last closed placement on installed Linux on both architectures and the Air.
+updated: 2026-12-30T09:15Z
+blocked: Waiting for desktop 81 with T2754 and T2760. Check the menu, shortcut, dock and last closed placement on installed Linux on both architectures and the Air.
 parent: T1709
 ---
 
@@ -31,3 +31,7 @@ The Mac coordinator reported this on the M1 Air with image 28. A person who resi
   - Files type checking passed. Launch, window, transfer, file dialog and first row tests passed 189 cases. The Mac skipped 20 platform cases. The launch tests simulate the desktop.
 - 2026-12-30T08:21Z checked: Check New Window after resizing two browsers differently, then switch focus and repeat. Keep the other window’s position, selection and history intact.
 - 2026-12-30T08:21Z blocked: Waiting for Kit’s desktop 81 group with T2754 and T2760. Check New Window from the menu and shortcut, dock Open Folder and the last closed placement on installed Linux on both architectures and the Air.
+- 2026-12-30T09:06Z unblocked: Kit requested both Files commits. Repeat the checks on its latest desktop 80 base and recorded dock interface.
+- 2026-12-30T09:08Z Published a7f6a3ffd7 after 9e22721e09 as Kit requested. On the merge with desktop 80, the size and launch cases passed. One file dialog case timed out in the combined check. See T2760 for the repeat.
+- 2026-12-30T09:15Z Verified a7f6a3ffd7 with T2754, T2760 and c1ffffbc48 in f38dc50502. The immutable Yarn install and Files type check passed. After the VM shut down, all 201 runnable tests passed in 6.70 s, including the chooser with its original timeout. The Mac skipped 20 platform cases.
+- 2026-12-30T09:15Z blocked: Waiting for desktop 81 with T2754 and T2760. Check the menu, shortcut, dock and last closed placement on installed Linux on both architectures and the Air.

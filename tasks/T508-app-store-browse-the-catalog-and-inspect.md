@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T08:10Z
+updated: 2026-12-30T09:31Z
 blocked: Waiting for feedback on the five sample screens in iteration 8. Software remains in browse mode until OS verifies the launcher in T2397 and the management grant in T516.
 waiting: the owner
 parent: T118
@@ -509,3 +509,8 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
   - The preview uses sample data. After approval check the changed permission labels, a late List, a Watch change, two windows and the actual service. The package still waits for T516 and T2397.
 - 2026-12-30T08:08Z blocked: Waiting for feedback on the five sample screens in iteration 8. Software remains in browse mode until OS verifies the launcher in T2397 and the management grant in T516.
 - 2026-12-30T08:10Z The arm64 image build for the joint Software and Cosmos trial passed at 08:00 UTC. The launcher check in T2397 is still pending. The desktop 80 Kit run stopped in a web test before it ran the Apps jobs. T503 records the test correction sent to Kit.
+- 2026-12-30T08:40Z The arm64 test image of run 52695461055 booted with 4 KiB pages. I started its G7 launcher and catalog check from 2017876251 as part of the joint trial with T503. No management actions are enabled.
+- 2026-12-30T08:54Z I read G7-software.png and the guest console. Software opened but showed Catalog Unavailable. The setup in software-guest.py failed at flatpak build-export, then Refresh returned UnknownSource. Unlike apps-software-guest.py, the sample tree lacks its export directory. Checking the same helper with and without that directory in the disposable VM.
+- 2026-12-30T09:03Z The repeat reported that the original directory was not finalized. Creating the export directory fixed the sample. Refresh returned done and changed. I read Discover on the running arm64 image. It showed Aardvark Reader, A test source, the magenta icon and a notice about the remaining unavailable sources. Management and the metered preview are separate.
+- 2026-12-30T09:13Z The focused arm64 repeat passed the launcher, catalog, sandbox and cleanup checks. The test icon contributed 1,664 magenta pixels. I checked the window again. The only shared file entry was the read-only apps service socket. Sent OS the setup repair for T2397. No install or update was attempted.
+- 2026-12-30T09:31Z OS took the catalog export fix into 3661e3d20b for T2397. The second image trial is 52719733925. This is a browse and launch check. Installation and removal depend on T516.

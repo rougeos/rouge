@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-30T08:21Z
-blocked: Waiting for the Kit build 81 group with T2754. Verify the dock command on Linux and the Air, including a second window with the first window’s selection intact.
+updated: 2026-12-30T09:23Z
+blocked: Waiting for desktop 81 with T2754. Verify the dock command on installed Linux and the Air, including a second window with the first window’s selection intact.
 parent: T1709
 ---
 
@@ -41,3 +41,9 @@ Follow Open Folder from the dock to Files. A person working in an existing windo
   - Files type checking and 184 tests passed with Kit’s branch, including the transfer request cases. The Mac skipped 20 platform cases. Linux and the installed dock still need checks.
 - 2026-12-30T07:38Z blocked: Waiting for the Kit build 81 group with T2754. Verify the dock command on Linux and the Air, including a second window with the first window’s selection intact.
 - 2026-12-30T08:21Z Kit has been asked to include a7f6a3ffd7 (T2769) after 9e22721e09 in desktop 81. The dock request keeps the front window’s size even if that window closes while Files reads the folder.
+- 2026-12-30T09:05Z unblocked: Kit requested the published Files pair for build 81. Verify the same commits on the new Yarn base c1ffffbc48 with T2754.
+- 2026-12-30T09:08Z Published kit/t2760-dock-folder at a7f6a3ffd7 for Kit and merged the same commits locally with c1ffffbc48 at f38dc50502. The offline immutable Yarn install and Files type check passed. The combined tests took 62 s beside the arm64 VM. The chooser test hit its 10 s limit at 10.74 s. The other 200 ran successfully and the Mac skipped 20. Repeat without the VM.
+- 2026-12-30T09:15Z After the VM shut down, the full Files, dock and launch path repeat on f38dc50502 took 6.70 s. It passed 201 cases and skipped 20 platform cases on the Mac. The chooser case finished in 1.80 s with the same 10 s limit. Sent Kit the result for both published commits.
+- 2026-12-30T09:15Z blocked: Waiting for desktop 81 with T2754. Verify the dock command on installed Linux and the Air, including a second window with the first window’s selection intact.
+- 2026-12-30T09:23Z I checked Kit’s updated T2754 with the Files browser and chooser shortcut table and menus. At e03cf878d3 the registry ignored Command-Q. At e93133d028 it sent Quit once and Command-W still sent Close. Both Kit shortcut conventions passed in a local Mac check. Sent Kit the comparison.
+  - This covers command dispatch only. On desktop 81, close the Files windows and check the dock indicator before opening a folder from the dock again.
