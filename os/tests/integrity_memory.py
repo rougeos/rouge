@@ -653,7 +653,7 @@ def t_web_delivery():
         # On this branch alone (T2435): the page's start, 20 times, each judged by what is on the screen
         # a few seconds after it was drawn and by the view's own lines in the journal.
         rows, bad = [], []
-        for i in range(1, 2):
+        for i in range(1, 21):
             checks, ev = phase(f"draws {user}", 600)
             _, page = of_the_page("DL7-page")
             drawn = len(page)
