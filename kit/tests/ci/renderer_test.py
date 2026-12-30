@@ -130,7 +130,7 @@ class Key(unittest.TestCase):
                                ("Cargo.toml", 'opt-level = "s"', "opt-level = 1"), ("Cargo.lock", "version = ", "version =  "),
                                ("tests/ci/renderer.sh", "zstd -q", "zstd -q -v"),
                                ("tests/ci/suite.sh", "KIT_ADDON_FEATURES='test-hooks", "KIT_ADDON_FEATURES='more test-hooks"),
-                               ("tests/ci/suite.sh", "cargo test --release --locked -p", "cargo test --release -p"),
+                               ("tests/ci/suite.sh", "cargo test --release --locked --no-fail-fast -p", "cargo test --release --no-fail-fast -p"),
                                ("tests/ci/setup-fedora.sh", "gcc-c++ clang", "gcc-c++ clang19"), ("tests/ci/box-base", "@sha256:", "@sha256:0")):
             linux, mac = self.key(), self.key("Darwin")
             self.change(file, old, new)

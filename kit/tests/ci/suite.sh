@@ -88,7 +88,7 @@ build)
   # No --lib: with it cargo builds the module's package a test program though it says `test = false`,
   # an empty one linked against the whole renderer, 74 to 83 s (T2140). Without it the examples are
   # built too: the scrolling tool is there from above, and the macOS window is nothing on Linux.
-  stage backend-tests "cargo test --release --locked -p kit-node-host -p kit-backend-rune \
+  stage backend-tests "cargo test --release --locked --no-fail-fast -p kit-node-host -p kit-backend-rune \
     --config profile.release.package.kit-backend-rune.opt-level=0" || failed=1
   wait "$helper" || failed=1
   cat "$KIT_CI_LOGS/system-helper.log"
@@ -124,7 +124,7 @@ unit-rust)
   if [ -f "$here/../../target/cargo-offline.tar.zst" ]; then
     stage cargo-sources "bash tests/ci/cargo-offline.sh unpack target/cargo-offline.tar.zst" && offline="CARGO_NET_OFFLINE=true "
   fi
-  stage cargo-test "${offline}cargo test -p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect -p kit-intl -p kit-web" || failed=1
+  stage cargo-test "${offline}cargo test --no-fail-fast -p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect -p kit-intl -p kit-web" || failed=1
   # The video player (crates/video): generated clips through play, pause, seek and the end, and what it
   # refuses. It needs the GStreamer of the container (setup-fedora.sh) and nothing built.
   stage video "${offline}cargo test -p kit-video --features test-hooks" || failed=1
