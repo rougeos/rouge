@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-30T10:57Z
+updated: 2026-12-30T14:55Z
 blocked: The reading half is in the twentieth joint branch, whose tests run now. After it is on main: a look at Software on the test PC, then the half that installs, updates and removes (stage C's changing calls).
 priority: high
 ---
@@ -259,3 +259,13 @@ The part that only reads (what is installed, what an app would get) is being bui
 - 2026-12-30T10:40Z The real Software is accepted by the service: opened after a first sign-in it shows its catalogue, with no refusal in the log. So the refusal in F31 is probably the stand-in's own.
   - Software fails only later in the full check, after a sign-out and a new sign-in. That is looked for separately.
 - 2026-12-30T10:57Z The real Software's sandbox mounts, read on a VM, are what the check accepts. F31's stand-in is being looked at.
+- 2026-12-30T11:35Z F31: the stand-in was mounted where the service could not find it, now repaired; the check itself unchanged. Then an install found too little room on the small test disk, and two rows had faults of their own. A second short run is going.
+- 2026-12-30T13:42Z F31: the stand-in and two rows of its own repaired; one row still finds too little room on the test machine. A short run that says the room is going.
+- 2026-12-30T14:06Z F31: the test's account folder holds at most 1 GiB, under what an install has to leave free; u2 gets a larger one. A full run of that group is going (about 30 minutes).
+- 2026-12-30T14:50Z F31 green with its 21 rows in a short run on the image of the last build; pushed with the image and accounts words.
+- 2026-12-30T14:50Z Read by the coordinator and accepted for image 32: Software may install, update and remove apps for the person who uses it, and nothing else may.
+  - All 21 checks of it pass on an image (hosted run 52766205824). The refusals seen before came from the test's own stand-in; the service's rule is unchanged.
+  - An install wants 2 GiB free beside the download, and says so when there is less room.
+  - Not run yet: the real Software and Terminal apps against the finished image. Image 32's full run and the visit to the test PC come next.
+- 2026-12-30T14:54Z In image 32, whose full run goes since 14:56Z (52774644614).
+- 2026-12-30T14:55Z Correction: with image 32 the system's side is there, but the Software app in it only shows apps. Its Install, Update and Remove buttons come with a later version of the app (T851).

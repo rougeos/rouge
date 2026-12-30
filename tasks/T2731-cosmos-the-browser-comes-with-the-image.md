@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-30T10:41Z
+updated: 2026-12-30T15:26Z
 parent: T2728
 ---
 
@@ -45,3 +45,5 @@ What is there already: Software's recipe (T2397), the web engine as a package of
 - 2026-12-30T10:40Z Second trial, x86_64: Cosmos opens and shows the test's page, gets nothing without a network, and gets the page with it again. The move to the desktop's 80th build is prepared, not yet built.
 - 2026-12-30T10:41Z The move to desktop build 80 is prepared. The test image grows by about 140 MB compressed (390 to 400 MB unpacked) with Software, the browser and its engine.
   - Two things a person would notice are with the apps' team: after a page fails to load the address field is empty, and the error page is the engine's own.
+- 2026-12-30T15:22Z Preparing the next desktop pin move as a local commit, on the desktop's candidate; the last step is a swap to the final commit.
+- 2026-12-30T15:26Z The pin move to the desktop's 81st candidate is a local commit; the two changed crate pins fetch. Not pushed or built; the swap to the final commit remains.

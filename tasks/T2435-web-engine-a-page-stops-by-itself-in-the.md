@@ -1,12 +1,11 @@
 ---
 id: T2435
 title: Web engine: a page stops by itself in the image test, and the view says so
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-30T04:53Z
-blocked: The repair is in the desktop's sixty-seventh version. The check runs forty times on the first image that holds it, the twenty-third joint branch's.
+updated: 2026-12-30T14:39Z
 ---
 
 ## Goal
@@ -21,7 +20,7 @@ No app of the image has a web view yet, so nobody meets this today.
 
 - [x] What ends the page's process in DL7 is known from the machine's own log, or DL7 has passed 5 times on the same image and the one case is written down with what is known
 - [x] If the fault is the web view's, Kit has the smallest example; if it is the test's, the test is repaired and was seen red for a real crash
-- [ ] DL7, when it fails, prints what the system's log says of the engine's processes
+- [x] DL7, when it fails, prints what the system's log says of the engine's processes
 
 ## Log
 
@@ -63,3 +62,9 @@ No app of the image has a web view yet, so nobody meets this today.
 - 2026-12-30T03:39Z DL7 now also fails when the web engine stopped by itself during its start: green without a planted end (52669834890), red with one (52669897078).
 - 2026-12-30T04:53Z assigned: os-coordinator
 - 2026-12-30T04:53Z In image 31, whose full run goes since 04:35Z. Nobody works on it meanwhile.
+- 2026-12-30T14:39Z checked: DL7, when it fails, prints what the system's log says of the engine's processes
+- 2026-12-30T14:39Z done
+
+## Result
+
+On main with image 31 (302c7af90c); every test of its full run is green (52733309392). 80 pages in a row were drawn and none stopped; a page that stops now prints what the log says.

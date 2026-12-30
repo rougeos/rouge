@@ -1,11 +1,12 @@
 ---
 id: T2576
 title: Pre-release: end-to-end signing key rotation test
-status: queued
+status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T10:00Z
+updated: 2026-12-30T15:19Z
+blocked: Waits for the owner's command that makes the new keys (sent 2026-12-30).
 parent: T2294
 ---
 
@@ -43,3 +44,12 @@ Verify every part of the rotation flow on real hardware, not just throwaway rehe
   - (1) What an update must be signed by: on the test PC, nothing is missing for it.
   - (2) What the computer starts: on a virtual machine that enforces Secure Boot, in every full run already for one generation; the second generation and the withdrawal are to be added there. On the test PC only with somebody beside it.
 - 2026-12-29T10:00Z The two halves are approved by the lead coordinator (their decision, 2026-12-29). Switching Secure Boot on at the test PC waits until somebody is beside it, about 10 minutes, once.
+- 2026-12-30T11:48Z started
+- 2026-12-30T11:48Z Brought forward: the owner does not want the rename to wait (T2676, 2026-12-30), and the lead coordinator asks for it soon after image 31 is on the test PC. Being prepared now, up to the one step that is the owner's.
+- 2026-12-30T11:52Z Preparing the move to the second generation: the tool, the workflows and the order of steps. Found: the first real raise would have stopped the sealing of every image made with throwaway keys; being fixed.
+- 2026-12-30T13:45Z Prepared on a local branch, not pushed: the next keys go into dev-boot-signing and under numbered names, so main keeps signing until the commit with the new certificates lands. Rehearsed with throwaway keys on the Mac and Linux; no workflow run yet.
+- 2026-12-30T13:49Z Pushed the branch and started its rehearsal run 52763327347; the new keys' environment exists, empty. Not for merging until the next keys are in.
+- 2026-12-30T15:19Z The branch's rehearsal run 52763327347 is green, with the new update row for a raised key generation. Next is the owner's one command.
+- 2026-12-30T15:19Z The new keys' branch is green (run 52763327347): 35 jobs, none failed. After an update that raises the generation, an image signed with the older key is refused, and nothing of it is staged.
+  - Next is the owner's one command, sent to them directly. Until its result is on main, main goes on signing as before.
+- 2026-12-30T15:19Z blocked: Waits for the owner's command that makes the new keys (sent 2026-12-30).

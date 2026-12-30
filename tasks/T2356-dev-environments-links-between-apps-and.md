@@ -5,7 +5,7 @@ status: in-progress
 owner: t2356-links
 area: os
 created: 2026-12-28
-updated: 2026-12-30T11:15Z
+updated: 2026-12-30T15:50Z
 parent: T826
 ---
 
@@ -17,8 +17,8 @@ It waits for dev mode's switch, the environments and the service that answers fo
 
 ## Done when
 
-- [ ] A linked app's command runs in the environment; every other caller is refused
-- [ ] Taking a link away closes what is open
+- [x] A linked app's command runs in the environment; every other caller is refused
+- [x] Taking a link away closes what is open
 - [ ] A link follows a rename and a restart
 
 ## Log
@@ -56,3 +56,15 @@ It waits for dev mode's switch, the environments and the service that answers fo
   - Five rows are red for one reason, a fault of the test: the small test systems have no cat, sleep, pwd or true.
   - Some green rows proved nothing for the same reason, those that say an app sees no folder. They are repaired so that each shows that it could have seen it.
 - 2026-12-30T11:15Z F38's rows now use what bash has built in and say that they looked; a trial of F38 alone on the last image is running
+- 2026-12-30T11:58Z first trial of F38 alone stopped in its own setup, which left out a step; two trials with it are running
+- 2026-12-30T13:42Z the trimmed trials of F38 ran past the job's 45 minutes; running them again with the part's earlier steps in their real order
+- 2026-12-30T14:01Z F38 passed alone on the last image, and its no-folder row failed once with the app linked first; merged main and pushed (bb8a0c442e), base run 52765347155
+- 2026-12-30T14:01Z Repaired test read by the coordinator: every row that says an app sees nothing now also says that it looked, and a missing program is a red row of its own. All 19 rows hold on a real image (gh-52762158606); with the app linked too early, the two rows that should turn red do. Image 31 is merged and the full run is going (52765347155). It goes into image 33.
+- 2026-12-30T15:04Z The full run is green on both processors (52765347155): the link's own test F38 passes in the image, with 39 results and none failed in its group. Accepted for image 33.
+  - Next: the same test on arm64 in a virtual machine, then the real editors VS Code and Zed with image 33.
+- 2026-12-30T15:50Z F38 also passes on arm64, on the test image of run 52765347155 in a virtual machine (4 KiB pages)
+- 2026-12-30T15:50Z checked: A linked app's command runs in the environment; every other caller is refused
+- 2026-12-30T15:50Z checked: Taking a link away closes what is open
+- 2026-12-30T15:50Z Green on arm64 too: all 19 points of F38, the same as on x86_64. It goes on main with image 33.
+  - An editor that is open while its link is taken away keeps the folders until it quits; its commands end at once. Settings says so before.
+  - Open: a link after a restart of the whole computer, seen on image 33.
