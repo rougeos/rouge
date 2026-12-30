@@ -76,6 +76,14 @@ The graphics VM test (`os/tests/integrity.py`, G1 and G2) runs on x86_64 in CI u
 - G9: the helper (1,842,792 bytes) links glibc and libgcc_s only. `power` gave the no-battery line. `sound` gave a value (`Dummy Output`, volume 1.0, not muted): this VM's PipeWire answers, where on x86_64 in CI the answer has been `noService`.
 - G10: both refusals were `com.rougeos.Launch.Sandboxed`, from the Flatpak proxy's `app-flatpak-org.rouge.Test.Wayland-<n>.scope`. The bus's start was inactive 75 s after its refusal. The session's own `Activate` was taken. (The refusal of a sandboxed caller predates that pin; what aaa818af adds, `Stalled`, is not exercised by G10.)
 
+### The apps' service: `test F14`
+
+    os/tools/mac-vm make RUN_ID && os/tools/mac-vm test F14
+
+F14 (what a person's own programs may ask of the apps' service, and Software's controller: one install, one update, one removal) is one row of the accounts test's part FP ([accounts.py](../tests/accounts.py)), which CI runs on x86_64 only. `test F14` runs that part whole, unchanged, against the disk of `make` (the VM never started since), so the other Flatpak rows (F1 to F37 but F4) come with it. Results in `MAC_VM_DIR/test-f14/results.md`. The machine takes 4096 MB, for about half an hour. The part also records its time rows (RT-FP, PT-FP), whose limits are the runners': on a busy Mac they fail (opening a key slot and the machine's start were over them on 2026-12-30), and the command then ends with status 1. Its last line gives F14's result by itself.
+
+It differs from the runner's machine in three ways: there is no Secure Boot; a `virtio-gpu-pci` is named, as this machine type has no graphics device of its own; and where the guest gets no default route (QEMU 11.2 with `restrict=on` gives none) one that leads nowhere is set in the network's profile, as F14 tells "no network" from "a source is down" by it. The network stays cut off from the outside.
+
 ### Our packaged apps: `test-delivery RUN_ID`
 
 DL1 to DL5 ([app-delivery.md](app-delivery.md), "The tests") on arm64, from one `base` run's own two artifacts (T1313):
