@@ -2,7 +2,7 @@
 
 **Status: a proposal (T2332, 2026-12-29). Nothing here is decided and nothing is built. The owner's choice is Q402.**
 
-Today a person clicks a drive to open it, and an app gets a file or a folder on it only when the person picks it in the Open or Save dialog ([D456](../decisions/D456-two-people-use-an-external-disk-together.md), [the disk service](../os/docs/external-disks.md)). It loses it when the drive is closed. No app gets the same folder again when the drive comes back. The owner, 2026-12-28: "Agents might want access without needing the user to click first. We also need to decide how an app requests access to an external drive."
+The rule is that a person clicks a drive to open it, and an app gets a file or a folder on it only when the person picks it in the Open or Save dialog ([D456](../decisions/D456-two-people-use-an-external-disk-together.md), [the disk service](../os/docs/external-disks.md)). It loses it when the drive is closed. No app gets the same folder again when the drive comes back. Not all of that is in the image yet: today's dialog cannot give a folder or show external drives (T2668, T2669). The owner, 2026-12-28: "Agents might want access without needing the user to click first. We also need to decide how an app requests access to an external drive."
 
 ## The recommendation
 
@@ -21,7 +21,7 @@ Points 1 and 2 keep D456 as it is. Point 3 changes its first rule for the drives
 | An import of photos, one visit | Picks the photos, or the card's photo folder. It can ask the dialog to start on the card |
 | A player of films or music | Picks the folder of films once. While the drive is away, its library is shown as offline, not as empty |
 
-The system's part in the last two rows: a remembered folder that is away gives an error, never an empty folder, and nothing is made in its place. Our apps show it as told here.
+The system's part in the first and the last row: a remembered folder that is away gives an error, never an empty folder, and nothing is made in its place. Our apps show it as told here.
 
 Our own backup ([20](20-backup.md), hourly and at sign-out, also for signed-in accounts in the background) is a service of the system, apart from all this. It takes no grant, and choosing its destination does not turn on "Open by itself", so no app gains anything. How it opens its destination belongs to 20.
 
