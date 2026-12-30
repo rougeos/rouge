@@ -138,7 +138,7 @@ def write(path, value):
 def sh(*cmd, timeout=120, check=True):
     p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
     if check and p.returncode:
-        raise RuntimeError(f"{' '.join(cmd)}: status {p.returncode}: {(p.stderr or p.stdout).strip()[-400:]}")
+        raise RuntimeError(f"{cmd[0]}: status {p.returncode}: {(p.stderr or p.stdout).strip()[-300:]} (of: {' '.join(cmd)[:200]})")
     return p.stdout
 
 
@@ -206,6 +206,18 @@ class Person:
         sh("systemd-run", "--user", "-M", f"{self.name}@.host", "--quiet", "--collect", f"--unit={unit}",
            "--slice=app.slice", *cmd)
 
+    def running(self):
+        """The apps of the five that Flatpak says run."""
+        out = self.user("flatpak", "ps", "--columns=application", check=False)
+        return sorted(set(out.split()) & set(APPS))
+
+    def app_groups(self):
+        """The names of what stands in the person's app.slice, for a report of what did not start."""
+        try:
+            return sorted(d for d in os.listdir(self.slice + "/app.slice") if d.endswith((".scope", ".service", ".slice")))
+        except OSError:
+            return []
+
     def profile(self, app):
         return f"{self.home}/apps/{app}/data/{PROFILE}"
 
@@ -225,15 +237,18 @@ def close_apps(person):
     end = time.time() + 40
     while True:
         groups = person.groups()
-        if not groups:
-            return
         for g in groups:
             try:
                 write(g + "/cgroup.kill", 1)
             except OSError:
                 pass
+        running = person.running()
+        for app in running:
+            person.user("flatpak", "kill", app, check=False)
+        if not groups and not running:
+            return
         if time.time() > end:
-            raise RuntimeError("apps still have processes: " + " ".join(os.path.basename(g) for g in groups))
+            raise RuntimeError("apps still run: " + " ".join(running + [os.path.basename(g) for g in groups]))
         time.sleep(0.5)
 
 
@@ -651,10 +666,10 @@ def figures(setup, state):
         for z in zram_disks():
             fields = read(f"/sys/block/{z}/mm_stat").split()
             orig, used = orig + int(fields[0]), used + int(fields[2])
-        out.update(compressed_mib=used // MIB, held_mib=orig // MIB, ratio=round(orig / used, 2) if used else None)
+        out.update(compressed_mib=used // MIB, held_mib=orig // MIB, ratio=round(orig / used, 2) if orig > 16 * MIB else None)
     else:
         pool, held = m.get("Zswap", 0), m.get("Zswapped", 0)
-        out.update(compressed_mib=pool // MIB, held_mib=held // MIB, ratio=round(held / pool, 2) if pool else None,
+        out.update(compressed_mib=pool // MIB, held_mib=held // MIB, ratio=round(held / pool, 2) if held > 16 * MIB else None,
                    zswpin=v.get("zswpin", 0), zswpout=v.get("zswpout", 0), zswpwb=v.get("zswpwb", 0))
     return out
 
@@ -768,8 +783,11 @@ class Setup:
         self.check()
 
     def launch(self, app, *args):
-        self.person.start(f"idle-apps-{app.split('.')[-1].lower()}-{self.name}", "flatpak", "run", app, *args)
+        # Named as an app's unit: Flatpak may make a scope of its own for the app, and whatever
+        # stays in this one is found (and ended) by its name too.
+        self.person.start(f"app-idleapps-{app}-{self.name}{int(time.time())}", "flatpak", "run", app, *args)
         if not wait_group(self.person, app):
+            record("not-started", setup=self.name, app=app, app_slice=self.person.app_groups(), flatpak=self.person.running())
             raise RuntimeError(f"{app} did not start")
         time.sleep(8)
         self.started.append(app)
@@ -862,6 +880,7 @@ class Setup:
                sent_mib=sender and sender.sent // MIB, send_steps=sender and sender.steps,
                idle_groups=sender and sender.idle_now, send_held_back=sender and sender.stopped_for_pressure,
                **figures(self.name, self.state))
+        return reason
 
     def connect(self):
         end = time.time() + 60
@@ -982,7 +1001,7 @@ def checks(o):
     missing = [a for a in APPS if a not in lines]
     if missing:
         raise RuntimeError("not installed for this person: " + " ".join(missing))
-    if person.groups():
+    if person.groups() or person.running():
         raise RuntimeError("one of the five apps is running: close it first (the run would end it)")
     if not os.path.isdir(person.home + "/apps"):
         raise RuntimeError(f"{person.home}/apps is not there: the person's folder is not open")
@@ -1054,7 +1073,8 @@ def worker(argv):
     for name in o.setups:
         note(f"set-up {name}")
         try:
-            Setup(name, state, o, person).run()
+            if Setup(name, state, o, person).run().startswith("failed"):
+                failed += 1
         except Exception as e:
             failed += 1
             record("failed", setup=name, error=f"{type(e).__name__}: {e}"[:400])
