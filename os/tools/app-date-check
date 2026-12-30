@@ -22,8 +22,8 @@ import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DATES = "os/include/delivery.yml"
-# The two whose files the image carries: the framework and the apps.
-ELEMENTS = ("os/elements/delivery/framework.bst", "os/elements/delivery/test-app.bst")
+# Those whose files the image carries: the framework and the apps.
+ELEMENTS = ("os/elements/delivery/framework.bst", "os/elements/delivery/test-app.bst", "os/elements/delivery/app-store.bst")
 
 
 class CouldNotRead(Exception):

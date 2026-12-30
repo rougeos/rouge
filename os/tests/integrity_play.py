@@ -1299,7 +1299,9 @@ def t_play():
     not here."""
     import random
     title = "The play set of the dev/TEST image: its windows open by themselves and from the strip's opener, framed by the painter"
-    crit = ("No program of ours (the compositor, the framework's and the apps') crashes in the machine, but those the "
+    crit = ("Software, typed in the launcher, opens from the image's own installation, shows an app of a fetched catalogue with "
+            "its icon read from the screen, and has no right of its own to install (task T2397). "
+            "No program of ours (the compositor, the framework's and the apps') crashes in the machine, but those the "
             "tests end themselves (G14's, and at the end Files, whose report must then hold a stack with a frame in node and "
             "one in kit_node_host.node, and whose core is beside the results; os/tests/crash-guest.py). While Files and a GTK window "
             "are up, a change of scale to 1.5 moves or resizes what no longer fits, and back at the screen's own scale every "
@@ -3782,6 +3784,62 @@ def t_play():
         checks["a press on its title bar gives Settings the keyboard, and it ends with that window too"] = (
             pressed and set_gone(set_close()))
         ev.append(f"--- Settings after the press: {json.dumps(st)[:2000]}\n--- Settings took {round(time.time() - t_set)} s")
+
+        # T2397: Software, a Flatpak of the image's own installation, opened from the
+        # launcher. It only reads, so a source of the test's is fetched first
+        # (os/tests/software-guest.py): its one app's icon is a color nothing else
+        # here has, and it can only reach the screen through the apps service, the
+        # catalog reader and Software's own window.
+        t_soft = time.time()
+        store = "com.rougeos.Store"
+
+        def is_store(w):
+            return (w.get("sandbox") or {}).get("app") == store and w.get("mapped")
+
+        def magenta(name):
+            _, _, px = screendump(qsock, name)
+            return sum(1 for i in range(0, len(px), 3) if px[i] > 220 and px[i + 1] < 60 and px[i + 2] > 220)
+
+        push_file(v, os.path.join(here, "software-guest.py"), "/run/g7/software-guest.py")
+        rc_v, o_v = rcrun("python3 -I /run/g7/software-guest.py serve", timeout=600, lines=15)
+        rc_h, o_h = rcrun(f"{mgr} systemd-run --user --quiet --collect --pipe --wait --expand-environment=no "
+                          "python3 -I /run/g7/software-guest.py fetch", timeout=600, lines=15)
+        fetched = re.search(r'^\{"refresh".*$', o_h, re.M)
+        checks["a source of the test's is fetched for the person, for Software to read"] = (
+            rc_v == 0 and rc_h == 0 and bool(fetched) and '"step": "done"' in fetched.group(0))
+        before = magenta("G7-software-before")
+        set_keys(("meta_l", True), ("spc", True), ("spc", False), ("meta_l", False))
+        time.sleep(1)
+        set_keys(*[(k, down) for k in "software" for down in (True, False)])
+        time.sleep(1)
+        set_keys(("ret", True), ("ret", False))
+        seen_w, ws = wait_windows({"Software": is_store}, seconds=90)
+        checks["Software, typed in the launcher, opens its window from the image"] = seen_w["Software"]
+        if not seen_w["Software"]:
+            # A panel that found nothing is still up.
+            set_keys(("esc", True), ("esc", False))
+        shown, end = 0, time.time() + 90
+        while time.time() < end:
+            shown = magenta("G7-software")
+            if shown >= 500:
+                break
+            time.sleep(3)
+        checks["Software shows the fetched catalogue's app, its icon on the screen (G7-software.png)"] = (
+            before < 50 and shown >= 500)
+        rc_i, o_i = rcrun(f"{mgr} systemd-run --user --quiet --collect --pipe --wait --expand-environment=no "
+                          f"flatpak run --command=cat {store} /.flatpak-info", timeout=90, lines=60)
+        context = dict(re.findall(r"^(filesystems|sockets|devices|shared)=(.*?)\r?$", o_i, re.M))
+        given = [f for f in context.get("filesystems", "").split(";") if f and not f.startswith("!")]
+        checks["and it has no right to install: the apps service's socket is all it has of the files, and it may not talk to Flatpak"] = (
+            rc_i == 0 and given == ["xdg-run/rouge-apps/apps:ro"] and "org.freedesktop.Flatpak" not in o_i
+            and "all" not in context.get("devices", "").split(";"))
+        rcrun(f"{mgr} flatpak kill {store}", timeout=60, lines=3)
+        rc_c, o_c = rcrun(f"{mgr} systemd-run --user --quiet --collect --pipe --wait python3 -I /run/g7/software-guest.py clean; "
+                          "python3 -I /run/g7/software-guest.py unserve", timeout=300, lines=10)
+        checks["the test's source is taken away again"] = rc_c == 0
+        ev.append(f"--- Software: source (rc {rc_v})\n{o_v}\n--- fetch (rc {rc_h})\n{o_h}\n--- magenta pixels {before} -> {shown}; "
+                  f"windows: {json.dumps(ws)[:1500]}\n--- its sandbox (rc {rc_i})\n{o_i}\n--- cleanup (rc {rc_c}) {o_c}\n"
+                  f"--- Software took {round(time.time() - t_soft)} s")
 
         # T853: Task Manager, an app of the image as Settings is, opened by its
         # entry's name in the launcher ("task" alone would find Tasks too) and gone
