@@ -1,5 +1,6 @@
 # One call of rouge-disks: makes a second person's folder on an external volume
-# that is open, or takes it away (os/disk-views/README.md). It runs as root,
+# that is open, takes it away, or writes out every few seconds what is written to
+# one (os/disk-views/README.md). It runs as root,
 # because the folders below /run/media are root's, as udisks makes them.
 #
 # Its mounts have to be in the computer's own list, so whatever gives a unit a list
@@ -59,7 +60,9 @@ SystemCallFilter=~bind listen accept accept4 inotify_init inotify_init1 inotify_
 SystemCallFilter=~unlink copy_file_range sendfile sendfile64 splice tee vmsplice utime utimes futimesat utimensat
 SystemCallFilter=~setxattr lsetxattr setxattrat removexattr lremovexattr fremovexattr removexattrat file_setattr
 SystemCallFilter=~getxattr lgetxattr getxattrat listxattr llistxattr flistxattr listxattrat
-SystemCallFilter=open_tree_attr move_mount umount2
+# (setfsuid: the top folder of a FAT or exFAT volume is opened as whose it is, to
+# write the volume out. No other call that changes who the process is.)
+SystemCallFilter=open_tree_attr move_mount umount2 setfsuid
 SystemCallErrorNumber=EPERM
 LimitCORE=0
 # Itself, and the child that is in that user namespace, and two to spare.

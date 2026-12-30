@@ -208,9 +208,9 @@ shares no build with the renderer.
     - A lift too slow to glide gets its stop 300 ms after the last movement too, or the toolkit might
       glide by rules of its own.
   - Two fingers from a touchpad's right edge (T2550; `src/edge_swipe.rs`, where the rule is): going
-    in, they open the column beside the desktop (Notification Center); with it in, two going back to
-    the right close it, over the column or from the edge. Such a scroll reaches no app. Every other
-    two-finger movement is a scroll as ever. No setting yet.
+    in, they open the column beside the desktop (Notification Center). With it in, two going to the
+    right close it, wherever the pointer is and wherever on the touchpad they began (T2761). Such a
+    scroll reaches no app. Every other two-finger movement is a scroll as ever. No setting yet.
   - Fingers resting on a touchpad (T449; `src/scroll.rs`, `Holds`): libinput's hold gesture
     (fingers down without moving, which it reports about 40 ms after they land) is forwarded as
     the pointer-gestures protocol's hold (`zwp_pointer_gestures_v1`, version 3, Smithay's), begin
@@ -867,6 +867,9 @@ shares no build with the renderer.
     as at the lock, whatever the person was writing in. A person with several is told beside the field which one is on,
     and Control-Space goes to the next.
   - **Keys and presses count half a second after it is on the screen.** No picture of it within 1.5 s, and it is declined.
+  - **Where the card has the keys by itself, the first key that counts comes a pause of 0.7 s after the key before
+    it,** wherever that one went: the rest of a word that was being typed is nobody's. A press on the card ends the
+    wait at once. The card is drawn without waiting.
   - **It goes at once** at a lock, a sleep, another session in front, or as its picture, its screen or its connection
     goes. Nothing is left of what was typed. A password that is being checked is given up with its connection.
   - **The apps have their input again** as it goes. After an end that is not the person's own yes or no, keys are
@@ -891,7 +894,8 @@ shares no build with the renderer.
     way, and what would switch, close, minimize or hide reaches no window and does nothing. The keys that change
     the keyboard layout (Control-Space, 한/영) are typing, and go where the typing goes.
   - **A press on the card takes the keys at once, also before the question counts them:** they are nobody's until it
-    does.
+    does. Where a surface of the shell's had them, the window beneath it has them after the card, also where that
+    surface closed or another took them alone meanwhile.
   - **A key counts for a question only where that question has the keys.** After one that had them ends by itself,
     keys are nobody's until a pause of 0.7 s in them or a press. A question that comes meanwhile without the keys
     leaves that as it is.
@@ -1653,7 +1657,9 @@ shares no build with the renderer.
     short of it), another window's same-side edge only when the two already touch, and the edges
     of the usable area and of the screen. The frames count, bar included, never the shadow. An edge
     covered by a window above it does not count; a maximized or fullscreen window gives no lines
-    but covers. An output's edge where another output joins it is not a line.
+    but covers. Beside and over the dock, at whichever edge it is, the line is the dock's own drawn
+    edge (what it takes the pointer on), `gap` short as with a window, not the end of the strip it
+    keeps, which includes its shadow's room. An output's edge where another output joins it is not a line.
   - No pull: a window is only stopped when a step would land on or cross a line, never moved
     toward one. A drag that starts on a line does not hold there, and a window that a fast drag
     left exactly on a line goes on freely; a pointer that arrives slowly, stops on the line and
@@ -1676,7 +1682,7 @@ shares no build with the renderer.
     | Value | Default | Where it comes from |
     | --- | --- | --- |
     | `hold` | 32 points of the pointer's travel (0: off) | macOS 27.0.1, measured in the macOS test VM: 33 to 34 |
-    | `pass_speed` | 250 points a second (0: speed never passes) | macOS always held at about 100 points a second, passed at 500; in between it varied |
+    | `pass_speed` | 300 points a second (0: speed never passes) | macOS 27.0.1 held at 250, held or not at 300, passed from 350 (posted events, T2751) |
     | `gap` | 1 point between two windows that meet (none at the screen's or the usable area's edges) | macOS 27.0.1, measured: 1 between windows, 0 at the screen's side |
 
   - To try them, in a terminal of the session (the control socket must be on, as in the test
@@ -1698,7 +1704,7 @@ shares no build with the renderer.
     # Whether a quick drag passes: throw a window across the same edge.
     align '{"cmd":"set_alignment","pass_speed":400}'     # only a faster drag passes
     align '{"cmd":"set_alignment","pass_speed":0}'       # no speed passes, only Alt
-    align '{"cmd":"set_alignment","pass_speed":250}'     # the default
+    align '{"cmd":"set_alignment","pass_speed":300}'     # the default
 
     # The space between two windows that meet: rest one against the other.
     align '{"cmd":"set_alignment","gap":0}'              # they touch
@@ -2198,7 +2204,7 @@ shares no build with the renderer.
   | `{"cmd":"grips"}` | where a window's frame resizes it (above, "Where a window resizes"): `out`, `inside`, `corner_inside`, `corner_reach` (points, or `"curve"`), `corner_min`, all in points, the `default` of each, and whether they are tinted (`show`) |
   | `{"cmd":"set_grips","out":4,"inside":3,"corner_inside":6,"corner_reach":"curve","corner_min":12}` | any of them set now for every window, the others kept: `out` from 0 to 16, `inside` from 0 to 12, `corner_inside` from 0 to 24, `corner_reach` from 0 to 64 or `"curve"`, `corner_min` from 0 to 64; or `"default":true` without them for the defaults. `"show":true` (with either, or alone) tints every window's grips where a press resizes it, the edges blue and the corners' diagonal orange, each pixel asked of the rule; `"show":false` takes it away; off at every start. The cursor over a still pointer follows at once; held until the session ends, not saved. Answers as `grips`; anything else is refused with `ok: false` and changes nothing |
   | `{"cmd":"alignment"}` | how a dragged window resists where it lines up (above, "A dragged window resists where it lines up"): `hold` (points of the pointer's travel), `pass_speed` (points a second), `gap` (points), the `default` of each, and a note on the units |
-  | `{"cmd":"set_alignment","hold":32,"pass_speed":250,"gap":1}` | any of them set now, the others kept: `hold` from 0 to 200 (0: off), `pass_speed` from 0 to 5000 (0: speed never passes), `gap` a whole number from 0 to 4; or `"default":true` alone for the defaults. A drag in progress takes them at its next motion; held until the session ends, not saved. Answers as `alignment`; anything else is refused with `ok: false` and changes nothing |
+  | `{"cmd":"set_alignment","hold":32,"pass_speed":300,"gap":1}` | any of them set now, the others kept: `hold` from 0 to 200 (0: off), `pass_speed` from 0 to 5000 (0: speed never passes), `gap` a whole number from 0 to 4; or `"default":true` alone for the defaults. A drag in progress takes them at its next motion; held until the session ends, not saved. Answers as `alignment`; anything else is refused with `ok: false` and changes nothing |
   | `{"cmd":"desktop_corners"}` | the desktop's rounded corners: `radius` in points (0: off), `corners` (`all` or `top`), the `area` they round (x, y, width, height in points), whether they are `drawn` now (false when off or under a full-screen window), `square_px` (each round corner's square, a side in the output's pixels at its scale, to crop a picture of exactly them), `made` (how many times their pictures were made), `scale` and `radius_max` |
   | `{"cmd":"wallpaper"}` | what is behind everything (above, "The wallpaper"): `shows` (`picture`, `gradient` or `none`), its mean `color` (null with none), its `size` in pixels on the first screen, how many gradients the frames made since the start (`makes`) and what the last took (`made_ms`); of a chosen picture, the sizes held (`pictures`), how many came (`loads`, the last made in `load_ms`) or did not (`failures`), and in how many `parts` the renderer was given them, the longest in `part_ms` |
   | `{"cmd":"feed"}` | the focused window's feed: `built`, the state lines built so far, and the `pieces` that have one (never a line's text) |

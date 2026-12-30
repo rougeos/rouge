@@ -1,5 +1,5 @@
-"""T2550: two fingers from the touchpad's right edge open the column beside the desktop, and back to the
-right close it (edge_swipe.rs). The piece is told what the key that goes to what waits tells it with
+"""T2550: two fingers from the touchpad's right edge open the column beside the desktop, and two to the
+right, wherever the pointer is and wherever they began, close it (T2761; edge_swipe.rs). The piece is told what the key that goes to what waits tells it with
 nothing waiting, and no app gets anything of such a scroll, not even its end; every other scroll is the
 app's as ever. Where the fingers were is what the scroll of the check says."""
 import json
@@ -48,12 +48,17 @@ def step(hc, renderer, target, work):
         words = window("scrolled").split()
         return float(words[1]), float(words[2]), int(words[4])
 
+    clock = [1_000_000]
+
     def two_fingers(dx, dy=0, **pad):
         """A scroll and its lift. What the window got of it, and how often the piece was asked to open."""
         window("scrolled-reset")
         before = asked()
+        clock[0] += 1_000_000
         for n in range(6):
-            do("test_scroll", source="finger", dx=dx if n < 5 else 0, dy=dy if n < 5 else 0, **{"device": 0, **pad})
+            # Times of the check's own: the same movement is then the same amounts to an app.
+            do("test_scroll", source="finger", dx=dx if n < 5 else 0, dy=dy if n < 5 else 0, time_us=clock[0] + 8000 * n,
+               **{"device": 0, **pad})
         time.sleep(0.1)
         return scrolled(), asked() - before
 
@@ -104,16 +109,26 @@ def step(hc, renderer, target, work):
         window("fullscreen off")
         time.sleep(0.5)
 
+        # What the window gets of up, down and left, with the column out.
+        ways = ((0, -30), (0, 30), (-30, 0))
+        out = [two_fingers(*way, edge_mm=40) for way in ways]
+
         def column_in():
             desk("feed-write " + (json.dumps({"area": "in", "end": END}) + "\n").encode().hex())
             hc.wait_for(lambda: area().get("end") == END, 5)
             time.sleep(0.5)
 
         column_in()
-        got = two_fingers(30, edge_mm=40)
-        check(area().get("end") == END and is_apps(got), f"with the column in, a scroll beside it that did not begin at the edge is the app's: {got} {area()}")
-        got = two_fingers(30, edge_mm=2)
-        check(area().get("end") == 0 and area().get("why") == "press" and is_ours(got, 0), f"one that began at the edge closes it: {got} {area()}")
+        assert over_window["x"] < hc.SIZE[0] - END, f"the pointer is meant to be beside the column: {over_window}"
+        got = [two_fingers(*way, edge_mm=40) for way in ways]
+        check(area().get("end") == END and got == out and all(any(g[0][:2]) and g[0][2] > 0 and g[1] == 0 for g in got),
+              f"with the column in, up, down and left over a window are the app's, all of them: {got} as with it out: {out} {area()}")
+        for what, pad in (("begun in the middle of the touchpad", {"edge_mm": 40}), ("begun at its edge", {"edge_mm": 2}),
+                          ("on a touchpad whose range is not known", {"device": 1})):
+            column_in()
+            got = two_fingers(30, **pad)
+            check(area().get("end") == 0 and area().get("why") == "press" and is_ours(got, 0),
+                  f"two to the right over a window far from the column, {what}, close it and the app gets nothing: {got} {area()}")
         column_in()
         do("test_motion", x=hc.SIZE[0] - 100, y=over_window["y"])
         before = area().get("end")

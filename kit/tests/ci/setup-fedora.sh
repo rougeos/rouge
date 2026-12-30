@@ -81,7 +81,7 @@ if [ -n "$install" ]; then
   cat >/etc/profile.d/kit-ci.sh <<'EOF'
 export PATH=/opt/node/bin:/opt/cargo/bin:/cargo/bin:$PATH
 export CARGO_HOME=/cargo RUSTUP_HOME=/opt/rustup
-export CARGO_TERM_COLOR=never DO_NOT_TRACK=1 npm_config_cache=/home/ci/.npm
+export CARGO_TERM_COLOR=never DO_NOT_TRACK=1 YARN_GLOBAL_FOLDER=/home/ci/.yarn-global
 EOF
   # What the image need not carry.
   dnf clean all -q; rm -rf /var/cache/dnf /var/cache/libdnf5 /var/log/dnf* /tmp/* /usr/share/man/*

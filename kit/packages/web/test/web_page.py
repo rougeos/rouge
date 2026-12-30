@@ -4,8 +4,8 @@
 
 - `selects`: a drag over plain text selects it;
 - `copies`, `cuts`, `pastes`: Control+C, Control+X and Control+V between the page and a field of the app's own;
-- `password`: nothing of a password's field gets to the clipboard, of one in a closed shadow root and by
-  Select All neither;
+- `password`: nothing of a password's field gets to the clipboard, of one in a closed or an open shadow
+  root and by Select All neither;
 - `unasked`: what a page's script writes to its clipboard by itself, or at a press on a button of the page's,
   is not on the desktop's;
 - `reads`: a script that asks for the clipboard gets nothing;
@@ -33,8 +33,8 @@ IS_MAC = sys.platform == "darwin"
 BUNDLE = os.path.join(HERE, "app", "dist", "webPage.mjs")
 WORDS = "alpha bravo charlie delta echo"
 SECRET = "hunter2"
-# The words are one line at the page's top, the link is below them, then a text to cut, two password fields
-# (the second in a closed shadow root) and a button that writes to the clipboard. The title says what the page
+# The words are one line at the page's top, the link is below them, then a text to cut, three password fields
+# (the second in a closed shadow root, the third in an open one) and a button that writes to the clipboard. The title says what the page
 # has selected, where it is in itself, what it saw of the pointer, what is in its text, what it got of the
 # clipboard and how often its button was pressed. It asks for the clipboard at every key and twice a second,
 # and writes to it by itself while nothing is selected.
@@ -44,6 +44,7 @@ HTML = f"""<!doctype html><meta charset="utf-8"><body style="margin:0;font:20px/
 <textarea id="area" style="position:absolute;left:0;top:130px;width:300px;height:50px;font:16px sans-serif">to be cut</textarea>
 <input type="password" value="{SECRET}" style="position:absolute;left:0;top:190px;width:300px;height:30px">
 <div id="shadow" style="position:absolute;left:0;top:230px;width:300px;height:30px"></div>
+<div id="opened" style="position:absolute;left:0;top:310px;width:300px;height:30px"></div>
 <button id="writes" style="position:absolute;left:0;top:270px;width:300px;height:36px">write to the clipboard</button>
 <p id="went" style="position:absolute;left:0;top:1200px">there</p>
 <script>
@@ -51,6 +52,7 @@ const seen = [], got = new Set();
 let presses = 0;
 const say = () => {{ document.title = [String(getSelection()).trim().slice(0, 60), location.hash, seen.join(" "), area.value, [...got].join(","), presses].join("|"); }};
 shadow.attachShadow({{ mode: "closed" }}).innerHTML = '<input type="password" value="{SECRET}" style="width:300px;height:30px">';
+opened.attachShadow({{ mode: "open" }}).innerHTML = '<input type="password" value="{SECRET}" style="width:300px;height:30px">';
 const write = (text) => {{
   navigator.clipboard && navigator.clipboard.writeText(text).catch(() => {{}});
   const set = (e) => {{ e.clipboardData.setData("text/plain", text); e.preventDefault(); }};
@@ -241,7 +243,7 @@ def main(work):
         pastes = wait_for(lambda: said(a)[3] == "pasted in")
         check("web.page.pastes", pastes, said(a))
 
-        for name, py in (("own", 205), ("shadow", 245)):
+        for name, py in (("own", 205), ("shadow", 245), ("open-shadow", 325)):
             hold("sentinel")
             reached = press(40, py)
             hand.command("a")

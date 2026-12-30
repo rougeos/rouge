@@ -229,6 +229,9 @@ export interface NamedApp {
   readonly isSystem: boolean;
   /** Left out of a list of apps to start. It still has windows to name. */
   readonly isUnlisted: boolean;
+  /** One of ours that stays running with no window (`kit.runsWithoutWindow`): with none, it is shown
+   *  as one that does not run. */
+  readonly staysWithoutWindow: boolean;
 }
 
 /** The apps installed: ours by their declarations, every other by its desktop entry. */
@@ -260,7 +263,7 @@ function readAppNames(json: unknown): AppNames {
     names.set(id, name);
     // The helper's bits: an app's own id, an app of the image, one that is not listed.
     if (typeof kind === "number" && (kind & 1) !== 0) {
-      installed.set(id, { isSystem: (kind & 2) !== 0, isUnlisted: (kind & 4) !== 0 });
+      installed.set(id, { isSystem: (kind & 2) !== 0, isUnlisted: (kind & 4) !== 0, staysWithoutWindow: (kind & 8) !== 0 });
     }
     const folder = typeof at === "number" ? folders[at] : undefined;
     if (typeof folder === "string" && typeof file === "string" && typeof stamp === "string") {
@@ -619,8 +622,11 @@ function readAppRuns(json: unknown): AppRuns {
   return { runs, ends };
 }
 
-/** Written to, it ends the start named (`forceQuit`). */
-const runs: WritableSource<AppRuns, string> = { family: "units", name: "apps.runs", read: readAppRuns, write: (start) => ({ end: start }) };
+/** Written to, it ends the start named (`forceQuit`), or asks it to end (`askToEnd`). */
+const runs: WritableSource<AppRuns, string | { readonly start: string; readonly isGentle: true }> = {
+  family: "units", name: "apps.runs", read: readAppRuns,
+  write: (value) => (typeof value === "string" ? { end: value } : { end: value.start, gently: true }),
+};
 
 const copies: OwnSource<AppCopies> = {
   family: "copies", name: "apps.copies",
@@ -821,6 +827,34 @@ const screenFile: WritableSource<ScreenSettings, ScreenWrite> = {
 /** The screen family: when it locks by itself. `noService` where there is no helper: in a sandbox,
  *  and on a Mac. */
 export const screenLock = { settings: screenFile } as const;
+
+/** Whether the apps that were open are opened again at the next sign-in. Undefined is not set:
+ *  they are. */
+export interface ReopenSettings {
+  readonly isReopeningApps: boolean | undefined;
+}
+
+/** Undefined puts it back to the default. */
+export interface ReopenWrite {
+  readonly isReopeningApps: ReopenSettings["isReopeningApps"];
+}
+
+function readReopenSettings(json: unknown): ReopenSettings {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  return { isReopeningApps: typeof o.isReopeningApps === "boolean" ? o.isReopeningApps : undefined };
+}
+
+const reopenFile: WritableSource<ReopenSettings, ReopenWrite> = {
+  family: "reopen",
+  name: "reopen.settings",
+  read: readReopenSettings,
+  write: (value) => ({ isReopeningApps: value.isReopeningApps ?? null }),
+  isAbsentWithoutHelper: true,
+};
+
+/** The reopen family: whether the apps that were open are opened again. `noService` where there is
+ *  no helper: in a sandbox, and on a Mac. */
+export const appReopening = { settings: reopenFile } as const;
 
 /** The desktop's wallpaper: the desktop's own copy of the picture chosen, by its path, to show it.
  *  Undefined is the desktop's gradient. */

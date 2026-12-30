@@ -1561,7 +1561,7 @@ def t_play():
               "manager's start, the user's, 0600 in a folder of 0700. A program of the user's reaches it; the sandboxed app, "
               "also when it asks for its folder, reaches it at no path, while it reaches the bus. Pictures (128 by 128, the colors of the four quarters "
               "within 8 of 255): both players' inside their message; a song with artists, an album and an address; the sandboxed one's file in its /tmp, its data folder, its cache, its TMPDIR and its runtime folder. "
-              "`none`: a file of the user's named by either player, a link to it in the app's data folder and in its runtime folder, a file in /tmp of the player outside, and http: and https: addresses of "
+              "`none`: a file of the user's named by either player, a link to it in the app's data folder and in its runtime folder, a file in /tmp of the player outside; the sandboxed app's naming a file in the person's /tmp and in another app's; and http: and https: addresses of "
               "this machine, whose port nobody but the test then reached. `changed`: a request for a song that is over. The framework's helper, "
               "watching player.artwork, gives the sandboxed app's picture. Limits: pictures of 4,096 by 4,096 are shown, with a fifth of the "
               "unit's memory and half of its tasks to spare; a loader that takes all the memory is ended by the kernel and the answer is `none`; a player's very "

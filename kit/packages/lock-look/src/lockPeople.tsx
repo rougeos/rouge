@@ -11,6 +11,7 @@
 import type { FC, ReactNode } from "react";
 import { Pressable, Row } from "@rouge-kit/components";
 import type { Text } from "@rouge-kit/intl";
+import type { ImageSource } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Avatar } from "./avatar.tsx";
 
@@ -22,6 +23,8 @@ export interface LockPeopleEntry {
   readonly name: string;
   /** `#rrggbb`. */
   readonly color: string;
+  /** Their own picture; their initials stand without one. */
+  readonly picture?: ImageSource;
   /** The button's name: the person's, and that they are signed in. */
   readonly label: Text;
 }
@@ -100,7 +103,7 @@ export const LockPeople: FC<LockPeopleProps> = props => {
         return (
           <Hears key={id} takesPointer role="none">
             <Person label={entry.label} isSelected={id === chosen} isFocusable={false} testID={`lock-other-${id}`} $chosen={id === chosen ? "yes" : "no"} onPress={() => onChoose(id)}>
-              <Avatar name={entry.name} color={entry.color} size={AVATAR} />
+              <Avatar name={entry.name} color={entry.color} size={AVATAR} picture={entry.picture} isOnWallpaper />
             </Person>
           </Hears>
         );

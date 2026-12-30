@@ -541,7 +541,9 @@ was replaced by `scroll.replay.native-flicks`, against what a native list drew.
 ## The overlay scroll bar
 
 Every scrolling element draws an overlay scroll bar: a scroll area on either axis, a virtual
-list and a template list. An element turns its bar off with `scrollBar={false}` (the core's
+list, a template list and a multi-line text field, whose text scrolls in a box of its own (T2738;
+the bar reads and sets that box's place, so there is one; a press on it leaves the field its focus, caret and
+selection; `scroll-bar.field.*`). An element turns its bar off with `scrollBar={false}` (the core's
 `no_scroll_bar`). Its size, timing and colours are the `--scroll-bar-*` tokens of
 `design/theme.css`, which the core reads (`theme::scroll_bar`) as it reads the caret's. The
 backend draws it with the renderer's scroll bar component set to those tokens

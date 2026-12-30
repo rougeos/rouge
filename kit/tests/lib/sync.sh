@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Run inside the Linux machine when the checkout lives on another machine's shared folder:
-# copies the npm workspace (the repository's package.json and lock, kit/ and apps/) into the
+# copies the Yarn workspace (the repository's package.json, lock and Yarn, kit/ and apps/) into the
 # machine's own folder, kit/ to $KIT_HOME (default ~/rouge/kit) and the rest to the folder above it,
 # where builds, node_modules and hot-reload edits live. Lock files are copied too, so the copy
 # builds what the checkout pins; copy them back by hand if a build changes them on purpose.
@@ -17,7 +17,8 @@ dst=${KIT_HOME:-$HOME/rouge/kit}
 mkdir -p "$dst"
 rsync -rlpD --checksum --exclude node_modules --exclude target --exclude dist --exclude results --exclude run \
   --exclude sess --exclude '*.db*' "$here/" "$dst/"
-rsync -rlpD --checksum "$top/package.json" "$top/package-lock.json" "$(dirname "$dst")/"
+# Named from the root (-R), so that .yarn/releases and tools/yarn keep their folders.
+(cd "$top" && rsync -rlpDR --checksum package.json yarn.lock .yarnrc.yml .yarn/releases tools/yarn "$(dirname "$dst")/")
 if [[ -d $top/apps ]]; then
   rsync -rlpD --checksum --exclude node_modules --exclude dist "$top/apps/" "$(dirname "$dst")/apps/"
 fi

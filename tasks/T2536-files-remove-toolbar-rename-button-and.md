@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-29T18:15Z
-blocked: Images 27 and 28 landed together. On the test PC with desktop 72, check Rename from the item menu in Large Icons, List and Columns, then switch between two folders with an identically named file.
+updated: 2026-12-30T07:58Z
+blocked: OS will check Files after Settings on the test PC with image 31. Check Rename from the item menu in Large Icons, List and Columns. Switch between two folders with identically named files and verify that only the intended file changes.
 ---
 
 ## Goal
@@ -65,3 +65,4 @@ Update Files:
 - 2026-12-29T09:55Z blocked: Waiting for image 26 with desktop 70 to verify Rename from the item menu in each view and after switching between folders with the same file name.
 - 2026-12-29T14:19Z blocked: OS moved the installed trial to image 27 with desktop 71. Verify Rename from the item menu in all three views, including a switch between folders with the same file name.
 - 2026-12-29T18:15Z blocked: Images 27 and 28 landed together. On the test PC with desktop 72, check Rename from the item menu in Large Icons, List and Columns, then switch between two folders with an identically named file.
+- 2026-12-30T07:58Z blocked: OS will check Files after Settings on the test PC with image 31. Check Rename from the item menu in Large Icons, List and Columns. Switch between two folders with identically named files and verify that only the intended file changes.

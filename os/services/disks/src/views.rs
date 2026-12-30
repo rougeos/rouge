@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Asks the small program for a second person's folder on a volume that is open, and for its end
-//! (os/disk-views/README.md). It is told numbers, looks for itself whether that can be, and says
-//! no if not. Each call waits for its answer: these are for a thread of their own.
+//! (os/disk-views/README.md), and to have what is written to a volume written out every few
+//! seconds. It is told numbers, looks for itself whether that can be, and says no if not. The
+//! calls for a folder wait for their answer: these are for a thread of their own.
 
 use std::collections::BTreeSet;
 use std::ffi::CString;
@@ -10,10 +11,12 @@ use std::net::Shutdown;
 use std::os::unix::net::UnixStream;
 use std::time::Duration;
 
+use tokio::sync::oneshot;
+
 use crate::base::Fault;
 use crate::device::Device;
 
-const SOCKET: &str = "/run/rouge-disk-views/views";
+pub const SOCKET: &str = "/run/rouge-disk-views/views";
 /// It makes one at once. (With the end of one, the volume's last can be written out, for as long
 /// as that takes.)
 const TO_MAKE: Duration = Duration::from_secs(20);
@@ -67,6 +70,76 @@ impl View {
             _ => Err(Fault::Lost("no answer".into())),
         }
     }
+}
+
+/// The call for the writing out lasts as long as that goes on: the program does round after
+/// round until this end says that it has said everything (`stop`), and answers then. Before each
+/// round it says `round` and waits: `round(true)` puts on record that one is under way, and only
+/// then is it told to begin. `round(false)`: it has ended well. So what is `Lost` is a round
+/// that was begun and did not end so, and nothing else was done. Nothing here waits in the way
+/// of anything else, however long the disk takes.
+pub async fn keep_written(socket: &str, seq: u64, place: u32, mut stop: oneshot::Receiver<()>, round: impl Fn(bool)) -> Result<(), Fault> {
+    let not = |e: std::io::Error| Fault::Refused(format!("not reached: {e}"));
+    let call = tokio::net::UnixStream::connect(socket).await.map_err(not)?.into_std().map_err(not)?;
+    let end = call.try_clone().map_err(not)?;
+    let call = tokio::net::UnixStream::from_std(call).map_err(not)?;
+    send(&call, format!("write-out {seq} {place}\n").as_bytes()).await.map_err(not)?;
+    let (mut said, mut part) = (Vec::new(), [0; 64]);
+    let (mut is_stopped, mut is_under_way) = (false, false);
+    // The last line: what it says besides `begun`, `round` and `ok`. Or nothing, if the call
+    // ended without one.
+    let last = 'call: loop {
+        while let Some(at) = said.iter().position(|b| *b == b'\n') {
+            let line: Vec<u8> = said.drain(..=at).collect();
+            match &line[..at] {
+                b"begun" => {}
+                // Not once it was told that everything is said: it could not be answered.
+                b"round" if !is_stopped => {
+                    round(true);
+                    is_under_way = send(&call, b"\n").await.is_ok();
+                }
+                b"round" => {}
+                b"ok" => {
+                    is_under_way = false;
+                    round(false);
+                }
+                _ => break 'call line,
+            }
+        }
+        if said.len() > 64 {
+            break said;
+        }
+        tokio::select! {
+            ready = call.readable() => match ready.and_then(|()| call.try_read(&mut part)) {
+                Ok(0) => break said,
+                Ok(n) => said.extend_from_slice(&part[..n]),
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
+                Err(_) => break said,
+            },
+            _ = &mut stop, if !is_stopped => {
+                is_stopped = true;
+                let _ = end.shutdown(Shutdown::Write);
+            }
+        }
+    };
+    let text = || String::from_utf8_lossy(&last).trim_end().to_owned();
+    match &last[..] {
+        _ if is_under_way => Err(Fault::Lost(format!("a round of the writing out failed, or its end is not known: {}", text()))),
+        b"done\n" => Ok(()),
+        _ => Err(Fault::Refused(format!("nothing is being written out: {}", text()))),
+    }
+}
+
+async fn send(call: &tokio::net::UnixStream, mut bytes: &[u8]) -> std::io::Result<()> {
+    while !bytes.is_empty() {
+        call.writable().await?;
+        match call.try_write(bytes) {
+            Ok(n) => bytes = &bytes[n..],
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(())
 }
 
 /// Has the views of disks that are not there any more taken away. The kernel keeps them, and
@@ -147,6 +220,95 @@ mod tests {
         let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
         assert!(!runtime.block_on(super::clear(&nothing, &BTreeSet::new(), async |_| Ok(()))), "no list");
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// What the program says and hears, step by step.
+    enum Says {
+        Text(&'static [u8]),
+        /// The word to begin a round, which it waits for.
+        Go,
+        /// Until the service says that it has said everything.
+        End,
+    }
+
+    fn both(last: &[Says]) -> Vec<Says> {
+        let copy = |step: &Says| match step {
+            Says::Text(text) => Says::Text(text),
+            Says::Go => Says::Go,
+            Says::End => Says::End,
+        };
+        [Says::Text(b"begun\nround\n"), Says::Go].into_iter().chain(last.iter().map(copy)).collect()
+    }
+
+    #[test]
+    fn the_writing_out_lasts_until_it_is_told_to_end() {
+        use Says::*;
+        let socket = std::env::temp_dir().join(format!("rouge-disks-written-{}", std::process::id()));
+        let _ = std::fs::remove_file(&socket);
+        let listener = UnixListener::bind(&socket).unwrap();
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        // The end of the call, and what was put on record on the way.
+        let call = |steps: &[Says], is_stopped: bool| {
+            std::thread::scope(|s| {
+                let program = s.spawn(|| {
+                    let mut call = listener.accept().unwrap().0;
+                    let mut line = [0; 15];
+                    call.read_exact(&mut line).unwrap();
+                    assert_eq!(&line, b"write-out 41 1\n");
+                    for step in steps {
+                        match step {
+                            Text(text) => call.write_all(text).unwrap(),
+                            Go => {
+                                let mut go = [0];
+                                call.read_exact(&mut go).unwrap();
+                                assert_eq!(go, *b"\n");
+                            }
+                            End => {
+                                let mut more = Vec::new();
+                                call.read_to_end(&mut more).unwrap();
+                                assert_eq!(more, b"", "it says that it has said everything, and nothing else");
+                            }
+                        }
+                    }
+                });
+                let record = std::cell::RefCell::new(Vec::new());
+                let end = runtime.block_on(async {
+                    let (stop, stopped) = oneshot::channel();
+                    let stopper = async {
+                        tokio::time::sleep(Duration::from_millis(if is_stopped { 100 } else { 5000 })).await;
+                        let _ = stop.send(());
+                    };
+                    let asked = keep_written(socket.to_str().unwrap(), 41, 1, stopped, |is_on| record.borrow_mut().push(is_on));
+                    let (mut asked, mut stopper) = (std::pin::pin!(asked), std::pin::pin!(stopper));
+                    tokio::select! {
+                        end = &mut asked => end,
+                        () = &mut stopper => asked.await,
+                    }
+                });
+                program.join().unwrap();
+                (end, record.into_inner())
+            })
+        };
+        let (end, record) = call(&[Text(b"begun\nround\n"), Go, Text(b"ok\n"), Text(b"round\n"), Go, Text(b"ok\n"), End, Text(b"done\n")], true);
+        assert_eq!((end, record), (Ok(()), vec![true, false, true, false]));
+        // Told to end in the middle of a round: it is waited for.
+        let (end, record) = call(&[Text(b"begun\nround\n"), Go, End, Text(b"ok\ndone\n")], true);
+        assert_eq!((end, record), (Ok(()), vec![true, false]));
+        // A round that did not end well.
+        for last in [&[Text(b"failed\n")][..], &[], &[Text(b"done\n")]] {
+            let (end, record) = call(&both(last), false);
+            assert!(matches!(end, Err(Fault::Lost(_))), "{end:?}");
+            assert_eq!(record, [true]);
+        }
+        // No round was begun, or the last one had ended: nothing can have been lost.
+        for said in [&b""[..], b"begun\n", b"begun\nrefused closed\n", b"begun\nfailed\n"] {
+            let (end, record) = call(&[Text(said)], false);
+            assert!(matches!(end, Err(Fault::Refused(_))), "{said:?}: {end:?}");
+            assert_eq!(record, [false; 0]);
+        }
+        let (end, _) = call(&[Text(b"begun\nround\n"), Go, Text(b"ok\nrefused closed\n")], false);
+        assert!(matches!(end, Err(Fault::Refused(_))), "{end:?}");
+        std::fs::remove_file(&socket).unwrap();
     }
 
     #[test]

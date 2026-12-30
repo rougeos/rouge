@@ -24,12 +24,15 @@ import { loadHost, log } from "./platform.ts";
  *  False for a start that the system made by itself (at sign-in, after a crash), and where there
  *  are no such tokens.
  *
+ *  `isInNewWindow`, of an `open`: whoever asked wants these in a window of their own, with the open
+ *  ones left as they are: open a new one (one, not two, where there is none) and answer with its `id`.
+ *
  *  A path is a string. One that is not UTF-8, which Linux allows, is a `Buffer` of its exact bytes:
  *  `node:fs` opens it as it is, and never make text of it to open. */
 export type Launch =
   | { readonly kind: "activate"; readonly isByPress: boolean }
   | { readonly kind: "restore"; readonly windows: readonly string[] }
-  | { readonly kind: "open"; readonly paths: readonly (string | Buffer)[] }
+  | { readonly kind: "open"; readonly paths: readonly (string | Buffer)[]; readonly isInNewWindow?: boolean }
   | { readonly kind: "link"; readonly uri: string }
   | { readonly kind: "action"; readonly name: string; readonly input?: string };
 
@@ -96,13 +99,13 @@ const MAX_WAITING = 64;
 export type SentLaunch =
   | Exclude<Launch, { readonly kind: "open" | "activate" }>
   | { readonly kind: "activate"; readonly isByPress?: boolean }
-  | { readonly kind: "open"; readonly paths: readonly (string | { readonly bytes: string })[] };
+  | { readonly kind: "open"; readonly paths: readonly (string | { readonly bytes: string })[]; readonly isInNewWindow?: boolean };
 
 /** `sent` as the app is given it. */
 export function readLaunch(sent: SentLaunch): Launch {
   if (sent.kind === "activate") return { kind: "activate", isByPress: sent.isByPress === true };
   if (sent.kind !== "open") return sent;
-  return { kind: "open", paths: sentPaths(sent.paths) };
+  return { ...sent, paths: sentPaths(sent.paths) };
 }
 
 /** The paths of a launch or of a drop as the app is given them. */

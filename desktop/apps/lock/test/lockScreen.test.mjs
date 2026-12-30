@@ -600,13 +600,19 @@ test("a network's or a device's name is one short line that cannot close our quo
 });
 
 test("every language quotes a foreign name in marks that the name cannot have (T2641)", () => {
-  const folder = new URL("../locales/", import.meta.url);
   const texts = value => (typeof value !== "object" || value === null ? [] : [value, ...Object.values(value).flatMap(texts)]);
-  for (const file of readdirSync(folder)) {
-    const quoted = texts(JSON.parse(readFileSync(new URL(file, folder), "utf8"))).filter(one => typeof one.translation === "string" && /“\{\$/.test(one.source));
-    assert.equal(quoted.length, 8, file);
-    for (const { translation } of quoted) {
-      assert.match(translation, /["“”„‟«»「」『』]\s*\{\$(name|thing|appName)\}\s*["“”„‟«»「」『』]/, `${file}: ${translation}`);
+  // Also the desktop's own questions, which quote names by the same rule. Korean may use its single marks there.
+  for (const [locales, others] of [["../locales/", {}], ["../../shell-questions/locales/", { "ko.json": "‘’" }]]) {
+    const folder = new URL(locales, import.meta.url);
+    for (const file of readdirSync(folder)) {
+      const marks = `["“”„‟«»「」『』${others[file] ?? ""}]`;
+      const quoted = texts(JSON.parse(readFileSync(new URL(file, folder), "utf8"))).filter(one => typeof one.translation === "string" && /“\{\$/.test(one.source));
+      assert.ok(quoted.length >= 8, `${locales}${file}: ${quoted.length}`);
+      for (const { source, translation } of quoted) {
+        for (const [, name] of source.matchAll(/“\{\$(\w+)\}”/g)) {
+          assert.match(translation, new RegExp(`${marks}\\s*\\{\\$${name}\\}\\s*${marks}`), `${locales}${file}: ${translation}`);
+        }
+      }
     }
   }
 });

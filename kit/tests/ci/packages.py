@@ -24,7 +24,7 @@ def main():
     bad, folders = [], tested(sys.argv[1:])
     for f in folders:
         start = time.monotonic()
-        p = subprocess.Popen(["npm", "test", "-w", f], cwd=ROOT, start_new_session=True)
+        p = subprocess.Popen([os.path.join(ROOT, "tools", "yarn"), "run", "test"], cwd=os.path.join(ROOT, f), start_new_session=True)
         try:
             code = p.wait(LIMIT_S)
         except subprocess.TimeoutExpired:

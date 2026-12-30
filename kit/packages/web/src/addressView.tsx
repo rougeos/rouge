@@ -114,9 +114,10 @@ export const AddressView: FC<AddressViewProps> = props => {
   }, []);
 
   useEffect(() => {
-    if (asked.current !== src) {
+    // Not before there is a page: a change meanwhile is then still to be made when it is there.
+    if (page && asked.current !== src) {
       asked.current = src;
-      page?.go(src);
+      page.go(src);
     }
   }, [page, src]);
 

@@ -9,6 +9,7 @@
 //! systemd's user database interface.
 
 mod answer;
+mod area_key;
 mod ask;
 mod between;
 mod check;
@@ -49,6 +50,12 @@ mod userdb;
 mod volume;
 
 fn main() {
+    // Root's, without the service: for the start-up screen and for tests. Its
+    // arguments are paths, which need not be text.
+    let raw: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    if raw.first().is_some_and(|a| a == "area-open") {
+        std::process::exit(area_key::main(&raw[1..]));
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     // The service's own: one resize of one folder (resizer.rs).
     if args.first().map(String::as_str) == Some("resize") {

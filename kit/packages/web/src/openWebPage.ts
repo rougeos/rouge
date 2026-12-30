@@ -133,6 +133,9 @@ let next = 1;
 // Function.
 //
 
+/** An address as the engine writes it back, to tell two apart. */
+const written = (address: string) => (URL.canParse(address) ? new URL(address).href : address);
+
 export function openWebPage(options: WebPageOptions): WebPage {
   const host = loadHost() as unknown as WebHost;
   return pageOf(host, options, (source, onSaid) => host.webOpen(source, options.address, !!options.isTransparent, options.profile?.id ?? "default", onSaid));
@@ -147,6 +150,8 @@ function pageOf(host: WebHost, options: WebPageOptions, open: (source: string, o
   let isShown = true;
   let isClosed = false;
   let id = 0;
+  // What a later `go` took the place of while it was on its way: what is said of those is not of that one.
+  const replaced = new Set<string>();
   let state: WebState = {
     address,
     pending: undefined,
@@ -198,7 +203,13 @@ function pageOf(host: WebHost, options: WebPageOptions, open: (source: string, o
         isFromPress,
         accept: (handlers = {}) => {
           answer();
-          return pageOf(host, { ...handlers, address: to }, (its, onSaid) => host.webTake(offer, its, onSaid));
+          try {
+            return pageOf(host, { ...handlers, address: to }, (its, onSaid) => host.webTake(offer, its, onSaid));
+          } catch (error) {
+            // Nobody has it: it is not left open.
+            host.webRefuse(offer);
+            throw error;
+          }
         },
         decline: () => {
           answer();
@@ -226,6 +237,9 @@ function pageOf(host: WebHost, options: WebPageOptions, open: (source: string, o
     if (said.is === "first-frame") {
       onFirstFrame?.(said.ms);
     } else if (said.is === "error") {
+      if (isOfReplaced(said.url)) {
+        return;
+      }
       become({ error: { address: said.url, reason: said.message }, pending: undefined });
       onLoadError?.(said.url, said.message);
     } else if (said.life === "closed") {
@@ -233,7 +247,9 @@ function pageOf(host: WebHost, options: WebPageOptions, open: (source: string, o
     } else {
       const { url, title, isLoading, canGoBack, canGoForward } = said.state;
       // The wait is over when another document is there, or the loading has ended.
-      const isDone = url !== state.address || (state.isLoading && !isLoading);
+      const hasEnded = state.isLoading && !isLoading;
+      // A replaced address that arrives is shown, and ends no wait; one that was there and ends its load does.
+      const isDone = isOfReplaced(url) ? hasEnded && url === state.address : url !== state.address || hasEnded;
       const isStopped = said.life === "stopped";
       become({
         address: url,
@@ -249,9 +265,12 @@ function pageOf(host: WebHost, options: WebPageOptions, open: (source: string, o
     }
   };
 
+  const isOfReplaced = (at: string) => !!state.pending && replaced.has(written(at)) && written(at) !== written(state.pending.address);
+
   // Asked for by hand: it takes the place of what was on its way, and of what failed.
   const command = (what: "back" | "forward" | "reload" | "stop") => {
     if (!isClosed) {
+      replaced.clear();
       become({ pending: undefined, error: undefined });
       host.webCommand(id, what);
     }
@@ -282,9 +301,14 @@ function pageOf(host: WebHost, options: WebPageOptions, open: (source: string, o
       settle();
       tell();
       return () => {
-        viewers.splice(viewers.lastIndexOf(viewer), 1);
+        // Once: with nothing of it there, `splice` would take the newest of the others.
+        const at = viewers.lastIndexOf(viewer);
+        if (at < 0) {
+          return;
+        }
+        viewers.splice(at, 1);
         tell();
-        queueMicrotask(settle);
+        setTimeout(settle, 0);
       };
     },
     viewer: () => viewers.at(-1),
@@ -295,6 +319,12 @@ function pageOf(host: WebHost, options: WebPageOptions, open: (source: string, o
     },
     go(to) {
       if (!isClosed) {
+        if (state.pending) {
+          replaced.add(written(state.pending.address));
+        } else {
+          replaced.clear();
+        }
+        replaced.delete(written(to));
         become({ pending: { address: to, isFromPerson: true }, error: undefined });
         host.webNavigate(id, to);
       }

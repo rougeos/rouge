@@ -24,10 +24,11 @@ await build({
     contents: `export { useBatteryStatus } from "./useBatteryStatus.ts";
       export { useSleepTimes } from "./useSleepTimes.ts";
       export { useKeyboard } from "./useKeyboard.ts";
+      export { useReopening } from "./useReopening.ts";
       export { useSoundOutput } from "./useSoundOutput.ts";
       export { openWindowState, useSettingsWindow } from "./useSettingsWindow.ts";
       export { LiveDb } from "@rouge-kit/live-query";
-      export { keyboard, sound } from "@rouge-kit/system";
+      export { appReopening, keyboard, sound } from "@rouge-kit/system";
       export { runLaunch } from "../../../kit/packages/react/src/launch.ts";
       export { render } from "@rouge-kit/react";`,
     resolveDir: join(app, "src"),
@@ -49,7 +50,7 @@ globalThis.__kitHost = {
   dropBytes() {},
 };
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-const { LiveDb, keyboard, useKeyboard, useBatteryStatus, useSleepTimes, useSoundOutput, openWindowState, useSettingsWindow, sound, render, runLaunch } =
+const { LiveDb, appReopening, useReopening, keyboard, useKeyboard, useBatteryStatus, useSleepTimes, useSoundOutput, openWindowState, useSettingsWindow, sound, render, runLaunch } =
   await import(pathToFileURL(bundle).href);
 
 let page;
@@ -380,7 +381,7 @@ test("the window restores only a selected page and size, and works without a sta
   });
   let saved = await openWindowState();
   assert.equal(saved.area, "battery");
-  for (const area of [...linkedAreas, "password", "permissions"]) {
+  for (const area of [...linkedAreas, "general", "password", "permissions"]) {
     await mount(t, () => useSettingsWindow(saved, () => {}));
     assert.equal(page.area, saved.area);
     await act(async () => {
@@ -456,4 +457,30 @@ test("the app's desktop entry takes the links to its pages", () => {
   const entry = serviceFiles(readDeclaration(app), { installed: "/usr/lib/rouge/apps/settings" })["applications/com.rougeos.Settings.desktop"];
   assert.match(entry, /^MimeType=x-scheme-handler\/rouge-settings;$/m);
   assert.match(entry, /^X-Rouge-OnBus=true$/m);
+});
+
+test("opening apps again is on where nothing is set, and a write names the choice (T1806)", async t => {
+  const { report, writes, answer } = await helper(t, "reopen", "reopen.settings", () => useReopening(appReopening.settings));
+  assert.equal(page.isOn, undefined);
+  assert.equal(page.onChange, undefined);
+  await report("noService");
+  assert.equal(page.isUnavailable, true);
+  assert.equal(page.onChange, undefined);
+  await report("value", {});
+  assert.equal(page.isOn, true);
+  assert.equal(page.isUnavailable, false);
+  await act(async () => page.onChange(false));
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].write, "reopen.settings");
+  assert.deepEqual(writes[0].value, { isReopeningApps: false });
+  assert.equal(page.onChange, undefined);
+  // What is shown is what is read back.
+  assert.equal(page.isOn, true);
+  await report("value", { isReopeningApps: false });
+  await answer("done");
+  assert.equal(page.isOn, false);
+  await act(async () => page.onChange(true));
+  await answer("refused");
+  assert.equal(page.refusal.kind, "refused");
+  assert.equal(page.isOn, false);
 });

@@ -79,7 +79,7 @@ test("every state of the examples is read", () => {
   });
   assert.deepEqual(readNetworkState(JSON.stringify(stateOf("state-wifi-joined-joining-another"))).wifi, {
     isOn: true, heldOffBy: undefined,
-    joined: { name: { text: "Home", bytes: "SG9tZQ==" }, security: "password", bars: 3, savedId: "7f3a90c2" },
+    joined: { name: { text: "Home", bytes: "SG9tZQ==" }, security: "password", bars: 3, savedId: "7f3a90c2", addresses: [] },
     joining: { name: { text: "Work", bytes: "V29yaw==" }, security: "password", savedId: "c41d07be", isAsked: true },
   });
   assert.equal(readNetworkState(JSON.stringify(stateOf("state-wifi-held-off"))).wifi.heldOffBy, "switch");
@@ -88,6 +88,17 @@ test("every state of the examples is read", () => {
   assert.equal(readNetworkState(JSON.stringify(stateOf("state-no-internet"))).internet, "noInternet");
   assert.equal(readNetworkState(JSON.stringify(stateOf("state-metered"))).isMetered, true);
   assert.equal(readNetworkState(JSON.stringify(stateOf("state-not-kept"))).isKept, false);
+});
+
+test("the addresses of the joined network are read in their order, and an older service says none", () => {
+  const state = stateOf("state-wifi-joined");
+  const read = (joined) => readNetworkState(JSON.stringify({ ...state, wifi: { ...state.wifi, joined } })).wifi.joined.addresses;
+  const { addresses: _, ...older } = state.wifi.joined;
+  const both = ["192.0.2.17", "2001:db8::17"];
+  assert.deepEqual(read(older), []);
+  assert.deepEqual(read({ ...older, addresses: [] }), []);
+  assert.deepEqual(read({ ...older, addresses: both }), both);
+  assert.throws(() => read({ ...older, addresses: [17] }));
 });
 
 test("a field or a word that is not known is passed over; another version is not a state", () => {

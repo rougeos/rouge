@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds what is stale for running the canvas natively on macOS, in place on this checkout:
-#   - the JavaScript workspace, at the repository's root: `npm ci` when its package-lock.json
+#   - the JavaScript workspace, at the repository's root: `yarn install` when its yarn.lock
 #     changed since the last install;
 #   - the fonts (Inter, Fira Code): fetched once, if missing;
 #   - the native module, for macOS: cargo decides what is stale (a no-op build takes a second or two).
@@ -15,7 +15,7 @@ cd "$KIT"
 # that exists already need no other worktree's build to end.
 top=$(git rev-parse --show-toplevel)
 packages=../node_modules/.lock-hash-darwin
-packages_want=$(shasum -a 256 ../package-lock.json | cut -c1-64)
+packages_want=$(shasum -a 256 ../yarn.lock | cut -c1-64)
 packages_current() { [[ ! -d node_modules && $(cat "$packages" 2>/dev/null) == "$packages_want" ]]; }
 # A preview or a picture asks for a module built already from the same Rust inputs (dev/addon-inputs)
 # instead of a build. Not with a renderer of its own, which no stamp describes.
@@ -42,8 +42,8 @@ if [[ -d node_modules ]]; then
   rm -rf node_modules
 fi
 if ! packages_current; then
-  mlog "npm ci at the repository's root (the lock file changed, or first run)"
-  (cd .. && npm ci --no-audit --no-fund --loglevel=error)
+  mlog "yarn install at the repository's root (the lock file changed, or first run)"
+  (cd .. && tools/yarn install --immutable)
   echo "$packages_want" > "$packages"
 fi
 

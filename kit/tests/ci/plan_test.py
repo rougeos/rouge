@@ -139,7 +139,7 @@ class ShortPath(unittest.TestCase):
         for files in (["apps/files/src/a.ts"], ["apps/files/src/a.ts", "apps/README.md", "kit/docs/ci.md", "tasks/T1-x.md"]):
             said = plan_of(files)
             self.assertEqual((said.get("apps"), said["kit"], said["x86_64"], said["macos"]), ("true", "true", "false", "false"), files)
-        for files in (["apps/files/src/a.ts", "kit/crates/core/src/lib.rs"], ["apps/files/src/a.ts", "package-lock.json"],
+        for files in (["apps/files/src/a.ts", "kit/crates/core/src/lib.rs"], ["apps/files/src/a.ts", "yarn.lock"],
                       ["tools/tasks/src/a.ts"], ["os/elements/a.bst", "apps/files/src/a.ts"], ["tasks/T1-x.md"],
                       # Markdown that is code to kit(): the Tasks app's fixture, which its parts draw.
                       ["tools/tasks/fixture/tasks/T1-a.md"], ["apps/files/src/a.ts", "tools/tasks/fixture/tasks/T1-a.md"]):
@@ -164,6 +164,25 @@ class Engine(unittest.TestCase):
 
     def test_a_comparison_that_is_cut_starts_it(self):
         self.assertEqual(plan_of([f"kit/packages/a{i}.ts" for i in range(300)])["engine"], "true")
+
+
+class CatalogReader(unittest.TestCase):
+    def test_only_its_inputs_start_its_jobs(self):
+        for f in ("apps/app-store/catalog-reader/src/main.rs", "apps/app-store/catalog-reader/Cargo.lock",
+                  "apps/app-store/catalog-reader/test/reader.test.mjs", "kit/rust-toolchain.toml",
+                  "kit/tests/ci/box-base", "kit/tests/ci/setup-fedora.sh"):
+            self.assertEqual(plan_of([f])["reader"], "true", f)
+        for f in ("apps/app-store/src/main.tsx", "apps/app-store/catalog-reader/README.md", "kit/crates/core/src/lib.rs",
+                  "os/elements/a.bst"):
+            self.assertEqual(plan_of([f])["reader"], "false", f)
+        # On the short path too.
+        self.assertEqual(plan_of(["apps/app-store/catalog-reader/src/main.rs"]).get("apps"), "true")
+
+    def test_it_has_a_job_on_each_processor_type(self):
+        rows = re.findall(r"^  catalog-reader-(arm64|x86_64):\n    name: .*\n    needs: plan\n    if: (.*)$", WORKFLOW, re.M)
+        self.assertEqual([arch for arch, _ in rows], ["arm64", "x86_64"])
+        for _, when in rows:
+            self.assertIn("needs.plan.outputs.reader == 'true'", when)
 
 
 APPS = os.path.join(HERE, "../../../apps")

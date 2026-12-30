@@ -1,12 +1,11 @@
 ---
 id: T2625
 title: Installer: our start-up keys beside Windows, with the maker's certificates kept
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T21:36Z
-blocked: Built and read; in image 30, which goes out after image 29.
+updated: 2026-12-30T04:22Z
 ---
 
 ## Goal
@@ -39,3 +38,8 @@ The computer has to be put into setup mode by the person first. What the screen 
   - The screens are told why keys were not written.
   - Left: a real computer with a real Windows, with a person beside it.
 - 2026-12-29T21:36Z blocked: Built and read; in image 30, which goes out after image 29.
+- 2026-12-30T04:22Z done
+
+## Result
+
+On main with image 30. The installer puts our start-up keys beside Windows' own, only where Windows would still start, and saves the computer's lists before the first write. Shown with virtual firmware and stand-ins for Windows; a real computer with Windows is still to be tried (T1619).

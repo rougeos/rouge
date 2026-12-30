@@ -126,8 +126,8 @@ as with the Embedded Framework today, and what the renderer reads later may have
 
 ### Copy, cut and paste
 
-The app, and not the engine, writes to the clipboard and reads from it. Plain text only: formatted text
-and pictures are left out.
+For the person's Copy, Cut and Paste the app, and not the engine, writes to the clipboard and reads from
+it. Plain text only: formatted text and pictures are left out.
 
 - **The press is known to the app itself.** The surface element takes the person's Copy, Cut and Paste (the
   renderer's own idea of those keys, `KeyEvent::edit_command`, so Control or Command as the person chose),
@@ -136,7 +136,8 @@ and pictures are left out.
 - **Copy and cut** ask the engine what the page has selected (`edit`, with a ticket) and take one answer
   (`copied`, in parts): for that ticket, from that page, within 2 s. A newer press replaces the older one.
   An answer that nobody asked for, a second one, a late one, or one from another page is left. A cut takes
-  the text from the page only once the clipboard has it (`delete`), so a failed cut loses nothing.
+  the text from the page only once the clipboard has it (`delete`), so a failed cut loses nothing. The page's
+  process then removes it only if that same text is still what is selected there; otherwise it stays.
 - **A password's field gives nothing**: the engine's side reads nothing from one, and the app takes nothing
   while the caret it was told of is a password's.
 - **Paste** reads the clipboard at the press, and gives the page the text as typed text (`commit`). So a
@@ -146,7 +147,8 @@ and pictures are left out.
 - **What this leaves out**: a page's own `copy` and `cut` handlers do not run, so a page that puts
   something else than its selection on the clipboard does not. A page that gives these keys a meaning of
   its own (a terminal's Control+C) does not get them. **A page's own "Copy" button** (a script's
-  `writeText` at a press) reaches nothing on the desktop on Linux.
+  `writeText` at a press) reaches nothing on the desktop on Linux. On macOS, where the engine has the system's
+  pasteboard, it is not checked.
 
 ## The engine in a program of its own
 
@@ -446,7 +448,8 @@ looks, before anything scrolls, from what is under the pointer up through its fr
 
 The script also needs the page's process to answer. It is asked of the drawing thread, which waits: that is how the
 first movement, and what follows it, reach the elements round the view with their own times. With no answer in
-100 ms (`STROKE`, `engine.rs`) the stroke is the page's. While a view asks for free strokes, its page's wheel
+100 ms (`STROKE`, `engine.rs`) the stroke is the page's, and no further one is waited for until the page has
+answered one, however late, or has a new document. A page that is busy costs one wait, not one a stroke. While a view asks for free strokes, its page's wheel
 listener is one that may refuse the wheel, so the engine scrolls that page after the page's own thread has seen each
 movement. A view without the prop is as before in all of this.
 
@@ -461,7 +464,10 @@ Measured with the real engine on hosted Linux runners with no display, arm64 and
 The answer itself takes 0.7 to 1.5 ms (p99 under 5 ms). The rest is the page scrolling after its own thread,
 and an upright stroke pays that too. A frame of another site has taken up to 90 ms for its first answer on a
 loaded machine, and one page's first answer after its load took over the limit once: that stroke stays the page's.
-macOS is not measured.
+On a hosted Mac
+(macOS, arm64) every case is right too; the answer took 1.7 ms (p90 9 ms, p99 81 ms). Its pictures come too
+unevenly to price the prop there (p90 47 to 90 ms without it), one or two of 30 answers took over the limit
+in the timing run, and a wait of 100 ms lasted 120 to 190 ms on that machine.
 
 **Checks.** `crates/web-cef/tests/strokes.rs` runs the cases above with the real engine; it needs
 `KIT_WEB_ENGINE`, and no workflow runs it yet. The behaviour part `web-view` runs `packages/web/test/web_strokes.py`
@@ -499,14 +505,15 @@ that is not there yet, `{ address, isFromPerson }`), `title`, `isLoading`, `canG
 `isAnswering`.
 
 - **`pending` ends** when the page shows another address, when a loading ends, when a load fails, and when the
-  app asks for something else. It is only ever the app's own words, so a bar that shows it shows nothing of
+  app asks for something else. An address that a later `go` replaced on its way, arriving or failing, does not
+  end the later one's. It is only ever the app's own words, so a bar that shows it shows nothing of
   the page's.
 - **One page is in one view at a time.** Of two views of a page the newer shows it, and when that one goes the
   one before shows it again. The other is an empty box meanwhile.
 - **A page that no view shows** keeps running and draws nothing: the engine is told that it is hidden, so it
   stops its animation frames and slows its timers as a browser does for a hidden tab. It has no keyboard, and
   loses an open list. Its last picture stays until it is shown again. A move from one view to another in one
-  redraw does not hide it.
+  turn does not hide it.
 - **`close()` is for good.** A page that closed itself is the same: `life` is `closed`, `onClosed` is called
   once, and nothing that is asked of it is done. Its views are empty.
 - **What a page opens** comes to `onNewPage` as an offer: `address`, `isFromPress` (the engine's word),
@@ -609,7 +616,7 @@ in it, and `CEF_PATH` names that one.
 
 ### Running it on macOS
 
-The demo, from `kit/`, after `npm ci` and with the Node we ship first on `PATH`
+The demo, from `kit/`, after `tools/yarn install` and with the Node we ship first on `PATH`
 (`tests/ci/node-mac DIR` fetches it in a workflow's job):
 
 ```sh
@@ -618,9 +625,9 @@ export CEF_PATH=…/cef_binary_…        # printed by fetch.sh; read when build
 cargo build --release --locked -p kit-web-cef --bin kit-web-engine
 cp target/release/kit-web-engine "$CEF_PATH/Release/"     # it finds the engine's framework beside itself
 KIT_ADDON_FEATURES=web crates/node-host/build-addon.sh    # the native module, with web views
-cd apps/web-demo && npm run build
+cd apps/web-demo && yarn build
 export KIT_WEB_ENGINE=$CEF_PATH/Release/kit-web-engine    # how the app finds the engine's program
-WEB_DEMO_URL=http://127.0.0.1:8000/first.html WEB_DEMO_SIDE=http://127.0.0.1:8000/beside.html npm start
+WEB_DEMO_URL=http://127.0.0.1:8000/first.html WEB_DEMO_SIDE=http://127.0.0.1:8000/beside.html yarn start
 ```
 
 `WEB_DEMO_URL` and `WEB_DEMO_SIDE` are the two pages' first addresses. Without them the demo opens public ones.

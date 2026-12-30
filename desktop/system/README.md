@@ -83,6 +83,14 @@ One source, `screen.settings`: how long with no input until the screen locks and
 anything else, is ten minutes. The compositor reads the file. The value, the writes and what becomes of
 a file that cannot be taken are as in `appearance` below.
 
+### `reopen`
+
+One source, `reopen.settings`: whether the apps that were open are opened again at the next sign-in
+(T1806), `~/config/desktop/reopen.json`, `{"isReopeningApps": false}` or `true`. Not set, and anything
+else, is yes. Settings writes it, the desktop's program tells the compositor, and the question before a
+restart or a sign-out has no box while it is off. The value, the writes and what becomes of a file that
+cannot be taken are as in `appearance` below.
+
 ### `network`
 
 One source, `network.settings`: whether the desktop looks for a sign-in page after it joins a network,
@@ -451,7 +459,8 @@ looks the focused window's id up in it. The design and the coordinator's rulings
 Its value is `{"apps":[<row>, …],"iconFolders":["<folder>", …],"isWhole":<yes or no>}`, a row for each id:
 `["<id>","<name>",<what it is>]`, and three more where it has an icon: the number of its folder in
 `iconFolders`, its file's name there, and a stamp. What an id is, added up: 1 for an app's own id, and
-not only one its windows have; 2 for an app of the image; 4 for one that a list of apps to start has.
+not only one its windows have; 2 for an app of the image; 4 for one that a list of apps to start has; 8 for one of ours that stays running with no window
+(`kit.runsWithoutWindow`).
 `isWhole` says that every folder was read since the helper started. Until then an id that is not there
 may be installed all the same.
 
@@ -625,6 +634,12 @@ A unit that waits to be started again runs no longer, and its next start is anot
 2. What is left 2 s after it took that word is killed. Nothing is killed that it was not first told to stop: it
    would start some units again.
 3. What is still there 3 s after that is given up.
+
+With `"gently":true` the app is asked and no more: each process of its unit is sent SIGTERM, but the sandbox's own
+(`bwrap`, `xdg-dbus-proxy`: one of them ending takes the app with it at once), and nothing is stopped or killed. So
+it is not the manager's `Kill`, which reaches every process of the unit. The group is the unit's `ControlGroup`,
+under `/sys/fs/cgroup` (`KIT_SYSTEM_CGROUP` for the checks). It is `done` once over, and `refused` with "it goes on"
+after 10 s. A write without it for the same start takes its place.
 
 It is answered `done` once the start is over: its run ends, the list lacks it, or the manager says that it knows no
 such start (also if it was over already). `refused` has the manager's words, or that it does not answer, or that the
@@ -940,7 +955,7 @@ cd desktop/system
 cargo build --release --locked              # target/release/kit-system, and the stand-in
 cargo test --release --locked               # the value's rules (helper/src/power.rs)
 python3 tests/power.py target/release       # the family against the stand-in, on a private bus
-                                            # (and an app's side: needs `npm ci` at the root)
+                                            # (and an app's side: needs `tools/yarn install` at the root)
 python3 tests/sound.py target/release       # the sound family against stand-ins of its tools
 python3 tests/levels.py target/release      # its levels, with sounds made in the check
 python3 tests/units.py target/release       # the units family against a stand-in manager
@@ -964,7 +979,7 @@ share no bus, path or process name with another.
   its own, an answer that does not come in time, a helper that stood still meanwhile, the bus going, no bus
   at all, a bus that comes, answers or takes the subscription only later, the input closed; and at
   rest no line and not one wakeup of any of the helper's threads in 10 seconds. Then an app's side
-  (`tests/app.mjs`: Node with the package, after `npm ci` at the repository's root): the app
+  (`tests/app.mjs`: Node with the package, after `tools/yarn install` at the repository's root): the app
   starts its helper, sees a change, and neither wakes in 10 seconds at rest; the app's end ends
   its helper; and an app that imports the package and watches nothing starts no process and does
   not wake. The 10 seconds begin once every process has been still for 3 seconds: Node's runtime
@@ -1089,8 +1104,8 @@ These 58 are built, the same on x86_64 and aarch64:
 | --- | --- | --- |
 | `async-broadcast` | 0.7.2 | MIT OR Apache-2.0 |
 | `async-recursion` | 1.2.0 | MIT OR Apache-2.0 |
-| `async-trait` | 0.1.92 | MIT OR Apache-2.0 |
-| `bitflags` | 2.13.2 | MIT OR Apache-2.0 |
+| `async-trait` | 0.1.95 | MIT OR Apache-2.0 |
+| `bitflags` | 2.13.3 | MIT OR Apache-2.0 |
 | `bytes` | 1.12.2 | MIT |
 | `endi` | 1.1.1 | MIT |
 | `enumflags2` | 0.7.12 | MIT OR Apache-2.0 |
@@ -1115,7 +1130,7 @@ These 58 are built, the same on x86_64 and aarch64:
 | `parking` | 2.2.1 | Apache-2.0 OR MIT |
 | `pin-project-lite` | 0.2.19 | Apache-2.0 OR MIT |
 | `proc-macro-crate` | 3.5.0 | MIT OR Apache-2.0 |
-| `proc-macro2` | 1.0.107 | MIT OR Apache-2.0 |
+| `proc-macro2` | 1.0.113 | MIT OR Apache-2.0 |
 | `quote` | 1.0.47 | MIT OR Apache-2.0 |
 | `rustix` | 1.1.7 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
 | `serde` | 1.0.230 | MIT OR Apache-2.0 |
@@ -1126,8 +1141,8 @@ These 58 are built, the same on x86_64 and aarch64:
 | `signal-hook-registry` | 1.4.9 | MIT OR Apache-2.0 |
 | `socket2` | 0.6.7 | MIT OR Apache-2.0 |
 | `syn` | 2.0.119 | MIT OR Apache-2.0 |
-| `syn` | 3.0.10 | MIT OR Apache-2.0 |
-| `tokio` | 1.55.0 | MIT |
+| `syn` | 3.0.12 | MIT OR Apache-2.0 |
+| `tokio` | 1.55.1 | MIT |
 | `toml_datetime` | 1.1.3+spec-1.1.0 | MIT OR Apache-2.0 |
 | `toml_edit` | 0.25.22+spec-1.1.0 | MIT OR Apache-2.0 |
 | `toml_parser` | 1.1.7+spec-1.1.0 | MIT OR Apache-2.0 |
@@ -1135,16 +1150,16 @@ These 58 are built, the same on x86_64 and aarch64:
 | `tracing-attributes` | 0.1.32 | MIT |
 | `tracing-core` | 0.1.37 | MIT |
 | `unicode-ident` | 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 |
-| `uuid` | 1.29.3 | Apache-2.0 OR MIT |
+| `uuid` | 1.30.0 | Apache-2.0 OR MIT |
 | `winnow` | 1.0.5 | MIT |
-| `zbus` | 5.19.0 | MIT |
-| `zbus_macros` | 5.19.0 | MIT |
+| `zbus` | 5.19.2 | MIT |
+| `zbus_macros` | 5.19.2 | MIT |
 | `zbus_names` | 4.3.5 | MIT |
 | `zcheapstr` | 1.4.0 | MIT |
 | `zmij` | 1.0.23 | MIT |
-| `zvariant` | 5.15.1 | MIT |
+| `zvariant` | 5.15.2 | MIT |
 | `zvariant_derive` | 5.15.1 | MIT |
-| `zvariant_utils` | 4.2.0 | MIT |
+| `zvariant_utils` | 4.2.1 | MIT |
 
 These 23 are in the lock but never built for Linux: they serve other systems (Windows,
 WebAssembly, UEFI) or features and tests that are off. Cargo writes every one a dependency could
@@ -1158,7 +1173,7 @@ ask for, whatever the target.
 | `futures-task` | 0.3.34 | MIT OR Apache-2.0 |
 | `futures-util` | 0.3.34 | MIT OR Apache-2.0 |
 | `getrandom` | 0.4.4 | MIT OR Apache-2.0 |
-| `js-sys` | 0.3.107 | MIT OR Apache-2.0 |
+| `js-sys` | 0.3.108 | MIT OR Apache-2.0 |
 | `memoffset` | 0.9.1 | MIT |
 | `once_cell` | 1.21.4 | MIT OR Apache-2.0 |
 | `r-efi` | 7.2.0 | MIT OR Apache-2.0 OR LGPL-2.1-or-later |
@@ -1167,10 +1182,10 @@ ask for, whatever the target.
 | `tempfile` | 3.27.0 | MIT OR Apache-2.0 |
 | `uds_windows` | 1.2.1 | MIT |
 | `wasi` | 0.11.1+wasi-snapshot-preview1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
-| `wasm-bindgen` | 0.2.130 | MIT OR Apache-2.0 |
-| `wasm-bindgen-macro` | 0.2.130 | MIT OR Apache-2.0 |
-| `wasm-bindgen-macro-support` | 0.2.130 | MIT OR Apache-2.0 |
-| `wasm-bindgen-shared` | 0.2.130 | MIT OR Apache-2.0 |
+| `wasm-bindgen` | 0.2.131 | MIT OR Apache-2.0 |
+| `wasm-bindgen-macro` | 0.2.131 | MIT OR Apache-2.0 |
+| `wasm-bindgen-macro-support` | 0.2.131 | MIT OR Apache-2.0 |
+| `wasm-bindgen-shared` | 0.2.131 | MIT OR Apache-2.0 |
 | `windows-link` | 0.2.1 | MIT OR Apache-2.0 |
 | `windows-link` | 0.101.0 | MIT OR Apache-2.0 |
 | `windows-sys` | 0.61.2 | MIT OR Apache-2.0 |

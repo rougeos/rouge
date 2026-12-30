@@ -21,13 +21,16 @@
 #
 # NOTHING HERE SHUTS A PAGE IN: the program runs Chromium with its own sandbox
 # off, so a page's processes may do what the app may do.
+# Another commit of ours: the framework's 75th version, which the images have,
+# does not compile this program; the commit below does. The two speak the same
+# line (its NUMBER), and nothing of this is in an image.
 kind: manual
 
 sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: c921faf3daea42bca26aa81d0b2dd05a87380d6c
+  ref: 822e53423c3aaf7e2daa0e9d1adf2ae1ff1f8f71
 - kind: cargo-vendor
   manifest: kit/Cargo.toml
   ref: 76817513e34932ce81260de133c1749ee2e0e9ecd7b8e6e55e0292ce72ad1a84

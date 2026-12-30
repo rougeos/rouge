@@ -1,2 +1,4 @@
 # Binary files: never diffed or converted.
 *.ttf binary
+# The package manager, as its project publishes it (D567)
+.yarn/releases/** binary linguist-vendored

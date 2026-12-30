@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T00:35Z
+updated: 2026-12-30T07:32Z
 blocked: Waiting for a clean image 31 installation on both architectures. Repeat the five launches, selection and sorting with the shipped desktop and memory guard.
 parent: T118
 preview: canvas kit/t506-disclosure: Apps/Task Manager/Running apps
@@ -377,3 +377,4 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
 - 2026-12-30T00:35Z Apps, Kit and the desktop at 904a450a45 on main match the tested desktop 77 candidate at 7e3426ed22. Image 31 at 9ec3ddf13f pins Task Manager and the system helper to that landing.
   - The earlier arm64 trial replaced desktop files on image 28. The installed test still needs both architectures.
 - 2026-12-30T00:35Z blocked: Waiting for a clean image 31 installation on both architectures. Repeat the five launches, selection and sorting with the shipped desktop and memory guard.
+- 2026-12-30T07:32Z Kit reproduced Quit doing nothing to Tasks on desktop 72. With the fix from desktop 76 on x86_64, the same request closes Tasks in both launch modes. On the Air, repeat this after image 31. Files’ handling of Quit is separate in T2754.

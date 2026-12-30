@@ -32,6 +32,8 @@ pub enum Kind {
     Raw,
     /// Pictures from outside the tree (`source` names them): [`crate::surface`].
     Surface,
+    /// A terminal's screen (`source` names it): [`crate::terminal`].
+    Terminal,
     /// A moving picture drawn on the GPU by one of the framework's built-in scenes, chosen by
     /// name (`scene`) with numeric `params`: a lock screen's or a wallpaper's background. It
     /// takes no input and is not in the accessibility tree unless given a role.
@@ -63,6 +65,7 @@ impl Kind {
             "tlist" => Kind::TList,
             "raw" => Kind::Raw,
             "surface" => Kind::Surface,
+            "terminal" => Kind::Terminal,
             "scene" => Kind::Scene,
             "icon" => Kind::Icon,
             "shell_surface" => Kind::ShellSurface,
@@ -82,6 +85,7 @@ impl Kind {
             Kind::TList => "tlist",
             Kind::Raw => "raw",
             Kind::Surface => "surface",
+            Kind::Terminal => "terminal",
             Kind::Scene => "scene",
             Kind::Icon => "icon",
             Kind::ShellSurface => "shell_surface",
@@ -1196,7 +1200,8 @@ pub enum Request {
     /// then waits for the app, and the last one's.
     Unfinished { summary: Option<String>, window: Option<String> },
     /// Ends the app: `{"op":"quit"}`. With `asks`, as its Quit command does: an app with work under
-    /// way is asked first ([`Event::QuitRequest`]).
+    /// way is asked first ([`Event::QuitRequest`]). In an app that runs without a window, that one
+    /// with `asks` ends nothing: its windows close, each as at the person's close.
     Quit { asks: bool },
     /// The interface's answer to the [`Event::Launch`] numbered `ask`, after the batches sent before
     /// it: `{"op":"launched","ask":3,"root":7}`, `"window":"b"`, `"refused":true` or nothing more.

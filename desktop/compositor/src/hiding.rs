@@ -53,7 +53,7 @@ use crate::{
     render::FRAME_THROTTLE,
     screens::ScreenId,
     spring::{BACK, IN, Spring},
-    state::{Comp, has_buffer},
+    state::{Comp, Edge, has_buffer},
 };
 
 /// The strip along the screen's bottom that calls it, in points.
@@ -153,7 +153,7 @@ fn calls(reach: Rectangle<f64, Logical>, pos: Point<f64, Logical>) -> bool {
 }
 
 /// What a surface takes the pointer on, as one rectangle; none: all of it.
-fn input_area(surface: &WlSurface) -> Option<Rectangle<i32, Logical>> {
+pub(crate) fn input_area(surface: &WlSurface) -> Option<Rectangle<i32, Logical>> {
     with_states(surface, |s| {
         let mut state = s.cached_state.get::<SurfaceAttributes>();
         let region = state.current().input_region.as_ref()?;
@@ -169,6 +169,18 @@ fn keeps_no_room(l: &LayerSurface) -> bool {
 }
 
 impl Comp {
+    /// The dock as it is seen on `screen` while it keeps room there: what it takes the pointer on (its
+    /// bar, without the room its surface has for the shadow and a name), with the edge and the depth of
+    /// the strip it keeps. None while it hides, or has said nothing of the pointer yet.
+    pub(crate) fn dock_drawn(&self, screen: ScreenId) -> Option<(Rectangle<i32, Logical>, Edge, i32)> {
+        let surface = self.dock_surface()?;
+        let zone = self.screens[screen].layer_zones.get(&surface.wl_surface().id())?;
+        let at = layer_map_for_output(&self.screens[screen].output).layer_geometry(&surface)?.loc + self.output_rect(screen).loc;
+        let mut seen = input_area(surface.wl_surface()).filter(|r| !r.is_empty())?;
+        seen.loc += at;
+        Some((seen, zone.edge, zone.amount))
+    }
+
     /// The dock's surface, once it has said how it is.
     pub(crate) fn dock_surface(&self) -> Option<LayerSurface> {
         self.shell.iter().enumerate().filter(|(_, p)| p.dock.is_some()).find_map(|(i, p)| {

@@ -3,7 +3,7 @@
 //!
 //! The messages, as the framework's lists. To the engine: `takes` and `is` with an [`Element`], `leaves`, `holds`
 //! with the frames of a document, and `selected` with what is selected, for a copy or a cut. From it: `element`,
-//! `frames` and `selection`. The first value of each is the focus that is meant.
+//! `frames`, `selection` and `remove` (of a cut). The first value of each is the focus that is meant.
 
 use std::rc::Rc;
 
@@ -51,6 +51,15 @@ wrap_render_process_handler! {
                         list.set_string(1, Some(&CefString::from(ticket.as_str())));
                         list.set_string(2, Some(&CefString::from(text.as_str())));
                     });
+                }))));
+                return 1;
+            }
+            if name == "remove" {
+                let text = string(&of);
+                frame.visit_dom(Some(&mut Visit::new(Rc::new(move |document| {
+                    if !text.is_empty() && selection(document, true) == text {
+                        here.del();
+                    }
                 }))));
                 return 1;
             }
@@ -125,9 +134,20 @@ fn takes_text(node: &Domnode) -> bool {
     node.is_editable() == 1 && !is_read_only
 }
 
-/// The ticket and the text of `selected`.
-pub fn selected(list: &ListValue) -> (u64, String) {
-    (string(&list.string(1)).parse().unwrap_or(0), string(&list.string(2)))
+/// The ticket of `selected`.
+pub fn ticket(list: &ListValue) -> u64 {
+    bounded(&list.string(1), 20).and_then(|t| t.parse().ok()).unwrap_or(0)
+}
+
+/// The text of `selected`. `None` for more than [`selection`] sends, which is then no process of ours.
+pub fn selected(list: &ListValue) -> Option<String> {
+    bounded(&list.string(2), CLIPPED + 4)
+}
+
+/// The text, if it has at most `most` units: looked at before it is made one of ours.
+fn bounded(text: &CefStringUserfree, most: usize) -> Option<String> {
+    let text = CefString::from(text);
+    (text.as_slice().map_or(0, |units| units.len()) <= most).then(|| text.to_string())
 }
 
 fn write(list: &ListValue, frame: &Frame, node: Option<&Domnode>) {

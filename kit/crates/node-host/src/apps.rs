@@ -188,6 +188,12 @@ impl OpenRequest {
         self.0.without_press();
     }
 
+    /// Of an open: in a new window (`kit_core::apps::Request::in_new_window`).
+    #[napi]
+    pub fn in_new_window(&self) {
+        self.0.in_new_window();
+    }
+
     /// Of a start: the app runs already (`kit_core::apps::Request::runs_already`).
     #[napi]
     pub fn runs_already(&self) {

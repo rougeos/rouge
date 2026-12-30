@@ -67,6 +67,7 @@ def launch(home, desktop, accounts_socket=None, *, device=None, language="en", p
             "methods": [{"typing": "korean"}, {"layout": "fr"}, {"typing": "pinyin"}],
         } if desktop else None),
         "computer": reading("computer", "computer.keyboard", None),
+        "reopen": reading("reopen", "reopen.settings", {} if desktop else None),
         "power": reading("power", "power.battery", {"isPresent": False} if desktop else None),
         "sound": reading("sound", "sound.output", {
             "isPresent": True, "volume": 0.4, "isMuted": False, **device,
@@ -101,6 +102,8 @@ def exercise(home, desktop):
             click(app, "settings-area-password")
             expect(app, "no-accounts", "password-status-label", "Accounts service unavailable")
             check("settings.no-password-form", not node(app, PREFIX + "submit"), "no service")
+            click(app, "settings-area-general")
+            expect(app, "no-reopen-service", "title", "General")
             click(app, "settings-area-sound")
             expect(app, "sound", "title", "Sound")
             expect(app, "no-sound", "sound-status-label", "Sound service unavailable")
@@ -113,6 +116,10 @@ def exercise(home, desktop):
                 bounds = wait_for(lambda: node(app, key).get("bounds"), tries=40)
                 check(key, bounds and min(bounds[2:]) > 0, bounds)
             capture(app, "sound")
+            click(app, "settings-area-general")
+            expect(app, "general", "title", "General")
+            expect(app, "general.reopen", "reopen", "Open Apps Again When You Sign In")
+            capture(app, "general")
             click(app, "settings-area-battery")
             expect(app, "desktop", "title", "Power")
             expect(app, "no-battery", "battery-status-label", "No battery detected")

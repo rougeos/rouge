@@ -23,7 +23,7 @@ on a 2x display.
 ## Making it
 
 `node desktop/cursor-theme/theme.mjs` renders the theme with resvg, at the version
-`kit/design/cursors/tools/package.json` pins, installed under `build/cursors/tools` with `npm ci`.
+`kit/design/cursors/tools/package.json` pins, installed under `build/cursors/tools` with `tools/yarn install`.
 It runs on Linux in a build machine, never on the owner's Mac. The files it writes are committed.
 The image installs them as they are, so the image does not depend on a rasterizer's rounding.
 

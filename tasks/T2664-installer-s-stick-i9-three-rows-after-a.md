@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-30T01:39Z
+updated: 2026-12-30T04:53Z
 parent: T2622
 ---
 
@@ -32,3 +32,5 @@ Find out which it is: the test's timing, or a fault of the installer's service a
   - The installer itself did nothing wrong. That a second try at once is refused without a good word is T2678.
   - It lands with image 31.
 - 2026-12-30T01:39Z Finished and merged into the branch of image 31. Nobody works on it now; it waits for that image's full run.
+- 2026-12-30T03:19Z Built and accepted; it waits in image 31, which goes out for its full run once image 30 is on main.
+- 2026-12-30T04:53Z In image 31, whose full run goes since 04:35Z. Nobody works on it meanwhile.

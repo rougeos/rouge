@@ -44,7 +44,7 @@ use kit_web::line::Surface;
 #[cfg(target_os = "linux")]
 use kit_web::line::{HANDLES, Plane};
 use kit_web::line::{Handle, Pixels};
-use kit_web::serve::{Lender, OPEN_PAGES, Served, serve, shorten};
+use kit_web::serve::{Lender, OPEN, OPEN_PAGES, Served, serve, shorten};
 use kit_web::ViewOptions;
 
 use crate::view::{CefView, Event, Events};
@@ -250,21 +250,72 @@ fn offered_view(size: SurfaceSize, opener: u32, profile: Profile, address: Strin
     Arc::new(view(page, size, options).offered(opener, address, from_press))
 }
 
-/// The page is there, and the app is asked whether it takes it. False when it may not be: it is then closed.
+/// A page that another may open and that Chromium has not made yet. It is counted into its profile already.
+struct Coming {
+    opener: u32,
+    /// What Chromium calls it, of its opener.
+    popup: i32,
+    profile: Profile,
+}
+
+/// How long after its opener has closed one is still waited for. Chromium does not say of every one that it
+/// gave up on that it did.
+const COMES_WITHIN_MS: i64 = 10_000;
+
+thread_local! {
+    /// By the number that it is to have.
+    static COMING: RefCell<HashMap<u32, Coming>> = RefCell::default();
+}
+
+/// Whether `opener` may open one more: as many wait for the app as the line takes, those that are not there
+/// yet among them.
+fn may_open(opener: u32) -> bool {
+    let coming = COMING.with(|c| c.borrow().values().filter(|c| c.opener == opener).count());
+    let there = PAGES.with(|p| p.borrow().values().filter(|v| v.waits_for(opener)).count());
+    coming + there < OPEN
+}
+
+/// One is allowed. False when it may not be after all.
+fn is_coming(page: u32, opener: u32, popup: i32, profile: &Profile) -> bool {
+    let is_counted = profile::count(profile);
+    if is_counted {
+        COMING.with(|c| c.borrow_mut().insert(page, Coming { opener, popup, profile: profile.clone() }));
+    }
+    is_counted
+}
+
+/// Those of `opener` that will not come: all of them, or the one that Chromium calls `popup`.
+fn will_not_come(opener: u32, popup: Option<i32>) {
+    let gone: Vec<Profile> = COMING.with(|c| {
+        let mut coming = c.borrow_mut();
+        let pages: Vec<u32> = coming.iter().filter(|(_, c)| c.opener == opener && popup.is_none_or(|p| p == c.popup)).map(|(page, _)| *page).collect();
+        pages.iter().filter_map(|page| coming.remove(page)).map(|c| c.profile).collect()
+    });
+    gone.iter().for_each(profile::leave);
+}
+
+/// The opener has closed. What it was opening may still come, for a while.
+fn opener_closed(opener: u32) {
+    if COMING.with(|c| c.borrow().values().any(|c| c.opener == opener)) {
+        let mut task = Run::new(Arc::new(Mutex::new(Some(Box::new(move || will_not_come(opener, None)) as UiTask))));
+        post_delayed_task(ThreadId::UI, Some(&mut task), COMES_WITHIN_MS);
+    }
+}
+
+/// The page is there, and the app is asked whether it takes it. False when it may not be: it is then to be
+/// closed, and it is one of its profile's pages until it has ([`closed`]).
 fn say_offered(view: Arc<CefView>, context: Option<RequestContext>, opener: u32, address: &str, from_press: bool) -> bool {
     let page = view.page();
-    let Some(served) = SERVED.get() else { return false };
-    let profile = view.profile().clone();
+    if COMING.with(|c| c.borrow_mut().remove(&page)).is_none() {
+        // Counted back meanwhile. With no store of its own it is in no profile, and is not kept.
+        let Some(context) = context else { return false };
+        profile::count_again(view.profile(), context);
+    }
     PAGES.with(|p| p.borrow_mut().insert(page, view));
-    // It is one of its profile's pages from now on, as `closed` expects.
-    profile::count(&profile, context);
-    let is_said = served.say(ToApp::Offered { page, opener, address: address.into(), from_press }, vec![]);
+    // The line takes nothing more of one whose offer it did not take.
+    let is_said = SERVED.get().is_some_and(|served| served.say(ToApp::Offered { page, opener, address: address.into(), from_press }, vec![]));
     if is_said {
         say(ToApp::State { page, life: Life::Live, address: None, title: String::new(), loading: true, can_back: false, can_forward: false, ended: None });
-    } else {
-        // Nothing was said of it, so nothing is when it has closed.
-        PAGES.with(|p| p.borrow_mut().remove(&page));
-        profile::leave(&profile);
     }
     is_said
 }

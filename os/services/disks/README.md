@@ -21,7 +21,7 @@ What Files and the desktop speak to about the disks that a person plugs in (task
 | `src/bus.rs` | udisks and the sign-in service, on the system bus. |
 | `src/device.rs` | The kernel and udev: numbers, errors, what is mounted, the flush. |
 | `src/file.rs` | A person's folder and file. |
-| `src/views.rs` | The small program that makes a second person's folder. |
+| `src/views.rs` | The small program that makes a second person's folder, and writes a volume out. |
 | `src/asleep.rs` | Whether a Windows sleeps on an NTFS volume, read from the volume itself. |
 
 At every message of udisks or of the sign-in service, everything is read again. So nothing rests on having heard each message, or on their order. What is open is what the kernel says is mounted, so a service that starts again finds what the one before it left.
@@ -128,6 +128,18 @@ Whether a disk can be taken out as it is, without an eject, is in every file tha
 - `safe` otherwise, if nothing was open for writing since it was plugged in or since the last `done`. That all its volumes are closed is not enough.
 - `not_known` in every other case: after an eject that ended `failed`, and after an opening that failed when the volume may have been open. What was open for writing is kept for the service's next process, with the errors above. So is that an eject has begun, until one has ended `done`, also where nothing was open for writing. So a new start does not turn `not_known` into `safe`, and somebody who signs in later, whose file has no word of that eject, reads the same.
 
+**Written out while open.** What is written to a volume waits in memory, and the kernel writes it by itself after half a minute, and FAT's and exFAT's lists up to half a minute after that. A rest does not help while a program holds something open on the volume: a disk that was pulled out then lost what had been saved in the last minute. So a FAT or exFAT volume that is open for writing has its file system written out (`syncfs`) every 5 s, that one alone.
+
+- The service cannot do that itself: it needs a descriptor of something on the volume, and it gets into nobody's folder (and is to have no way in). Nothing else that needs no right writes out one file system. So it asks [rouge-disk-views](../../disk-views/README.md) (`write-out`), with one call that lasts for as long as the volume stays open. That program holds the volume only while a round is under way.
+- Nothing shows from outside that something waits to be written, so no round waits for a sign. With nothing written, a round writes nothing and asks the disk nothing. It costs a wake-up of that one process every 5 s for each such volume; the service wakes every second for an open volume anyway. A volume that rests has no rounds.
+- Before each round the program says so and waits, and the service puts on record that a round of this volume is under way (in the file of the errors). After the round the record is taken back. A service that takes over and finds it takes the disk for `lost`: the round may have heard of a failed writing, which the kernel says once, and nobody else has. Between rounds there is no such record, so a restart with an idle stick says nothing, unless it falls into the moment of a round.
+- A round that did not end well makes the disk `lost`, whether the program said so or the call ended. What happens before a round begins loses nothing.
+- Before a volume is closed, its writing out is told to end and its end is waited for, so a round never makes a volume `busy`. An eject tells all of the disk at once, also of a volume that is not listed as open any more, and each volume waits for its own alone. When nothing has moved on that volume for 60 s, the eject ends `failed`: it has not finished. Never `done`, and no other disk or volume waits for it. A rest or a sign-out waits for a second and tries again later; the last look (quiet, asleep, signed in) comes after the end. The call stays on the books until the program really ends.
+- After a sign-out that has to try again, the rounds go on between the tries.
+- A call that ends by itself is made again 30 s later. No more than 16 are running at once.
+- A volume that is mounted read-only is not written out.
+- The other kinds are as the kernel has them.
+
 A rest closes a volume that nobody uses, so that its disk is `safe` without an eject. It is only for an opening whose every caller agreed (`rests`):
 
 1. Once a second the service reads the kernel's count of what was read from the volume and written to it. After five seconds without a change the file says `soon` for the volume. While the count cannot be read, it never does. What moves on a volume is counted for all together, so one that somebody uses rests for nobody. When the same person opens it again within half a minute of its rest, the next one waits twice as long, up to half a minute. So the disk is not safe and unsafe by turns for somebody who looks at one picture after the other.
@@ -162,7 +174,7 @@ The sign-out of the last person who has something of a disk open closes it in th
   - From udisks and the kernel, a device's name. It becomes a path under `/dev` and `/sys` only if it is letters and digits alone.
   - From the system bus, signals of udisks, of the sign-in service and of the bus itself. The bus keeps those of any other program from it ([rouge-disks.conf](../../files/disks-rights/rouge-disks.conf)). A signal of the first two has everything read again. Of what it says, one thing is used: the login service's word that the computer goes to sleep or has woken.
 - **What udisks lets it do.** The bus lets it make six calls: the list, and one for each of five rights that it has on removable drives alone, in [60-rouge-disks.rules](../../files/disks-rights/60-rouge-disks.rules): look again, open for a person, close, open a tray, switch off. Not format, unlock, change partitions or repair. Which mount options may be asked for is in [mount_options.conf](../../files/disks-rights/mount_options.conf): no program can be started from an external disk.
-- **What the small program lets it do.** Two things: a folder of an external volume that somebody has open, for the person at the screen, and the end of one. What it looks at itself is in [its README](../../disk-views/README.md).
+- **What the small program lets it do.** Three things: a folder of an external volume that somebody has open, for the person at the screen; the end of one; and writing out an external FAT or exFAT volume that somebody has open. What it looks at itself is in [its README](../../disk-views/README.md).
 - **What stays with udisks and the kernel.** udisks runs as root, and the kernel reads a file system that a stranger may have made. This service does not make that safer. It keeps it to external disks, and to a person at the screen who asked for it: nothing is opened by itself.
 - **When it cannot tell.** How things are is not known: no file, and calls get `not_running`. Whether everything was written is not known: `failed`, never `done`. The service ends: systemd takes the files away and starts it again.
 - **Limits.** 8 connections per user ID and 24 in all, root apart: 34 threads, made at the start, and up to 16 that wait for disks (`TasksMax=56`). `MemoryMax=64M`; it uses about 4. At most 32 disks with 32 volumes each.

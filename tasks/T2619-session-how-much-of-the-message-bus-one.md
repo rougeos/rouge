@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-30T01:39Z
+updated: 2026-12-30T04:53Z
 blocked: Finished and green; it lands with image 31.
 ---
 
@@ -46,3 +46,5 @@ First a page: where such a limit belongs, what the usual apps need, and the smal
 - 2026-12-29T22:38Z Coordinator: the final state is green on the image (run 52619542269): an app is stopped at each of its limits on the message bus, gets back what it gives back, and other apps and the desktop are answered meanwhile. It waits for image 31.
 - 2026-12-29T22:38Z blocked: Finished and green; it lands with image 31.
 - 2026-12-30T01:39Z Finished and merged into the branch of image 31. Nobody works on it now; it waits for that image's full run.
+- 2026-12-30T03:19Z Built and accepted; it waits in image 31, which goes out for its full run once image 30 is on main.
+- 2026-12-30T04:53Z In image 31, whose full run goes since 04:35Z. Nobody works on it meanwhile.

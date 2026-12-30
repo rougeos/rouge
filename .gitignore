@@ -10,7 +10,11 @@ build/
 __pycache__/
 *.pyc
 
-# The npm workspace at the root (package.json): its packages, and the build output of the apps
+# The Yarn workspace at the root (package.json): its packages, and the build output of the apps
 # under apps/
 node_modules/
 /apps/*/dist/
+# Yarn: its release and license are tracked, whatever else it writes there is not
+.yarn/*
+!.yarn/releases/
+!.yarn/LICENSE.md

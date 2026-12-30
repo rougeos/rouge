@@ -67,3 +67,13 @@ test("the minimized windows, the one that came last at the end, each by its titl
     { window: 3, name: "B", icon: undefined, picture: [48, 30] },
   ]);
 });
+
+test("one that stays running with no window does not run while it has none: no dot, no Quit, and no icon unless kept (T2754)", () => {
+  const apps = { ...installed("files", "chat"), apps: new Map([["files", { isUnlisted: false, staysWithoutWindow: true }], ["chat", { isUnlisted: false, staysWithoutWindow: false }]]) };
+  const none = [state("files", "open", 0), state("chat", "open", 0)];
+  assert.deepEqual(row(["files"], apps, none, undefined), [["files", "closed"], ["chat", "running"]]);
+  assert.deepEqual(row([], apps, none, undefined), [["chat", "running"]]);
+  assert.deepEqual(row([], apps, [state("files")], undefined), [["files", "running"]]);
+  // It opening, hanging or having failed is still said.
+  assert.deepEqual(["opening", "notAnswering", "couldNotOpen"].map(c => row(["files"], apps, [state("files", c, 0)], undefined)[0][1]), ["starting", "stuck", "unopened"]);
+});
