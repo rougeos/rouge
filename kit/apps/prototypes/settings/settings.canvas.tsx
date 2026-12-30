@@ -295,7 +295,7 @@ export const Privacy = screen("Privacy", "privacy", "What apps can use by kind (
 export const AppDetail = entry("Settings: an app's page", () => (
   <Page>
     <Settings structure="rooms" initialPlace={{ area: "apps", app: "calls" }} testID="settings-app" />
-    <Note $width="window">{`Everything about one app in one place: what it can use, whether it opens at sign-in or keeps running (never unseen), its size, and the actions that remove something, apart at the end. ${FAKE}`}</Note>
+    <Note $width="window">{`Everything about one app in one place: what it can use, whether it opens at sign-in, its size, and the actions that remove something, apart at the end. ${FAKE}`}</Note>
   </Page>
 ), OPTIONS);
 export const Maintenance = entry("Settings: Maintenance", () => (

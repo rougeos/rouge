@@ -108,7 +108,6 @@ export const strings = {
   // Apps.
   appAccess: "What It Can Use",
   appSignIn: "Open at Sign-In",
-  appBackground: "Keep Running in the Background",
   appNotifications: "Notifications",
   appMicrophone: "Microphone",
   appStart: "Starting",
