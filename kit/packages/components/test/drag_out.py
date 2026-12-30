@@ -221,6 +221,8 @@ def run():
         root = os.environ.get("DRAG_TOOLKITS")
         if root:
             gtk(desk, os.path.join(os.path.abspath(root), "root"), file)
+        elif os.environ.get("GITHUB_ACTIONS"):
+            check("drag-out.gtk", False, "no GTK (DRAG_TOOLKITS), and a run on GitHub must have it")
         else:
             print("UNJUDGED drag-out.gtk: SKIPPED, no GTK (DRAG_TOOLKITS)", flush=True)
     except Exception as error:  # noqa: BLE001: a step that got stuck is a failure of its own

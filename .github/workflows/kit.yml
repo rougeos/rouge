@@ -84,6 +84,8 @@ on:
       # The system helper's crate from the base system: who holds a disk (T111).
       - os/who/**
       - '!os/who/**/*.md'
+      # What fetches GTK for the part drag-out (T2800).
+      - desktop/compositor/test/toolkits/fetch.sh
       # The crate from the base that reads the session's bus, for the helper and the portal (T2521).
       - os/bus/**
       - '!os/bus/**/*.md'
@@ -816,6 +818,11 @@ jobs:
         kit/tests/ci/box.sh start ${{ matrix.suite == 'unit-rust' && '--card --rust' || '' }}
     - name: Run ${{ matrix.suite }}
       run: kit/tests/ci/suite.sh ${{ matrix.suite }}
+    - name: The launch checks that need a root of their own, in a box of their own
+      # In the job of the shard that has the part `launches`; the script says which that is (T2800).
+      if: ${{ !cancelled() && startsWith(matrix.suite, 'behaviour-') }}
+      timeout-minutes: 15
+      run: kit/tests/ci/launch-roots.sh ${{ matrix.suite }}
     - name: File operations on btrfs and ext4, and an item's identity after a remount
       # On the runner itself: mounting takes root, which the suites' container does not have. It uses
       # the unit-rust suite's test program, in that container's image.
