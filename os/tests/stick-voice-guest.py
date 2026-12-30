@@ -392,15 +392,20 @@ def main():
         client.end()
     say("from nothing with cold caches", all(a < 10 for a, _ in cold), f"(first answer, line said) s: {cold}")
 
-    # A line asked while it is ending, 5 s after the last client went. Where the edge falls is measured: an
-    # answer that does not come, or a line not said, ends the script.
+    # A line asked while it is ending, 5 s after the last client went. Where the edge falls is measured: a
+    # connection that arrives in that very moment can be closed unanswered, and the compositor then asks once
+    # more. A second one that is not answered, or a line not said, ends the script.
     rows = []
     for pause in (4.7, 5.0, 5.05, 5.3):
         time.sleep(pause)
-        client = Client()
-        rows.append((pause, client.answered, client.say("Again.")))
+        asks = 1
+        try:
+            client = Client()
+        except RuntimeError:
+            asks, client = 2, Client()
+        rows.append((pause, asks, client.answered, client.say("Again.")))
         client.end()
-    print(f"I9 voice: measured, not a check: around the five seconds (pause, first answer, line said) s: {rows}", flush=True)
+    print(f"I9 voice: measured, not a check: around the five seconds (pause s, asks, first answer s, line said s): {rows}", flush=True)
     say("nothing is left once nobody speaks", until(nothing, 30) is not None, json.dumps(left()))
 
     quiet = installed()
