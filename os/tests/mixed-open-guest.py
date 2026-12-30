@@ -139,9 +139,11 @@ print(json.dumps({"code": code, "given": given}))
 '''
 
 # Each case: what the app asks for, the desktop's word, and the items chosen, each with whether the app may save it.
-# A name under "ro/" is on a file system mounted read-only; "nobit" has no write bit for the person.
+# A name under "ro/" is on a file system mounted read-only; "nobit" has no write bit for the person, and "roots" is
+# root's, with a write bit for root alone.
 CASES = {
-    "several files": ("files", True, {"first.txt": True, "nobit.txt": False, "ro/mounted.txt": False, "last.txt": True}),
+    "several files": ("files", True, {"first.txt": True, "nobit.txt": False, "roots.txt": False,
+                                "ro/mounted.txt": False, "last.txt": True}),
     "several folders": ("folders", True, {"open-folder": True, "nobit-folder": False, "ro/mounted-folder": False}),
     "reading only": ("files", False, {"read-one.txt": False, "read-two.txt": False, "ro/mounted-read.txt": False}),
 }
@@ -167,14 +169,16 @@ def make_files(uid, gid):
         for name, may_save in items.items():
             path = f"{BASE}/{name}"
             # On the read-only file system the bits allow writing: the mount alone says no.
-            no_bit = not may_save and not name.startswith(("ro/", "read-"))
+            no_bit = not may_save and name.startswith("nobit")
             if kind == "folders":
                 os.mkdir(path)
-                put(f"{path}/inside.txt", 0o644, name)
+                put(f"{path}/inside.txt", 0o444 if no_bit else 0o644, name)
                 os.chown(path, uid, gid)
                 os.chmod(path, 0o555 if no_bit else 0o755)
             else:
                 put(path, 0o444 if no_bit else 0o644, name)
+                if name.startswith("roots"):
+                    os.chown(path, 0, 0)
     subprocess.run(["mount", "-o", "remount,ro", f"{BASE}/ro"], check=True)
 
 
@@ -205,11 +209,12 @@ def cases(app):
                     held = held and got["new"] == "made"
                 checks[f"{title}: {name} is read and saved"] = bool(held)
             else:
-                held = (through and not got["write_bit"] and not got["may_write"] and got["save"] == "EACCES"
-                        and now == old(name))
+                # The file system's own refusal: on a read-only one the bits it shows stay as they are.
+                refusals = ("EACCES", "EROFS") if name.startswith("ro/") else ("EACCES",)
+                held = through and not got["may_write"] and got["save"] in refusals and now == old(name)
                 if kind == "folders":
-                    held = held and got["new"] == "EACCES" and not os.path.exists(f"{BASE}/{name}/new.txt")
-                checks[f"{title}: {name} is read, shows no right to write, refuses a save and is unchanged"] = bool(held)
+                    held = held and got["new"] in refusals and not os.path.exists(f"{BASE}/{name}/new.txt")
+                checks[f"{title}: {name} is read, may not be saved and is unchanged"] = bool(held)
     return checks, seen
 
 

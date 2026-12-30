@@ -4,7 +4,8 @@
 #
 # Patched (patches/xdg-desktop-portal, T2055, D255, D473): of what an app may
 # open, web links and links of an app's own kind alone, and the desktop's
-# backend is asked for each.
+# backend is asked for each. And of several files opened at once, one that
+# cannot be saved is given for reading, not left out (T2782).
 #
 # 1.22.2: the front end's newest release, with its project's repairs, before
 # the base brings it. At the next freedesktop-sdk release, compare with what it

@@ -31,7 +31,7 @@ Read, unless it says otherwise. These shape the rest.
 | It takes **addresses** (`file:`) from the service, never descriptors | The service hands over the kernel's own path, with every byte that an address cannot hold written as `%` and two digits |
 | A file it cannot open or register is left out, and the app is still told "done" (0) | The service checks first that the person can read each one. For `SaveFiles` the names and the answers would no longer match: so it is not offered (section 4) |
 | With `writable` left out, it gives the right to write | The service always says it for an Open |
-| If a file is to be writable and the person cannot write it, registering it fails | `writable` is said only when the person can write every file chosen |
+| For an Open, a file that is to be writable and that the person cannot write is given for reading; the others keep the right to write (our patch, T2782; the project's own leaves it out) | On an image with this, `writable` may be yes for a choice in which the person cannot write every item. Until the service says so (T935), it says it only when they can |
 | For a save it always gives the right to write, and to read | An app that replaces a file can read what was in it |
 | It turns an app's own path into the real one for `current_folder` and `current_file`. Any other path goes through as the app wrote it | Where a dialog begins can be the app's idea, in any folder. So Files shows the whole place of a save (section 4) |
 | Byte texts (`current_folder`, `current_file`, `files`) end with a zero byte | It is taken off before anything is measured or compared |
