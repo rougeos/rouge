@@ -4,7 +4,7 @@
 
 ## First review
 
-- **Website tooling (T2697).** Move the website and its preview runtime to vendored Yarn under [D567](../decisions/D567-yarn-package-manager.md). Keep installs independent of Kit, check both lockfiles in CI and preserve the previews under review.
+- **Website tooling (T2697, T2705).** Update website and preview dependencies and move both projects to vendored Yarn and Vite+ under [D567](../decisions/D567-yarn-package-manager.md). Keep installs independent of Kit, check both lockfiles in CI and preserve the previews under review.
 - **Home (T1645).** The fourth round showed the desktop but gave visitors little reason to switch. Get the owner's approval on the story, opening copy and section order before changing the design. Explain what Rouge is and what someone could do with it in everyday language. Leave the current preview in place. When design resumes, keep the header and laptop in view and give the text more room.
 - **Cosmos (T1663).** Get the owner's approval on factual browser copy before adapting it for A, C or D. Explain how Cosmos handles open tabs and bookmarks. State performance targets clearly and give one example of a question an AI assistant could answer using selected pages. Keep tab placement secondary.
 - **Feature icons (T2374).** With Kit and Apps, try one SVG per approved feature in a Settings example and in the tour. Reuse the T224 tile, material and small-size checks. Keep this study separate from the outstanding name and localization choices (T1675).
