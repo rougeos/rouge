@@ -22,8 +22,8 @@ function desk() {
     watchHeld: (listener) => (tellHeld = listener),
     dismiss: (app) => d.dismissed.push(app),
     start: (app) => d.started.push(app),
-    after: (ms, then) => {
-      const timer = { at: d.clock + ms, then };
+    after: (ms, run) => {
+      const timer = { at: d.clock + ms, run };
       d.timers.push(timer);
       return () => d.timers.splice(d.timers.indexOf(timer), 1).length;
     },
@@ -39,7 +39,7 @@ function desk() {
     d.clock += ms;
     for (const timer of [...d.timers].filter((one) => one.at <= d.clock)) {
       d.timers.splice(d.timers.indexOf(timer), 1);
-      timer.then();
+      timer.run();
     }
   };
   /** Said up by the compositor, drawn and in sight long enough. */
