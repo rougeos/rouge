@@ -377,12 +377,15 @@ def prepare(check):
 
 
 def the_file(check):
+    card = radios("up", 2).splitlines()[-1]
     before = state()
     got = join("ann", HOME, RIGHT)
     now = got["file"]
+    held = list(port_addresses(card))
     check("right after the reply it says joined, with a new count", end(got) == "done" and on(now) == HOME
-          and wifi(now)["joined"] == {"name": {"text": HOME, "bytes": b64(HOME)}, "security": "password", "bars": 3, "network": network(got)}
-          and "joining" not in wifi(now) and now["saved"] > before["saved"], got)
+          and held and wifi(now)["joined"] == {"name": {"text": HOME, "bytes": b64(HOME)}, "security": "password", "bars": 3, "network": network(got),
+                                               "addresses": held}
+          and "joining" not in wifi(now) and now["saved"] > before["saved"], [got, held])
     s = os.stat(FILE)
     check("everyone may read it, only the service writes it", (stat.S_IMODE(s.st_mode), s.st_uid) == (0o644, SERVICE)
           and in_session("ann", {"run": ["cat", FILE]})[0] == 0)
