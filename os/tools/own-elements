@@ -312,6 +312,10 @@ END
     rouge/system-programs.bst
     rouge/flatpak.bst
     rouge/xdg-dbus-proxy.bst
+    # The Terminal's engine and the compiler it takes (T2734): for the build
+    # only, neither is in an image by itself.
+    rouge/zig.bst
+    rouge/libghostty-vt.bst
     rouge/flatpak-config.bst
     rouge/xdg-desktop-portal.bst
     rouge/xdg-desktop-portal-files.bst

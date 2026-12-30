@@ -1,0 +1,98 @@
+# libghostty-vt 1.1.0, Ghostty's terminal engine as a library (T2734, T2721):
+# the static library and its public headers, for the framework's native
+# module to link. Build-time only: nothing of it is in an image by itself.
+# Its licence texts are under /usr/share/licenses/rouge/libghostty-vt; the
+# element that links it brings them into the image.
+#
+# From the release's two archives: the sources, and the packages they use,
+# so that nothing is fetched while building. No compiled file is in either.
+#
+# The switches: ReleaseSafe (the library keeps its safety checks: it reads
+# whatever a program prints), the processor's baseline, no SIMD (it needs a
+# C++ compiler inside Zig, which ours has not), and no pictures in the
+# terminal (the same, for their decoder).
+#
+# The library's own tests run here. Left out: the compilation of
+# <ghostty/vt.h> as C11, C23 and C++17, which Zig's own C compiler does; the
+# same three are done below with clang (patches/ghostty/0002).
+kind: manual
+
+sources:
+- kind: tar
+  url: ghostty:libghostty-vt/1.1.0/libghostty-vt-1.1.0.tar.gz
+  ref: e6bc7f1299b57c74c61fbf8d8a05cc102974d0a848731dae568bb7a362eee570
+- kind: tar
+  url: ghostty:libghostty-vt/1.1.0/libghostty-vt-1.1.0-deps.tar.gz
+  ref: a4165a3ad16193a0740eb77d1b1379d43cfd90f42d42a89bf74ce21794eb5ac8
+  directory: .deps
+- kind: local
+  path: patches/ghostty
+  directory: .rouge-patches
+
+build-depends:
+- freedesktop-sdk.bst:public-stacks/buildsystem-make.bst
+- freedesktop-sdk.bst:components/patch.bst
+- rouge/zig.bst
+
+environment:
+  ZIG_GLOBAL_CACHE_DIR: '%{build-root}/.zig-global'
+  JOBS: '%{max-jobs}'
+
+environment-nocache:
+- JOBS
+
+variables:
+  zig: '%{libdir}/rouge-zig/zig'
+  licensedir: '%{datadir}/licenses/rouge/libghostty-vt'
+  vt-flags: >-
+    --system .deps --prefix %{prefix} --prefix-lib-dir lib/%{gcc_triplet}
+    -Demit-lib-vt -Dsimd=false -Dcpu=baseline -Doptimize=ReleaseSafe
+    -Dvt-features=-kitty-graphics
+
+config:
+  configure-commands:
+  - |
+    for p in .rouge-patches/*.patch; do
+      patch -p1 --no-backup-if-mismatch -i "$p"
+    done
+    rm -r .rouge-patches
+
+  build-commands:
+  - DESTDIR="$PWD/.out" "%{zig}" build -j${JOBS} %{vt-flags}
+  # The library's own tests, in the same mode as the library.
+  - '"%{zig}" build test-lib-vt -j${JOBS} -Dtest-shards=${JOBS} %{vt-flags} --summary all'
+  - |
+    set -eu
+    echo '#include <ghostty/vt.h>' > vt_h_test.c
+    for std in c11 c23; do
+      clang -std=$std -Wall -Wextra -Wpedantic -Werror -Iinclude -c vt_h_test.c -o vt_h_$std.o
+    done
+    clang++ -x c++ -std=c++17 -Wall -Wextra -Wpedantic -Werror -Iinclude -c vt_h_test.c -o vt_h_cpp.o
+  # The archive links with the system's compiler into a shared library with
+  # nothing left undefined and no relocation in its code: what the
+  # framework's module does with it.
+  - >-
+    clang -shared -Wl,-z,defs -Wl,-z,text -o link-check.so
+    -Wl,--whole-archive ".out%{libdir}/libghostty-vt.a" -Wl,--no-whole-archive -lm
+
+  install-commands:
+  - install -Dm644 -t "%{install-root}%{libdir}" ".out%{libdir}/libghostty-vt.a"
+  - |
+    cd ".out%{includedir}"
+    find ghostty -type f -name '*.h' -exec install -Dm644 {} "%{install-root}%{includedir}/{}" \;
+  - install -Dm644 -t "%{install-root}%{libdir}/pkgconfig" ".out%{libdir}/pkgconfig/libghostty-vt-static.pc"
+  # Ghostty's own, those of the packages compiled into the library (uucode,
+  # with the Unicode data its tables are made of) and Zig's (its standard
+  # library and compiler runtime).
+  - install -Dm644 LICENSE "%{install-root}%{licensedir}/LICENSE"
+  - |
+    set -eu
+    for u in .deps/uucode-*; do
+      install -Dm644 "$u/LICENSE.md" "%{install-root}%{licensedir}/uucode/LICENSE.md"
+      cp "$u"/licenses/* "%{install-root}%{licensedir}/uucode/"
+    done
+  - install -Dm644 "%{libdir}/rouge-zig/LICENSE" "%{install-root}%{licensedir}/zig/LICENSE"
+
+public:
+  cpe:
+    product: ghostty
