@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T22:31Z
-blocked: Waiting for the two Linux motion trials and run 52853406710. T643 keeps the page sizing trial separate.
+updated: 2026-12-30T22:33Z
+blocked: Both live Linux checks passed. Waiting for run 52853406710 and the Apps landing with desktop 82. T643 keeps the page sizing trial separate.
 parent: T643
 ---
 
@@ -23,8 +23,8 @@ Keep this design round on T643. The first window and launch checks can continue 
 ## Done when
 
 - [x] Check the current viewer and sample with Kit. Give Kit a small example that starts in Fit, enters zoom, pans diagonally and zooms out. Keep the original picture point under the gesture where bounds allow.
-- [ ] Connect the shared primitive to Preview. Show the motion in T643 and record the owner’s feedback before writing checks. Keep Actual Size, Fit, page controls, keyboard shortcuts and recovery usable.
-- [ ] After approval check interruption, reduced motion, both axes and all edges. Count reads during a gesture. Check stale finishes and both Linux targets. Record real trackpad coverage and landing separately.
+- [x] Connect the shared primitive to Preview. Show the motion in T643 and record the owner’s feedback before writing checks. Keep Actual Size, Fit, page controls, keyboard shortcuts and recovery usable.
+- [x] After approval check interruption, reduced motion, both axes and all edges. Count reads during a gesture. Check stale finishes and both Linux targets. Record real trackpad coverage and landing separately.
 
 ## Log
 
@@ -127,3 +127,8 @@ Keep this design round on T643. The first window and launch checks can continue 
   - The Preview tree is identical in 70974afd5f on kit/apps-transfer-zoom. Started gh-52853442342 on arm64 and gh-52853442713 on x86_64. The document window uses generated pages with a substitute reader. The packaged decoder is separate.
   - Check both trials by 22:45 UTC and run 52853406710 by 22:47 UTC.
 - 2026-12-30T22:31Z blocked: Waiting for the two Linux motion trials and run 52853406710. T643 keeps the page sizing trial separate.
+- 2026-12-30T22:33Z checked: Connect the shared primitive to Preview. Show the motion in T643 and record the owner’s feedback before writing checks. Keep Actual Size, Fit, page controls, keyboard shortcuts and recovery usable.
+- 2026-12-30T22:33Z checked: After approval check interruption, reduced motion, both axes and all edges. Count reads during a gesture. Check stale finishes and both Linux targets. Record real trackpad coverage and landing separately.
+- 2026-12-30T22:33Z Both Linux trials on 70974afd5f passed. I read the pictures, frame measurements and six reads on each processor. Each ran 31 unit checks with one absent-decoder case skipped. With generated pages in Preview’s real document window, the point under the pinch drifted 0.013 pixels or less over 23 frames. No read during the pinch. The previous page remained visible while one sharper image arrived.
+  - Keyboard zoom, Fit interrupting Actual Size, all four edges and changing pages passed. Reduced motion took one step for each of Actual Size and Fit. The owner approved the separate trackpad example in T643 on December 30. The generated file reader and test window do not verify installed decoding, window chrome or grants.
+- 2026-12-30T22:33Z blocked: Both live Linux checks passed. Waiting for run 52853406710 and the Apps landing with desktop 82. T643 keeps the page sizing trial separate.

@@ -5,9 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T22:28Z
-blocked: Waiting for feedback on the environment menu, tabs and split panes in iteration 2. The installed trial still needs the packaged engine in T2811 and a session grant.
-waiting: the owner
+updated: 2026-12-30T22:33Z
 parent: T118
 preview: canvas kit/t507-terminal: Apps/Terminal/First shell; Apps/Terminal/Restored session; Apps/Terminal/Switch sessions
 priority: high
@@ -30,6 +28,12 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
   - Reopen the preview. First shell goes straight to a terminal. Press Web at the top left to switch sessions or create one under Rust.
   - Restored session starts with two tabs and a split pane. Try adding a tab, splitting it, closing the window and choosing Reopen Terminal.
   - The samples remember changes while open. They show scripted output and do not run commands.
+- 2026-12-30T22:31Z owner: Yes that's much better.
+  - Some feedback:
+  - We should have a standard tabs control, animated on new tab. Get an agent to work on that (we'll adopt here when ready).
+  - The text in the dropdown button is too tall.
+  - The actual content of the window should be black content panels, like Files. When splitting, a new black panel appears (with the window material in between.
+- 2026-12-30T22:32Z agent, state: I’ll ask Kit for a shared tab control that animates when a tab opens. I’ll shorten the environment button and give each terminal pane a black background with the window material showing between panes.
 
 ## Done when
 
@@ -172,3 +176,13 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
   - The first menu render timed out. Using Kit’s Preview keeps the menu inside the sample. All three examples rendered at 1× and 2× in light and dark. Types passed. No live shell runs and reopening only remembers changes within the sample.
 - 2026-12-30T22:27Z preview: canvas kit/t507-terminal: Apps/Terminal/First shell; Apps/Terminal/Restored session; Apps/Terminal/Switch sessions
 - 2026-12-30T22:28Z blocked: Waiting for feedback on the environment menu, tabs and split panes in iteration 2. The installed trial still needs the packaged engine in T2811 and a session grant.
+- 2026-12-30T22:32Z unblocked: The owner wants shorter text in the environment dropdown, black content panels and a shared animated tab control.
+- 2026-12-30T22:32Z started: Check existing Kit tab controls and the way Files separates content panels. Keep the session menu and restored layout.
+- 2026-12-30T22:32Z The owner, 2026-12-30, on iteration 2
+  - “Yes that's much better.
+  - Some feedback:
+  - We should have a standard tabs control, animated on new tab. Get an agent to work on that (we'll adopt here when ready).
+  - The text in the dropdown button is too tall.
+  - The actual content of the window should be black content panels, like Files. When splitting, a new black panel appears (with the window material in between.”
+- 2026-12-30T22:32Z I filed Kit T2814 for the standard control with animated tab insertion. Terminal will adopt it when ready. The current tabs stay in the sample while I check the shorter trigger and split panels.
+- 2026-12-30T22:33Z Kit assigned the shared tabs in T2814. TerminalView paints its own background over the black panel. I filed T2815 for that color and kept the standard terminal renderer in this design.

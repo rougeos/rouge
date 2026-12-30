@@ -5,8 +5,8 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-17
-updated: 2026-12-29T19:10Z
-blocked: Waiting for installed read-only access in T844, packaged PDF support in T2646 and the gesture review in T643. Open two documents on the installed desktop and close each in turn.
+updated: 2026-12-30T22:33Z
+blocked: Waiting for installed read access in T844, packaged PDF checks in T2646 and first-page sizing in T643. Open two documents on the installed desktop and close either without disturbing the other.
 ---
 
 ## Goal
@@ -128,3 +128,5 @@ Lean: 1
   - Check that quitting releases both holds. Losing the drive must never silently reopen a different document with the same name. The installed grant still needs T844.
 - 2026-12-29T19:10Z T701 closed after the file access trial. The framework extension delivered image decoding in T1017. Packaged PDF support now has its own task, T2646. The installed Preview trial still needs two documents and a read-only grant.
 - 2026-12-29T19:10Z blocked: Waiting for installed read-only access in T844, packaged PDF support in T2646 and the gesture review in T643. Open two documents on the installed desktop and close each in turn.
+- 2026-12-30T22:33Z The owner approved the T643 zoom interaction. The real viewer passed live motion checks on both processors with generated pages in T1120. The trial host added a title bar above the toolbar. Check the installed launcher opens with unified controls and no second title bar.
+- 2026-12-30T22:33Z blocked: Waiting for installed read access in T844, packaged PDF checks in T2646 and first-page sizing in T643. Open two documents on the installed desktop and close either without disturbing the other.
