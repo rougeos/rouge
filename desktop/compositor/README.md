@@ -628,9 +628,11 @@ shares no build with the renderer.
   at `{"dock":"leave"}` on its feed. Its feed's state line says `dockKeys`; the launcher asks for it with
   `{"toDock":true}`, on a press of its own. Not while the screen is locked, while another grab is open or a surface
   holds the keyboard for itself, while a button is held, or over a full screen window.
-- **The screen reader's keys** (T2603; `src/reader.rs`, whose top has the rules): in a person's
-  session the compositor serves `org.freedesktop.a11y.KeyboardMonitor` under the name
-  `org.freedesktop.a11y.Manager`, for the unit `rouge-screen-reader.service` alone. Not there:
+- **The screen reader's keys** (T2603, T2710; `src/reader.rs`, whose top has the rules): in a person's
+  session, the first setup of a computer and on the installer's stick the compositor serves `org.freedesktop.a11y.KeyboardMonitor` under the name
+  `org.freedesktop.a11y.Manager` (the one bus name it owns), for the unit `rouge-screen-reader.service` alone:
+  its main process. On the stick, whose session no user manager serves, that is the system manager's unit of
+  the name: asked at the system bus, its files under /usr, and in `/rouge.slice/rouge-reader.slice/`. Not there:
   `PointerLocator`, and key repeat for a grabbed key.
 - **Turning the screen reader on and off** (T2603, D478; `src/reader_switch.rs`, whose top has the
   rules and what the unit has to hold; step `reader_switch`): **Command-F5** or **Command-Option-S**,
@@ -640,12 +642,25 @@ shares no build with the renderer.
   choice is kept in `~/config/desktop/screen-reader.json` (`{"isOn": true}`). The piece with
   `keys = system` is told `"reader"` in its state line and can say `{"reader":"on"}` or `"off"`.
   A reader that does not stay up is started 5 times in 60 s at most, then it is off until asked
-  again. The image has no such unit yet. **Where nobody is signed in** (the sign-in screen, the
-  setup of a new computer) the keys change the wish alone: off at the start, in memory only, no
-  unit; while it is on the lock's line says so (`"reader": 3`, the number of times it has come on).
+  again. **At the sign-in screen** the keys change the wish alone: off at the start unless the
+  computer's kept word says on, in memory only, no reader; while it is on the lock's line says so (`"reader": 3`,
+  the number of times it has come on). **In the first setup of a computer
+  and on the installer's stick** (T2710) the reader itself runs, off at the start and kept in memory: in
+  the setup the unit at that session's own user manager (one left from before is stopped first; before each
+  start the same thread orders `rouge-voice.target` on the same connection, without waiting for its job, since
+  a voice's socket asked for before the target is skipped; a refused target is ordered again and the reader
+  restarted after it), on the stick
+  by a connection to the socket that `ROUGE_READER_SOCKET` names, which starts it. The compositor closing
+  the connection ends it; the connection closing by itself means it ended, and it is connected again under
+  the same rule of five, a second apart: the base's socket holds one connection, and closes a new one at once
+  while the one before is ending. A reader that is not there 30 s after it was asked for gets one spoken sentence.
 - **What the compositor has said aloud** (T2603; `src/voice.rs`, whose top has the rules; step `voice`):
   at the locked screen, the sign-in screen and in setup, with the reader on, it speaks to the voice's
-  socket itself (`$XDG_RUNTIME_DIR/speech-dispatcher/speechd.sock`). A voice that is missing or wrong costs silence alone. Where nobody is signed
+  socket itself (`$XDG_RUNTIME_DIR/speech-dispatcher/speechd.sock`). "Screen reader on" and "off", and in the
+  setups "Starting the screen reader" in the place of "on" (the reader says that itself, up to 20 s later) and
+  that it did not start, in the session's language (`src/reader_words.rs`); the screens' sentences are below.
+  In the setups it says nothing else: the reader speaks for itself, and the volume's figure has speech's lowest
+  priority there once the reader is up, so that it is dropped rather than cut the reader off. A voice that is missing or wrong costs silence alone. Where nobody is signed
   in, `rouge-voice.target` runs while the reader is on and ten seconds after, and is ordered again where the
   voice is gone. On the installer's stick
   nothing is ordered: connecting starts the voice, at the socket that `ROUGE_VOICE_SOCKET` names, read in
@@ -3408,6 +3423,7 @@ Only in a build with `test-hooks`:
 | `ROUGE_COMPOSITOR_LOG` | The log's filter (below) |
 | `ROUGE_REDUCED_MOTION` | `1`: less motion |
 | `ROUGE_VOICE_SOCKET` | The voice's socket on the installer's stick, which has no person's service manager. Read in the setup's session alone |
+| `ROUGE_READER_SOCKET` | The screen reader's socket on the installer's stick: connected while the reader is wanted. Read with `ROUGE_SETUP=stick` in the setup's session alone |
 | `ROUGE_COMPOSITOR_RENDERER` | `gles` or `pixman`, in place of the renderer's own choice |
 | `ROUGE_COMPOSITOR_SCANOUT` | An app's picture on the screen's own plane (off by default) |
 | `ROUGE_COMPOSITOR_SCREENS` | `all`: a screen for every connected connector (off by default) |

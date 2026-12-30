@@ -23,7 +23,7 @@ use std::{
 
 use smithay::reexports::calloop::RegistrationToken;
 
-use crate::{password::For, state::Comp, voice::SAID_MOST};
+use crate::{password::For, reader_words, state::Comp, voice::SAID_MOST};
 
 /// Between two sentences of the program's: what it says cannot keep the voice busy.
 const GAP: Duration = Duration::from_millis(100);
@@ -150,7 +150,7 @@ impl Comp {
         if self.unused.rests() {
             return;
         }
-        let lang = self.voice.lang().to_owned();
+        let lang = self.voice_own_language();
         self.voice_say(mark, &lang);
     }
 
@@ -177,9 +177,9 @@ impl Comp {
         let Some(name) = self.lock.name().map(|shown| shown.trim_matches(['<', '>', ' '])) else { return };
         if self.spoken.cover.as_deref() != Some(name) {
             let name = name.to_owned();
-            let lang = self.voice.lang().to_owned();
+            let lang = self.voice_own_language();
             // (With the words of voice.rs, `voice_reader_moved`, which this one replaces.)
-            let said = if self.spoken.came_on { format!("Screen reader on. {name}") } else { name.clone() };
+            let said = if self.spoken.came_on { format!("{}. {name}", reader_words::of(&lang).on) } else { name.clone() };
             if self.voice_say(&said, &lang) {
                 self.spoken.came_on = false;
                 self.spoken.cover = Some(name);

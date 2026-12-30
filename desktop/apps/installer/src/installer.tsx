@@ -6,6 +6,7 @@ import { t, Tr } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import type { InstallAnswers } from "@rouge-kit/system/installer";
 import { ConfirmPage } from "./confirmPage.tsx";
+import { diskHolds, diskName, isOffered } from "./diskWords.ts";
 import { DiskRow } from "./diskRow.tsx";
 import { EndPage } from "./endPage.tsx";
 import { InstallerPage } from "./installerPage.tsx";
@@ -86,21 +87,26 @@ export const Installer: FC<InstallerProps> = props => {
         );
       }
       case "confirm": return <ConfirmPage key={page.plan.plan} plan={page.plan} isStarting={page.isStarting} onBack={back} onStart={() => start(answers)} />;
-      case "disks": return !isWelcomed ? (
-        <WelcomePage answers={answers} onAnswer={setAnswers} onContinue={() => setIsWelcomed(true)} />
-      ) : (
-        <InstallerPage
-          testID="installer-disks"
-          title={t`Where should Rouge go?`}
-          buttons={<Button testID="installer-back" onPress={() => setIsWelcomed(false)}><Tr>Go Back</Tr></Button>}
-        >
-          {page.hasChanged ? <Line role="status">{page.note ? noteWords(page.note) : <Tr>The disks are not as they were. Choose again.</Tr>}</Line> : undefined}
-          <Disks>
-            {page.disks.map(disk => <DiskRow key={disk.id} disk={disk} isBusy={choosing !== undefined} onChoose={choose} />)}
-          </Disks>
-          {page.shouldStartWindows ? <Line>{startWindows}</Line> : undefined}
-        </InstallerPage>
-      );
+      case "disks": {
+        if (!isWelcomed) return <WelcomePage answers={answers} onAnswer={setAnswers} onContinue={() => setIsWelcomed(true)} />;
+        const changed = page.hasChanged ? page.note ? noteWords(page.note) : t`The disks are not as they were. Choose again.` : undefined;
+        // The keys come to no disk that has no button, so the page says those itself.
+        const others = page.disks.filter(disk => !isOffered(disk)).flatMap(disk => [diskName(disk), ...diskHolds(disk), ...(disk.note ? [noteWords(disk.note)] : [])]);
+        return (
+          <InstallerPage
+            testID="installer-disks"
+            title={t`Where should Rouge go?`}
+            said={[changed, ...others, page.shouldStartWindows ? startWindows : undefined].filter(words => words !== undefined)}
+            buttons={<Button testID="installer-back" onPress={() => setIsWelcomed(false)}><Tr>Go Back</Tr></Button>}
+          >
+            {changed ? <Line role="status">{changed}</Line> : undefined}
+            <Disks>
+              {page.disks.map(disk => <DiskRow key={disk.id} disk={disk} isBusy={choosing !== undefined} onChoose={choose} />)}
+            </Disks>
+            {page.shouldStartWindows ? <Line>{startWindows}</Line> : undefined}
+          </InstallerPage>
+        );
+      }
     }
   };
 

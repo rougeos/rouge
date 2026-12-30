@@ -4,7 +4,7 @@ import { Button, Column, Row, Text } from "@rouge-kit/components";
 import { t, Tr } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import type { InstallerDisk } from "@rouge-kit/system/installer";
-import { diskHolds, diskName } from "./diskWords.ts";
+import { diskHolds, diskName, isOffered } from "./diskWords.ts";
 import { noteWords } from "./noteWords.ts";
 
 //
@@ -53,8 +53,7 @@ const Detail = tiwi.text`
 
 export const DiskRow: FC<DiskRowProps> = props => {
   const { disk, isBusy, onChoose } = props;
-  const { id, verdict, note } = disk;
-  const isOffered = verdict === "erase" || verdict === "erase_named" || verdict === "erase_shared";
+  const { id, note } = disk;
 
   // A reader comes to the button alone, so it says which disk it is and all that stands beside it.
   const name = diskName(disk);
@@ -67,7 +66,7 @@ export const DiskRow: FC<DiskRowProps> = props => {
         {diskHolds(disk).map((words, place) => <Detail key={place}>{words}</Detail>)}
         {note ? <Detail>{noteWords(note)}</Detail> : undefined}
       </About>
-      {isOffered ? <Button label={t`Choose ${name}`} description={about} isDisabled={isBusy} testID={`installer-choose-${id}`} onPress={() => onChoose(id)}><Tr>Choose</Tr></Button> : undefined}
+      {isOffered(disk) ? <Button label={t`Choose ${name}`} description={about} isDisabled={isBusy} testID={`installer-choose-${id}`} onPress={() => onChoose(id)}><Tr>Choose</Tr></Button> : undefined}
     </Card>
   );
 };

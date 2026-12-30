@@ -50,6 +50,8 @@ use tokio::sync::watch;
 use zbus::Connection;
 
 use crate::{
+    reader_words,
+    test_hooks::{self, Hook},
     state::Comp,
     voice_machine::{Act, Input, LIMIT, Machine, Order, Place, REPLY_MOST, Said, reply},
 };
@@ -109,11 +111,6 @@ pub struct Voice {
 }
 
 impl Voice {
-    /// The language of the screen, for what has no words of its own: English until a sentence came with one.
-    pub fn lang(&self) -> &str {
-        self.lang.as_deref().unwrap_or("en")
-    }
-
     /// What the sound's tool needs in its environment to find its server: on the stick the voice's own
     /// runtime folder, two above its socket (`STICK`), under both names (there the tool does not look
     /// under `XDG_RUNTIME_DIR` alone), and this session's everywhere else.
@@ -167,12 +164,27 @@ impl Comp {
         is_said
     }
 
-    /// The reader was turned on or off. (English until the sentences of the screens come with their language.)
+    /// The language of what has no sentence of a screen's: that of the last one, or else the computer's.
+    pub fn voice_own_language(&self) -> String {
+        self.voice.lang.clone().unwrap_or_else(|| reader_words::language(|name| std::env::var(name).ok()).into())
+    }
+
+    /// The reader was turned on or off, or, in a setup, given up.
     pub fn voice_reader_moved(&mut self) {
         // (What the drawing program says is of the screen from here on, which it is told to draw.)
         self.spoken_reader_moved();
-        let text = if self.reader_switch.is_on() { "Screen reader on" } else { "Screen reader off" };
-        let said = if self.voice_speaks_here() { said(text, "en") } else { None };
+        let lang = self.voice_own_language();
+        let words = reader_words::of(&lang);
+        let text = match () {
+            // (Not "on": there it takes many seconds, and the reader says so itself.)
+            _ if self.reader_switch.is_on() && self.reader_switch.is_setup() => Some(words.starting),
+            _ if self.reader_switch.is_on() => Some(words.on),
+            _ if self.reader_switch.is_given_up() && self.reader_switch.is_setup() => {
+                self.reader_switch.takes_failed().then_some(words.failed)
+            }
+            _ => Some(words.off),
+        };
+        let said = text.filter(|_| self.voice_speaks_here()).and_then(|text| said(text, &lang));
         self.voice_order(said, false, true);
     }
 
@@ -180,6 +192,24 @@ impl Comp {
     /// nothing is said of it.
     pub fn voice_reader_remembered(&mut self) {
         self.voice_order(None, false, true);
+    }
+
+    /// The setup's reader was asked for and has not come.
+    pub fn voice_reader_failed(&mut self) {
+        let lang = self.voice_own_language();
+        self.voice_say(reader_words::of(&lang).failed, &lang);
+    }
+
+    /// A figure of the volume keys. Where the reader is there, it is said only if nothing else is
+    /// being said: it never cuts the reader off.
+    pub fn voice_figure(&mut self, figure: u32, lang: &str) {
+        let is_low = self.reader.is_up();
+        if self.reader_switch.is_on()
+            && self.voice_speaks_here()
+            && let Some(said) = said(&figure.to_string(), lang)
+        {
+            self.voice_order(Some(Said { is_low, ..said }), false, false);
+        }
     }
 
     /// Control alone: the thread is woken only where this screen speaks.
@@ -201,7 +231,7 @@ impl Comp {
 }
 
 fn said(text: &str, lang: &str) -> Option<Said> {
-    Some(Said { text: clean(text)?, lang: language(lang).into() })
+    Some(Said { text: clean(text)?, lang: language(lang).into(), is_low: false })
 }
 
 /// What may go into a request: one line, of `SAID_MOST` bytes at most, that does not end the text by itself.
@@ -337,6 +367,10 @@ async fn orders_units(mut wanted: watch::Receiver<Wanted>, is_failing: &AtomicBo
             Ok(Err(_)) => return,
             Err(_) => {
                 let member = if target { "StartUnit" } else { "StopUnit" };
+                // (The checks hold this thread back: the reader's own order of the target must do without it.)
+                if let Some(late) = test_hooks::parsed(Hook::VoiceUnitDelayMs) {
+                    tokio::time::sleep(Duration::from_millis(late)).await;
+                }
                 ordered = Some(tokio::time::Instant::now());
                 match order(&mut bus, member, TARGET).await {
                     Ok(()) => {
@@ -590,7 +624,7 @@ mod tests {
     }
 
     fn order(text: Option<&str>, leaves: bool, at: Instant) -> Order {
-        let said = text.map(|text| Said { text: text.into(), lang: "en".into() });
+        let said = text.map(|text| Said { text: text.into(), lang: "en".into(), is_low: false });
         Order { number: 0, said, leaves, is_on: true, changed: false, was_on: true, at }
     }
 

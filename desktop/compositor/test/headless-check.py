@@ -27249,6 +27249,8 @@ class Voice:
                             answer = "208-" + "x" * (self.pad - len("208-\r\n208 OK\r\n")) + "\r\n208 OK"
                     else:
                         answer = {"CANCEL": "213 OK CANCELED", "SET": "201 OK LANGUAGE SET"}.get(line.split()[0], "400 ERR")
+                        if line.startswith("SET self PRIORITY"):
+                            answer = "202 OK PRIORITY SET"
                     if mode == "code":
                         answer = "208 OK"
                     if mode == "no" or (self.refuses and line.startswith(self.refuses)):

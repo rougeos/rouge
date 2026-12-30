@@ -91,6 +91,7 @@ mod questions;
 mod reader;
 mod reader_kept;
 mod reader_switch;
+mod reader_words;
 mod opening;
 mod password;
 mod pieces;
@@ -756,8 +757,10 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     // Who says that the session ends. (Without them our own order to stop is the word.)
     let is_session = notify.is_some();
     state.manager = session::Manager::new(notify);
-    // The screen reader's keys: a person's session alone, so none at the sign-in screen or in setup.
-    if !is_nobodys && let Err(e) = reader::start(&state.handle, &mut state.reader) {
+    // The screen reader's keys: none at the sign-in screen. In the two setups it is the reader that the
+    // keys start there (reader_switch.rs); the stick's has no service manager to be known by.
+    let is_stick = is_setup && std::env::var_os("ROUGE_SETUP").is_some_and(|v| v == "stick");
+    if !is_greeter && let Err(e) = reader::start(&state.handle, &mut state.reader, is_stick) {
         tracing::warn!("no screen reader gets keys: {e}");
     }
     let _ending_file = is_session.then(|| {
@@ -790,13 +793,15 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     if let Err(e) = shortcut_key::start(&mut state, test_hooks::var_os(Hook::ShortcutKeyFolder), wait, devices) {
         tracing::warn!("the key for shortcuts is not followed: {e}");
     }
-    // The screen reader's two keys (reader_switch.rs). Its unit and the kept choice are a person's alone.
+    // The screen reader's two keys (reader_switch.rs). The kept choice is a person's alone.
     if is_nobodys {
-        state.reader_switch.keeps_keys_for_nobody();
         if is_setup {
             state.voice.is_setup();
-        } else if reader_kept::was_on() {
-            // (Before the first picture, and nothing waits for it.)
+        }
+        reader_switch::start_for_nobody(&mut state, is_setup, is_stick);
+        // (After the keys are ours: the voice starts for nobody's screen alone. Before the first picture,
+        // and nothing waits for it.)
+        if !is_setup && reader_kept::was_on() {
             state.reader_switch.remembers();
             state.voice_reader_remembered();
         }
@@ -847,11 +852,21 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         let status = if is_greeter {
             "the sign-in screen".into()
         } else {
-            match session::export_environment(&socket_name, session.as_deref()) {
-                // The stick that installs has no service manager for its one user: nothing but the
-                // setup's program runs there, and we start that ourselves (T2512).
-                Err(e) if is_setup => tracing::warn!("the setup goes on with no service manager of its own: {e}"),
-                told => told?,
+            // The stick that installs has no service manager for its one user: nothing but the setup's
+            // program runs there, and we start that ourselves (T2512). No setup waits for a manager or a
+            // bus that is late: the first picture and the keys come first.
+            if is_setup {
+                let (socket, session) = (socket_name.clone(), session.clone());
+                let tells = move || {
+                    if let Err(e) = session::export_environment(&socket, session.as_deref()) {
+                        tracing::warn!("the setup goes on with no service manager of its own: {e}");
+                    }
+                };
+                if let Err(e) = std::thread::Builder::new().name("environment".into()).spawn(tells) {
+                    tracing::warn!("the service manager is not told our display: {e}");
+                }
+            } else {
+                session::export_environment(&socket_name, session.as_deref())?;
             }
             format!("listening on {socket_name}")
         };
