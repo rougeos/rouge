@@ -1593,7 +1593,7 @@ impl Comp {
     /// Caps Lock as the keyboard holds it now: a state line, to the pieces
     /// with the keys, when it changed.
     pub fn feed_caps_lock(&mut self, on: bool) {
-        if self.feed.caps_lock != on && !self.input_is_taken() {
+        if self.feed.caps_lock != on && !self.keys_are_taken() {
             self.feed.caps_lock = on;
             if self.feed.conns.values().any(|c| c.keys) {
                 self.feed_update();

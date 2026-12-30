@@ -2,8 +2,9 @@
 """THROWAWAY TEST keys and signatures for the update tests (task T1546).
 
     signing.py keys DIR               two keys the test images accept (one,
-                                      two) and one they do not (other), with
-                                      the images' policy files
+                                      two) and one they do not (other), each
+                                      with its certificate, and the images'
+                                      policy files
     signing.py variant-args DIR       make-variant.py's arguments that put
                                       the policy and the public keys into an
                                       unsigned image before it is sealed
@@ -16,7 +17,8 @@
     signing.py sign LAYOUT DIR [TAG=KEY]...
                                       sign every tag of the layout with key
                                       one, an index and the images it names;
-                                      TAG=KEY names another key,
+                                      TAG=KEY names another key (TAG=bare:
+                                      a signature with no certificate),
                                       TAG=KEY@REPOSITORY signs it as that
                                       repository's, TAG= leaves it unsigned
     signing.py copy-signature LAYOUT FROM TO
@@ -24,17 +26,27 @@
     signing.py break-signature LAYOUT TAG
                                       make TAG's signature unreadable
 
+The policy is of the form the images carry (files/image-policy, spec 21
+section 8): a signature by a key whose certificate one of two roots issued,
+naming the generation the image asks for. Keys one and two are issued by the
+first and the second root (two is the next generation: it names both), and
+other by a root the images do not hold.
+
 A signature is what a registry holds beside an image: the manifest tagged
-sha256-<its digest>.sig. The images accept these keys for their own
+sha256-<its digest>.sig. The images accept keys of these roots for their own
 repository only; another repository on the same registry is as any other.
 skopeo signs on the way into a registry only, so
 `sign` pushes through one of its own and copies the signature tags into the
-layout that oci-registry.py serves. The guest reaches that at 10.0.2.2:5000,
+layout that oci-registry.py serves. skopeo cannot attach a certificate, so it
+signs with a key of no meaning (stand-in) and the signature in the layout is
+then replaced by KEY's, with KEY's certificate beside it (as
+os/tools/dev-publish does). The guest reaches that at 10.0.2.2:5000,
 so that is the identity signed.
 
 DIR is temporary storage of the current job: the private keys are never
 uploaded, cached or committed, and are thrown away with the job.
 """
+import base64
 import hashlib
 import json
 import os
@@ -44,8 +56,13 @@ import time
 
 GUEST = "10.0.2.2:5000"
 REPOSITORY = "rouge-test"
-ACCEPTED = ("one", "two")
-KEYS = ACCEPTED + ("other",)
+# The roots the images hold, and one they do not.
+ROOTS, STRANGER = ("root-1", "root-2"), "root-other"
+# Each key: its root, and the generations its certificate names.
+KEYS = {"one": ("root-1", (1,)), "two": ("root-2", (1, 2)), "other": (STRANGER, (1,))}
+EMAIL = "gen-{}@rouge-dev.invalid"
+SIGNATURE = "dev.cosignproject.cosign/signature"
+CERTIFICATE = "dev.sigstore.cosign/certificate"
 REF_NAME = "org.opencontainers.image.ref.name"
 KEY_FOLDER = "/usr/lib/rouge/keys"
 # distribution 2.8.3, as base.yml's rehearsal registry.
@@ -58,16 +75,44 @@ def run(*cmd):
     subprocess.run(cmd, check=True, stdin=subprocess.DEVNULL)
 
 
+def certificates(folder):
+    """Each root of ROOTS and STRANGER, and each key of KEYS with the
+    certificate its root issued for it: NAME.key and NAME.crt in FOLDER; and
+    roots.pem, what the images hold."""
+    def path(name):
+        return os.path.join(folder, name)
+
+    def new(name, *args):
+        run("openssl", "req", "-newkey", "rsa:2048", "-nodes", "-sha256", "-batch", "-subj",
+            f"/CN=Rouge THROWAWAY TEST {name} - DO NOT TRUST/", "-keyout", path(f"{name}.key"), *args)
+    for root in (*ROOTS, STRANGER):
+        new(root, "-x509", "-days", "30", "-addext", "basicConstraints=critical,CA:TRUE",
+            "-addext", "keyUsage=critical,keyCertSign", "-out", path(f"{root}.crt"))
+    for name, (root, generations) in KEYS.items():
+        new(name, "-out", path(f"{name}.csr"))
+        with open(path(f"{name}.cnf"), "w") as f:
+            f.write("extendedKeyUsage=codeSigning\nsubjectAltName="
+                    + ",".join(f"email:{EMAIL.format(g)}" for g in generations) + "\n")
+        run("openssl", "x509", "-req", "-in", path(f"{name}.csr"), "-CA", path(f"{root}.crt"), "-CAkey",
+            path(f"{root}.key"), "-set_serial", f"0x{os.urandom(8).hex()}", "-days", "30", "-sha256", "-extfile",
+            path(f"{name}.cnf"), "-out", path(f"{name}.crt"))
+    with open(path("roots.pem"), "w") as f:
+        for root in ROOTS:
+            with open(path(f"{root}.crt")) as certificate:
+                f.write(certificate.read())
+
+
 def keys(folder):
     os.makedirs(folder, mode=0o700, exist_ok=True)
     empty = os.path.join(folder, "empty")
     open(empty, "w").close()
-    for k in KEYS:
-        run("skopeo", "generate-sigstore-key", "--output-prefix", os.path.join(folder, k), "--passphrase-file", empty)
+    run("skopeo", "generate-sigstore-key", "--output-prefix", os.path.join(folder, "stand-in"),
+        "--passphrase-file", empty)
+    certificates(folder)
     policy = {"default": [{"type": "insecureAcceptAnything"}],
               "transports": {"docker": {f"{GUEST}/{REPOSITORY}": [{
                   "type": "sigstoreSigned",
-                  "keyPaths": [f"{KEY_FOLDER}/test-{k}.pub" for k in ACCEPTED],
+                  "pki": {"caRootsPath": f"{KEY_FOLDER}/test-roots.pem", "subjectEmail": EMAIL.format(1)},
                   "signedIdentity": {"type": "matchRepository"}}]}}}
     with open(os.path.join(folder, "policy.json"), "w") as f:
         json.dump(policy, f, indent=1)
@@ -81,7 +126,7 @@ def variant_args(folder):
         args += ["--mkdir", d, "755"]
     files = [("/etc/containers/policy.json", "policy.json"),
              ("/etc/containers/registries.d/50-rouge-test.yaml", "guest.yaml")]
-    files += [(f"{KEY_FOLDER}/test-{k}.pub", f"{k}.pub") for k in ACCEPTED]
+    files += [(f"{KEY_FOLDER}/test-roots.pem", "roots.pem")]
     for path, name in files:
         # The TEST/dev image has a policy of its own (rouge/image-policy.bst):
         # this one takes its place.
@@ -169,7 +214,24 @@ def break_signature(layout, tag):
     with open(blob(layout, desc["digest"])) as f:
         manifest = json.load(f)
     for layer in manifest["layers"]:
-        layer["annotations"]["dev.cosignproject.cosign/signature"] = "!!!"
+        layer["annotations"][SIGNATURE] = "!!!"
+    digest, size = put_blob(layout, manifest)
+    put_tag(layout, name, {"mediaType": desc["mediaType"], "digest": digest, "size": size})
+
+
+def certify(layout, folder, name, key):
+    """The stand-in's signatures at the tag NAME become KEY's, with KEY's
+    certificate beside each."""
+    desc = entry(read_index(layout), name)
+    with open(blob(layout, desc["digest"])) as f:
+        manifest = json.load(f)
+    with open(os.path.join(folder, f"{key}.crt")) as f:
+        certificate = f.read()
+    for layer in manifest["layers"]:
+        signed = subprocess.run(["openssl", "dgst", "-sha256", "-sign", os.path.join(folder, f"{key}.key"),
+                                 blob(layout, layer["digest"])], check=True, capture_output=True).stdout
+        layer["annotations"][SIGNATURE] = base64.b64encode(signed).decode()
+        layer["annotations"][CERTIFICATE] = certificate
     digest, size = put_blob(layout, manifest)
     put_tag(layout, name, {"mediaType": desc["mediaType"], "digest": digest, "size": size})
 
@@ -219,13 +281,17 @@ def sign(layout, folder, chosen):
             key, _, repository = chosen.get(tag, "one").partition("@")
             if not key:
                 continue
+            if key not in (*KEYS, "bare"):
+                raise SystemExit(f"no key {key}")
             name = f"localhost:{PORT}/{REPOSITORY}"
             run(*skopeo, "--all", "--dest-tls-verify=false", "--sign-by-sigstore-private-key",
-                os.path.join(folder, f"{key}.private"), "--sign-passphrase-file", os.path.join(folder, "empty"),
+                os.path.join(folder, "stand-in.private"), "--sign-passphrase-file", os.path.join(folder, "empty"),
                 "--sign-identity", f"{GUEST}/{repository or REPOSITORY}:{tag}", f"oci:{layout}:{tag}",
                 f"docker://{name}:{tag}")
             sig = signature_tag(entry(read_index(layout), tag)["digest"])
             run(*skopeo, "--src-tls-verify=false", f"docker://{name}:{sig}", f"oci:{layout}:{sig}")
+            if key != "bare":
+                certify(layout, folder, sig, key)
             print(f"signed {tag} with key {key}{' as ' + repository if repository else ''}", flush=True)
     finally:
         subprocess.run([*podman, "rm", "-f", "rouge-sign"], stdout=subprocess.DEVNULL)

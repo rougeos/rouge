@@ -14,6 +14,7 @@
 //!   is ever in it, only how many there are, and no more than the field shows (`lock::DOTS_MAX`).
 //!   At the sign-in screen the state has four fields more (greet.rs, `Who`): the `people`, who is
 //!   `chosen`, the `step` of a sign-in that runs, and `why` the last one came to nothing.
+//!   While the screen reader is on the state has `reader`: true (reader_switch.rs).
 //! - **It says** `{"drawn":N}` once its pictures of the state N are committed, on every output;
 //!   `{"submit":"now"}`, which is Return; `{"choose":"tom"}`, by the sign-in name; `{"menu":"open"}`
 //!   and `{"menu":"closed"}`. The second to the fourth count after a press that it was sent, one for
@@ -66,7 +67,8 @@
 //! - **A question for an administrator** (administrator.rs) is its to draw too, over the open desktop: on a surface of
 //!   its own, whose namespace ends in `QUESTION`, on the output that the state's `question` names. While one stands it has
 //!   the pointer, a menu and the bar as the locked screen does, and says `{"submit":"now"}`, `{"answer":"no"}` and
-//!   `{"by":1}`, an administrator by the place in the list, each after a press.
+//!   `{"by":1}`, an administrator by the place in the list, each after a press. The question whether it is the person
+//!   (T2530) is drawn there too; a press on it is what gives it the keys where its app was not in front.
 //! - **While nobody is to see it** its frames come as a hidden window's do, once a second.
 
 use std::{
@@ -172,6 +174,8 @@ struct Told {
     join: Option<&'static str>,
     /// How many keys it was sent: a state to draw for each, so that one that hangs with them is seen to be late.
     keys: u64,
+    /// Whether the screen reader is on.
+    reader: bool,
     /// At the sign-in screen.
     who: Option<Who>,
     /// The question for an administrator, as `Comp::asking_told` says it.
@@ -211,6 +215,9 @@ impl Told {
         }
         if let Some(join) = self.join {
             line["join"] = json!(join);
+        }
+        if self.reader {
+            line["reader"] = true.into();
         }
         if let Some(who) = &self.who {
             who.add_to(&mut line);
@@ -976,13 +983,14 @@ impl Comp {
         let screens = std::iter::once(main).chain(others).map(|s| self.screens[s].output.name()).collect();
         let moves = !self.reduced_motion && !self.backend.is_pixman();
         let keys = self.lock_program.keys;
+        let reader = self.reader_switch.is_on();
         if stage == Stage::Open {
             // (Its picture is there as the next lock begins, which has the account's own.)
             let layout = self.layouts.own().name.clone();
             // (A question has its own: the picture of the locked screen begins with the account's.)
             let question = self.asking_told();
             let layouts = question.is_none().then(|| self.typing_at_lock()).flatten();
-            return Told { stage, rests: true, moves, screens, typed: 0, is_caps: false, layout, layouts, check: "ready", until: None, password_set: None, way: None, leave: None, join: None, keys, who: None, question };
+            return Told { stage, rests: true, moves, screens, typed: 0, is_caps: false, layout, layouts, check: "ready", until: None, password_set: None, way: None, leave: None, join: None, keys, reader, who: None, question };
         }
         let (typed, sign) = self.lock.typed();
         let check = match sign {
@@ -1008,7 +1016,7 @@ impl Comp {
             is_asked: self.between.changes(),
             why: self.check.greet.why.clone().filter(|_| self.lock.said.is_some()),
         });
-        Told { stage, rests, moves, screens, typed, is_caps, layout, layouts, check, until: self.lock.until, password_set, way, leave: self.leave.as_ref().map(|l| l.told(|user| self.check.greet.knows(user))), join: self.join.told(), keys, who: self.greet_who(), question: None }
+        Told { stage, rests, moves, screens, typed, is_caps, layout, layouts, check, until: self.lock.until, password_set, way, leave: self.leave.as_ref().map(|l| l.told(|user| self.check.greet.knows(user))), join: self.join.told(), keys, reader, who: self.greet_who(), question: None }
     }
 
     fn lock_program_unwatch(&mut self) {
@@ -1277,6 +1285,8 @@ impl Comp {
             let press = || Press { at: Some(Instant::now()), did: self.lock_program_returns(), question: self.leave_question(), is_button: true, has_opened: false };
             let takes = if self.asking.has_input() { self.asking_counts() } else { self.between.takes_keys() && !self.leave_is_sent() };
             self.lock_program.press = takes.then(press);
+            // (A question that had no keys has them from a press on it.)
+            self.asking_takes_keys();
         }
         self.lock_program_button(button, ButtonState::Pressed, time);
         true
@@ -1329,7 +1339,7 @@ mod tests {
 
     #[test]
     fn a_state_says_how_many_and_never_what() {
-        let told = Told { stage: Stage::Locked, rests: false, moves: true, screens: vec!["eDP-1".into(), "DP-2".into()], typed: 4, is_caps: true, layout: "German".into(), layouts: None, check: "wrong", until: Some(90), password_set: None, way: None, leave: None, join: None, keys: 7, who: None, question: None };
+        let told = Told { stage: Stage::Locked, rests: false, moves: true, screens: vec!["eDP-1".into(), "DP-2".into()], typed: 4, is_caps: true, layout: "German".into(), layouts: None, check: "wrong", until: Some(90), password_set: None, way: None, leave: None, join: None, keys: 7, reader: false, who: None, question: None };
         let is = json!({"n": 3, "stage": "locked", "rests": false, "moves": true, "screens": ["eDP-1", "DP-2"], "typed": 4, "caps": true, "layout": "German", "check": "wrong", "until": 90, "keys": 7});
         assert_eq!(told.line(3), is);
         // How the password that counts was set goes on as the service said it.
@@ -1508,7 +1518,7 @@ mod tests {
         let (mut p, _theirs) = program();
         let l = p.line.as_mut().unwrap();
         assert!(!l.is_at_rest(), "told nothing");
-        let of = |rests| Told { stage: Stage::Locked, rests, moves: true, screens: Vec::new(), typed: 0, is_caps: false, layout: String::new(), layouts: None, check: "ready", until: None, password_set: None, way: None, leave: None, join: None, keys: 0, who: None, question: None };
+        let of = |rests| Told { stage: Stage::Locked, rests, moves: true, screens: Vec::new(), typed: 0, is_caps: false, layout: String::new(), layouts: None, check: "ready", until: None, password_set: None, way: None, leave: None, join: None, keys: 0, reader: false, who: None, question: None };
         (l.told, l.n, l.rest, l.drawn) = (Some(of(true)), 7, 6, 5);
         assert!(!l.is_at_rest(), "it has drawn what was before it");
         l.drawn = 6;

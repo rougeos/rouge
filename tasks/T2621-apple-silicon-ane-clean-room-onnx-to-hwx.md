@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-29
-updated: 2026-12-30T01:43Z
+updated: 2026-12-30T03:18Z
 parent: T605
 ---
 
@@ -45,3 +45,5 @@ Keep strict clean-room separation between specification/analysis (Team A) and im
 - 2026-12-30T00:36Z Completed ANE kernel KUnit verification (526/527 passed across all 3 ANE KUnit configs on rev9, 0 failed, 1 skipped on 4 KiB KUnit page size) and cross-compiled aarch64 ane-bench (1.6 MB, passes check-helper against Platform glibc 2.44). Found that CONFIG_DRM_ACCEL_ANE=m currently couples apple-isp.ko to ane_t6021.ko; preparing a 1-commit Kconfig split (CONFIG_DRM_ACCEL_ANE_T6021) for local review so M1 ships only blacklisted ane.ko while keeping H14+ omitted and webcam intact per os-coordinator #18978.
 - 2026-12-30T00:52Z Completed independent D193/D195/D477 audit and cleanup of build/t2621/compiler/: removed all 4 local machine paths, flipped all 36 manifests/source files to GPL-3.0-only + LICENSE, resolved all D193/D195 comment/citation findings, separated Hardware vs SimAnnotated emit targets, passed 18/18 release cargo tests (0 warnings), and rebuilt aarch64 ane-bench cleanly.
 - 2026-12-30T01:43Z Signed and pushed rouge-apple-7.4.0-rev10 (15052e09a8be) to rougeos/linux-apple after os-coordinator (#19024) and independent D195 review passed. Pushed mac/kernel-rev10-ane (06851f4905) pinning kernel + kernel-licenses to rev10, enabling M1 ane.ko (blacklisted from auto-load) + INET_DIAG=m, omitting H14+ ane_t6021.ko, and adding the built-image guard in base.yml; standalone Apple variant-only CI run 52656798276 is running.
+- 2026-12-30T03:17Z Apple variant-only CI run 52656798276 on mac/kernel-rev10-ane (06851f4905) passed 100% green (93.6 min: lint sources + variant apple aarch64 incl. kernel-check, variant-check, initramfs-check, built-image ANE blacklist/omission guard, and seal-image). Handed to os-coordinator for D186 merge onto main.
+- 2026-12-30T03:18Z os-coordinator (#19086) read and accepted mac/kernel-rev10-ane (06851f4905) into image 31 (joint-31); keeping mac/kernel-rev10-ane caches until joint-31 lands on main.
