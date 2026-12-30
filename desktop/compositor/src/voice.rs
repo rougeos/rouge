@@ -21,7 +21,8 @@
 //!
 //! **Units**, ordered by a second thread on one connection. In a person's session (the lock) the voice's socket
 //! unit is asked for before connecting, and nothing else. Where nobody is signed in `TARGET` is wanted while the
-//! reader is on and `GRACE` after. An order that fails or is not answered within a second is given again, `TRIES`
+//! reader is on and `GRACE` after; in the setup of a computer it stays once it was started, as the reader's own
+//! thread orders it there too (reader_switch.rs). An order that fails or is not answered within a second is given again, `TRIES`
 //! times in all and `PAUSE` apart, and anew at each change of the reader, never sooner than that: the manager
 //! takes no more than five starts in ten seconds. It is given once more where the voice is gone
 //! (voice_machine.rs), `PAUSE` after the one before at the soonest. If the compositor ends, the base's units stop the target.
@@ -50,12 +51,14 @@ use tokio::sync::watch;
 use zbus::Connection;
 
 use crate::{
+    reader_words,
+    test_hooks::{self, Hook},
     state::Comp,
     voice_machine::{Act, Input, LIMIT, Machine, Order, Place, REPLY_MOST, Said, reply},
 };
 
 /// The longest sentence that is said.
-const SAID_MOST: usize = 1000;
+pub const SAID_MOST: usize = 1000;
 const UNIT: &str = "speech-dispatcher.socket";
 const TARGET: &str = "rouge-voice.target";
 /// Where the voice's socket is on the installer's stick. Read in the setup's session only: in a person's it
@@ -104,16 +107,13 @@ pub struct Voice {
     post: Option<Arc<Post>>,
     /// The voice's socket on the installer's stick (`STICK`).
     stick: Option<PathBuf>,
+    /// The setup of a computer: the voice's target stays once it was started.
+    keeps_target: bool,
     /// The language of the last sentence of a screen's.
     lang: Option<String>,
 }
 
 impl Voice {
-    /// The language of the screen, for what has no words of its own: English until a sentence came with one.
-    pub fn lang(&self) -> &str {
-        self.lang.as_deref().unwrap_or("en")
-    }
-
     /// What the sound's tool needs in its environment to find its server: on the stick the voice's own
     /// runtime folder, two above its socket (`STICK`), under both names (there the tool does not look
     /// under `XDG_RUNTIME_DIR` alone), and this session's everywhere else.
@@ -129,12 +129,13 @@ impl Voice {
 
     /// The setup's session, and no other: the stick's socket, if its unit names one.
     pub fn is_setup(&mut self) {
+        self.keeps_target = true;
         self.stick = std::env::var_os(STICK).filter(|path| !path.is_empty()).map(PathBuf::from);
     }
 
     fn give(&mut self, order: Order, is_nobodys: bool) {
         if self.post.is_none() && (order.said.is_some() || (is_nobodys && order.is_on)) {
-            self.post = start(is_nobodys, self.stick.clone());
+            self.post = start(is_nobodys, self.stick.clone(), self.keeps_target);
         }
         if let Some(post) = &self.post {
             post.give(order);
@@ -167,11 +168,54 @@ impl Comp {
         is_said
     }
 
-    /// The reader was turned on or off. (English until the sentences of the screens come with their language.)
+    /// The language of what has no sentence of a screen's: that of the last one, or else the computer's.
+    pub fn voice_own_language(&self) -> String {
+        self.voice.lang.clone().unwrap_or_else(|| reader_words::language(|name| std::env::var(name).ok()).into())
+    }
+
+    /// The reader was turned on or off, or, in a setup, given up.
     pub fn voice_reader_moved(&mut self) {
-        let text = if self.reader_switch.is_on() { "Screen reader on" } else { "Screen reader off" };
-        let said = if self.voice_speaks_here() { said(text, "en") } else { None };
+        // (What the drawing program says is of the screen from here on, which it is told to draw.)
+        self.spoken_reader_moved();
+        // A reader given up after it was said not to work: an order now would cut that sentence off.
+        if self.reader_switch.is_given_up() && self.reader_switch.is_setup() && !self.reader_switch.takes_failed() {
+            return;
+        }
+        let lang = self.voice_own_language();
+        let words = reader_words::of(&lang);
+        let text = match () {
+            // (Not "on": there it takes many seconds, and the reader says so itself.)
+            _ if self.reader_switch.is_on() && self.reader_switch.is_setup() => Some(words.starting),
+            _ if self.reader_switch.is_on() => Some(words.on),
+            _ if self.reader_switch.is_given_up() && self.reader_switch.is_setup() => Some(words.failed),
+            _ => Some(words.off),
+        };
+        let said = text.filter(|_| self.voice_speaks_here()).and_then(|text| said(text, &lang));
         self.voice_order(said, false, true);
+    }
+
+    /// The reader is on from the start, as it was last left (reader_kept.rs): its voice is to be there, and
+    /// nothing is said of it.
+    pub fn voice_reader_remembered(&mut self) {
+        self.voice_order(None, false, true);
+    }
+
+    /// The setup's reader was asked for and has not come.
+    pub fn voice_reader_failed(&mut self) {
+        let lang = self.voice_own_language();
+        self.voice_say(reader_words::of(&lang).failed, &lang);
+    }
+
+    /// A figure of the volume keys. Where the reader is there, it is said only if nothing else is
+    /// being said: it never cuts the reader off.
+    pub fn voice_figure(&mut self, figure: u32, lang: &str) {
+        let is_low = self.reader.is_up();
+        if self.reader_switch.is_on()
+            && self.voice_speaks_here()
+            && let Some(said) = said(&figure.to_string(), lang)
+        {
+            self.voice_order(Some(Said { is_low, ..said }), false, false);
+        }
     }
 
     /// Control alone: the thread is woken only where this screen speaks.
@@ -193,7 +237,7 @@ impl Comp {
 }
 
 fn said(text: &str, lang: &str) -> Option<Said> {
-    Some(Said { text: clean(text)?, lang: language(lang).into() })
+    Some(Said { text: clean(text)?, lang: language(lang).into(), is_low: false })
 }
 
 /// What may go into a request: one line, of `SAID_MOST` bytes at most, that does not end the text by itself.
@@ -217,7 +261,7 @@ fn language(lang: &str) -> &str {
     if is_one { lang } else { "en" }
 }
 
-fn start(is_nobodys: bool, stick: Option<PathBuf>) -> Option<Arc<Post>> {
+fn start(is_nobodys: bool, stick: Option<PathBuf>, keeps_target: bool) -> Option<Arc<Post>> {
     let place = match (&stick, is_nobodys) {
         (Some(_), _) => Place::Stick,
         (None, true) => Place::Screen,
@@ -251,7 +295,7 @@ fn start(is_nobodys: bool, stick: Option<PathBuf>) -> Option<Arc<Post>> {
             units,
             is_unit_failing,
             is_told: false,
-            machine: Machine::new(place, now),
+            machine: Machine::new(place, now).keeping_target(keeps_target),
             stream: None,
             read: Vec::new(),
             unsent: VecDeque::new(),
@@ -329,6 +373,10 @@ async fn orders_units(mut wanted: watch::Receiver<Wanted>, is_failing: &AtomicBo
             Ok(Err(_)) => return,
             Err(_) => {
                 let member = if target { "StartUnit" } else { "StopUnit" };
+                // (The checks hold this thread back: the reader's own order of the target must do without it.)
+                if let Some(late) = test_hooks::parsed(Hook::VoiceUnitDelayMs) {
+                    tokio::time::sleep(Duration::from_millis(late)).await;
+                }
                 ordered = Some(tokio::time::Instant::now());
                 match order(&mut bus, member, TARGET).await {
                     Ok(()) => {
@@ -481,7 +529,7 @@ impl Speaker {
 
 /// A connection that nothing waits for: where the listener's line is full it says so at once, where the standard
 /// library's waits.
-fn connect(path: &Path) -> io::Result<UnixStream> {
+pub fn connect(path: &Path) -> io::Result<UnixStream> {
     let name = path.as_os_str().as_bytes();
     // SAFETY: all zeroes is an address of no family.
     let mut address: libc::sockaddr_un = unsafe { std::mem::zeroed() };
@@ -582,7 +630,7 @@ mod tests {
     }
 
     fn order(text: Option<&str>, leaves: bool, at: Instant) -> Order {
-        let said = text.map(|text| Said { text: text.into(), lang: "en".into() });
+        let said = text.map(|text| Said { text: text.into(), lang: "en".into(), is_low: false });
         Order { number: 0, said, leaves, is_on: true, changed: false, was_on: true, at }
     }
 
