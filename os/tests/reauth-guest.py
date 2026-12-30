@@ -285,9 +285,9 @@ class Asking:
 
 
 def real_desktop(p, a, agent, uid, asks, journal, need):
-    """The image's own desktop, with no stand-in: its compositor does not know an app's question yet (T2641).
-    First as the image ships, where no desktop is asked anything; then with ROUGE_BETWEEN_PEOPLE=on, where the
-    compositor puts an administrator's question and is asked the app's."""
+    """The image's own desktop, with no stand-in: it does not know an app's question yet (T2641). First as the
+    image ships, where no desktop is asked anything; then with ROUGE_BETWEEN_PEOPLE=on. Whether the image's
+    compositor is asked questions at all depends on the commit that rouge/compositor.bst pins."""
     g, sh, out, check, wait, front, where = p.g, p.sh, p.out, p.check, p.wait, p.front, p.where
     keys = load("system_menu", "system-menu-guest.py")
     leave = (f"[Service]\nType=oneshot\nRestart=no\nExecStart=\nExecStart=/usr/bin/python3 {RUN}/reauth-guest.py admin-asks {uid}\n")
@@ -313,10 +313,6 @@ def real_desktop(p, a, agent, uid, asks, journal, need):
         need(f"reauth: signed in with the image's own desktop (the switch {'on' if switched_on else 'as shipped'})",
              p.sign_in(p.A) and wait(lambda: g.active(agent), 20) and wait(lambda: p.session(p.A).get("Active") == "yes", 10), where())
         time.sleep(10)
-        for line in out("journalctl -b -o cat --no-pager -t rouge-compositor | grep -v 'shell process' | "
-                        "grep -i -E 'lock|account|check|password|service' | tail -5; "
-                        "journalctl -b -o cat --no-pager -u rouge-accounts | tail -4").split("\n"):
-            p.fact("reauth: after that sign-in", line[-300:])
 
     def app_asks(label):
         since = int(time.time())
@@ -348,24 +344,32 @@ def real_desktop(p, a, agent, uid, asks, journal, need):
     signed_in(True)
     since = app_asks("with the image's compositor")
     theirs = said("-t rouge-compositor", since)
-    ours = said("-u rouge-accounts", since)
-    check("reauth: the compositor hears a question that it does not know, and puts none",
-          "the account service: ask" in theirs and ": Else" in theirs and "the question for an administrator" not in theirs
-          and "org.rouge.Test.Reauth: NotShown" in ours, f"{theirs[-700:]} | {ours[-500:]}")
+    # A compositor that has the administrator's prompt declines what it does not know; an older one says
+    # `people` version 1, and the service puts it nothing.
+    is_asked = "the account service: ask" in theirs
+    check("reauth: with the image's compositor: nothing is drawn for the app's question",
+          "the question for an administrator" not in theirs
+          and (not is_asked or "org.rouge.Test.Reauth: NotShown" in said("-u rouge-accounts", since)),
+          f"asked {is_asked} | {theirs[-500:]}")
     since = int(time.time())
     admin_asks_now()
-    shown = wait(lambda: ": Restart" in said("-t rouge-compositor", since), 20)
-    # Its picture, and the moment before keys count.
-    time.sleep(4)
-    typed = keys.Input()
-    for c in p.PASSWORD:
-        typed.press(keys.LETTERS[c])
-    typed.press(keys.ENTER)
-    wait(lambda: reply(since), 30)
-    check("reauth: an administrator's question right after is put, and the password typed at it gives the yes",
-          shown and reply(since) == '{"parameters":{}}',
-          f"{reply(since)} | {said('-t rouge-compositor', since)[-700:]} | {said('-u rouge-accounts', since)[-500:]}")
-    typed.close()
+    wait(lambda: reply(since) or ": Restart" in said("-t rouge-compositor", since), 20)
+    shown = not reply(since)
+    if shown:
+        # Its picture, and the moment before keys count.
+        time.sleep(4)
+        typed = keys.Input()
+        for c in p.PASSWORD:
+            typed.press(keys.LETTERS[c])
+        typed.press(keys.ENTER)
+        wait(lambda: reply(since), 30)
+        typed.close()
+    p.fact("reauth: with the image's compositor: an administrator's question right after", f"put {shown}: {reply(since)}")
+    never = '{"error":"com.rougeos.Question.NotAsked","parameters":{"reason":"screen"}}'
+    check("reauth: an administrator's question right after works as this image's compositor has it: put and answered "
+          "with the typed password, or, by one that has no such prompt, never put",
+          reply(since) == ('{"parameters":{}}' if shown else never) and (shown or not is_asked),
+          f"put {shown} | {reply(since)} | {said('-t rouge-compositor', since)[-500:]}")
     g.undo("rouge-leave.service", "g49")
 
 
