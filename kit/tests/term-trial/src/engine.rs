@@ -54,4 +54,8 @@ pub trait Engine: Sized {
     fn frame(&mut self) -> usize;
     fn resize(&mut self, cols: usize, rows: usize);
     fn modes(&mut self) -> Modes;
+    /// Pack idle history, where the engine can.
+    fn compress(&mut self) -> bool {
+        false
+    }
 }

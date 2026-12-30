@@ -28,6 +28,7 @@ unsafe extern "C" {
     fn gt_cursor(g: *mut G, row: *mut usize, col: *mut usize);
     fn gt_cell(g: *mut G, line: std::ffi::c_long, col: usize, out: *mut GCell);
     fn gt_changed(g: *mut G, out: *mut u16, cap: usize, read: i32, cells: *mut usize) -> usize;
+    fn gt_compress(g: *mut G);
     fn gt_modes(g: *mut G, out: *mut u8);
 }
 
@@ -107,6 +108,10 @@ impl Engine for Ghostty {
     }
     fn resize(&mut self, cols: usize, rows: usize) {
         unsafe { gt_resize(self.0, cols, rows) }
+    }
+    fn compress(&mut self) -> bool {
+        unsafe { gt_compress(self.0) };
+        true
     }
     fn modes(&mut self) -> Modes {
         let mut o = [0u8; 4];

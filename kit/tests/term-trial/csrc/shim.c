@@ -67,6 +67,11 @@ G *gt_new(size_t cols, size_t rows, size_t scrollback) {
   ghostty_terminal_set(g->t, GHOSTTY_TERMINAL_OPT_CLIPBOARD_WRITE, (const void *)on_clip_write);
   ghostty_terminal_set(g->t, GHOSTTY_TERMINAL_OPT_CLIPBOARD_READ, (const void *)on_clip_read);
   ghostty_terminal_set(g->t, GHOSTTY_TERMINAL_OPT_DEVICE_ATTRIBUTES, (const void *)on_da);
+  GhosttyColorRgb fg = {220, 220, 220}, bg = {0, 0, 0};
+  ghostty_terminal_set(g->t, GHOSTTY_TERMINAL_OPT_COLOR_FOREGROUND, &fg);
+  ghostty_terminal_set(g->t, GHOSTTY_TERMINAL_OPT_COLOR_BACKGROUND, &bg);
+  GhosttyString name = {.ptr = (const uint8_t *)"xterm-256color", .len = 14};
+  ghostty_terminal_set(g->t, GHOSTTY_TERMINAL_OPT_TERMINFO_NAME, &name);
   if (ghostty_render_state_new(NULL, &g->rs) != GHOSTTY_SUCCESS) abort();
   ghostty_render_state_row_iterator_new(NULL, &g->rows);
   ghostty_render_state_row_cells_new(NULL, &g->cells);
@@ -164,6 +169,12 @@ size_t gt_changed(G *g, uint16_t *out, size_t cap, int read, size_t *cells) {
   }
   ghostty_render_state_clean(g->rs);
   return n;
+}
+
+void gt_compress(G *g) {
+  GhosttyTerminalCompressionResult r = GHOSTTY_TERMINAL_COMPRESSION_RESULT_PENDING;
+  for (int i = 0; i < 100000 && r == GHOSTTY_TERMINAL_COMPRESSION_RESULT_PENDING; i++)
+    if (ghostty_terminal_compress(g->t, GHOSTTY_TERMINAL_COMPRESSION_MODE_FULL, &r) != GHOSTTY_SUCCESS) return;
 }
 
 static bool mode(G *g, GhosttyMode m) {

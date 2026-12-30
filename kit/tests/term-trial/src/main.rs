@@ -140,6 +140,10 @@ fn memory(lines: usize, kind: &str) {
     let after = rss_kb();
     let kept = e.history();
     println!("MEMORY {} | {kind} | limit {lines} | kept {kept} | {:.1} MiB | {:.0} bytes a kept line", Used::NAME, (after - before) as f64 / 1024.0, (after - before) as f64 * 1024.0 / kept.max(1) as f64);
+    if e.compress() {
+        unsafe { libc::malloc_trim(0) };
+        println!("MEMORY {} | {kind} | limit {lines} | packed while idle | {:.1} MiB", Used::NAME, rss_kb().saturating_sub(before) as f64 / 1024.0);
+    }
 }
 
 fn history() {

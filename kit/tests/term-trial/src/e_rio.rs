@@ -129,6 +129,10 @@ impl Engine for Rio {
     fn resize(&mut self, cols: usize, rows: usize) {
         self.term.resize(CrosswordsSize::new(cols, rows));
     }
+    fn compress(&mut self) -> bool {
+        while self.term.compress_history(None) {}
+        true
+    }
     fn modes(&mut self) -> Modes {
         let m = self.term.mode();
         let mut k = 0;
