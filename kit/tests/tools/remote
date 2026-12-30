@@ -60,7 +60,7 @@ tool kept refusing for three to five minutes (the machine is up: try again later
 status, 0 passed, 1 failed or lost, 4 queued or running. A call is asked again while the
 remote-access tool refuses it before it runs anything; a run's start is never given twice.
 """
-import base64, glob, json, os, re, secrets, shlex, shutil, subprocess, sys, tarfile, time, zlib
+import base64, glob, gzip, json, os, re, secrets, shlex, shutil, subprocess, sys, tarfile, time
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
@@ -788,7 +788,6 @@ RUNS = github_runs.Runs()
 WAIT_END = 90 * 60        # a hosted job is stopped after 60 minutes; a wait ends after this
 COMMAND_MAX = 60000       # GitHub takes 65,535 characters for all inputs together
 PRIVATE = (("a path of someone's machine", r"/Users/\w|/home/(?!ci\b)\w"),
-           ("an archive with its maker's account name (tar --uid 0 --gid 0 --uname root --gname root)", r"ustar(\x0000|  \x00)(?!root\x00)\w"),
            ("a private key", r"-----BEGIN [A-Z ]*PRIVATE KEY"),
            ("a token", r"\b(gh[pousr]_|github_pat_|sk-|xox[abp]-)\w{16}|\bAKIA[0-9A-Z]{16}"))
 RUST = re.compile(r"build-addon|suite\.sh build|cargo [^\n;&|]*-p (kit-|vinput)")
@@ -806,13 +805,11 @@ def gh(*args, data=None):
 def words(command):
     """The command with the scripts packed in it (base64, often gzipped) opened."""
     out = [command]
-    # (base64 breaks its lines where it is not told not to.)
-    for b in re.findall(r"[A-Za-z0-9+/]{60,}={0,2}", re.sub(r"(?<=[A-Za-z0-9+/]{60})\n(?=[A-Za-z0-9+/])", "", command)):
+    for b in re.findall(r"[A-Za-z0-9+/]{60,}={0,2}", command):
         try:
-            # (What follows the packed part may hang on to it: a last odd letter, or bytes after its end.)
-            raw = base64.b64decode(b[:len(b) // 4 * 4])
-            out.append((zlib.decompressobj(31).decompress(raw) if raw[:2] == b"\x1f\x8b" else raw).decode("utf-8", "replace"))
-        except (ValueError, zlib.error):
+            raw = base64.b64decode(b + "=" * (-len(b) % 4))
+            out.append((gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw).decode("utf-8", "replace"))
+        except (ValueError, OSError, EOFError):
             pass
     return "\n".join(out)
 

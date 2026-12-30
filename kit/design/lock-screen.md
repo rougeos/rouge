@@ -242,7 +242,7 @@ What the two moves cost, off screen on the owner's laptop at 1440 by 900 and sca
 - **Waking has no move.** Only the time and the date fade in, in 0.3 s. A sleep, dark screens and another person's session lock at once.
 - **Without a graphics card**, or without the memory for the picture that is blurred, it is the fade alone, in the time of the move. With reduced motion that is 0.18 s.
 
-**Signing in (T2765).** The sign-in screen first settles into one picture: the gold, the time, the person, an empty field and "Signing in…", with no bar and no other people. The person's desktop begins with that picture and arrives by the opening above. The flakes are where the computer's clock has them on both sides. Signing out has no move yet.
+The sign-in screen has no move into the desktop yet.
 
 **The prompt's place (T1618, 2026-12-26).** Until then the person and the field were centered in the space under the time, as the owner had asked at 1440 by 900. Both places were then shown at the sizes of a laptop, a 24, 27 and 32 inch and an ultrawide display (the entry "Login screen: larger displays (compare)"). The owner: "Let's do the bottom option. Downside on large screen is that changing user is far away. But let's go with this for now. We'll tweak when it gets some use." So the other people's pictures stay at the top right, far from the field on a large display, to be looked at again after some use.
 

@@ -69,10 +69,6 @@ interface GoldBackgroundProps {
   readonly isFrozen?: boolean;
   /** It stands where it is, and goes on from there. */
   readonly isHeld?: boolean;
-  /** Its time is the computer's clock, so that another program that draws it has the same moment (the
-   *  sign-in screen and the desktop that it hands over to). Held before it ever moved, it is the same still
-   *  picture in both. */
-  readonly isSharedClock?: boolean;
   /** With `isFrozen`, the moment shown, in seconds. */
   readonly time?: number;
   /** Depth of field: 0 is all in focus, 1 the designed blur, 2 twice it. */
@@ -138,12 +134,11 @@ const Layout = tiwi.view`
 //
 
 export const GoldBackground: FC<GoldBackgroundProps> = props => {
-  const { w, h, color, speed, density, isFrozen, isHeld, isSharedClock, time, focus = 1, brightness = 1, rays = 1, light = "shafts", shine = 1, shapeOf, layer, isEntering, enterLength = 0.7, travel = 1, enterAt, isReversed, curve, streak, lensFade, timeBlur, timeIn, cornerRadius, veil, only, colorLength, timeLook } = props;
+  const { w, h, color, speed, density, isFrozen, isHeld, time, focus = 1, brightness = 1, rays = 1, light = "shafts", shine = 1, shapeOf, layer, isEntering, enterLength = 0.7, travel = 1, enterAt, isReversed, curve, streak, lensFade, timeBlur, timeIn, cornerRadius, veil, only, colorLength, timeLook } = props;
   const channel = (i: number) => parseInt(color.slice(1 + 2 * i, 3 + 2 * i), 16) / 255;
   const params: Record<string, number> = { red: channel(0), green: channel(1), blue: channel(2), density: DENSITY[density], speed, focus, brightness, rays, light: LIGHTS[light], shine, enterLength, travel };
   if (isFrozen || speed === 0) params.time = time ?? STILL;
   if (isHeld) params.hold = 1;
-  if (isSharedClock) params.sharedClock = 1;
   if (shapeOf) params.layer = layer === "front" ? 2 : 1;
   if (isEntering) params.enter = 1;
   if (enterAt !== undefined) params.enterAt = enterAt;

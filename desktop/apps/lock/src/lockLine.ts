@@ -197,9 +197,6 @@ export interface LockState {
   /** The screen comes and goes with a move. Not with reduced motion, nor where there is no graphics card: the
    *  compositor fades it then, in its place. */
   readonly hasMoves: boolean;
-  /** This person has just signed in: their desktop is about to come to the front, or opens now. The picture is the
-   *  one that the sign-in screen left, which the move then takes away (T2765). */
-  readonly isArriving: boolean;
   /** The displays, by name: the main one first, which has the time and the person. */
   readonly screens: readonly string[];
   readonly typed: number;
@@ -391,7 +388,7 @@ function questionOf(value: unknown): AskedQuestion | undefined {
 
 /** The state that a line tells; undefined for one that tells none. */
 function stateOf(line: Record<string, unknown>): LockState | undefined {
-  const { n, stage, rests, moves, arriving, screens, typed, caps, layout, layouts, check, until, leave, join } = line;
+  const { n, stage, rests, moves, screens, typed, caps, layout, layouts, check, until, leave, join } = line;
   const isStage = STAGES.find(s => s === stage);
   const signIn = signInOf(line);
   const between = "field" in line ? betweenOf(line) : undefined;
@@ -403,7 +400,7 @@ function stateOf(line: Record<string, unknown>): LockState | undefined {
     && "field" in line === (between !== undefined) && "question" in line === (question !== undefined)
     // The sign-in screen says who there is in each state, and nobody else in any: once told, it is that for good.
     && (signIn !== undefined || !(state?.signIn || SIGN_IN.some(word => word in line)));
-  return isWhole ? { number: n, stage: isStage, isResting: rests, hasMoves: moves, isArriving: arriving === true, screens, typed, typings, isCapsLockOn: caps, layout, layouts: layoutsOf(layouts), check: isCheck, until: until ?? undefined, passwordSet: passwordSetOf(line), leave: leaveOf(leave, signIn), join: JOINS.find(j => j === join), signIn, between, question } : undefined;
+  return isWhole ? { number: n, stage: isStage, isResting: rests, hasMoves: moves, screens, typed, typings, isCapsLockOn: caps, layout, layouts: layoutsOf(layouts), check: isCheck, until: until ?? undefined, passwordSet: passwordSetOf(line), leave: leaveOf(leave, signIn), join: JOINS.find(j => j === join), signIn, between, question } : undefined;
 }
 
 /** What a line says; undefined where it is no object. */

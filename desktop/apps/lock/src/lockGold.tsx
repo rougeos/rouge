@@ -24,11 +24,6 @@ interface LockGoldProps {
   /** `#rrggbb`. */
   readonly color: string;
   readonly isMoving: boolean;
-  /** At the sign-in screen, and as the desktop it hands over to opens: the flakes are where the computer's clock
-   *  has them, so that both have the same. */
-  readonly isSharedClock: boolean;
-  /** As the desktop arrives from the sign-in screen: the time is there with the first picture. */
-  readonly isInPlace: boolean;
   readonly part: "whole" | "behind" | "front";
   readonly motion: SceneMotion;
 }
@@ -38,7 +33,7 @@ interface LockGoldProps {
 //
 
 export const LockGold: FC<LockGoldProps> = props => {
-  const { w, h, color, isMoving, isSharedClock, isInPlace, part, motion } = props;
+  const { w, h, color, isMoving, part, motion } = props;
   const isWhole = part === "whole";
 
   return (
@@ -49,13 +44,12 @@ export const LockGold: FC<LockGoldProps> = props => {
       speed={1}
       density="medium"
       isHeld={!isMoving}
-      isSharedClock={isSharedClock}
       cornerRadius={CORNERS}
       veil={part === "front" ? undefined : VEIL}
       shapeOf={isWhole ? undefined : TIME}
       layer={isWhole ? undefined : part}
       timeLook={part === "front" ? TIME_LOOK : undefined}
-      timeIn={part === "front" && !isInPlace ? TIME_IN : undefined}
+      timeIn={part === "front" ? TIME_IN : undefined}
       timeBlur={part === "front" ? motion.blur : undefined}
       isEntering={motion.isEntering}
       isReversed={motion.isReversed}

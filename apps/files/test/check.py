@@ -551,12 +551,13 @@ def disk_scenes(root):
         start = next((i for i, n in enumerate(sidebar) if n.get("role") == "heading" and n.get("label") == "External Disks"), len(sidebar))
         items = [n for n in sidebar[start:] if n.get("role") == "treeitem"]
         names = [item.get("label") for item in items]
-        check("files-disks.flat", names == ["Studio", "Archive", "Travel"]
+        check("files-disks.flat", names == ["Studio, Field SSD · In use", "Archive, Read Only · Field SSD · In use",
+              "Travel, Safe to unplug"]
               and not any("expanded" in item.get("states", []) for item in items), names)
         width = ((app.inspect.drawn("files-split-sidebar") or {}).get("bounds") or [0, 0, 0])[2]
-        check("files-disks.width", width == 200, width)
+        check("files-disks.width", width == 296, width)
         actions = [label(item + "-eject") for item in (studio, archive, travel)]
-        check("files-disks.targets", actions == ["Eject “Field SSD”", "Eject “Field SSD”", "Eject “USB Drive”"]
+        check("files-disks.targets", actions == ["Eject “Field SSD”", "Eject “Field SSD”", None]
               and label(toolbar) == actions[0], actions)
         app.action("files-sidebar", "focus")
         check("files-disks.focus", wait_for(lambda: focused(app) == ["files-sidebar"]), focused(app))
@@ -570,30 +571,24 @@ def disk_scenes(root):
         check("files-disks.repeat", wait_for(lambda: selected(archive) and focused(app) == ["files-sidebar"]),
               [title(), focused(app)])
         click(app, toolbar)
-        # A spinner stands in each button of the drive, and takes no press.
-        def spinning(row):
-            button = node(app, row + "-eject-busy")
-            return (not node(app, row + "-eject") and button.get("label") == "Eject “Field SSD”"
-                    and "disabled" in button.get("states", []))
-
-        check("files-disks.ejecting", wait_for(lambda: all(spinning(row) for row in (studio, archive))),
-              [node(app, row + "-eject-busy") for row in (studio, archive)])
+        check("files-disks.ejecting", wait_for(lambda: all("Ejecting…" in (label(row) or "") and not node(app, row + "-eject")
+              for row in (studio, archive))), [label(studio), label(archive)])
         check("files-disks.home", wait_for(lambda: not node(app, studio) and not node(app, archive)
-              and selected(side + "/") and "Documents" in rows(app) and label(travel) == "Travel", 32),
+              and selected(side + "/") and "Documents" in rows(app) and label(travel) == "Travel, Safe to unplug", 32),
               [title(), rows(app), label(travel)])
         click(app, travel)
-        check("files-disks.open", wait_for(lambda: selected(travel) and label(travel) == "Travel"
+        check("files-disks.open", wait_for(lambda: selected(travel) and label(travel) == "Travel, In use"
               and "Inventory.pdf" in rows(app) and label(toolbar) == "Eject “USB Drive”"), [label(travel), title(), rows(app)])
 
     def matching():
         def still_open():
             return (selected(second_archive) and title() == ["Archive", "Read Only · 3 items"]
-                    and label(second) == "Studio, Disk 2" and label(second_archive) == "Archive, Disk 2"
+                    and label(second) == "Studio, Disk 2 · In use" and label(second_archive) == "Archive, Read Only · Disk 2 · In use"
                     and label(second_archive + "-eject") == label(toolbar) == "Eject Disk 2"
                     and "Mountains" in rows(app))
 
-        check("files-disks.matching", still_open() and label(first) == "Studio, Disk 1"
-              and label(first_archive) == "Archive, Disk 1" and label(first + "-eject") == "Eject Disk 1",
+        check("files-disks.matching", still_open() and label(first) == "Studio, Disk 1 · In use"
+              and label(first_archive) == "Archive, Read Only · Disk 1 · In use" and label(first + "-eject") == "Eject Disk 1",
               [title(), label(first), label(first_archive), label(second), label(second_archive), rows(app)])
         click(app, first + "-eject")
         check("files-disks.survivor", wait_for(lambda: not node(app, first) and not node(app, first_archive)
@@ -685,9 +680,9 @@ def disk_scenes(root):
         click(app, archive + "-eject")
         check("files-disks.retired", wait_for(lambda: selected(side + "/") and rows(app) == ["Photos"]
               and not node(app, toolbar) and not node(app, archive + "-eject"), 60), [title(), rows(app)])
-        # The card is still in its reader, and the drive has left the sidebar.
-        check("files-disks.gone", wait_for(lambda: not partitions(), 60), partitions())
-        capture(app, "disks-gone")
+        check("files-disks.safe", wait_for(lambda: all("Safe to unplug" in (label(item) or "")
+              and not node(app, item + "-eject") for item in (studio, archive)), 60), [label(studio), label(archive)])
+        capture(app, "disks-safe")
         click(app, "files-table-Photos")
         pointer("click")
         check("files-disks.separate", wait_for(lambda: rows(app) == ["Home.jpg"]), rows(app))

@@ -85,22 +85,6 @@ class Hosted(unittest.TestCase):
             self.assertIn("public", said)
         self.assertEqual(self.dispatches(), [])
 
-    def test_an_archive_with_its_makers_name_is_refused(self):
-        def packed(name, form, breaks):
-            made = io.BytesIO()
-            with tarfile.open(fileobj=made, mode="w:gz", format=form) as t:
-                i = tarfile.TarInfo("a.sh"); i.uname = i.gname = name; i.size = 900
-                t.addfile(i, io.BytesIO(os.urandom(900)))
-            b = base64.encodebytes(made.getvalue()) if breaks else base64.b64encode(made.getvalue())
-            return f"base64 -d <<E | tar xz\n{b.decode()}\nE"
-        for form in (tarfile.USTAR_FORMAT, tarfile.GNU_FORMAT):
-            for breaks in (False, True):
-                rid, said = self.start(packed("someone", form, breaks))
-                self.assertIsNone(rid)
-                self.assertIn("account name", said)
-                self.assertEqual(remote.refused("kit/t1-x", packed("root", form, breaks), {"task": "T1", "as": "a"}), ("T1", "a"))
-        self.assertEqual(self.dispatches(), [])
-
     def test_main_is_refused(self):
         self.assertIsNone(self.start("true", branch="main")[0])
         self.assertEqual(self.dispatches(), [])

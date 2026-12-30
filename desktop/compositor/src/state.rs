@@ -2259,9 +2259,7 @@ impl Comp {
         // for a moment after.
         let is_asked = self.asking.has_keys() || is_kept_back;
         // While one stands, also without the keys, none of them moves the keyboard, or a window.
-        // A sign-in's desktop is arriving (lock.rs): open already, and no key is an app's yet.
-        let is_arriving = self.lock.is_arriving();
-        let is_taken = is_locked || is_arriving || self.asking.has_input() || is_kept_back;
+        let is_taken = is_locked || self.asking.has_input() || is_kept_back;
         // A question stands and the keys are the app's all the same.
         let is_beside = !is_locked && !is_asked && self.asking.has_input();
         // The screen reader is to be turned on or off (reader_switch.rs).
@@ -2319,8 +2317,6 @@ impl Comp {
                 && data.system_keys_kept()
             {
                 KeyFate::System(key)
-            } else if is_arriving && !crate::lock::is_key(|| crate::layout::letter_of(&keysym), held) {
-                KeyFate::Dropped
             } else if data.input_is_taken() && crate::typing::switch_of(first, held) == Some(true) && data.typing_may_switch() && !data.asking_awaits_pause() {
                 // (Control-Space alone: the key 한/영 is for Korean, which is not there.)
                 data.lock_program.any_key(None);

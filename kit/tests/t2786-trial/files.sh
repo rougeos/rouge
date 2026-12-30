@@ -1,6 +1,6 @@
 # T2786 trial. From kit/: N starts each of Files as it is here (81) and as main has it, in turn.
 set -e
-cli=$PWD/packages/cli/node/cli.mjs
+[ -f target/addon/kit_node_host.node ] || bash crates/node-host/build-addon.sh >/tmp/addon.log 2>&1
 build() { (cd ../apps/files && timeout 300 "$OLDPWD/../tools/yarn" run build >/dev/null) ; }
 node packages/cli/node/fonts.mjs check "trial"
 build; cp ../apps/files/dist/app.mjs /tmp/files-81.mjs

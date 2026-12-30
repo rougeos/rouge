@@ -106,7 +106,6 @@ async function preview(t, screen = Actions.render()) {
     /** How often a field in its row took the focus: as it opened, and each time it was given it back. */
     fieldFocuses: () => focusedFirst().filter(id => id?.endsWith("-edit")).length,
     dialog: () => tree.root.findByType(Dialog).props,
-    dialogs: () => tree.root.findAllByType(Dialog),
     toolbar: () => tree.root.findByType(FilesToolbar).props,
     select: (...keys) => act(() => table().onSelectionChange(keys)),
     rename: () => key("Enter"),
@@ -911,97 +910,4 @@ test("a pending dialog focuses its completed selection once and leaves a later v
   });
   assert.deepEqual(ui.table().selected, ["Album"]);
   assert.deepEqual(ui.focusedPanes(), ["files-table-pane"]);
-});
-
-// T2031. A drive's row has no words, so what went wrong is said in a dialog.
-async function drivePreview(t, drives) {
-  const listing = { entries: [] };
-  const cache = { get: () => listing, subscribe: () => () => {}, edits: { prepareCreateFolder: async () => assert.fail } };
-  const ejects = [], opens = [];
-  const request = (list, id) => {
-    const { promise, resolve } = Promise.withResolvers();
-    list.push({ id, resolve: reply => act(async () => resolve(reply)) });
-    return promise;
-  };
-  let read;
-  const { ui } = await browserPreview(t, cache, "", {
-    state: { family: "files-test", name: `disks-${t.name}`, observe(hear) { read = hear; return () => {}; } },
-    open: id => request(opens, id),
-    eject: id => request(ejects, id),
-  });
-  const show = disks => act(async () => read({ disks, ejected: [], vanished: [] }));
-  await show(drives);
-  return { ui, show, ejects, opens, eject: id => act(() => ui.sidebar().onAction(id, "eject")) };
-}
-
-const drive = (attachment, name, number = 1, parts = [name]) => ({
-  attachment, name: { text: name }, number, kind: "disk", size: 1024, alsoOpenFor: [],
-  takingOut: { now: "notSafe", since: 1 },
-  volumes: parts.map((part, i) => ({ volume: `${attachment}-${i}`, name: { text: part }, number: 1, size: 1024, state: "closed" })),
-});
-const said = dialog => [String(dialog.title), String(dialog.description).replace(/[\u2068\u2069]/g, "")];
-
-test("each way an eject or an opening fails has its dialog, which Cancel closes and Try Again repeats", async t => {
-  const { ui, ejects, opens, eject } = await drivePreview(t, [drive("d", "Travel", 1, ["Photos", "Music"])]);
-  const unplug = ["Disk Not Ejected", "“Travel” couldn’t be ejected. Don’t unplug it yet."];
-  for (const [reply, words] of [
-    [{ kind: "failed", eject: 1 }, ["Disk Not Ejected", "“Travel” couldn’t be ejected. Some changes may not be saved on it."]],
-    [{ kind: "notKnown" }, unplug],
-    [{ kind: "refused", reason: "behind" }, unplug],
-    [{ kind: "unavailable", reason: "busy" }, unplug],
-  ]) {
-    await eject("disk-d-0");
-    assert.equal(ui.dialogs().length, 0);
-    await ejects.at(-1).resolve(reply);
-    assert.deepEqual(said(ui.dialog()), words);
-    assert.equal(String(ui.dialog().confirmLabel), "Try Again");
-    const sent = ejects.length;
-    await act(() => ui.dialog().onConfirm());
-    assert.equal(ui.dialogs().length, 0);
-    assert.equal(ejects.length, sent + 1);
-    await ejects.at(-1).resolve(reply);
-    await act(() => ui.dialog().onCancel());
-    assert.equal(ui.dialogs().length, 0);
-    assert.equal(ejects.length, sent + 1);
-  }
-
-  await act(() => ui.sidebar().onSelect("disk-d-1"));
-  await opens.at(-1).resolve({ kind: "notOpened" });
-  assert.deepEqual(said(ui.dialog()), ["Disk Not Opened", "“Travel” couldn’t be opened."]);
-  await act(() => ui.dialog().onConfirm());
-  assert.deepEqual(opens.map(({ id }) => id), ["d-1", "d-1"]);
-  await opens.at(-1).resolve({ kind: "notOpened" });
-  await act(() => ui.dialog().onCancel());
-  assert.equal(ui.dialogs().length, 0);
-
-  // A drive that an app still uses has the system's dialog, not one of ours.
-  await eject("disk-d-0");
-  await ejects.at(-1).resolve({ kind: "busy", eject: 2, volumes: ["d-0"], heldBy: [] });
-  assert.equal(ui.dialogs().length, 0);
-});
-
-test("a drive with a number is named by it, and takes its dialog with it when it leaves", async t => {
-  const { ui, show, ejects, eject } = await drivePreview(t, [drive("a", "Atlas"), drive("b", "Atlas", 2)]);
-  for (const [reply, words] of [
-    [{ kind: "failed", eject: 1 }, "Disk 2 couldn’t be ejected. Some changes may not be saved on it."],
-    [{ kind: "notKnown" }, "Disk 2 couldn’t be ejected. Don’t unplug it yet."],
-  ]) {
-    await eject("disk-b-0");
-    await ejects.at(-1).resolve(reply);
-    assert.equal(said(ui.dialog())[1], words);
-    await show([drive("a", "Atlas")]);
-    assert.equal(ui.dialogs().length, 0);
-    await show([drive("a", "Atlas"), drive("b", "Atlas", 2)]);
-    assert.equal(ui.dialogs().length, 0);
-  }
-});
-
-test("a drive's dialog waits until the folder's own dialog is closed", async t => {
-  const { ui, ejects, eject } = await drivePreview(t, [drive("d", "Travel")]);
-  await eject("disk-d-0");
-  assert.equal(await ui.createFolder(), true);
-  await ejects[0].resolve({ kind: "failed", eject: 1 });
-  assert.deepEqual(ui.dialogs().map(node => String(node.props.title)), ["New Folder"]);
-  await act(() => ui.dialog().onCancel());
-  assert.deepEqual(ui.dialogs().map(node => String(node.props.title)), ["Disk Not Ejected"]);
 });

@@ -1,4 +1,4 @@
-import { useContext, useLayoutEffect, useRef, useState, type FC, type ReactNode, type RefObject } from "react";
+import { useContext, useLayoutEffect, useRef, useState, type FC, type RefObject } from "react";
 import { CommandScope, CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
 import { Column, Dialog, Sidebar, SplitView, WindowFrame, type ItemEdit, type SidebarAction, type SidebarSection, type SplitViewPane } from "@rouge-kit/components";
 import { plural, t, type Text } from "@rouge-kit/intl";
@@ -67,8 +67,6 @@ interface FilesBrowserProps {
   readonly initialPath?: string;
   readonly ejectLabel: Text | undefined;
   readonly testID: string;
-  /** A question over the window that is not the folder's. It waits while the folder asks its own. */
-  readonly children?: ReactNode;
   readonly onNewWindow?: (path: string) => void;
   readonly onVisit?: VisitHandler;
   readonly onSearch?: () => void;
@@ -101,7 +99,7 @@ const RenameProblem = tiwi.text`
 export const FilesBrowser: FC<FilesBrowserProps> = props => {
   const {
     isAppWindow, initialColumn, size = [980, 600], sections, actions, sidebarWidth, sidebarFocus, isSidebarCollapsed, openingVolume,
-    volume, initialPath, ejectLabel, testID, children, onNewWindow, onVisit, onSearch, onResizeSidebar, onCollapseSidebar,
+    volume, initialPath, ejectLabel, testID, onNewWindow, onVisit, onSearch, onResizeSidebar, onCollapseSidebar,
     onOpenVolume, onLeaveVolume, onEject,
   } = props;
   const registry = useCommandRegistry(FILES_KEYMAP, isAppWindow ? BROWSER_MENUS : undefined);
@@ -529,7 +527,6 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
             />
           </CommandScope>
         ) : undefined}
-        {isConfirming && renaming || editing === "newFolder" || failure ? undefined : children}
       </WindowFrame>
     </CommandWindow>
   );
