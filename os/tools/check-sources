@@ -121,7 +121,7 @@ CHECKS = [
     # And of the updates test (T2583).
     check("every part of the updates test has a row in its table", ["python3", "-B", "os/tests/updates.py", "check"]),
     # What main may take from a branch's run instead of compiling it (T1491).
-    check("self-test of os/tools/kit-module", PY + ["os/tools/kit-module", "self-test"]),
+    check("self-test of os/tools/from-branch", PY + ["os/tools/from-branch", "self-test"]),
     # Which cache entries are deleted (T2107).
     check("self-test of os/tools/gh-cache", PY + ["os/tools/gh-cache", "self-test"]),
     # What is saved under an exact name, and that name (T2107).
