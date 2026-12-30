@@ -143,7 +143,10 @@ class Links:
         return self.comes()
 
     def surface(self):
-        return self.d.node("question-surface")
+        # The surface by its name, while it is shown. (This dialog is all of its surface, and the surface's
+        # testID is then in no node of the tree.)
+        node = self.d.node("question")
+        return node if node and "shown" in node.get("states", []) else None
 
     def comes(self):
         return bool(wait_for(self.surface, 8, 0.02))
