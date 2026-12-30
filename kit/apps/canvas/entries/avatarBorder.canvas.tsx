@@ -1,10 +1,13 @@
 // The avatar's border (T2594), for the owner to choose: today's `Avatar` beside three other borders, at
 // the sizes it is drawn in and in a piece of setup and of the sign-in screen. The three are drawn by a copy
-// here; the shipped control is unchanged until one is chosen. The photo is made up (no control draws one yet).
-import { crc32, deflateSync } from "node:zlib";
-import type { FC } from "react";
+// here; the shipped control is unchanged until one is chosen. No control draws a photo yet: a photo is
+// drawn here in the same circle and border. The portraits are not in the repository; dev/avatar-photos
+// fetches them (and names their source and license).
+import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { useState, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
-import { Column, initialsOf, Row } from "@rouge-kit/components";
+import { Column, initialsOf, Row, SegmentedControl } from "@rouge-kit/components";
 import { Avatar, GoldBackground, type AvatarMeasure } from "@rouge-kit/lock-look";
 import { Image } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -14,6 +17,8 @@ import { tiwi } from "@rouge-kit/style";
 //
 
 type Way = "today" | "grows" | "brighter" | "both";
+
+type Portrait = "pale-background" | "light-gray" | "dark" | "charcoal" | "busy" | "colorful";
 
 //
 // Constants.
@@ -38,29 +43,29 @@ const WAYS: readonly { readonly way: Way; readonly title: string; readonly detai
   { way: "both", title: "C: wider and a little brighter", detail: "A's widths; from 56 up half as white again" },
 ];
 
-/** A made-up photograph, pale at the top, the hardest case for a white rim: a head and shoulders. */
-const PHOTO = (() => {
-  const n = 256;
-  const rows = Buffer.alloc(n * (1 + 3 * n));
-  for (let y = 0; y < n; y++) {
-    for (let x = 0; x < n; x++) {
-      const isHead = (x - 128) ** 2 + (y - 108) ** 2 < 48 ** 2;
-      const isBody = ((x - 128) / 100) ** 2 + ((y - 270) / 100) ** 2 < 1;
-      const sky = [236 - y / 5, 238 - y / 8, 242 - y / 16];
-      rows.set(isHead ? [186, 132, 104] : isBody ? [58, 72, 96] : sky, y * (1 + 3 * n) + 1 + 3 * x);
-    }
+const PORTRAITS: readonly { readonly value: Portrait; readonly label: string }[] = [
+  { value: "pale-background", label: "Near white" },
+  { value: "light-gray", label: "Light gray" },
+  { value: "dark", label: "Black" },
+  { value: "charcoal", label: "Dark" },
+  { value: "busy", label: "Busy" },
+  { value: "colorful", label: "Colorful" },
+];
+
+/** build/avatar-photos of the checkout, found from the folder the canvas runs in. */
+const PHOTOS = (() => {
+  for (let d = process.cwd(); ; d = dirname(d)) {
+    if (existsSync(join(d, "build/avatar-photos"))) return join(d, "build/avatar-photos");
+    if (dirname(d) === d) return "";
   }
-  const chunk = (type: string, data: Buffer) => {
-    const out = Buffer.alloc(12 + data.length);
-    out.writeUInt32BE(data.length, 0);
-    out.write(type, 4, "latin1");
-    data.copy(out, 8);
-    out.writeUInt32BE(crc32(out.subarray(4, 8 + data.length)), 8 + data.length);
-    return out;
-  };
-  const head = Buffer.from([0, 0, 1, 0, 0, 0, 1, 0, 8, 2, 0, 0, 0]);
-  return { bytes: new Uint8Array(Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", head), chunk("IDAT", deflateSync(rows)), chunk("IEND", Buffer.alloc(0))])) };
 })();
+
+const pathOf = (portrait: Portrait) => join(PHOTOS, `${portrait}.jpg`);
+
+const MISSING = "The photos are missing: run kit/apps/canvas/dev/avatar-photos, then open this again.";
+
+/** The sizes a photo is compared at, largest first. */
+const PHOTO_SIZES = [SIZES[4]!, SIZES[2]!, SIZES[1]!, SIZES[0]!];
 
 /** The border of a way at a diameter: its width and how white it is. */
 const borderOf = (way: Way, d: number) => ({
@@ -78,7 +83,13 @@ interface DiscProps {
 }
 
 interface PictureProps extends DiscProps {
-  readonly isPhoto?: boolean;
+  /** A photo in place of the initials. */
+  readonly portrait?: Portrait;
+}
+
+interface ScenesProps {
+  readonly way: Way;
+  readonly portrait: Portrait;
 }
 
 //
@@ -112,12 +123,24 @@ const Initials = tiwi.text`
   font-semibold
 `;
 
+// A picture's border is drawn over it, along its inside edge, as the disc's is.
 const Photo = tiwi(Image)`
-  rounded-full
-`;
-
-const Holder = tiwi.view`
   shrink-0
+  rounded-full
+
+  ${{
+    width: {
+      hair: `border-hairline`,
+      one: `border`,
+      oneHalf: `border-[1.5px]`,
+      two: `border-2`,
+    },
+    white: {
+      soft: `border-white/30`,
+      medium: `border-white/45`,
+      strong: `border-white/60`,
+    },
+  }}
 `;
 
 const Page = tiwi(Column)`
@@ -170,7 +193,7 @@ const Screen = tiwi(Column)`
 `;
 
 const Panel = tiwi(Column)`
-  w-[300px]
+  w-[276px]
   flex-1
   items-center
   justify-center
@@ -211,21 +234,70 @@ const Name = tiwi.text`
   text-white
 `;
 
+const Compared = tiwi(Column)`
+  p-4
+  gap-2
+`;
+
+const Table = tiwi(Row)`
+  gap-3
+`;
+
+const Ground = tiwi(Column)`
+  items-center
+  gap-4
+  px-3
+  py-3
+  rounded-xl
+  bg-surface-1
+`;
+
+const Sizes = tiwi(Row)`
+  h-[96px]
+  items-center
+  gap-3
+`;
+
+const Caption = tiwi.text`
+  text-sm
+  font-semibold
+  text-primary
+`;
+
+const Note = tiwi.text`
+  text-xs
+  text-secondary
+`;
+
+const Columns = tiwi(Row)`
+  gap-3
+`;
+
+const Choice = tiwi(Column)`
+  w-[300px]
+  gap-2
+`;
+
+const Wide = tiwi.view`
+  w-[300px]
+  h-[200px]
+  shrink-0
+  overflow-hidden
+  rounded-xl
+`;
+
 //
 // Component.
 //
 
 const Picture: FC<PictureProps> = props => {
-  const { way, size, isPhoto } = props;
+  const { way, size, portrait } = props;
   const border = borderOf(way, size.d);
 
-  if (isPhoto) {
-    // The rim lies over the picture, as it would in the control.
+  if (portrait) {
     return (
-      <Holder role="none" style={{ w: size.d, h: size.d }}>
-        <Photo isDecorative source={PHOTO} fit="cover" style={{ w: size.d, h: size.d }} />
-        <Disc role="none" $width={border.width} $white={border.white} style={{ abs: [0, 0, 0, 0] }} />
-      </Holder>
+      <Photo isDecorative source={{ path: pathOf(portrait) }} fit="cover" $width={border.width} $white={border.white}
+        style={{ w: size.d, h: size.d }} />
     );
   }
   if (way === "today") {
@@ -249,7 +321,6 @@ const Ways: FC = () => (
         </Label>
         <Sheet>
           {SIZES.map(size => <Picture key={size.d} way={way} size={size} />)}
-          {[SIZES[0]!, SETUP, SIGN_IN].map(size => <Picture key={size.d} way={way} size={size} isPhoto />)}
         </Sheet>
         <Screen>
           <Panel>
@@ -270,8 +341,77 @@ const Ways: FC = () => (
   </Page>
 );
 
+const OnPhotos: FC = () => (
+  <Compared>
+    {PHOTOS === "" ? <Caption testID="photos-missing">{MISSING}</Caption> : null}
+    <Note>Each circle at 96, 56, 32 and 24. Below 56 all four are the same. Top row: initials.</Note>
+    <Table>
+      {WAYS.map(({ way, title }) => (
+        <Ground key={way} testID={`photos-${way}`}>
+          <Caption>{title}</Caption>
+          <Sizes>
+            {PHOTO_SIZES.map(size => <Picture key={size.d} way={way} size={size} />)}
+          </Sizes>
+          {PHOTOS === "" ? null : PORTRAITS.map(({ value }) => (
+            <Sizes key={value}>
+              {PHOTO_SIZES.map(size => <Picture key={size.d} way={way} size={size} portrait={value} />)}
+            </Sizes>
+          ))}
+        </Ground>
+      ))}
+    </Table>
+  </Compared>
+);
+
+const Scenes: FC<ScenesProps> = props => {
+  const { way, portrait } = props;
+  const shown = PHOTOS === "" ? undefined : portrait;
+
+  return (
+    <>
+      <Screen>
+        <Panel>
+          <Picture way={way} size={SETUP} portrait={shown} />
+          <Heading>Make Rouge yours</Heading>
+          <Signed>Signed in as {NAME}</Signed>
+        </Panel>
+      </Screen>
+      <Wide>
+        <GoldBackground w={300} h={200} color={COLOR} speed={1} density="medium" isFrozen />
+        <Over role="none" style={{ abs: [0, 0, 0, 0] }}>
+          <Picture way={way} size={SIGN_IN} portrait={shown} />
+          <Name>{NAME}</Name>
+        </Over>
+      </Wide>
+    </>
+  );
+};
+
+const InPlace: FC = () => {
+  const [portrait, setPortrait] = useState<Portrait>("pale-background");
+
+  return (
+    <Compared>
+      {PHOTOS === "" ? <Caption testID="photos-missing">{MISSING}</Caption> : null}
+      <SegmentedControl label="Photo" options={[...PORTRAITS]} value={portrait} onChange={setPortrait} testID="portrait" />
+      <Columns>
+        {WAYS.map(({ way, title }) => (
+          <Choice key={way}>
+            <Caption>{title}</Caption>
+            <Scenes way={way} portrait={portrait} />
+          </Choice>
+        ))}
+      </Columns>
+    </Compared>
+  );
+};
+
 //
 // Entries.
 //
 
-export const Border = entry("The border, today and three ways", () => <Ways />, { group: "Components/Avatar", size: [1560, 780], padding: 0 });
+export const Photos = entry("The border on photos", () => <OnPhotos />, { group: "Components/Avatar", size: [1180, 900], padding: 0 });
+
+export const Screens = entry("Photos in setup and on sign-in", () => <InPlace />, { group: "Components/Avatar", size: [1270, 500], padding: 0 });
+
+export const Border = entry("The border, today and three ways", () => <Ways />, { group: "Components/Avatar", size: [1320, 780], padding: 0 });
