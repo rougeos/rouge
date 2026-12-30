@@ -24,7 +24,14 @@
 //! connect.
 //!
 //! **A sentence is sent again** once, on a new connection, only where the old one was there from before and
-//! failed before the text left.
+//! failed before the text left. On the installer's stick also where a new one is closed without an answer:
+//! the base may end a voice as it is connected to.
+//!
+//! **A target that lost its voice** (T2675): where nobody is signed in and the reader is on, it is asked for
+//! again (`Act::Again`) when a connection is closed by the other end, and when a sentence finds nobody at the
+//! socket. The sentence then has `COLD` from its order, and its try on a new connection if its text has not
+//! left. Once for a sentence, counting the order that started the target for it, and once for a connection
+//! that is closed while nothing is asked. Never with the reader off.
 
 use std::{
     collections::VecDeque,
@@ -120,6 +127,8 @@ pub enum Act {
     Drop,
     /// Whether the voice's target is wanted, where nobody is signed in.
     Target(bool),
+    /// The target that is wanted is to be ordered once more: its voice is gone.
+    Again,
     /// The voice took a sentence.
     Heard,
     /// It did not.
@@ -166,6 +175,10 @@ struct Job {
     step: Step,
     /// The connection was there before it, and it was not tried anew.
     may_retry: bool,
+    /// It was tried anew.
+    is_retried: bool,
+    /// The target was ordered for it.
+    has_ordered: bool,
 }
 
 #[derive(Default)]
@@ -230,15 +243,19 @@ impl Machine {
             }
             Input::NotConnected(kind) => {
                 if matches!(self.conn, Conn::Connecting(_)) {
+                    if self.job.is_some() && matches!(kind, ErrorKind::ConnectionRefused | ErrorKind::NotFound) {
+                        self.orders_again(&mut acts);
+                    }
                     if self.job.is_some() && now + AGAIN < self.until {
                         self.conn = Conn::Connecting(Some(now + AGAIN));
                     } else {
-                        self.fail(kind, &mut acts);
+                        self.fail(kind, false, &mut acts);
                     }
                 }
             }
             Input::Reply { code, unsent } => self.reply(code, unsent, &mut acts),
-            Input::Broken(kind) => self.fail(kind, &mut acts),
+            // (What came and is no reply is we ending it, not the other end.)
+            Input::Broken(kind) => self.fail(kind, kind != ErrorKind::InvalidData, &mut acts),
             Input::Tick => {}
         }
         self.time(now, &mut acts);
@@ -256,6 +273,7 @@ impl Machine {
     }
 
     fn order(&mut self, order: Order, unsent: bool, acts: &mut Vec<Act>) {
+        let starts = self.place == Place::Screen && !self.target;
         if order.is_on {
             // (A target that is not up is started by this order.)
             self.is_cold |= self.place == Place::Screen && !self.target;
@@ -265,7 +283,7 @@ impl Machine {
         }
         self.is_on = order.is_on;
         let number = order.number;
-        self.job = order.said.map(|said| Job { said, number, at: order.at, step: Step::Cancel, may_retry: false });
+        self.job = order.said.map(|said| Job { said, number, at: order.at, step: Step::Cancel, may_retry: false, is_retried: false, has_ordered: starts });
         match &mut self.conn {
             Conn::None => {}
             Conn::Connecting(_) => self.drop_link(acts),
@@ -305,7 +323,7 @@ impl Machine {
         // (A refused request is still due as it fails: something was asked, so it is said.)
         // (The requests that have not left are the last of those due: where they are all of them, this answers one.)
         let answered = link.due.front().filter(|due| due.code() == code && link.due.len() > unsent);
-        let Some(&due) = answered else { return self.fail(ErrorKind::InvalidData, acts) };
+        let Some(&due) = answered else { return self.fail(ErrorKind::InvalidData, false, acts) };
         link.due.pop_front();
         self.is_cold = false;
         if due == Due::Text && self.job.as_ref().is_some_and(|job| job.step == Step::Queued) {
@@ -322,7 +340,7 @@ impl Machine {
         }
         let is_due = matches!(&self.conn, Conn::Up(link) if !link.due.is_empty());
         if now >= self.until && (self.job.is_some() || is_due) {
-            self.fail(ErrorKind::TimedOut, acts);
+            self.fail(ErrorKind::TimedOut, false, acts);
         } else if matches!(self.conn, Conn::Connecting(Some(again)) if again <= now) {
             self.conn = Conn::Connecting(None);
             acts.push(Act::Connect);
@@ -336,7 +354,7 @@ impl Machine {
             return;
         }
         if now >= self.until {
-            return self.fail(ErrorKind::TimedOut, acts);
+            return self.fail(ErrorKind::TimedOut, false, acts);
         }
         let link = match &mut self.conn {
             Conn::None => {
@@ -375,7 +393,25 @@ impl Machine {
         }
     }
 
-    fn fail(&mut self, kind: ErrorKind, acts: &mut Vec<Act>) {
+    /// The voice is not there where the target should have it: the target is ordered once more, if the
+    /// sentence, where there is one, has had no order yet. It then has as long as for a voice just started.
+    fn orders_again(&mut self, acts: &mut Vec<Act>) -> bool {
+        if self.place != Place::Screen || !self.is_on || !self.target {
+            return false;
+        }
+        if let Some(job) = &mut self.job {
+            if std::mem::replace(&mut job.has_ordered, true) {
+                return false;
+            }
+            self.until = job.at + COLD;
+        }
+        self.is_cold = true;
+        acts.push(Act::Again);
+        true
+    }
+
+    /// `is_closed`: the other end closed the connection.
+    fn fail(&mut self, kind: ErrorKind, is_closed: bool, acts: &mut Vec<Act>) {
         let is_asked = self.job.is_some() || matches!(&self.conn, Conn::Up(link) if !link.due.is_empty());
         // (A text that has left and has no answer may be playing: its connection does not go without `CANCEL`.)
         if let Conn::Up(link) = &mut self.conn
@@ -385,9 +421,13 @@ impl Machine {
             send(link, Due::Cancel, "CANCEL self", acts);
         }
         self.drop_link(acts);
+        let is_ordered = is_closed && self.orders_again(acts);
+        let is_stick = self.place == Place::Stick;
         match &mut self.job {
             // (Its text has not left: certain that it was not taken.)
-            Some(job) if job.may_retry && job.step < Step::Queued => (job.may_retry, job.step) = (false, Step::Cancel),
+            Some(job) if job.step < Step::Queued && (job.may_retry || !job.is_retried && (is_ordered || is_stick && is_closed)) => {
+                (job.may_retry, job.is_retried, job.step) = (false, true, Step::Cancel)
+            }
             _ => {
                 self.job = None;
                 // (An idle connection that ends is no failure.)

@@ -23,7 +23,8 @@
 //! unit is asked for before connecting, and nothing else. Where nobody is signed in `TARGET` is wanted while the
 //! reader is on and `GRACE` after. An order that fails or is not answered within a second is given again, `TRIES`
 //! times in all and `PAUSE` apart, and anew at each change of the reader, never sooner than that: the manager
-//! takes no more than five starts in ten seconds. If the compositor ends, the base's units stop the target.
+//! takes no more than five starts in ten seconds. It is given once more where the voice is gone
+//! (voice_machine.rs), `PAUSE` after the one before at the soonest. If the compositor ends, the base's units stop the target.
 //! On the installer's stick nothing is ordered of any service manager: `STICK` in the environment of the setup's
 //! session, and of no other, names the voice's socket. Connecting there starts the sound server and the voice,
 //! and they end a few seconds after the connection does.
@@ -268,6 +269,8 @@ struct Wanted {
     /// Whether `TARGET` is to run, and how often that was said.
     target: bool,
     said: u64,
+    /// How often it was asked for once more, its voice gone.
+    again: u64,
     /// How often the voice's socket was asked for, in a person's session.
     sockets: u64,
 }
@@ -299,7 +302,8 @@ async fn orders_units(mut wanted: watch::Receiver<Wanted>, is_failing: &AtomicBo
     // None: an order failed, and nothing is known.
     let (mut target, mut took, mut tries) = (false, Some(false), 0);
     let mut not_before = tokio::time::Instant::now();
-    let (mut said, mut sockets) = (0, 0);
+    let mut ordered = None;
+    let (mut said, mut again, mut sockets) = (0, 0, 0);
     loop {
         let pause = (took != Some(target) && tries < TRIES).then(|| not_before.saturating_duration_since(tokio::time::Instant::now()));
         let asked = match pause {
@@ -312,6 +316,11 @@ async fn orders_units(mut wanted: watch::Receiver<Wanted>, is_failing: &AtomicBo
                 if std::mem::replace(&mut said, now.said) != now.said {
                     (target, tries) = (now.target, 0);
                 }
+                // (Ordered though the manager took it before, and no sooner than after one that failed.)
+                if std::mem::replace(&mut again, now.again) != now.again && target {
+                    (took, tries) = (None, 0);
+                    not_before = ordered.map_or(not_before, |at: tokio::time::Instant| not_before.max(at + PAUSE));
+                }
                 // (Its failure says nothing: the voice may run already, and if not, that has its line.)
                 if std::mem::replace(&mut sockets, now.sockets) != now.sockets {
                     _ = order(&mut bus, "StartUnit", UNIT).await;
@@ -320,6 +329,7 @@ async fn orders_units(mut wanted: watch::Receiver<Wanted>, is_failing: &AtomicBo
             Ok(Err(_)) => return,
             Err(_) => {
                 let member = if target { "StartUnit" } else { "StopUnit" };
+                ordered = Some(tokio::time::Instant::now());
                 match order(&mut bus, member, TARGET).await {
                     Ok(()) => {
                         (took, tries) = (Some(target), 0);
@@ -413,6 +423,7 @@ impl Speaker {
                     Act::Send { bytes, text_of } => self.unsent.push_back((bytes, text_of)),
                     Act::Drop => self.drops(),
                     Act::Target(is_wanted) => self.units.send_modify(|wanted| (wanted.target, wanted.said) = (is_wanted, wanted.said + 1)),
+                    Act::Again => self.units.send_modify(|wanted| wanted.again += 1),
                     Act::Heard => self.is_told = false,
                     Act::Failed(kind) => {
                         if !self.is_unit_failing.load(Ordering::Relaxed) && !std::mem::replace(&mut self.is_told, true) {
