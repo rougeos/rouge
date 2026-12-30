@@ -2,10 +2,10 @@
 id: T1689
 title: Files — Review interrupted transfers after a restart
 status: in-progress
-owner: apps-t1689-rows
+owner: apps-coordinator
 area: apps
 created: 2026-12-26
-updated: 2026-12-30T14:43Z
+updated: 2026-12-30T14:57Z
 parent: T881
 ---
 
@@ -67,3 +67,15 @@ Design this separately from T797. Show what is known and where to look without r
   - For live conflicts the alternate name replaces the source. Two identically named files can show identical choices. Keep Both on a move renames the source into the destination.
   - Source review only. T797 approved the live layout. The separate T1689 design stays withdrawn. No app, preview or tests run.
 - 2026-12-30T14:43Z started: Prepare a private comparison in the agreed T797 window. Distinguish a copy from a move and show which source is involved before Keep Both. No live file operations or new review request.
+- 2026-12-30T14:44Z The live conflict row has room for the source and proposed name if sizes move into Details. The saved request includes both names even after Keep Both.
+  - Trying the approved 428 pt window with one running copy and the review rows together. The pending example will describe what was recorded.
+- 2026-12-30T14:47Z The locally cached modules with the integration branch’s inputs belong to other branches. No matching main artifact was listed.
+  - The reusable module from T797 matches a private copy of its Kit sources at e757f39fdd. I’ll use that for drawings and check the Typescript against 6573c9eb49.
+- 2026-12-30T14:49Z The real window and row drew over five simulated transfers in both themes at 1×. The Files type check passed.
+  - The expanded conflict used 24 pt more than the reserved space. That hid the last row’s source. I’ll simplify the conflict details and label each size.
+- 2026-12-30T14:54Z Private comparison complete. Two copies of the same filename show different sources and actions. A prior request says “Request saved · Result unknown”. Details shows both exact locations. Dismiss is the only action on a notice.
+  - Checked the drawings at 1× and 2× in both themes. The 428 pt frame keeps the live Stop and bar centered together, with the title and speed 21 pt above and below. Long proposals wrap and the list scrolls.
+  - Files types passed against 6573c9eb49. Drawings used the verified T797 Kit and module. No native input, installed transfer, controller change, new preview or workflow run.
+- 2026-12-30T14:57Z assigned: apps-coordinator
+- 2026-12-30T14:57Z I reviewed the private 428 pt window at both scales, including the expanded paths and the conflict in dark mode. A copy from North and a move from South now have distinct labels. The saved notices offer Details and Dismiss. The live copy keeps its Stop button.
+  - Keep the root and its child named Home as an edge case. Use an ordinary folder name in the main example. Verify the exact preview branch and its native module before another round. Durable dismissal and late results remain open.

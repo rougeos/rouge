@@ -2,11 +2,10 @@
 id: T851
 title: Store — Show one Install action and distinguish staged updates
 status: in-progress
-owner: apps-coordinator
+owner: apps-t851-management
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T08:08Z
-blocked: OS has restarted T516 for installation, updates and removal in image 32. Waiting for that grant and the signed Software package in T2397. T807 covered the original reads and has finished.
+updated: 2026-12-30T14:58Z
 parent: T508
 ---
 
@@ -207,3 +206,10 @@ Show when an update is installed while the earlier version is still running. Kee
 - 2026-12-30T06:04Z The current Install controller already passes a reviewed build to Install and follows jobs. Keep the packaged app in browse mode until T516 and T2397 are verified. T508 records the automatic Refresh that must be addressed before enabling management on metered networks.
 - 2026-12-30T08:04Z Checked the management controller against Kit T2729. It requires Look to say yes, passes the offered build and source, and checks Watch. A changed offer needs a fresh Look and a new press. The current notice still gives the same message for a full disk and an unavailable service. Include the space warning in the T508 design preview before the grant is enabled.
 - 2026-12-30T08:08Z T508 iteration 8 includes the compact Disk full example. A failed update now explains that it needs more space without saying Installed underneath. The design branch distinguishes Busy, Changed and a cancellation that Software cannot make. Actual job checks await the service grant.
+- 2026-12-30T14:55Z started: OS accepted the service grant for image 32. Check the production Software entry and prepare the app side of the management change for the next eligible package. Keep T508 iteration 8 untouched.
+- 2026-12-30T14:55Z unblocked: The T516 service accepted all 21 checks with the test caller. Image 32 pins browse-only Software at 801ca31cba. Prepare a private change against desktop 80 or later, keeping the metered refresh guard.
+- 2026-12-30T14:58Z Checked f209f9c0d5 against the app on main and desktop 81. F31 verifies the offered commit, Changed, NotAllowed and guarded Update and Remove with a stand-in.
+  - It records disk space but does not test NoRoom or retained files. The app cannot see a person’s permission answers. Keep the default-access and disk-full wording with T508.
+  - The service owns catalog downloads. A missing catalog with no fetch state calls for another List. The existing management mode can send Refresh in that case.
+- 2026-12-30T14:58Z OS confirmed image 32 tests the service through a stand-in. Image 33 can take a separate Software revision from main if compatible with desktop 81. Otherwise the next opportunity is image 34.
+  - The installed checks now separate the preloaded catalog, first download and actual package changes. Cover a changed offer, an app known only by name and less than 2 GiB free beyond the download on both processors.

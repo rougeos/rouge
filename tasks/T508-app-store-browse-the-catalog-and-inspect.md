@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T10:47Z
+updated: 2026-12-30T14:55Z
 blocked: Waiting for feedback on the five sample screens in iteration 8. Software remains in browse mode until OS verifies the launcher in T2397 and the management grant in T516.
 waiting: the owner
 parent: T118
@@ -521,3 +521,5 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-30T10:42Z Both first-login repeats passed in 12 seconds. An earlier G7 test already uses the same Flatpak source name as Software. Adding a second source under that name keeps the first one. Testing the pair after signing out and back in, then changing only the name.
 - 2026-12-30T10:47Z I reproduced the full run’s failure with only the earlier Wayland installation, sign-out, return and Software. The catalog refresh finished before Software started, with no service refusals. Try Again still showed no icon.
   - I changed only the test source name. On the same arm64 image, Software then showed Aardvark Reader and its icon in 11 seconds with 1,664 magenta pixels. The window also said some other sources were unavailable. OS took the test repair. This checks browsing. Installation still needs T516.
+- 2026-12-30T14:55Z Image 32 candidate f209f9c0d5 pins Software to 801ca31cba. Its production session is browse only. The T516 service grant does not make Install, Update or Remove appear in this version.
+  - The metered refresh guard landed later in desktop 80. Keep the launcher and catalog checks separate from the real management checks under T851. Iteration 8 stays open for feedback.
