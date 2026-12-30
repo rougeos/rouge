@@ -113,8 +113,9 @@ def checks(n, desk, portal):
     check("file-dialog.one-in-the-column", opened and len(listed) == 1, listed)
     n.close_column()
 
-    # The chosen file cannot be handed over.
-    desk.next = lambda: portal.Files(desk)
+    # The chosen file cannot be handed over. (The bus still waits for the Files that did not start: one
+    # comes now.)
+    desk.files, desk.next = portal.Files(desk), lambda: portal.Files(desk)
     asked, dialog = show(GAME)
     dialog.choose(desk.folder, "not-there.txt")
     ended = desk.ended(asked)
