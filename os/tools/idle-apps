@@ -13,6 +13,7 @@ Python's standard library only; nothing it does is written anywhere that the nex
 """
 import argparse
 import base64
+import ctypes
 import fcntl
 import hashlib
 import http.client
@@ -318,10 +319,15 @@ def undo():
     except OSError:
         print("undo: no run has left anything to put back (after a restart only files can be left)")
         try:
-            path = swap_home()
-            shutil.rmtree(path, ignore_errors=True)
-        except RuntimeError:
-            pass
+            shutil.rmtree(swap_home(), ignore_errors=True)
+            if os.path.exists(answers_file()):
+                with open(answers_file()) as f:
+                    kept = json.load(f)
+                restore_answers(Person(kept["person"]), kept["answers"])
+                print("undo: the answers that a cut run saved are forgotten")
+        except RuntimeError as e:
+            print(f"undo: {e}")
+            return 1
         return 0
     person = Person(state["person"])
     failed = []
@@ -341,12 +347,8 @@ def undo():
             if os.path.exists(person.profile(app)):
                 raise RuntimeError(f"{person.profile(app)} is still there")
 
-    def forget():
-        if state.get("answered"):
-            answers(person, "forget", state["answered"])
-
     step("close the apps", lambda: close_apps(person))
-    step("forget the run's answers", forget)
+    step("forget the run's answers", lambda: restore_answers(person, state.get("answers")))
     step("give the memory back", give_back)
     step("swap, zswap and sysctls", lambda: swap_to_found(state))
     step("the memory guard", lambda: guard_as_found(state))
@@ -372,8 +374,10 @@ def undo():
 # ---- the questions at a first start -----------------------------------------------------------
 
 # Run as the person. An app that asks for their files or for notifications does not start until
-# the person has answered the desktop's question (os/docs/flatpak-ceiling.md). For an app never
-# asked about, a "no" is kept for the run (it needs neither) and forgotten by the undo.
+# the person has answered the desktop's question (os/docs/flatpak-ceiling.md). For an app of
+# which NOTHING is kept (no answer, no chosen kind of link), a "no" is kept for the run, and
+# forgetting it afterwards leaves nothing again. An app of which anything is kept is never
+# written to and never forgotten.
 ANSWERS = r"""
 import json, os, re, socket, subprocess, sys
 
@@ -393,55 +397,146 @@ def call(method, **parameters):
         raise SystemExit(method + ": " + said["error"])
     return said["parameters"]
 
-what, apps = sys.argv[1], sys.argv[2:]
-for app in apps:
-    if what == "forget":
-        call("Forget", app=app)
-        continue
-    if any(a.get("asked") for a in call("Read", app=app)["apps"]):
-        continue
+def kept():
+    "Every app of which something is kept: Read without an app lists those with a record."
+    records = {a["id"]: a for a in call("Read")["apps"]}
+    linked = {l["id"] for l in call("ListLinks")["links"]}
+    return records, linked
+
+def wanted(app):
+    "What a first dialog about this install and build would be kept as, all of it a no."
     where = subprocess.run(["flatpak", "info", "--show-location", app], check=True, capture_output=True, text=True).stdout.strip()
     build = os.path.realpath(where)
-    # ~/.../flatpak/app/ID/ARCH/BRANCH/COMMIT: the install is the folder app/ID.
+    # .../flatpak/app/ID/ARCH/BRANCH/COMMIT: the install is the folder app/ID.
     folder = os.path.dirname(os.path.dirname(os.path.dirname(build)))
     number, birth = subprocess.run(["stat", "-c", "%i %.9W", folder], check=True, capture_output=True, text=True).stdout.split()
     with open(build + "/metadata") as f:
         asks = f.read()
     words = [w for w, mark in (("files", r"^filesystems="), ("notifications", r"^org\.freedesktop\.(\*|Notifications)="))
              if re.search(mark, asks, re.M)]
-    if what == "which":
-        print(app)
-        continue
-    call("Save", app=app, origin="first", answers=[{"word": w, "yes": False} for w in words],
-         asked={"installation": "%x-%x" % (int(number), int(birth.replace(".", ""))), "commit": os.path.basename(build)})
+    return {"asked": {"installation": "%x-%x" % (int(number), int(birth.replace(".", ""))), "commit": os.path.basename(build)},
+            "words": words}
+
+what, given = sys.argv[1], json.loads(sys.argv[2])
+records, linked = kept()
+if what == "plan":
+    out = {"save": {}, "blocked": [], "left_alone": []}
+    for app in given:
+        if app not in records and app not in linked:
+            out["save"][app] = wanted(app)
+        elif records.get(app, {}).get("asked"):
+            out["left_alone"].append(app)
+        else:
+            out["blocked"].append(app)
+    print(json.dumps(out))
+elif what == "save":
+    for app, w in given.items():
+        if app in records or app in linked:
+            raise SystemExit(app + ": something was kept of it meanwhile")
+        call("Save", app=app, origin="first", answers=[{"word": x, "yes": False} for x in w["words"]], asked=w["asked"])
+    print("{}")
+elif what == "restore":
+    changed = []
+    for app, w in given.items():
+        if app not in records:
+            continue
+        record = records[app]
+        states = {k["word"]: (k["state"], k["may_ask"]) for k in record["words"]}
+        ours = all(v == (("no", True) if word in w["words"] else ("unanswered", True)) for word, v in states.items())
+        if app not in linked and ours and record.get("asked") == w["asked"]:
+            call("Forget", app=app)
+        else:
+            changed.append(app)
+    print(json.dumps(changed))
 """
 
 
-def answers(person, what, apps):
-    return person.user(sys.executable, "-I", "-c", ANSWERS, what, *apps).split()
+def answers(person, what, given):
+    return json.loads(person.user(sys.executable, "-I", "-c", ANSWERS, what, json.dumps(given)))
+
+
+def answers_file():
+    """Names what was saved for a run, on the disk, so that `undo` finds it after a restart too."""
+    return os.path.join(os.path.dirname(swap_home()), "idle-apps-answers.json")
 
 
 def answer_questions(person, state):
-    unasked = answers(person, "which", APPS)
+    plan = answers(person, "plan", APPS)
+    if plan["blocked"]:
+        raise RuntimeError("kept answers would still be asked about: " + " ".join(plan["blocked"]))
     # For the undo first, then the answers.
-    state["answered"] = unasked
+    state["answers"] = plan["save"]
     write(STATE, json.dumps(state))
-    if unasked:
-        answers(person, "save", unasked)
-    record("answers", kept_for_the_run=unasked)
+    if plan["save"]:
+        write(answers_file(), json.dumps(dict(person=person.name, answers=plan["save"])))
+        answers(person, "save", plan["save"])
+    record("answers", saved_for_the_run=sorted(plan["save"]), left_alone=plan["left_alone"])
+
+
+def restore_answers(person, saved):
+    """Forgets only what the run saved and only while it is as the run saved it."""
+    if saved:
+        changed = answers(person, "restore", saved)
+        if changed:
+            note("answers changed during the run, left as they are now: " + " ".join(changed))
+    if os.path.exists(answers_file()):
+        os.unlink(answers_file())
 
 
 # ---- the browser ----------------------------------------------------------------------------
+
+def browser_socket(port):
+    """A connection to the browser's localhost. A person's apps have a network of their own
+    (os/person-net), so the socket is made inside the browser's: a socket stays in the network
+    it was made in, and the thread goes back at once."""
+    mine = os.open("/proc/thread-self/ns/net", os.O_RDONLY)
+    theirs = None
+    libc = ctypes.CDLL(None, use_errno=True)
+    for pid in os.listdir("/proc"):
+        if not pid.isdigit():
+            continue
+        try:
+            with open(f"/proc/{pid}/cmdline", "rb") as f:
+                if f"--remote-debugging-port={port}".encode() not in f.read().split(b"\0"):
+                    continue
+            if os.readlink(f"/proc/{pid}/ns/net") != os.readlink("/proc/thread-self/ns/net"):
+                theirs = os.open(f"/proc/{pid}/ns/net", os.O_RDONLY)
+                break
+        except OSError:
+            continue
+    s = socket.socket()
+    try:
+        if theirs is not None:
+            s.close()
+            if libc.setns(theirs, 0x40000000):
+                raise OSError(ctypes.get_errno(), "cannot enter the browser's network")
+            try:
+                s = socket.socket()
+            finally:
+                if libc.setns(mine, 0x40000000):
+                    os._exit(1)
+        s.settimeout(10)
+        s.connect(("127.0.0.1", port))
+    except OSError:
+        s.close()
+        raise
+    finally:
+        os.close(mine)
+        if theirs is not None:
+            os.close(theirs)
+    return s
+
 
 class CDP:
     """Chromium's debugging protocol over its own WebSocket, the part that is used here."""
 
     def __init__(self, port):
         c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        c.sock = browser_socket(port)
         c.request("GET", "/json/version")
         url = urllib.parse.urlparse(json.load(c.getresponse())["webSocketDebuggerUrl"])
         c.close()
-        self.sock = socket.create_connection(("127.0.0.1", port), timeout=10)
+        self.sock = browser_socket(port)
         key = base64.b64encode(os.urandom(16)).decode()
         self.sock.sendall((f"GET {url.path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nUpgrade: websocket\r\n"
                            f"Connection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n").encode())
@@ -1070,6 +1165,12 @@ def checks(o):
     missing = [a for a in APPS if a not in lines]
     if missing:
         raise RuntimeError("not installed for this person: " + " ".join(missing))
+    if os.path.exists(answers_file()):
+        raise RuntimeError("an earlier run left answers saved: idle-apps undo")
+    blocked = answers(person, "plan", APPS)["blocked"]
+    if blocked:
+        raise RuntimeError("something is kept of these apps but no answer to their start's question: start each once by "
+                           "hand and answer it: " + " ".join(blocked))
     if person.groups() or person.running():
         raise RuntimeError("one of the five apps is running: close it first (the run would end it)")
     if not os.path.isdir(person.home + "/apps"):
