@@ -89,7 +89,7 @@ mod engine {
                     Standing::Stopped => "stopped",
                     Standing::Closed => "closed",
                 };
-                let state = json!({ "url": s.address, "title": s.title, "isLoading": s.is_loading, "canGoBack": s.can_go_back, "canGoForward": s.can_go_forward });
+                let state = json!({ "url": s.address, "title": s.title, "isLoading": s.is_loading, "canGoBack": s.can_go_back, "canGoForward": s.can_go_forward, "error": s.error.map(|e| json!({ "address": e.address, "reason": e.reason })) });
                 Some(json!({ "is": "state", "life": life, "state": state }))
             }
             Event::FirstPicture { ms } => Some(json!({ "is": "first-frame", "ms": ms })),

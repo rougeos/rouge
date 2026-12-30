@@ -119,11 +119,13 @@ pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Optio
     // A subtree with no text input and no virtual list is reused while its version, the
     // breakpoint, the appearance, what it inherits and the curve it follows are unchanged. (An
     // input's editor lives outside the tree's versions, so subtrees with inputs are rebuilt.)
-    if n.inputs_below == 0 && !matches!(n.kind, Kind::VList | Kind::TList | Kind::Surface) {
+    if n.inputs_below == 0 && !matches!(n.kind, Kind::VList | Kind::TList | Kind::Surface | Kind::Terminal) {
         let mut ver = mix(mix(mix(n.ver, env.bucket()), inh.hash()), curve_hash(flow));
         // A surface's popup, cursor and caret are element properties its producer changes
         // outside the tree; any such change invalidates what was built (they are rare).
         ver = mix(ver, crate::surface::revision());
+        // A terminal's screen changes outside the tree too.
+        ver = mix(ver, crate::terminal::revision());
         // A scene element is an effect slot or its plain form, by whether scenes are drawn (scene.rs).
         ver = mix(ver, crate::scene::revision());
         // A zoomed content's box is laid out again (zoom_view.rs).
@@ -271,6 +273,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 .child(list)
         }
         Kind::Surface => crate::surface::element(id, &n.key, p.source.as_deref().unwrap_or(""), st.bws.unwrap_or([st.bw.unwrap_or(0.0); 4])),
+        Kind::Terminal => crate::terminal::element(id, &n.key, p.source.as_deref().unwrap_or(""), env.dark),
         Kind::Scene => crate::scene::element(id, p.scene.as_deref(), p.params.as_ref(), p.shape.as_deref()),
         Kind::TList => crate::template::list(h, id, n.ver, &n.key, st.pl.unwrap_or(0.0) + st.pr.unwrap_or(0.0), &inh2, env),
         // A text with runs inside: one paragraph (paragraph.rs). Its runs are drawn by it and
@@ -441,7 +444,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     }
     // What a surface shows has a focus of its own (a web page its caret and links), so it draws no
     // ring that the app did not give it: the renderer's default went around the whole page.
-    if n.kind == Kind::Surface && st.focus.is_none() && st.focus_visible.is_none() {
+    if matches!(n.kind, Kind::Surface | Kind::Terminal) && st.focus.is_none() && st.focus_visible.is_none() {
         e = e.no_focus_ring()
     }
     // A window's own bar (window.rs): what moves the window, and where its controls go.
@@ -497,6 +500,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     {
         e = crate::window_pictures::element(e, h.slot, n, id, plan.layout.is_none() && p.matched.is_none());
     }
+    // A password field stays out of captures (capture.rs).
+    e = crate::capture::element(e, h.slot, n, id);
     // UI-thread bindings
     if let Some(binds) = &p.bind {
         let mut sh = shared();
@@ -1021,13 +1026,20 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         e = crate::template::draggable_rows(h, e, crate::scroll_bar::wraps(n), id, &inh2, env);
     }
     if let Some((outer, _)) = boxed {
-        e = reports_scroll(crate::at_once::element(h, id, multiline_box(e, &n.key, &outer, forced_ring, &plan, p.matched.is_some(), dark)), id, p)
+        e = reports_scroll(crate::at_once::element(h, id, multiline_box(e, &n.key, &outer, forced_ring, &plan, p.matched.is_some(), dark)), id, p);
+        // The box is what scrolls, so the bar goes around it, as around a scroll area: after what
+        // the box itself is given, which the bar's wrapper does not take. A press on the bar
+        // leaves the field its focus, caret and selection.
+        if !p.no_scroll_bar {
+            e = crate::scroll_bar::attach(e, &crate::multiline::box_key(&n.key), dark, false, &st).preserve_focus_on_press(true);
+            e = motion::presence_timing(e, &plan)
+        }
     }
     // The press that brings a window forward moves no caret, drops no selection and destroys
     // nothing (D213); the renderer keeps it from all of those, on this element and inside it. What a
     // surface does with a press is not ours to know, so it gets none (surface.rs).
     let is_text = matches!(n.kind, Kind::Text | Kind::Raw) && st.select == Some(true);
-    if (matches!(n.kind, Kind::Input | Kind::Surface) || is_text || p.is_destructive) && !crate::shell::active() {
+    if (matches!(n.kind, Kind::Input | Kind::Surface | Kind::Terminal) || is_text || p.is_destructive) && !crate::shell::active() {
         e = e.waits_on_activating_press(true)
     }
     e
@@ -1151,11 +1163,15 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     let t0 = Instant::now();
     h.built.set(0);
     crate::accent::before_view(h);
+    // A test's stand-in for the system's reduced-motion setting (inspect `reduced_motion`): the
+    // renderer then drops travel and keeps a short fade, as it does for the real setting.
+    if let Some(on) = h.program.reduced_motion_override.get() {
+        cx.reduced_motion(on);
+    }
     let (width, height) = cx.window_size();
     if !crate::shell::active() {
         crate::resized::seen(h.slot, cx, (width, height));
         crate::app_size::seen(h.slot, cx);
-        crate::min_size::seen(h.slot, (width, height));
     }
     let mut env = Env {
         dark: h.program.dark_override.get().unwrap_or_else(|| cx.system_dark()),
@@ -1167,13 +1183,9 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     };
     // What our compositor draws of its material, and where the window's own background goes.
     let ground = crate::material::before_build(h, cx, &mut env);
+    crate::capture::before_build(h, &env);
     #[cfg(target_os = "linux")]
     crate::window_pictures::before_build(h, cx, &env);
-    // A test's stand-in for the system's reduced-motion setting (inspect `reduced_motion`): the
-    // renderer then drops travel and keeps a short fade, as it does for the real setting.
-    if let Some(on) = h.program.reduced_motion_override.get() {
-        cx.reduced_motion(on);
-    }
     // The checks' own clock (inspect `motion_scale`, T2600): every motion of the window, and the
     // waits before one, take 1 / scale times as long.
     // Said at every run: the renderer keeps the last value it was given.
@@ -1258,11 +1270,12 @@ pub(crate) fn picture_view(h: &Host, cx: &mut Cx<Host>) -> El {
     content(h, col().key("kit-picture").w_full().h_full().min_h(0.0).motion(Spring::NONE), env)
 }
 
-pub fn poll(_h: &mut Host, _now: f64, _tx: &mut Tx) -> bool {
+pub fn poll(h: &mut Host, now: f64, tx: &mut Tx) -> bool {
+    let changed = crate::app_size::poll(h, now, tx);
     #[cfg(feature = "overlay-surfaces")]
-    return crate::popups::poll(_h, _tx);
+    return crate::popups::poll(h, tx) || changed;
     #[cfg(not(feature = "overlay-surfaces"))]
-    false
+    changed
 }
 
 #[cfg(test)]

@@ -48,10 +48,10 @@ impl Node {
     }
 
     /// Whether the element itself can take the keyboard's focus: what its props say
-    /// ([`Props::focusable`]), else a field, a range control or a surface. Never a disabled one.
+    /// ([`Props::focusable`]), else a field, a range control, a surface or a terminal. Never a disabled one.
     pub fn takes_focus(&self) -> bool {
         !self.props.disabled
-            && self.props.focusable().unwrap_or(matches!(self.kind, Kind::Input | Kind::Surface) || self.props.listens(crate::protocol::listen::ADJUST))
+            && self.props.focusable().unwrap_or(matches!(self.kind, Kind::Input | Kind::Surface | Kind::Terminal) || self.props.listens(crate::protocol::listen::ADJUST))
     }
 }
 

@@ -462,6 +462,7 @@ impl Host {
                 #[cfg(feature = "overlay-surfaces")]
                 crate::popups::surface_closing(self);
                 crate::material::forget(self.slot);
+                crate::capture::forget(self.slot);
                 #[cfg(target_os = "linux")]
                 crate::window_pictures::forget(self.slot);
                 o.close();
@@ -579,6 +580,7 @@ impl Host {
         crate::reorder::forget_deleted(gone);
         crate::zoom_view::forget_deleted(gone);
         crate::display_scale::forget_deleted(gone);
+        crate::terminal::forget_deleted(gone);
         crate::motion_reduced::forget_deleted(&mut self.program.moving.borrow_mut(), gone);
         let mut sh = shared();
         for id in gone {
