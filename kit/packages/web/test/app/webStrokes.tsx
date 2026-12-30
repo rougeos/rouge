@@ -30,9 +30,10 @@ const Content = tiwi(Row)`
   gap-2
 `;
 
-// Wide enough that its middle stays in the window when the row has gone on by a stroke and its glide.
+// Wide enough that its middle stays in the row's own place when the row has gone on by a stroke and its glide,
+// which is up to some 330 points: the pointer is put there, and beside the row no stroke is heard.
 const Place = tiwi.view`
-  w-160
+  w-192
   h-48
 `;
 
