@@ -550,7 +550,8 @@ mod tests {
             if !Command::new("unshare").args(namespace).arg("true").status().is_ok_and(|status| status.success()) {
                 assert!(std::env::var_os("ROUGE_PORTAL_MOUNTS").is_none(), "no namespace of its own can be made");
                 // Past the test runner, which keeps what a test prints.
-                let _ = writeln!(std::io::stderr(), "UNJUDGED an_external_disk_is_never_given_whole: no namespace of its own can be made here");
+                let said = format_args!("UNJUDGED an_external_disk_is_never_given_whole: no namespace of its own can be made here\n");
+                let _ = std::io::Write::write_fmt(&mut std::io::stderr(), said);
                 return;
             }
             let module = module_path!().split_once("::").map_or("", |(_, module)| module);
