@@ -942,6 +942,11 @@ def alone_make(kind, serial):
         rc, o = sh(f"{mkfs} /dev/{d}1")
         say(f"alone-{kind}-made", "the file system", f"{rc} {o[-200:] if rc else ''}")
     sh("sync; udevadm settle")
+    if mkfs:
+        # A new stick's partition can be written before udev has added it: udev has then
+        # read it blank, and watches it only afterwards. So it is told to look again, as
+        # udisks does when it is the one that formats.
+        sh(f"udevadm trigger --settle --action=change /dev/{d}1")
 
 
 def alone(kind, serial):
