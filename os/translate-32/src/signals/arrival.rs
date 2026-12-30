@@ -5,8 +5,8 @@ use super::segment_load::{load_segment, lost_segment};
 use core::sync::atomic::Ordering;
 
 use super::{
-    bit, set_default, set_mask, Action, BUS, CHLD, CONT, DEFAULT, FPE, IGNORE, ILL, MEANWHILE, OPEN, SEGV, SET,
-    SYS, TRAP, TSTP, TTIN, TTOU, URG, WINCH,
+    bit, set_default, set_mask, Action, BUS, CHLD, CONT, DEFAULT, FPE, IGNORE, ILL, MEANWHILE, OPEN, SEGV,
+    SET, SYS, TRAP, TSTP, TTIN, TTOU, URG, WINCH,
 };
 use crate::border::crossing::Doing;
 use crate::border::processor::{self, CODE_SEGMENT};

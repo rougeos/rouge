@@ -43,7 +43,10 @@ fn a_load_can_read_through_a_segment() {
     // mov %gs:0xfffffffc, %fs
     code[..7].copy_from_slice(&[0x65, 0x8e, 0x25, 0xfc, 0xff, 0xff, 0xff]);
     let load = decode_segment_load(&code, &REGISTERS).unwrap();
-    assert_eq!((load.from, load.through, load.into), (From::Memory(0xffff_fffc), Some(Register::Gs), Register::Fs));
+    assert_eq!(
+        (load.from, load.through, load.into),
+        (From::Memory(0xffff_fffc), Some(Register::Gs), Register::Fs)
+    );
 }
 
 #[test]
