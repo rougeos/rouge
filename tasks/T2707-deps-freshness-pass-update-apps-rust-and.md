@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-30T04:00Z
+updated: 2026-12-30T04:26Z
 blocked: Waiting for Kit to land the exact workspace pins in T2696 and the TypeScript updates in T2704. Check all five app manifests and the final lock file together.
 ---
 
@@ -41,3 +41,5 @@ Owner request (2026-12-29): audit and update apps/app-store/catalog-reader/Cargo
   - Recomputed the vendor digest on main and sent it with the exact source commit to OS. The notices check for Apps passed again. All 19 crates were at the latest stable releases at the audit. No held Rust upgrades. Image 31 stays on its existing reader.
 - 2026-12-30T04:00Z OS confirmed the matching reader and vendor digest will go into image 32 with T2706. This still needs the full main workflow and the matching OS image.
 - 2026-12-30T04:00Z blocked: Waiting for Kit to land the exact workspace pins in T2696 and the TypeScript updates in T2704. Check all five app manifests and the final lock file together.
+- 2026-12-30T04:26Z Read the full main run 52675251284 on f986f33465. All 39 jobs that ran passed, including the judged result, both Linux architectures and macOS. Three jobs were skipped. The separate macOS 27 observation was still running.
+  - The reader’s own release cases remain the separate evidence from the two hosted jobs. Waiting for the final TypeScript workspace revisions from Kit.

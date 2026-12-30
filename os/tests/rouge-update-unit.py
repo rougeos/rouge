@@ -1396,7 +1396,18 @@ def self_test_refusal(check):
                "Signature for digest sha256:ab does not match",
                "base64 decoding: illegal base64 data at input byte 0",
                "missing dev.cosignproject.cosign/signature annotation",
-               f"parsing manifest r:sha256-{'a' * 64}.sig: invalid character 'o' in literal null")
+               f"parsing manifest r:sha256-{'a' * 64}.sig: invalid character 'o' in literal null",
+               # A policy that asks for a certificate (T2294), as skopeo 1.25.2 gave them.
+               "missing dev.sigstore.cosign/certificate annotation",
+               "loading certificate chain: error during PEM decoding",
+               "parsing leaf certificate: error during PEM decoding",
+               "parsing leaf certificate: x509: malformed certificate",
+               "no certificate found in signature certificate data",
+               "unexpected multiple certificates present in signature certificate data",
+               "veryfing leaf certificate failed: x509: certificate signed by unknown authority",
+               "veryfing leaf certificate failed: x509: certificate has expired or is not yet valid: current time 2026",
+               'Required email "gen-2@rouge-dev.invalid" not found (got ["gen-1@rouge-dev.invalid"])',
+               "Unexpected subject hostname: x509: certificate is not valid for any names, but wanted to match a.invalid")
 
     def says(text):
         r, w = os.pipe()
@@ -1420,6 +1431,16 @@ def self_test_refusal(check):
           lambda: not says(f"error: x: failed to invoke method GetBlob: Opening image docker://r: "
                            f"failed to invoke method OpenImage: {words}\n"))
 
+    # The registry's TLS certificate and the network: said at the same place,
+    # and no refusal.
+    for other in ('pinging container registry r: Get "https://r/v2/": tls: failed to verify certificate: '
+                  "x509: certificate signed by unknown authority",
+                  'pinging container registry r: Get "https://r/v2/": tls: failed to verify certificate: '
+                  "x509: certificate has expired or is not yet valid",
+                  "reading manifest x in r: unauthorized: authentication required",
+                  "loading registries configuration: open /etc/containers/x: permission denied",
+                  "error loading PKI CA Roots certificates"):
+        check(f"T2294: no refusal: {other[-45:]}", lambda r=other: not says(f"{opening}{r}\n"))
     def run(script, **more):
         got = []
         try:
