@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-30T06:58Z
+updated: 2026-12-30T10:57Z
 blocked: The reading half is in the twentieth joint branch, whose tests run now. After it is on main: a look at Software on the test PC, then the half that installs, updates and removes (stage C's changing calls).
 priority: high
 ---
@@ -248,3 +248,14 @@ The part that only reads (what is installed, what an app would get) is being bui
 - 2026-12-30T05:39Z Both outside readings are in. The check that the caller is the image's own Software held. The points on limits and on the lists fetched by themselves are being repaired.
 - 2026-12-30T06:53Z Review points repaired and pushed; image and accounts-root runs started. Unit: 223 of 224 under load, the last passed alone; shared proof 80 and 4.
 - 2026-12-30T06:58Z Each repair's test seen red without it.
+- 2026-12-30T07:16Z Terminal and Software-stand-in proof: the Terminal's rows passed on a hosted VM with the repaired check. The image run with F31 is still going.
+- 2026-12-30T07:18Z The points of the second outside reading are repaired and read. One more case is being repaired before image 32: when a person's own apps have brought their own graphics files. The first run on a real image goes.
+- 2026-12-30T07:29Z The first image runs stopped in the service's own tests: one of them fails in the image's build on both processors, a second one on x86_64. Both are looked into; the installing itself has not been tried on an image yet.
+- 2026-12-30T09:07Z apps.bst built three times on each processor; pushed, image run 52717847856 with F31.
+- 2026-12-30T09:08Z Software's calls go to an image run on both processors (run 52717847856). The case of the person's own graphics files needs no repair: our apps get none of them.
+- 2026-12-30T10:30Z Run 52717847856: the images and everything older are green. The new test F31 is red for one reason: the service does not recognise the test's stand-in for Software as an app of the image, and refuses each of its calls.
+  - It is not known yet whether the real app would be refused too, or only the stand-in. That comes first. F16, the other red one, is a fault of the test that is repaired in image 31.
+- 2026-12-30T10:31Z F31's first run: every call from the stand-in refused. A short run of that group alone is going, with the mounts printed.
+- 2026-12-30T10:40Z The real Software is accepted by the service: opened after a first sign-in it shows its catalogue, with no refusal in the log. So the refusal in F31 is probably the stand-in's own.
+  - Software fails only later in the full check, after a sign-out and a new sign-in. That is looked for separately.
+- 2026-12-30T10:57Z The real Software's sandbox mounts, read on a VM, are what the check accepts. F31's stand-in is being looked at.

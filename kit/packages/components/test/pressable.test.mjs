@@ -87,6 +87,22 @@ test("with nothing given, a control's element takes its own props only", () => {
   assert.deepEqual(hostOf({ label: "Bold", isPressed: true, role: "checkbox", forceState: ["press"] }, undefined), { ...none, role: "checkbox", "aria-label": "Bold", "aria-pressed": true, focusable: true, onPress: undefined });
 });
 
+test("a preview forces a state by the control's key, the menu's where a menu gave one", () => {
+  const forced = { "wifi": ["press"], "clock": ["open"] };
+  const hosted = (input, given) => {
+    let host;
+    const Probe = () => { host = m.usePressable(input); return null; };
+    render(h(m.Preview, { forced }, h(m.Preview, undefined, h(m.PressableContext.Provider, { value: given }, h(Probe)))));
+    return host;
+  };
+  assert.deepEqual(hosted({ label: "A", testID: "wifi" }).forceState, ["press"]);
+  assert.deepEqual(hosted({ label: "A", testID: "wifi-item" }, { testID: "wifi" }).forceState, ["press"]);
+  assert.equal(hosted({ label: "A", testID: "clock" })["aria-expanded"], true);
+  assert.equal(hosted({ label: "A", testID: "other" }).forceState, undefined);
+  // Outside a preview nothing is forced.
+  assert.equal(hostOf({ label: "A", testID: "wifi" }, undefined).forceState, undefined);
+});
+
 test("a control that has the focus gives it back as it goes or is disabled, and only then", () => {
   let returned = 0;
   const giveBack = () => { returned += 1; };
@@ -368,5 +384,13 @@ test("a Pressable that is a toggle reports pressed when on and not when off", ()
   }
   const r = render(h(m.Pressable, { label: "Open", testID: "plain", onPress: () => {} }));
   assert.equal(byTestID(r, "plain")[0].props["aria-pressed"], undefined);
+  act(() => r.unmount());
+});
+
+test("a menu's least width is its first list's, not a submenu's", () => {
+  const entries = [{ value: "more", label: "More", submenu: [{ value: "one", label: "One" }] }];
+  const r = render(h(m.Preview, undefined, h(m.Menu, { label: "Wi-Fi", entries, minWidth: 260, defaultSubmenu: "more", testID: "wifi", trigger: h(m.Button, undefined, "Wi-Fi"), onAction: () => {} })));
+  assert.deepEqual(byTestID(r, "wifi-menu")[0].props.style, { min_w: 260 });
+  assert.equal(byTestID(r, "wifi-menu-more-menu")[0].props.style, undefined);
   act(() => r.unmount());
 });

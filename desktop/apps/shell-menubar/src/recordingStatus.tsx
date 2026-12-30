@@ -2,9 +2,10 @@
 // and no lack of room takes it out: orange while a program records, and gray while that is not known. Its
 // menu names who it is, one row each, and a press on an app's row brings the app to the front.
 import type { FC } from "react";
-import { Menu, Pressable, type MenuEntry } from "@rouge-kit/components";
+import { Menu, type MenuEntry } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
+import { BarItem } from "./barItem.tsx";
 import { RecordingSign } from "./recordingSign.tsx";
 import { useRecording } from "./useRecording.ts";
 
@@ -20,18 +21,6 @@ interface RecordingStatusProps {
 //
 // Style.
 //
-
-const ItemBox = tiwi(Pressable)`
-  flex
-  flex-row
-  items-center
-  h-6
-  px-1
-  rounded-md
-  corner-continuous
-  active:bg-white/12
-  open:bg-white/12
-`;
 
 // Read by assistive technology alone: a status is announced as it is added, so each new one is said.
 const Said = tiwi.view`
@@ -67,10 +56,11 @@ export const RecordingStatus: FC<RecordingStatusProps> = props => {
         align="end"
         isInitiallyOpen={isMenuInitiallyOpen}
         testID="menu-bar-recording"
+        anchor="menu-bar-recording-shape"
         trigger={
-          <ItemBox label={label}>
+          <BarItem look="status" label={label}>
             <RecordingSign isKnown={state === "recording"} testID={`menu-bar-recording-${state}`} />
-          </ItemBox>
+          </BarItem>
         }
         onAction={(value) => recorders.find((one) => one.key === value)?.open?.()}
       />

@@ -5,9 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T10:55Z
-blocked: Waiting for the owner to compare the field and button margins with Show Sizes in iteration 15. The installed chooser and restoring the selection after Retry still need Kit T935.
-waiting: the owner
+updated: 2026-12-30T11:40Z
 parent: T651
 preview: canvas kit/t659-save-layout: Save with File Type; Save with Name Above; Save in Downloads; Simple Save with File Type; Save Dialog Unavailable; File Not Delivered; Open a Mixed Selection; Open an Editable File; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
 priority: high
@@ -114,6 +112,38 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-30T10:54Z owner: Ok. I'll wait for new preview then.
 - 2026-12-30T10:55Z agent, iteration 15: Turn on Show Sizes above Simple Save or Simple Save with File Type. Gold marks the gaps in points. The top ruler measures the fields, the bottom one measures the buttons and the right one shows the rows.
   - The fields start 20 pt in. The buttons sit 16 pt from the edges and 16 pt below Where. Should I use the standard 20 pt around the buttons so both sides line up?
+- 2026-12-30T11:00Z owner: Ok. Then I think we keep 12 between the form controls, but we increase to 16 between title and form, and to 20 between form and buttons. We also increase to 20 padding for buttons.
+- 2026-12-30T11:00Z agent, state: I’ll keep 12 pt between fields, leave 16 pt below the title, and give the button row 20 pt above, below and on both sides. Show Sizes will stay available.
+- 2026-12-30T11:01Z owner: Actually let's try with 20 between title and form too.
+- 2026-12-30T11:02Z agent, state: I’ll use 20 pt below the title too, keeping 12 pt between the fields.
+- 2026-12-30T11:03Z owner: Yes ok. That's good for the simple save dialog. And for the full, let's try 20 padding as well around the form.
+- 2026-12-30T11:03Z agent, state: I’ll keep the compact version and put 20 pt around the form in the full dialog too, with 12 pt between fields.
+- 2026-12-30T11:05Z agent, iteration 16: In Save with File Type and Save with Name Above, the centered form now has 20 pt of padding. The two fields still have 12 pt between them. Does the spacing look right in both versions?
+  - Simple Save keeps the spacing you approved. Show Sizes is still available there.
+- 2026-12-30T11:07Z owner: Yep. That's good. No need to change more to the save flows.
+  - Now explain the open flows. Why do we need that message in mixed selection? Why do we need that checkbox to allow editable? When does that happen? Please actually explain the core thing we're trying to solve here.
+- 2026-12-30T11:08Z agent, state: I’ll leave Save as approved and check what the requesting app can ask for, what each Open control does, and when a person would actually need it.
+- 2026-12-30T11:08Z agent: Imagine opening Dawn in a photo editor to try a crop. Should Save be able to overwrite Dawn, or should the editor have to save a copy? That’s the one decision here. You can try the crop either way. My “viewing only” wording made that unclear.
+  - Normally you just press Open. The box starts checked so Save works on the original. Uncheck it to protect Dawn, including from autosave. For a folder, that same choice covers everything inside.
+  - The box only makes sense when the editor needs your permission to change the original. A viewer only gets to read. An app that can already write there can ignore the box. Neither gets one. The app can’t request this checkbox or set it for a particular Open.
+  - In the mixed example you own Dawn, but someone shared Last light with you for reading only. The system gives the editor one permission for the whole batch. Open both together and it can’t save over either one. Open Dawn separately and it can. The message is there because losing the ability to save over Dawn is surprising.
+  - I’d keep the choice where it works and show the message only when adding a file changes what you can do. For example, “You can’t save over Last light. Open Dawn separately to save changes to it.” These are sample files. Save stays as approved.
+- 2026-12-30T11:11Z owner: 1. Do all OSes support readonly files like this? I guess it would only be the case on removable drives, I don't think rouge itself should support readonly files in the user's documents.
+  - 2. Do other OSes ever give that sort of readonly permission thing? I think it's confusing, it's a pattern users are not used to. Is there prior art of this?
+- 2026-12-30T11:12Z agent, state: I’ll check how macOS, Windows and Linux handle a locked document and whether people actually see a choice in Open. Those are two separate questions.
+- 2026-12-30T11:13Z agent: Yes on the three desktops I checked, even for a file on your own laptop. [macOS lets you lock a document](https://support.apple.com/guide/mac-help/lock-a-document-on-mac-mchlp1342/mac), [Windows has a read-only file setting](https://learn.microsoft.com/en-us/windows/win32/fileio/file-attribute-constants), and [GNOME lets you remove your own write permission](https://help.gnome.org/gnome-help/nautilus-file-properties-permissions.html). We can leave a lock setting out of Files. We still need to handle a file you can’t change, for example on a shared folder where you can only read.
+  - The separate question is whether to let one app overwrite a file you CAN change. Imagine opening your editable original in two apps. You want the photo editor to save over it, but the app making a contact sheet only needs to read it. The original stays editable either way.
+  - There is a direct precedent. [GTK’s Linux file picker](https://github.com/flatpak/xdg-desktop-portal-gtk/blob/main/src/filechooser.c) shows “Open files read-only”. [Windows Forms](https://learn.microsoft.com/en-us/dotnet/api/system.windows.forms.openfiledialog.showreadonly) offers a checkbox, hidden by default, that the app must honor. [On macOS](https://developer.apple.com/documentation/security/accessing-files-from-the-macos-app-sandbox) the developer declares what the app needs. People don’t have to decide each time.
+  - I’d put “Open read-only” under Options for files, off by default. That keeps ordinary Open simple and still lets someone protect the original. For a whole folder I’d keep the choice visible because it covers every file inside. I’d only explain a mixed selection if it takes away the ability to save over another file you picked.
+  - Would you keep the file option tucked away, or drop it for files and offer the choice only for folders?
+- 2026-12-30T11:18Z owner: Ok you can keep the checkbox as it is with "Allow changes to the original file". Checked by default.
+  - But then the mixed case makes no sense to me... if one file is readonly, you open all of them as readonly? The is the trickiest UX I've ever seen. Even that message with the actual file names is convoluted. I would just maybe show it in the list: add a readonly column when at least one file is readonly (only in this dialog) this way the user knowns, and the app can display an error when it tries to save.
+- 2026-12-30T11:18Z owner: And where were you thinking of adding "options" to this dialog anyway?
+- 2026-12-30T11:18Z agent, state: I’ll keep “Allow changes to the original file” checked by default. I’ll try a Read Only column in Open that appears when the folder contains a read-only file, and remove the mixed message. Today the desktop gives one answer for the whole selection. I’ll check with Kit and OS how to let each file keep its own permission.
+- 2026-12-30T11:20Z agent, state: I had in mind an Options button at the bottom left, in the space the checkbox uses now. It would reveal the checkbox in a small popover. That would add a click for a single setting, so I’ll keep the box visible as you suggested. No Options button.
+  - OS confirmed we can let each file keep its own permissions. With the box checked, you could save over Dawn even if Last light opens read-only. Uncheck it to protect both. That’s what I’ll show with the samples. The installed dialog still needs changes in OS and Kit.
+- 2026-12-30T11:22Z owner: Ok. We've spent too much time on this. Ship it.
+- 2026-12-30T11:23Z agent, state: I’ll close the design round here. The preview now marks only Last light as Read Only. I’ll carry the approved layouts into Files and check that the installed dialog delivers both files with the right permissions.
 
 ## Done when
 
@@ -524,3 +554,54 @@ A person should be able to attach a picture in another app, try several pictures
   - Type checking passed. All 18 examples drew offscreen in both themes at 1× and 2×. I switched the rulers on and off in each compact sample. All control bounds stayed fixed.
   - Turning them off restored the same pictures. The other 64 pictures matched iteration 14 byte for byte. Preview only.
 - 2026-12-30T10:55Z blocked: Waiting for the owner to compare the field and button margins with Show Sizes in iteration 15. The installed chooser and restoring the selection after Retry still need Kit T935.
+- 2026-12-30T11:00Z unblocked: The owner specified the compact Save spacing after reviewing the rulers.
+- 2026-12-30T11:00Z The owner, December 30, 2026 UTC
+  - “Ok. Then I think we keep 12 between the form controls, but we increase to 16 between title and form, and to 20 between form and buttons. We also increase to 20 padding for buttons.”
+- 2026-12-30T11:02Z The owner, December 30, 2026 UTC
+  - “Actually let's try with 20 between title and form too.”
+- 2026-12-30T11:03Z The owner, December 30, 2026 UTC
+  - “Yes ok. That's good for the simple save dialog. And for the full, let's try 20 padding as well around the form.”
+- 2026-12-30T11:05Z Signed ae54dfbbc0 on kit/t659-save-layout. Compact Save measures 20 pt below the title and around the buttons. Show Sizes gives 440 × 183 pt or 440 × 223 pt with File Type.
+  - The full form has 20 pt of padding around the centered group. The cards are 68 and 108 pt tall. At both widths the fields measure 324 × 28 pt, with 12 pt between rows.
+  - Focused types passed. All 18 entries drew offscreen in both themes at 1× and 2×, including a separate 680 × 360 trial. Switching the rulers off restored identical pictures.
+- 2026-12-30T11:05Z blocked: Waiting for the owner to review the 20-point padding in the full Save dialog in iteration 16. Installed chooser and selection recovery still need T935.
+- 2026-12-30T11:08Z unblocked: Save is approved. Checking the two Open controls the owner asked about.
+- 2026-12-30T11:08Z The owner, December 30, 2026 UTC
+  - “Yep. That's good. No need to change more to the save flows.”
+  - “Now explain the open flows. Why do we need that message in mixed selection? Why do we need that checkbox to allow editable? When does that happen? Please actually explain the core thing we're trying to solve here.”
+- 2026-12-30T11:08Z blocked: Waiting for the owner’s view on the Open examples. Save is approved. Installed use still needs T935 and T1701.
+- 2026-12-30T11:12Z unblocked: The owner asked which systems have read-only documents and which show a choice in Open.
+- 2026-12-30T11:12Z The owner, December 30, 2026 UTC
+  - “1. Do all OSes support readonly files like this? I guess it would only be the case on removable drives, I don't think rouge itself should support readonly files in the user's documents.”
+  - “2. Do other OSes ever give that sort of readonly permission thing? I think it's confusing, it's a pattern users are not used to. Is there prior art of this?”
+- 2026-12-30T11:13Z blocked: Waiting for the owner’s view on keeping Open read-only under Options for files or limiting the choice to folders. Save remains approved.
+- 2026-12-30T11:18Z unblocked: The owner approved the checked box and proposed a conditional Read Only column in Open.
+- 2026-12-30T11:19Z The owner, December 30, 2026 UTC
+  - “Ok you can keep the checkbox as it is with "Allow changes to the original file". Checked by default.”
+  - “But then the mixed case makes no sense to me... if one file is readonly, you open all of them as readonly? The is the trickiest UX I've ever seen. Even that message with the actual file names is convoluted. I would just maybe show it in the list: add a readonly column when at least one file is readonly (only in this dialog) this way the user knowns, and the app can display an error when it tries to save.”
+- 2026-12-30T11:19Z The T1718 interface sends one answer for a selection. Asked Kit and OS whether the writable files can keep their individual permissions. Trying the column with sample files only. Live access stays unchanged.
+- 2026-12-30T11:20Z The owner, December 30, 2026 UTC
+  - “And where were you thinking of adding "options" to this dialog anyway?”
+  - The proposed position was the left end of the button row. The checked box stays visible instead.
+- 2026-12-30T11:20Z OS confirmed the mixed selection is feasible in T2782. The OS change must be in the same image as the T935 change or earlier so every selected item arrives. Check a writable and a read-only file together with the box on, with it off and with a viewer. The change is still a proposal.
+- 2026-12-30T11:23Z The owner, December 30, 2026 UTC
+  - “Ok. We've spent too much time on this. Ship it.”
+- 2026-12-30T11:23Z I checked 251136f7f7 on kit/t659-save-layout. At 680 × 360, Last light alone is marked Read Only. Checked allows changes only to Dawn. Unchecked protects both. Documents hides the column. The 60 images outside Open match the previous round at both scales and in both themes.
+  - The approval ends the design round. The owner did not review a numbered iteration 17. Installed permissions still require T2782 and T935.
+- 2026-12-30T11:24Z OS started T2782 on base/mixed-open. Kit confirmed T935 will follow. Keeping the installed listener off until T1701 and the installed trial. Bringing the approved Save layout into the actual chooser separately on kit/t659-ship from joint-81.
+- 2026-12-30T11:25Z started: Bringing the approved compact and expanded Save forms into the live Files dialog and checking the existing review and refusal flows.
+- 2026-12-30T11:28Z Split Save fields from the buttons so the same form sits above the list in Browse and above Where in compact mode. Both forms use the requester’s File Type choices and keep All Files.
+  - The compact window now starts at 440 × 183 pt, or 440 × 223 pt with File Type. A suggested path and a disk status each get their own space.
+- 2026-12-30T11:30Z The recorded chooser exceeded 10 seconds under load. With a longer diagnostic deadline both trees passed, the updated one in 10.56 seconds and joint-81 in 9.48.
+  - The nearest local native module differs in 21 inputs, so I’m checking compiled layout styles and input with the recording host. No native build or download.
+- 2026-12-30T11:33Z The recorded chooser passed in 5.34 seconds at the original 10-second limit. It checks the four form variants, File Type and All Files across Browse, and a suggested destination with a filter.
+  - Files type checking and the component rules passed. Of 30 related request checks, 29 passed and one Linux byte-name case skipped on the Mac.
+  - The new canvas examples are Simple Save with File Type and Save with File Type. Native pictures and installed use remain unverified.
+- 2026-12-30T11:33Z Signed local commit 2443492ae2 on kit/t659-ship, based on joint-81. Only six Files sources and checks changed. The worktree is clean, ready for the Apps coordinator.
+  - No push, workflow, live listener or permission change. File Type keeps the existing request filter semantics, including the filename exactly as entered.
+- 2026-12-30T11:39Z started: Integrating the approved Open design on kit/t659-ship and checking which per-file access details Kit supplies. The installed listener stays off.
+- 2026-12-30T11:40Z Kit passes the requested default and accepts the final access choice. Its current folder and identity results do not tell Files which files are read-only.
+  - Asked for a check on the open folder that distinguishes a readable but unwritable file from a missing or unreadable one. The checkbox and request handling can proceed independently.
+- 2026-12-30T11:40Z The T1746 Linux trial confirms the existing public regular-file reader is enough. I’ll check W_OK only while its descriptor is held and discard stale results. No new Kit call needed for local files.
+- 2026-12-30T11:40Z Reviewed 2443492ae2. Both Save layouts share File Type and forward the typed filename. The compact window reserves space for the filter from its first frame. The native check still needs a matching module.
+  - OS found the same 14 results with and without its proposed portal patch in T2782. The remaining check is on the image. For Open I supplied T1746’s Linux measurement with four readers. Check the held files, withdraw stale results, and leave actual permissions to the portal.

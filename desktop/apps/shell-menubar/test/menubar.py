@@ -64,6 +64,9 @@ window, test/app/shell.tsx in the components' tests):
   estimate, where no time is said; "Battery Settings…" is there only once Settings is installed, and
   starts it; the item goes with the service and comes back with it; there is none where the service
   says the computer has no battery, nor where there is no service;
+- what is lit of a pressed item leaves bar between it and its neighbors, and over and under (T2745);
+- every item takes a press on the top row and the lowest one, with no point between two of a row (T2768);
+- the desktops' dots fade as they come and go (T2756), read and pictured with the motions' clock slowed;
 - the sign that the microphone is in use (T110), over a stand-in of the permissions service
   (com.rougeos.Permissions, method Uses): none while nothing records, one that waits or was refused
   and another device's use drawing none; orange and first of the status while a program records, with
@@ -86,14 +89,14 @@ headless session:
     python3 ../desktop/apps/shell-menubar/test/menubar.py     # after building the bar and test/app/shell.tsx
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import contextlib, errno, fcntl, json, os, re, select, shutil, socket, subprocess, sys, tempfile, threading, time, traceback
+import contextlib, errno, fcntl, json, math, os, re, select, shutil, socket, subprocess, sys, tempfile, threading, time, traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
 COMPONENTS_TEST = os.path.join(KIT, "packages", "components", "test")
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, COMPONENTS_TEST)
-from kitapp import CLI, NODE, App, InspectError, centre, find, ids, pointer  # noqa: E402
+from kitapp import CLI, NODE, App, InspectError, centre, find, ids, pointer, results_folder  # noqa: E402
 from checks import check, failures  # noqa: E402
 from driving import typed  # noqa: E402
 from shell import colour_at, log_tail, near, output_size, pixels, shown_surface, sway, window, window_y_once_moved  # noqa: E402
@@ -523,6 +526,114 @@ def no_display_check():
           starts)
 
 
+def full_height(bar, ours):
+    """Every item of the bar takes a press on the screen's top row and on the bar's lowest one, and no point
+    between two items of a row is none's (T2768)."""
+    def items():
+        found = []
+
+        def walk(node):
+            x, y, w, h = node.get("bounds") or (0, HEIGHT, 0, 0)
+            if node.get("role") == "button" and y < HEIGHT and not str(node.get("id", "")).startswith(("bar-now-playing", "kit-popup")):
+                found.append((x, y, w, h, str(node.get("id", ""))))
+            for child in node.get("children", []):
+                walk(child)
+
+        walk(bar.tree())
+        return sorted(found)
+
+    found = items()
+    short = [(id, y, h) for _, y, _, h, id in found if y > 0 or y + h < HEIGHT]
+    # Items that stand by each other (a row's): the next one starts where this one ends. Farther than a shape's
+    # own room is bar between two parts, which is nobody's.
+    holes = [(a[4], b[4], round(b[0] - a[0] - a[2], 2)) for a, b in zip(found, found[1:]) if 0.01 < b[0] - a[0] - a[2] <= 8]
+
+    def is_open(id):
+        return "expanded" in ((find(bar.tree(), id) or {}).get("states") or [])
+
+    def until(want):
+        end = time.monotonic() + 5
+        while not want() and time.monotonic() < end:
+            time.sleep(0.05)
+        return bool(want())
+
+    def desktop_asked():
+        asked, end = b"", time.monotonic() + 2
+        while b'"desktop"' not in asked and time.monotonic() < end:
+            if select.select([ours], [], [], 0.2)[0]:
+                asked += ours.recv(4096)
+        return b'"desktop"' in asked
+
+    missed, spilled = [], []
+    for x, _, w, _, id in found:
+        for y in (0, HEIGHT - 1):
+            pointer("move", int(x + w / 2), y)
+            time.sleep(0.1)
+            pointer("click")
+            if id.startswith("menu-bar-desktop-"):
+                if not desktop_asked():
+                    missed.append((id, y))
+                continue
+            if not until(lambda: is_open(id)):
+                missed.append((id, y))
+                continue
+            time.sleep(0.4)
+            # What is lit is the shape alone (T2745): the bar between two of them, and over and under, stays black.
+            # (A title and the system menu's mark have all of the bar between them and the next on that side.)
+            left = [] if id.startswith(("menu-bar-system", "menu-bar-app-menu")) else [(int(x), HEIGHT // 2)]
+            points = [*left, (math.ceil(x + w) - 1, HEIGHT // 2), (int(x + w / 2), 0), (int(x + w / 2), HEIGHT - 1)]
+            colours = [colour_at(*point) for point in points]
+            if not all(near(colour, (0, 0, 0), 8) for colour in colours):
+                spilled.append((id, colours))
+            # A second press there closes it.
+            pointer("click")
+            if not until(lambda: not is_open(id)):
+                missed.append((id, y, "stayed open"))
+    check("menubar.full-height", len(found) >= 6 and not short and not holes and not missed,
+          {"items": [id for *_, id in found], "short": short, "holes": holes, "missed": missed})
+    check("menubar.pressed-shapes-apart", not spilled, {"lit past the shape": spilled})
+
+
+def row(numbers, shown):
+    """The feed's word of these desktops."""
+    return {"focus": None, "area": {"end": 0, "backs": 0}, "desktops": {"all": numbers, "inSight": shown}}
+
+
+def fade_checks(bar, ours):
+    """The desktops' dots fade in as they come and out as they go (T2756): the light of the last dot's
+    place, read as the clock of the motions runs slowly, and the pictures of the way there for a
+    person. Last of the checks: what follows a slowed clock is slow to come to rest."""
+    def fade(numbers, name):
+        """The most light in the dots' place, over some moments of the change to `numbers`."""
+        send(ours, row(numbers, 1))
+        lights = []
+        for moment in range(8):
+            _, _, px = pixels((place[0], 0, place[1], HEIGHT))
+            lights.append(max(px))
+            subprocess.run(["grim", "-g", f"{place[0] - 40},0 {place[1] + 80}x{HEIGHT}", os.path.join(results_folder(), f"desktop-dots-{name}-{moment}.png")], timeout=10, check=True)
+            time.sleep(0.4)
+        return lights
+
+    send(ours, row([1, 7], 1))
+    label_once(bar, "menu-bar-desktop-2", "Desktop 2")
+    time.sleep(1)  # the row takes its place on a spring
+    left, _, width, _ = find(bar.tree(), "menu-bar-desktops")["bounds"]
+    place = (int(left), int(width))
+    send(ours, row([1], 1))
+    label_once(bar, "menu-bar-desktops", None)
+    time.sleep(1)
+    bar.inspect.call("motion_scale", scale=0.05, surface="menu-bar")
+    coming = fade([1, 7], "come")
+    time.sleep(4)
+    going = fade([1], "go")
+    time.sleep(4)
+    bar.inspect.call("motion_scale", scale=None, surface="menu-bar")
+    # The dot in sight is white, the others faint: between nothing and white, something on the way.
+    between = lambda lights: any(40 < light < 215 for light in lights)
+    check("menubar.desktops-fade", between(coming) and between(going) and coming[-1] > 215 and going[-1] < 40,
+          {"the most light, coming": coming, "going": going})
+
+
 def main():
     no_display_check()
     w = window()
@@ -603,14 +714,16 @@ def main():
         label_once(bar, "menu-bar-app-menu-name", None)
 
         # The desktops.
-        def row(numbers, shown):
-            return {"focus": None, "area": {"end": 0, "backs": 0}, "desktops": {"all": numbers, "inSight": shown}}
+        send(ours, row([1, 7], 1))
+        label_once(bar, "menu-bar-desktop-2", "Desktop 2")
         send(ours, row([1], 1))
-        time.sleep(0.3)
+        # (The row is there while it fades out.)
+        label_once(bar, "menu-bar-desktops", None)
         alone = find(bar.tree(), "menu-bar-desktops")
         send(ours, row([1, 7, 9], 7))
         third = label_once(bar, "menu-bar-desktop-3", "Desktop 3")
         chosen = ["selected" in (find(bar.tree(), f"menu-bar-desktop-{n}").get("states") or []) for n in (1, 2, 3)]
+        time.sleep(1)  # the dots take their places on a spring
         at = find(bar.tree(), "menu-bar-desktop-3")["bounds"]  # the bar is at the screen's corner
         x0, y0 = at[0] + at[2] / 2, at[1] + at[3] / 2
         pointer("move", int(x0), int(y0))
@@ -623,6 +736,12 @@ def main():
         said = [line for line in asked.decode().split("\n") if '"desktop"' in line]
         check("menubar.desktops", not alone and third == "Desktop 3" and chosen == [False, True, False] and said == ['{"desktop":9}'],
               {"with one": bool(alone), "the third of three": third, "shown": chosen, "pressed": said})
+        # A press anywhere over the bar's height is an item's (T2768), with all of them there.
+        send(ours, {"focus": {"app_id": "com.rougeos.Tasks", "title": "Tasks"}})
+        label_once(bar, "menu-bar-app-menu-name", "Tasks")
+        full_height(bar, ours)
+        send(ours, {"focus": None})
+        label_once(bar, "menu-bar-app-menu-name", None)
         # The Control Center's surface goes with the area. A tree read just then still names it, and fails.
         send(ours, {"focus": None, "area": None, "desktops": None})
         end = time.monotonic() + 5
@@ -826,6 +945,7 @@ def main():
 
         battery_checks(bar, utc, upower, image)
         recording_checks(bar, uses, image)
+        fade_checks(bar, ours)
         utc.stop()
         utc = None
         wake_checks(utc_sound, image)

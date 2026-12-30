@@ -726,6 +726,11 @@ Shift-Control-Tab as an app's shortcuts, from a field and with nothing focused, 
 as before. The keys are posted through the system (`mac_input.py`). UNJUDGED, with why, where a press or
 a key did not reach the window. About 15 s.
 
+Another, `os.mac.document-tab` (T791; `packages/components/test/document_tab_mac.py`), holds the keys of
+a document's editor: Tab types a tab there, Control-Tab goes on to the next control and Shift-Tab goes
+back, neither writing anything. The keys are posted through the system (`mac_input.py`). UNJUDGED, with
+why, where a press or a key did not reach the window.
+
 Another, `os.mac.several` (T820; `packages/components/test/several_windows_mac.py`), opens two windows of
 the app that the Linux part `several-windows` uses, and holds what is AppKit's in each: its own three
 buttons, one of them off in one window and on in the other, which of the two is in front, and the app's

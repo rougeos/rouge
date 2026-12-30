@@ -39,6 +39,8 @@ export { TextInput, type TextInputProps } from "./textInput.tsx";
 export { PasswordInput, type PasswordInputProps } from "./passwordInput.tsx";
 export { RecoveryKeyText, type RecoveryKeyTextProps } from "./recoveryKeyText.tsx";
 export { TextArea, type TextAreaProps } from "./textArea.tsx";
+export { DocumentEditor, type DocumentEditorProps } from "./documentEditor.tsx";
+export { plainDocument, readDocument, type DocumentContent, type DocumentLine } from "./readDocument.ts";
 export { WindowFrame, type WindowFrameProps } from "./windowFrame.tsx";
 export { WindowControl, type WindowControlProps } from "./windowControl.tsx";
 export { WindowTitle, type WindowTitleProps } from "./windowTitle.tsx";
