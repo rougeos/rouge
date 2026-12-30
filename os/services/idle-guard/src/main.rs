@@ -350,7 +350,8 @@ impl Guard {
             return Ok(true);
         };
         if !std::mem::replace(&mut self.battery.waits, true) {
-            rouge_peer::log!("rouge-idle-guard: the battery is low; no {what} while {who} holds it");
+            let not = if what == "shutdown" { "not turned off" } else { "not asleep again" };
+            rouge_peer::log!("rouge-idle-guard: the battery is low; {not} while {who} holds it");
         }
         Ok(false)
     }

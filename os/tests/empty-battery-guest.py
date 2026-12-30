@@ -79,7 +79,7 @@ def asleep():
     # now; or some seconds off, and the wake is somebody's.
     early = during.pop("early", False)
     if during.pop("clock", False) or early:
-        write("/run/rouge/sleep/alarm", f"{int(uptime()) + (10 if early else 2)}\n")
+        write("/run/rouge/sleep/alarm", f"{int(uptime()) + (7 if early else 2)}\n")
         write(f"{DIR}/during", json.dumps(during))
     time.sleep(3)
     with open(SUCCESS) as f:
