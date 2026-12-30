@@ -874,6 +874,33 @@ shares no build with the renderer.
   - What takes a picture of the screen may have the desktop as it is without one, and not dimmed. (As for the lock:
     nothing but the test tool can take one today.)
   - A name that is empty, longer than 64 characters or has control characters makes it one that is not shown.
+- **The question whether it is really the person** (T2530, D475; the same code): an app asks, and the person types
+  their own password. The line has `sure` (how sure the computer is of the app's name) and `app`, and `by` is the
+  person alone. A `what` that is not known gets the general sentence. `test/reauthentication-lines.jsonl` has every
+  line and whole conversations.
+  - **The catalogue's name is in the sentence only where the line brings it** (`app_name`, a name as the others are
+    bounded). A `catalogue` line without it is drawn and heard as `app_says`: an app's installed desktop entry can be
+    written by others, so what is read from it is only the app's word.
+  - **It has the keys at once only where a window of the asking app has them,** known by the Flatpak sandbox that the
+    window's program came through and never by what the window says of itself; a program outside a sandbox is never
+    in front, nor is any app while a list, a move, a drag or a menu's item is under way. Else the keys go on to the
+    window, or the surface of the shell's, that had them, until the person presses the card. Where the desktop's own
+    had them (the launcher, the dock, a list to choose from) they are nobody's. The pointer is the question's either
+    way, and what would switch, close, minimize or hide reaches no window and does nothing. The keys that change
+    the keyboard layout (Control-Space, 한/영) are typing, and go where the typing goes.
+  - **A press on the card takes the keys at once, also before the question counts them:** they are nobody's until it
+    does.
+  - **A key counts for a question only where that question has the keys.** After one that had them ends by itself,
+    keys are nobody's until a pause of 0.7 s in them or a press. A question that comes meanwhile without the keys
+    leaves that as it is.
+  - **After a card ends by itself,** a press where it was is nobody's for 1 s, and the keys after such a press for
+    1.7 s more.
+  - **After it the keyboard is on something that stands:** where its window is gone or unmapped, or nobody had it,
+    the next window has it.
+  - An administrator's question ends an app's: the service says `ended`, then asks. Where the password for the
+    app's is still with the service, the administrator's waits for that answer, which counts for nothing, and is
+    shown then; meanwhile what is typed is nobody's until a pause of 0.7 s, and then the window's.
+  - All else is as for an administrator's.
 - **Nobody at the screen** (T2205; `src/unused.rs`). The person's time is `lockAfter` in
   `~/config/desktop/screen.json` (30 to 86400 seconds, or `"never"`; not there, and anything else, is
   600), followed while the compositor runs.

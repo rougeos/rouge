@@ -1,12 +1,12 @@
-// The surface with a question for an administrator (T2380): over all of the display that the compositor names,
+// The surface with a question for a password (T2380, T2530): over all of the display that the compositor names,
 // clear around the question, as the compositor dims what is behind. It takes every press there, and has no
-// keyboard.
+// keyboard. Of one that an app asks, only the card takes the pointer: a press beside it gives it no keys.
 import type { FC } from "react";
 import { ShellSurface } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { AdministratorQuestion } from "./administratorQuestion.tsx";
 import { Heard } from "./heard.tsx";
-import type { AdministratorQuestion as Question } from "./lockLine.ts";
+import type { AskedQuestion as Question } from "./lockLine.ts";
+import { AskedQuestion } from "./askedQuestion.tsx";
 import { useDrawnSize } from "./useDrawnSize.ts";
 
 //
@@ -43,10 +43,10 @@ export const QuestionDisplay: FC<QuestionDisplayProps> = props => {
   const { box, size } = useDrawnSize(QUESTION, onDrawn);
 
   return (
-    <ShellSurface name={QUESTION} display={question.screen} isDisplayRequired level="aboveAll" keyboard="never">
+    <ShellSurface name={QUESTION} display={question.screen} isDisplayRequired level="aboveAll" keyboard="never" pointer={question.app ? "regions" : undefined}>
       <Layout ref={box} role="none">
         <Heard key={question.number}>
-          {size ? <AdministratorQuestion question={question} onSubmit={onSubmit} /> : undefined}
+          {size ? <AskedQuestion question={question} onSubmit={onSubmit} /> : undefined}
         </Heard>
       </Layout>
     </ShellSurface>
