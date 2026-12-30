@@ -8,6 +8,9 @@ import { SIGN_IN } from "@rouge-kit/lock-look";
 import { fake, Fakes } from "@rouge-kit/react";
 import type { WifiRow } from "@rouge-kit/shell-controls/wifiModel";
 import type { SystemChange } from "@rouge-kit/shell-menubar/overlay";
+import { NoticeBanner } from "@rouge-kit/shell-notices/noticeBanner";
+import { noticeView } from "@rouge-kit/shell-notices/noticeView";
+import { tiwi } from "@rouge-kit/style";
 import type { Between, LockLayouts, LockState, PasswordSet } from "./lockLine.ts";
 import { LockScreen } from "./lockScreen.tsx";
 import { SCREEN } from "./lockStatus.tsx";
@@ -91,22 +94,46 @@ interface ScreenProps {
   readonly isOther?: boolean;
   /** Given: the menu of the networks is open, with these. */
   readonly networks?: KnownNetworksController;
+  /** The battery's charge, where it is not the usual one. */
+  readonly charge?: number;
   /** The menu of the keyboard layouts is open. */
   readonly isChoosingLayout?: boolean;
 }
+
+const WARNED = noticeView({
+  id: 1, kind: "battery", app: "", appKey: "", title: null, body: null, data: JSON.stringify({ percent: 10, minutes: 14, offPercent: 3 }), posted: NOW.getTime(), isSeen: 0,
+}, new Map(), new Map(), NOW.getTime());
+
+//
+// Style.
+//
+
+const Over = tiwi.view`
+  relative
+  w-[1440px]
+  h-[900px]
+`;
+
+// Where the desktop's banners are, under the locked screen's bar.
+const Warning = tiwi.view`
+  absolute
+  top-[72px]
+  end-8
+  w-[360px]
+`;
 
 //
 // Component.
 //
 
 const Screen: FC<ScreenProps> = props => {
-  const { state, change, between, gone, isOther, networks, isChoosingLayout } = props;
+  const { state, change, between, gone, isOther, networks, charge, isChoosingLayout } = props;
   const leaving = gone === undefined ? undefined : { ...SIGN_IN, at: gone, isFadedAround: true };
   const opened = networks ? [fake(useKnownNetworks, () => networks), fake(useBarKeys, () => useOpened("lock-network"))]
     : isChoosingLayout ? [fake(useBarKeys, () => useOpened("lock-layout"))] : [];
 
   return (
-    <Fakes fakes={[...fakes, fake(useLevel, () => ({ change, isShown: change !== undefined })), fake(useLockMove, () => ({ leaving })), ...opened]}>
+    <Fakes fakes={[...fakes, ...(charge === undefined ? [] : [fake(useBattery, () => ({ battery: { level: charge, state: "discharging" as const } }))]), fake(useLevel, () => ({ change, isShown: change !== undefined })), fake(useLockMove, () => ({ leaving })), ...opened]}>
       <Preview>
         <LockScreen w={W} h={H} state={{ ...LOCKED, ...state, between: between && { ...BETWEEN, ...between } }} isMain={!isOther} onSubmit={noop} onChoose={noop} />
       </Preview>
@@ -121,6 +148,16 @@ const Screen: FC<ScreenProps> = props => {
 const OPTIONS = { group: GROUP, size: [W, H] as [number, number], padding: 0 };
 
 export const Locked = entry("Locked", () => <Screen />, OPTIONS);
+export const LowBattery = entry("Low battery on the locked screen", () => (
+  <Over role="none">
+    <Screen charge={10} />
+    <Warning role="none">
+      <Fakes fakes={fakes}>
+        <NoticeBanner notice={WARNED} hasKeyboard={false} testID="lock-battery-warning" onOpen={noop} onExpire={noop} onClear={noop} />
+      </Fakes>
+    </Warning>
+  </Over>
+), { ...OPTIONS, group: "Desktop/Battery Warning" });
 export const Typed = entry("Typed, with Caps Lock", () => <Screen state={{ typed: 7, isCapsLockOn: true }} />, OPTIONS);
 export const Checking = entry("Checking", () => <Screen state={{ typed: 13, check: "checking" }} />, OPTIONS);
 export const Incorrect = entry("Incorrect password", () => <Screen state={{ check: "wrong" }} />, OPTIONS);

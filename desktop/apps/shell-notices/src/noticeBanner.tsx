@@ -1,7 +1,7 @@
 // A notice as a banner, held for its time. The time starts when the banner appears and again when
 // the pointer leaves it; while the pointer is over it, it waits (hover, named in
 // kit/design/notifications.md: a banner must not leave from under the pointer), and while the banners
-// have the keyboard. A critical one stays until answered.
+// have the keyboard. A pressing one stays until answered.
 import { useEffect, useState, type FC } from "react";
 import { NoticeCard } from "./noticeCard.tsx";
 import { NoticeTile } from "./noticeTile.tsx";
@@ -38,12 +38,12 @@ export const NoticeBanner: FC<NoticeBannerProps> = props => {
   const { notice, hasKeyboard, testID, onOpen, onExpire, onClear } = props;
   const [isOver, setIsOver] = useState(false);
   useEffect(() => {
-    if (isOver || hasKeyboard || notice.isCritical) {
+    if (isOver || hasKeyboard || notice.isStaying) {
       return;
     }
     const timer = setTimeout(() => onExpire(notice.id), BANNER_MS);
     return () => clearTimeout(timer);
-  }, [isOver, hasKeyboard, notice.id, notice.isCritical]);
+  }, [isOver, hasKeyboard, notice.id, notice.isStaying]);
 
   return (
     <NoticeCard

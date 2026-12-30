@@ -30,6 +30,7 @@
   },
   "devDependencies": {
     "@rouge-kit/canvas": "*",
-    "@rouge-kit/cli": "*"
+    "@rouge-kit/cli": "*",
+    "@rouge-kit/shell-notices": "*"
   }
 }

@@ -4,7 +4,7 @@ import { formatDate, formatTime, plural, select, t, type Text } from "@rouge-kit
 import type { AppIconFile } from "@rouge-kit/system";
 import { DiskText, diskName } from "@rouge-kit/system/disks";
 import type { NoticeCardAction } from "./noticeCard.tsx";
-import { CRITICAL, dataOf, type NoticeData, type NoticeKind, type NoticeRow } from "./rules.ts";
+import { CRITICAL, dataOf, PRESSING, type NoticeData, type NoticeKind, type NoticeRow } from "./rules.ts";
 
 //
 // Types.
@@ -24,6 +24,8 @@ export interface NoticeView {
   readonly time: Text;
   readonly actions: readonly NoticeCardAction[];
   readonly isCritical: boolean;
+  /** Its banner stays until it is answered. */
+  readonly isStaying: boolean;
   readonly isUnread: boolean;
   /** Whether a press on the notice does something. */
   readonly isOpenable: boolean;
@@ -65,8 +67,25 @@ function diskWords({ disk: told, what, isReopened }: NoticeData): Pick<NoticeVie
   }
 }
 
+/** What is left, when the computer turns itself off, and what to do. */
+function batteryWords({ percent, minutes, offPercent }: NoticeData, isNearlyEmpty: boolean): Pick<NoticeView, "title" | "body"> {
+  const title = isNearlyEmpty ? t`Battery is almost empty` : t`Battery is low`;
+  // Before the base's service is read, only the charge is known.
+  if (offPercent === undefined) {
+    return { title, body: percent === undefined ? t`Plug in the power adapter.` : t`${plural(percent, { other: "#" })}% is left. Plug in the power adapter.` };
+  }
+  const left =
+    minutes !== undefined ? t.string`${plural(minutes, { one: "About # minute left.", other: "About # minutes left." })}`
+    : percent !== undefined ? t.string`${percent}% left.`
+    : "";
+  const advice = isNearlyEmpty
+    ? t.string`Connect the charger now. The computer turns off at ${offPercent}%.`
+    : t.string`Connect the charger. The computer turns off at ${offPercent}%.`;
+  return { title, body: left === "" ? advice : t`${left} ${advice}` };
+}
+
 function words(row: NoticeRow, appName: string): Pick<NoticeView, "title" | "body"> {
-  const { bytes = 0, percent, network: name = "", apps: count = 0, gone = 0 } = dataOf(row);
+  const { bytes = 0, network: name = "", apps: count = 0, gone = 0 } = dataOf(row);
   const isSmall = bytes < 1e9;
   const size = isSmall ? Math.round(bytes / 1e6) : Math.round(bytes / 1e8) / 10;
   const unit = isSmall ? t({ note: "Megabytes, after a number" })`MB` : t({ note: "Gigabytes, after a number" })`GB`;
@@ -94,10 +113,8 @@ function words(row: NoticeRow, appName: string): Pick<NoticeView, "title" | "bod
     case "joinFailed":
       return { title: t`Couldn’t Join ${name}`, body: "" };
     case "battery":
-      return {
-        title: t`Battery is low`,
-        body: percent === undefined ? t`Plug in the power adapter.` : t`${plural(percent, { other: "#" })}% is left. Plug in the power adapter.`,
-      };
+    case "batteryOut":
+      return batteryWords(dataOf(row), row.kind === "batteryOut");
   }
 }
 
@@ -118,6 +135,7 @@ export function noticeView(row: NoticeRow, names: ReadonlyMap<string, string>, i
       : row.kind === "appsLeft" ? [{ id: "open", label: t`Open` }, { id: "dismiss", label: t`Not Now` }]
       : [],
     isCritical: CRITICAL.has(row.kind),
+    isStaying: PRESSING.has(row.kind),
     isUnread: row.isSeen === 0,
     isOpenable: hasApp,
   };

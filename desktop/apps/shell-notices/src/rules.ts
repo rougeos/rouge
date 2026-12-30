@@ -35,7 +35,7 @@ import type { Row, Store, Table } from "@rouge-kit/shell-db";
 // Types.
 //
 
-export type NoticeKind = "appQuit" | "changesLost" | "spaceLow" | "spaceOut" | "battery" | "joinFailed" | "appsLeft" | "disk";
+export type NoticeKind = "appQuit" | "changesLost" | "spaceLow" | "spaceOut" | "battery" | "batteryOut" | "joinFailed" | "appsLeft" | "disk";
 
 /** What the notices keep, in a file that no backup has (the desktop's database, @rouge-kit/shell-db).
  *  A row of an app's notice has the app, the app's id for it, its title and its body; buttons and a
@@ -74,8 +74,11 @@ export type NoticeRow = Row & {
 export interface NoticeData {
   /** Of little space: the bytes that can still be written. */
   readonly bytes?: number;
-  /** Of the battery: its charge, 0 to 100. */
+  /** Of the battery: its charge, 0 to 100, the minutes until it is empty, and the percent at which
+   *  the computer turns itself off. */
   readonly percent?: number;
+  readonly minutes?: number;
+  readonly offPercent?: number;
   /** Of a join that failed: the network's name, as it is shown. A notice with one is never written to the file. */
   readonly network?: string;
   /** Of the offer: how many apps it opens, and how many of those that were open have been removed. */
@@ -130,13 +133,17 @@ export interface Notices {
 // Constants.
 //
 
-/** These stay until answered and show through Do Not Disturb. By the kind alone: no row, message
- *  or app can make a notice one of them. */
-export const CRITICAL: ReadonlySet<NoticeKind | null> = new Set<NoticeKind>(["changesLost", "spaceOut", "battery", "disk"]);
+/** These are drawn as urgent: a red tile and title, and said at once. By the kind alone: no row,
+ *  message or app can make a notice one of them. */
+export const CRITICAL: ReadonlySet<NoticeKind | null> = new Set<NoticeKind>(["changesLost", "spaceOut", "batteryOut", "disk"]);
+
+/** These stay until answered and show through Do Not Disturb: the urgent ones, and a low battery,
+ *  which a banner that leaves would not tell. */
+export const PRESSING: ReadonlySet<NoticeKind | null> = new Set<NoticeKind | null>([...CRITICAL, "battery"]);
 
 /** The offer is no critical notice, and yet the lock must not take its one banner: it asks a
  *  question, at the sign-in. Do Not Disturb holds it back as any other. */
-const isHeldForUnlock = (kind: NoticeKind | null | undefined, isQuiet: boolean) => CRITICAL.has(kind ?? null) || (kind === "appsLeft" && !isQuiet);
+const isHeldForUnlock = (kind: NoticeKind | null | undefined, isQuiet: boolean) => PRESSING.has(kind ?? null) || (kind === "appsLeft" && !isQuiet);
 
 /** How long a notice is kept (the owner's question on T1599 is open: written here alone). */
 export const KEPT_MS = 7 * 24 * 60 * 60_000;
@@ -277,10 +284,10 @@ export function createNotices(store: Store, now: () => number, answerOffer: (wor
       }
       return;
     }
-    if (isColumnOpen || (doNotDisturb() && !CRITICAL.has(row.kind))) {
+    if (isColumnOpen || (doNotDisturb() && !PRESSING.has(row.kind))) {
       return;
     }
-    if (isGameMode && !CRITICAL.has(row.kind)) {
+    if (isGameMode && !PRESSING.has(row.kind)) {
       hold([...held().filter(id => id !== row.id), row.id]);
       return;
     }
@@ -290,7 +297,7 @@ export function createNotices(store: Store, now: () => number, answerOffer: (wor
     const next = [row.id, ...banners.filter(id => id !== row.id && !isOfTheSame(all.get(id)))];
     if (next.length > BANNERS_AT_ONCE) {
       // The oldest goes to the column at once: one that may go there before one that waits.
-      const oldest = [...next].reverse().find(id => !CRITICAL.has(all.get(id)?.kind ?? null)) ?? next[next.length - 1];
+      const oldest = [...next].reverse().find(id => !PRESSING.has(all.get(id)?.kind ?? null)) ?? next[next.length - 1];
       next.splice(next.indexOf(oldest!), 1);
     }
     show(next);
@@ -599,7 +606,7 @@ export function createNotices(store: Store, now: () => number, answerOffer: (wor
     setDoNotDisturb: whole(isOn => {
       if (isOn) {
         store.put("settings", { id: "doNotDisturb", value: "on" });
-        const critical = new Set(rows().filter(row => CRITICAL.has(row.kind)).map(row => row.id));
+        const critical = new Set(rows().filter(row => PRESSING.has(row.kind)).map(row => row.id));
         show(banners.filter(id => critical.has(id)));
       } else {
         store.remove("settings", "doNotDisturb");
