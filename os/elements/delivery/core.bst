@@ -12,13 +12,17 @@
 # apps (delivery/repo.bst: Software and the TEST app), and Cosmos
 # (delivery/cosmos.bst) with the web engine's extension (delivery/web-engine.bst).
 # Those two are not in delivery/repo.bst: the engine is not our build of
-# Chromium yet and may not be published, and it shuts no page in.
+# Chromium yet and it shuts no page in. It is on the TEST/dev image only (D570),
+# never on a product image, and nobody signs in to an account with it until
+# pages are shut in (T2732).
 #
 # An app is in it only when its whole metadata is what its list under
 # files/delivery/core/rights says: a new right, or a new app, stops the build.
-# License texts: none. It builds nothing: each app and the framework carry theirs in
+# License texts: it builds nothing. Each app and the framework carry theirs in
 # their files (delivery/test-app.bst, delivery/framework.bst), and the
-# Platform's pieces are the image's own files, whose texts are in it.
+# Platform's pieces are the image's own files, whose texts are in it. The web
+# engine's two, its licence and Chromium's credits, are also put in the image's
+# own list, /usr/share/licenses/rouge-web-engine (D570).
 #
 # A script element, for one reason: its root can be written. Our Flatpak puts an
 # app under one of our ids in the image's installation and nowhere else (patch
@@ -148,3 +152,8 @@ config:
     install -d "%{install-root}%{core}"
     cp -a "%{core}/." "%{install-root}%{core}/"
     install -Dm644 rouge.conf "%{install-root}%{sysconfdir}/flatpak/installations.d/rouge.conf"
+    for f in LICENSE.txt CREDITS.html; do
+      to="%{install-root}%{datadir}/licenses/rouge-web-engine/$f"
+      install -Dm644 "/delivery/web-engine/files/share/licenses/cef/$f" "$to"
+      [ -s "$to" ] || { echo "the web engine's $f is empty"; exit 1; }
+    done
