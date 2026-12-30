@@ -3,9 +3,9 @@
 // what is sent against the word below, so that the states can be gone through by hand.
 import { useEffect, useState, type FC } from "react";
 import { Pressable, Preview, TextInput } from "@rouge-kit/components";
-import { arrowBigUpDash, arrowRight } from "@rouge-kit/icons";
+import { arrowRight } from "@rouge-kit/icons";
 import { Icon } from "@rouge-kit/components";
-import { GlassLook, LockGlass } from "@rouge-kit/lock-look";
+import { GlassLook, LockGlass, LockPrompt, type GlassVersion } from "@rouge-kit/lock-look";
 import { tiwi } from "@rouge-kit/style";
 import { strings } from "./strings.ts";
 
@@ -26,6 +26,7 @@ export type LiveHint = "none" | "capsLock" | "howToType";
 export type LiveCheck = "ready" | "checking" | "refused" | "passed";
 
 interface LockLiveFieldProps {
+  readonly version: GlassVersion;
   readonly hint: LiveHint;
   readonly hasRing: boolean;
   /** Nothing can be typed now, as while a wait runs. */
@@ -41,9 +42,7 @@ interface LockLiveFieldProps {
 const Layout = tiwi.view`
   flex
   flex-col
-  w-[248px]
   items-center
-  gap-2
 `;
 
 const Place = tiwi.view`
@@ -66,29 +65,12 @@ const Send = tiwi(Pressable)`
   disabled:opacity-disabled
 `;
 
-// The line as the locked screen has it (lockPrompt.tsx).
-const Line = tiwi.view`
-  flex
-  flex-row
-  h-5
-  items-center
-  justify-center
-  gap-1.5
-  text-white
-`;
-
-const Said = tiwi.text`
-  text-xs
-  font-medium
-  text-white
-`;
-
 //
 // Component.
 //
 
 export const LockLiveField: FC<LockLiveFieldProps> = props => {
-  const { hint, hasRing, isClosed, still } = props;
+  const { version, hint, hasRing, isClosed, still } = props;
   const [typed, setTyped] = useState(still?.typed ?? "");
   const [check, setCheck] = useState<LiveCheck>(still?.check ?? "ready");
   const [sent, setSent] = useState("");
@@ -150,18 +132,17 @@ export const LockLiveField: FC<LockLiveFieldProps> = props => {
 
   return (
     <Layout role="none" appearance="dark">
-      {/* A press in here leaves the keys where they are. */}
-      <Place role="none" isFloatingPanel>
-        {/* The field's pane, clear glass as the owner first saw it. */}
-        <GlassLook.Provider value={{ version: "clear", isOpaque: false, isStrong: false }}>
-          <LockGlass isField isFocused={still ? still.hasKeys : hasFocus && !isClosed} />
-        </GlassLook.Provider>
-        {still ? <Preview>{input}</Preview> : input}
-      </Place>
-      <Line role="none">
-        {message === strings.capsLock ? <Icon icon={arrowBigUpDash} size={14} stroke={2} /> : undefined}
-        {message === undefined ? undefined : <Said>{message}</Said>}
-      </Line>
+      {/* The line under it is the locked screen's own. */}
+      <LockPrompt message={message} isCapsLock={message === strings.capsLock}>
+        {/* A press in here leaves the keys where they are. */}
+        <Place role="none" isFloatingPanel>
+          {/* The field's pane: clear glass as the owner first saw it, or the denser one. */}
+          <GlassLook.Provider value={{ version, isOpaque: false, isStrong: false }}>
+            <LockGlass isField isFocused={still ? still.hasKeys : hasFocus && !isClosed} />
+          </GlassLook.Provider>
+          {still ? <Preview>{input}</Preview> : input}
+        </Place>
+      </LockPrompt>
     </Layout>
   );
 };

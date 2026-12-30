@@ -1,27 +1,31 @@
 // The password's field on the lock screen in clear glass, live (T2742; the owner, 2026-12-30: "B clear glass
 // is nice, but let's see an interactive version so that I can see focus/not states."). Click into the field
 // and out of it, Tab to it and away, type, and send with Return or the button. "open" passes; anything else
-// is refused. The entry's controls choose the picture behind, the yellow ring, the hint, and the closed
-// state. The pictures are drawn for this; the shipped screen has the gold.
+// is refused. The entry's controls choose the glass, the picture behind, the line under the field, the yellow
+// ring, and the closed state. The pictures are drawn for this; the shipped screen has the gold.
 import type { FC } from "react";
 import { entry, knob, useKnobs } from "@rouge-kit/canvas";
 import { Column, Preview } from "@rouge-kit/components";
 import { batteryMedium, power, wifi } from "@rouge-kit/icons";
-import { barInset, clockTop, dayTop, LockBar, LockClock, LockDay, LockPerson, PROMPT, promptTop, type LockBarItem } from "@rouge-kit/lock-look";
+import { barInset, clockTop, dayTop, LockBar, LockClock, LockDay, LockInk, LockPerson, PROMPT, promptTop, type GlassVersion, type LockBarItem } from "@rouge-kit/lock-look";
 import { tiwi } from "@rouge-kit/style";
 import { LockLiveField, PASSES, type LiveHint } from "./lockLiveField.tsx";
-import { LockLivePicture, PICTURES, type LivePicture } from "./lockLivePicture.tsx";
+import { LockLivePicture } from "./lockLivePicture.tsx";
+import { inkOver } from "./lockOneLookScreen.tsx";
+import { PICTURE_NAMES, pictureNamed } from "./lockPictureNames.ts";
 import { LOCK_MINUTES, strings } from "./strings.ts";
 
 //
 // Constants.
 //
 
-const W = 1280;
-const H = 800;
+/** Narrow enough to be whole beside the thread in a preview. */
+const W = 1030;
+const H = 680;
 const TOP = promptTop(H, PROMPT.person + PROMPT.gap + PROMPT.field + PROMPT.message);
 const AVATAR = { d: 96, text: 36, line: 44 } as const;
-const HINTS: readonly LiveHint[] = ["none", "capsLock", "howToType"];
+const HINTS: Readonly<Record<string, LiveHint>> = { "Nothing": "none", "Caps Lock is on": "capsLock", "How to start typing": "howToType" };
+const GLASS: Readonly<Record<string, GlassVersion>> = { "Clear (lighter)": "clear", "Dense (darker)": "dense" };
 const noop = () => undefined;
 const BAR: readonly LockBarItem[] = [
   { kind: "status", testID: "battery", label: strings.battery, icon: batteryMedium, text: "82%" },
@@ -69,37 +73,41 @@ const Chip = tiwi.view`
 
 const Live: FC = () => {
   const k = useKnobs({
-    picture: knob<string>("gold", PICTURES),
-    yellowRing: knob<boolean>(false),
-    hint: knob<string>("none", HINTS),
-    closed: knob<boolean>(false),
-    veil: knob<boolean>(true),
+    "Glass version": knob<string>("Clear (lighter)", Object.keys(GLASS)),
+    "Picture": knob<string>(PICTURE_NAMES.gold, Object.values(PICTURE_NAMES)),
+    "Line under the field": knob<string>("Nothing", Object.keys(HINTS)),
+    "Yellow ring when focused": knob<boolean>(false),
+    "Too many tries (field off)": knob<boolean>(false),
+    "Dim the picture by 30%": knob<boolean>(true),
   });
+  const picture = pictureNamed(k["Picture"]);
 
   // `abs`: start, top, end, bottom.
   return (
-    <Screen role="none" style={{ w: W, h: H }}>
-      <LockLivePicture picture={k.picture as LivePicture} w={W} h={H} isVeiled={k.veil} />
-      <Away role="none" focusable takesPointer onPress={noop} />
-      <Across role="none" style={{ abs: [0, clockTop(H), 0, null] }}>
-        <LockClock label={strings.clock} timeID="live-time" minutes={LOCK_MINUTES} hasMoves={false} />
-      </Across>
-      <Across role="none" style={{ abs: [0, clockTop(H) + dayTop(false), 0, null] }}>
-        <LockDay date="Tuesday, March 3" isLarge={false} />
-      </Across>
-      <Across role="none" style={{ abs: [0, TOP, 0, null] }}>
-        <Preview>
-          <LockPerson name="Ada Brennan" color="#3b82c4" size={AVATAR} />
-        </Preview>
-      </Across>
-      <Across role="none" style={{ abs: [0, TOP + PROMPT.person + PROMPT.gap, 0, null] }}>
-        <LockLiveField hint={k.hint as LiveHint} hasRing={k.yellowRing} isClosed={k.closed} />
-      </Across>
-      <LockBar label={strings.controls} testID="live-bar" inset={barInset(16)} items={BAR} />
-      <Chip role="none" style={{ abs: [16, null, null, 16] }}>
-        <How>{`“${PASSES}” passes, anything else is refused. Click beside the field, or Tab, to leave it.`}</How>
-      </Chip>
-    </Screen>
+    <LockInk.Provider value={inkOver(picture, "together", false, false)}>
+      <Screen role="none" style={{ w: W, h: H }}>
+        <LockLivePicture picture={picture} w={W} h={H} isVeiled={k["Dim the picture by 30%"]} />
+        <Away role="none" focusable takesPointer onPress={noop} />
+        <Across role="none" style={{ abs: [0, clockTop(H), 0, null] }}>
+          <LockClock label={strings.clock} timeID="live-time" minutes={LOCK_MINUTES} hasMoves={false} />
+        </Across>
+        <Across role="none" style={{ abs: [0, clockTop(H) + dayTop(false), 0, null] }}>
+          <LockDay date="Tuesday, March 3" isLarge={false} />
+        </Across>
+        <Across role="none" style={{ abs: [0, TOP, 0, null] }}>
+          <Preview>
+            <LockPerson name="Ada Brennan" color="#3b82c4" size={AVATAR} />
+          </Preview>
+        </Across>
+        <Across role="none" style={{ abs: [0, TOP + PROMPT.person + PROMPT.gap, 0, null] }}>
+          <LockLiveField version={GLASS[k["Glass version"]]!} hint={HINTS[k["Line under the field"]]!} hasRing={k["Yellow ring when focused"]} isClosed={k["Too many tries (field off)"]} />
+        </Across>
+        <LockBar label={strings.controls} testID="live-bar" inset={barInset(16)} items={BAR} />
+        <Chip role="none" style={{ abs: [16, null, null, 16] }}>
+          <How>{`“${PASSES}” passes, anything else is refused. Click beside the field, or Tab, to leave it.`}</How>
+        </Chip>
+      </Screen>
+    </LockInk.Provider>
   );
 };
 

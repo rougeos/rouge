@@ -11,7 +11,8 @@ import { arrowBigUpDash, batteryMedium, power, wifi } from "@rouge-kit/icons";
 import { GlassLook, LockBar, LockInk, LockPrompt, LockSubmit, SecretField, type GlassVersion, type LockBarItem, type LockBarKeys } from "@rouge-kit/lock-look";
 import { tiwi } from "@rouge-kit/style";
 import { SomebodyElse } from "../../../../desktop/apps/lock/src/somebodyElse.tsx";
-import { LockLivePicture, PICTURES, type LivePicture } from "./lockLivePicture.tsx";
+import { LockLivePicture, type LivePicture } from "./lockLivePicture.tsx";
+import { PICTURE_NAMES, pictureNamed, SHOWN_PICTURES } from "./lockPictureNames.ts";
 import { inkOver, LockOneLookScreen, SCREEN_STATES, TEXT_LOOKS, type ScreenState, type TextLook } from "./lockOneLookScreen.tsx";
 import { strings } from "./strings.ts";
 
@@ -55,16 +56,32 @@ const W = 1280;
 const H = 800;
 const VERSIONS: readonly GlassVersion[] = ["dense", "clear"];
 const CELL = { w: 272, h: 60 };
-/** How small the screens of the two sheets are drawn: six pictures two by two, and seven in a row. */
-const SMALL = 0.36;
-const SMALLER = 0.208;
-const TEXT_PICTURES: readonly LivePicture[] = [...PICTURES, "split"];
-const TEXT_ROWS: readonly { readonly name: string; readonly text: TextLook }[] = [
-  { name: "Today", text: "today" },
-  { name: "Turns: each text by its own place", text: "ownPlace" },
-  { name: "Turns: all together", text: "together" },
-  { name: "White, with a shade of its shape", text: "shade" },
-];
+/** As wide as is whole beside the thread in a preview; screens two in a row, or one alone, fit it. */
+const WIDE = 1030;
+const PAIR = (WIDE - 8) / 2 / W;
+const ONE = WIDE / W;
+/** A sheet's choices, as its controls call them. */
+const BOTH = "Both, side by side";
+const GLASS: Readonly<Record<string, readonly GlassVersion[]>> = { [BOTH]: VERSIONS, "Dense (darker)": ["dense"], "Clear (lighter)": ["clear"] };
+const VERSION_NAMES: Readonly<Record<GlassVersion, string>> = { dense: "Dense (darker)", clear: "Clear (lighter)" };
+const ALL_PICTURES = "All seven";
+const ALL_TEXTS = "All four, side by side";
+const TEXT_NAMES: Readonly<Record<TextLook, string>> = {
+  together: "Turns light or dark, all texts together",
+  ownPlace: "Turns light or dark, each text by its place",
+  shade: "Stays white, with a shade behind",
+  today: "As today (always white)",
+};
+const STATE_NAMES: Readonly<Record<ScreenState, string>> = {
+  empty: "Nothing typed",
+  typed: "Password typed",
+  checking: "Checking",
+  refused: "Wrong password",
+  capsLock: "Caps Lock on",
+  wait: "Too many tries",
+  menu: "Wi-Fi menu open",
+};
+const stateNamed = (name: string): ScreenState => SCREEN_STATES.find(state => STATE_NAMES[state] === name) ?? "empty";
 const noop = () => undefined;
 
 const ITEMS: readonly LockBarItem[] = [
@@ -101,23 +118,28 @@ const FIELD_ROWS: readonly FieldRow[] = [
 
 interface StatesProps {
   readonly look: Look;
+  readonly pictures: readonly LivePicture[];
 }
 
 interface CloseUpProps {
   readonly version: GlassVersion;
 }
 
-interface SmallScreenProps {
+interface Shot {
+  readonly key: string;
+  readonly caption: string;
   readonly version: GlassVersion;
   readonly picture: LivePicture;
   readonly text: TextLook;
+}
+
+interface ShotsProps {
+  readonly shots: readonly Shot[];
   readonly state: ScreenState;
-  readonly scale: number;
   readonly hasOthers: boolean;
   readonly isStrong: boolean;
   readonly isOpaque: boolean;
   readonly isVeiled: boolean;
-  readonly timeID: string;
 }
 
 //
@@ -135,7 +157,8 @@ const Line = tiwi(Row)`
 `;
 
 const Name = tiwi.text`
-  w-48
+  w-36
+  whitespace-normal
   text-xs
   text-primary
 `;
@@ -146,10 +169,10 @@ const Head = tiwi.text`
   text-secondary
 `;
 
-const ScreenHead = tiwi.text`
-  w-[266px]
-  text-xs
-  text-secondary
+const Grid = tiwi(Row)`
+  flex-wrap
+  w-[1030px]
+  gap-2
 `;
 
 const Cell = tiwi.view`
@@ -184,76 +207,95 @@ const Shrunk = tiwi.view`
 // Component.
 //
 
-const SmallScreen: FC<SmallScreenProps> = props => {
-  const { version, picture, text, state, scale, hasOthers, isStrong, isOpaque, isVeiled, timeID } = props;
+/** Screens of the locked screen: one alone as large as is whole here, more of them two in a row. */
+const Shots: FC<ShotsProps> = props => {
+  const { shots, state, hasOthers, isStrong, isOpaque, isVeiled } = props;
+  const scale = shots.length === 1 ? ONE : PAIR;
 
+  // `abs`: start, top.
   return (
-    <Small role="none" style={{ w: W * scale, h: H * scale }}>
-      <Shrunk role="none" style={{ abs: [(W * scale - W) / 2, (H * scale - H) / 2], w: W, h: H, scale }}>
-        <LockOneLookScreen version={version} picture={picture} state={state} text={text} hasOthers={hasOthers} isStrong={isStrong} isOpaque={isOpaque} isVeiled={isVeiled} timeID={timeID} />
-      </Shrunk>
-    </Small>
+    <Sheet role="none">
+      <Grid role="none">
+        {shots.map(shot => (
+          <Column key={shot.key} role="none">
+            <Head role="none">{shot.caption}</Head>
+            <Small role="none" style={{ w: W * scale, h: H * scale }}>
+              <Shrunk role="none" style={{ abs: [(W * scale - W) / 2, (H * scale - H) / 2], w: W, h: H, scale }}>
+                {/* Each time has a name of its own, or the gold would draw one of them only. */}
+                <LockOneLookScreen version={shot.version} picture={shot.picture} state={state} text={shot.text} hasOthers={hasOthers} isStrong={isStrong} isOpaque={isOpaque} isVeiled={isVeiled} timeID={`time-${shot.key}`} />
+              </Shrunk>
+            </Small>
+          </Column>
+        ))}
+      </Grid>
+    </Sheet>
   );
 };
 
 const States: FC<StatesProps> = props => {
-  const { look } = props;
+  const { look, pictures } = props;
+  // Three pictures across, which is as many as are whole beside the thread.
+  const blocks = Array.from({ length: Math.ceil(pictures.length / 3) }, (_, i) => pictures.slice(3 * i, 3 * i + 3));
 
   return (
     <Preview>
       <Sheet role="none">
-        <Line role="none">
-          <Name role="none">{""}</Name>
-          {PICTURES.map(p => <Head key={p} role="none">{p}</Head>)}
-        </Line>
-        {BAR_ROWS.map(row => (
-          <Line key={row.name} role="none">
-            <Name role="none">{row.name}</Name>
-            {PICTURES.map(p => {
-              const keys: LockBarKeys | undefined = row.focused ? { stop: row.focused, request: undefined, menuKeys: { current: null }, room: "none", onOpenChange: noop } : undefined;
+        {blocks.map(block => (
+          <Column key={block.join()} role="none">
+            <Line role="none">
+              <Name role="none">{""}</Name>
+              {block.map(p => <Head key={p} role="none">{PICTURE_NAMES[p]}</Head>)}
+            </Line>
+            {BAR_ROWS.map(row => (
+              <Line key={row.name} role="none">
+                <Name role="none">{row.name}</Name>
+                {block.map(p => {
+                  const keys: LockBarKeys | undefined = row.focused ? { stop: row.focused, request: undefined, menuKeys: { current: null }, room: "none", onOpenChange: noop } : undefined;
 
-              return (
-                <Cell key={p} role="none">
-                  <LockLivePicture picture={p} w={CELL.w} h={CELL.h} isVeiled={false} />
-                  <GlassLook.Provider value={{ version: look.version, isOpaque: row.isOpaque ?? look.isOpaque, isStrong: row.isStrong ?? look.isStrong, pressed: row.pressed }}>
-                    <BarCell role="none">
-                      <LockBar label={strings.controls} testID="states-bar" inset={14} items={ITEMS} keys={keys}>
-                        {row.hasOther ? <SomebodyElse isDisabled={false} onPress={noop} /> : undefined}
-                      </LockBar>
-                    </BarCell>
-                  </GlassLook.Provider>
-                </Cell>
-              );
-            })}
-          </Line>
-        ))}
-        {FIELD_ROWS.map(row => (
-          <Line key={row.name} role="none">
-            <Name role="none">{row.name}</Name>
-            {PICTURES.map(p => (
-              <Cell key={p} role="none">
-                <LockLivePicture picture={p} w={CELL.w} h={CELL.h} isVeiled={false} />
-                {/* The line under the field turns with the picture, as on the whole screen. */}
-                <LockInk.Provider value={inkOver(p, "together", row.isStrong ?? look.isStrong, row.isOpaque ?? look.isOpaque)}>
-                  <GlassLook.Provider value={{ version: look.version, isOpaque: row.isOpaque ?? look.isOpaque, isStrong: row.isStrong ?? look.isStrong }}>
-                    <LockPrompt message={row.message} isCapsLock={row.isCapsLock}>
-                      <SecretField
-                        label={strings.passwordFor("Ada Brennan")}
-                        placeholder={strings.password}
-                        size="large"
-                        typed={row.typed}
-                        hasKeys={row.hasKeys}
-                        isInvalid={row.isInvalid ?? false}
-                        isClosed={row.isClosed ?? false}
-                        trailing={<LockSubmit label={strings.submit} size="small" canSubmit={row.typed > 0 && row.message === undefined} onSubmit={noop} />}
-                        testID="states-field"
-                      />
-                    </LockPrompt>
-                  </GlassLook.Provider>
-                </LockInk.Provider>
-              </Cell>
+                  return (
+                    <Cell key={p} role="none">
+                      <LockLivePicture picture={p} w={CELL.w} h={CELL.h} isVeiled={false} />
+                      <GlassLook.Provider value={{ version: look.version, isOpaque: row.isOpaque ?? look.isOpaque, isStrong: row.isStrong ?? look.isStrong, pressed: row.pressed }}>
+                        <BarCell role="none">
+                          <LockBar label={strings.controls} testID="states-bar" inset={14} items={ITEMS} keys={keys}>
+                            {row.hasOther ? <SomebodyElse isDisabled={false} onPress={noop} /> : undefined}
+                          </LockBar>
+                        </BarCell>
+                      </GlassLook.Provider>
+                    </Cell>
+                  );
+                })}
+              </Line>
             ))}
-          </Line>
+            {FIELD_ROWS.map(row => (
+              <Line key={row.name} role="none">
+                <Name role="none">{row.name}</Name>
+                {block.map(p => (
+                  <Cell key={p} role="none">
+                    <LockLivePicture picture={p} w={CELL.w} h={CELL.h} isVeiled={false} />
+                    {/* The line under the field turns with the picture, as on the whole screen. */}
+                    <LockInk.Provider value={inkOver(p, "together", row.isStrong ?? look.isStrong, row.isOpaque ?? look.isOpaque)}>
+                      <GlassLook.Provider value={{ version: look.version, isOpaque: row.isOpaque ?? look.isOpaque, isStrong: row.isStrong ?? look.isStrong }}>
+                        <LockPrompt message={row.message} isCapsLock={row.isCapsLock}>
+                          <SecretField
+                            label={strings.passwordFor("Ada Brennan")}
+                            placeholder={strings.password}
+                            size="large"
+                            typed={row.typed}
+                            hasKeys={row.hasKeys}
+                            isInvalid={row.isInvalid ?? false}
+                            isClosed={row.isClosed ?? false}
+                            trailing={<LockSubmit label={strings.submit} size="small" canSubmit={row.typed > 0 && row.message === undefined} onSubmit={noop} />}
+                            testID="states-field"
+                          />
+                        </LockPrompt>
+                      </GlassLook.Provider>
+                    </LockInk.Provider>
+                  </Cell>
+                ))}
+              </Line>
+            ))}
+          </Column>
         ))}
       </Sheet>
     </Preview>
@@ -262,79 +304,61 @@ const States: FC<StatesProps> = props => {
 
 const Whole: FC = () => {
   const k = useKnobs({
-    version: knob<string>("both", ["both", ...VERSIONS]),
-    picture: knob<string>("all", ["all", ...TEXT_PICTURES]),
-    state: knob<string>("empty", SCREEN_STATES),
-    text: knob<string>("together", TEXT_LOOKS),
-    somebodyElse: knob<boolean>(false),
-    increasedContrast: knob<boolean>(false),
-    reducedTransparency: knob<boolean>(false),
-    veil: knob<boolean>(true),
+    "Glass version": knob<string>(BOTH, Object.keys(GLASS)),
+    "Picture": knob<string>(ALL_PICTURES, [ALL_PICTURES, ...Object.values(PICTURE_NAMES)]),
+    "Text colour": knob<string>(TEXT_NAMES.together, Object.values(TEXT_NAMES)),
+    "Screen state": knob<string>(STATE_NAMES.empty, Object.values(STATE_NAMES)),
+    "Someone else can sign in": knob<boolean>(false),
+    "Increase Contrast": knob<boolean>(false),
+    "Reduce Transparency": knob<boolean>(false),
+    "Dim the picture by 30%": knob<boolean>(true),
   });
-  const shared = { state: k.state as ScreenState, text: k.text as TextLook, hasOthers: k.somebodyElse, isStrong: k.increasedContrast, isOpaque: k.reducedTransparency, isVeiled: k.veil };
+  const pictures = k["Picture"] === ALL_PICTURES ? SHOWN_PICTURES : [pictureNamed(k["Picture"])];
+  const text = TEXT_LOOKS.find(t => TEXT_NAMES[t] === k["Text colour"]) ?? "together";
+  const shots = pictures.flatMap(picture => GLASS[k["Glass version"]]!.map(version => (
+    { key: `${picture}-${version}`, caption: `${PICTURE_NAMES[picture]} · ${VERSION_NAMES[version]}`, version, picture, text }
+  )));
 
-  // One picture and one version: the screen at its size.
-  if (k.picture !== "all" && k.version !== "both") {
-    return <LockOneLookScreen version={k.version as GlassVersion} picture={k.picture as LivePicture} {...shared} />;
-  }
-  const shown = k.picture === "all" ? PICTURES : [k.picture as LivePicture];
-  const versions = k.version === "both" ? VERSIONS : [k.version as GlassVersion];
-  // Two pictures a row, each in its versions side by side.
-  const rows = Array.from({ length: Math.ceil(shown.length / 2) }, (_, i) => shown.slice(2 * i, 2 * i + 2));
-
-  return (
-    <Sheet role="none">
-      {rows.map(row => (
-        <Line key={row.join()} role="none">
-          {row.map(p => (
-            <Column key={p} role="none">
-              <Head role="none">{`${p}: ${versions.join(", then ")}`}</Head>
-              <Line role="none">
-                {versions.map(v => <SmallScreen key={v} timeID={`sheet-time-${p}-${v}`} version={v} picture={p} scale={SMALL} {...shared} />)}
-              </Line>
-            </Column>
-          ))}
-        </Line>
-      ))}
-    </Sheet>
-  );
+  return <Shots shots={shots} state={stateNamed(k["Screen state"])} hasOthers={k["Someone else can sign in"]} isStrong={k["Increase Contrast"]} isOpaque={k["Reduce Transparency"]} isVeiled={k["Dim the picture by 30%"]} />;
 };
 
-/** The texts on the picture, a row for each way, a column for each picture. */
+/** The texts on the picture: each picture with each way of drawing them. */
 const Texts: FC = () => {
-  const k = useKnobs({ version: knob<string>("dense", VERSIONS), state: knob<string>("checking", SCREEN_STATES), increasedContrast: knob<boolean>(false), reducedTransparency: knob<boolean>(false) });
+  const k = useKnobs({
+    "Glass version": knob<string>(VERSION_NAMES.dense, Object.keys(GLASS)),
+    "Picture": knob<string>(ALL_PICTURES, [ALL_PICTURES, ...Object.values(PICTURE_NAMES)]),
+    "Text colour": knob<string>(ALL_TEXTS, [ALL_TEXTS, ...Object.values(TEXT_NAMES)]),
+    "Screen state": knob<string>(STATE_NAMES.checking, Object.values(STATE_NAMES)),
+    "Increase Contrast": knob<boolean>(false),
+    "Reduce Transparency": knob<boolean>(false),
+  });
+  const pictures = k["Picture"] === ALL_PICTURES ? SHOWN_PICTURES : [pictureNamed(k["Picture"])];
+  const texts = k["Text colour"] === ALL_TEXTS ? TEXT_LOOKS : [TEXT_LOOKS.find(t => TEXT_NAMES[t] === k["Text colour"]) ?? "together"];
+  const versions = GLASS[k["Glass version"]]!;
+  const shots = pictures.flatMap(picture => texts.flatMap(text => versions.map(version => (
+    { key: `${picture}-${text}-${version}`, caption: [PICTURE_NAMES[picture], TEXT_NAMES[text], ...(versions.length > 1 ? [VERSION_NAMES[version]] : [])].join(" · "), version, picture, text }
+  ))));
 
-  return (
-    <Sheet role="none">
-      <Line role="none">
-        {TEXT_PICTURES.map(p => <ScreenHead key={p} role="none">{p}</ScreenHead>)}
-      </Line>
-      {TEXT_ROWS.map(row => (
-        <Column key={row.text} role="none">
-          <Head role="none">{row.name}</Head>
-          <Line role="none">
-            {TEXT_PICTURES.map(p => (
-              <SmallScreen key={p} timeID={`texts-time-${p}-${row.text}`} version={k.version as GlassVersion} picture={p} text={row.text} state={k.state as ScreenState} scale={SMALLER} hasOthers={false} isStrong={k.increasedContrast} isOpaque={k.reducedTransparency} isVeiled />
-            ))}
-          </Line>
-        </Column>
-      ))}
-    </Sheet>
-  );
+  return <Shots shots={shots} state={stateNamed(k["Screen state"])} hasOthers={false} isStrong={k["Increase Contrast"]} isOpaque={k["Reduce Transparency"]} isVeiled />;
 };
 
 const CloseUp: FC<CloseUpProps> = props => {
   const { version } = props;
-  const k = useKnobs({ version: knob<string>(version, VERSIONS) });
+  const k = useKnobs({
+    "Glass version": knob<string>(VERSION_NAMES[version], Object.values(VERSION_NAMES)),
+    "Picture": knob<string>(ALL_PICTURES, [ALL_PICTURES, ...Object.values(PICTURE_NAMES)]),
+  });
+  const chosen = VERSIONS.find(v => VERSION_NAMES[v] === k["Glass version"]) ?? version;
+  const pictures = k["Picture"] === ALL_PICTURES ? SHOWN_PICTURES : [pictureNamed(k["Picture"])];
 
-  return <States look={{ version: k.version as GlassVersion, isOpaque: false, isStrong: false }} />;
+  return <States look={{ version: chosen, isOpaque: false, isStrong: false }} pictures={pictures} />;
 };
 
 //
 // Entries.
 //
 
-export const OneLook = entry("Lock screen: one look for every picture", () => <Whole />, { group: GROUP, size: [1920, 960], padding: 0, background: "window" });
-export const OneLookStates = entry("Lock screen: one look, the states close up", () => <CloseUp version="dense" />, { group: GROUP, size: [1900, 1040], padding: 0, background: "window" });
-export const OneLookStatesClear = entry("Lock screen: one look, the states close up, clear", () => <CloseUp version="clear" />, { group: GROUP, size: [1900, 1040], padding: 0, background: "window" });
-export const OneLookTexts = entry("Lock screen: the texts over bright pictures", () => <Texts />, { group: GROUP, size: [1940, 800], padding: 0, background: "window" });
+export const OneLook = entry("Lock screen: one look for every picture", () => <Whole />, { group: GROUP, size: "content", padding: 0, background: "window" });
+export const OneLookStates = entry("Lock screen: one look, the states close up", () => <CloseUp version="dense" />, { group: GROUP, size: "content", padding: 0, background: "window" });
+export const OneLookStatesClear = entry("Lock screen: one look, the states close up, clear", () => <CloseUp version="clear" />, { group: GROUP, size: "content", padding: 0, background: "window" });
+export const OneLookTexts = entry("Lock screen: the texts over bright pictures", () => <Texts />, { group: GROUP, size: "content", padding: 0, background: "window" });
