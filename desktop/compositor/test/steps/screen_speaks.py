@@ -227,12 +227,12 @@ def person(hc, renderer, target, work, say):
             wrong = s.until(lambda t: t["check"] == "wrong")
             say(checking and pressed and is_said and is_checking and wrong,
                 f"a press while a password is checked is said at once, and the check goes on: {checking}, {is_said}, {is_checking}, {wrong}")
-            c.accounts.takes, keeper.says = 0.0, "unavailable"
+            c.accounts.takes, keeper.says = 0.0, "account"
             lost = logged().count("cannot be checked now")
             time.sleep(0.3)
             pressed = s.reader(False) and s.reader(True)
             is_done = checked()
-            say(pressed and is_done and logged().count("cannot be checked now") == lost and "says `unavailable`" in logged(),
+            say(pressed and is_done and logged().count("cannot be checked now") == lost and "says `unavailable` (account)" in logged(),
                 f"an answer of no to the word is a line in the log, and the password is checked as before: {pressed}, {is_done}")
             keeper.says = None
             pressed = s.reader(False) and s.reader(True)
@@ -240,9 +240,17 @@ def person(hc, renderer, target, work, say):
             say(pressed and is_done, f"with a service that does not answer the word, a password is checked as soon as ever: {pressed}, {is_done}")
 
             # A press counts wherever the screen has gone since. (A new connection after the one that was given up.)
-            keeper.says = "done"
+            keeper.says = "on"
+            s.reader(False)
+            hc.wait_for(lambda: words()[-1:] == [False], 14)
+            time.sleep(0.3)
+            before, conns, keeper.drops = len(keeper.lines), keeper.conns, 1
+            on = s.reader(True)
+            hc.wait_for(lambda: len(keeper.lines) == before + 2)
+            time.sleep(0.3)
+            say(on and words()[before:] == [True, True] and keeper.conns == conns + 1,
+                f"a connection that closes under the word: it is said once more on a new one: {words()[before:]}, {keeper.conns - conns}")
             keeper.holds.clear()
-            time.sleep(11)
             before = len(keeper.lines)
             off = s.reader(False)
             hc.wait_for(lambda: len(keeper.lines) == before + 1)
@@ -406,7 +414,8 @@ def sign_in(hc, renderer, target, work, say):
         since = s.mark()
         on = s.reader(True)
         hc.wait_for(lambda: words)
-        say(on and s.heard("Screen reader on") and words == [True], f"Command-F5 there tells the service: {words}")
+        say(on and s.heard("Screen reader on") and words == [True] and a.reader_asks == [{"op": "reader", "on": True}],
+            f"Command-F5 there tells the service, with no number: {a.reader_asks}")
         say(s.said("Password for Annwyl"), "and the program's sentence is said")
         since = s.mark()
         for _ in range(10):

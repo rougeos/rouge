@@ -703,9 +703,12 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     };
     // Where a press of the screen reader's keys is said for keeping (reader_kept.rs). The hook is the check's.
     let keeper = match () {
-        () if is_greeter => service.clone(),
-        () if args.headless => test_hooks::var_os(Hook::ReaderKeeper).map(PathBuf::from),
-        () => Some(if is_setup { reader_kept::SETUP } else { reader_kept::SESSION }.into()),
+        () if is_greeter => service.clone().map(|socket| (socket, false)),
+        () => {
+            let real = if is_setup { reader_kept::SETUP } else { reader_kept::SESSION };
+            let socket = if args.headless { test_hooks::var_os(Hook::ReaderKeeper).map(PathBuf::from) } else { Some(real.into()) };
+            socket.map(|socket| (socket, !is_setup))
+        }
     };
     state.reader_kept.says_to(keeper);
     match service {

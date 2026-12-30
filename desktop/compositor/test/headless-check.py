@@ -26924,7 +26924,7 @@ class Accounts:
         self.ready.set()
         self.came, self.asked, self.answered, self.conns, self.approved = 0, [], [], [], []
         # The screen reader's word, as it was said (`{"op":"reader"}`), and what is answered to it.
-        self.readers, self.reader_says = [], b'{"answer":"done"}\n'
+        self.readers, self.reader_says, self.reader_asks = [], b'{"answer":"done"}\n', []
         # Every request's word that was said here.
         self.ops = []
         self.start()
@@ -27010,6 +27010,7 @@ class Accounts:
             self.ops.append(asks["op"])
             if asks["op"] == "reader" and type(asks.get("on")) is bool:
                 self.readers.append(asks["on"])
+                self.reader_asks.append(asks)
                 s.sendall(self.reader_says)
                 # (On the sign-in screen's socket it is a connection's one request.)
                 return self.people is None
@@ -27114,11 +27115,14 @@ BACKSPACE, ENTER, ESCAPE, CONTROL, SHIFT, SUPER, CAPS = 14, 28, 1, 29, 42, 125, 
 
 class ReaderService:
     """The stand-in for the service of a person's session that keeps whether the screen reader was on
-    (reader_kept.rs): `ready`, then each line answered with its number. `says`: the answer's word, or None for
-    none. `holds`: cleared, an answer waits."""
+    (reader_kept.rs), in the words of os/accounts/reader-examples.jsonl: `ready`, then each line answered with
+    its number. `says`: the name of the example whose answer it gives, or None for none. `holds`: cleared, an
+    answer waits. `drops`: so many words close the connection with no answer."""
 
     def __init__(self, path):
-        self.path, self.lines, self.conns, self.says, self.open = path, [], 0, "done", []
+        self.path, self.lines, self.conns, self.says, self.open, self.drops = path, [], 0, "on", [], 0
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../os/accounts/reader-examples.jsonl")) as f:
+            self.examples = {e["name"]: e for e in map(json.loads, f)}
         self.holds = threading.Event()
         self.holds.set()
         self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -27141,14 +27145,18 @@ class ReaderService:
 
     def serve(self, conn):
         with contextlib.suppress(OSError, ValueError):
-            conn.sendall(b'{"say":"ready"}\n')
+            conn.sendall(json.dumps(self.examples["ready"]["answer"]).encode() + b"\n")
             for line in conn.makefile("rb"):
                 asked = json.loads(line)
-                assert asked["op"] == "reader", asked
+                assert set(asked) == set(self.examples["on"]["request"]) and asked["op"] == "reader", asked
                 self.lines.append(asked)
+                if self.drops:
+                    self.drops -= 1
+                    conn.shutdown(socket.SHUT_RDWR)
+                    break
                 self.holds.wait()
                 if self.says is not None:
-                    conn.sendall(json.dumps({"say": self.says, "number": asked["number"]}).encode() + b"\n")
+                    conn.sendall(json.dumps({**self.examples[self.says]["answer"], "number": asked["number"]}).encode() + b"\n")
         conn.close()
 
     def stop(self):
