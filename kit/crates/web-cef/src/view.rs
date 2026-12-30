@@ -3,6 +3,7 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use cef::*;
@@ -12,7 +13,7 @@ use kit_web::focus::{Ask, Focus};
 use kit_web::line::message::{Cause, Command as Do, Ended};
 use kit_web::line::within;
 
-use crate::{Sent, keys, page, string};
+use crate::{Sent, keys, offered_view, page, say_offered, string};
 
 /// The platform's cursor handle in `on_cursor_change` (unused: we map the cursor type).
 #[cfg(target_os = "macos")]
@@ -51,11 +52,23 @@ pub struct CefView {
     buttons: Mutex<u32>,
     /// Where text goes in the page, and what the app was told of it.
     focus: Mutex<(Focus, Option<Caret>)>,
+    /// A page that another opened, until the app takes it. The app is told its state only, so the rest is
+    /// held here or not said: whether it is one still, whether a press asked for it, the number of its
+    /// opener, its address, and a load that failed meanwhile.
+    offer: Option<Offer>,
+}
+
+struct Offer {
+    is_open: AtomicBool,
+    opener: u32,
+    address: String,
+    from_press: bool,
+    failed: Mutex<Option<(String, String)>>,
 }
 
 impl CefView {
     pub fn new(surface: Sent, size: SurfaceSize, events: Events) -> CefView {
-        CefView { surface, events, size: Mutex::new(within(size)), buttons: Mutex::new(0), focus: Mutex::default() }
+        CefView { surface, events, size: Mutex::new(within(size)), buttons: Mutex::new(0), focus: Mutex::default(), offer: None }
     }
 
     fn with(&self, f: impl FnOnce(&Browser)) {
@@ -72,15 +85,9 @@ impl CefView {
         });
     }
 
-    /// Whether there is a page now.
-    pub fn open(self: &Arc<Self>, o: &ViewOptions) -> bool {
-        let info = WindowInfo { windowless_rendering_enabled: 1, shared_texture_enabled: i32::from(!crate::SERVED.get().is_some_and(|served| served.is_software())), runtime_style: RuntimeStyle::ALLOY, ..Default::default() };
-        let settings = BrowserSettings {
-            windowless_frame_rate: if o.frame_rate == 0 { 60 } else { o.frame_rate as i32 },
-            background_color: if o.transparent { 0 } else { 0xFFFF_FFFF },
-            ..Default::default()
-        };
-        let mut client = KitClient::new(
+    /// The framework's handlers for one page.
+    fn client(self: &Arc<Self>) -> Client {
+        KitClient::new(
             KitRender::new(self.clone()),
             KitDisplay::new(self.clone()),
             KitLoad::new(self.clone()),
@@ -88,7 +95,18 @@ impl CefView {
             KitLife::new(self.clone()),
             KitRequest::new(self.clone()),
             self.clone(),
-        );
+        )
+    }
+
+    /// Whether there is a page now.
+    pub fn open(self: &Arc<Self>, o: &ViewOptions) -> bool {
+        let info = window();
+        let settings = BrowserSettings {
+            windowless_frame_rate: if o.frame_rate == 0 { 60 } else { o.frame_rate as i32 },
+            background_color: if o.transparent { 0 } else { 0xFFFF_FFFF },
+            ..Default::default()
+        };
+        let mut client = self.client();
         let url = CefString::from(o.url.as_str());
         match browser_host_create_browser_sync(Some(&info), Some(&mut client), Some(&url), Some(&settings), None, None) {
             Some(b) => {
@@ -164,6 +182,10 @@ impl CefView {
         };
         self.surface.present(layer, Picture { handle, width: w, height: h, alpha: Alpha::Premultiplied, form: Default::default() });
     }
+}
+
+fn window() -> WindowInfo {
+    WindowInfo { windowless_rendering_enabled: 1, shared_texture_enabled: i32::from(!crate::SERVED.get().is_some_and(|served| served.is_software())), runtime_style: RuntimeStyle::ALLOY, ..Default::default() }
 }
 
 fn text(s: Option<&CefString>) -> String {
@@ -292,7 +314,7 @@ wrap_load_handler! {
         fn on_load_error(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, code: Errorcode, message: Option<&CefString>, url: Option<&CefString>) {
             // A load that was given up, by `stop` or for another address, did not fail.
             if code != Errorcode::ERR_ABORTED && frame.is_some_and(|f| f.is_main() == 1) {
-                (self.view.events)(Event::LoadFailed { address: text(url), reason: text(message) })
+                self.view.failed(text(url), text(message))
             }
         }
     }
@@ -339,6 +361,18 @@ wrap_frame_handler! {
 wrap_life_span_handler! {
     struct KitLife { view: Arc<CefView> }
     impl LifeSpanHandler {
+        fn on_after_created(&self, browser: Option<&mut Browser>) {
+            // One that we asked for is known already, by what the call gave back.
+            let (Some(browser), Some(offer)) = (browser, &self.view.offer) else { return };
+            let page = self.view.surface.page;
+            BROWSERS.with(|b| b.borrow_mut().insert(page, browser.clone()));
+            if let Some(host) = browser.host() {
+                host.was_hidden(1);
+            }
+            if !say_offered(self.view.clone(), offer.opener, &offer.address, offer.from_press) {
+                self.view.close();
+            }
+        }
         fn on_before_close(&self, _browser: Option<&mut Browser>) {
             // Here already for a view that we closed; still there for a page that closed itself.
             BROWSERS.with(|b| b.borrow_mut().remove(&self.view.surface.page));
@@ -347,7 +381,7 @@ wrap_life_span_handler! {
         #[allow(clippy::too_many_arguments)]
         fn on_before_popup(
             &self,
-            browser: Option<&mut Browser>,
+            _browser: Option<&mut Browser>,
             _frame: Option<&mut Frame>,
             _popup_id: ::std::os::raw::c_int,
             target_url: Option<&CefString>,
@@ -355,20 +389,23 @@ wrap_life_span_handler! {
             _disposition: WindowOpenDisposition,
             user_gesture: ::std::os::raw::c_int,
             _features: Option<&PopupFeatures>,
-            _window_info: Option<&mut WindowInfo>,
-            _client: Option<&mut Option<Client>>,
-            _settings: Option<&mut BrowserSettings>,
+            window_info: Option<&mut WindowInfo>,
+            client: Option<&mut Option<Client>>,
+            settings: Option<&mut BrowserSettings>,
             _extra: Option<&mut Option<DictionaryValue>>,
             _no_js: Option<&mut ::std::os::raw::c_int>,
         ) -> ::std::os::raw::c_int {
-            // New windows open in this view (a browser would open a tab), for a person's press and a site only.
-            let _ = &self.view;
+            // Offered to the app, for a site or an empty page that its opener writes. A page that nobody has
+            // taken opens none, as nothing but its state may be said of it.
             let address = text(target_url);
-            let is_site = ["http://", "https://"].iter().any(|scheme| address.starts_with(scheme));
-            if user_gesture == 1 && is_site && let Some(f) = browser.and_then(|b| b.main_frame()) {
-                f.load_url(target_url);
-            }
-            1
+            let is_site = address == "about:blank" || ["http://", "https://"].iter().any(|scheme| address.starts_with(scheme));
+            let (true, false, Some(info), Some(client), Some(settings)) = (is_site, self.view.is_offered(), window_info, client, settings) else { return 1 };
+            *info = window();
+            settings.windowless_frame_rate = 60;
+            settings.background_color = 0xFFFF_FFFF;
+            let size = *self.view.size.lock().unwrap();
+            *client = Some(offered_view(size, self.view.surface.page, address, user_gesture == 1).client());
+            0
         }
     }
 }
@@ -419,6 +456,39 @@ fn cursor(t: CursorType) -> ks::Cursor {
 // What the app asks for: size, input and commands
 
 impl CefView {
+    /// A page that `opener` opened, which nobody has taken yet.
+    pub fn offered(mut self, opener: u32, address: String, from_press: bool) -> CefView {
+        self.offer = Some(Offer { is_open: AtomicBool::new(true), opener, address, from_press, failed: Mutex::default() });
+        self.surface.is_held.store(true, Ordering::Relaxed);
+        self
+    }
+
+    pub fn page(&self) -> u32 {
+        self.surface.page
+    }
+
+    fn is_offered(&self) -> bool {
+        self.offer.as_ref().is_some_and(|offer| offer.is_open.load(Ordering::Relaxed))
+    }
+
+    /// The app takes the page: it is drawn from now on, and what was held is said.
+    pub fn adopt(&self, size: SurfaceSize) {
+        let Some(offer) = self.offer.as_ref().filter(|offer| offer.is_open.swap(false, Ordering::Relaxed)) else { return };
+        self.surface.is_held.store(false, Ordering::Relaxed);
+        self.resized(size);
+        self.show(true);
+        if let Some((address, reason)) = offer.failed.lock().unwrap().take() {
+            (self.events)(Event::LoadFailed { address, reason });
+        }
+    }
+
+    fn failed(&self, address: String, reason: String) {
+        match self.offer.as_ref().filter(|_| self.is_offered()) {
+            Some(offer) => *offer.failed.lock().unwrap() = Some((address, reason)),
+            None => (self.events)(Event::LoadFailed { address, reason }),
+        }
+    }
+
     /// A hidden page runs on and draws nothing.
     pub fn show(&self, is_shown: bool) {
         self.with_host(|h| {
