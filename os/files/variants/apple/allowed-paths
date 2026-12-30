@@ -13,9 +13,9 @@ usr/lib/udev/rules.d/82-wake-rouge-apple.rules
 usr/lib/bootc/kargs.d/50-rouge-apple.toml
 usr/lib/dracut/dracut.conf.d/50-rouge-apple.conf
 usr/share/rouge/variants/apple/audio-dsp/j313.json
-usr/share/pipewire/pipewire.conf.d/50-rouge-apple.conf
 usr/share/wireplumber/wireplumber.conf.d/50-rouge-apple.conf
 usr/share/rouge/variants/apple/wireplumber/macaudio-acp.lua
+usr/share/rouge/variants/apple/wireplumber/speakers-loopback.lua
 usr/share/alsa/ucm2/ucm.conf
 usr/share/alsa/ucm2/Apple/AppleJ313/**
 usr/share/alsa/ucm2/conf.d/macaudio/**
