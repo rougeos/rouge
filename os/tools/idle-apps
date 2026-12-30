@@ -7,6 +7,7 @@
 
 Options of run: --setups A,B,C,D  --limit-s S  --leave-gib G  --person NAME  --max-pages N
 --probe-every N  --interval-s S  --idle-s S  --swap-gib G  --zram-mib M  --stall-bound PERCENT
+--task-limit N
 
 Every swap area it makes is temporary and NOT encrypted: a computer with test data only.
 Python's standard library only; nothing it does is written anywhere that the next start reads.
@@ -45,6 +46,7 @@ LOG = OUT + "/log"
 SWAP_DIR_NAME = "idle-apps-swap"
 PROFILE = "idle-apps-test"              # a folder of this name in each app's data
 PORT = 9222
+NOT_LOADED = 5                          # this many pages in a row that do not load end a set-up
 MIB = 1 << 20
 
 CHROMIUM = "org.chromium.Chromium"
@@ -85,6 +87,31 @@ Ship Bridge Skyscraper Steam_engine Electricity Nuclear_power Solar_power Wind_p
 Steel Aluminium Copper Gold Silver Uranium Hydrogen Oxygen Carbon Silicon Vaccine Antibiotic Cancer Malaria
 Influenza Tuberculosis
 """.split()
+# Added after the first runs, at the end only: the first 249 addresses stay as they were.
+MORE = """
+Julius_Caesar Augustus Alexander_the_Great Genghis_Khan Charlemagne Elizabeth_I Peter_the_Great
+Catherine_the_Great Louis_XIV George_Washington Thomas_Jefferson Winston_Churchill Mahatma_Gandhi
+Nelson_Mandela Joan_of_Arc Cleopatra Confucius Socrates Rene_Descartes John_Locke David_Hume
+Georg_Wilhelm_Friedrich_Hegel Jean-Jacques_Rousseau Voltaire Sigmund_Freud Carl_Linnaeus Gregor_Mendel
+Louis_Pasteur Michael_Faraday James_Clerk_Maxwell Niels_Bohr Werner_Heisenberg Richard_Feynman
+Stephen_Hawking Ada_Lovelace Alan_Turing Claude_Shannon Leonhard_Euler Carl_Friedrich_Gauss Euclid
+Archimedes Pythagoras Michelangelo Raphael Rembrandt Claude_Monet Frida_Kahlo Salvador_Dali Homer
+Dante_Alighieri Miguel_de_Cervantes Johann_Wolfgang_von_Goethe Leo_Tolstoy Fyodor_Dostoevsky
+Charles_Dickens Jane_Austen Mark_Twain Franz_Kafka James_Joyce Virginia_Woolf Frederic_Chopin
+Richard_Wagner Giuseppe_Verdi Pyotr_Ilyich_Tchaikovsky Igor_Stravinsky The_Beatles Algebra Geometry
+Calculus Number_theory Topology Statistics Probability_theory Logic Set_theory Graph_theory
+Cryptography Algorithm Programming_language Operating_system Database Artificial_intelligence Robotics
+Semiconductor Transistor Integrated_circuit Laser Telescope Microscope Satellite International_Space_Station
+Spaceflight Apollo_program Venus Mercury_(planet) Uranus Neptune Pluto Asteroid Comet Meteorite
+Supernova Neutron_star Dark_matter Atom Molecule Periodic_table Metal Water Carbon_dioxide Ozone_layer
+Greenhouse_effect Biodiversity Ecosystem Desert Tundra Savanna Wetland Mountain River Lake Island
+Danube Mississippi_River Ganges Yangtze Mount_Everest Kilimanjaro Great_Barrier_Reef Grand_Canyon
+Iceland Norway Sweden Finland Poland Ukraine Netherlands Belgium Switzerland Austria Portugal Ireland
+Denmark Hungary Romania Israel Saudi_Arabia Iraq Afghanistan Pakistan Bangladesh Vietnam Thailand
+Philippines Malaysia South_Korea New_Zealand South_Africa Kenya Ethiopia Morocco Algeria Ghana Peru
+Chile Colombia Venezuela Cuba Sydney Singapore Hong_Kong Los_Angeles Chicago Toronto Mexico_City
+Buenos_Aires Rio_de_Janeiro Vienna Prague Amsterdam Lisbon Athens Jerusalem Baghdad Delhi Shanghai Seoul
+""".split()
 DOCS = ["https://docs.python.org/3/library/%s.html" % m for m in """
 os asyncio subprocess typing pathlib collections itertools functools datetime logging argparse unittest json
 re socket threading multiprocessing decimal math random urllib.request http.server sqlite3 csv zipfile""".split()]
@@ -102,7 +129,7 @@ def pages():
         out.append("https://en.wikipedia.org/wiki/" + urllib.parse.quote(a))
         if i % 4 == 3 and docs:
             out.append(docs.pop(0))
-    return out
+    return out + ["https://en.wikipedia.org/wiki/" + urllib.parse.quote(a) for a in MORE]
 
 
 FIREFOX_PAGES = ["https://en.wikipedia.org/wiki/Library", "https://en.wikipedia.org/wiki/Museum",
@@ -354,6 +381,7 @@ def undo():
     step("the memory guard", lambda: guard_as_found(state))
     step("the test profiles", profiles)
     step("the screen's lock", lambda: screen_as_found(person, state))
+    step("the apps' task limit", lambda: task_limit_as_found(person))
 
     left = [f"{k}={read(ZSWAP + k)}" for k, v in state["zswap"].items() if read(ZSWAP + k) != v]
     left += [f"{k}={read('/proc/sys/' + k.replace('.', '/'))}" for k, v in state["sysctl"].items()
@@ -364,6 +392,7 @@ def undo():
         left.append(f"swaps={swaps()}")
     if os.path.lexists(GUARD_DROPIN) and state["guard_masked_by_us"]:
         left.append("the guard's pausing is still masked")
+    left += [f"{p} is still there" for p in task_dropins(person) if os.path.exists(p)]
     if failed or left:
         print("undo: NOT COMPLETE (a restart of the computer puts back all but files): " + "; ".join(failed + left))
         return 1
@@ -930,12 +959,99 @@ def make_swapfile(path, size):
     sh("mkswap", "-q", path)
 
 
+def killed_lines(text):
+    """The lines that say something was ended for memory: the kernel's killer, systemd-oomd
+    ("Marked ... for killing"), and the service manager that then does it, a person's own included."""
+    return [l[:200] for l in text.splitlines() if "Out of memory: Killed" in l or l.startswith("Killed ")
+            or "invoked oom-killer" in l or (l.startswith("Marked ") and "for killing" in l)
+            or "systemd-oomd killed" in l]
+
+
+def journal(since):
+    return sh("journalctl", "--since", f"@{since}", "-o", "cat", "--no-pager", "_TRANSPORT=kernel", "+",
+              "SYSLOG_IDENTIFIER=systemd-oomd", "+", "SYSLOG_IDENTIFIER=systemd", check=False, timeout=30)
+
+
 def ended_something(since):
-    """Lines of the kernel's killer or systemd-oomd since `since`."""
-    out = sh("journalctl", "--since", f"@{since}", "-o", "cat", "--no-pager", "_TRANSPORT=kernel", "+",
-             "SYSLOG_IDENTIFIER=systemd-oomd", check=False, timeout=30)
-    return [l[:200] for l in out.splitlines() if "Out of memory: Killed" in l or l.startswith("Killed ")
-            or "invoked oom-killer" in l]
+    return killed_lines(journal(since))
+
+
+def task_limit_hit(person, since):
+    """A fork refused by a group's limit on tasks: by the kernel's line, or an app's own count."""
+    lines = [l[:200] for l in journal(since).splitlines() if "fork rejected by pids controller" in l]
+    for g in person.groups():
+        events = dict(l.split() for l in read(g + "/pids.events", "").splitlines())
+        if int(events.get("max", 0)):
+            lines.append(f"{os.path.basename(g)}: pids.max reached {events['max']} times")
+    return lines
+
+
+# ---- the limit on an app's tasks ------------------------------------------------------------
+
+# The image gives each app's scope TasksMax=4096 (os/files/memory/app-scope.conf), which a browser
+# with a process a page reaches at about 150 pages. For the five apps alone, for the run alone, a
+# drop-in in the person's runtime folder raises it. Its name sorts after the image's, so it wins.
+TASKS = 32768
+
+
+def task_dropins(person):
+    return [f"/run/user/{person.uid}/systemd/user/app-flatpak-{app}-.scope.d/60-idle-apps.conf" for app in APPS]
+
+
+def reload_manager(person):
+    sh("systemctl", "--user", "-M", f"{person.name}@.host", "daemon-reload")
+
+
+def raise_task_limit(person, tasks):
+    for path in task_dropins(person):
+        at = f"/run/user/{person.uid}"
+        for part in os.path.relpath(os.path.dirname(path), at).split("/"):
+            at = os.path.join(at, part)
+            if not os.path.isdir(at):
+                os.mkdir(at, 0o755)
+                os.chown(at, person.uid, person.gid)
+        write(path, f"[Scope]\nTasksMax={tasks}\n")
+    reload_manager(person)
+
+
+def task_limit_as_found(person):
+    left = [p for p in task_dropins(person) if os.path.exists(p)]
+    for path in left:
+        os.unlink(path)
+        try:
+            os.rmdir(os.path.dirname(path))
+        except OSError:
+            pass
+    if left:
+        reload_manager(person)
+
+
+def task_limits(person):
+    """Each app group's limit, and the lowest one on the way up from it."""
+    out = {}
+    for g in person.groups():
+        lowest, at = None, g
+        while at.startswith("/sys/fs/cgroup/"):
+            value = read(at + "/pids.max", "max")
+            if value != "max":
+                lowest = int(value) if lowest is None else min(lowest, int(value))
+            at = os.path.dirname(at)
+        out[os.path.basename(g)] = [read(g + "/pids.max", "?"), lowest]
+    return out
+
+
+def renderers(person):
+    """The browser's processes that draw pages, as they are now: a page that crashed or was killed has none."""
+    n = 0
+    for g in person.groups():
+        for where, _, _ in os.walk(g):
+            for pid in read(where + "/cgroup.procs", "").split():
+                try:
+                    with open(f"/proc/{pid}/cmdline", "rb") as f:
+                        n += b"--type=renderer" in f.read().replace(b"\0", b" ")
+                except OSError:
+                    pass
+    return n
 
 
 def guard_lines(since):
@@ -977,6 +1093,10 @@ class Setup:
         if killed:
             record("killed", setup=self.name, lines=killed[:5])
             raise Stop("something was ended for memory")
+        refused = task_limit_hit(self.person, self.since)
+        if refused:
+            record("task-limit", setup=self.name, lines=refused[:5], scopes=task_limits(self.person))
+            raise Stop("task limit")
         lines = guard_lines(self.since)
         if lines and self.guard_at is None:
             self.guard_at = len(self.open)
@@ -1026,7 +1146,7 @@ class Setup:
         record("setup", setup=self.name, zswap={k: read(ZSWAP + k) for k in self.state["zswap"]}, swaps=swaps(),
                sysctl={k: read("/proc/sys/" + k.replace(".", "/")) for k in SYSCTLS},
                memory_left_mib=(meminfo()["MemTotal"] - meminfo().get("Hugetlb", 0)) // MIB, **figures(self.name, self.state))
-        sender, reason = None, "the list ended"
+        sender, reason, before_pages = None, "the list ended", 0
         try:
             office = self.person.profile(OFFICE)
             if self.name in "CD":
@@ -1042,6 +1162,12 @@ class Setup:
                         "--no-default-browser-check", "--password-store=basic", "--disable-sync", "--process-per-tab",
                         "--ozone-platform-hint=auto", "about:blank")
             self.cdp = self.connect()
+            scopes = task_limits(self.person)
+            record("tasks", setup=self.name, scopes=scopes)
+            if any(own != str(o.task_limit) for name, (own, _) in scopes.items() if CHROMIUM in name and name.endswith(".scope")):
+                raise RuntimeError("the browser's scope does not have the task limit that was set")
+            time.sleep(3)
+            before_pages = renderers(self.person)
             failures = 0
             for url in pages()[:o.max_pages or None]:
                 self.check()
@@ -1049,10 +1175,16 @@ class Setup:
                 if not loaded:
                     failures += 1
                     record("not-loaded", setup=self.name, url=url)
-                    self.cdp.call("Target.closeTarget", {"targetId": target})
-                    if failures >= 6 and failures > len(self.pages):
-                        raise Stop("pages do not load: no network?")
+                    try:
+                        self.cdp.call("Target.closeTarget", {"targetId": target})
+                    except (RuntimeError, TimeoutError):
+                        pass
+                    if failures >= NOT_LOADED:
+                        time.sleep(3)
+                        self.check()        # a reason that can be named comes first
+                        raise Stop("pages do not load any more")
                     continue
+                failures = 0
                 self.pages.append((len(self.pages), url, target))
                 self.opened(f"page {len(self.pages)}")
                 if len(self.pages) % o.probe_every == 0:
@@ -1075,15 +1207,14 @@ class Setup:
         if sender:
             sender.stop.set()
             sender.join(60)
-        alive = None
+        # One renderer a page: those that are there now, less those there before the first page.
+        now = renderers(self.person) if self.cdp else 0
+        alive = max(0, min(len(self.pages), now - before_pages)) if self.cdp else None
+        limits = task_limits(self.person)
         if self.cdp:
-            try:
-                alive = sum(t["type"] == "page" for t in self.cdp.call("Target.getTargets", timeout=30)["targetInfos"]) - 1
-            except (ConnectionError, TimeoutError, RuntimeError, OSError):
-                pass
             self.cdp.sock.close()
         groups = self.person.groups()
-        record("stop", setup=self.name, reason=reason, open=len(self.open), pages=len(self.pages), pages_alive=alive,
+        record("stop", setup=self.name, reason=reason, open=len(self.open), pages=len(self.pages), pages_alive=alive, renderers=now, task_limits=limits,
                apps=len(self.started), groups=len(groups), guard_at=self.guard_at,
                seconds=round(time.time() - (self.end - o.limit_s)), guard_lines=guard_lines(self.since)[:10],
                sent_mib=sender and sender.sent // MIB, send_steps=sender and sender.steps,
@@ -1129,6 +1260,7 @@ def table():
         rows.append([title] + [str(fn(s)) if s in stops else "-" for s in setups])
 
     row("pages open at the stop", lambda s: stops[s]["pages"])
+    row("of them with a process still", lambda s: stops[s]["pages_alive"] if stops[s]["pages_alive"] is not None else "-")
     row("apps beside the pages", lambda s: stops[s]["apps"])
     row("open when the guard would pause", lambda s: stops[s]["guard_at"] or "never")
     row("stopped by", lambda s: stops[s]["reason"].split(":")[0])
@@ -1162,6 +1294,7 @@ def options(argv):
     p.add_argument("--idle-s", type=int, default=90)
     p.add_argument("--swap-gib", type=int, default=16)
     p.add_argument("--zram-mib", type=int, default=0, help="zram's size in A (0: as the computer has it)")
+    p.add_argument("--task-limit", type=int, default=TASKS, help="TasksMax of the five apps' scopes")
     p.add_argument("--stall-bound", type=float, default=25.0)
     o = p.parse_args(argv)
     o.setups = o.setups.upper().split(",")
@@ -1288,6 +1421,7 @@ def worker(argv):
     if set(o.setups) & set("BCD"):
         room, state["swap_gib"] = take_room(o)
     screen_stays_lit(person, state["screen"])
+    raise_task_limit(person, o.task_limit)
     answer_questions(person, state)
     reserve(o)
     failed = 0
