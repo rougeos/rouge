@@ -82,6 +82,9 @@ impl CefView {
         let settings = BrowserSettings {
             windowless_frame_rate: if o.frame_rate == 0 { 60 } else { o.frame_rate as i32 },
             background_color: if o.transparent { 0 } else { 0xFFFF_FFFF },
+            // The app writes and reads the clipboard, at the person's press: a page's script has none of its own.
+            javascript_access_clipboard: State::DISABLED,
+            javascript_dom_paste: State::DISABLED,
             ..Default::default()
         };
         let mut client = KitClient::new(

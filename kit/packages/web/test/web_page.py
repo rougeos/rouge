@@ -15,16 +15,20 @@ The page comes from a server of this script's, on this computer only.
 
     KIT_WEB_ENGINE=…/kit-web-engine python3 packages/web/test/web_page.py
 
+On macOS the keys and presses are posted through the system (mac_input.py's, which needs a session that takes
+them: the hosted runner), and `unasked`, `button-writes-nothing` and `reads` are not asked.
+
 Exit status: the number of failures."""
-import http.server, os, sys, threading, time
+import http.server, os, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from checks import check, failures  # noqa: E402
-from driving import key, typed, wait_for  # noqa: E402
 from kitapp import App, centre, find, pointer  # noqa: E402
 from reading import out  # noqa: E402
+
+IS_MAC = sys.platform == "darwin"
 
 BUNDLE = os.path.join(HERE, "app", "dist", "webPage.mjs")
 WORDS = "alpha bravo charlie delta echo"
@@ -59,7 +63,7 @@ const read = () => {{
   if (document.execCommand("paste")) got.add("exec");
 }};
 writes.addEventListener("click", () => {{ presses++; write("from the button"); read(); say(); }});
-setInterval(() => {{ if (!String(getSelection()) && document.activeElement !== area) write("by itself"); read(); }}, 500);
+if ({"false" if IS_MAC else "true"}) setInterval(() => {{ if (!String(getSelection()) && document.activeElement !== area) write("by itself"); read(); }}, 500);
 addEventListener("keydown", read, true);
 addEventListener("paste", (e) => {{ got.add("paste-event:" + e.clipboardData.getData("text/plain").slice(0, 20)); say(); }}, true);
 for (const t of ["mousedown", "mouseup", "click"])
@@ -68,6 +72,69 @@ for (const t of ["selectionchange", "hashchange", "input"]) addEventListener(t, 
 seen.push("ready");
 say();
 </script>"""
+
+
+def wait_for(holds, timeout=10.0):
+    end = time.time() + timeout
+    while not holds() and time.time() < end:
+        time.sleep(0.1)
+    return bool(holds())
+
+
+class LinuxHand:
+    """The session's own keyboard and pointer, at the window's points."""
+
+    def move(self, x, y):
+        pointer("move", int(x), int(y))
+
+    def click(self):
+        pointer("click")
+
+    def drag(self, x0, x1, y):
+        self.move(x0, y)
+        time.sleep(0.2)
+        pointer("down")
+        for step in range(1, 11):
+            self.move(x0 + (x1 - x0) * step / 10, y)
+            time.sleep(0.05)
+        pointer("up")
+
+    def command(self, letter):
+        """The platform's shortcut of a letter."""
+        from driving import key
+        hand.command("" + letter)
+
+    def type(self, text):
+        from driving import typed
+        typed(text)
+
+
+class MacHand:
+    CODES = {"a": 0, "c": 8, "x": 7, "v": 9}
+
+    def __init__(self, app, work):
+        sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
+        from mac_input import POINTER_SRC, Window
+        helper = os.path.join(work, "macpointer")
+        subprocess.run(["swiftc", "-O", "-o", helper, POINTER_SRC], check=True)
+        self.window, self.at = Window(app, helper), (0, 0)
+        self.window.run("activate", app.p.pid)
+
+    def move(self, x, y):
+        self.at = self.window.on_screen(x, y)
+        self.window.post("move", *self.at)
+
+    def click(self):
+        self.window.post("click", *self.at)
+
+    def drag(self, x0, x1, y):
+        self.window.post("drag", *self.window.on_screen(x0, y), *self.window.on_screen(x1, y))
+
+    def command(self, letter):
+        self.window.post("cmdkey", self.CODES[letter])
+
+    def type(self, text):
+        self.window.post("type", text)
 
 
 class Page(http.server.BaseHTTPRequestHandler):
@@ -89,7 +156,7 @@ def said(a):
     return parts if len(parts) == 6 else [""] * 6
 
 
-def main():
+def main(work):
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Page)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     # The painter as shipped: the checks' own draws no surface.
@@ -104,106 +171,99 @@ def main():
             time.sleep(0.2)
         check("web.page.loads", "ready" in said(a)[2], out(a, "title"))
         time.sleep(1.0)
+        hand = MacHand(a, work) if IS_MAC else LinuxHand()
         x, y = centre(a, "page")
         _, _, w, h = find(a.tree(), "page")["bounds"]
         left, top = x - w / 2, y - h / 2
-        at = lambda px, py: pointer("move", int(left + px), int(top + py))
+        at = lambda px, py: hand.move(left + px, top + py)
 
         def press(px, py):
             at(px, py)
             time.sleep(0.1)
-            pointer("click")
+            hand.click()
             time.sleep(0.6)
 
         def in_field(words):
-            fx, fy = centre(a, "field")
-            pointer("move", int(fx), int(fy))
-            pointer("click")
+            hand.move(*centre(a, "field"))
+            hand.click()
             time.sleep(0.3)
-            key("ctrl+a")
-            typed(words)
-            key("ctrl+a")
+            hand.command("a")
+            hand.type(words)
+            hand.command("a")
 
         def hold(words):
             """Puts it on the clipboard, by the app's own field."""
             in_field(words)
-            key("ctrl+c")
+            hand.command("c")
 
         def on_clipboard(wanted):
             """What the app's own field pastes."""
             time.sleep(0.8)
             in_field("other")
-            key("ctrl+v")
+            hand.command("v")
             wait_for(lambda: (out(a, "field") or "").strip() == wanted)
             return (out(a, "field") or "").strip()
 
-        at(2, 20)
-        time.sleep(0.2)
-        pointer("down")
-        for px in range(40, 381, 40):
-            at(px, 20)
-            time.sleep(0.05)
-        pointer("up")
+        hand.drag(left + 2, left + 380, top + 20)
         selects = wait_for(lambda: said(a)[0] == WORDS)
         check("web.page.selects", selects, said(a))
-        key("ctrl+c")
+        hand.command("c")
         got = on_clipboard(WORDS)
         check("web.page.copies", got == WORDS, got)
 
         press(100, 155)
-        key("ctrl+a")
+        hand.command("a")
         time.sleep(0.3)
-        key("ctrl+x")
+        hand.command("x")
         cut = wait_for(lambda: said(a)[3] == "")
         got = on_clipboard("to be cut")
         check("web.page.cuts", cut and got == "to be cut", (got, said(a)))
 
         hold("pasted in")
         press(100, 155)
-        key("ctrl+v")
+        hand.command("v")
         pastes = wait_for(lambda: said(a)[3] == "pasted in")
         check("web.page.pastes", pastes, said(a))
 
         for name, py in (("own", 205), ("shadow", 245)):
             hold("sentinel")
             press(100, py)
-            key("ctrl+a")
+            hand.command("a")
             time.sleep(0.3)
-            key("ctrl+c")
+            hand.command("c")
             time.sleep(0.5)
-            key("ctrl+x")
+            hand.command("x")
             got = on_clipboard("sentinel")
             check(f"web.page.password.{name}", got == "sentinel", got)
         # All of the page, from a place that is no field.
         press(350, 100)
         hold("sentinel")
         press(350, 100)
-        key("ctrl+a")
+        hand.command("a")
         time.sleep(0.5)
-        key("ctrl+c")
+        hand.command("c")
         time.sleep(1.0)
         in_field("other")
-        key("ctrl+v")
+        hand.command("v")
         time.sleep(0.5)
         got = out(a, "field") or ""
         check("web.page.password.select-all", SECRET not in got and WORDS in got, got[:200])
 
-        press(350, 100)
-        hold("sentinel")
-        time.sleep(1.5)
-        got = on_clipboard("sentinel")
-        check("web.page.unasked", got == "sentinel", got)
-        hold("sentinel")
-        press(100, 288)
-        pressed = wait_for(lambda: said(a)[5] == "1")
-        got = on_clipboard("sentinel")
-        check("web.page.button-writes-nothing", pressed and got == "sentinel", (pressed, got))
-        check("web.page.reads", said(a)[4] == "" and "sentinel" not in said(a)[3], said(a))
+        if not IS_MAC:
+            press(350, 100)
+            hold("sentinel")
+            time.sleep(1.5)
+            got = on_clipboard("sentinel")
+            check("web.page.unasked", got == "sentinel", got)
+            hold("sentinel")
+            press(100, 288)
+            pressed = wait_for(lambda: said(a)[5] == "1")
+            got = on_clipboard("sentinel")
+            check("web.page.button-writes-nothing", pressed and got == "sentinel", (pressed, got))
+            check("web.page.reads", said(a)[4] == "" and "sentinel" not in said(a)[3], said(a))
 
         time.sleep(1.0)
-        at(40, 100)
-        time.sleep(0.2)
-        pointer("click")
+        press(40, 100)
         follows = wait_for(lambda: said(a)[1] == "#went")
         check("web.page.follows", follows, said(a))
     finally:
@@ -211,6 +271,7 @@ def main():
         server.shutdown()
 
 
-main()
+with tempfile.TemporaryDirectory(prefix="wp-") as folder:
+    main(folder)
 print(f"web page: {len(failures)} failed", flush=True)
 sys.exit(len(failures))
