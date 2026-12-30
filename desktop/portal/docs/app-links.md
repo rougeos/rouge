@@ -66,12 +66,15 @@ It implements `Card`.
 - An answer belongs to the question it was given on, and to the list that question showed. It can be asked up to 4 questions at once: it shows them one at a time, or so that none can be taken for another.
 - **When the future is dropped** the card takes the question down, also one that is not on screen yet.
 
-**What it shows**
+**What it is handed**
 
-- One app: "Open NAME?". More: which of them, with none chosen beforehand.
-- **Every app's id**, always, and its source. A name is the app's own word and can be another's.
-- `name` is the app's own, or none: then the card says the id in its place, and makes up no name.
-- `name` and `source` come as one line of characters that are all seen, 64 at most. They are drawn as plain text, each in an element of its own, so that the direction of one turns nothing beside it. The kind of link and the id can be 255 characters and are cut by the card, without pushing a button or an app's identity off it.
+How the list looks, and what each row shows, is the dialog's to decide: files and links share one list (T2658).
+
+- The browser that asks, by its id, and the kind of link. Never the link.
+- Every app that declares the kind, each with **its name, its id and its source**, always all three, and whether it can be opened (`can_open`). A name is the app's own word and can be another's.
+- `name` is the app's own, or none: the portal makes up no name, and the dialog says the id in its place.
+- `name` and `source` come as one line of characters that are all seen, 64 at most. They are drawn as plain text, each in an element of its own, so that the direction of one turns nothing beside it. The kind of link and the id can be 255 characters: however they are shortened, they push no button off the screen.
+- Where one app declares the kind it is asked about too; where several do, none is chosen beforehand.
 
 **Input and the screen**
 
