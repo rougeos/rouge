@@ -12,10 +12,10 @@
 // With the keyboard brought to the dock (T2613; dockBar.tsx has the walk), the item that it is on has the
 // ring round its tile and its name over it, as under the pointer. Return and Space press it, Up and the menu
 // key open its menu, and after the menu the keyboard is on it again.
-import { createContext, useContext, useLayoutEffect, useRef, useState, type FC, type ReactNode } from "react";
-import { ContextMenu, Menu, Pressable, Tooltip, type MenuEntry } from "@rouge-kit/components";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type FC, type ReactNode } from "react";
+import { ContextMenu, Menu, Pressable, Tooltip, useForced, type MenuEntry } from "@rouge-kit/components";
 import { t, type Text } from "@rouge-kit/intl";
-import { native, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
+import { native, type HostNode, type KeyDownEvent, type TrackEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { EDGE, heightOf, type DockMetrics } from "./dockGeometry.ts";
 
@@ -50,6 +50,9 @@ export const DockWalkContext = createContext<DockWalk>({ at: undefined, starts: 
 
 /** How far the keyboard's ring goes past the tile, on every side. */
 const RING = 5;
+
+/** A click shorter than this is still drawn pressed for it, from the press on, as every control's is. */
+const HELD_AT_LEAST_MS = 80;
 
 /** What an item takes while the keyboard is on the dock; `*`: any letter. (Escape is the compositor's.) */
 const KEYS = ["ArrowLeft", "ArrowRight", "ArrowUp", "Home", "End", "Tab", "Enter", "ContextMenu", "*"];
@@ -102,8 +105,14 @@ const Body = tiwi.view`
   relative
 `;
 
+// Faded while it is pressed, and while what its press opened is there. The renderer paints no opacity of its
+// own on a press, so the item is told of the pointer and drawn again.
 const Face = tiwi.view`
   absolute
+
+  ${{
+    faded: "opacity-50",
+  }}
 `;
 
 // The keyboard's ring, round the tile and behind the picture: drawn by what the dock is told, so that it
@@ -116,15 +125,9 @@ const Ring = tiwi.view`
   ring-inset
 `;
 
-// It takes the keyboard with the dock's key, and the ring alone shows that. The picture is in it, and it alone
-// fades: the name and the mark are outside.
+// It takes the keyboard with the dock's key, and the ring alone shows that.
 const Press = tiwi(Pressable)`
   outline-none
-  active:opacity-50
-
-  ${{
-    faded: "opacity-50",
-  }}
 `;
 
 const Under = tiwi.view`
@@ -145,6 +148,11 @@ export const DockItem: FC<DockItemProps> = props => {
   const height = heightOf(metrics) + EDGE;
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isListOpen, setIsListOpen] = useState(false);
+  const [isHeld, setIsHeld] = useState(false);
+  const pressedAt = useRef(0);
+  const release = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(release.current), []);
+  const isPressed = isHeld || !!useForced(undefined, testID).forceState?.includes("press");
 
   const walk = useContext(DockWalkContext);
   const [stop] = useState<DockStop>(() => ({ start, name: "", node: null }));
@@ -180,6 +188,27 @@ export const DockItem: FC<DockItemProps> = props => {
     }
   };
 
+  const hold = (isNow: boolean) => {
+    setIsHeld(isNow);
+    onHold?.(isNow);
+  };
+
+  // Off the item it is not pressed, and a release there does nothing.
+  const onTrack = ({ phase, x, y, w, h }: TrackEvent) => {
+    const isOn = x >= 0 && x < w && y >= 0 && y < h;
+    const isNow = phase !== "up" && isOn;
+    clearTimeout(release.current);
+    if (phase === "down") {
+      pressedAt.current = Date.now();
+    }
+    const left = phase === "up" && isOn ? pressedAt.current + HELD_AT_LEAST_MS - Date.now() : 0;
+    if (left > 0) {
+      release.current = setTimeout(() => hold(false), left);
+    } else {
+      hold(isNow);
+    }
+  };
+
   const openList = (isShown: boolean) => {
     setIsListOpen(isShown);
     onContentsOpen?.(isShown);
@@ -207,14 +236,11 @@ export const DockItem: FC<DockItemProps> = props => {
       label={label}
       description={said}
       isOpen={isMenuOpen || isOpen}
-      $faded={isOpen || isListOpen}
       testID={testID}
       style={{ w: tile, h: height }}
       onPress={contents ? undefined : onPress}
-      onTrack={onHold && (({ phase, x, y, w, h }) => onHold(phase !== "up" && x >= 0 && x < w && y >= 0 && y < h))}
-    >
-      <Face role="none" style={{ abs: [0, inset], w: tile, h: tile }}>{children}</Face>
-    </Press>
+      onTrack={onTrack}
+    />
   );
 
   return (
@@ -223,6 +249,7 @@ export const DockItem: FC<DockItemProps> = props => {
         <Tooltip label={label} isImmediate isShown={isKeyed && !isMenuOpen && !isOpen} testID={`${testID}-name`}>
           <Body role="none" takesPointer style={{ w: tile, h: height }}>
             {isKeyed ? <Ring role="none" style={{ abs: [-RING, inset - RING], w: tile + 2 * RING, h: tile + 2 * RING, radius: radius - inset + RING }} /> : null}
+            <Face role="none" $faded={isPressed || isOpen || isListOpen} style={{ abs: [0, inset], w: tile, h: tile }}>{children}</Face>
             {contents ? <Menu label={label} entries={contents} openRequest={contentsRequest} over={`${testID}-place`} testID={testID} trigger={press} onAction={onContents} onOpenChange={openList} /> : press}
           </Body>
         </Tooltip>
