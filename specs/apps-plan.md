@@ -10,7 +10,7 @@
 
 **Image 30 TEST on arm64.** Changing the identity permission in Settings survived reopening and updating an app (T2559). Both switches recovered after the apps service restarted. An interrupted change needed a new press. Reinstalling the same build made the launcher ask again (T498). Use 4 GiB for VM trials through image 30 (T1542).
 
-Image 31 landed on main at `302c7af90c` with desktop 77 (`904a450a45`). Check first launch and Quit in Task Manager (T506, T2648, T2544) on both architectures. Software’s update trial passed on x86_64. Check arm64 separately (T2661).
+Image 31 landed on main at `302c7af90c` with desktop 77 (`904a450a45`). Check first launch and Quit in Task Manager (T506, T2648, T2544) on both architectures. Software’s update trial passed all 97 F14 checks on each architecture (T2661).
 
 The [board](14-task-board.md) holds evidence and outstanding work. The [app list](17-first-party-apps.md) records the product scope.
 
@@ -22,7 +22,7 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 
    The first window draws the session picker and sample output with Ghostty’s text engine (D483). Kit’s arm64 tests still miss key and pointer events (T2721). Check those events and the preview module before opening the design round. Check the packaged engine on 16 KiB pages and on x86_64 (T2734).
 
-   The installed app needs the OS grant planned for image 32 (T2722) and Kit’s package declaration (T2723). Wait for the end of replay before accepting input. Confirm that typing, resizing and reattaching after closing the window preserve the running program and its history. Show a stopped or missing environment without falling back to a host shell (D502). Coordinate new windows with Kit (T742).
+   The installed app needs the OS grant planned for image 32 (T2722) and Kit’s package declaration (T2723). Wait for the end of replay before accepting input. In a disposable environment, print 120 numbered lines and check the final line. Resize the window and compare the rows and columns reported by the shell. Scroll back, select a middle line and copy it into a test field. Close the window while a foreground program waits for input. Reattach, finish that program and verify its output and the earlier history. Show a stopped or missing environment without falling back to a host shell (D502). Coordinate new windows with Kit (T742).
 
    Check Control-C with and without a selection, Control-V and the chosen Command shortcuts with a foreground program (T1796). Confirm that clipboard reads from programs get an immediate empty reply (T1031, D435).
 
@@ -30,7 +30,7 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 
 2. **Run Cosmos as an installed Flatpak (T503, T2731).** Cosmos opened from the launcher without file grants on arm64 with 4 KiB pages and on x86_64. The test server received one request for the first article, none for the second while offline and one for that same address when back online. Both titles matched.
 
-   Desktop 80 includes Cosmos. Repeat with image 33 on the Air. Keep a failed first address available for correction while the error page is visible (T2777). Review the offline error page with the owner (T2058).
+   Desktop 80 includes Cosmos. Repeat with image 33 on the Air. The failed address stayed available for correction in both Linux trials. Recheck it after desktop 82 lands (T2777). Review the offline error page with the owner (T2058).
 
    The prebuilt engine is limited to test and development images (D570). Keep personal accounts out of the trial until Kit has verified page isolation in the embedded engine (T2732). Check the shared engine and sandbox on arm64 with 16 KiB pages (T1662, T1674), then check that an update preserves the profile (T2378).
 
@@ -76,7 +76,7 @@ After approval, check [local playback](../kit/docs/video.md) from a read-only do
 
 On the test PC, leave App Permissions open during the service restart (T2618). Verify that the current installation’s microphone and identity choices return. If a check before saving was interrupted, verify that only a fresh press can save (T498).
 
-Revise the first setup preview (T497). Use the lock screen’s Accessibility menu, show the Wi-Fi password step and let people find a time zone by a nearby city such as San Francisco. Center the recovery check and the appearance choices. Show the selected wallpaper, visible accent colors and Light and Dark previews. Kit reviews the shared avatar border (T2594) and compares lock screen controls (T2595) separately.
+Revise the first setup preview (T497). Check Kit’s right-aligned text input (T2787) in a settings row, with no border or fill, and give the Personal setup headings more room above their controls. Use the lock screen’s Accessibility menu, show the Wi-Fi password step and let people find a time zone by a nearby city such as San Francisco. Center the recovery check and the appearance choices. Show the selected wallpaper, visible accent colors and Light and Dark previews. Kit reviews the shared avatar border (T2594) and compares lock screen controls (T2595) separately.
 
 Integrate the approved Notes window (T496, T978) with the shared document editor (T791), toolbar and sidebar (T1593). Keep the approved scrollbar (T2336, T2738) and check short documents and empty lists with T2778. Preserve [library identity](17-first-party-apps.md#notes), document formatting and the original text on a rejected edit (T1477, T2241). Keep the compact save warning until Kit supplies a shared in-app banner (T2784).
 
@@ -132,7 +132,7 @@ The latest launch and Quit trials used the arm64 TEST image 28 with the desktop 
 
 The owner approved [Software](17-first-party-apps.md#browsing-software) iteration 7 for v1 (T508). Kit 63 includes Software and its catalog reader (T2377). Image 22 tested first launch with Firefox and Chromium. Software still needs its signed package and a check that it can reach the apps service on both architectures (T2397, T515, T516, T2403). Verify that Software follows the image’s source order, currently Flatport before Flathub. Try cancelling an import and reopening the last complete catalog (T2069). Review the switch to Kit’s app icon control with images supplied by the catalog service (T2330).
 
-**Software update trial (T2661).** After Refresh, the inventory can show a new build up to a second before Software offers Update. The test on main now waits for the action. The production controller is unchanged. All 28 local replay cases passed. On image 31, F14 on x86_64 confirmed one install, one update and one removal in three distinct jobs. Verify the same result on arm64.
+**Software update trial (T2661).** After Refresh, the inventory can show a new build up to a second before Software offers Update. The test on main now waits for the action. The production controller is unchanged. All 28 local replay cases passed. On image 31, F14 confirmed one install, one update and one removal in three distinct jobs on each architecture. The controller took 4 seconds on x86_64 and 12 seconds in the arm64 VM.
 
 In Software, describe the question about letting the computer confirm it’s you when the system lists it as pending (T508, T2530, D475). Keep that question separate from granted access. Use the owner’s spelling Flatport in the hardware report (T2372).
 
