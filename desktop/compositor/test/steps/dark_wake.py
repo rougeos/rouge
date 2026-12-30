@@ -10,14 +10,15 @@ Each of these is a fault that was put back and seen here:
 4. a screen that comes lighting them;
 5. an input lighting them before the computer has slept;
 6. a sleep that was called off taken for a wake by the clock;
-7. left lit where the locked screen was not shown in time."""
+7. left lit where the locked screen was not shown in time;
+8. what keeps the screen on taken for somebody being there."""
 
 import os
 import select
 import time
 import types
 
-SECONDS = (14, 0)
+SECONDS = (25, 0)
 
 # (A second or two more than the compositor's own limit on the line.)
 HELD = (1.9, 3.5)
@@ -177,3 +178,29 @@ def step(hc, renderer, target, work):
         finally:
             hc.stop(comp, log)
             log.close()
+
+    # A video that keeps the screen on as the computer goes to sleep: at a wake by the clock nobody
+    # is there all the same. The base system reads that hint, and would stay awake in a bag.
+    rt, bus, note, env, woke = scene("film")
+    with open(env["ROUGE_IDLE_AFTER_FILE"], "w") as f:
+        f.write("1\n")
+    with note, hc.lock_with(renderer, target, rt, "wayland-dark-film", "right", env) as c:
+        m = Machine(c, bus, woke)
+        idle = lambda: hc.ask(c.ctl, {"cmd": "test_idle"})
+        c.menu("toplevel 500 400 aa5533")
+        c.menu("keep-awake on")
+        assert hc.wait_for(lambda: idle()["awake"], 5), idle()
+        m.move()
+        time.sleep(2.5)
+        held = m.hints(0)[-1:] == [False]
+        m.sleeps()
+        m.slept()
+        n = len(bus.hints)
+        m.wakes(True)
+        time.sleep(2)
+        keepers = idle()["keepers"]
+        say(held and keepers == 1 and m.hints(n) == [True] and m.is_off(),
+            f"an app that keeps the screen on does not say that somebody is there at a wake by the clock: {held}, {keepers}, {m.hints(n)}")
+        n = len(bus.hints)
+        m.move(320)
+        say(bool(hc.wait_for(lambda: m.hints(n)[:1] == [False], 3)), f"the person does: {m.hints(n)}")
