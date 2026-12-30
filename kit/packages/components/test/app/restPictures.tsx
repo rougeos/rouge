@@ -1,10 +1,11 @@
-// What a window still shows after it has rested (test/rest_pictures.py, T2749): pictures, an icon,
-// text, a blur and a shadow, and two buttons for the pointer to hover.
+// What a window still shows after it has rested (test/rest_pictures.py, T2749): a column that scrolls,
+// with pictures, an icon, text, a blur and a shadow, and a picture just below what is in view. Room
+// is left on the right for a pointer that changes nothing.
 import type { FC } from "react";
 import { file } from "@rouge-kit/icons";
 import { Image, render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { Button, Column, Icon, Row } from "../../src/index.ts";
+import { Icon, Row } from "../../src/index.ts";
 
 //
 // Constants.
@@ -23,7 +24,8 @@ const SMALL = picture(96, 60);
 // Style.
 //
 
-const Page = tiwi(Column)`
+const Page = tiwi.scroll`
+  flex-col
   w-full
   h-full
   gap-2
@@ -32,7 +34,13 @@ const Page = tiwi(Column)`
 `;
 
 const Line = tiwi(Row)`
+  shrink-0
   gap-3
+`;
+
+const Gap = tiwi.view`
+  shrink-0
+  h-[120px]
 `;
 
 const Large = tiwi(Image)`
@@ -105,10 +113,12 @@ const App: FC = () => (
       </Under>
       <Raised testID="shadow" />
     </Line>
+    <Gap />
     <Line>
-      <Button testID="one" onPress={() => {}}>One</Button>
-      <Button testID="two" onPress={() => {}}>Two</Button>
+      <Large testID="below" source={LARGE} label="Below" />
     </Line>
+    <Gap />
+    <Gap />
   </Page>
 );
 render(<App />);
