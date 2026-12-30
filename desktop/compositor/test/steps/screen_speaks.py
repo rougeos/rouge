@@ -216,14 +216,14 @@ def person(hc, renderer, target, work, say):
                 is_wrong = s.until(lambda t: t["check"] == "wrong" and t.get("typed", 0) == 0)
                 return is_wrong and time.monotonic() - began < 4
 
-            c.accounts.takes = 1.5
+            c.accounts.takes = 4.0
             before = len(keeper.lines)
             s.types(PASSWORD)
             s.key(hc.ENTER)
             checking = s.until(lambda t: t["check"] == "checking")
             pressed = s.reader(False) and s.reader(True)
             is_said = bool(hc.wait_for(lambda: words()[-1:] == [True] and len(words()) > before, 1))
-            is_checking = s.until(lambda t: t["check"] == "checking", 0)
+            is_checking = s.d.answers().get("check") == "checking"
             wrong = s.until(lambda t: t["check"] == "wrong")
             say(checking and pressed and is_said and is_checking and wrong,
                 f"a press while a password is checked is said at once, and the check goes on: {checking}, {is_said}, {is_checking}, {wrong}")
@@ -442,7 +442,8 @@ def sign_in(hc, renderer, target, work, say):
         s.key(F5, held=(META,))
         is_both = s.heard(f"Screen reader on. {ann}", 4, since)
         say(off and is_both, f"it comes on and the program hangs: that it is on and the name are both heard: {s.texts(since)}")
-        say(s.unsaid("Too late"), "and what the late program then says is not said")
+        # (Its number is read and not answered: an answer would be its catching up.)
+        say(s.unsaid("Too late", of=s.d.told()["n"]), "and what the late program then says is not said")
         s.until(lambda t: t.get("reader") is not None)
         time.sleep(0.3)
 
@@ -475,7 +476,7 @@ def sign_in(hc, renderer, target, work, say):
         s, comp, log = start("wayland-kept")
         first = next((l for l in s.d.lines() if "n" in l), {})
         since_drawn = s.mark()
-        s.d.says({"say": {"of": first.get("n", 0), "lang": "de", "text": "Before its picture"}})
+        s.d.says({"say": {"of": s.d.told()["n"], "lang": "de", "text": "Before its picture"}})
         time.sleep(0.3)
         is_waiting = "Before its picture" not in s.texts(since_drawn)
         s.d.answers()
