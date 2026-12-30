@@ -1,11 +1,11 @@
 ---
 id: T2523
 title: A picture of an entry is taken only once the entry's own pictures are there
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T06:12Z
+updated: 2026-12-30T05:39Z
 ---
 
 ## Goal
@@ -18,9 +18,9 @@ Found in T1530, while every entry was drawn before and after (gh-52420094337). T
 
 ## Done when
 
-- [ ] The snapshot waits for the pictures that an entry draws itself, in light and in dark, and takes no longer for an entry that draws none
-- [ ] An entry whose pictures are not there by the end is a red line with its name, not a blank picture
-- [ ] The window frame's pieces and the six accents are whole in every picture of the framework's run, seen by drawing them several times
+- [x] The snapshot waits for the pictures that an entry draws itself, in light and in dark, and takes no longer for an entry that draws none
+- [x] An entry whose pictures are not there by the end is a red line with its name, not a blank picture
+- [x] The window frame's pieces and the six accents are whole in every picture of the framework's run, seen by drawing them several times
 
 ## Log
 
@@ -41,3 +41,11 @@ Found in T1530, while every entry was drawn before and after (gh-52420094337). T
 - 2026-12-29T04:24Z The piece is with the coordinator now: its author's session has ended, its runs go on, and the coordinator reads their results.
 - 2026-12-29T06:08Z In the desktop's 70th build (kit/joint-70). Nothing is asked of its author; it waits for that build's whole runs.
 - 2026-12-29T06:12Z assigned: kit-coordinator
+- 2026-12-30T05:39Z checked: The snapshot waits for the pictures that an entry draws itself, in light and in dark, and takes no longer for an entry that draws none
+- 2026-12-30T05:39Z checked: An entry whose pictures are not there by the end is a red line with its name, not a blank picture
+- 2026-12-30T05:39Z checked: The window frame's pieces and the six accents are whole in every picture of the framework's run, seen by drawing them several times
+- 2026-12-30T05:39Z done
+
+## Result
+
+A picture of an entry waits for the entry's own pictures, and one whose pictures never come is a red line with its name. On main; read by the coordinator in main's own green runs 52678060022 (kit) and 52671021395 (desktop), both processor types.

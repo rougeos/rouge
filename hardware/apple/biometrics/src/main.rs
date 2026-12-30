@@ -14,6 +14,7 @@ use std::time::Duration;
 use rouge_peer::Slots;
 
 use rouge_biometrics_apple::backend::{device_node_present, SepBioBackend};
+use rouge_biometrics_apple::lid::spawn_system_lid_watcher;
 use rouge_biometrics_apple::protocol;
 use rouge_biometrics_apple::service::{
     create_nonblocking_pipe, serve_no_sensor, Service, NO_SENSOR_IDLE_TIMEOUT, SLOTS_PER_UID,
@@ -140,10 +141,11 @@ fn main() -> ExitCode {
 
     let svc = Arc::new(Service::new(Arc::new(SepBioBackend::new())));
 
-    // Dedicated signal watcher: wakes immediately on SIGTERM/SIGINT, stops
-    // accepting new calls, cancels any active capture via IOC_CANCEL, waits up
-    // to 8 s for all in-flight handlers and captures to finish, then invalidates
-    // the device handle and exits 0.
+    // Dedicated signal watcher: spawn BEFORE lid-watcher startup so SIGTERM /
+    // SIGINT are handled immediately at every stage. Stops accepting new calls,
+    // cancels any active capture via IOC_CANCEL, wakes any initial lid probe
+    // wait, waits up to 8 s for all in-flight handlers and captures to finish,
+    // then invalidates the device handle and exits 0.
     let sig_svc = Arc::clone(&svc);
     if let Err(e) = thread::Builder::new().name("sig-watch".into()).spawn(move || {
         let mut pfd = libc::pollfd {
@@ -157,7 +159,11 @@ fn main() -> ExitCode {
             if rc > 0 && pfd.revents != 0 {
                 eprintln!("rouge-apple-biometrics: stopping on signal");
                 sig_svc.request_shutdown();
-                let _ = sig_svc.wait_idle(Duration::from_secs(8));
+                if !sig_svc.wait_idle(Duration::from_secs(8)) {
+                    eprintln!(
+                        "rouge-apple-biometrics: shutdown drain timed out after 8s; exiting"
+                    );
+                }
                 sig_svc.invalidate_backend();
                 std::process::exit(0);
             }
@@ -165,6 +171,27 @@ fn main() -> ExitCode {
     }) {
         eprintln!("rouge-apple-biometrics: signal watcher: {e}");
         return ExitCode::FAILURE;
+    }
+
+    // Watch org.freedesktop.login1.Manager.LidClosed over the system bus.
+    // Service starts fail-closed (LidState::Unknown) and refuses Verify/Enroll
+    // whenever the lid is closed or the lid state is unknown. Attach immediately
+    // without blocking startup so Status/ListEnrolled/Delete/DeleteAll respond
+    // right away; Verify/Enroll waits briefly only if the initial probe is still
+    // in progress.
+    let lid_svc = Arc::clone(&svc);
+    match spawn_system_lid_watcher(
+        move |state| lid_svc.set_lid_state(state),
+        |line| eprintln!("{line}"),
+    ) {
+        Ok(lid_handle) => {
+            svc.attach_lid_watcher(lid_handle);
+        }
+        Err(e) => {
+            eprintln!(
+                "rouge-apple-biometrics: lid watcher spawn failed ({e}); lid state unknown, refusing Verify/Enroll"
+            );
+        }
     }
 
     let slots = Slots::new(SLOTS_PER_UID, SLOTS_TOTAL);

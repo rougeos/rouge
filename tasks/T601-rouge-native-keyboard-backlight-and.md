@@ -1,11 +1,11 @@
 ---
 id: T601
 title: Rouge-native keyboard backlight and ambient-light auto-brightness service (inspired by kbd-light)
-status: in-progress
+status: done
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-24T08:15Z
+updated: 2026-12-30T07:18Z
 ---
 
 ## Goal
@@ -42,7 +42,7 @@ Lean: 1
 
 - [x] 1-page design (interface, inputs/precedence, defaults) and owner choice on user-visible defaults aligned with os-coordinator, kit-coordinator, and apps-coordinator
 - [x] os/services/power (rouge-power) + Apple Silicon profile pass unit tests, both outside security readings, and CI
-- [ ] Bare-metal M1 verifies smooth ALS-driven keyboard backlight and compositor-idle wake/dimming
+- [x] Bare-metal M1 verifies smooth ALS-driven keyboard backlight and compositor-idle wake/dimming
 
 ## Log
 
@@ -166,3 +166,9 @@ Lean: 1
   - Real hardware StepBrightness verified with zero privileges via logind.Session.SetBrightness: apple-panel-bl moved 140 -> 98 -> 140 (2333 -> 3333 bps); kbd_backlight moved 0 -> 51 -> 0 (2000 -> 0 bps).
 - 2026-12-24T07:22Z Booted-image test G17 (os/tests/power-guest.py, integrity graphics) passed 5/5 checks in 4 s (CI run 51526930055, d1dcb9f8d) and merged onto main at 8f77e58c7. Cleaned up mac/t601-g17-power-test, worktree, and branch Actions caches.
 - 2026-12-24T08:15Z checked: os/services/power (rouge-power) + Apple Silicon profile pass unit tests, both outside security readings, and CI
+- 2026-12-30T07:18Z Verified live ALS-driven auto-brightness on the M1 laptop running 1.20261229.9471 (7.4.0-rouge-apple rev9):
+  - rouge-apple-fwextract-als.service staged apple/aop-als-cal.bin from the machine area in 0.7 ms; iio-sensor-proxy reports HasAmbientLight=true with live calibrated lux from aop-sensors-als.
+  - Session-owned rouge-power (com.rougeos.Power) is active under the signed-in user session with display and keyboard both reporting available=true, auto_capable=true, auto_enabled=true, sensor_state=ok, auto_brightness_capable=true, and compositor-idle keyboard dimming active.
+  - Peer authorization verified live: callers outside the unsandboxed user session are refused with com.rougeos.Power.NotAllowed.
+- 2026-12-30T07:18Z checked: Bare-metal M1 verifies smooth ALS-driven keyboard backlight and compositor-idle wake/dimming
+- 2026-12-30T07:18Z done

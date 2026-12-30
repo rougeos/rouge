@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T02:54Z
+updated: 2026-12-30T06:52Z
 parent: T2603
 ---
 
@@ -34,3 +34,4 @@ They should work while the voice is on, and a person must not be able to make it
 - 2026-12-30T02:54Z Read by the coordinator at 34617b6e55: accepted, it goes into the 79th build.
   - With the reader on and nobody signed in, the volume keys work and the new figure is said. It never goes below 30, and the mute key does not mute.
   - Tests are green on both processors (gh-52664527159, gh-52664551841). Nothing has been heard on a real computer: whether 30 is loud enough is to be judged there.
+- 2026-12-30T06:52Z On main with the 79th build (1aee2b5fa9). Left: heard on a real computer, where the lowest level is chosen.

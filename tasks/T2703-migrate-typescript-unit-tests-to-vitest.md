@@ -5,8 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T03:27Z
-blocked: Waiting for T2696 (Yarn 4.19.0 + Vite+ base wiring)
+updated: 2026-12-30T09:07Z
 parent: T2696
 ---
 
@@ -23,3 +22,4 @@ Migrate TypeScript unit tests across the root workspace (kit/, desktop/, apps/, 
 ## Log
 
 - 2026-12-30T03:27Z blocked: Waiting for T2696 (Yarn 4.19.0 + Vite+ base wiring)
+- 2026-12-30T09:07Z unblocked: Yarn is on main (c0284a389b).

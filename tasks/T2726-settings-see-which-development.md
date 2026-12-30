@@ -1,0 +1,61 @@
+---
+id: T2726
+title: Settings — See which development environments an editor can use and unlink one
+status: in-progress
+owner: apps-coordinator
+area: apps
+created: 2026-12-30
+updated: 2026-12-30T10:08Z
+blocked: Waiting for the owner’s review of the Environments page in iteration 1. The installed editor check needs T2356 and T2357.
+waiting: the owner
+parent: T498
+preview: canvas kit/t2726-environment-links: Settings: Editor links
+---
+
+## Goal
+
+On the Environments page in Settings, show the environments linked to each app and where its commands run. Start with an editor linked to two environments on an M1 MacBook Air (D457, T2356).
+
+Explain what linking shares before saving a choice. When removing one link, explain which commands stop and why the editor can still see folders until it closes. Keep the other link intact.
+
+Kit owns the automatic offer in T2357. Software’s offer after installation stays with T508.
+
+## Thread
+
+- 2026-12-30T05:38Z agent, iteration 1: VS Code is linked to Website and Tools. Changes in this preview won’t affect your computer.
+  - Under VS Code, click Unlink next to Website. Read the dialog, then confirm and see what changed.
+  - Your turn: Before you confirmed, was it clear where new VS Code commands would run and when VS Code would lose access to Website’s folders?
+
+## Done when
+
+- [ ] The owner has reviewed the page with a linked editor and a second environment.
+- [ ] Read List and Links together. Show where commands run, keep a refusal distinct from a failed read and refresh after a change elsewhere.
+- [ ] Link one environment and unlink just that environment. Confirm with a running editor on the installed system that its other link remains and folder access changes after reopening it.
+
+## Log
+
+- 2026-12-30T05:20Z OS confirmed the interface for T2356. Links returns stable environment IDs in the order linked. Read names from List. Commands run in the first linked environment.
+  - OS is extending the requests file to signal link, unlink, rename and removal even without a pending question. At af9c5e2a16 it only reports requests. Read again after each change.
+  - Always pass the chosen environment to Unlink. Explain that open editors keep folder access until they close.
+- 2026-12-30T05:28Z started: Preparing the Settings preview with one editor linked to two environments. Show where commands run, what linking shares and what changes when one link is removed.
+- 2026-12-30T05:30Z The preview uses the current Settings design at b43daaa236 in a separate worktree. Only the sample developer account gets Environments. I’ll use the two editors from T2358, with VS Code linked to both projects and Zed linked to neither.
+- 2026-12-30T05:38Z preview: canvas kit/t2726-environment-links: Settings: Editor links
+- 2026-12-30T05:38Z The Settings preview is on kit/t2726-environment-links at ccecf231dc. Its example links stay in memory. I checked the page in light and dark at 1× and 2× and the focused TypeScript build.
+  - Opening a modal at startup hid the snapshot controls. I inspected both dialogs separately with Kit’s Preview wrapper. The interactive entry opens them on demand.
+- 2026-12-30T05:38Z blocked: Waiting for the owner’s review of the Environments page in iteration 1. The installed editor check needs T2356 and T2357.
+- 2026-12-30T05:44Z I checked the desktop interface. The existing call answers a pending dialog. Kit is adding the separate Settings calls in T2357, including one live list that pairs environments with links in order, explicit Link and Unlink, and a distinct result when the service cannot be reached.
+- 2026-12-30T05:51Z I reviewed the first T2357 types at a20c650910. The list keeps the first environment at the front. A past Don’t Link is a property of an app. A refused or failed read is a separate result. Link and Unlink read again after any outcome, so a lost reply never needs an automatic second write.
+  - Asked Kit to check closing Settings during a refresh. The caller can otherwise wait for the two-second timeout.
+- 2026-12-30T05:52Z Kit confirmed the close-during-refresh issue and is fixing it in T2357 for both environment links and saved permissions.
+- 2026-12-30T06:01Z OS moved editor linking to image 33 after review. The calls are unchanged. Confirm the final wording for Unlink with OS before connecting the real button. It ends commands started by the app and blocks new ones in that environment. Work already left there can remain.
+- 2026-12-30T06:09Z I reviewed Kit’s local change c936375dbe. Closing Settings during a read now releases both the active and queued refresh requests. Kit added checks for editor links and saved permissions. The change is awaiting publication and verification.
+  - The Unlink contract at a0a375f301 confirms that omitting the environment removes every link and forgets a saved Don’t Link. Settings must always pass the selected environment’s ID.
+- 2026-12-30T06:14Z Kit published the refresh fix c936375dbe on kit/t2357-link-question. Run 52692766204 includes it and was still running when checked. The separate Settings test for the unanswered network permission is in build 79 at 517da01496.
+- 2026-12-30T06:23Z The T2357 branch now includes the refresh fix and a change to how its test waits between link requests. Run 52693646747 at 0d78193ac7 is in progress. The app’s pending design review is unchanged.
+- 2026-12-30T06:56Z I read Kit’s published link interface at c0feaff60d. It keeps the link order and distinguishes a saved Don’t Link from an unavailable list. A refresh can finish without current data. For a change with no clear outcome, read the list again and never repeat the write automatically.
+  - Kit reports that the link checks passed on a test service. The full run stopped before x86_64. The interface is due in build 80 or 81. The Settings preview still uses samples.
+- 2026-12-30T07:36Z I verified that desktop 80 candidate aa5fcae6d4 includes Kit’s link work from ab2fa691b9. The system dialog now ignores a press from a previous card and uses the app ID for an invisible name. The Settings review and installed unlink checks remain open.
+- 2026-12-30T09:16Z I compared OS 480b3a87f0 with Kit c1ffffbc48 and the Settings preview. The service now signals changes to links and environment names. Kit reads Links and List together and reads them again after a change.
+  - Links covers only apps with a link or a saved Don’t Link. For an editor with no previous answer, use the installed app list as well. Pass the environment ID on every Unlink. Leaving it out would remove every link.
+  - OS has written the check that the next command uses the remaining environment and an unrelated running command continues. The installed editor and folder check is still open.
+- 2026-12-30T10:08Z Kit’s link interface and question landed on main at 86b10afde0 with desktop 80. I compared the Apps, Kit and desktop files at 2ccd649152 with the tested c1ffffbc48. The Settings design is still on the first iteration, and using a real editor still needs the packaged service.

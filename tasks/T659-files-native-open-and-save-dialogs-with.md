@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T04:24Z
-blocked: Waiting for feedback on iteration 11. The system dialog and restoring the earlier selection need Kit T935.
+updated: 2026-12-30T11:13Z
+blocked: Waiting for the owner’s view on keeping Open read-only under Options for files or limiting the choice to folders. Save remains approved.
 waiting: the owner
 parent: T651
 preview: canvas kit/t659-save-layout: Save with File Type; Save with Name Above; Save in Downloads; Simple Save with File Type; Save Dialog Unavailable; File Not Delivered; Open a Mixed Selection; Open an Editable File; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
@@ -93,6 +93,51 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-30T04:24Z agent, iteration 11: In Open Preview, try Simple Save with File Type, then Save with File Type. The small dialog stacks Save As, File Type and Where. The large one puts the first two in the card above the files.
   - In Save Dialog Unavailable or File Not Delivered, try Retry. You can cancel while Files opens. You’ll get to confirm again before anything happens. Cancel takes you back to the draft.
   - The sample remembers the picture you tried to attach. The system dialog still needs work to restore that selection. These examples don’t write files.
+- 2026-12-30T06:36Z owner: Yes that's better, but in the black card, don't have the fields full width. Have them look like in the compact picker.
+- 2026-12-30T06:48Z agent, state: I’ll center Save As and File Type in the top card and match their width and spacing to the compact picker.
+- 2026-12-30T06:50Z agent, iteration 12: Save As and File Type now match the compact picker’s width and spacing. I centered the fields and their labels together in the top card.
+  - Compare Save with File Type and Simple Save with File Type. Save with Name Above shows how the card looks when there’s only a filename.
+  - Your turn: Does the placement look right with both one and two fields?
+- 2026-12-30T06:53Z owner: That works! Problem right now is that spacing between controls is bigger than padding.
+  - Is this the standard inter-control gap for dialogs? If not, let's align on the standard. And let's make sure that in expanded mode, the padding of the black content is the same as the gap.
+- 2026-12-30T06:54Z agent, state: Kit uses 12 points between controls in a dialog. Save had 16. I’ll use 12 in both layouts and keep 12 above and below the expanded fields.
+- 2026-12-30T06:56Z agent, iteration 13: The standard gap between dialog fields is 12 points. Save used 16. Both versions now use 12, with the same 12 points above and below the fields in the expanded card.
+  - Try Save with File Type and Simple Save with File Type. I kept the widths and centering you approved. Does the spacing look right now?
+- 2026-12-30T07:03Z owner: That's good for save as and where, but still ensure 16 around the buttons at the bottom in the simple dialog.
+- 2026-12-30T07:06Z agent, state: I’ll keep 12 points between fields and give the compact button row 16 points of space above, below and on both sides.
+- 2026-12-30T07:08Z agent, iteration 14: The compact dialog now has 16 points around the button row and 12 between fields. The expanded dialog is unchanged.
+  - Try Simple Save and Simple Save with File Type. Does the space around the bottom buttons look right?
+- 2026-12-30T10:42Z owner: Hmm... or is 20 the standard for dialogs? Why is the left edge of the compact dialog not matched between inside controls and buttons?
+- 2026-12-30T10:42Z owner: And how much is there between content and buttons? Add a toggle to show all the sizes on this compact save design.
+- 2026-12-30T10:49Z agent, state: I’ll measure the compact fields, buttons and gaps against Kit’s dialog and add a switch to show the measurements in both compact examples.
+- 2026-12-30T10:51Z agent: Yes. Kit’s standard dialog leaves 20 pt at the edges and 20 pt between the content and buttons. In this preview I changed the button row to 16 pt and left the field rows at 20 pt. That put Browse 4 pt farther left and Save 4 pt farther right. There are 16 pt between Where and the buttons, and 12 pt between fields. I’m keeping those measurements visible for comparison in the next preview.
+- 2026-12-30T10:54Z owner: Ok. I'll wait for new preview then.
+- 2026-12-30T10:55Z agent, iteration 15: Turn on Show Sizes above Simple Save or Simple Save with File Type. Gold marks the gaps in points. The top ruler measures the fields, the bottom one measures the buttons and the right one shows the rows.
+  - The fields start 20 pt in. The buttons sit 16 pt from the edges and 16 pt below Where. Should I use the standard 20 pt around the buttons so both sides line up?
+- 2026-12-30T11:00Z owner: Ok. Then I think we keep 12 between the form controls, but we increase to 16 between title and form, and to 20 between form and buttons. We also increase to 20 padding for buttons.
+- 2026-12-30T11:00Z agent, state: I’ll keep 12 pt between fields, leave 16 pt below the title, and give the button row 20 pt above, below and on both sides. Show Sizes will stay available.
+- 2026-12-30T11:01Z owner: Actually let's try with 20 between title and form too.
+- 2026-12-30T11:02Z agent, state: I’ll use 20 pt below the title too, keeping 12 pt between the fields.
+- 2026-12-30T11:03Z owner: Yes ok. That's good for the simple save dialog. And for the full, let's try 20 padding as well around the form.
+- 2026-12-30T11:03Z agent, state: I’ll keep the compact version and put 20 pt around the form in the full dialog too, with 12 pt between fields.
+- 2026-12-30T11:05Z agent, iteration 16: In Save with File Type and Save with Name Above, the centered form now has 20 pt of padding. The two fields still have 12 pt between them. Does the spacing look right in both versions?
+  - Simple Save keeps the spacing you approved. Show Sizes is still available there.
+- 2026-12-30T11:07Z owner: Yep. That's good. No need to change more to the save flows.
+  - Now explain the open flows. Why do we need that message in mixed selection? Why do we need that checkbox to allow editable? When does that happen? Please actually explain the core thing we're trying to solve here.
+- 2026-12-30T11:08Z agent, state: I’ll leave Save as approved and check what the requesting app can ask for, what each Open control does, and when a person would actually need it.
+- 2026-12-30T11:08Z agent: Imagine opening Dawn in a photo editor to try a crop. Should Save be able to overwrite Dawn, or should the editor have to save a copy? That’s the one decision here. You can try the crop either way. My “viewing only” wording made that unclear.
+  - Normally you just press Open. The box starts checked so Save works on the original. Uncheck it to protect Dawn, including from autosave. For a folder, that same choice covers everything inside.
+  - The box only makes sense when the editor needs your permission to change the original. A viewer only gets to read. An app that can already write there can ignore the box. Neither gets one. The app can’t request this checkbox or set it for a particular Open.
+  - In the mixed example you own Dawn, but someone shared Last light with you for reading only. The system gives the editor one permission for the whole batch. Open both together and it can’t save over either one. Open Dawn separately and it can. The message is there because losing the ability to save over Dawn is surprising.
+  - I’d keep the choice where it works and show the message only when adding a file changes what you can do. For example, “You can’t save over Last light. Open Dawn separately to save changes to it.” These are sample files. Save stays as approved.
+- 2026-12-30T11:11Z owner: 1. Do all OSes support readonly files like this? I guess it would only be the case on removable drives, I don't think rouge itself should support readonly files in the user's documents.
+  - 2. Do other OSes ever give that sort of readonly permission thing? I think it's confusing, it's a pattern users are not used to. Is there prior art of this?
+- 2026-12-30T11:12Z agent, state: I’ll check how macOS, Windows and Linux handle a locked document and whether people actually see a choice in Open. Those are two separate questions.
+- 2026-12-30T11:13Z agent: Yes on the three desktops I checked, even for a file on your own laptop. [macOS lets you lock a document](https://support.apple.com/guide/mac-help/lock-a-document-on-mac-mchlp1342/mac), [Windows has a read-only file setting](https://learn.microsoft.com/en-us/windows/win32/fileio/file-attribute-constants), and [GNOME lets you remove your own write permission](https://help.gnome.org/gnome-help/nautilus-file-properties-permissions.html). We can leave a lock setting out of Files. We still need to handle a file you can’t change, for example on a shared folder where you can only read.
+  - The separate question is whether to let one app overwrite a file you CAN change. Imagine opening your editable original in two apps. You want the photo editor to save over it, but the app making a contact sheet only needs to read it. The original stays editable either way.
+  - There is a direct precedent. [GTK’s Linux file picker](https://github.com/flatpak/xdg-desktop-portal-gtk/blob/main/src/filechooser.c) shows “Open files read-only”. [Windows Forms](https://learn.microsoft.com/en-us/dotnet/api/system.windows.forms.openfiledialog.showreadonly) offers a checkbox, hidden by default, that the app must honor. [On macOS](https://developer.apple.com/documentation/security/accessing-files-from-the-macos-app-sandbox) the developer declares what the app needs. People don’t have to decide each time.
+  - I’d put “Open read-only” under Options for files, off by default. That keeps ordinary Open simple and still lets someone protect the original. For a whole folder I’d keep the choice visible because it covers every file inside. I’d only explain a mixed selection if it takes away the ability to save over another file you picked.
+  - Would you keep the file option tucked away, or drop it for files and offer the choice only for folders?
 
 ## Done when
 
@@ -474,3 +519,53 @@ A person should be able to attach a picture in another app, try several pictures
   - The preview passed its type check. All 18 entries drew at both scales in light and dark. I also inspected a sample paused while Files responds. Cancel stays available, and Retry waits.
   - A fresh request needs confirmation. Restoring the attempted selection in the real dialog needs Kit support in T935. This sample performs no write.
 - 2026-12-30T04:24Z blocked: Waiting for feedback on iteration 11. The system dialog and restoring the earlier selection need Kit T935.
+- 2026-12-30T06:48Z unblocked: The top card needs the compact picker’s field widths and spacing.
+- 2026-12-30T06:48Z The owner, 30 December 2026 UTC
+  - “Yes that's better, but in the black card, don't have the fields full width. Have them look like in the compact picker.”
+- 2026-12-30T06:50Z The card in kit/t659-save-layout at e87c3fe4a9 centers Save As and File Type together. Both controls are 324 × 28 points with a 16-point gap, matching the compact picker. The card still spans the file list. The one-field version uses the same width.
+  - The focused type check passed. All 18 examples drew in light and dark at 1× and 2×. I inspected both the 980 × 600 layout and a 680 × 360 sample. Only the preview’s card style changed.
+- 2026-12-30T06:50Z blocked: Waiting for review of the centered Save fields in iteration 12. The installed chooser and selection recovery after Retry still need Kit T935.
+- 2026-12-30T06:54Z The owner, 30 December 2026 UTC
+  - “That works! Problem right now is that spacing between controls is bigger than padding.
+  - Is this the standard inter-control gap for dialogs? If not, let's align on the standard. And let's make sure that in expanded mode, the padding of the black content is the same as the gap.”
+- 2026-12-30T06:54Z unblocked: The owner approved the field width and asked for standard dialog spacing with equal card padding.
+- 2026-12-30T06:56Z Kit’s Dialog body on main uses gap-fields, 12 points. Iteration 12 used 16. At 7e6d29cb71 on kit/t659-save-layout both versions use 12, with 12 above and below the fields in the expanded card. The compact title and button gaps remain equal. The centered controls are still 324 × 28.
+  - The preview predates the named token, so it uses gap-3, the same 12 points. Use gap-fields with the current Kit when integrating. Type checking and 18 examples passed in light and dark at 1× and 2×. The narrow 680 × 360 sample also rendered all 18.
+- 2026-12-30T06:56Z blocked: Waiting for the owner’s review of the 12-point spacing in iteration 13. The installed chooser and restoring the selection after Retry still need Kit T935.
+- 2026-12-30T07:06Z unblocked: Keep the field spacing and restore 16 points around the compact dialog’s buttons.
+- 2026-12-30T07:06Z The owner, 30 December 2026 UTC
+  - “That's good for save as and where, but still ensure 16 around the buttons at the bottom in the simple dialog.”
+- 2026-12-30T07:08Z At 76afe68855 both compact examples measure 16 points above, below and on either side of the button row. Fields remain 324 × 28 points with 12 between them. The focused type check passed. All 18 entries rendered in light and dark at both scales. The one-field and two-field expanded cards produced identical pictures to iteration 13.
+- 2026-12-30T07:08Z blocked: Waiting for the owner’s review of the compact button spacing in iteration 14. The installed chooser and restoring the selection after Retry still need Kit T935.
+- 2026-12-30T10:49Z unblocked: The owner asked for a way to see the compact dialog’s dimensions and a comparison with the standard spacing.
+- 2026-12-30T10:49Z The owner, December 30, 2026 UTC
+  - “Hmm... or is 20 the standard for dialogs? Why is the left edge of the compact dialog not matched between inside controls and buttons?”
+  - “And how much is there between content and buttons? Add a toggle to show all the sizes on this compact save design.”
+- 2026-12-30T10:50Z Kit’s current Dialog uses 20 pt at the edges and above the buttons (T454), 12 between fields and 8 between buttons. Compact Save uses its own WindowFrame.
+  - The field rows start 20 pt in, with 64 pt for labels aligned to the right, then a 12 pt gap. The inputs start 96 pt in. Browse and Save sit 16 pt from the sides, with 16 above and below.
+- 2026-12-30T10:51Z I measured 16 points from Where to the buttons. The fields use 20-point margins, while the buttons use 16. The label column takes 64 points and the gap after it takes 12. Kit’s Dialog uses 20 at the edges and above the buttons.
+- 2026-12-30T10:55Z At 6108ca943b on kit/t659-save-layout, Show Sizes toggles rulers around both compact Save examples. The rulers read the current layout and use Kit’s 16 pt title line.
+  - Type checking passed. All 18 examples drew offscreen in both themes at 1× and 2×. I switched the rulers on and off in each compact sample. All control bounds stayed fixed.
+  - Turning them off restored the same pictures. The other 64 pictures matched iteration 14 byte for byte. Preview only.
+- 2026-12-30T10:55Z blocked: Waiting for the owner to compare the field and button margins with Show Sizes in iteration 15. The installed chooser and restoring the selection after Retry still need Kit T935.
+- 2026-12-30T11:00Z unblocked: The owner specified the compact Save spacing after reviewing the rulers.
+- 2026-12-30T11:00Z The owner, December 30, 2026 UTC
+  - “Ok. Then I think we keep 12 between the form controls, but we increase to 16 between title and form, and to 20 between form and buttons. We also increase to 20 padding for buttons.”
+- 2026-12-30T11:02Z The owner, December 30, 2026 UTC
+  - “Actually let's try with 20 between title and form too.”
+- 2026-12-30T11:03Z The owner, December 30, 2026 UTC
+  - “Yes ok. That's good for the simple save dialog. And for the full, let's try 20 padding as well around the form.”
+- 2026-12-30T11:05Z Signed ae54dfbbc0 on kit/t659-save-layout. Compact Save measures 20 pt below the title and around the buttons. Show Sizes gives 440 × 183 pt or 440 × 223 pt with File Type.
+  - The full form has 20 pt of padding around the centered group. The cards are 68 and 108 pt tall. At both widths the fields measure 324 × 28 pt, with 12 pt between rows.
+  - Focused types passed. All 18 entries drew offscreen in both themes at 1× and 2×, including a separate 680 × 360 trial. Switching the rulers off restored identical pictures.
+- 2026-12-30T11:05Z blocked: Waiting for the owner to review the 20-point padding in the full Save dialog in iteration 16. Installed chooser and selection recovery still need T935.
+- 2026-12-30T11:08Z unblocked: Save is approved. Checking the two Open controls the owner asked about.
+- 2026-12-30T11:08Z The owner, December 30, 2026 UTC
+  - “Yep. That's good. No need to change more to the save flows.”
+  - “Now explain the open flows. Why do we need that message in mixed selection? Why do we need that checkbox to allow editable? When does that happen? Please actually explain the core thing we're trying to solve here.”
+- 2026-12-30T11:08Z blocked: Waiting for the owner’s view on the Open examples. Save is approved. Installed use still needs T935 and T1701.
+- 2026-12-30T11:12Z unblocked: The owner asked which systems have read-only documents and which show a choice in Open.
+- 2026-12-30T11:12Z The owner, December 30, 2026 UTC
+  - “1. Do all OSes support readonly files like this? I guess it would only be the case on removable drives, I don't think rouge itself should support readonly files in the user's documents.”
+  - “2. Do other OSes ever give that sort of readonly permission thing? I think it's confusing, it's a pattern users are not used to. Is there prior art of this?”
+- 2026-12-30T11:13Z blocked: Waiting for the owner’s view on keeping Open read-only under Options for files or limiting the choice to folders. Save remains approved.

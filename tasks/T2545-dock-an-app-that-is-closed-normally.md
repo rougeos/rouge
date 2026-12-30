@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T06:30Z
+updated: 2026-12-30T05:39Z
 parent: T780
 ---
 
@@ -17,10 +17,10 @@ A normal close must never look like a crash.
 
 ## Done when
 
-- [ ] The cause is shown with the real LibreOffice, not guessed
+- [x] The cause is shown with the real LibreOffice, not guessed
 - [ ] LibreOffice Calc and Writer, opened from the launcher, the dock and a file, and closed in every normal way, leave no mark in the dock
-- [ ] An app that really crashes, and one that really never opens a window, still get their mark
-- [ ] The same holds for other apps whose windows have another name than the app that was started
+- [x] An app that really crashes, and one that really never opens a window, still get their mark
+- [x] The same holds for other apps whose windows have another name than the app that was started
 
 ## Log
 
@@ -33,3 +33,7 @@ A normal close must never look like a crash.
   - Not yet seen on the test computer.
 - 2026-12-29T06:30Z assigned: kit-coordinator
 - 2026-12-29T06:30Z Joined into kit/joint-70. What is left is the whole runs of that branch and its landing.
+- 2026-12-30T05:39Z checked: The cause is shown with the real LibreOffice, not guessed
+- 2026-12-30T05:39Z checked: An app that really crashes, and one that really never opens a window, still get their mark
+- 2026-12-30T05:39Z checked: The same holds for other apps whose windows have another name than the app that was started
+- 2026-12-30T05:39Z Items 1, 3 and 4 are ticked: their tests pass in main's own runs. Left: LibreOffice closed in every normal way, by hand on the test computer, with File > Exit, Control-Q and a file opened from Files.

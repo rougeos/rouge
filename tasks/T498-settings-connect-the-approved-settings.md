@@ -5,14 +5,21 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T01:46Z
-blocked: Waiting for the x86_64 test PC to confirm the saved answers and sound hardware. T372 remains the Settings design review. The image 30 arm64 service checks are recorded here.
+updated: 2026-12-30T07:57Z
+blocked: Waiting for the owner to review Devices on the Same Network on the Checkers page. The separate PC checks still need the lab visit.
+waiting: the owner
 parent: T118
+preview: canvas kit/t498-reached: Settings: Devices on your network
 ---
 
 ## Goal
 
 Kit is designing the layout in T372. Start with one real setting or status, such as battery state from OS T379. Keep provider experiments in T489 separate.
+
+## Thread
+
+- 2026-12-30T05:15Z agent, iteration 1: Does the switch make it clear who can connect to Checkers when you turn it on?
+  - In Open Preview, look below Notifications on the Checkers page. Try “Devices on the Same Network”. It starts off. This sample changes no real permissions.
 
 ## Done when
 
@@ -402,3 +409,17 @@ Kit is designing the layout in T372. Start with one real setting or status, such
 - 2026-12-30T01:36Z blocked: Waiting for the x86_64 test PC to confirm the saved answers and sound hardware. T372 remains the Settings design review. The image 30 arm64 service checks are recorded here.
 - 2026-12-30T01:42Z OS expects the desktop visit only after the separate signed update from image 24 to 29 and then an ordinary update to 30. The arm64 trial used image 30. The permission and hardware checks can run on either 29 or 30.
 - 2026-12-30T01:46Z Prepared a short test PC checklist and offline samples for OS. The visit needs no new account access for Apps. OS holds the lab slot. The 4 GiB guest is stopped and its 5.2 GiB disposable disk was removed.
+- 2026-12-30T05:03Z Image 30 includes the answer for letting devices at home reach an app (T2334). Kit tracks the question and switch together in T2719.
+  - The Kit reader still omits `reached` from its list of permissions. Asked Kit to expose it for Settings.
+  - A game that uses UDP may never trigger a question. Check that a person can make the first choice from the app’s page and later withdraw it.
+- 2026-12-30T05:10Z T2719 now includes the answer in build 79 at 511d66b7d2. A game can use this switch even before the desktop can prompt.
+  - Kit asked to see the switch first. Use the per-app design from T372 in a separate preview. An unanswered choice starts off. No app receives permission from this preview.
+- 2026-12-30T05:10Z unblocked: Kit has exposed the home network permission. Start with the individual app page while the automatic question waits for T2725. The PC check is still pending.
+- 2026-12-30T05:14Z preview: canvas kit/t498-reached: Settings: Devices on your network
+- 2026-12-30T05:15Z The preview on kit/t498-reached at a73321edf7 uses the T372 app page. Under Notifications, Devices on the Same Network starts off for Checkers.
+  - Kit reviewed the placement and asked for a short label and a warning about public Wi-Fi. A fresh reader checked the question. The game example appears only for a game.
+  - The focused type check passed. The page rendered in light and dark at 1× and 2×. It uses sample data. Saving a real permission and the PC checks are still separate.
+- 2026-12-30T05:15Z blocked: Waiting for the owner to review Devices on the Same Network on the Checkers page. The separate PC checks still need the lab visit.
+- 2026-12-30T07:05Z OS confirmed image 30 is on the test PC after the update. Asked for the saved app permissions and Files checks at the next desktop visit in the OS lab slot. Sound can go with the routine hardware check.
+- 2026-12-30T07:06Z OS will check Settings and Files together after image 31 passes and reaches the PC. That image includes T776’s focus repair, T2544 and T2661. This avoids repeating the Files visit. No hour is set.
+- 2026-12-30T07:57Z Updated the Apps plan and the PC checklist for the shared image 31 visit. I checked that the new candidate c4a7643989 still pins Files and Settings to desktop 77. Run 52696776991 was cancelled after an arm64 failure. Its replacement 52700542398 is in progress. The PC still runs image 30.

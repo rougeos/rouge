@@ -15,10 +15,10 @@
     "start": "kit-react start --bundle dist/app.mjs"
   },
   "dependencies": {
-    "@rouge-kit/react": "*",
-    "@rouge-kit/style": "*"
+    "@rouge-kit/react": "workspace:*",
+    "@rouge-kit/style": "workspace:*"
   },
   "devDependencies": {
-    "@rouge-kit/cli": "*"
+    "@rouge-kit/cli": "workspace:*"
   }
 }

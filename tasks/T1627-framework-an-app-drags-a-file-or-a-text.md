@@ -1,11 +1,11 @@
 ---
 id: T1627
 title: Framework: an app drags a file or a text out of its window
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-26
-updated: 2026-12-29T06:30Z
+updated: 2026-12-30T05:33Z
 ---
 
 ## Goal
@@ -36,3 +36,8 @@ What an app may learn of a drag before it is dropped is the owner's to rule for 
 - 2026-12-29T05:22Z In the desktop's 70th build. Tried together with the renderer's next version: green (gh-52452247384).
 - 2026-12-29T06:30Z assigned: kit-coordinator
 - 2026-12-29T06:30Z Joined into kit/joint-70. What is left is the whole runs of that branch and its landing.
+- 2026-12-30T05:33Z done
+
+## Result
+
+A person can drag a file, a text or a link out of a window of an app built on the framework. On main with the 70th build (02e8b32763).

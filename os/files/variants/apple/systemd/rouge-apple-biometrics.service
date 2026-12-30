@@ -8,7 +8,8 @@
 [Unit]
 Description=Rouge Apple Silicon Biometrics Service (com.rougeos.Biometrics)
 Requires=rouge-apple-biometrics.socket
-After=rouge-apple-fwextract.service rouge-apple-biometrics.socket
+Wants=dbus.socket
+After=rouge-apple-fwextract.service rouge-apple-biometrics.socket dbus.socket
 Conflicts=sleep.target
 Before=sleep.target
 StartLimitIntervalSec=0
@@ -58,8 +59,9 @@ SystemCallFilter=@system-service
 SystemCallFilter=~@privileged @resources @aio
 SystemCallErrorNumber=EPERM
 LimitCORE=0
-# Bounds: 1 accept thread + 1 signal watcher + 1 capture worker + 16 serving
-# threads (Slots::new(8, 8)) = 19 threads.
+# Bounds: 1 accept thread + 1 signal watcher + 1 capture worker + 1 lid-watch
+# thread + up to 1 tokio blocking thread (max_blocking_threads(1)) + 16 serving
+# threads (Slots::new(8, 8)) = up to 21 threads (<= TasksMax=24).
 MemoryMax=64M
 MemorySwapMax=0
 TasksMax=24

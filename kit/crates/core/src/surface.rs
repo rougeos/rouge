@@ -377,11 +377,25 @@ pub trait SurfaceHold: Send + Sync {
     fn when_refused(&self, _tell: Box<dyn Fn() + Send + Sync>) {}
     /// Takes the last picture away, whoever's it was.
     fn clear(&self);
+    /// Puts plain text on the clipboard, for the producer's answer to [`SurfaceClient::edit`]. `then` is told
+    /// whether the clipboard took it, or is dropped without being called.
+    fn copy(&self, _text: String, _then: Box<dyn FnOnce(bool) + Send>) {}
     /// Ends the hold: the last picture stays, and nothing else that this producer showed. Its client is still told
     /// of each size and input, until it leaves ([`SurfaceHost::leave`]) or the surface is given to another.
     fn stop(&self);
     /// As [`SurfaceHold::stop`], and the client is told nothing more either.
     fn end(&self);
+}
+
+/// What the person asks of the text of a producer that takes edits ([`SurfaceClient::takes_edits`]), by its key or
+/// from a menu. Paste is not one: its text comes by [`SurfaceClient::paste`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Edit {
+    Copy,
+    Cut,
+    SelectAll,
+    Undo,
+    Redo,
 }
 
 /// What a producer gives a surface. Called on the drawing thread; must not block.
@@ -390,11 +404,33 @@ pub trait SurfaceClient: Send + Sync {
     /// its next frame arrives the backend keeps the last one in place (it does not stretch).
     fn resized(&self, size: SurfaceSize);
     fn input(&self, input: Input);
+    /// Whether the producer is to be asked which sideways strokes it has no use for ([`Self::is_free_stroke`]).
+    fn takes_free_strokes(&self) -> bool {
+        false
+    }
+    /// The first movement of a sideways stroke of the fingers over the element. The producer is given it, as by
+    /// [`Self::input`], and says whether it has no use for the stroke, which is then for what is around the
+    /// element. Unlike the rest it may wait for that, a moment; with no answer by then the stroke is the producer's.
+    fn is_free_stroke(&self, movement: Input) -> bool {
+        self.input(movement);
+        false
+    }
     /// Whether a key pressed on the element is for the producer. If not, it does in the app what a key
     /// does that no element uses: Tab moves on.
     fn takes_keys(&self) -> bool {
         true
     }
+    /// Whether the producer has text that the person copies and pastes (a web page). Its Copy, Cut and Paste keys are
+    /// then not sent to it as keys: the app does them, through [`SurfaceClient::edit`] and
+    /// [`SurfaceClient::paste`].
+    fn takes_edits(&self) -> bool {
+        false
+    }
+    /// The person pressed the key of this, or chose it from a menu. For no other reason: a producer's text gets to
+    /// the clipboard only as the answer to a call here ([`SurfaceHold::copy`]).
+    fn edit(&self, _edit: Edit) {}
+    /// The person pressed Paste, or chose it, and this is what the clipboard holds.
+    fn paste(&self, _text: &str) {}
     /// Whether the producer's pictures are of a size of their own, a film's for one, and it takes nothing
     /// back. Then each is shown whole, as large as the element has room for, in its proportions and in the
     /// middle, and the element takes no pointer, keys or focus: they are for what is around it. Asked

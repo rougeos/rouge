@@ -6,15 +6,25 @@ Each of these is a fault that was put back and seen here: a sentence held at `SP
 connection that has what was sent; the screen left keeping its connection; a sentence sent again after its text left;
 more than the longest answer read; a refused `CANCEL` unseen; an event taken for an answer; the connection staying
 after the reader is off; no longer wait for a voice just started; Control waking the thread on the open desktop; a full
-socket not tried again; any yes taken; no limit of time; no word of the reader turned on or off."""
+socket not tried again; any yes taken; no limit of time; no word of the reader turned on or off.
 
+And the volume keys there (T2675, volume.rs), with a stand-in for the sound server's tool.
+Faults put back and seen there: the keys taken with the reader off, or in a person's session; no floor; the mute key
+muting; the tool given our environment, or a descriptor of ours, or on the stick not the voice's folder; no repeat of a
+held key; no limit of time; a failure's status unread; a line for every failure; a tool that outlives the compositor;
+no figure said; the keys left to the app; a key that waits for the
+tool's run."""
+
+import json
 import os
 import select
 import socket
+import sys
 import time
 
 SECONDS = (70, 0)
 F5, META, ALT, CTRL, SHIFT, ESCAPE = 63, 125, 56, 29, 42, 1
+MUTE, DOWN, UP = 113, 114, 115
 WORD = "Zanzibar"  # in every sentence of the check's own: in no line of the log
 SECRET = "vexqjypzwkbm"  # the password typed
 
@@ -25,6 +35,8 @@ def step(hc, renderer, target, work):
     say = lambda ok, what: hc.check(bool(ok), f"{renderer}: the voice: {what} (T2603)")
     person(hc, renderer, target, work, say)
     nobody(hc, renderer, target, work, say)
+    volume_nobodys(hc, renderer, target, work, say)
+    volume_person(hc, renderer, target, work, say)
 
 
 def begin(hc, renderer, target, work, name, extra, how, args=("--no-shell-folders",)):
@@ -35,12 +47,12 @@ def begin(hc, renderer, target, work, name, extra, how, args=("--no-shell-folder
     os.mkdir(os.path.join(rt, "speech-dispatcher"), 0o700)
     voice = hc.Voice(os.path.join(rt, "speech-dispatcher", "speechd.sock"))
     # Somebody to sign in, so that the sign-in screen has a field.
-    people = [{"user": "annwyl", "name": "Ann", "state": "inactive", "unsaved": False}] if name == "sign-in" else []
-    accounts = hc.Accounts(os.path.join(rt, "accounts"), "right", None if name == "person" else people)
+    people = [{"user": "annwyl", "name": "Ann", "state": "inactive", "unsaved": False}] if name.endswith("sign-in") else []
+    accounts = hc.Accounts(os.path.join(rt, "accounts"), "right", None if name.endswith("person") else people)
     env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_SHORTCUT_KEY_FOLDER": desktop,
            "DBUS_SESSION_BUS_ADDRESS": f"unix:path={rt}/no-bus", "ROUGE_COMPOSITOR_TEST_CHECK": os.path.join(rt, "accounts"),
            "ROUGE_COMPOSITOR_LOG": "trace", **extra}
-    comp, ctl, _, log = hc.lock_start(renderer, target, rt, f"wayland-voice-{name}", None, env, args, how=how)
+    comp, ctl, cenv, log = hc.lock_start(renderer, target, rt, f"wayland-voice-{name}", None, env, args, how=how)
     logged = lambda: open(os.path.join(rt, f"wayland-voice-{name}.log"), errors="replace").read()
 
     def end():
@@ -48,11 +60,11 @@ def begin(hc, renderer, target, work, name, extra, how, args=("--no-shell-folder
         accounts.stop()
         voice.close()
 
-    return comp, ctl, voice, logged, end, accounts
+    return comp, ctl, voice, logged, end, accounts, cenv
 
 
 def person(hc, renderer, target, work, say):
-    comp, ctl, voice, logged, end, _ = begin(hc, renderer, target, work, "person", {}, "open")
+    comp, ctl, voice, logged, end, _, _ = begin(hc, renderer, target, work, "person", {}, "open")
     try:
         chord = lambda code, *held: hc.press(ctl, code, held=held)
         reader = lambda: hc.ask(ctl, {"cmd": "lock_state"})["reader"]
@@ -347,7 +359,7 @@ def person(hc, renderer, target, work, say):
 
 def nobody(hc, renderer, target, work, say):
     for name, how in (("sign-in", "locked"), ("setup", "open")):
-        comp, ctl, voice, logged, end, accounts = begin(hc, renderer, target, work, name, {"XDG_SESSION_CLASS": "greeter"}, how)
+        comp, ctl, voice, logged, end, accounts, _ = begin(hc, renderer, target, work, name, {"XDG_SESSION_CLASS": "greeter"}, how)
         try:
             time.sleep(0.3)
             early = hc.told_to(ctl, {"cmd": "voice_say", "text": WORD, "lang": "en"})["said"]
@@ -374,3 +386,303 @@ def nobody(hc, renderer, target, work, say):
                 say(sent and found == [], f"row 2: of the password typed at sign-in nothing is told the voice or the log: {sent}, {found}")
         finally:
             end()
+
+
+# The session manager's tool, for the check: it keeps the output in the file `state` beside it, writes down how it
+# was started, and does what the file `mode` says.
+STAND_IN = """
+import json, os, sys, time
+here = os.path.dirname(os.path.abspath(__file__))
+
+
+def read(name, other):
+    try:
+        with open(os.path.join(here, name)) as f:
+            return f.read()
+    except FileNotFoundError:
+        return other
+
+
+def note(what):
+    with open(os.path.join(here, "asked"), "a") as f:
+        f.write(json.dumps(what) + "\\n")
+
+
+with open("/proc/self/environ", "rb") as f:
+    env = sorted(v.decode() for v in f.read().split(b"\\0") if v)
+more = []
+for fd in os.listdir("/proc/self/fd"):
+    try:
+        link = os.readlink("/proc/self/fd/" + fd)
+    except OSError:
+        continue
+    if int(fd) > 2 and not link.startswith("/proc/") and link != os.path.abspath(__file__):
+        more.append(link)
+verb, mode = sys.argv[1], read("mode", "ok")
+note({"args": sys.argv[1:], "env": env, "more": more, "pid": os.getpid()})
+if mode == "hang":
+    time.sleep(60)
+if mode == "slow":
+    time.sleep(0.15)
+if mode == "fail" or mode == "fail-set" and verb == "set-volume":
+    sys.exit(1)
+state = read("state", "0.60").split()
+if verb == "get-volume":
+    print("Volume: loud" if mode == "nonsense" else "Volume: " + " ".join(state))
+else:
+    if verb == "set-volume":
+        state[0] = "%.2f" % (int(sys.argv[3].rstrip("%")) / 100)
+    elif sys.argv[3] == "0":
+        state = state[:1]
+    else:
+        state = [state[0], "[MUTED]"]
+    with open(os.path.join(here, "state"), "w") as f:
+        f.write(" ".join(state))
+note({"end": os.getpid()})
+"""
+
+
+class Tool:
+    """The stand-in in a folder, and what it was asked."""
+
+    def __init__(self, folder):
+        self.folder, self.path = folder, os.path.join(folder, "wpctl")
+
+    def make(self):
+        self.write("wpctl", f"#!{sys.executable} -I\n" + STAND_IN)
+        os.chmod(self.path, 0o700)
+
+    def write(self, name, text):
+        with open(os.path.join(self.folder, name), "w") as f:
+            f.write(text)
+
+    def notes(self):
+        try:
+            with open(os.path.join(self.folder, "asked")) as f:
+                return [json.loads(line) for line in f if line.endswith("\n")]
+        except FileNotFoundError:
+            return []
+
+    def runs(self):
+        return [n for n in self.notes() if "args" in n]
+
+
+def volume_nobodys(hc, renderer, target, work, say):
+    sink = "@DEFAULT_AUDIO_SINK@"
+    for name, how in (("volume-setup", "open"), ("volume-sign-in", "locked"), ("volume-stick", "open")):
+        rt = os.path.join(work, f"{renderer}-voice-{name}")
+        tool = Tool(rt)
+        env = {"XDG_SESSION_CLASS": "greeter", "ROUGE_COMPOSITOR_TEST_WPCTL": tool.path}
+        is_stick = name == "volume-stick"
+        # The stick's voice is at the socket that its unit names, in a runtime folder of the voice's own.
+        stick = os.path.join(rt, "stick")
+        if is_stick:
+            env["ROUGE_VOICE_SOCKET"] = os.path.join(stick, "speech-dispatcher", "speechd.sock")
+        comp, ctl, voice, logged, end, accounts, cenv = begin(hc, renderer, target, work, name, env, how)
+        window = None
+        try:
+            tool.make()
+            if is_stick:
+                os.makedirs(os.path.join(stick, "speech-dispatcher"), 0o700)
+                voice.close()
+                voice = hc.Voice(env["ROUGE_VOICE_SOCKET"])
+            if how == "open":
+                window = hc.Probe(target, cenv)
+                window("toplevel 300 200 3355aa")
+                hc.wait_for(lambda: any(w["focused"] for w in hc.ask(ctl, {"cmd": "windows"})["windows"]))
+
+            def reaches(code):
+                window("keylog")
+                hc.press(ctl, code)
+                time.sleep(0.3)
+                return sum(k.startswith(f"{code}+") or k.startswith(f"{code}-") for k in window("keylog").split()[1:])
+
+            def reads(is_on):
+                hc.press(ctl, F5, held=(META,))
+                word = "Screen reader on" if is_on else "Screen reader off"
+                return bool(hc.wait_for(lambda: voice.texts()[-1:] == [word], 5, 0.02))
+
+            def says(code, figure):
+                n = len(voice.texts())
+                hc.press(ctl, code)
+                is_said = hc.wait_for(lambda: voice.texts()[n:] == [figure], 3, 0.02)
+                return bool(is_said), voice.texts()[n:]
+
+            if window:
+                got = [reaches(code) for code in (UP, DOWN, MUTE)]
+                say(got == [2, 2, 2] and tool.runs() == [], f"{name}: with the reader off the keys are the app's, as before: {got}, {tool.runs()}")
+            else:
+                for code in (UP, DOWN, MUTE):
+                    hc.press(ctl, code)
+                time.sleep(0.4)
+                say(tool.runs() == [], f"{name}: with the reader off the tool is not run: {tool.runs()}")
+            say(reads(True), f"{name}: the reader on")
+
+            is_said, heard = says(UP, "65")
+            asked = [r["args"] for r in tool.runs()]
+            say(is_said and asked == [["get-volume", sink], ["set-volume", sink, "65%"]], f"{name}: up is 5 percent more, said: {heard}, {asked}")
+            folder = stick if is_stick else rt
+            envs = {tuple(r["env"]) for r in tool.runs()}
+            names = ("PIPEWIRE_RUNTIME_DIR", "XDG_RUNTIME_DIR") if is_stick else ("XDG_RUNTIME_DIR",)
+            say(envs == {tuple(f"{n}={folder}" for n in names)}, f"{name}: the tool is given its server's folder and nothing else: {envs}")
+            more = [r["more"] for r in tool.runs() if r["more"]]
+            say(more == [], f"{name}: and no descriptor of ours: {more}")
+            if window:
+                got = [reaches(code) for code in (UP, DOWN)]
+                say(got == [0, 0], f"{name}: the app gets neither the key nor its release: {got}")
+                hc.wait_for(lambda: voice.texts()[-1:] == ["65"], 3, 0.02)
+            if name != "volume-setup":
+                is_said, heard = says(DOWN, "60")
+                say(is_said, f"{name}: down: {heard}")
+                continue
+
+            for before, code, figure in (("0.98", UP, "100"), ("1.00", UP, "100"), ("0.60", DOWN, "55"), ("0.33", DOWN, "30"), ("0.30", DOWN, "30"), ("0.10", DOWN, "30")):
+                tool.write("state", before)
+                is_said, heard = says(code, figure)
+                state = tool_state(tool)
+                say(is_said and state == "%.2f" % (int(figure) / 100), f"{name}: {'up' if code == UP else 'down'} from {before} is {figure}: {heard}, {state}")
+
+            for before, after in (("0.60", "0.60"), ("0.45 [MUTED]", "0.45")):
+                tool.write("state", before)
+                n = len(tool.runs())
+                is_said, heard = says(MUTE, after.split(".")[1])
+                asked = [r["args"][0] for r in tool.runs()[n:]]
+                say(is_said and tool_state(tool) == after and asked == ["get-volume"] + (["set-mute"] if "M" in before else []),
+                    f"{name}: the mute key on {before} leaves it heard: {heard}, {tool_state(tool)}, {asked}")
+
+            # Held: the key repeats 25 times a second, the tool takes longer than that.
+            tool.write("state", "1.00")
+            tool.write("mode", "slow")
+            n, texts = len(tool.notes()), len(voice.texts())
+            hc.told_to(ctl, {"cmd": "test_key", "code": DOWN, "state": "press"})
+            time.sleep(2.0)
+            hc.told_to(ctl, {"cmd": "test_key", "code": DOWN, "state": "release"})
+            time.sleep(1.0)
+            notes = tool.notes()[n:]
+            gets = sum(x.get("args", [""])[0] == "get-volume" for x in notes)
+            one_at_a_time = all(("args" in x) is (i % 2 == 0) for i, x in enumerate(notes))
+            last = voice.texts()[texts:][-1:]
+            say(3 <= gets <= 9 and one_at_a_time and last == [str(round(float(tool_state(tool)) * 100))],
+                f"{name}: a held key: {gets} runs in two seconds, one at a time ({one_at_a_time}), the last figure said: {last}, {tool_state(tool)}")
+            n = len(tool.runs())
+            time.sleep(0.5)
+            say(len(tool.runs()) == n, f"{name}: and none after it: {len(tool.runs()) - n}")
+
+            def answers():
+                began = time.monotonic()
+                for _ in range(5):
+                    hc.ask(ctl, {"cmd": "lock_state"})
+                return time.monotonic() - began
+
+            lines = lambda: logged().count("the volume is not set")
+            tool.write("state", "0.60")
+            for mode in ("hang", "fail", "fail-set", "nonsense", "missing"):
+                # (A run that works ends the failure before: the next one has its line.)
+                tool.write("mode", "ok")
+                tool.write("state", "0.60")
+                says(UP, "65")
+                tool.write("mode", mode)
+                if mode == "missing":
+                    os.unlink(tool.path)
+                n, texts, runs = lines(), len(voice.texts()), len(tool.runs())
+                began = time.monotonic()
+                hc.press(ctl, UP)
+                if mode != "missing":
+                    hc.wait_for(lambda: len(tool.runs()) > runs, 3, 0.005)
+                # Again while the tool runs: the compositor takes the key and answers all the same.
+                asked = time.monotonic()
+                hc.press(ctl, UP)
+                answers()
+                took = time.monotonic() - asked
+                is_told = hc.wait_for(lambda: lines() == n + 1, 4, 0.02)
+                after = time.monotonic() - began
+                if mode == "hang":
+                    pid = tool.runs()[runs]["pid"]
+                    say(0.8 < after < 2 and not os.path.exists(f"/proc/{pid}"), f"{name}: a tool that hangs is killed after its second, and reaped: {after:.2f} s")
+                time.sleep(1.5 if mode == "hang" else 0.5)
+                say(is_told and took < 0.5 and lines() == n + 1 and voice.texts()[texts:] == [],
+                    f"{name}: a tool that does not do it ({mode}): the compositor answers ({took:.2f} s), one line ({lines() - n}), nothing said: {voice.texts()[texts:]}")
+                if mode == "missing":
+                    tool.make()
+            tool.write("mode", "ok")
+            is_said, heard = says(DOWN, "60")
+            say(is_said, f"{name}: the tool that works again is heard: {heard}")
+
+            say(reads(False), f"{name}: the reader off")
+            n = len(tool.runs())
+            got = [reaches(code) for code in (UP, DOWN, MUTE)]
+            say(got == [2, 2, 2] and len(tool.runs()) == n, f"{name}: and the keys are the app's again: {got}, {len(tool.runs()) - n}")
+
+            say(reads(True), f"{name}: on again")
+            tool.write("mode", "hang")
+            hc.press(ctl, UP)
+            hc.wait_for(lambda: len(tool.runs()) > n, 3, 0.02)
+            pid = tool.runs()[n]["pid"]
+            comp.kill()
+            comp.wait()
+
+            def is_gone():
+                try:
+                    with open(f"/proc/{pid}/stat") as f:
+                        return f.read().rsplit(")", 1)[1].split()[0] == "Z"
+                except OSError:
+                    return True
+
+            say(hc.wait_for(is_gone, 0.5, 0.02), f"{name}: a tool that runs ends with the compositor")
+        finally:
+            if window:
+                window.close()
+            voice.close()
+            end()
+
+
+def tool_state(tool):
+    with open(os.path.join(tool.folder, "state")) as f:
+        return f.read()
+
+
+def volume_person(hc, renderer, target, work, say):
+    """In a person's session, locked and with the reader on, the keys are the bar's as ever."""
+    name = "volume-person"
+    rt = os.path.join(work, f"{renderer}-voice-{name}")
+    shell = os.path.join(work, f"{renderer}-voice-{name}-shell")
+    os.mkdir(shell, 0o700)
+    path = os.path.join(shell, "bar.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(path)
+    listener.listen(8)
+    with open(os.path.join(shell, "bar.shell"), "w") as f:
+        f.write(f"command = {os.path.abspath(os.path.join(target, 'examples', 'probe-client'))} --connect {path}\nfeed = yes\nkeys = system\n")
+    tool = Tool(rt)
+    comp, ctl, voice, logged, end, _, _ = begin(hc, renderer, target, work, name, {"ROUGE_COMPOSITOR_TEST_WPCTL": tool.path}, "open",
+                                                ("--shell-folders", shell))
+    bar = None
+    try:
+        tool.make()
+        bar = hc.ShellProbe(listener)
+
+        def keys():
+            answer = bar("feed")
+            lines = json.loads(answer)["lines"] if answer.startswith("{") else []
+            return [json.loads(line)["key"] for line in lines if line.startswith('{"key"')]
+
+        def pressed(where):
+            n = len(keys())
+            for code in (UP, DOWN, MUTE):
+                hc.press(ctl, code)
+            hc.wait_for(lambda: len(keys()) >= n + 3, 3, 0.02)
+            time.sleep(0.3)
+            seen = keys()[n:]
+            say(seen == ["volumeUp", "volumeDown", "mute"] and tool.runs() == [], f"{name}: {where}: the keys are the bar's: {seen}, {tool.runs()}")
+
+        hc.press(ctl, F5, held=(META,))
+        say(hc.wait_for(lambda: hc.ask(ctl, {"cmd": "lock_state"})["reader"]), f"{name}: the reader on")
+        pressed("on the desktop")
+        hc.told_to(ctl, {"cmd": "lock"})
+        hc.wait_for(lambda: hc.lock_state(ctl)["stage"] == "locked")
+        pressed("locked")
+    finally:
+        if bar:
+            bar.close()
+        end()
+        listener.close()

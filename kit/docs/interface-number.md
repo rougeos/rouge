@@ -9,7 +9,7 @@ what passes between the two, and what happens when it changes.
 
 ## If the check stopped you
 
-`npm test` or `cargo test -p kit-core` says that the interface changed. Then:
+`yarn test` or `cargo test -p kit-core` says that the interface changed. Then:
 
 1. **The core's list differs** (`core.json`): run
    `KIT_INTERFACE=write cargo test -p kit-core --test interface`. A hosted job hands the file back
@@ -115,7 +115,7 @@ and opened again, and quits. A bundle of an earlier number must be refused.
 
 - **Only the first bundle of a number is kept**, for all its steps: the oldest asks the most of the
   framework. What a later step added is held by the lists alone.
-- **It is only ever added.** `npm test` compares each file with its sum in `older.json`, and git's history
+- **It is only ever added.** `yarn test` compares each file with its sum in `older.json`, and git's history
   with both. The workflow's checkout has no history: there a file changed together with its sum passes,
   and the ordinary checkout of whoever lands it is what stops it.
 - Beside it: its declaration, its source, the licenses of what is in it, and the commit and command it

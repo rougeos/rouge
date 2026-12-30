@@ -207,7 +207,7 @@ node kit/design/cursors/ours/draw.mjs                  # remakes our set's gener
 node kit/design/cursors/fetch.mjs --out build/t093-page # every set; --only id,id for a few
 ```
 
-The script downloads each set's archive into `build/cursors/dl/`, checks it against the SHA-256 pinned in `cursors/sets.mjs`, takes out the cursor folder, reads the Xcursor files (`cursors/xcursor.mjs`), and writes the page: `index.html`, `page.js`, `data.js`, and one PNG sprite per set and scale under `img/`. Sets shipped as SVG (elementary, Volantes, capitaine, ours) are rendered with resvg, pinned at 2.6.2 by `cursors/tools/package-lock.json` and installed with `npm ci` into `build/cursors/tools`; since that is a Linux binary, the script runs in a Linux machine (an OrbStack machine), with Node 22 or later and a `tar` that reads `.tar.xz` and `.tar.bz2`. Nothing is installed on the Mac. The numbers in the table come from its last lines of output.
+The script downloads each set's archive into `build/cursors/dl/`, checks it against the SHA-256 pinned in `cursors/sets.mjs`, takes out the cursor folder, reads the Xcursor files (`cursors/xcursor.mjs`), and writes the page: `index.html`, `page.js`, `data.js`, and one PNG sprite per set and scale under `img/`. Sets shipped as SVG (elementary, Volantes, capitaine, ours) are rendered with resvg, pinned at 2.6.2 by `cursors/tools/yarn.lock` and installed with `tools/yarn install` into `build/cursors/tools`; since that is a Linux binary, the script runs in a Linux machine (an OrbStack machine), with Node 22 or later and a `tar` that reads `.tar.xz` and `.tar.bz2`. Nothing is installed on the Mac. The numbers in the table come from its last lines of output.
 
 macOS's cursors, on a Mac (the coordinator's, or the macOS test VM), before the page is built:
 
@@ -226,7 +226,7 @@ Windows's cursors are a second reference row, built only from files supplied loc
 | --- | --- |
 | `cursors/sets.mjs` | Each set: archive URL, SHA-256, the folder inside it, licence, maker, group |
 | `cursors/ours/` | Our set: `drawn/` (by hand), `generated/` and `draw.mjs`, which draws the generated kinds |
-| `cursors/tools/` | The pinned rasterizer (`package.json`, `package-lock.json`) |
+| `cursors/tools/` | The pinned rasterizer (`package.json`, `yarn.lock`) |
 | `cursors/fetch.mjs` | Fetches, checks, reads, writes the page; prints coverage, shared pictures, animation and sizes |
 | `cursors/xcursor.mjs` | Reads Xcursor files; writes and reads PNG |
 | `cursors/wincur.mjs` | Reads Windows `.cur` and `.ani` files, for the optional Windows row |

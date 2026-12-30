@@ -6,7 +6,7 @@ import { Column, Dialog, Section } from "@rouge-kit/components";
 import { t, type Text } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import { DiskHolderRow } from "./diskHolderRow.tsx";
-import type { DiskApp, DiskUsers } from "./diskHolders.ts";
+import { isListed as isListedOf, type DiskApp, type DiskUsers } from "./diskHolders.ts";
 
 //
 // Props.
@@ -57,7 +57,7 @@ export const DiskQuestionDialog: FC<DiskQuestionDialogProps> = props => {
   const person = people[0] ?? "";
   const program = programs[0] ?? "";
   // One holder is said in the sentence. More than one stand in a list under it.
-  const isListed = apps.length + others + people.length > 1;
+  const isListed = isListedOf(users);
 
   let description: Text;
   // "Still" is said of apps that were asked to quit: what else holds it is named as it is.

@@ -32,8 +32,8 @@ A new copy opened while the warning is visible must survive.
 
 ## Checks
 
-From the repository root, run `npm test -w @rouge-apps/task-manager`
-and `npm run build -w @rouge-apps/task-manager`. The tests use generated
+From the repository root, run `tools/yarn workspace @rouge-apps/task-manager run test`
+and `tools/yarn workspace @rouge-apps/task-manager run build`. The tests use generated
 readings and scratch databases.
 
 On an installed image, open Task Manager from the launcher. Compare a

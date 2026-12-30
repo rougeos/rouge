@@ -629,7 +629,6 @@ STUBS = {
     # lockf -k FILE COMMAND...
     "lockf": 'shift; f=$1; shift; exec flock "$f" "$@"',
     "shasum": 'shift 2; exec sha256sum "$@"',
-    "npm": 'mkdir -p node_modules; echo npm >> "$ANSWERS/ran"',
     "cargo": '''[ "$1" = build ] || exit 0
 echo cargo >> "$ANSWERS/ran"; mkdir -p "$CARGO_TARGET_DIR/release"; top=$(git rev-parse --show-toplevel); c=$top/kit/crates
 echo "built from $(cat "$c/core/src/lib.rs")" > "$CARGO_TARGET_DIR/release/libkit_node_host.dylib"
@@ -640,7 +639,7 @@ echo "x: $c/core/src/lib.rs $c/node-host/src/lib.rs $top/kit/design/theme.css" >
 @unittest.skipIf(platform.system() == "Darwin", "on a Mac dev/mac-env.sh puts the installed rustup's folder before "
                  "the stand-ins, so the real cargo would run; it is judged on Linux")
 class BuildMac(Case):
-    """The whole of dev/build-mac, with stand-ins for macOS's own commands, npm and cargo."""
+    """The whole of dev/build-mac, with stand-ins for macOS's own commands, Yarn and cargo."""
     def setUp(self):
         super().setUp()
         for name, body in STUBS.items():
@@ -651,7 +650,10 @@ class BuildMac(Case):
         dev = os.path.join(self.top, "kit/apps/canvas/dev")
         shutil.copytree(DEV, dev)
         shutil.copy(os.path.join(KIT, "crates/node-host/build-addon.sh"), os.path.join(self.top, "kit/crates/node-host"))
-        self.write("package-lock.json", "{}\n")
+        self.write("yarn.lock", "\n")
+        # The Yarn that build-mac runs, a stand-in for tools/yarn.
+        self.write("tools/yarn", '#!/usr/bin/env bash\nmkdir -p node_modules; echo yarn >> "$ANSWERS/ran"\n')
+        os.chmod(os.path.join(self.top, "tools/yarn"), 0o755)
         self.write(".gitignore", "/build/\nnode_modules/\n__pycache__/\n")
         self.commit("the scripts")
         self.git("push", "-q", "origin", "main")
@@ -688,7 +690,7 @@ class BuildMac(Case):
         self.addCleanup(held.kill)
         said = self.build_mac(timeout=30)
         self.assertIn("made by our workflow", said)
-        self.assertEqual(self.ran(), ["npm"])
+        self.assertEqual(self.ran(), ["yarn"])
         self.assertEqual(open(self.placed(), "rb").read(), b"module")
         self.assertIn("native module current", self.build_mac(timeout=30))
         self.assertEqual(self.ran(), [])
@@ -697,7 +699,7 @@ class BuildMac(Case):
         said = self.build_mac()
         self.assertIn("no module to take", said)
         self.assertIn("no module is made of this checkout's Rust yet: a build of about", said)
-        self.assertEqual(self.ran(), ["npm", "cargo"])
+        self.assertEqual(self.ran(), ["yarn", "cargo"])
         self.assertIn("native module current", self.build_mac())
         self.assertEqual(self.ran(), [])
 
@@ -706,7 +708,7 @@ class BuildMac(Case):
         with open(os.path.join(self.wt, "kit/crates/core/src/lib.rs"), "w") as f:
             f.write("fn mine() {}\n")
         self.build_mac()
-        self.assertEqual(self.ran(), ["npm", "cargo"])
+        self.assertEqual(self.ran(), ["yarn", "cargo"])
         self.assertIn("fn mine", open(self.placed()).read())
 
     def test_build_compiles_its_own_features(self):
@@ -723,7 +725,7 @@ class BuildMac(Case):
         self.build_mac(os.path.join(self.dir, "other"))
         self.ran()
         self.assertIn("native module from addon-other", self.build_mac())
-        self.assertEqual(self.ran(), ["npm"])
+        self.assertEqual(self.ran(), ["yarn"])
 
     def test_build_takes_its_branchs_without_a_compile(self):
         with open(os.path.join(self.wt, "kit/crates/core/src/lib.rs"), "w") as f:
@@ -734,13 +736,13 @@ class BuildMac(Case):
         self.kept(by={"head_branch": "mine"}, run={"head_branch": "mine", "event": "workflow_dispatch"})
         said = self.build_mac()
         self.assertIn(f"the branch's, mine, commit {head[:9]}", said)
-        self.assertEqual(self.ran(), ["npm"])
+        self.assertEqual(self.ran(), ["yarn"])
         self.assertIn("native module current", self.build_mac())
         # Another worktree with the same Rust does not take it from this one.
         other = os.path.join(self.dir, "other")
         self.git("worktree", "add", "-q", "-b", "other", other, "mine")
         self.build_mac(other)
-        self.assertEqual(self.ran(), ["npm", "cargo"])
+        self.assertEqual(self.ran(), ["yarn", "cargo"])
 
     def test_build_main_checkout_takes_none_the_workflow_made(self):
         self.kept()
@@ -749,14 +751,14 @@ class BuildMac(Case):
         # Neither from GitHub nor from the worktree that has it.
         asked = len(self.asked())
         self.build_mac(self.main)
-        self.assertEqual(self.ran(), ["npm", "cargo"])
+        self.assertEqual(self.ran(), ["yarn", "cargo"])
         self.assertEqual(len(self.asked()), asked)
         self.assertIn("built from", open(self.placed("main")).read())
 
     def test_build_without_reuse_asks_cargo(self):
         self.kept()
         self.build_mac(KIT_ADDON_REUSE="")
-        self.assertEqual((self.ran(), self.asked()), (["npm", "cargo"], []))
+        self.assertEqual((self.ran(), self.asked()), (["yarn", "cargo"], []))
 
     def test_build_says_what_it_waits_for(self):
         os.makedirs(os.path.join(self.build, "target"))

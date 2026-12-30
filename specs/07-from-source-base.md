@@ -482,3 +482,5 @@ Machine code that a package would bring is built from its own source instead (th
 **Open.** Nothing here says how many such packages are acceptable; the list is six today.
 
 **One named exception (2026-12-28, [D468](../decisions/D468-zigs-one-compiled-file.md)).** Zig's official source package holds one compiled file, `stage1/zig1.wasm`, from which its compiler is first made. It may be used, pinned by hash and only while building. Nothing of it goes on an image. Another compiled file in a source is asked about again.
+
+**A second one, for the TEST and development images only (2026-12-30, [D570](../decisions/D570-a-ready-made-web-engine-on-the-development-image.md)).** They may carry the ready-made files of the Chromium Embedded Framework, pinned by hash, until our own engine is built. A product image never does.

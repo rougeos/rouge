@@ -791,6 +791,42 @@ async function windows(t, name, withChoices = false) {
   };
 }
 
+test("a metered catalog waits for a press across windows, delayed replies and Watch changes", async t => {
+  const s = await windows(t, "metered.db");
+  const missing = { ...main, catalogue: undefined, catalogue_missing: "never-fetched" };
+  const metered = { ...missing, catalogue_fetch: "metered" };
+  await s.reload();
+  await s.list(1, metered);
+  await s.list(0, missing);
+  const stale = s.live[1].store.refresh;
+  await s.watch([], "waiting");
+  for (const win of [0, 1]) await s.list(win, metered, [], "waiting");
+  await act(() => stale("main"));
+  assert.equal(s.all(appsService.refresh).length, 0);
+  await act(() => s.live.forEach(w => w.store.refresh("main")));
+  assert.deepEqual(s.all(appsService.refresh).map(call => call.args), [{ source: "main" }]);
+  await s.answer(appsService.refresh, -1);
+  for (const win of [0, 1]) await s.list(win, metered, [], "waiting");
+  await s.watch([], "retry");
+  for (const win of [0, 1]) await s.list(win, metered, [], "retry");
+  assert.equal(s.all(appsService.refresh).length, 1);
+});
+
+test("service fetch states keep the matching catalog and never refresh a changed supplier", async t => {
+  const s = await windows(t, "fetch-states.db");
+  for (const word of ["fetching", "offline", "failed", "metered", "future"]) {
+    for (const source of [main, moved]) {
+      const mark = word + source.mark;
+      await s.watch([], mark);
+      for (const win of [0, 1]) await s.list(win, { ...source, catalogue_fetch: word }, [], mark);
+      for (const { search } of s.live) {
+        assert.deepEqual(search.matches.map(row => row.source), source === main ? ["main", "other"] : ["other"]);
+      }
+      assert.equal(s.all(appsService.refresh).length, 0);
+    }
+  }
+});
+
 test("shared Store withholds a disputed listing during Refresh and retains another source", async t => {
   const s = await windows(t, "disputed.db");
   const previous = s.live[1].search;
