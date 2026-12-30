@@ -4,13 +4,13 @@
 # spec 25), with the public certificates a lab machine enrolls. Called by
 # base.yml after a build.
 #
-# The private halves come from the `lab-signing` environment's secrets,
-# exist only in this job's temporary directory and are deleted at its end.
-# (The environment keeps its old name until the keys' next generation: GitHub
-# does not give a stored secret back, T2577.) Only the TEST image is sealed
-# with them, never the product image: no product machine may trust these
-# certificates. The integrity and repro jobs keep their own per-run throwaway
-# keys and never name this environment.
+# The private halves come from the `dev-boot-signing` environment's secrets,
+# DEV_DB_KEY_N and DEV_MODULE_KEY_N, where N is the generation that this
+# commit's certificates are of (os/files/image-policy/keys/generation), exist
+# only in this job's temporary directory and are deleted at its end. Only the
+# TEST image is sealed with them, never the product image: no product machine
+# may trust these certificates. The integrity and repro jobs keep their own
+# per-run throwaway keys and never name this environment.
 #
 # The sealed image is pushed to the registry as its own package,
 # ghcr.io/rougeos/rouge-lab, tagged by commit, so an installed lab machine
@@ -43,7 +43,7 @@ jobs:
   seal:
     name: dev seal and lab disk (x86_64)
     runs-on: ubuntu-24.04
-    environment: lab-signing
+    environment: dev-boot-signing
     timeout-minutes: 90
     permissions:
       contents: read
@@ -72,10 +72,16 @@ jobs:
         zstd -d -c in/seal-tools-x86_64.tar.zst | sudo tar -C /var/tmp/seal-tools -xf -
         sudo os/tools/load-image in/rouge-test-x86_64.oci.tar.zst localhost/rouge-test:unsigned
         rm -rf in
+    - name: The generation of the keys
+      id: keys
+      run: |
+        n=$(cat os/files/image-policy/keys/generation)
+        case $n in ''|*[!0-9]*) echo "os/files/image-policy/keys/generation is not a number"; exit 1 ;; esac
+        echo "generation=$n" | tee -a "$GITHUB_OUTPUT"
     - name: Development key directory
       env:
-        DEV_DB_KEY: ${{ secrets.DEV_DB_KEY }}
-        DEV_MODULE_KEY: ${{ secrets.DEV_MODULE_KEY }}
+        DEV_DB_KEY: ${{ secrets[format('DEV_DB_KEY_{0}', steps.keys.outputs.generation)] }}
+        DEV_MODULE_KEY: ${{ secrets[format('DEV_MODULE_KEY_{0}', steps.keys.outputs.generation)] }}
       run: os/tools/dev-seal-keys "$RUNNER_TEMP/dev-seal-keys" | tee out/dev-key-fingerprints.txt
     # Both scripts are a branch's rehearsal's too, with throwaway keys
     # (dev.yml, task T2108).
@@ -106,8 +112,9 @@ jobs:
         sudo chown "$(id -u)" out/lab.raw
     # The dev image takes root's SSH keys from a file on the ESP (task T216,
     # os/docs/dev-image.md), so a machine installed from this disk answers
-    # SSH from its first start. The keys come from the environment's
-    # variable LAB_SSH_AUTHORIZED_KEYS (public keys, one a line), never from
+    # SSH from its first start. The keys come from the repository's
+    # variable LAB_SSH_AUTHORIZED_KEYS (public keys, one a line; the bench's,
+    # not the signing environment's), never from
     # a tracked file; with no variable the disk carries none, and
     # `lab/ssh.sh install-key` puts the lab's key there once after install.
     - name: The lab's SSH public keys on the disk's ESP
@@ -115,7 +122,7 @@ jobs:
         LAB_SSH_AUTHORIZED_KEYS: ${{ vars.LAB_SSH_AUTHORIZED_KEYS }}
       run: |
         if [ -z "${LAB_SSH_AUTHORIZED_KEYS:-}" ]; then
-          echo "no LAB_SSH_AUTHORIZED_KEYS variable in the lab-signing environment: the disk carries no SSH key" | tee out/lab-ssh-keys.txt
+          echo "no LAB_SSH_AUTHORIZED_KEYS variable: the disk carries no SSH key" | tee out/lab-ssh-keys.txt
           exit 0
         fi
         # Type and key only: a key's comment (often an address) is not

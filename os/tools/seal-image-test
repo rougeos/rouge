@@ -147,6 +147,28 @@ notice "${dbx}/20270101-a.auth" old KEK; mv "$t/keys/offline-1.crt" "$t/offline"
 sealing refused "no offline certificate to hold the notice against"
 mv "$t/offline" "$t/keys/offline-1.crt"; : > "${dbx}/README.txt"; sealing refused "another file in the folder"
 rm "${dbx}/README.txt"
+# A notice of the development keys' KEK in an image sealed with other keys is
+# left out of it. A copy of the tool stands beside made-up public files.
+mkdir -p "$t/repo/tools" "$t/repo/files/image-policy/keys"
+cp "${here}/seal-image" "$t/repo/tools/"; cp -R "${here}/../files/update" "$t/repo/files/"
+made theirs-KEK; made theirs-offline; made theirs-db
+cp "$t/keys/theirs-KEK.crt" "$t/repo/files/image-policy/keys/KEK.crt"
+cp "$t/keys/theirs-offline.crt" "$t/repo/files/image-policy/keys/offline-1.crt"
+cp "$t/keys/theirs-db.crt" "$t/repo/files/image-policy/keys/db.crt"
+notice "${dbx}/20270101-a.auth" old KEK; notice "${dbx}/20270102-theirs.auth" old theirs-KEK
+out=$(PATH="$t/bin:${PATH}" "$t/repo/tools/seal-image" "$t/tools" image sealed "$t/keys" 2>&1) || true
+if ! grep -q 'sealing went on' <<<"${out}" || [ -e "${dbx}/20270102-theirs.auth" ] || [ ! -e "${dbx}/20270101-a.auth" ]; then
+  echo "BAD a development notice under other keys: expected it left out and the other kept, got:"; echo "${out}"; failed=$((failed + 1))
+fi
+# Sealed with the development keys themselves, it stays.
+notice "${dbx}/20270102-theirs.auth" old theirs-KEK; rm "${dbx}/20270101-a.auth"
+cp "$t/keys/KEK.crt" "$t/KEK.was"; cp "$t/keys/theirs-KEK.crt" "$t/keys/KEK.crt"
+out=$(PATH="$t/bin:${PATH}" "$t/repo/tools/seal-image" "$t/tools" image sealed "$t/keys" 2>&1) || true
+if ! grep -q 'sealing went on' <<<"${out}" || [ ! -e "${dbx}/20270102-theirs.auth" ]; then
+  echo "BAD a development notice under the development keys: expected kept, got:"; echo "${out}"; failed=$((failed + 1))
+fi
+cp "$t/KEK.was" "$t/keys/KEK.crt"; rm "${dbx}/20270102-theirs.auth"
+notice "${dbx}/20270101-a.auth" old KEK
 loaders freedesktop-sdk
 out=$(PATH="$t/bin:${PATH}" "${here}/seal-image" "$t/tools" image sealed "$t/keys" 2>&1) || true
 if ! grep -q 'the boot loader in this image is not our build' <<<"${out}" || grep -q 'sealing went on' <<<"${out}"; then

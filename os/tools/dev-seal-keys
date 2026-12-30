@@ -4,8 +4,9 @@
 #
 #   os/tools/dev-seal-keys DIR              the real ones: the public files of os/files/image-policy/keys,
 #                                      and the private keys from DEV_DB_KEY and
-#                                      DEV_MODULE_KEY, each checked against its
-#                                      certificate
+#                                      DEV_MODULE_KEY (which the job fills from
+#                                      the secrets of the files' generation),
+#                                      each checked against its certificate
 #   os/tools/dev-seal-keys DIR --throwaway  the same files of a rehearsal of the
 #                                      owner's script (os/tools/dev-keys), with
 #                                      its throwaway keys
@@ -23,7 +24,7 @@ dir="$1"
 here="$(dirname "$(realpath "$0")")"
 public="${here}/../files/image-policy/keys"
 if [ $# = 1 ] && { [ -z "${DEV_DB_KEY:-}" ] || [ -z "${DEV_MODULE_KEY:-}" ]; }; then
-  echo "dev-seal-keys: DEV_DB_KEY or DEV_MODULE_KEY is empty (a called workflow gets them only when the caller passes secrets: inherit)" >&2
+  echo "dev-seal-keys: DEV_DB_KEY or DEV_MODULE_KEY is empty (the secrets DEV_DB_KEY_N and DEV_MODULE_KEY_N of dev-boot-signing, N the generation; a called workflow gets them only when the caller passes secrets: inherit)" >&2
   exit 1
 fi
 install -d -m 700 "${dir}"
@@ -39,8 +40,8 @@ cp "${public}"/offline-1.crt "${public}"/offline-2.crt "${public}"/KEK.crt "${pu
     printf '%s\n' "${DEV_DB_KEY}" > "${dir}/db.key"
     printf '%s\n' "${DEV_MODULE_KEY}" > "${dir}/module.key"
   else
-    cp "${rehearsal}/github-generation-1/lab-signing/DEV_DB_KEY" "${dir}/db.key"
-    cp "${rehearsal}/github-generation-1/lab-signing/DEV_MODULE_KEY" "${dir}/module.key"
+    cp "${rehearsal}/github-generation-1/dev-boot-signing/DEV_DB_KEY_1" "${dir}/db.key"
+    cp "${rehearsal}/github-generation-1/dev-boot-signing/DEV_MODULE_KEY_1" "${dir}/module.key"
   fi )
 [ $# = 1 ] || rm -rf "${rehearsal}"
 # Each private key must match its certificate (compared by the hash of the

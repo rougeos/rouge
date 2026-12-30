@@ -146,6 +146,28 @@ fi
 # date, no certificate this image or the firmware's db holds: the key folder
 # holds both, db.crt and the offline ones), before anything is signed.
 dbx="${root}/usr/lib/rouge/update/dbx"
+# Keep directory times as they were, so that the result depends only on
+# its inputs.
+keep_mtime() { touch -h -r "${work}/mtime-ref" "$1"; }
+
+# A notice for the development computers (signed by the KEK of
+# os/files/image-policy/keys) in an image sealed with other keys (a job's
+# throwaway ones): no computer that starts this image could use it, so it is
+# left out of it. Sealed with the development keys, the key folder's KEK is
+# that one, and the notice stays and is checked below.
+public="${here}/../files/image-policy/keys"
+if [ -d "${dbx}" ] && [ -f "${public}/KEK.crt" ] && ! cmp -s "${keys}/KEK.crt" "${public}/KEK.crt"; then
+  touch -r "${dbx}" "${work}/mtime-ref"
+  for f in "${dbx}"/*; do
+    [ -f "$f" ] || continue
+    if python3 -I "${here}/../files/update/rouge_signer.py" notice "${public}/KEK.crt" \
+      "${public}"/offline-*.crt "${public}/db.crt" -- "$f" 2>/dev/null; then
+      rm "$f"
+      echo "left out, a notice for the computers of the development keys: ${f##*/}"
+    fi
+  done
+  keep_mtime "${dbx}"
+fi
 if [ -d "${dbx}" ] && [ -n "$(ls -A "${dbx}")" ]; then
   [ -f "${keys}/KEK.crt" ] || { echo "seal-image: the image carries a notice that cannot be used: no KEK.crt to check it with" >&2; exit 1; }
   certs=("${keys}/db.crt")
@@ -154,10 +176,6 @@ if [ -d "${dbx}" ] && [ -n "$(ls -A "${dbx}")" ]; then
   python3 -I "${here}/../files/update/rouge_signer.py" notice "${keys}/KEK.crt" "${certs[@]}" -- "${dbx}"/* >&2 \
     || { echo "seal-image: the image carries a notice that cannot be used" >&2; exit 1; }
 fi
-
-# Keep directory times as they were, so that the result depends only on
-# its inputs.
-keep_mtime() { touch -h -r "${work}/mtime-ref" "$1"; }
 
 # 1. A build stamp (update test only).
 if [ -n "${stamp}" ]; then

@@ -16,15 +16,27 @@
 #   os/tools/dev-keys simple DIR
 #       the same set with nothing asked: DIR/PRIVATE-rouge-dev-keys.txt holds
 #       the roots, not locked, for a password manager; DIR/public the public files.
-#   os/tools/dev-keys next ROOT_DIR PUBLIC_DIR
+#   os/tools/dev-keys next ROOT_DIR CHECKOUT
 #       one root issues the next generation of the boot key and the image key,
 #       a new module key, and the notice that withdraws the last boot key.
+#   os/tools/dev-keys notice CERT KEK.key KEK.crt OUT.auth
+#       the notice alone, for tests (as os/tools/revoke-signer, by the code
+#       that `next` uses), so that a firmware is asked to take this form.
 #   os/tools/dev-keys --rehearse DIR
-#       both, with throwaway keys and a stand-in for gh, into DIR.
+#       new, next and simple, with throwaway keys and a stand-in for GitHub,
+#       into DIR.
 #
-# PUBLIC_DIR holds its files at the repository's paths. For `new` it must be
-# empty or not there yet. For `next` it may be a checkout of the repository,
-# whose image policy is then raised to the new generation too.
+# PUBLIC_DIR holds its files at the repository's paths; for `new` it must be
+# empty or not there yet. CHECKOUT is a checkout of the repository whose
+# workflows read the secrets that this command writes; its public files and
+# image policy are raised to the new generation.
+#
+# In GitHub a generation's secrets have its number in their names
+# (DEV_DB_KEY_2, DEV_MODULE_KEY_2 in the environment dev-boot-signing;
+# DEV_SIGN_KEY_2 in dev-image-signing), and the workflows read the number that
+# their commit's generation file holds. So `next` writes over nothing that
+# main reads: main signs with the last generation until the commit with the
+# new certificates is on it.
 #
 # The two files to put away are rouge-dev-root-1.locked and -2.locked: each a
 # holder's start-up root key, KEK and image root key, locked with that holder's passphrase. A first run
@@ -51,6 +63,12 @@ repo=rougeos/rouge
 boot=os/files/image-policy/keys
 policy=os/files/image-policy
 dbx=os/files/update/dbx
+# The two environments, and the runs each takes (its deployment branch rule).
+boot_env=dev-boot-signing
+boot_branches='base/*,main'
+image_env=dev-image-signing
+image_branches=main
+root=$(cd "$(dirname "$0")/../.." && pwd -P)
 # Years: a root must outlive what it issues. The end date of a certificate is
 # checked against the clock, so it is not how a key is retired.
 root_days=10950
@@ -63,7 +81,7 @@ plain_name=PRIVATE-rouge-dev-keys.txt
 store=
 
 die() { echo "dev-keys: $*" >&2; exit 1; }
-usage() { echo "usage: os/tools/dev-keys new ROOT1_DIR ROOT2_DIR PUBLIC_DIR | simple DIR | next ROOT_DIR PUBLIC_DIR | --rehearse DIR" >&2; exit 2; }
+usage() { echo "usage: os/tools/dev-keys new ROOT1_DIR ROOT2_DIR PUBLIC_DIR | simple DIR | next ROOT_DIR CHECKOUT | --rehearse DIR" >&2; exit 2; }
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/dev-keys.XXXXXX")
 # While `new` is at work: its marker, PUBLIC_DIR/UNFINISHED, which lists what
@@ -94,7 +112,7 @@ leave() {
     {
       echo
       echo "NOT FINISHED. No file under ${next_out} changed."
-      echo "GitHub may already hold a new key that no certificate there names: builds of main then fail until this command has ended well. Run it again now."
+      echo "main goes on signing as before: none of the secrets that it reads was written. Run the command again; it writes over what this run sent."
     } >&2
   fi
   # A run that stops leaves the shell's prompt where a passphrase was asked: one
@@ -158,14 +176,85 @@ secret_names() {
   fi
 }
 
+# The names in an environment's deployment branch rule, sorted, with commas.
+env_branches() {
+  if [ "${rehearse}" = yes ]; then
+    cat "${store}/$1/.branches" 2>/dev/null
+  else
+    gh api "repos/${repo}/environments/$1/deployment-branch-policies" --jq '[.branch_policies[].name] | sort | join(",")' 2>/dev/null
+  fi
+}
+
+# The generation that main's certificates are of.
+main_generation() {
+  if [ "${rehearse}" = yes ]; then
+    cat "${store}/main-generation"
+  else
+    gh api -H 'Accept: application/vnd.github.raw+json' "repos/${repo}/contents/${boot}/generation?ref=main"
+  fi
+}
+
+# Both environments are there and take the runs they are to take, no others. A
+# workflow that names an environment which is not there makes one with no rule,
+# whose secrets any branch could read.
 github_ready() {
-  [ "${rehearse}" = yes ] && return 0
-  [ -n "${plain}" ] || [ -t 0 ] || die "run it in a terminal of your own: it asks for passphrases"
-  command -v gh >/dev/null || die "gh is not installed"
-  local e
-  for e in lab-signing dev-image-signing; do
-    gh secret list --env "$e" --repo "${repo}" >/dev/null || die "gh cannot read the environment $e of ${repo} (gh auth login, as an owner of the repository)"
+  if [ "${rehearse}" != yes ]; then
+    [ -n "${plain}" ] || [ -t 0 ] || die "run it in a terminal of your own: it asks for passphrases"
+    command -v gh >/dev/null || die "gh is not installed"
+  fi
+  local e want got
+  for e in "${boot_env}" "${image_env}"; do
+    want=${boot_branches}; [ "$e" = "${boot_env}" ] || want=${image_branches}
+    got=$(env_branches "$e") || die "gh cannot read the environment $e of ${repo}: it is not there yet (the coordinator makes it), or gh is not signed in as an owner of the repository (gh auth status). Nothing was changed."
+    [ "${got}" = "${want}" ] || die "the environment $e takes runs of '${got}', not of '${want}' alone. Nothing was changed: the coordinator sets this."
+    secret_names "$e" >/dev/null || die "gh cannot list the secrets of $e. Nothing was changed."
   done
+}
+
+# Whether the workflows of checkout $1 read what this command writes: the
+# commit that takes the new certificates must be one that reads the new keys.
+reads_these_names() {
+  local w=$1/.github/workflows
+  grep -q "environment: ${boot_env}\$" "$w/dev-seal.yml" 2>/dev/null \
+    && grep -qF "format('DEV_DB_KEY_{0}'" "$w/dev-seal.yml" \
+    && grep -qF "format('DEV_MODULE_KEY_{0}'" "$w/dev-seal.yml" \
+    && grep -qF "format('DEV_SIGN_KEY_{0}'" "$w/base.yml" 2>/dev/null
+}
+
+# What `next` asks of checkout $1, before any root is read; then says what of
+# the new generation GitHub holds already. $2: the generation the checkout is at.
+ready_to_raise() {
+  local out=$1 gen=$2 dirty there main have= one env name q
+  reads_these_names "${out}" || die "the workflows in ${out} do not read the keys that this command writes (${boot_env}, DEV_*_N): it is not the checkout the coordinator named. Nothing was changed."
+  dirty=$(git -C "${out}" --no-optional-locks status --porcelain -- "${policy}" "${dbx}") || die "${out} is not a git checkout. Nothing was changed."
+  if [ -n "${dirty}" ]; then
+    there=$(git -C "${out}" show "HEAD:${boot}/generation") || die "${out}: the committed generation cannot be read"
+    # The generation file is put in place last.
+    [ "${there}" = "${gen}" ] || die "a run of this command has already ended well here: generation ${gen} is written in ${out} and not committed. Do not run it again: tell the coordinator."
+    q=$(printf %q "${out}")
+    die "files under ${out} are changed and not committed (a run that stopped while it put them in place leaves this). main is untouched. Put them back with these two lines, then run the command again:
+git -C ${q} checkout -- ${policy}
+git -C ${q} clean -fd -- ${policy} ${dbx}"
+  fi
+  main=$(main_generation) || die "gh cannot read ${boot}/generation on main. Nothing was changed."
+  case ${main} in *[!0-9]*|'') die "main's generation is not a number" ;; esac
+  [ "${main}" -le "${gen}" ] || die "main is at generation ${main} and ${out} at ${gen}: the checkout is behind. Nothing was changed."
+  [ "${main}" -ge "${gen}" ] || die "${out} is at generation ${gen} and main at ${main}: a raise committed here has not reached main. Nothing was changed: tell the coordinator."
+  for one in "${boot_env} DEV_DB_KEY" "${boot_env} DEV_MODULE_KEY" "${image_env} DEV_SIGN_KEY"; do
+    read -r env name <<< "${one}"
+    # Read whole first: grep -q would close the pipe under pipefail.
+    there=$(secret_names "${env}") || die "gh cannot list the secrets of ${env}. Nothing was changed."
+    case "
+${there}
+" in *"
+${name}_$((gen + 1))
+"*) have="${have} ${name}_$((gen + 1))" ;; esac
+  done
+  if [ -z "${have}" ]; then
+    echo "main is at generation ${gen}. GitHub holds no secret of generation $((gen + 1)) yet."
+  else
+    echo "main is at generation ${gen}. GitHub already holds${have}, from a run that did not end. Nothing reads them: this run writes over them."
+  fi
 }
 
 # -- passphrases ---------------------------------------------------------------
@@ -340,20 +429,24 @@ generation() {
 
 # Every file is written beside its place first (NAME.new); the private keys go
 # to GitHub; then, and only then, the files are renamed into place, which no
-# interrupt stops. $1 the folder, then the files, each without its .new.
+# interrupt stops. $1 the generation, then the files, each without its .new.
 # Returns non-zero, with no file changed, when GitHub does not take a key.
 publish_generation() {
-  local f
+  local f gen=$1
   shift
-  printf '%s\n' "${db_key}" | secret_set lab-signing DEV_DB_KEY || return 1
+  stop_at "before the first secret"
+  printf '%s\n' "${db_key}" | secret_set "${boot_env}" "DEV_DB_KEY_${gen}" || return 1
   stop_at "after the first secret"
-  printf '%s\n' "${module_key}" | secret_set lab-signing DEV_MODULE_KEY || return 1
-  printf '%s\n' "${sign_key}" | secret_set dev-image-signing DEV_SIGN_KEY || return 1
+  printf '%s\n' "${module_key}" | secret_set "${boot_env}" "DEV_MODULE_KEY_${gen}" || return 1
+  stop_at "after the second secret"
+  printf '%s\n' "${sign_key}" | secret_set "${image_env}" "DEV_SIGN_KEY_${gen}" || return 1
+  stop_at "after the third secret"
   trap '' INT TERM HUP
   # From here "no file changed" would not be true.
   next_out=
   for f in "$@"; do
-    mv "$f.new" "$f" || die "GitHub holds the new keys, but $f could not be put in place. Put the folder back as it was before this run, then run the command again."
+    mv "$f.new" "$f" || die "GitHub holds the new keys, but $f could not be put in place. Run the command again: it says how to put the checkout back."
+    stop_at "after the first file"
   done
   trap - INT TERM HUP
 }
@@ -391,10 +484,10 @@ cmd_new() {
     die "a finished set, or something of yours, is here. Nothing was changed. Do not delete the roots: put them away. For a new set choose empty folders."
   fi
   local names_boot names_image
-  names_boot=$(secret_names lab-signing) || die "gh cannot list the secrets of lab-signing"
-  names_image=$(secret_names dev-image-signing) || die "gh cannot list the secrets of dev-image-signing"
+  names_boot=$(secret_names "${boot_env}") || die "gh cannot list the secrets of ${boot_env}"
+  names_image=$(secret_names "${image_env}") || die "gh cannot list the secrets of ${image_env}"
   for n in ${names_boot} ${names_image}; do
-    case $n in DEV_DB_KEY|DEV_MODULE_KEY|DEV_SIGN_KEY) present="${present} $n" ;; esac
+    case $n in DEV_DB_KEY*|DEV_MODULE_KEY*|DEV_SIGN_KEY*) present="${present} $n" ;; esac
   done
   [ -z "${present}" ] || die "GitHub already holds${present}: a set is in use, or was begun. Nothing was changed. A new key from the same roots is \`next\`; anything else, ask before you delete."
   mkdir -p "${out}"
@@ -465,11 +558,11 @@ ${image}" "${file}"
   generation 1 1 "${root1_key}" "${out}" "${image1_key}"
   root1_key= image1_key=
   # Noted before they are sent: a send that fails half way is deleted too.
-  echo "secret DEV_DB_KEY lab-signing" >> "${marker}"
-  echo "secret DEV_MODULE_KEY lab-signing" >> "${marker}"
-  echo "secret DEV_SIGN_KEY dev-image-signing" >> "${marker}"
+  echo "secret DEV_DB_KEY_1 ${boot_env}" >> "${marker}"
+  echo "secret DEV_MODULE_KEY_1 ${boot_env}" >> "${marker}"
+  echo "secret DEV_SIGN_KEY_1 ${image_env}" >> "${marker}"
   echo 1 > "${out}/${boot}/generation.new"
-  publish_generation "${out}" "${out}/${boot}/db.crt" "${out}/${boot}/module.crt" "${out}/${boot}/module.der" \
+  publish_generation 1 "${out}/${boot}/db.crt" "${out}/${boot}/module.crt" "${out}/${boot}/module.der" \
     "${out}/${policy}/TEST-dev-sign.crt" "${out}/${boot}/generation" \
     || die "stopped before the set was whole"
   chmod 644 "${out}/${boot}"/* "${out}/${policy}/TEST-dev-roots.pem" "${out}/${policy}/TEST-dev-sign.crt"
@@ -516,6 +609,7 @@ cmd_next() {
   [ -f "${out}/${boot}/generation" ] || die "${out}/${boot}/generation is missing"
   gen=$(cat "${out}/${boot}/generation")
   case ${gen} in *[!0-9]*|'') die "${out}/${boot}/generation is not a number" ;; esac
+  ready_to_raise "${out}" "${gen}"
   hold "${out}"
   ask "root $n"
   if [ -n "${plain}" ]; then both=$(cat "${plain}")
@@ -549,13 +643,14 @@ cmd_next() {
   else
     rules=
   fi
-  publish_generation "${out}" "${name}" ${rules:+"${rules}"} "${out}/${boot}/db.crt" "${out}/${boot}/module.crt" \
+  publish_generation "$((gen + 1))" "${name}" ${rules:+"${rules}"} "${out}/${boot}/db.crt" "${out}/${boot}/module.crt" \
     "${out}/${boot}/module.der" "${out}/${policy}/TEST-dev-sign.crt" \
     "${out}/${boot}/generation" || die "stopped: the new keys are not in use"
   [ -z "${rules}" ] || echo "${rules} now asks for gen-$((gen + 1))"
   echo
   echo "Generation $((gen + 1)). The image's policy is to ask for gen-$((gen + 1))@rouge-dev.invalid, in the same commit as these files."
   echo "Commit what changed under ${out}, the notice ${name} included."
+  echo "Until that commit is on main, main goes on signing with generation ${gen}."
   fingerprints "${out}"
   pause=
   unhold
@@ -563,6 +658,54 @@ cmd_next() {
 
 # Whether one of the roots in $1 issued $2.
 chain() { "${openssl}" verify -purpose any -CAfile "$1" "$2" >/dev/null 2>&1; }
+
+# -- the rehearsal -------------------------------------------------------------
+
+# A stand-in for GitHub in $1: the two environments with their branch rules,
+# and main at generation $2.
+stand_in_github() {
+  mkdir -p "$1/${boot_env}" "$1/${image_env}"
+  echo "${boot_branches}" > "$1/${boot_env}/.branches"
+  echo "${image_branches}" > "$1/${image_env}/.branches"
+  echo "$2" > "$1/main-generation"
+}
+
+# Makes the public files in $1 a checkout `next` may write into: this
+# checkout's workflows and image policy (at generation 1), committed.
+as_checkout() {
+  mkdir -p "$1/.github/workflows" "$1/${policy}"
+  cp "${root}/.github/workflows/dev-seal.yml" "${root}/.github/workflows/base.yml" "$1/.github/workflows/"
+  sed 's/"subjectEmail": "gen-[0-9]*@/"subjectEmail": "gen-1@/' "${root}/${policy}/policy.json" > "$1/${policy}/policy.json"
+  git -C "$1" init -q
+  commit_all "$1"
+}
+commit_all() {
+  git -C "$1" add -A
+  git -C "$1" -c user.name=rehearsal -c user.email=rehearsal@rouge-dev.invalid -c commit.gpgsign=false \
+    -c core.hooksPath=/dev/null commit -q --allow-empty -m rehearsal
+}
+# The coordinator's part: what `next` wrote in $1 is committed and on main.
+land() {
+  commit_all "$1"
+  cp "$1/${boot}/generation" "${store}/main-generation"
+}
+
+# `next` on $1 with the root in $2 is refused with words that match $3, and
+# neither the files nor the stand-in for GitHub change. More arguments are
+# set in its environment.
+next_refused() {
+  local out=$1 dir=$2 words=$3 said rc
+  shift 3
+  rm -rf "${work}/before-out" "${work}/before-store"
+  cp -R "${out}" "${work}/before-out"; cp -R "${store}" "${work}/before-store"
+  set +e
+  said=$( (set -e; trap 'leave; unhold' EXIT; [ $# = 0 ] || export "$@"; cmd_next "${dir}" "${out}") 2>&1 ); rc=$?
+  set -e
+  [ $rc != 0 ] || die "next ended well where it was to refuse (${words}): ${said}"
+  case ${said} in *${words}*) ;; *) die "refused for another reason than '${words}': ${said}" ;; esac
+  diff -r "${out}" "${work}/before-out" >/dev/null || die "a refused next changed files (${words})"
+  diff -r "${store}" "${work}/before-store" >/dev/null || die "a refused next changed what GitHub holds (${words})"
+}
 
 cmd_rehearse() {
   [ $# = 1 ] || usage
@@ -573,6 +716,7 @@ cmd_rehearse() {
   rehearse=yes
   rounds=1000
   store=$d/github
+  stand_in_github "${store}" 1
   # A rehearsal's folders may be inside a checkout: its keys are throwaway.
   outside_git() { :; }
   # Stopped half way, twice: it says what to delete, does not go on by itself,
@@ -592,6 +736,7 @@ cmd_rehearse() {
     case ${said} in *"NOT FINISHED"*"left this"*) ;; *) die "refused for another reason: ${said}" ;; esac
     [ ! -e "$d/public/${boot}/db.crt" ] || die "a run stopped $at left a set that looks whole"
     rm -rf "$d/root-1" "$d/root-2" "$d/public" "$d/github"
+    stand_in_github "${store}" 1
     echo "stopped $at: said what to delete, refused to go on over it"
   done
   cmd_new "$d/root-1" "$d/root-2" "$d/public"
@@ -616,37 +761,114 @@ cmd_rehearse() {
   for said in root-1 root-2 public github; do diff -r "$d/$said" "$d/kept-$said" >/dev/null || die "$said changed"; done
   rm -rf "$d"/kept-* "$d/new-1" "$d/new-2"
   echo "run again over a finished set: nothing changed, nothing to delete"
-  # A GitHub that does not take the first key of a `next`, then the second.
-  local refused
-  cp -R "$d/public" "$d/kept-public"; cp -R "$d/github" "$d/kept-github"
-  for refused in DEV_DB_KEY DEV_MODULE_KEY DEV_SIGN_KEY; do
-    set +e
-    said=$( (set -e; trap 'leave; unhold' EXIT; DEV_KEYS_REFUSE=$refused; cmd_next "$d/root-2" "$d/public") 2>&1 ); rc=$?
-    set -e
-    [ $rc != 0 ] || die "next ended well though GitHub did not take $refused"
-    case ${said} in *"did not take $refused"*"Run it again"*) ;; *) die "did not say what to do about $refused: ${said}" ;; esac
-    diff -r "$d/public" "$d/kept-public" >/dev/null || die "next changed files though GitHub did not take $refused"
-    rm -rf "$d/github"; cp -R "$d/kept-github" "$d/github"
-    echo "GitHub did not take $refused: next failed, said so, and changed no file"
-  done
-  rm -rf "$d"/kept-*
   cp -R "$d/public" "$d/public-generation-1"
   cp -R "$d/github" "$d/github-generation-1"
-  # One raise, and more until the last image key is one the policy of this
-  # checkout takes.
-  local asked
-  asked=$(sed -n 's/.*"subjectEmail": "gen-\([0-9]*\)@.*/\1/p' "$(dirname "$0")/../files/image-policy/policy.json" | sort -n | tail -1)
+
+  # Today, before the first raise: generation 1 under its names of before, the
+  # boot and module keys in the environment lab-signing; the new environment is
+  # there with its rule and holds nothing (T2576).
+  mkdir -p "${store}/lab-signing"
+  mv "${store}/${boot_env}/DEV_DB_KEY_1" "${store}/lab-signing/DEV_DB_KEY"
+  mv "${store}/${boot_env}/DEV_MODULE_KEY_1" "${store}/lab-signing/DEV_MODULE_KEY"
+  mv "${store}/${image_env}/DEV_SIGN_KEY_1" "${store}/${image_env}/DEV_SIGN_KEY"
+  as_checkout "$d/public"
+  cp -R "$d/public" "${work}/today-public"; cp -R "$d/github" "${work}/today-github"
+  # What main reads today is as it was.
+  old_untouched() {
+    local one
+    for one in lab-signing/DEV_DB_KEY lab-signing/DEV_MODULE_KEY "${image_env}/DEV_SIGN_KEY"; do
+      cmp -s "${store}/$one" "${work}/today-github/$one" || die "$one, which main reads, was written over or is gone"
+    done
+  }
+  today() { rm -rf "$d/public" "$d/github"; cp -R "${work}/today-public" "$d/public"; cp -R "${work}/today-github" "$d/github"; }
+
+  # What must be there before anything is made.
+  rm -rf "${store}/${boot_env}"
+  next_refused "$d/public" "$d/root-2" "not there yet"
+  today
+  echo "${image_branches}" > "${store}/${boot_env}/.branches"
+  next_refused "$d/public" "$d/root-2" "takes runs of"
+  today
+  echo 'base/*,kit/*,main' > "${store}/${boot_env}/.branches"
+  next_refused "$d/public" "$d/root-2" "takes runs of"
+  today
+  sed "s/environment: ${boot_env}\$/environment: lab-signing/" "${work}/today-public/.github/workflows/dev-seal.yml" > "$d/public/.github/workflows/dev-seal.yml"
+  next_refused "$d/public" "$d/root-2" "do not read the keys"
+  today
+  echo 2 > "${store}/main-generation"
+  next_refused "$d/public" "$d/root-2" "checkout is behind"
+  today
+  echo >> "$d/public/${policy}/policy.json"
+  next_refused "$d/public" "$d/root-2" "changed and not committed"
+  today
+  echo "refused with nothing changed: no new environment, two wrong branch rules, workflows of before, a stale checkout, changed files"
+
+  # GitHub does not take one of the keys.
+  local name said rc
+  for name in DEV_DB_KEY_2 DEV_MODULE_KEY_2 DEV_SIGN_KEY_2; do
+    set +e
+    said=$( (set -e; trap 'leave; unhold' EXIT; DEV_KEYS_REFUSE=$name; cmd_next "$d/root-2" "$d/public") 2>&1 ); rc=$?
+    set -e
+    [ $rc != 0 ] || die "next ended well though GitHub did not take $name"
+    case ${said} in *"did not take $name"*"Run the command again"*) ;; *) die "did not say what to do about $name: ${said}" ;; esac
+    git -C "$d/public" --no-optional-locks status --porcelain | grep -q . && die "next changed files though GitHub did not take $name"
+    old_untouched
+    today
+    echo "GitHub did not take $name: next failed, said so, changed no file, and main's keys are as they were"
+  done
+
+  # A stop at each step, and the command started again from what was left.
+  local holds
+  for at in "before the first secret" "after the first secret" "after the second secret" "after the third secret" "after the first file"; do
+    set +e
+    said=$( (set -e; trap 'leave; unhold' EXIT; DEV_KEYS_STOP=$at; cmd_next "$d/root-2" "$d/public") 2>&1 ); rc=$?
+    set -e
+    [ $rc != 0 ] || die "next did not stop $at"
+    old_untouched
+    case $at in
+      "after the first file")
+        next_refused "$d/public" "$d/root-2" "git -C"
+        git -C "$d/public" checkout -q -- "${policy}"
+        git -C "$d/public" clean -qfd -- "${policy}" "${dbx}"
+        holds="from a run that did not end" ;;
+      *)
+        git -C "$d/public" --no-optional-locks status --porcelain | grep -q . && die "a run stopped $at changed files"
+        holds="from a run that did not end"
+        [ "$at" != "before the first secret" ] || holds="no secret of generation 2 yet" ;;
+    esac
+    said=$( (set -e; trap 'leave; unhold' EXIT; cmd_next "$d/root-2" "$d/public") 2>&1 ) || die "after a stop $at, the next run failed: ${said}"
+    case ${said} in *"${holds}"*) ;; *) die "after a stop $at it did not say what GitHub holds: ${said}" ;; esac
+    old_untouched
+    today
+    echo "stopped $at: main's keys untouched; run again, it ended well"
+  done
+
+  # The raise itself, then what a second start of it says before and after the
+  # commit, and after the commit is on main.
   cmd_next "$d/root-2" "$d/public"
-  while [ "$(cat "$d/public/${boot}/generation")" -lt "${asked:-1}" ]; do cmd_next "$d/root-2" "$d/public"; done
+  old_untouched
+  next_refused "$d/public" "$d/root-2" "already ended well"
+  commit_all "$d/public"
+  next_refused "$d/public" "$d/root-2" "has not reached main"
+  land "$d/public"
+  [ "$(ls "${store}/${boot_env}" | tr '\n' ' ')" = "DEV_DB_KEY_2 DEV_MODULE_KEY_2 " ] || die "the new environment does not hold generation 2's two keys alone"
+  [ -s "${store}/${image_env}/DEV_SIGN_KEY_2" ] || die "no image key of generation 2"
+  echo "raised from generation 1 in lab-signing to generation 2 in ${boot_env}; a second start is refused"
+  # More raises until the last image key is one the policy of this checkout
+  # takes.
+  local asked
+  asked=$(sed -n 's/.*"subjectEmail": "gen-\([0-9]*\)@.*/\1/p' "${root}/${policy}/policy.json" | sort -n | tail -1)
+  while [ "$(cat "$d/public/${boot}/generation")" -lt "${asked:-1}" ]; do cmd_next "$d/root-2" "$d/public"; land "$d/public"; done
   # A signature by each generation's image key over one message, checked
   # against the roots alone: that the key in "GitHub" is the certificate's and
   # a root issued it. The real check, by the image's own library, is
   # os/tools/dev-keys-check (Linux).
-  local g cert
+  local g cert gen
   for g in -generation-1 ""; do
     cert=$d/public$g/${policy}/TEST-dev-sign.crt
     echo "a rehearsal" > "${work}/payload"
-    "${openssl}" dgst -sha256 -sign "$d/github$g/dev-image-signing/DEV_SIGN_KEY" -out "${work}/payload.sig" "${work}/payload"
+    gen=$(cat "$d/public$g/${boot}/generation")
+    "${openssl}" dgst -sha256 -sign "$d/github$g/${image_env}/DEV_SIGN_KEY_${gen}" -out "${work}/payload.sig" "${work}/payload"
     "${openssl}" x509 -in "${cert}" -noout -pubkey > "${work}/payload.pub"
     "${openssl}" dgst -sha256 -verify "${work}/payload.pub" -signature "${work}/payload.sig" "${work}/payload" >/dev/null \
       || die "the signature does not check"
@@ -665,7 +887,7 @@ cmd_rehearse() {
     done
     # The module key "GitHub" holds is the certificate's, and the kernel's copy
     # of the certificate is the same one.
-    matches "$(cat "$d/github$g/lab-signing/DEV_MODULE_KEY")" "$d/public$g/${boot}/module.crt" \
+    matches "$(cat "$d/github$g/${boot_env}/DEV_MODULE_KEY_${gen}")" "$d/public$g/${boot}/module.crt" \
       || die "the module key and its certificate do not match"
     "${openssl}" x509 -in "$d/public$g/${boot}/module.crt" -outform DER | cmp -s - "$d/public$g/${boot}/module.der" \
       || die "module.der is not module.crt"
@@ -679,12 +901,14 @@ cmd_rehearse() {
   # `simple`: stopped half way and run again, then a raise from its one file.
   local kept_store=${store} s=$d/simple
   store=$s-github
+  stand_in_github "${store}" 1
   set +e
   said=$( (set -e; trap 'leave; unhold' EXIT; DEV_KEYS_STOP="after the first secret"; cmd_simple "$s") 2>&1 ); rc=$?
   set -e
   [ $rc != 0 ] || die "simple did not stop"
   case ${said} in *"NOT FINISHED"*"${plain_name}"*"rm -rf"*) ;; *) die "simple stopped without saying what to delete: ${said}" ;; esac
   rm -rf "$s" "$s-github"
+  stand_in_github "${store}" 1
   cmd_simple "$s"
   [ "$(stat -c %a "$s/${plain_name}" 2>/dev/null || stat -f %Lp "$s/${plain_name}")" = 600 ] || die "others can read ${plain_name}"
   [ "$(grep -c '^-----BEGIN' "$s/${plain_name}")" = 6 ] || die "${plain_name} does not hold six keys"
@@ -694,6 +918,7 @@ cmd_rehearse() {
   said=$( (set -e; trap 'leave; unhold' EXIT; cmd_simple "$s") 2>&1 ); rc=$?
   set -e
   [ $rc != 0 ] && cmp -s "$s/${plain_name}" "${work}/plain" || die "simple went on over a finished set"
+  as_checkout "$s/public"
   cmd_next "$s" "$s/public"
   plain=
   chain "$s/public/${policy}/TEST-dev-roots.pem" "$s/public/${policy}/TEST-dev-sign.crt" || die "the raise from ${plain_name} does not check"
@@ -708,6 +933,7 @@ case ${1:-} in
   new) shift; cmd_new "$@" ;;
   simple) shift; cmd_simple "$@" ;;
   next) shift; cmd_next "$@" ;;
+  notice) shift; [ $# = 4 ] || usage; notice "$1" "$(cat "$2")" "$3" "$4" ;;
   --rehearse) shift; cmd_rehearse "$@" ;;
   *) usage ;;
 esac

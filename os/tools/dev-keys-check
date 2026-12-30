@@ -19,6 +19,8 @@ grep -q '^def certify' "$here/dev-publish" \
 judge=${SKOPEO_IMAGE:-ghcr.io/rougeos/rouge-dev:latest}
 registry=docker.io/library/registry:2.8.3@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
 w=$d/check
+# The generation the rehearsal's last raise made.
+G=$(cat "$d/public/os/files/image-policy/keys/generation")
 rm -rf "$w/out-"*
 mkdir -p "$w/reg.d"
 # The boot half: the notice is one sealing would take.
@@ -31,8 +33,8 @@ failed=0
 # A start file signed with the boot key and with the image key, asked of db's
 # roots as firmware would, and of the image roots: each the other way round.
 efi=$(ls /usr/lib/systemd/boot/efi/systemd-boot*.efi | head -1)
-for k in "lab-signing/DEV_DB_KEY os/files/image-policy/keys/db.crt boot taken refused" \
-  "dev-image-signing/DEV_SIGN_KEY os/files/image-policy/TEST-dev-sign.crt image refused taken"; do
+for k in "dev-boot-signing/DEV_DB_KEY_$G os/files/image-policy/keys/db.crt boot taken refused" \
+  "dev-image-signing/DEV_SIGN_KEY_$G os/files/image-policy/TEST-dev-sign.crt image refused taken"; do
   read -r key crt what by_db by_image <<< "$k"
   sbsign --key "$d/github/$key" --cert "$d/public/$crt" --output "$w/start.efi" "$efi" >/dev/null 2>&1
   for roots in "db offline $by_db" "image image $by_image"; do
@@ -127,18 +129,18 @@ SIGN
     done
   done
 }
-one "$d/github-generation-1/dev-image-signing/DEV_SIGN_KEY" "$d/public-generation-1/os/files/image-policy/TEST-dev-sign.crt" \
+one "$d/github-generation-1/dev-image-signing/DEV_SIGN_KEY_1" "$d/public-generation-1/os/files/image-policy/TEST-dev-sign.crt" \
   "generation 1" taken refused
-one "$d/github/dev-image-signing/DEV_SIGN_KEY" "$d/public/os/files/image-policy/TEST-dev-sign.crt" "generation 2" taken taken
+one "$d/github/dev-image-signing/DEV_SIGN_KEY_$G" "$d/public/os/files/image-policy/TEST-dev-sign.crt" "generation 2" taken taken
 one "$w/other.key" "$w/other.crt" "a key no root of ours issued" refused refused
 one "" "" "a key with no certificate" refused refused
 # The boot key and its certificate, which no image root issued (and which names
 # no generation: two reasons).
-one "$d/github/lab-signing/DEV_DB_KEY" "$d/public/os/files/image-policy/keys/db.crt" "the boot key" refused refused
+one "$d/github/dev-boot-signing/DEV_DB_KEY_$G" "$d/public/os/files/image-policy/keys/db.crt" "the boot key" refused refused
 rules=swapped
-one "$d/github/dev-image-signing/DEV_SIGN_KEY" "$d/public/os/files/image-policy/TEST-dev-sign.crt" \
+one "$d/github/dev-image-signing/DEV_SIGN_KEY_$G" "$d/public/os/files/image-policy/TEST-dev-sign.crt" \
   "roots swapped: generation 2" refused refused
-one "$d/github/lab-signing/DEV_DB_KEY" "$d/public/os/files/image-policy/keys/db.crt" "roots swapped: the boot key" refused refused
+one "$d/github/dev-boot-signing/DEV_DB_KEY_$G" "$d/public/os/files/image-policy/keys/db.crt" "roots swapped: the boot key" refused refused
 sudo rm -rf "$w"/out-*
 [ $failed = 0 ] && echo "all as expected"
 exit $failed

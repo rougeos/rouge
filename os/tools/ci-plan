@@ -91,7 +91,7 @@ OUTPUTS = [j[0] for j in JOBS] + ["integrity-only", "selective"]
 # Outputs of the plan job that a step of its own writes, not this tool: the
 # version of the run's commit (os/files/update/rouge_version.py, task T325),
 # step `version`.
-OTHER_OUTPUTS = ["version"]
+OTHER_OUTPUTS = ["version", "generation"]
 
 BRACKET = re.compile(r"\[([A-Za-z0-9_][A-Za-z0-9_ ,:.-]*)\]")
 

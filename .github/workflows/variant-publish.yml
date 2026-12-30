@@ -162,7 +162,7 @@ jobs:
         if verify "$own" > out/unsigned.txt 2>&1; then echo "an unsigned image was taken"; cat out/unsigned.txt; exit 1; fi
         grep -q 'A signature was required' out/unsigned.txt || { cat out/unsigned.txt; exit 1; }
         sign() {
-          os/tools/dev-publish sign "$1" "$SHA" "$k/github/dev-image-signing/DEV_SIGN_KEY" \
+          os/tools/dev-publish sign "$1" "$SHA" "$k/github/dev-image-signing/DEV_SIGN_KEY_$(cat "$k/public/os/files/image-policy/keys/generation")" \
             "$k/public/os/files/image-policy/TEST-dev-sign.crt" "$DIGEST"
         }
         sign "$own" | tee out/sign.txt

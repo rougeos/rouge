@@ -151,6 +151,7 @@ jobs:
       accounts: ${{ steps.plan.outputs.accounts }}
       web-engine: ${{ steps.plan.outputs.web-engine }}
       version: ${{ steps.version.outputs.version }}
+      generation: ${{ steps.version.outputs.generation }}
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - name: Self-test of os/tools/ci-plan
@@ -173,6 +174,11 @@ jobs:
         ms=$(( ($(date +%s%N) - t0) / 1000000 ))
         v=$(python3 -I os/files/update/rouge_version.py of "$GITHUB_SHA")
         echo "version=$v" >> "$GITHUB_OUTPUT"
+        # The generation of the development keys that this commit's
+        # certificates are of: part of the secrets' names (os/docs/dev-keys.md).
+        n=$(cat os/files/image-policy/keys/generation)
+        case $n in ''|*[!0-9]*) echo "os/files/image-policy/keys/generation is not a number"; exit 1 ;; esac
+        echo "generation=$n" | tee -a "$GITHUB_OUTPUT"
         echo "version: $v (commit $GITHUB_SHA; its history fetched in $ms ms)" | tee -a "$GITHUB_STEP_SUMMARY"
     # What this push changes: on main against what main was, on a branch
     # against where it left main. The web engine's job runs only when that
@@ -204,6 +210,7 @@ jobs:
   # tested. Only whether each secret is there reaches the step, never its value.
   signing-keys:
     name: signing keys (${{ matrix.environment }})
+    needs: plan
     if: github.ref == 'refs/heads/main'
     strategy:
       fail-fast: false
@@ -211,7 +218,7 @@ jobs:
         include:
         - environment: dev-image-signing
           names: DEV_SIGN_KEY
-        - environment: lab-signing
+        - environment: dev-boot-signing
           names: DEV_DB_KEY DEV_MODULE_KEY
     environment: ${{ matrix.environment }}
     runs-on: ubuntu-24.04
@@ -222,12 +229,13 @@ jobs:
       env:
         NAMES: ${{ matrix.names }}
         WHERE: ${{ matrix.environment }}
-        DEV_SIGN_KEY: ${{ secrets.DEV_SIGN_KEY != '' }}
-        DEV_DB_KEY: ${{ secrets.DEV_DB_KEY != '' }}
-        DEV_MODULE_KEY: ${{ secrets.DEV_MODULE_KEY != '' }}
+        GENERATION: ${{ needs.plan.outputs.generation }}
+        DEV_SIGN_KEY: ${{ secrets[format('DEV_SIGN_KEY_{0}', needs.plan.outputs.generation)] != '' }}
+        DEV_DB_KEY: ${{ secrets[format('DEV_DB_KEY_{0}', needs.plan.outputs.generation)] != '' }}
+        DEV_MODULE_KEY: ${{ secrets[format('DEV_MODULE_KEY_{0}', needs.plan.outputs.generation)] != '' }}
       run: |
         missing=
-        for n in $NAMES; do [ "${!n}" = true ] || missing="$missing $n"; done
+        for n in $NAMES; do [ "${!n}" = true ] || missing="$missing ${n}_$GENERATION"; done
         [ -z "$missing" ] || { echo "::error::Missing in the environment $WHERE:$missing, so this run cannot sign or publish the development image (os/docs/dev-keys.md)."; exit 1; }
 
   # What needs no image: the services' rules as far as the repository's files
@@ -2127,7 +2135,7 @@ jobs:
   # The x86_64 TEST image sealed with the development version's long-lived
   # test keys (D133), and the hardware lab's disk made from it (lab/README.md,
   # spec 25), on every push to main and by hand. Only dev-seal.yml, and the job
-  # signing-keys above, name the lab-signing environment.
+  # signing-keys above, name the dev-boot-signing environment.
   dev-seal:
     needs: [image-x86_64, lint-x86_64, plan]
     if: (github.ref == 'refs/heads/main' || inputs.dev-seal) && (inputs.kernel || 'rouge') == 'rouge'
@@ -2136,7 +2144,7 @@ jobs:
       actions: read
       packages: write
     uses: ./.github/workflows/dev-seal.yml
-    # The lab-signing environment's secrets reach a called workflow only
+    # The dev-boot-signing environment's secrets reach a called workflow only
     # when the caller passes secrets on (they arrived empty without this).
     secrets: inherit
     with:
@@ -2243,17 +2251,23 @@ jobs:
       VARIANT: ${{ inputs.variant }}
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: The generation of the image key
+      id: keys
+      run: |
+        n=$(cat os/files/image-policy/keys/generation)
+        case $n in ''|*[!0-9]*) echo "os/files/image-policy/keys/generation is not a number"; exit 1 ;; esac
+        echo "generation=$n" | tee -a "$GITHUB_OUTPUT"
     - name: Sign rouge-dev:${{ github.sha }} and its images with the TEST key
       id: sign
       env:
         GH_TOKEN: ${{ github.token }}
         X86_64: ${{ needs.dev-x86_64.outputs.digest }}
         AARCH64: ${{ needs.dev-aarch64.outputs.digest }}
-        DEV_SIGN_KEY: ${{ secrets.DEV_SIGN_KEY }}
+        DEV_SIGN_KEY: ${{ secrets[format('DEV_SIGN_KEY_{0}', steps.keys.outputs.generation)] }}
       run: |
         set -o pipefail
         d="$RUNNER_TEMP/dev-sign"; install -d -m 700 "$d"
-        if [ -z "$DEV_SIGN_KEY" ]; then echo "the dev-image-signing secret DEV_SIGN_KEY is empty"; exit 1; fi
+        if [ -z "$DEV_SIGN_KEY" ]; then echo "the dev-image-signing secret DEV_SIGN_KEY_N of this generation is empty"; exit 1; fi
         ( umask 077; printf '%s\n' "$DEV_SIGN_KEY" > "$d/key" )
         unset DEV_SIGN_KEY
         cert=os/files/image-policy/TEST-dev-sign.crt
@@ -2343,7 +2357,7 @@ jobs:
         x86_64=$(digest x86_64); aarch64=$(digest aarch64)
         # NAME KEYS: sign the index NAME:SHA and its images with KEYS' image key.
         sign() {
-          os/tools/dev-publish sign "$1" "$SHA" "$2/github/dev-image-signing/DEV_SIGN_KEY" \
+          os/tools/dev-publish sign "$1" "$SHA" "$2/github/dev-image-signing/DEV_SIGN_KEY_$(cat "$2/public/os/files/image-policy/keys/generation")" \
             "$2/public/os/files/image-policy/TEST-dev-sign.crt" "$x86_64" "$aarch64"
         }
         # NAME WHY WHAT: what a computer of these images says to NAME's index.
@@ -2375,7 +2389,7 @@ jobs:
         # variant's name, judged by the image `latest` names.
         carry $r/rouge-dev:$SHA $r/rouge-dev:latest
         skopeo copy -q --preserve-digests $tls docker://$r/rouge-dev@$aarch64 docker://$r/rouge-apple-dev:$SHA
-        os/tools/dev-publish sign $r/rouge-apple-dev "$SHA" "$k/github/dev-image-signing/DEV_SIGN_KEY" \
+        os/tools/dev-publish sign $r/rouge-apple-dev "$SHA" "$k/github/dev-image-signing/DEV_SIGN_KEY_$(cat "$k/public/os/files/image-policy/keys/generation")" \
           "$k/public/os/files/image-policy/TEST-dev-sign.crt" "$aarch64" | tee -a out/sign.txt
         rm -rf "$other" "$k"/github* "$k"/root-*
         {

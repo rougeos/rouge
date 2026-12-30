@@ -40,7 +40,7 @@ Scripts in `lab/`, run from the owner's Mac:
    - The disk, compressed with zstd: artifact `lab-disk-x86_64`, kept 7 days, with the db certificate as PEM, DER and an EFI signature list.
    - The same sealed image in the registry as `ghcr.io/rougeos/rouge-lab`, tagged by commit as soon as it exists. It has no moving tag: the lab machine follows the public signed image, `rouge-dev:latest` (section 6.3), so nothing reads a tag `lab`, and the job that moved one was removed (T1571). A disk made by `dev-seal` follows a name it can pull from its first start: on `main` the TEST/dev image's moving tag, `rouge-dev:latest`, whose x86_64 image is this one, signed (section 6.3); on a work branch its own commit's tag under `rouge-lab`. It is never published under the product name.
 
-`dev-seal.yml` is the only job that seals with the `lab-signing` environment's keys; the integrity and repro jobs keep their per-run throwaway keys.
+`dev-seal.yml` is the only job that seals with the `dev-boot-signing` environment's keys; the integrity and repro jobs keep their per-run throwaway keys.
 
 How the private keys are handled:
 - They are written from the environment's secrets into the job's temporary directory with mode 600.
