@@ -3886,12 +3886,26 @@ def t_play():
             return sum(1 for i in range(0, len(px), 3) if px[i] < 60 and px[i + 1] > 220 and 90 < px[i + 2] < 165)
 
         def asked():
-            _, o = rcrun("python3 -I /run/g7/cosmos-guest.py requests", timeout=120, lines=3)
+            _, o = rcrun(f"{mgr} python3 -I /run/g7/cosmos-guest.py requests", timeout=120, lines=3)
             found = re.search(r'^\{"first.*$', o.replace("\r", ""), re.M)
             return json.loads(found.group(0)) if found else {}
 
         def type_address(name):
             """Into the field, emptied first, and Return. Says what the field held before it."""
+            # A direct Flatpak start can open behind another window. Focusing
+            # the field alone does not give that window the keyboard.
+            ws = windows()
+            window = next((w for w in ws if is_browser(w)), None)
+            if not window:
+                return None
+            if not window.get("focused"):
+                others = [w.get("frame") or w for w in ws if w is not window and w.get("mapped")]
+                free = uncovered(window.get("frame") or window, others)
+                if not free:
+                    return None
+                press(qsock, *free[0])
+                if not browser_until(lambda: any(is_browser(w) and w.get("focused") for w in windows()), 10):
+                    return None
             browser_ask("act", "cosmos-address", "focus")
             set_keys(("ctrl", True), ("a", True), ("a", False), ("ctrl", False))
             keys = []
@@ -3911,10 +3925,10 @@ def t_play():
             rcrun(f"{mgr} flatpak kill {browser}", timeout=60, lines=3)
             browser_until(lambda: not any(is_browser(w) for w in windows()), 30)
             # What the test's own run of it left: a page kept there would be shown with no network.
-            rcrun(f"""{mgr} sh -c 'rm -rf "$HOME/.var/app/{browser}"'""", timeout=60, lines=3)
+            rcrun(f"""{mgr} sh -c 'rm -rf "$HOME/.var/app/{browser}" "$HOME/apps/{browser}"'""", timeout=60, lines=3)
 
         push_file(v, os.path.join(here, "cosmos-guest.py"), "/run/g7/cosmos-guest.py")
-        rc_v, o_v = rcrun("python3 -I /run/g7/cosmos-guest.py serve", timeout=300, lines=15)
+        rc_v, o_v = rcrun(f"{mgr} python3 -I /run/g7/cosmos-guest.py serve", timeout=300, lines=15)
         green_before = green("G7-cosmos-before")
         v.run(f"{mgr} systemctl --user set-environment KIT_INSPECT={browser_sock}")
         set_keys(("meta_l", True), ("spc", True), ("spc", False), ("meta_l", False))
@@ -3978,7 +3992,7 @@ def t_play():
         checks["and started with it again, the same page comes"] = (
             rc_a == 0 and again_w["Cosmos"] and "Rouge article two" in (again_tab or "") and again.get("second.html", 0) >= 1)
         browser_end()
-        rc_c, o_c = rcrun("python3 -I /run/g7/cosmos-guest.py unserve", timeout=120, lines=5)
+        rc_c, o_c = rcrun(f"{mgr} python3 -I /run/g7/cosmos-guest.py unserve", timeout=120, lines=5)
         # The three loads, each as the tab's label and the requests the server has had for that page.
         loads = [f"load 1, first article: tab {tab!r}, requests {first.get('first.html')}",
                  f"load 2, second article with no network: tab {offline_tab!r}, requests {offline.get('second.html')}",
