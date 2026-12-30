@@ -21,6 +21,8 @@ pub mod serve;
 #[derive(Clone, Debug, Default)]
 pub struct ViewOptions {
     pub url: String,
+    /// Where the page keeps cookies and site data.
+    pub profile: line::message::Profile,
     /// The page's background where it draws none: transparent shows what is under the element.
     pub transparent: bool,
     /// Frames a second the engine may draw at most; 0 for the display's rate (60 if unknown).

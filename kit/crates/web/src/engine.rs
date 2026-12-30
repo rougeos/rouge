@@ -13,7 +13,7 @@
 //!   person does over them meanwhile is not done later. Nothing is asked of an engine that is left
 //!   alone, so an idle app has no timer.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::ffi::OsString;
 use std::io;
 use std::mem::replace;
@@ -26,13 +26,13 @@ use std::time::{Duration, Instant};
 
 #[cfg(target_os = "linux")]
 use kit_core::surface::DmabufPlane;
-use kit_core::surface::{Alpha, Caret, Cursor, Frame, FrameHandle, Input, Layer, Painter, SurfaceClient, SurfaceHold, SurfaceHost, SurfaceSize, painter};
+use kit_core::surface::{Alpha, Caret, Cursor, Edit, Frame, FrameHandle, Input, Layer, Painter, SurfaceClient, SurfaceHold, SurfaceHost, SurfaceSize, painter};
 
 use crate::ViewOptions;
 use crate::folder::{self, Folder};
-use crate::line::message::{ADDRESS, Answer, Asks, Cause, Command as Do, Ended, LIST, Life, TYPED, ToApp, ToEngine, fitting, lets_go, written};
+use crate::line::message::{ADDRESS, Answer, Asks, CLIPPED, Cause, Command as Do, Editing, Ended, LIST, Life, Profile, TYPED, ToApp, ToEngine, fitting, lets_go, written};
 use crate::line::closing::is_held_up;
-use crate::line::{Arrived, End, Ledger, Line, NUMBER, Picture, Room, UNSEEN, Verdict, WAITING_BYTES, within};
+use crate::line::{Arrived, End, Ledger, Line, NUMBER, PROFILES, Picture, Room, UNSEEN, Verdict, WAITING_BYTES, within};
 #[cfg(target_os = "linux")]
 use crate::line::{Opened, Pixels};
 use crate::program::{Far, How, Program, way};
@@ -45,6 +45,9 @@ pub const START: Duration = Duration::from_secs(30);
 pub const IDLE: Duration = Duration::from_secs(10);
 /// How long it has to end by itself.
 pub const GRACE: Duration = Duration::from_secs(3);
+/// How long the drawing thread waits to hear whether a page has a use for a sideways stroke, once a stroke
+/// (docs/web-view.md, "A sideways stroke", has the measurements). With no answer the stroke is the page's.
+pub const STROKE: Duration = Duration::from_millis(100);
 
 /// All that the engine's program gets of the app's variables.
 #[cfg(target_os = "macos")]
@@ -70,6 +73,8 @@ const ERRORS: &str = "KIT_WEB_ENGINE_ERRORS";
 const SPARE: u32 = 64;
 /// How long the engine's start waits for the app's first window to say what draws it.
 const PAINTER: Duration = Duration::from_secs(3);
+/// How long the engine has to give what a copy or a cut asked for. A later answer is not taken.
+const COPY_WITHIN: Duration = Duration::from_secs(2);
 /// An engine that ends by itself sooner than this after its start is started once more, in software.
 const SOON: Duration = Duration::from_secs(30);
 /// Most lines a minute on pages' processes that ended, before one that says there were more.
@@ -157,6 +162,8 @@ struct Shared {
     state: Mutex<State>,
     /// Wakes the thread that minds the program.
     minder: Condvar,
+    /// Wakes the drawing thread, which waits for the answer about a stroke.
+    answered: Condvar,
 }
 
 #[derive(Default)]
@@ -174,6 +181,8 @@ struct State {
     sleeps_until: Option<Instant>,
     has_quit: bool,
     journal: Journal,
+    /// The checks' own wait for a stroke's answer, in place of [`STROKE`].
+    stroke_wait: Option<Duration>,
     /// Whether an engine was started once more: once an app, and every program from then on draws in software.
     is_again: bool,
     /// The views that had a page in the program whose line closed by itself.
@@ -196,14 +205,33 @@ struct Run {
     is_silent: bool,
     /// Since when it has no page.
     idle: Option<Instant>,
+    /// The person's last copy or cut, until it is answered. One at a time: a new one takes its place.
+    copying: Option<Copying>,
+}
+
+/// What an answer must fit to be taken: it is the only way from a page to the clipboard.
+struct Copying {
+    page: u32,
+    ticket: u64,
+    is_cut: bool,
+    until: Instant,
+    /// The parts that came, and how long they were on the line.
+    text: String,
+    length: usize,
 }
 
 /// What is the surface's to do.
-type ForSurface = (Arc<dyn SurfaceHold>, ToApp);
+enum ForSurface {
+    Say(Arc<dyn SurfaceHold>, ToApp),
+    /// `cut`: the page and ticket of a cut, whose text goes from the page once the clipboard has it.
+    Copy { surface: Arc<dyn SurfaceHold>, text: String, cut: Option<(u32, u64)> },
+}
 
 struct Offer {
     page: u32,
     state: PageState,
+    /// Its opener's.
+    profile: Profile,
 }
 
 /// One that waits for its answer. It goes with its page.
@@ -224,9 +252,20 @@ struct Slot {
     /// Its page in the program at work; none before it has one, and when it was stopped or closed.
     page: Option<u32>,
     size: SurfaceSize,
+    /// The app wants the strokes that its page has no use for.
+    wants_strokes: bool,
+    /// How many strokes were asked about, and the answer that is awaited: the stroke's number and what came.
+    strokes: u32,
+    asked: Option<(u32, Option<bool>)>,
+    /// It did not answer about a stroke in time: none is waited for until it has answered, or has a new document.
+    is_late: bool,
     /// The largest it was while it had this page, in pixels: pictures of its older sizes are still on their way.
     largest: (u32, u32),
     has_focus: bool,
+    /// The page's caret is in a password's field, as the engine last said.
+    is_secret: bool,
+    /// Whether a view shows it.
+    is_shown: bool,
     state: PageState,
     opened: Instant,
     has_picture: bool,
@@ -347,7 +386,7 @@ impl Engine {
     pub fn new(program: PathBuf, keeps: Keeps) -> Engine {
         let variables = PASSED_ON.iter().filter_map(|n| Some((*n, std::env::var_os(n)?))).collect();
         let shows_errors = std::env::var_os(ERRORS).is_some_and(|v| v == "1");
-        Engine(Arc::new(Shared { program, keeps, variables, shows_errors, moment: std::env::temp_dir(), state: Mutex::default(), minder: Condvar::new() }))
+        Engine(Arc::new(Shared { program, keeps, variables, shows_errors, moment: std::env::temp_dir(), state: Mutex::default(), minder: Condvar::new(), answered: Condvar::new() }))
     }
 
     /// Opens a page that draws into `host`.
@@ -370,9 +409,9 @@ impl Engine {
         // Dropped again when the page has closed since.
         self.0.with(|s, after| {
             let run = s.run.as_mut()?;
-            let Offer { page, state } = run.offers.remove(&offer).filter(|o| run.ledger.adopt(o.page))?;
+            let Offer { page, state, profile } = run.offers.remove(&offer).filter(|o| run.ledger.adopt(o.page))?;
             let slot = s.views.get_mut(&view.id)?;
-            (slot.page, slot.state) = (Some(page), state);
+            (slot.page, slot.state, slot.options.profile) = (Some(page), state, profile);
             self.0.give_page(s, view.id, after);
             Some(())
         })?;
@@ -435,6 +474,18 @@ impl View {
             // One that was closed meanwhile leaves the surface once this is over.
             if let Some(slot) = s.views.get_mut(&self.id) {
                 after.ended.extend(slot.hold.replace(hold));
+            }
+        });
+    }
+
+    /// Whether the strokes that the page has no use for are for what is around the view
+    /// ([`SurfaceClient::is_free_stroke`]). Off until it is asked for: the page is then watched from here on.
+    pub fn set_free_strokes(&self, is_wanted: bool) {
+        self.shared.with(|s, _| {
+            let Some(slot) = s.views.get_mut(&self.id) else { return };
+            slot.wants_strokes = is_wanted;
+            if let (true, Some(run), Some(page)) = (is_wanted, &s.run, slot.page) {
+                run.line.send(ToEngine::Watch { page }, vec![]).ok();
             }
         });
     }
@@ -561,12 +612,33 @@ impl View {
                 }
             }
             self.shared.settle(s);
+            self.shared.answered.notify_all();
             after.gone.push(slot);
         });
         // By its client, as the hold is gone with a page that stopped. The surface may be taken right now for a page
         // that this view was about to get: this waits for that.
         let place = self.place();
         place.host.leave(&*place.client);
+    }
+
+    /// Whether a view shows the page now. A page that none shows keeps running, draws nothing and has no
+    /// keyboard; its surface keeps the last picture, and loses the list, cursor and caret it had there.
+    pub fn show(&self, on: bool) {
+        let hold = self.shared.with(|s, _| {
+            let slot = s.views.get_mut(&self.id).filter(|slot| slot.is_shown != on)?;
+            slot.is_shown = on;
+            let had_focus = !on && replace(&mut slot.has_focus, false);
+            let (page, hold) = (slot.page?, slot.hold.clone());
+            if had_focus {
+                self.shared.say(s, ToEngine::Input { page, input: Input::Focus { on: false } });
+            }
+            self.shared.say(s, ToEngine::Show { page, on });
+            hold.filter(|_| !on)
+        });
+        // With nothing held, as the surface gives pictures back.
+        if let Some(hold) = hold {
+            clear(&*hold);
+        }
     }
 
     fn command(&self, what: Do) {
@@ -589,6 +661,14 @@ impl Drop for View {
 }
 
 const TOO_LONG: &str = "the address is too long";
+const TOO_MANY: &str = "too many profiles are open";
+
+/// Takes from a surface what a page had put there beside its picture.
+fn clear(surface: &dyn SurfaceHold) {
+    surface.popup(None);
+    surface.cursor(Cursor::Default);
+    surface.caret(None);
+}
 
 // ---------------------------------------------------------------------------------------------
 // The surface's side
@@ -618,6 +698,48 @@ impl SurfaceClient for Client {
         self.shared.lock().views.get(&self.id).is_some_and(|v| v.state.standing == Standing::Live)
     }
 
+    fn takes_free_strokes(&self) -> bool {
+        self.shared.lock().views.get(&self.id).is_some_and(|v| v.wants_strokes)
+    }
+
+    fn is_free_stroke(&self, movement: Input) -> bool {
+        let shared = &self.shared;
+        let mut s = shared.lock();
+        let State { views, run, .. } = &mut *s;
+        // Nothing is waited for of an engine that would not answer.
+        let slot = views.get_mut(&self.id).filter(|v| v.wants_strokes && v.state.standing == Standing::Live);
+        let Some((slot, page)) = slot.and_then(|v| v.page.map(|page| (v, page))).filter(|_| run.as_ref().is_some_and(|r| r.has_greeted && !r.is_silent)) else {
+            drop(s);
+            self.input(movement);
+            return false;
+        };
+        slot.strokes = slot.strokes.wrapping_add(1);
+        let stroke = slot.strokes;
+        slot.asked = Some((stroke, None));
+        let is_late = slot.is_late;
+        let until = Instant::now() + s.stroke_wait.unwrap_or(STROKE);
+        shared.say(&mut s, ToEngine::Stroke { page, stroke, input: movement });
+        // Asked all the same, as its answer is how it is known to answer again.
+        if is_late {
+            return false;
+        }
+        let is_free = loop {
+            let answer = s.views.get(&self.id).filter(|v| v.page == Some(page)).and_then(|v| v.asked.filter(|a| a.0 == stroke));
+            match (answer, until.checked_duration_since(Instant::now())) {
+                (Some((_, None)), Some(left)) => s = shared.answered.wait_timeout(s, left).unwrap_or_else(PoisonError::into_inner).0,
+                // One that is found once the time is up is not used.
+                (answer, left) => break left.is_some() && answer.and_then(|a| a.1) == Some(true),
+            }
+        };
+        if let Some(slot) = s.views.get_mut(&self.id).filter(|v| v.page == Some(page)) {
+            slot.is_late = slot.asked == Some((stroke, None));
+            if !slot.is_late {
+                slot.asked = None;
+            }
+        }
+        is_free
+    }
+
     fn input(&self, input: Input) {
         self.shared.with(|s, _| {
             let Some(slot) = s.views.get_mut(&self.id) else { return };
@@ -630,6 +752,52 @@ impl SurfaceClient for Client {
                 in_parts(input, |input| self.shared.say(s, ToEngine::Input { page, input }));
             }
         });
+    }
+
+    fn takes_edits(&self) -> bool {
+        true
+    }
+
+    /// Only the person gets here, by a key or a menu in this process: so a copy is noted here, and nowhere
+    /// else.
+    fn edit(&self, edit: Edit) {
+        self.shared.with(|s, _| {
+            s.given += 1;
+            let ticket = s.given;
+            let Some(slot) = s.views.get(&self.id).filter(|v| v.state.standing == Standing::Live) else { return };
+            let is_secret = slot.is_secret;
+            let (Some(run), Some(page)) = (&mut s.run, slot.page) else { return };
+            // Not kept for later, as other input.
+            if !run.has_greeted || run.is_silent {
+                return;
+            }
+            let edit = match edit {
+                Edit::Copy | Edit::Cut => {
+                    // A password gives nothing to the clipboard.
+                    run.copying = (!is_secret).then(|| Copying { page, ticket, is_cut: edit == Edit::Cut, until: Instant::now() + COPY_WITHIN, text: String::new(), length: 0 });
+                    match (is_secret, edit) {
+                        (true, _) => return,
+                        (false, Edit::Cut) => Editing::Cut { ticket },
+                        (false, _) => Editing::Copy { ticket },
+                    }
+                }
+                Edit::SelectAll => Editing::SelectAll,
+                Edit::Undo => Editing::Undo,
+                Edit::Redo => Editing::Redo,
+            };
+            self.shared.say(s, ToEngine::Edit { page, edit });
+        });
+    }
+
+    fn paste(&self, text: &str) {
+        // A part of what was copied, put in without a word, could pass for all of it.
+        if written(text) > CLIPPED {
+            eprintln!("kit: what was to be pasted into a web page is longer than it takes");
+            return;
+        }
+        if !text.is_empty() {
+            self.input(Input::Commit { text: text.into() });
+        }
     }
 }
 
@@ -690,8 +858,14 @@ impl Slot {
             wake,
             page: None,
             size: UNSEEN,
+            wants_strokes: false,
+            strokes: 0,
+            asked: None,
+            is_late: false,
             largest: UNSEEN.pixels(),
             has_focus: false,
+            is_secret: false,
+            is_shown: true,
             state,
             opened: Instant::now(),
             has_picture: false,
@@ -718,7 +892,7 @@ impl Slot {
     /// answered. What the page did is still to be heard, and so is a window that it opened: that one outlives it, as on
     /// the web.
     fn leave(&mut self, after: &mut After) {
-        self.page = None;
+        (self.page, self.is_secret, self.is_late, self.asked) = (None, false, false, None);
         after.ended.extend(self.hold.take());
         (self.unheard, self.unheard_bytes) = (0, 0);
         self.heard.retain(|e| !matches!(e, Event::Question { .. }));
@@ -746,16 +920,26 @@ impl Run {
             asks_again: false,
             is_silent: false,
             idle: None,
+            copying: None,
         }
     }
 
     fn forget(&mut self, page: u32) {
         self.shown_by.remove(&page);
         self.questions.retain(|_, q| q.page != page);
+        self.copying.take_if(|c| c.page == page);
     }
 }
 
 impl State {
+    /// Whether a page of this profile may be opened beside those that are there, offered ones too.
+    fn has_room(&self, profile: &Profile) -> bool {
+        let shown = self.run.iter().flat_map(|run| run.shown_by.values()).filter_map(|id| self.views.get(id)).map(|v| &v.options.profile);
+        let offered = self.run.iter().flat_map(|run| run.offers.values()).map(|o| &o.profile);
+        let open: HashSet<&Profile> = shown.chain(offered).collect();
+        open.contains(profile) || open.len() < PROFILES
+    }
+
     fn refuse(&mut self, offer: u64) {
         let Some(run) = &mut self.run else { return };
         let Some(Offer { page, .. }) = run.offers.remove(&offer) else { return };
@@ -812,6 +996,13 @@ impl Shared {
             slot.tell(Event::LoadFailed { address: String::new(), reason: TOO_LONG.into() }, after);
             return slot.stand(Standing::Stopped, after);
         }
+        // An offered page has its opener's, which is counted already.
+        let (is_new, profile) = (slot.page.is_none(), slot.options.profile.clone());
+        if is_new && !s.has_room(&profile) {
+            let Some(slot) = s.views.get_mut(&id) else { return };
+            slot.tell(Event::LoadFailed { address: String::new(), reason: TOO_MANY.into() }, after);
+            return slot.stand(Standing::Stopped, after);
+        }
         if s.run.is_none() && !s.has_quit {
             s.run = self.start(s).ok();
         }
@@ -824,16 +1015,24 @@ impl Shared {
             Some(page) => (page, ToEngine::Adopt { page, size }),
             None => {
                 let Some(page) = run.ledger.open() else { return slot.stand(Standing::Stopped, after) };
-                (page, ToEngine::NewPage { page, address, transparent: slot.options.transparent, rate: slot.options.frame_rate, size })
+                let profile = slot.options.profile.clone();
+                (page, ToEngine::NewPage { page, address, transparent: slot.options.transparent, rate: slot.options.frame_rate, size, profile })
             }
         };
         slot.page = Some(page);
+        let is_watched = slot.wants_strokes;
         run.shown_by.insert(page, id);
         if run.is_silent && slot.state.standing == Standing::Live {
             slot.stand(Standing::Silent, after);
         }
-        let has_focus = slot.has_focus;
+        let (has_focus, is_shown) = (slot.has_focus, slot.is_shown);
         self.say(s, message);
+        if !is_shown {
+            self.say(s, ToEngine::Show { page, on: false });
+        }
+        if is_watched {
+            self.say(s, ToEngine::Watch { page });
+        }
         if has_focus {
             self.say(s, ToEngine::Input { page, input: Input::Focus { on: true } });
         }
@@ -854,6 +1053,7 @@ impl Shared {
     fn stop(&self, s: &mut State, why: End, after: &mut After) {
         let Some(run) = s.run.take() else { return };
         run.line.end(why);
+        self.answered.notify_all();
         for id in run.shown_by.values() {
             if let Some(slot) = s.views.get_mut(id) {
                 slot.leave(after);
@@ -1038,8 +1238,31 @@ impl Shared {
     /// Takes one message. An error ends the line.
     fn take(self: &Arc<Self>, number: u64, message: ToApp, files: Vec<Arrived>, room: &mut Room) -> Result<(), End> {
         let for_surface = self.with(|s, after| s.take(self, number, message, after))?;
-        let Some((surface, message)) = for_surface else { return Ok(()) };
+        let (surface, message) = match for_surface {
+            None => return Ok(()),
+            Some(ForSurface::Say(surface, message)) => (surface, message),
+            Some(ForSurface::Copy { surface, text, cut }) => {
+                let me = self.clone();
+                surface.copy(
+                    text,
+                    Box::new(move |is_taken| {
+                        let Some((page, ticket)) = cut.filter(|_| is_taken) else { return };
+                        me.with(|s, _| {
+                            if s.run.as_ref().is_some_and(|r| r.number == number) {
+                                me.say(s, ToEngine::Edit { page, edit: Editing::Delete { ticket } });
+                            }
+                        });
+                    }),
+                );
+                return Ok(());
+            }
+        };
         // In the order they came, and with nothing held: the surface may give a picture back at once.
+        // What was on its way to a page that is hidden by now does not come back to its surface.
+        let page = message.page().unwrap_or_default();
+        if !matches!(message, ToApp::Picture(_)) && !self.is_shown(number, page) {
+            return Ok(());
+        }
         match message {
             ToApp::Picture(p) => return self.present(number, &*surface, &p, files, room),
             ToApp::Popup { place, .. } => surface.popup(place),
@@ -1048,12 +1271,26 @@ impl Shared {
             ToApp::FocusLeaves { forward, .. } => surface.focus_next(forward),
             _ => {}
         }
+        // Hidden while it was told, after what hiding cleared: cleared once more.
+        if !self.is_shown(number, page) {
+            clear(&*surface);
+        }
         Ok(())
+    }
+
+    fn is_shown(&self, number: u64, page: u32) -> bool {
+        let s = self.lock();
+        let shown_by = s.run.as_ref().filter(|r| r.number == number).and_then(|r| r.shown_by.get(&page));
+        shown_by.and_then(|id| s.views.get(id)).is_some_and(|slot| slot.is_shown)
     }
 
     fn present(self: &Arc<Self>, run: u64, surface: &dyn SurfaceHold, p: &Picture, files: Vec<Arrived>, room: &mut Room) -> Result<(), End> {
         let held = Box::new(Held { shared: self.clone(), run, page: p.page, picture: p.picture });
         let opened = p.open(files, room)?;
+        // Given back at once, by what would have held it.
+        if !self.is_shown(run, p.page) {
+            return Ok(());
+        }
         #[cfg(target_os = "macos")]
         let handle = FrameHandle::IoSurface(opened.as_ptr());
         #[cfg(target_os = "linux")]
@@ -1109,7 +1346,12 @@ impl State {
                 // Whether this is the first that the app sees of a stop, of a page that it shows or holds.
                 let mut stops = false;
                 if let Some(slot) = slot {
+                    let (was_loading, was_at) = (slot.state.is_loading, slot.state.address.clone());
                     stops = slot.state.take(life, address, title, loading, can_back, can_forward);
+                    // A new document has not been late yet.
+                    if (loading && !was_loading) || slot.state.address != was_at {
+                        slot.is_late = false;
+                    }
                     if run.is_silent && slot.state.standing == Standing::Live {
                         slot.state.standing = Standing::Silent;
                     }
@@ -1126,14 +1368,16 @@ impl State {
                 return Ok(None);
             }
             ToApp::Offered { page, address, from_press, .. } => {
+                // Its opener's view is gone, so nobody can be asked.
+                let Some(profile) = slot.map(|slot| slot.options.profile.clone()) else {
+                    if run.ledger.close(page) {
+                        run.line.send(ToEngine::Close { page }, vec![]).ok();
+                    }
+                    return Ok(None);
+                };
                 self.given += 1;
                 let offer = self.given;
-                run.offers.insert(offer, Offer { page, state: PageState::new(address.clone()) });
-                if slot.is_none() {
-                    // Its opener's view is gone, so nobody can be asked.
-                    self.refuse(offer);
-                    return Ok(None);
-                }
+                run.offers.insert(offer, Offer { page, state: PageState::new(address.clone()), profile });
                 Some(Event::Offered { offer, address, from_press })
             }
             ToApp::Question { question, asks: Asks::Unknown, .. } => {
@@ -1154,8 +1398,18 @@ impl State {
                 self.given += 1;
                 Some(Event::Download { download: self.given, address, name })
             }
+            ToApp::Stroke { stroke, free, .. } => {
+                // Once, and only while it is waited for.
+                if let Some(slot) = slot.filter(|v| v.asked == Some((stroke, None))) {
+                    // Too late to be used: it says only that the page answers.
+                    slot.asked = (!replace(&mut slot.is_late, false)).then_some((stroke, Some(free)));
+                    shared.answered.notify_all();
+                }
+                return Ok(None);
+            }
             ToApp::Closed { .. } => {
                 run.forget(page);
+                shared.answered.notify_all();
                 // One that nobody has taken yet is on offer no more.
                 run.offers.retain(|_, o| o.page != page);
                 if let Some(slot) = slot {
@@ -1171,11 +1425,11 @@ impl State {
                 if p.width > most.0 || p.height > most.1 {
                     return Err(End::Broken("a picture larger than its view"));
                 }
-                if !replace(&mut slot.has_picture, true) {
+                if slot.is_shown && !replace(&mut slot.has_picture, true) {
                     let ms = slot.opened.elapsed().as_secs_f64() * 1000.0;
                     slot.tell(Event::FirstPicture { ms }, after);
                 }
-                return Ok(slot.hold.clone().map(|surface| (surface, message)));
+                return Ok(slot.hold.clone().map(|surface| ForSurface::Say(surface, message)));
             }
             // Only a page that has the focus can give it up, and once: a person gives it again.
             ToApp::FocusLeaves { .. } => {
@@ -1183,9 +1437,37 @@ impl State {
                     v.has_focus = false;
                     v.hold.clone()
                 });
-                return Ok(had.map(|surface| (surface, message)));
+                return Ok(had.map(|surface| ForSurface::Say(surface, message)));
             }
-            _ => return Ok(slot.and_then(|v| v.hold.clone()).map(|surface| (surface, message))),
+            // Taken only as the one answer to the person's own copy or cut, of the page that it was asked of, in
+            // its time. Any other is left.
+            ToApp::Copied { ticket, text, more, too_long, .. } => {
+                let now = Instant::now();
+                let Some(copy) = run.copying.as_mut().filter(|c| c.page == page && c.ticket == ticket && now <= c.until) else { return Ok(None) };
+                if too_long {
+                    run.copying = None;
+                    after.error = Some("what a web page had selected is more than can be copied".into());
+                    return Ok(None);
+                }
+                copy.length += written(&text);
+                if copy.length > CLIPPED {
+                    return Err(End::Broken("more than can be copied"));
+                }
+                copy.text.push_str(&text);
+                if more {
+                    return Ok(None);
+                }
+                let Some(Copying { text, is_cut, .. }) = run.copying.take() else { return Ok(None) };
+                let Some(surface) = slot.filter(|v| !v.is_secret && !text.is_empty()).and_then(|v| v.hold.clone()) else { return Ok(None) };
+                return Ok(Some(ForSurface::Copy { surface, text, cut: is_cut.then_some((page, ticket)) }));
+            }
+            _ => {
+                let Some(slot) = slot else { return Ok(None) };
+                if let ToApp::Caret { is_secret, .. } = message {
+                    slot.is_secret = is_secret;
+                }
+                return Ok(slot.hold.clone().map(|surface| ForSurface::Say(surface, message)));
+            }
         };
         let held: usize = self.views.values().map(|v| v.unheard_bytes).sum();
         let Some(slot) = shown_by.and_then(|id| self.views.get_mut(&id)) else { return Ok(None) };

@@ -40,7 +40,7 @@ mod socket;
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub use channel::{Line, Put};
-pub use ledger::{LENT, Ledger, PAGES, Verdict};
+pub use ledger::{LENT, Ledger, PAGES, PROFILES, Verdict};
 #[cfg(target_os = "linux")]
 pub use picture::Opened;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
