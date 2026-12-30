@@ -11,6 +11,7 @@ use std::cell::Cell;
 use kit_core::props::Props;
 use kit_core::protocol::{Event, FieldEdit};
 use kit_core::role::Role;
+use kit_core::surface::Edit;
 use kit_core::NodeId;
 use rune::{Key, KeyEvent, Mods, Runtime, TextEdit, Tx};
 
@@ -80,11 +81,13 @@ fn can(edit: &TextEdit) -> [bool; 6] {
 pub(crate) fn tell(h: &Host) {
     let before = h.field_edits.told.get();
     let field = match h.field_edits.focused {
-        Some(id) if h.editors.contains_key(&id) => Some(id),
+        Some(id) if h.editors.contains_key(&id) || crate::surface::takes_edits(&h.tree(), id).is_some() => Some(id),
         Some(id) if h.tree().is_in_menu(id) => before.map(|(field, _)| field),
         _ => None,
     };
-    let now = field.filter(|id| h.tree().takes_edits(*id)).and_then(|id| Some((id, can(h.editors.get(&id)?))));
+    // What a web page can do now is in its own process: all of them are offered.
+    let can_of = |id| h.editors.get(&id).map(can).or_else(|| crate::surface::takes_edits(&h.tree(), id).map(|_| [true; 6]));
+    let now = field.filter(|id| h.tree().takes_edits(*id)).and_then(|id| Some((id, can_of(id)?)));
     if now == before {
         return;
     }
@@ -173,6 +176,21 @@ impl Host {
 
     /// Does an edit in a field, as the edit's key does there.
     pub(crate) fn edit_field(&mut self, id: NodeId, edit: FieldEdit, tx: &mut Tx) {
+        let surface = crate::surface::takes_edits(&self.tree(), id);
+        if let Some(surface) = surface {
+            // One that is switched off takes none of them, but for Copy, as a field.
+            if !self.tree().takes_edits(id) && edit != FieldEdit::Copy {
+                return;
+            }
+            return match edit {
+                FieldEdit::Paste => surface.paste(tx),
+                FieldEdit::Undo => surface.edit(Edit::Undo),
+                FieldEdit::Redo => surface.edit(Edit::Redo),
+                FieldEdit::Cut => surface.edit(Edit::Cut),
+                FieldEdit::Copy => surface.edit(Edit::Copy),
+                FieldEdit::SelectAll => surface.edit(Edit::SelectAll),
+            };
+        }
         crate::password::admits(self, id, "");
         // Asked for before the field was switched off, in the same batch.
         if !self.tree().takes_edits(id) && edit != FieldEdit::Copy {
