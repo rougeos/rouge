@@ -3,10 +3,12 @@
 # (base.yml, kernel.yml), computed in one place.
 #
 #   os/tools/ci-keys ARCH [VARIANT]
+#   os/tools/ci-keys self-test       (a made-up tree: each input moves its names)
 #
 # Prints, one per line, for $GITHUB_ENV:
 #   KERNEL_KEY     our kernel: its elements and files, the junction,
-#                  project.conf and os/include
+#                  project.conf and the files of os/include that it or a
+#                  kernel element names
 #   FDSDK_KEY      freedesktop-sdk's artifacts that its public cache lacks:
 #   FDSDK_ALL_KEY  every freedesktop-sdk artifact used; both depend only on
 #                  the junction, its plugins and project.conf
@@ -16,18 +18,18 @@
 #                  restore by prefix may still take either). Kept as it
 #                  was, so that this change moves nothing; to be aligned
 #                  apart (T243).
-#   NODE_KEY       Node (rouge/nodejs.bst, T231): its own file, the source
-#                  aliases and the freedesktop-sdk hash above; not the
+#   NODE_KEY       Node (rouge/nodejs.bst, T231): its own file, aliases.yml
+#                  and the freedesktop-sdk hash above; not the
 #                  kernel or accounts options, which it does not read, nor
 #                  the rest of os/
 #   KIT_KEY        the framework's native module (kit/node-host.bst, T257):
 #                  its element, its files, our cargo-vendor source plugin,
-#                  the source aliases and the freedesktop-sdk hash; like
+#                  aliases.yml and the freedesktop-sdk hash; like
 #                  Node, not the rest of os/
 #   KIT_TOOLS_KEY  the framework's build tools (kit/tools/*.bst, T257: the
 #                  parser's binding, esbuild, the npm packages as text): their
 #                  elements and files, the cargo-vendor plugin, the plugin
-#                  junctions, the aliases and the freedesktop-sdk hash. Its
+#                  junctions, aliases.yml and the freedesktop-sdk hash. Its
 #                  prefix, own-ARCH-kitbuild-, does not begin like the
 #                  module's (own-ARCH-kit-), so a restore or a prune of one
 #                  never takes the other
@@ -51,10 +53,74 @@
 #   - the option `variant`, between its markers "# >>> variant" and
 #     "# <<< variant", for every key here: adding a variant must not send
 #     every later run to an empty entry (T243).
-# With both cut, the hashes are those of the file before the variants were
-# added (T243 checked: FDSDK d80a511ccf6fdd8594ed, KERNEL 3e4c9befaf8f796816eb,
-# kernel.yml's 96623e5842632739eba9).
+# Of os/include/aliases.yml the entries under `aliases:` are left out too: a
+# build key holds a source's URL as written (alias:path) and its ref, not
+# what the alias stands for. In the week to 2026-12-29 new aliases alone
+# moved the names of Node and of the build tools four times each (T321).
 set -euo pipefail
+
+# Every input of every name, changed one at a time in a made-up tree: exactly
+# the names that read it move. A name that missed an input would find the old
+# entry by its exact name, and the new build would never be saved.
+self_test() (
+  tmp="$(mktemp -d)"; trap 'rm -rf "${tmp}"' EXIT
+  self="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
+  cd "${tmp}"; git init -q .; bad=0
+  put() { mkdir -p "$(dirname "$1")"; printf '%s\n' "${@:2}" > "$1"; }
+  put os/project.conf '(@):' '- include/aliases.yml' 'name: x' '# Our own:' '- origin: local' '- origin: junction' \
+    '  # >>> variant' '  variant: a' '  # <<< variant'
+  put os/include/aliases.yml 'other: 1' 'aliases:' '  # why' '  a: https://a/'
+  put os/include/kernel.yml 'x: 1'
+  put os/include/unrelated.yml 'x: 1'
+  put os/elements/kernel/linux.bst '(@):' '- include/kernel.yml'
+  put os/elements/variants/v/kernel.bst '    path: files/variants/v/kernel'
+  put os/elements/variants/v/relink-kit.bst 'kind: filter'
+  put os/elements/variants/v/arm-none-eabi-gcc.bst 'kind: manual'
+  for f in freedesktop-sdk.bst plugins/p.bst rouge/nodejs.bst kit/node-host.bst kit/tools/t.bst rouge/other.bst; do
+    put "os/elements/$f" 'kind: manual'
+  done
+  for f in files/kernel/k files/kit/k files/kit-tools/k files/variants/v/kernel/k files/variants/v/other plugins/cargo-vendor.py; do
+    put "os/$f" 1
+  done
+  names() { git add -A; "${self}" x86_64 v | sed 's/=/ /' | LC_ALL=C sort; }
+  before="$(names)"
+  one() { # one FILE LINE NAMES...: LINE added to FILE moves NAMES and no other
+    local file="$1" line="$2" got want; shift 2
+    cp "${file}" "${tmp}/.git/kept"
+    printf '%s\n' "${line}" >> "${file}"
+    got="$(comm -13 <(echo "${before}") <(names) | cut -d' ' -f1 | tr '\n' ' ')"
+    want="$(printf '%s\n' "$@" | sed '/^$/d' | LC_ALL=C sort | tr '\n' ' ')"
+    cp "${tmp}/.git/kept" "${file}"
+    if [ "${got% }" = "${want% }" ]; then echo "ok   ${file} + '${line}'"
+    else echo "FAIL ${file} + '${line}': moved ${got:-none}, wanted ${want:-none}"; bad=1; fi
+  }
+  k=(KERNEL_KEY KERNEL_YML_KEY VARIANT_KERNEL_KEY)
+  sdk=(FDSDK_KEY FDSDK_ALL_KEY NODE_KEY KIT_KEY KIT_TOOLS_KEY VARIANT_TOOLS_KEY)
+  one os/elements/kernel/linux.bst '# more' "${k[@]}"
+  one os/files/kernel/k 2 KERNEL_KEY VARIANT_KERNEL_KEY
+  one os/include/kernel.yml 'y: 2' "${k[@]}"
+  one os/include/unrelated.yml 'y: 2'
+  one os/include/aliases.yml '  b: https://b/'
+  one os/include/aliases.yml 'more: 2' "${k[@]}" NODE_KEY KIT_KEY KIT_TOOLS_KEY VARIANT_TOOLS_KEY
+  one os/elements/freedesktop-sdk.bst '# more' "${k[@]}" "${sdk[@]}"
+  one os/elements/plugins/p.bst '# more' "${sdk[@]}"
+  one os/project.conf 'option: 2' "${k[@]}" "${sdk[@]}"
+  one os/elements/rouge/nodejs.bst '# more' NODE_KEY
+  one os/elements/rouge/other.bst '# more'
+  one os/elements/kit/node-host.bst '# more' KIT_KEY
+  one os/files/kit/k 2 KIT_KEY
+  one os/plugins/cargo-vendor.py 2 KIT_KEY KIT_TOOLS_KEY
+  one os/elements/kit/tools/t.bst '# more' KIT_TOOLS_KEY
+  one os/files/kit-tools/k 2 KIT_TOOLS_KEY
+  one os/elements/variants/v/kernel.bst '# more' VARIANT_KERNEL_KEY
+  one os/elements/variants/v/relink-kit.bst '# more' VARIANT_KERNEL_KEY
+  one os/files/variants/v/kernel/k 2 VARIANT_KERNEL_KEY
+  one os/files/variants/v/other 2
+  one os/elements/variants/v/arm-none-eabi-gcc.bst '# more' VARIANT_TOOLS_KEY
+  if [ "${bad}" = 0 ]; then echo "self-test: all passed"; else echo "self-test: FAILED"; return 1; fi
+)
+
+if [ "${1:-}" = self-test ]; then self_test; exit; fi
 arch="$1"; variant="${2:-generic}"
 cd "$(git rev-parse --show-toplevel)"
 
@@ -65,27 +131,35 @@ conf_line() { printf '100644 %s 0\tos/project.conf\n' "$(git hash-object --stdin
 # with project.conf's blob replaced by that of the cut text.
 hash_with_conf() {
   local conf="$1"; shift
-  { git ls-files -s "$@"; printf '%s' "${conf}"; } | LC_ALL=C sort -t "$(printf '\t')" -k2,2 | sha256sum | cut -c1-20
+  { inputs "$@"; printf '%s' "${conf}"; } | LC_ALL=C sort -t "$(printf '\t')" -k2,2 | sha256sum | cut -c1-20
 }
+# `git ls-files -s`, with aliases.yml's blob replaced by that of the text
+# without its aliases.
+alias_blob=$(sed '/^aliases:/,/^[^ #]/{/^[[:space:]]/d;}' os/include/aliases.yml | git hash-object --stdin)
+inputs() { git ls-files -s "$@" | sed "s|^\([0-9]* \)[0-9a-f]*\( 0.os/include/aliases\.yml\)$|\1${alias_blob}\2|"; }
+# The files of os/include that these files name.
+includes() { sed '/^[[:space:]]*#/d' "$@" | { grep -o 'include/[A-Za-z0-9._-]*\.yml' || true; } | sort -u | sed 's#^#os/#'; }
 
 kconf=$(no_variant | conf_line)
 fconf=$(no_variant | no_plugins | conf_line)
-kernel_inputs=(os/elements/kernel os/files/kernel os/elements/freedesktop-sdk.bst os/include)
+kernel_elements=(os/elements/kernel/*.bst)
+kernel_includes=($(includes os/project.conf "${kernel_elements[@]}"))
+kernel_inputs=(os/elements/kernel os/files/kernel os/elements/freedesktop-sdk.bst "${kernel_includes[@]}")
 
 echo "KERNEL_KEY=own-${arch}-kernel-$(hash_with_conf "${kconf}" "${kernel_inputs[@]}")"
-echo "KERNEL_YML_KEY=own-${arch}-kernel-$(hash_with_conf "${kconf}" os/elements/kernel os/elements/freedesktop-sdk.bst os/include)"
+echo "KERNEL_YML_KEY=own-${arch}-kernel-$(hash_with_conf "${kconf}" os/elements/kernel os/elements/freedesktop-sdk.bst "${kernel_includes[@]}")"
 f=$(hash_with_conf "${fconf}" os/elements/freedesktop-sdk.bst os/elements/plugins)
 echo "FDSDK_KEY=fdsdk-${arch}-${f}"
 echo "FDSDK_ALL_KEY=fdsdk-all-${arch}-${f}"
-echo "NODE_KEY=own-${arch}-node-$({ git ls-files -s os/elements/rouge/nodejs.bst os/include/aliases.yml; echo "${f}"; } | sha256sum | cut -c1-20)"
-echo "KIT_KEY=own-${arch}-kit-$({ git ls-files -s os/elements/kit/node-host.bst os/files/kit os/plugins/cargo-vendor.py os/include/aliases.yml; echo "${f}"; } | sha256sum | cut -c1-20)"
-echo "KIT_TOOLS_KEY=own-${arch}-kitbuild-$({ git ls-files -s os/elements/kit/tools os/files/kit-tools os/plugins/cargo-vendor.py os/elements/plugins os/include/aliases.yml; echo "${f}"; } | sha256sum | cut -c1-20)"
+echo "NODE_KEY=own-${arch}-node-$({ inputs os/elements/rouge/nodejs.bst os/include/aliases.yml; echo "${f}"; } | sha256sum | cut -c1-20)"
+echo "KIT_KEY=own-${arch}-kit-$({ inputs os/elements/kit/node-host.bst os/files/kit os/plugins/cargo-vendor.py os/include/aliases.yml; echo "${f}"; } | sha256sum | cut -c1-20)"
+echo "KIT_TOOLS_KEY=own-${arch}-kitbuild-$({ inputs os/elements/kit/tools os/files/kit-tools os/plugins/cargo-vendor.py os/elements/plugins os/include/aliases.yml; echo "${f}"; } | sha256sum | cut -c1-20)"
 if [ "${variant}" != generic ]; then
   [ -d "os/elements/variants/${variant}" ] || { echo "ci-keys: no variant ${variant}" >&2; exit 1; }
   vkernel=("os/elements/variants/${variant}/kernel.bst" "os/elements/variants/${variant}/relink-kit.bst")
   # Read from the elements, so that a folder added to one of them is in the
   # name too: an entry found by its exact name is never saved again.
-  mapfile -t vfiles < <(sed -n 's#^ *path: \(files/[^ ]*\)$#os/\1#p' "${vkernel[@]}" | grep -vx 'os/files/kernel' | sort -u)
+  vfiles=($(sed -n 's#^ *path: \(files/[^ ]*\)$#os/\1#p' "${vkernel[@]}" | grep -vx 'os/files/kernel' | sort -u))
   echo "VARIANT_KERNEL_KEY=own-${arch}-vkernel-${variant}-$(hash_with_conf "${kconf}" "${kernel_inputs[@]}" "${vkernel[@]}" "${vfiles[@]}")"
   # Variant-specific build-only tools (e.g. arm-none-eabi cross-GCC for T603),
   # keyed on their elements, aliases, and freedesktop-sdk hash so kernel or
@@ -93,6 +167,6 @@ if [ "${variant}" != generic ]; then
   vtools=()
   [ -f "os/elements/variants/${variant}/arm-none-eabi-gcc.bst" ] && vtools+=("os/elements/variants/${variant}/arm-none-eabi-gcc.bst")
   if [ "${#vtools[@]}" -gt 0 ]; then
-    echo "VARIANT_TOOLS_KEY=own-${arch}-vtools-${variant}-$({ git ls-files -s "${vtools[@]}" os/include/aliases.yml; echo "${f}"; } | sha256sum | cut -c1-20)"
+    echo "VARIANT_TOOLS_KEY=own-${arch}-vtools-${variant}-$({ inputs "${vtools[@]}" os/include/aliases.yml; echo "${f}"; } | sha256sum | cut -c1-20)"
   fi
 fi
