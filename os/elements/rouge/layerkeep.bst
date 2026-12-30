@@ -47,16 +47,16 @@ sources:
     sha: 3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4
   - kind: registry
     name: libc
-    version: 0.2.191
-    sha: 65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a
+    version: 0.2.192
+    sha: 8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308
   - kind: registry
     name: memchr
     version: 2.8.4
     sha: 4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36
   - kind: registry
     name: proc-macro2
-    version: 1.0.107
-    sha: 985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9
+    version: 1.0.113
+    sha: 00f528c9ee4b908f08eb962dc889d0131b4f10de6eecd9e83c18fbaee1bef229
   - kind: registry
     name: quote
     version: 1.0.47
@@ -83,8 +83,8 @@ sources:
     sha: a7507d819769d01a365ab707794a4084392c824f54a7a6a7862f8c3d0892b283
   - kind: registry
     name: syn
-    version: 3.0.10
-    sha: 4ae9ccbea3a7b0b09443036490c8f34a8b1b760fd345e5c0dae0aac718faea79
+    version: 3.0.12
+    sha: b72eeaa69e2cd64084ba427a92c2838858189ee7942021345e2e5cedf20f3ae5
   - kind: registry
     name: typenum
     version: 1.20.1
