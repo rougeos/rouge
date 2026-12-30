@@ -181,6 +181,41 @@ fn colors_follow_the_look_and_inverse_swaps_them() {
     assert_eq!(palette::paint(&style, true).text, palette::background(true));
 }
 
+/// WCAG's contrast of two opaque colors.
+fn contrast(a: kit_core::style::Color, b: kit_core::style::Color) -> f32 {
+    let light = |c: kit_core::style::Color| {
+        let linear = |v: u8| {
+            let v = f32::from(v) / 255.0;
+            if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+        };
+        0.2126 * linear(c.r) + 0.7152 * linear(c.g) + 0.0722 * linear(c.b)
+    };
+    let (x, y) = (light(a), light(b));
+    (x.max(y) + 0.05) / (x.min(y) + 0.05)
+}
+
+#[test]
+fn the_ground_is_the_content_panels_and_the_dark_colors_read_on_it() {
+    let ground = palette::background(true);
+    assert_eq!(ground, kit_core::style::Color::rgb(0x040404));
+    assert_eq!(palette::background(false), kit_core::style::Color::rgb(0xffffff));
+    assert!(contrast(palette::text(true), ground) >= 4.5);
+    for n in 0..16 {
+        let color = palette::paint(&kit_core::terminal::engine::CellStyle { fg: Ink::Indexed(n), ..Default::default() }, true).text;
+        // Black is meant to be faint, and bright black is a program's gray for what matters less.
+        let least = match n {
+            0 => 1.8,
+            8 => 4.2,
+            _ => 4.5,
+        };
+        assert!(contrast(color, ground) >= least, "color {n}: {}", contrast(color, ground));
+    }
+    // What a program names itself is its own, whatever the ground.
+    let named = |fg| palette::paint(&kit_core::terminal::engine::CellStyle { fg, ..Default::default() }, true).text;
+    assert_eq!(named(Ink::Indexed(208)), kit_core::style::Color::rgb(0xff8700));
+    assert_eq!(named(Ink::Rgb(22, 23, 27)), kit_core::style::Color::rgb(0x16171b));
+}
+
 // 3. Output.
 
 #[test]

@@ -460,17 +460,23 @@ pub fn window_rim_from(css: &str) -> ColorValue {
     })
 }
 
-/// A material's color made opaque over the content's (`--color-window-content`), as the theme makes
-/// the window's chrome of it: for a material with nothing behind it to blur.
-pub fn over_content(c: Color, dark: bool) -> Color {
+/// The content panel's color (`--color-window-content`), opaque: what a window's content lies on,
+/// and a terminal's ground.
+pub fn window_content(dark: bool) -> Color {
     static CONTENT: std::sync::OnceLock<ColorValue> = std::sync::OnceLock::new();
-    let under = CONTENT.get_or_init(|| {
+    let content = CONTENT.get_or_init(|| {
         token(DESIGN_THEME, "--color-window-content:").unwrap_or_else(|| {
             eprintln!("kit: the theme's --color-window-content does not read; using white and #040404");
             ColorValue::LightDark { l: Color::rgb(0xffffff), d: Color::rgb(0x040404) }
         })
     });
-    let under = under.resolve(dark);
+    content.resolve(dark)
+}
+
+/// A material's color made opaque over the content's ([`window_content`]), as the theme makes
+/// the window's chrome of it: for a material with nothing behind it to blur.
+pub fn over_content(c: Color, dark: bool) -> Color {
+    let under = window_content(dark);
     let mix = |over: u8, under: u8| ((over as u32 * c.a as u32 + under as u32 * (255 - c.a as u32) + 127) / 255) as u8;
     Color { r: mix(c.r, under.r), g: mix(c.g, under.g), b: mix(c.b, under.b), a: 255 }
 }

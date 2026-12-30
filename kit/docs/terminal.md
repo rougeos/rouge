@@ -21,6 +21,26 @@ const terminal = useTerminal()
 />
 ```
 
+## A black panel
+
+A terminal follows its appearance, and its ground is the content panel's own color: white in a light panel,
+`--color-window-content`'s dark value in a dark one. An app whose terminals are black in both appearances
+says so on the panel, not on the terminal (T2815):
+
+```tsx
+<WindowContent isBlack><TerminalView … /></WindowContent>
+
+// Split: two black panels with the window's material between.
+<SplitView panes={[
+  { id: "first", label: t`First`, minWidth: 240, isBlack: true, content: <TerminalView … /> },
+  { id: "second", label: t`Second`, width: sizes.second, minWidth: 240, isBlack: true, content: <TerminalView … /> },
+]} … />
+```
+
+The panel keeps its corners and its edge, and everything in it is in the dark appearance: text of the app's
+own, a bar, and the menus opened from inside. It is for the unified
+layout; a divided window has no panel.
+
 ## The contract
 
 - **`write` resolves when more can be taken.** Await it before reading the stream again. The control
@@ -98,7 +118,7 @@ A row that only moved (output scrolling the screen) is not built again.
 | The handle | `packages/components/src/terminal-session.ts` |
 
 Checks: `crates/core/tests/terminal.rs` and `packages/components/test/terminal-session.test.mjs`. The
-canvas entry is "Terminal".
+canvas entries are "Terminal" and "Terminal panels".
 
 ## Keys
 
