@@ -459,7 +459,8 @@ looks the focused window's id up in it. The design and the coordinator's rulings
 Its value is `{"apps":[<row>, …],"iconFolders":["<folder>", …],"isWhole":<yes or no>}`, a row for each id:
 `["<id>","<name>",<what it is>]`, and three more where it has an icon: the number of its folder in
 `iconFolders`, its file's name there, and a stamp. What an id is, added up: 1 for an app's own id, and
-not only one its windows have; 2 for an app of the image; 4 for one that a list of apps to start has.
+not only one its windows have; 2 for an app of the image; 4 for one that a list of apps to start has; 8 for one of ours that stays running with no window
+(`kit.runsWithoutWindow`).
 `isWhole` says that every folder was read since the helper started. Until then an id that is not there
 may be installed all the same.
 
@@ -633,6 +634,12 @@ A unit that waits to be started again runs no longer, and its next start is anot
 2. What is left 2 s after it took that word is killed. Nothing is killed that it was not first told to stop: it
    would start some units again.
 3. What is still there 3 s after that is given up.
+
+With `"gently":true` the app is asked and no more: each process of its unit is sent SIGTERM, but the sandbox's own
+(`bwrap`, `xdg-dbus-proxy`: one of them ending takes the app with it at once), and nothing is stopped or killed. So
+it is not the manager's `Kill`, which reaches every process of the unit. The group is the unit's `ControlGroup`,
+under `/sys/fs/cgroup` (`KIT_SYSTEM_CGROUP` for the checks). It is `done` once over, and `refused` with "it goes on"
+after 10 s. A write without it for the same start takes its place.
 
 It is answered `done` once the start is over: its run ends, the list lacks it, or the manager says that it knows no
 such start (also if it was over already). `refused` has the manager's words, or that it does not answer, or that the
