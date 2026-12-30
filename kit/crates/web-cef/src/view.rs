@@ -9,7 +9,7 @@ use cef::*;
 use kit_core::surface::{self as ks, Alpha, Caret, Frame as Picture, FrameHandle, Input, Layer, SurfaceSize};
 use kit_web::ViewOptions;
 use kit_web::focus::{Ask, Focus};
-use kit_web::line::message::{Cause, Command as Do, Ended};
+use kit_web::line::message::{Cause, Command as Do, Editing, Ended};
 use kit_web::line::within;
 
 use crate::{Sent, keys, page, string};
@@ -51,11 +51,15 @@ pub struct CefView {
     buttons: Mutex<u32>,
     /// Where text goes in the page, and what the app was told of it.
     focus: Mutex<(Focus, Option<Caret>)>,
+    /// The frame that was asked what it has selected, and for which ticket, until it says.
+    copying: Mutex<Option<(String, u64)>>,
+    /// The same of a cut, until the app has the text and asks for it to be removed.
+    cutting: Mutex<Option<(String, u64)>>,
 }
 
 impl CefView {
     pub fn new(surface: Sent, size: SurfaceSize, events: Events) -> CefView {
-        CefView { surface, events, size: Mutex::new(within(size)), buttons: Mutex::new(0), focus: Mutex::default() }
+        CefView { surface, events, size: Mutex::new(within(size)), buttons: Mutex::new(0), focus: Mutex::default(), copying: Mutex::default(), cutting: Mutex::default() }
     }
 
     fn with(&self, f: impl FnOnce(&Browser)) {
@@ -129,6 +133,15 @@ impl CefView {
     fn hears(&self, browser: &Browser, frame: &Frame, message: &ProcessMessage) {
         let Some(said) = message.argument_list() else { return };
         let (id, focus) = (string(&frame.identifier()), said.int(0) as u32);
+        if string(&message.name()) == "selected" {
+            let (ticket, text) = page::selected(&said);
+            // Only the frame that was asked, once: another's process may be a hostile page's.
+            let was_asked = self.copying.lock().unwrap().take_if(|(f, t)| *f == id && *t == ticket).is_some();
+            if was_asked && !self.focus.lock().unwrap().0.is_secret(&id) {
+                self.surface.copied(ticket, &text);
+            }
+            return;
+        }
         self.update_focus(browser, |f| match string(&message.name()).as_str() {
             "takes" => f.takes(&id, page::element(&said)?),
             "is" => f.is(&id, focus, page::element(&said)),
@@ -498,7 +511,8 @@ impl CefView {
             }
             Input::Key { key, down, mods, text, .. } => {
                 // Editing shortcuts are menu commands on macOS; a windowless browser has no
-                // menu, so they go to the frame directly.
+                // menu, so they go to the frame directly. Copy, Cut and Paste are not among them: the
+                // app does those (`edit`).
                 if down
                     && mods.meta
                     && cfg!(target_os = "macos")
@@ -509,9 +523,6 @@ impl CefView {
                         if let Some(f) = b.focused_frame() {
                             match t.as_str() {
                                 "a" => f.select_all(),
-                                "c" => f.copy(),
-                                "v" => f.paste(),
-                                "x" => f.cut(),
                                 "z" => f.undo(),
                                 _ => {}
                             }
@@ -558,6 +569,37 @@ impl CefView {
 
     pub fn script(&self, script: &str) {
         self.with(|b| b.main_frame().iter().for_each(|f| f.execute_java_script(Some(&CefString::from(script)), None, 0)));
+    }
+
+    /// What the person asked of the page's text. Nothing here touches the clipboard: the app does.
+    pub fn edit(&self, what: Editing) {
+        self.with(|b| {
+            let Some(frame) = b.focused_frame() else { return };
+            let id = string(&frame.identifier());
+            match what {
+                Editing::Copy { ticket } | Editing::Cut { ticket } => {
+                    let is_cut = matches!(what, Editing::Cut { .. });
+                    *self.cutting.lock().unwrap() = is_cut.then(|| (id.clone(), ticket));
+                    *self.copying.lock().unwrap() = Some((id, ticket));
+                    page::send(&frame, ProcessId::RENDERER, "selection", 0, |list| {
+                        list.set_string(1, Some(&ticket.to_string().as_str().into()));
+                        list.set_bool(2, is_cut as i32);
+                    });
+                }
+                // From the frame that it was read in, wherever the keyboard is by now.
+                Editing::Delete { ticket } => {
+                    if let Some((of, _)) = self.cutting.lock().unwrap().take_if(|(_, t)| *t == ticket)
+                        && let Some(frame) = b.frame_by_identifier(Some(&of.as_str().into()))
+                    {
+                        frame.del();
+                    }
+                }
+                Editing::SelectAll => frame.select_all(),
+                Editing::Undo => frame.undo(),
+                Editing::Redo => frame.redo(),
+                Editing::Unknown => {}
+            }
+        });
     }
 
     pub fn command(&self, what: Do) {

@@ -26,11 +26,11 @@ use std::time::{Duration, Instant};
 
 #[cfg(target_os = "linux")]
 use kit_core::surface::DmabufPlane;
-use kit_core::surface::{Alpha, Caret, Cursor, Frame, FrameHandle, Input, Layer, Painter, SurfaceClient, SurfaceHold, SurfaceHost, SurfaceSize, painter};
+use kit_core::surface::{Alpha, Caret, Cursor, Edit, Frame, FrameHandle, Input, Layer, Painter, SurfaceClient, SurfaceHold, SurfaceHost, SurfaceSize, painter};
 
 use crate::ViewOptions;
 use crate::folder::{self, Folder};
-use crate::line::message::{ADDRESS, Answer, Asks, Cause, Command as Do, Ended, LIST, Life, TYPED, ToApp, ToEngine, fitting, lets_go, written};
+use crate::line::message::{ADDRESS, Answer, Asks, CLIPPED, Cause, Command as Do, Editing, Ended, LIST, Life, TYPED, ToApp, ToEngine, fitting, lets_go, written};
 use crate::line::closing::is_held_up;
 use crate::line::{Arrived, End, Ledger, Line, NUMBER, Picture, Room, UNSEEN, Verdict, WAITING_BYTES, within};
 #[cfg(target_os = "linux")]
@@ -70,6 +70,8 @@ const ERRORS: &str = "KIT_WEB_ENGINE_ERRORS";
 const SPARE: u32 = 64;
 /// How long the engine's start waits for the app's first window to say what draws it.
 const PAINTER: Duration = Duration::from_secs(3);
+/// How long the engine has to give what a copy or a cut asked for. A later answer is not taken.
+const COPY_WITHIN: Duration = Duration::from_secs(2);
 /// An engine that ends by itself sooner than this after its start is started once more, in software.
 const SOON: Duration = Duration::from_secs(30);
 /// Most lines a minute on pages' processes that ended, before one that says there were more.
@@ -196,10 +198,27 @@ struct Run {
     is_silent: bool,
     /// Since when it has no page.
     idle: Option<Instant>,
+    /// The person's last copy or cut, until it is answered. One at a time: a new one takes its place.
+    copying: Option<Copying>,
+}
+
+/// What an answer must fit to be taken: it is the only way from a page to the clipboard.
+struct Copying {
+    page: u32,
+    ticket: u64,
+    is_cut: bool,
+    until: Instant,
+    /// The parts that came, and how long they were on the line.
+    text: String,
+    length: usize,
 }
 
 /// What is the surface's to do.
-type ForSurface = (Arc<dyn SurfaceHold>, ToApp);
+enum ForSurface {
+    Say(Arc<dyn SurfaceHold>, ToApp),
+    /// `cut`: the page and ticket of a cut, whose text goes from the page once the clipboard has it.
+    Copy { surface: Arc<dyn SurfaceHold>, text: String, cut: Option<(u32, u64)> },
+}
 
 struct Offer {
     page: u32,
@@ -227,6 +246,8 @@ struct Slot {
     /// The largest it was while it had this page, in pixels: pictures of its older sizes are still on their way.
     largest: (u32, u32),
     has_focus: bool,
+    /// The page's caret is in a password's field, as the engine last said.
+    is_secret: bool,
     state: PageState,
     opened: Instant,
     has_picture: bool,
@@ -631,6 +652,52 @@ impl SurfaceClient for Client {
             }
         });
     }
+
+    fn takes_edits(&self) -> bool {
+        true
+    }
+
+    /// Only the person gets here, by a key or a menu in this process: so a copy is noted here, and nowhere
+    /// else.
+    fn edit(&self, edit: Edit) {
+        self.shared.with(|s, _| {
+            s.given += 1;
+            let ticket = s.given;
+            let Some(slot) = s.views.get(&self.id).filter(|v| v.state.standing == Standing::Live) else { return };
+            let is_secret = slot.is_secret;
+            let (Some(run), Some(page)) = (&mut s.run, slot.page) else { return };
+            // Not kept for later, as other input.
+            if !run.has_greeted || run.is_silent {
+                return;
+            }
+            let edit = match edit {
+                Edit::Copy | Edit::Cut => {
+                    // A password gives nothing to the clipboard.
+                    run.copying = (!is_secret).then(|| Copying { page, ticket, is_cut: edit == Edit::Cut, until: Instant::now() + COPY_WITHIN, text: String::new(), length: 0 });
+                    match (is_secret, edit) {
+                        (true, _) => return,
+                        (false, Edit::Cut) => Editing::Cut { ticket },
+                        (false, _) => Editing::Copy { ticket },
+                    }
+                }
+                Edit::SelectAll => Editing::SelectAll,
+                Edit::Undo => Editing::Undo,
+                Edit::Redo => Editing::Redo,
+            };
+            self.shared.say(s, ToEngine::Edit { page, edit });
+        });
+    }
+
+    fn paste(&self, text: &str) {
+        // A part of what was copied, put in without a word, could pass for all of it.
+        if written(text) > CLIPPED {
+            eprintln!("kit: what was to be pasted into a web page is longer than it takes");
+            return;
+        }
+        if !text.is_empty() {
+            self.input(Input::Commit { text: text.into() });
+        }
+    }
 }
 
 /// What an input method gives has no limit, and the line has one. A text that is written comes in parts, up
@@ -692,6 +759,7 @@ impl Slot {
             size: UNSEEN,
             largest: UNSEEN.pixels(),
             has_focus: false,
+            is_secret: false,
             state,
             opened: Instant::now(),
             has_picture: false,
@@ -718,7 +786,7 @@ impl Slot {
     /// answered. What the page did is still to be heard, and so is a window that it opened: that one outlives it, as on
     /// the web.
     fn leave(&mut self, after: &mut After) {
-        self.page = None;
+        (self.page, self.is_secret) = (None, false);
         after.ended.extend(self.hold.take());
         (self.unheard, self.unheard_bytes) = (0, 0);
         self.heard.retain(|e| !matches!(e, Event::Question { .. }));
@@ -746,12 +814,14 @@ impl Run {
             asks_again: false,
             is_silent: false,
             idle: None,
+            copying: None,
         }
     }
 
     fn forget(&mut self, page: u32) {
         self.shown_by.remove(&page);
         self.questions.retain(|_, q| q.page != page);
+        self.copying.take_if(|c| c.page == page);
     }
 }
 
@@ -1038,7 +1108,25 @@ impl Shared {
     /// Takes one message. An error ends the line.
     fn take(self: &Arc<Self>, number: u64, message: ToApp, files: Vec<Arrived>, room: &mut Room) -> Result<(), End> {
         let for_surface = self.with(|s, after| s.take(self, number, message, after))?;
-        let Some((surface, message)) = for_surface else { return Ok(()) };
+        let (surface, message) = match for_surface {
+            None => return Ok(()),
+            Some(ForSurface::Say(surface, message)) => (surface, message),
+            Some(ForSurface::Copy { surface, text, cut }) => {
+                let me = self.clone();
+                surface.copy(
+                    text,
+                    Box::new(move |is_taken| {
+                        let Some((page, ticket)) = cut.filter(|_| is_taken) else { return };
+                        me.with(|s, _| {
+                            if s.run.as_ref().is_some_and(|r| r.number == number) {
+                                me.say(s, ToEngine::Edit { page, edit: Editing::Delete { ticket } });
+                            }
+                        });
+                    }),
+                );
+                return Ok(());
+            }
+        };
         // In the order they came, and with nothing held: the surface may give a picture back at once.
         match message {
             ToApp::Picture(p) => return self.present(number, &*surface, &p, files, room),
@@ -1175,7 +1263,7 @@ impl State {
                     let ms = slot.opened.elapsed().as_secs_f64() * 1000.0;
                     slot.tell(Event::FirstPicture { ms }, after);
                 }
-                return Ok(slot.hold.clone().map(|surface| (surface, message)));
+                return Ok(slot.hold.clone().map(|surface| ForSurface::Say(surface, message)));
             }
             // Only a page that has the focus can give it up, and once: a person gives it again.
             ToApp::FocusLeaves { .. } => {
@@ -1183,9 +1271,39 @@ impl State {
                     v.has_focus = false;
                     v.hold.clone()
                 });
-                return Ok(had.map(|surface| (surface, message)));
+                return Ok(had.map(|surface| ForSurface::Say(surface, message)));
             }
-            _ => return Ok(slot.and_then(|v| v.hold.clone()).map(|surface| (surface, message))),
+            // Taken only as the one answer to the person's own copy or cut, of the page that it was asked of, in
+            // its time. Any other is left.
+            ToApp::Copied { ticket, text, more, too_long, .. } => {
+                let now = Instant::now();
+                let Some(copy) = run.copying.as_mut().filter(|c| c.page == page && c.ticket == ticket && now <= c.until) else { return Ok(None) };
+                if too_long {
+                    run.copying = None;
+                    after.error = Some("what a web page had selected is more than can be copied".into());
+                    return Ok(None);
+                }
+                copy.length += written(&text);
+                if copy.length > CLIPPED {
+                    return Err(End::Broken("more than can be copied"));
+                }
+                copy.text.push_str(&text);
+                if more {
+                    return Ok(None);
+                }
+                let Some(Copying { text, is_cut, .. }) = run.copying.take() else { return Ok(None) };
+                let Some(surface) = slot.filter(|v| !v.is_secret && !text.is_empty()).and_then(|v| v.hold.clone()) else { return Ok(None) };
+                return Ok(Some(ForSurface::Copy { surface, text, cut: is_cut.then_some((page, ticket)) }));
+            }
+            _ => {
+                let slot = slot.map(|v| {
+                    if let ToApp::Caret { is_secret, .. } = message {
+                        v.is_secret = is_secret;
+                    }
+                    v
+                });
+                return Ok(slot.and_then(|v| v.hold.clone()).map(|surface| ForSurface::Say(surface, message)));
+            }
         };
         let held: usize = self.views.values().map(|v| v.unheard_bytes).sum();
         let Some(slot) = shown_by.and_then(|id| self.views.get_mut(&id)) else { return Ok(None) };

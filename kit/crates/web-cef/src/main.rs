@@ -188,6 +188,7 @@ fn take(message: ToEngine) {
         ToEngine::Close { page } => _ = on(page).map(|v| v.close()),
         ToEngine::Resize { page, size } => _ = on(page).map(|v| v.resized(size)),
         ToEngine::Do { page, what } => _ = on(page).map(|v| v.command(what)),
+        ToEngine::Edit { page, edit } => _ = on(page).map(|v| v.edit(edit)),
         ToEngine::PictureDone { page, picture } => _ = on(page).map(|v| v.done(picture)),
         // It asks no questions and offers no pages yet.
         ToEngine::Hello { .. } | ToEngine::Adopt { .. } | ToEngine::Answer { .. } | ToEngine::Heard { .. } | ToEngine::Unknown => {}
@@ -306,6 +307,13 @@ impl Sent {
 
     fn caret(&self, caret: Option<Caret>) {
         say(ToApp::Caret { page: self.page, place: caret.map(|c| c.place), is_secret: caret.is_some_and(|c| c.is_secret) });
+    }
+
+    /// What the page had selected, for a copy or a cut.
+    fn copied(&self, ticket: u64, text: &str) {
+        if let Some(served) = SERVED.get() {
+            served.copied(self.page, ticket, text);
+        }
     }
 
     fn done(&self, picture: u64) -> Option<Layer> {

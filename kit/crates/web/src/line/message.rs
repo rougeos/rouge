@@ -18,6 +18,9 @@ use super::{End, MESSAGE_BYTES, PAGES, Picture, WAITING, WAITING_BYTES};
 pub const ADDRESS: usize = 32 * 1024;
 /// The longest text that a person types or an input method gives at once.
 pub const TYPED: usize = 16 * 1024;
+/// The most that is copied out of a page, or pasted into one, at once, as the line writes it. Its parts of
+/// [`TYPED`] are fewer than the most of one text.
+pub const CLIPPED: usize = 1_000_000;
 /// The longest title, origin and reason.
 pub const WORDS: usize = 1024;
 /// The longest name of a file, in bytes as they are: what a file system takes.
@@ -66,6 +69,9 @@ pub enum ToEngine {
     /// The picture is the engine's again.
     PictureDone { page: u32, picture: u64 },
     Answer { question: u64, answer: Answer },
+    /// What the person asked of the page's text, by a key or from a menu. Paste is not here: its text comes as
+    /// input.
+    Edit { page: u32, edit: Editing },
     /// The app has heard so many more of the page's events ([`ToApp::is_event`]).
     Heard { page: u32, count: u32 },
     /// Answered with `here` by the thread that does the engine's work, not by the one that reads.
@@ -92,6 +98,24 @@ pub enum Command {
 pub enum Answer {
     Allow,
     Refuse,
+}
+
+/// Of [`ToEngine::Edit`].
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(test, derive(Debug))]
+#[serde(tag = "do", rename_all = "kebab-case")]
+pub enum Editing {
+    /// Answered with `copied` of this ticket, or not at all.
+    Copy { ticket: u64 },
+    /// The same, of text that can be removed only.
+    Cut { ticket: u64 },
+    /// Removes what the cut of this ticket gave: the clipboard has it now.
+    Delete { ticket: u64 },
+    SelectAll,
+    Undo,
+    Redo,
+    #[serde(other, skip_serializing)]
+    Unknown,
 }
 
 /// From the engine to the framework.
@@ -125,6 +149,17 @@ pub enum ToApp {
     /// Where the page's own list lies, in points: left, top, width, height.
     Popup { page: u32, place: Option<[f32; 4]> },
     Cursor { page: u32, cursor: Cursor },
+    /// What the page had selected, for the copy or cut of this ticket, in parts: `more` says that another
+    /// follows. `too_long`: it is more than [`CLIPPED`], and none of it comes.
+    Copied {
+        page: u32,
+        ticket: u64,
+        text: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        more: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        too_long: bool,
+    },
     /// Where text goes now, for an input method's list. No place while nothing in the page takes text.
     Caret {
         page: u32,
@@ -156,6 +191,7 @@ impl ToApp {
         match self {
             ToApp::State { page, .. } | ToApp::LoadFailed { page, .. } | ToApp::Popup { page, .. } | ToApp::Cursor { page, .. } => Some(*page),
             ToApp::Caret { page, .. } | ToApp::FocusLeaves { page, .. } | ToApp::Question { page, .. } => Some(*page),
+            ToApp::Copied { page, .. } => Some(*page),
             ToApp::Visit { page, .. } | ToApp::Download { page, .. } | ToApp::Closed { page } => Some(*page),
             ToApp::Offered { opener, .. } => Some(*opener),
             ToApp::Picture(p) => Some(p.page),
@@ -381,7 +417,7 @@ impl Message for ToEngine {
             ToEngine::Adopt { size: s, .. } | ToEngine::Resize { size: s, .. } => size(s),
             ToEngine::Go { address: t, .. } | ToEngine::Script { script: t, .. } => text(t, ADDRESS),
             ToEngine::Input { input: i, .. } => input(i),
-            ToEngine::Close { .. } | ToEngine::Do { .. } | ToEngine::PictureDone { .. } => Ok(()),
+            ToEngine::Close { .. } | ToEngine::Do { .. } | ToEngine::Edit { .. } | ToEngine::PictureDone { .. } => Ok(()),
             ToEngine::Answer { .. } | ToEngine::Heard { .. } | ToEngine::StillThere { .. } | ToEngine::End | ToEngine::Unknown => Ok(()),
         }
     }
@@ -435,6 +471,7 @@ impl Message for ToApp {
             ToApp::Question { asks: Asks::Permission { wants, origin, top }, .. } => list(wants).and(text(origin, WORDS)).and(text(top, WORDS)),
             ToApp::Offered { address, .. } | ToApp::Visit { address, .. } => text(address, ADDRESS),
             ToApp::Download { address, name, .. } => text(address, ADDRESS).and(file_name(name)),
+            ToApp::Copied { text: t, .. } => text(t, TYPED),
             ToApp::Question { asks: Asks::Unknown, .. } | ToApp::Here { .. } | ToApp::Cursor { .. } => Ok(()),
             ToApp::FocusLeaves { .. } | ToApp::Closed { .. } | ToApp::Unknown => Ok(()),
         }
