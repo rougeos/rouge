@@ -17,8 +17,12 @@ fn to_engine() -> Vec<(ToEngine, &'static str)> {
         (ToEngine::Hello { number: 1, can: vec!["offers".into()], folder: "/f".into(), is_new: true, software: false, again: false }, r#"{"is":"hello","number":1,"can":["offers"],"folder":"/f","is_new":true}"#),
         (ToEngine::Hello { number: 1, can: vec![], folder: "/f".into(), is_new: false, software: true, again: true }, r#"{"is":"hello","number":1,"can":[],"folder":"/f","is_new":false,"software":true,"again":true}"#),
         (
-            ToEngine::NewPage { page: 1, address: "https://a.example/".into(), transparent: true, rate: 60, size },
+            ToEngine::NewPage { page: 1, address: "https://a.example/".into(), transparent: true, rate: 60, size, profile: Profile::default() },
             r#"{"is":"new-page","page":1,"address":"https://a.example/","transparent":true,"rate":60,"size":{"width":640.0,"height":480.5,"scale":2.0}}"#,
+        ),
+        (
+            ToEngine::NewPage { page: 3, address: String::new(), transparent: false, rate: 0, size, profile: Profile::parse(":2").unwrap() },
+            r#"{"is":"new-page","page":3,"address":"","transparent":false,"rate":0,"size":{"width":640.0,"height":480.5,"scale":2.0},"profile":":2"}"#,
         ),
         (ToEngine::Adopt { page: 2, size }, r#"{"is":"adopt","page":2,"size":{"width":640.0,"height":480.5,"scale":2.0}}"#),
         (ToEngine::Close { page: 2 }, r#"{"is":"close","page":2}"#),
@@ -130,6 +134,29 @@ fn what_is_not_known_is_ignored() {
     assert_eq!(asks, Asks::Unknown);
     let Ok(ToApp::Question { asks, .. }) = read(br#"{"is":"question","page":1,"question":1,"asks":{"kind":"permission","wants":["scent"],"origin":"o","top":"t"}}"#, 0) else { panic!() };
     assert_eq!(asks, Asks::Permission { wants: vec![Want::Other], origin: "o".into(), top: "t".into() });
+}
+
+#[test]
+fn a_profile_is_a_plain_name_or_a_number() {
+    let longest = "x".repeat(PROFILE);
+    for name in ["default", "work", "a", "0", "a-b_c", &longest] {
+        assert_eq!(Profile::parse(name).and_then(|p| p.name().map(String::from)).as_deref(), Some(name));
+    }
+    assert!(Profile::parse(":0").is_some_and(|p| p.name().is_none()) && Profile::parse(":4294967295").is_some());
+    let longer = "x".repeat(PROFILE + 1);
+    let refused = [
+        "", &longer, ".", "..", "a.b", "a/b", "../a", "/a", "a\\b", "-a", "_a", "a b", "a\n", "a\0", "\u{e9}", "Work", "wORK", ":", ":a", ":-1", ":+1", ":01", ":4294967296", "a:1",
+    ];
+    let size = SurfaceSize { width: 1.0, height: 1.0, scale: 1.0 };
+    let page = ToEngine::NewPage { page: 1, address: String::new(), transparent: false, rate: 0, size, profile: Profile::parse("work").unwrap() };
+    let said = String::from_utf8(write(&page, 0).unwrap()).unwrap();
+    assert!(read::<ToEngine>(said.as_bytes(), 0).is_ok());
+    for name in refused {
+        assert!(Profile::parse(name).is_none(), "{name:?}");
+        // Nor off the line, where it would end it.
+        let hostile = said.replace("\"work\"", &serde_json::to_string(name).unwrap());
+        assert_eq!(read::<ToEngine>(hostile.as_bytes(), 0).err(), Some(End::Broken("not a message")), "{name:?}");
+    }
 }
 
 #[test]

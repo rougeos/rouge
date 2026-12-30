@@ -16,8 +16,9 @@ number of steps it took, and its page is black.
 - `writes`: what an input method of the session composes is in the page's field, and is gone
   when it is given up;
 - `gone`: no engine is left when the app quits or is killed;
-- `folder`: two apps have two folders, each in the app's own cache; an app without folders has one for
+- `folder`: two apps have two folders, each in the app's own data; an app without folders has one for
   this run, which goes with it, whatever the app writes into its variables later;
+- `profiles`: the engine is told the view's profile, the default one when it has none;
 - `none`: without an engine a page has stopped, and the app is there.
 
     python3 packages/web/test/web_view.py   # Linux, after building test/app/webView.tsx
@@ -314,7 +315,7 @@ def folder():
     mode = lambda path: stat.S_IMODE(os.stat(path).st_mode) if os.path.isdir(path) else None
     apps = [its("org.example.Notes", 1), its("org.example.Photos", 2), its(None, 3)]
     paths = [path for _, _, path in apps]
-    want = [os.path.join(root, id, "cache", "web") for id in ("org.example.Notes", "org.example.Photos")]
+    want = [os.path.join(root, id, "data", "web") for id in ("org.example.Notes", "org.example.Photos")]
     check("web.folder.two-apps-two-folders", paths[:2] == want and [mode(p) for p in paths] == [0o700] * 3, (paths, [mode(p) for p in paths]))
     check("web.folder.none-of-its-own", paths[2] not in want and os.path.basename(paths[2]).startswith("kit-web-"), paths[2])
     # The next engine of the last one, after it wrote another place into its variables.
@@ -332,6 +333,16 @@ def folder():
     ended = [is_gone_within(pid)[0] for _, pid, _ in apps]
     there = [os.path.isdir(p) for p in paths]
     check("web.folder.one-of-this-run-goes-with-it", all(ended) and there == [True, True, False], (ended, there))
+
+
+def profiles():
+    said = []
+    for named in (None, "work", "private"):
+        a = start(5 + len(said), WEB_START="stand-in:profile", **({} if named is None else {"WEB_PROFILE": named}))
+        within(10, lambda: " " in (out(a, "title") or ""))
+        said.append((out(a, "title") or " ").partition(" ")[2])
+        a.stop()
+    check("web.profiles", said[:2] == ["default", "work"] and re.fullmatch(r":\d+", said[2]) is not None, said)
 
 
 def none():
@@ -358,6 +369,7 @@ def main():
     for how in ("killed", "quits-while-silent"):
         gone(start(), how)
     folder()
+    profiles()
     none()
     shutil.rmtree(OUT)
 

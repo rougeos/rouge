@@ -13,7 +13,7 @@
 //!   person does over them meanwhile is not done later. Nothing is asked of an engine that is left
 //!   alone, so an idle app has no timer.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::ffi::OsString;
 use std::io;
 use std::mem::replace;
@@ -30,9 +30,9 @@ use kit_core::surface::{Alpha, Caret, Cursor, Frame, FrameHandle, Input, Layer, 
 
 use crate::ViewOptions;
 use crate::folder::{self, Folder};
-use crate::line::message::{ADDRESS, Answer, Asks, Cause, Command as Do, Ended, LIST, Life, TYPED, ToApp, ToEngine, fitting, lets_go, written};
+use crate::line::message::{ADDRESS, Answer, Asks, Cause, Command as Do, Ended, LIST, Life, Profile, TYPED, ToApp, ToEngine, fitting, lets_go, written};
 use crate::line::closing::is_held_up;
-use crate::line::{Arrived, End, Ledger, Line, NUMBER, Picture, Room, UNSEEN, Verdict, WAITING_BYTES, within};
+use crate::line::{Arrived, End, Ledger, Line, NUMBER, PROFILES, Picture, Room, UNSEEN, Verdict, WAITING_BYTES, within};
 #[cfg(target_os = "linux")]
 use crate::line::{Opened, Pixels};
 use crate::program::{Far, How, Program, way};
@@ -204,6 +204,8 @@ type ForSurface = (Arc<dyn SurfaceHold>, ToApp);
 struct Offer {
     page: u32,
     state: PageState,
+    /// Its opener's.
+    profile: Profile,
 }
 
 /// One that waits for its answer. It goes with its page.
@@ -370,9 +372,9 @@ impl Engine {
         // Dropped again when the page has closed since.
         self.0.with(|s, after| {
             let run = s.run.as_mut()?;
-            let Offer { page, state } = run.offers.remove(&offer).filter(|o| run.ledger.adopt(o.page))?;
+            let Offer { page, state, profile } = run.offers.remove(&offer).filter(|o| run.ledger.adopt(o.page))?;
             let slot = s.views.get_mut(&view.id)?;
-            (slot.page, slot.state) = (Some(page), state);
+            (slot.page, slot.state, slot.options.profile) = (Some(page), state, profile);
             self.0.give_page(s, view.id, after);
             Some(())
         })?;
@@ -589,6 +591,7 @@ impl Drop for View {
 }
 
 const TOO_LONG: &str = "the address is too long";
+const TOO_MANY: &str = "too many profiles are open";
 
 // ---------------------------------------------------------------------------------------------
 // The surface's side
@@ -756,6 +759,14 @@ impl Run {
 }
 
 impl State {
+    /// Whether a page of this profile may be opened beside those that are there, offered ones too.
+    fn has_room(&self, profile: &Profile) -> bool {
+        let shown = self.run.iter().flat_map(|run| run.shown_by.values()).filter_map(|id| self.views.get(id)).map(|v| &v.options.profile);
+        let offered = self.run.iter().flat_map(|run| run.offers.values()).map(|o| &o.profile);
+        let open: HashSet<&Profile> = shown.chain(offered).collect();
+        open.contains(profile) || open.len() < PROFILES
+    }
+
     fn refuse(&mut self, offer: u64) {
         let Some(run) = &mut self.run else { return };
         let Some(Offer { page, .. }) = run.offers.remove(&offer) else { return };
@@ -812,6 +823,13 @@ impl Shared {
             slot.tell(Event::LoadFailed { address: String::new(), reason: TOO_LONG.into() }, after);
             return slot.stand(Standing::Stopped, after);
         }
+        // An offered page has its opener's, which is counted already.
+        let (is_new, profile) = (slot.page.is_none(), slot.options.profile.clone());
+        if is_new && !s.has_room(&profile) {
+            let Some(slot) = s.views.get_mut(&id) else { return };
+            slot.tell(Event::LoadFailed { address: String::new(), reason: TOO_MANY.into() }, after);
+            return slot.stand(Standing::Stopped, after);
+        }
         if s.run.is_none() && !s.has_quit {
             s.run = self.start(s).ok();
         }
@@ -824,7 +842,8 @@ impl Shared {
             Some(page) => (page, ToEngine::Adopt { page, size }),
             None => {
                 let Some(page) = run.ledger.open() else { return slot.stand(Standing::Stopped, after) };
-                (page, ToEngine::NewPage { page, address, transparent: slot.options.transparent, rate: slot.options.frame_rate, size })
+                let profile = slot.options.profile.clone();
+                (page, ToEngine::NewPage { page, address, transparent: slot.options.transparent, rate: slot.options.frame_rate, size, profile })
             }
         };
         slot.page = Some(page);
@@ -1126,14 +1145,16 @@ impl State {
                 return Ok(None);
             }
             ToApp::Offered { page, address, from_press, .. } => {
+                // Its opener's view is gone, so nobody can be asked.
+                let Some(profile) = slot.map(|slot| slot.options.profile.clone()) else {
+                    if run.ledger.close(page) {
+                        run.line.send(ToEngine::Close { page }, vec![]).ok();
+                    }
+                    return Ok(None);
+                };
                 self.given += 1;
                 let offer = self.given;
-                run.offers.insert(offer, Offer { page, state: PageState::new(address.clone()) });
-                if slot.is_none() {
-                    // Its opener's view is gone, so nobody can be asked.
-                    self.refuse(offer);
-                    return Ok(None);
-                }
+                run.offers.insert(offer, Offer { page, state: PageState::new(address.clone()), profile });
                 Some(Event::Offered { offer, address, from_press })
             }
             ToApp::Question { question, asks: Asks::Unknown, .. } => {

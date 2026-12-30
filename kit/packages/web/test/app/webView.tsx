@@ -4,11 +4,14 @@ import { useState, type FC } from "react";
 import { Button, Column, Row, TextInput } from "@rouge-kit/components";
 import { quit, render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { WebView, type WebViewState } from "../../src/index.ts";
+import { privateProfile, profile, WebView, type WebViewState } from "../../src/index.ts";
 
 //
 // Constants.
 //
+
+// `default` leaves the view's own.
+const PROFILE = process.env.WEB_PROFILE;
 
 const START: WebViewState = { url: "", title: "", isLoading: true, canGoBack: false, canGoForward: false };
 
@@ -58,6 +61,7 @@ const Out: FC<OutProps> = props => {
 const App: FC = () => {
   const [src, setSrc] = useState(process.env.WEB_START ?? "stand-in:");
   const [state, setState] = useState(START);
+  const [store] = useState(() => (PROFILE === undefined ? undefined : PROFILE === "private" ? privateProfile() : profile(PROFILE)));
   const [other, setOther] = useState(START);
   const [hasOther, setHasOther] = useState(false);
   const [count, setCount] = useState(0);
@@ -75,7 +79,7 @@ const App: FC = () => {
       <TextInput testID="field" label="Field" value={text} onChange={setText} />
       <Line>
         <Place>
-          <WebView src={src} testID="page" onStateChange={setState} />
+          <WebView src={src} profile={store} testID="page" onStateChange={setState} />
         </Place>
         {hasOther ? (
           <Place>

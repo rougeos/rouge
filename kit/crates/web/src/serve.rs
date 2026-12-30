@@ -7,7 +7,7 @@
 //! **No page gets to a limit that ends the line**, or it would take every other page along. So an engine
 //! says all it says through [`Served::say`], which makes it fit and stops each page by itself.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -17,8 +17,8 @@ use kit_core::surface::Layer;
 
 use crate::engine::{GRACE, POPUP};
 use crate::folder::Folder;
-use crate::line::message::{ADDRESS, Message, NAME, ToApp, ToEngine, WORDS, breaks, fitting, is_unseen, lets_go, written};
-use crate::line::{End, Handle, LENT, Line, NUMBER, PAGES, Picture, Pixels, WAITING, WAITING_BYTES, Way};
+use crate::line::message::{ADDRESS, Message, NAME, Profile, ToApp, ToEngine, WORDS, breaks, fitting, is_unseen, lets_go, written};
+use crate::line::{End, Handle, LENT, Line, NUMBER, PAGES, PROFILES, Picture, Pixels, WAITING, WAITING_BYTES, Way};
 use crate::program::at_most;
 
 /// What a page may have open at once, of questions and of offers. The app takes twice as many.
@@ -49,6 +49,8 @@ struct Pages {
 
 #[derive(Default)]
 struct Unheard {
+    /// Its profile, until the app closed it.
+    profile: Option<Profile>,
     /// How long each event on its way is.
     sizes: VecDeque<usize>,
     /// The newest visit and the newest failure since the app fell behind.
@@ -208,8 +210,10 @@ impl Pages {
                 _ => {}
             }
             known.sizes.push_back(bytes);
-            if let ToApp::Offered { page: new, .. } = message {
-                self.known.insert(new, Unheard::default());
+            if let ToApp::Offered { page: new, opener, .. } = message {
+                // The new page has its opener's.
+                let profile = self.known.get(&opener).and_then(|o| o.profile.clone());
+                self.known.insert(new, Unheard { profile, ..Unheard::default() });
             }
         }
         line.send(message, files).is_ok()
@@ -224,8 +228,21 @@ impl Pages {
     /// Whether the engine has something to do for it.
     fn hear(&mut self, message: &ToEngine, line: &Line<ToApp, ToEngine>) -> bool {
         match message {
-            ToEngine::NewPage { page, .. } => _ = self.known.insert(*page, Unheard::default()),
-            ToEngine::Adopt { page, .. } | ToEngine::Close { page } => _ = self.offers.remove(page),
+            ToEngine::NewPage { page, profile, .. } => {
+                self.known.insert(*page, Unheard { profile: Some(profile.clone()), ..Unheard::default() });
+                // Twice what the app opens, as for its pages: one in order never gets here.
+                if self.known.values().filter_map(|k| k.profile.as_ref()).collect::<HashSet<_>>().len() > 2 * PROFILES {
+                    line.end(End::Broken("too many profiles"));
+                    return false;
+                }
+            }
+            ToEngine::Adopt { page, .. } => _ = self.offers.remove(page),
+            ToEngine::Close { page } => {
+                self.offers.remove(page);
+                if let Some(known) = self.known.get_mut(page) {
+                    known.profile = None;
+                }
+            }
             ToEngine::Answer { question, .. } => _ = self.questions.remove(question),
             ToEngine::Heard { page, count } => {
                 if let Some(known) = self.known.get_mut(page) {

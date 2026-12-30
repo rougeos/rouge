@@ -10,7 +10,8 @@
 //!   one back when the next has come.
 //! - `asks`, `asks-9`: asks for the camera, once or so many times. Every answer stays in the title, after
 //!   the steps.
-//! - `itself`: the title is what the program got from the app, and `folder`: where its files are.
+//! - `itself`: the title is what the program got from the app, `folder`: where its files are, and `profile`: the
+//!   page's profile.
 //! - `opens`, `opens-9`: a press opens a page, or so many. `schedule-0` to `schedule-4`: a press opens a page that opens one more
 //!   and closes at once, told in each order that the browser's tabs were proved with.
 //! - `lists`: a press opens a list of the page's own over its middle, and sets a cursor and a caret. The list's
@@ -57,11 +58,12 @@ mod stand_in {
 
     use kit_core::surface::{Cursor, Input, Layer, SurfaceSize};
     use kit_web::folder::Folder;
-    use kit_web::line::message::{Answer, Asks, Cause, Command, Ended, Life, ToApp, ToEngine, Want};
+    use kit_web::line::message::{Answer, Asks, Cause, Command, Ended, Life, Profile, ToApp, ToEngine, Want};
     use kit_web::line::{Handle, Picture, Pixels, Put, Way};
     use kit_web::serve::{Lender, Served, serve};
 
     struct Page {
+        profile: Profile,
         words: Vec<String>,
         address: String,
         title: String,
@@ -114,8 +116,8 @@ mod stand_in {
         fn take(&mut self, message: ToEngine) {
             match message {
                 ToEngine::StillThere { mark } => _ = self.say(ToApp::Here { mark }),
-                ToEngine::NewPage { page, address, size, .. } => {
-                    self.pages.insert(page, Page::new(String::new(), size, None));
+                ToEngine::NewPage { page, address, size, profile, .. } => {
+                    self.pages.insert(page, Page { profile, ..Page::new(String::new(), size, None) });
                     self.load(page, address);
                 }
                 ToEngine::Go { page, address } => self.load(page, address),
@@ -172,13 +174,14 @@ mod stand_in {
             let has = |word: &str| p.has(word);
             let (dies, animates, is_itself, is_folder, fourth, large) = (has("dies"), has("animates"), has("itself"), has("folder"), has("a-fourth-picture"), has("a-large-picture"));
             let (far, far_unheard) = (has("far"), has("far-unheard"));
+            let profile = has("profile").then(|| format!("{} {}", std::process::id(), p.profile.as_str()));
             let (visits, unheard, flips, long, asks) = (has("visits"), has("visits-unheard"), has("flips"), has("long"), p.times("asks"));
             self.state(page, None, Life::Live, true);
             if dies {
                 std::process::abort();
             }
             self.say(ToApp::Visit { page, address: address.clone() });
-            let title = if is_itself { Some(itself()) } else { is_folder.then(|| format!("{} {}", std::process::id(), self.folder.path)) };
+            let title = if is_itself { Some(itself()) } else { is_folder.then(|| format!("{} {}", std::process::id(), self.folder.path)).or(profile) };
             self.state(page, title, Life::Live, false);
             self.draw(page);
             if animates {
@@ -324,7 +327,8 @@ mod stand_in {
             self.offered += 2;
             let page = self.offered;
             let size = self.pages.get(&opener).map_or(SurfaceSize { width: 1.0, height: 1.0, scale: 1.0 }, |p| p.size);
-            self.pages.insert(page, Page::new(address.clone(), size, Some(later)));
+            let profile = self.pages.get(&opener).map_or_else(Profile::default, |p| p.profile.clone());
+            self.pages.insert(page, Page { profile, ..Page::new(address.clone(), size, Some(later)) });
             if self.say(ToApp::Offered { page, opener, address, from_press: true }) {
                 self.state(page, None, life, false);
             } else {
@@ -395,7 +399,7 @@ mod stand_in {
 
     impl Page {
         fn new(address: String, size: SurfaceSize, later: Option<VecDeque<Later>>) -> Page {
-            Page { words: vec![], address, title: String::new(), size, steps: 0, answers: String::new(), written: String::new(), composed: String::new(), lender: Lender::default(), later }
+            Page { profile: Profile::default(), words: vec![], address, title: String::new(), size, steps: 0, answers: String::new(), written: String::new(), composed: String::new(), lender: Lender::default(), later }
         }
 
         fn has(&self, word: &str) -> bool {

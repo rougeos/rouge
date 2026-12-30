@@ -15,6 +15,7 @@ use std::sync::{Arc, Mutex};
 use kit_core::backend::Backend;
 use kit_web::ViewOptions;
 use kit_web::engine::View;
+use kit_web::line::message::Profile;
 use napi::bindgen_prelude::*;
 use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
 use napi_derive::napi;
@@ -36,15 +37,15 @@ fn shown(id: u32) -> Result<Arc<Shown>> {
     VIEWS.lock().unwrap().get(&id).cloned().ok_or_else(|| Error::from_reason("no such web view"))
 }
 
-/// Where the engine keeps its files: in the app's own cache, as nothing that a page keeps lasts yet. None
-/// where the app has no folders (docs/web-view.md, "Where the engine keeps its files").
+/// Where the engine keeps its files: in the app's own data, as a named profile holds what the person has
+/// there. None where the app has no folders (docs/web-view.md, "Where the engine keeps its files").
 ///
 /// The variables that say so are read here, on JavaScript's thread, which may write them later. What this gives
 /// back looks at the folder each time, on any thread.
 fn folder() -> impl Fn() -> Option<String> {
     let named = std::env::var("KIT_WEB_DATA").ok();
-    let cache = std::env::var("KIT_APP_ID").ok().and_then(|id| kit_core::app_data::cache(&id));
-    move || named.clone().or_else(|| kit_web::folder::kept(cache.as_ref()?))
+    let data = std::env::var("KIT_APP_ID").ok().and_then(|id| kit_core::app_data::data(&id));
+    move || named.clone().or_else(|| kit_web::folder::kept(data.as_ref()?))
 }
 
 /// The engine in a program of its own.
@@ -99,15 +100,24 @@ mod engine {
     }
 }
 
-/// Opens a web view drawing into the surface `source`. `on_said` is called when it has something to say.
+/// A number for a new private profile. One count for the app, whatever threads its JavaScript runs on.
 #[napi]
-pub fn web_open(source: String, url: String, transparent: bool, on_said: Function<(), ()>) -> Result<u32> {
+pub fn web_private_profile() -> u32 {
+    static PRIVATE: AtomicU32 = AtomicU32::new(0);
+    PRIVATE.fetch_add(1, Ordering::Relaxed)
+}
+
+/// Opens a web view drawing into the surface `source`. `on_said` is called when it has something to say.
+/// `profile`: a profile's name, or `:` and a number for a private one.
+#[napi]
+pub fn web_open(source: String, url: String, transparent: bool, profile: String, on_said: Function<(), ()>) -> Result<u32> {
+    let profile = Profile::parse(&profile).ok_or_else(|| Error::from_reason("no such web profile"))?;
     let tell: ThreadsafeFunction<(), (), (), Status, false> = on_said.build_threadsafe_function().callee_handled::<false>().build()?;
     let host = backend().surface(&source).map_err(Error::from_reason)?;
     let wake = Arc::new(move || {
         tell.call((), ThreadsafeFunctionCallMode::NonBlocking);
     });
-    let page = engine::open(host, ViewOptions { url, transparent, frame_rate: 0 }, wake);
+    let page = engine::open(host, ViewOptions { url, profile, transparent, frame_rate: 0 }, wake);
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
     VIEWS.lock().unwrap().insert(id, Arc::new(Shown { source, page }));
     Ok(id)

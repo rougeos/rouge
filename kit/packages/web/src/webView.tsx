@@ -11,6 +11,7 @@ import { t, type Text } from "@rouge-kit/intl";
 import type { CompiledStyle } from "@rouge-kit/react";
 import { loadHost } from "@rouge-kit/react/platform";
 import { tiwi } from "@rouge-kit/style";
+import type { WebProfile } from "./profile.ts";
 import { WebViewNotice } from "./webViewNotice.tsx";
 
 //
@@ -18,7 +19,7 @@ import { WebViewNotice } from "./webViewNotice.tsx";
 //
 
 interface WebHost {
-  webOpen(source: string, url: string, isTransparent: boolean, onSaid: () => void): number;
+  webOpen(source: string, url: string, isTransparent: boolean, profile: string, onSaid: () => void): number;
   /** What the view said since the last call: `Said[]`. */
   webHear(id: number): string;
   webNavigate(id: number, url: string): void;
@@ -67,6 +68,9 @@ let next = 1;
 export interface WebViewProps {
   /** The first address, not the present one: never give it what `onStateChange` tells. Changing it navigates. */
   readonly src: string;
+  /** Where the page keeps cookies and site data: `profile(name)` or `privateProfile()`. Default
+   *  `profile("default")`. A page's is fixed: a view cannot be given another, so give the element another `key`. */
+  readonly profile?: WebProfile;
   /** The page's own background shows through where it is transparent. */
   readonly isTransparent?: boolean;
   /** The accessible name. Default "Web page". */
@@ -99,10 +103,16 @@ const Frame = tiwi.view`
 //
 
 export const WebView: FC<WebViewProps> = props => {
-  const { src, isTransparent, label = t`Web page`, className, style, testID, ref, onStateChange, onFirstFrame, onLoadError } = props;
+  const { src, profile, isTransparent, label = t`Web page`, className, style, testID, ref, onStateChange, onFirstFrame, onLoadError } = props;
   const [source] = useState(() => `web-${process.pid}-${next++}`);
   const [life, setLife] = useState<Life>("live");
   const id = useRef(0);
+  const profileId = profile?.id ?? "default";
+  const [openedIn] = useState(profileId);
+  // Loudly: a page that went on in the old one would keep on the disk what the app now wants kept nowhere.
+  if (profileId !== openedIn) {
+    throw new Error("a web view's profile cannot be changed: give the element another key");
+  }
   const state = useRef<WebViewState>({ url: src, title: "", isLoading: true, canGoBack: false, canGoForward: false });
   const handlers = useRef({ onStateChange, onFirstFrame, onLoadError });
   handlers.current = { onStateChange, onFirstFrame, onLoadError };
@@ -123,7 +133,7 @@ export const WebView: FC<WebViewProps> = props => {
   };
 
   useEffect(() => {
-    id.current = host.webOpen(source, src, !!isTransparent, () => {
+    id.current = host.webOpen(source, src, !!isTransparent, openedIn, () => {
       (JSON.parse(host.webHear(id.current)) as Said[]).forEach(hear);
     });
     return () => host.webClose(id.current);
