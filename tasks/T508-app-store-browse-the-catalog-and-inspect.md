@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T20:47Z
-blocked: Waiting for the signed Software package, service grant and installed catalog in T2397, T515, T516 and T2069.
+updated: 2026-12-30T04:29Z
+blocked: Needs OS to package Software from apps/app-store in the image (T2397, T515). Check the installed catalog on arm64 and x86_64 with T2069. Installation and removal need T516 in T851.
 parent: T118
 preview: canvas kit/t508-software-design: Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
 ---
@@ -474,3 +474,5 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-29T09:55Z blocked: Waiting for the signed Software package, service grant and installed catalog in T2397, T515, T516 and T2069.
 - 2026-12-29T12:17Z During the signed package trial, interrupt a List and a catalog transfer while Software stays open. Check that only the affected reads resume, that incomplete entries and pictures stay hidden, and that closing the view cancels the work. T2609 covers the controllers for image 27. The package still needs the grant in T516.
 - 2026-12-29T20:47Z Checked the T1331 change to running status. Software uses matching, current marks from List and Watch before giving restart advice. No production Apps caller treats an unknown running status as false. The package continues to use its four permitted calls.
+- 2026-12-30T04:29Z T515 waits for a first app and T2397 waits for T515. Sent OS the existing Software source, package declaration and helper reference to break that wait. The read grant is on main at c679471ad. OS has resumed the separate write grant in T516 for image 32.
+- 2026-12-30T04:29Z blocked: Needs OS to package Software from apps/app-store in the image (T2397, T515). Check the installed catalog on arm64 and x86_64 with T2069. Installation and removal need T516 in T851.

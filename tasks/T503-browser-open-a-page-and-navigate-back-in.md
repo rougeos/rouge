@@ -5,9 +5,10 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T02:47Z
+updated: 2026-12-30T04:21Z
 blocked: Waiting for the window review in T2058 and a combined Kit build with T2685, T2686 and T2342. Check profile isolation and pasting text copied from a page before the installed trial. Keep Cosmos out of the image for now.
 parent: T118
+priority: high
 ---
 
 ## Goal
@@ -165,3 +166,5 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
   - Each article was requested once before Reload. While a typed address waited for a reply the new address remained visible above the current article. Stop restored the current address and left Forward available. The article pixels matched before and after Stop on each processor.
   - Sent Kit and the lead the results for T2685. This checks a single live page. Moving it between layouts, profile isolation, clipboard transfer and installation are separate.
 - 2026-12-30T02:47Z blocked: Waiting for the window review in T2058 and a combined Kit build with T2685, T2686 and T2342. Check profile isolation and pasting text copied from a page before the installed trial. Keep Cosmos out of the image for now.
+- 2026-12-30T04:21Z priority: high
+- 2026-12-30T04:21Z First installed target at the lead coordinator’s request is a Cosmos Flatpak on arm64 with 16 KiB pages. Check the shared engine and sandbox with OS (T1662, T1674), and profile separation, live tabs and clipboard access with Kit (T2685, T2686, T2342). Keep the same checks on x86_64.

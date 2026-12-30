@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T03:16Z
-blocked: Waiting for the owner to review iteration 10 and choose the sidebar icon.
+updated: 2026-12-30T04:14Z
+blocked: Waiting for the owner to review the centered transfer rows and round buttons in iteration 11.
 waiting: the owner
 parent: T117
 preview: canvas kit/t797-single: Apps/Files/Copy and move; Apps/Files/Copy and move — sidebar; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — folder; Apps/Files/Copy and move — sidebar icons
@@ -81,6 +81,11 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
 - 2026-12-30T03:16Z agent, iteration 10: Which icon should open the transfer window from the sidebar? Please close the preview and use Open Preview again to see the new “Copy and move — sidebar icons” tab. Left to right, the choices are an up chevron, a circled up chevron, diagonal arrows and a window. Click any of them to try it.
   - I missed the alignment in the last draft. I checked the new single and grouped rows at actual size. The × that stops a copy is now a regular-size button centered on the bar, halfway between the title and speed.
   - In this preview, Finished stays for three seconds without a checkmark. Then the row disappears. The window closes when the last row goes away. Stopped copies stay visible.
+- 2026-12-30T04:08Z owner: Let's use a round iconButton. Other than that: show a folder or file icon or files icon to the left of the progress bar, that way it can be centered vs the window with the space for the button on the right.
+- 2026-12-30T04:09Z agent, state: I’ll try a round button and put a file, folder or stack of files on the left, with the same space on each side of the bar. I’ll check the bar’s center against the window in the single and grouped examples.
+- 2026-12-30T04:14Z agent, iteration 11: Does the bar look centered now?
+  - The first tab shows a file. In “Copy and move — folder” you can compare a file and a folder side by side in the same window. Each bar has 48 points on each side, with the icon on the left and a round × on the right.
+  - The sidebar has a round button with the up chevron.
 
 ## Done when
 
@@ -248,3 +253,10 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
   - Files type checking passed. I rendered all five examples in light and dark at 1× and 2× plus 26 additional states at 1×. The local canvas uses the current tabs and links to the Tasks sources in their old location for this preview only (f894db6d3b).
   - No live input, real transfers, workflow run or installed change.
 - 2026-12-30T03:16Z blocked: Waiting for the owner to review iteration 10 and choose the sidebar icon.
+- 2026-12-30T04:09Z unblocked: Owner requested a round button and an item icon opposite the stop button.
+- 2026-12-30T04:09Z Owner, December 29, 2026
+  - “Let's use a round iconButton. Other than that: show a folder or file icon or files icon to the left of the progress bar, that way it can be centered vs the window with the space for the button on the right.”
+- 2026-12-30T04:14Z Iteration 11 is at 9149192f11. The sidebar uses a round button with the up chevron. Each file or folder row puts its icon to the left of the bar and the regular round stop button to the right. The file and folder example still shows two separate transfers.
+  - Types passed. All five examples rendered in both themes at 1× and 2×. I checked the pictures and measured the six bars on each scale. Each had 48 pt free on both sides. The rendered icons and all five stop buttons lined up exactly on the bar center. Title and detail centers are 21 pt from the bar within 0.05 pt.
+  - This is a preview. No real copy, change to the queue, or live keyboard check.
+- 2026-12-30T04:14Z blocked: Waiting for the owner to review the centered transfer rows and round buttons in iteration 11.
