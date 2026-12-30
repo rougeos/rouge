@@ -5,14 +5,21 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T05:03Z
-blocked: Waiting for the x86_64 test PC to confirm the saved answers and sound hardware. T372 remains the Settings design review. The image 30 arm64 service checks are recorded here.
+updated: 2026-12-30T05:15Z
+blocked: Waiting for the owner to review Devices on the Same Network on the Checkers page. The separate PC checks still need the lab visit.
+waiting: the owner
 parent: T118
+preview: canvas kit/t498-reached: Settings: Devices on your network
 ---
 
 ## Goal
 
 Kit is designing the layout in T372. Start with one real setting or status, such as battery state from OS T379. Keep provider experiments in T489 separate.
+
+## Thread
+
+- 2026-12-30T05:15Z agent, iteration 1: Does the switch make it clear who can connect to Checkers when you turn it on?
+  - In Open Preview, look below Notifications on the Checkers page. Try “Devices on the Same Network”. It starts off. This sample changes no real permissions.
 
 ## Done when
 
@@ -405,3 +412,11 @@ Kit is designing the layout in T372. Start with one real setting or status, such
 - 2026-12-30T05:03Z Image 30 includes the answer for letting devices at home reach an app (T2334). Kit tracks the question and switch together in T2719.
   - The Kit reader still omits `reached` from its list of permissions. Asked Kit to expose it for Settings.
   - A game that uses UDP may never trigger a question. Check that a person can make the first choice from the app’s page and later withdraw it.
+- 2026-12-30T05:10Z T2719 now includes the answer in build 79 at 511d66b7d2. A game can use this switch even before the desktop can prompt.
+  - Kit asked to see the switch first. Use the per-app design from T372 in a separate preview. An unanswered choice starts off. No app receives permission from this preview.
+- 2026-12-30T05:10Z unblocked: Kit has exposed the home network permission. Start with the individual app page while the automatic question waits for T2725. The PC check is still pending.
+- 2026-12-30T05:14Z preview: canvas kit/t498-reached: Settings: Devices on your network
+- 2026-12-30T05:15Z The preview on kit/t498-reached at a73321edf7 uses the T372 app page. Under Notifications, Devices on the Same Network starts off for Checkers.
+  - Kit reviewed the placement and asked for a short label and a warning about public Wi-Fi. A fresh reader checked the question. The game example appears only for a game.
+  - The focused type check passed. The page rendered in light and dark at 1× and 2×. It uses sample data. Saving a real permission and the PC checks are still separate.
+- 2026-12-30T05:15Z blocked: Waiting for the owner to review Devices on the Same Network on the Checkers page. The separate PC checks still need the lab visit.

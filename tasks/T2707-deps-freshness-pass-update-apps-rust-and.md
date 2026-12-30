@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-30T04:31Z
+updated: 2026-12-30T05:06Z
 blocked: Waiting for Kit to land the exact workspace pins in T2696 and the TypeScript updates in T2704. Check all five app manifests and the final lock file together.
 ---
 
@@ -45,3 +45,6 @@ Owner request (2026-12-29): audit and update apps/app-store/catalog-reader/Cargo
   - The reader’s own release cases remain the separate evidence from the two hosted jobs. Waiting for the final TypeScript workspace revisions from Kit.
 - 2026-12-30T04:31Z Rechecked the Yarn handoff at e85cb6250f. All 60 references in the five Apps manifests match the lock file, with 51 workspace links and nine exact external versions. The manifests, root package, Yarn configuration and lock file are unchanged from 362d521736.
   - Kit still has the Vite+ setup in T2696 and the TypeScript upgrades in T2704. Repeat at the final revision.
+- 2026-12-30T05:06Z Rechecked all five Apps manifests against the updated Yarn lock at 337f9d8ab0. Adding Vite+ 1.12.0 and pinning Node 26.15.1 left all 60 references aligned.
+  - 51 resolve to local workspaces. The nine external references still match React and react-test-renderer 19.3.1 and TypeScript 7.0.2.
+  - This is an interim check. The final comparison awaits T2696 and the TypeScript changes in T2704.
