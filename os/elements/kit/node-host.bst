@@ -51,8 +51,8 @@
 # renderer's fork included, at fetch time and pins the tree by a digest.
 # Moving the commit: `os/tools/bst source track kit/node-host.bst`.
 #
-# The module links only libc, libm and libgcc_s, has no text relocation and
-# loads on pages up to 64 KiB (the install step holds all three); the libraries below are
+# The module links only libc, libm and libgcc_s and has no text relocation, and
+# on aarch64 loads on 16 KiB pages (the install step holds all three); the libraries below are
 # loaded by name at run time (dlopen), so no link step finds them and each
 # is named as a run-time dependency (T042, from the module built at
 # 1ae1efae). On Linux the renderer draws through Vulkan only; with no
@@ -154,8 +154,9 @@ config:
 
   install-commands:
   - install -Dm755 kit/target/release/libkit_node_host.so "%{install-root}%{kitdir}/kit_node_host.node"
-  # What the head says of its linking. LOAD segments aligned to 64 KiB load
-  # on the 4 and 16 KiB kernels of our aarch64 images too.
+  # What the head says of its linking. aarch64 has kernels with 4 and 16 KiB
+  # pages among our images, and a segment aligned for less than a kernel's
+  # page does not load on it; x86_64's pages are 4 KiB.
   - |
     set -eu
     m=kit/target/release/libkit_node_host.so
@@ -177,7 +178,7 @@ config:
     while read -r kind rest; do
       [ "$kind" = LOAD ] || continue
       loads=$((loads + 1)); align=${rest##* }
-      [ $((align)) -ge 16384 ] || { echo "linking: a segment is aligned to $align only"; bad=1; }
+      [ "%{arch}" != aarch64 ] || [ $((align)) -ge 16384 ] || { echo "linking: a segment is aligned to $align only"; bad=1; }
     done < segments.txt
     [ "$needed" -gt 0 ] && [ "$loads" -gt 0 ] || { echo "linking: readelf said nothing"; bad=1; }
     [ "$bad" -eq 0 ] || exit 1
