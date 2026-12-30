@@ -11,7 +11,8 @@ D228; the study is [docs/proposals/system-values.md](../../docs/proposals/system
 
 Plain calls are here too: `appFolders()`, [the app's own folders](#the-apps-own-folders), `appHelper()`,
 the path of [the app's own compiled program](../../docs/app-helper.md), and
-`callService` and `followService`, [calls to the system's own services](#calling-a-service-of-the-systems).
+`callService` and `followService`, [calls to the system's own services](#calling-a-service-of-the-systems), and
+`openServiceStream`, [a call that becomes a stream](#a-call-that-becomes-a-stream).
 
 ```ts
 // src/useBatteryStatus.ts
@@ -1453,6 +1454,96 @@ each person, start the app under test with the fake's `folder` as `XDG_RUNTIME_D
 `unreadableImage` there has the apps service's answers for a system whose own apps cannot be read.
 `startFakeAnswers` there stands in for the answers service (`answers` and `service` are `answers` and
 `answersService` asked of it; `forget` and `restart` are changes made elsewhere), and `fakeAnswers` has what it answers, for the fake controller of a canvas entry.
+
+## A call that becomes a stream
+
+Some methods of a service turn the connection into a stream of bytes both ways (Varlink's `upgrade`):
+`openServiceStream(method, parameters, { signal })` (T2723). The method is declared as for `callService`,
+and the answer is a call's: `failed`, `notSent` and `unknown` as above, or `open`, with `value` (the reply's
+parameters) and `stream`.
+
+| `stream` | |
+| --- | --- |
+| `read()` | waits for the next bytes: `{ kind: "bytes", bytes }`, a `Uint8Array` cut wherever the connection cut it, the ones that came with the reply first. Then the end, each time it is asked: `ended`, `lost` or `closed`. One read at a time |
+| `write(bytes)` | `written`: the system has taken a copy, which does not say that the service has read it. `full`: none of it was taken, since 1 MiB waits already. `over`: the stream has ended, and how much got there is not known |
+| `close()` | closes at once. What was not written or not read is dropped |
+
+- **What the bytes mean is the app's.** A read may hold half a message, or several.
+- **The end.** `ended`: the service closed the connection, and all it sent has been read. A service that
+  was killed can look the same, so only the protocol's own last message says that something finished as
+  it should. `lost`: the connection broke. `closed`: you closed it, or `signal` was aborted.
+- **Read to keep it moving.** About 256 KiB is read ahead of you; after that the service is held back
+  until you read. A service may drop a reader that stays behind for long.
+- **Await each `write` of much data** (a paste, a file), so that it goes at the service's pace. Short
+  ones, such as keys, need no wait; `full` then means that the service has stopped reading.
+- **A service that refuses** answers with its error and closes: `openServiceStream` gives `failed`.
+- **The reply has the call's limits** (`timeoutMs`, `maxBytes`); the stream has none of time.
+
+### Example: a session of a development environment (Terminal)
+
+The method is `Attach` of `com.rougeos.Environments`, and the frames are Terminal's own to read and write
+(`sessionFrames.ts`, T507). The packaged app also declares
+[`usesEnvironmentSessions`](../../docs/making-an-app.md#terminal-and-the-environments-sessions).
+
+```ts
+// src/attachSession.ts
+import { openServiceStream, type ServiceMethod } from "@rouge-kit/system";
+import { inputFrames, resizeFrame, sessionReader, type SessionEvent } from "./sessionFrames.ts";
+
+interface AttachParameters {
+  readonly environment: string;
+  readonly session: string;
+  readonly rows: number;
+  readonly columns: number;
+}
+
+const attach: ServiceMethod<AttachParameters, undefined> = {
+  service: { interface: "com.rougeos.Environments", socket: { perPerson: "rouge-environments/sessions.sock" } },
+  method: "Attach",
+  read: () => undefined,
+};
+
+export async function attachSession(parameters: AttachParameters, onEvent: (event: SessionEvent) => void, signal: AbortSignal) {
+  const result = await openServiceStream(attach, parameters, { signal });
+  if (result.kind !== "open") return result;
+  const { stream } = result;
+  const frames = sessionReader(onEvent);
+  void (async () => {
+    for (;;) {
+      const read = await stream.read();
+      if (read.kind === "bytes") {
+        frames.push(read.bytes);
+        continue;
+      }
+      // Nothing to say of a window that closed it itself. After the frame of the program's end this does
+      // nothing; without that frame, the session may still run.
+      if (read.kind !== "closed") frames.disconnect();
+      return stream.close();
+    }
+  })();
+  return {
+    kind: "open" as const,
+    type: async (input: Uint8Array) => {
+      for (const frame of inputFrames(input)) {
+        if ((await stream.write(frame)) !== "written") return false;
+      }
+      return true;
+    },
+    resize: (rows: number, columns: number) => stream.write(resizeFrame(rows, columns)),
+    /** Closing the window: the session goes on. */
+    detach: stream.close,
+  };
+}
+```
+
+- **The replay** is everything up to the frame that says it is over (`replayed`): the control draws it and
+  answers nothing, and from then on acts as usual.
+- **Exit or lost.** Only the frame of the program's end (`ended`) says that the program ended. A stream that
+  stops without it is `disconnected`: list the sessions again and attach the same pair if it is there. Do
+  not start a new one by itself.
+- **A refusal** is `failed`, with `error` `com.rougeos.Environments.Refused` and `parameters.reason`
+  (`not_allowed`, `no_session`, ...).
+- **Before Terminal is signed**, run it outside a sandbox (`kit-react dev`) on an image that has the service.
 
 ## The end of a session, and sleep
 

@@ -335,6 +335,17 @@ test("kit.playsSound: a boolean", () => {
   assert.throws(() => read({ playsSound: "yes" }), /playsSound must be true or false/);
 });
 
+test("kit.usesEnvironmentSessions: a boolean, for Terminal alone, with a window", () => {
+  const read = (kit) => withApp(kit, readDeclaration);
+  assert.equal(read({ id: "com.rougeos.Terminal", usesEnvironmentSessions: true }).usesEnvironmentSessions, true);
+  assert.equal(read({ id: "com.rougeos.Terminal", usesEnvironmentSessions: false }).usesEnvironmentSessions, undefined);
+  assert.throws(() => read({ id: "com.rougeos.Terminal", usesEnvironmentSessions: "yes" }), /usesEnvironmentSessions must be true or false/);
+  assert.throws(() => read({ id: "com.rougeos.Terminal", hasWindow: false, usesEnvironmentSessions: true }), /usesEnvironmentSessions is for an app with a window/);
+  for (const id of ["com.rougeos.Software", "com.rougeos.terminal", "com.rougeos.Terminal.Extra", "org.example.Terminal", undefined]) {
+    assert.throws(() => read({ id, usesEnvironmentSessions: true }), /usesEnvironmentSessions is for com\.rougeos\.Terminal alone/, String(id));
+  }
+});
+
 test("kit.usesAppsService: a boolean, for an app of ours with a window", () => {
   const read = (kit) => withApp(kit, readDeclaration);
   assert.equal(read({ id: "com.rougeos.Software", usesAppsService: true }).usesAppsService, true);

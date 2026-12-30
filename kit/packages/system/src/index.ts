@@ -40,6 +40,8 @@ export { callService, followService, isClosed } from "./serviceCall.ts";
 export type {
   CallOptions, FollowOptions, NotSentReason, ServiceAddress, ServiceMethod, ServiceResult, ServiceSocket, UnknownReason,
 } from "./serviceCall.ts";
+export { openServiceStream } from "./serviceStream.ts";
+export type { ServiceStream, StreamEnd, StreamRead, StreamResult, StreamWrite } from "./serviceStream.ts";
 export { permissionQuestions } from "./permissionQuestions.ts";
 export { deviceUses } from "./deviceUses.ts";
 export type { DeviceUse } from "./deviceUses.ts";
