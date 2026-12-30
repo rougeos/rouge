@@ -554,6 +554,7 @@ function wireWindow(w: Props): Props {
     // Without a parent it holds nothing.
     ...(w.parent && { parent: w.parent.handle, ...(w.isModal && { modal: true }) }),
     ...(w.isRestorable === false && { restorable: false }),
+    ...(w.isHiddenFromCaptures && { hidden_from_captures: true }),
   };
 }
 

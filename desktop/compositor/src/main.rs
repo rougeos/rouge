@@ -121,6 +121,7 @@ mod blur;
 #[path = "../../../os/picture-helper/src/calls.rs"]
 mod calls;
 mod card_times;
+mod capture;
 mod carried;
 mod fill;
 mod leaving;

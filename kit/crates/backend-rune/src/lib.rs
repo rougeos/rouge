@@ -26,6 +26,7 @@ mod at_once;
 mod autocorrect;
 #[cfg(target_os = "linux")]
 mod bus;
+mod capture;
 mod busy;
 mod clip_box;
 mod closing;

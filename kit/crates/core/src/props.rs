@@ -353,12 +353,14 @@ pub struct WindowProps {
     /// The desktop keeps its place for when it is opened again (`isRestorable`), by its `id`. One with a
     /// `parent` has none.
     pub restorable: bool,
+    /// It stays out of captures as a whole (`isHiddenFromCaptures`).
+    pub hidden_from_captures: bool,
 }
 
 /// Without the handle: whoever has it can hold that window, so it is in no log.
 impl std::fmt::Debug for WindowProps {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let WindowProps { id, title, loading, closable, minimizable, first_size, size, size_content, content_size, min_size, tells_late_size, parent, modal, restorable } = self;
+        let WindowProps { id, title, loading, closable, minimizable, first_size, size, size_content, content_size, min_size, tells_late_size, parent, modal, restorable, hidden_from_captures } = self;
         f.debug_struct("WindowProps")
             .field("id", id)
             .field("title", title)
@@ -374,6 +376,7 @@ impl std::fmt::Debug for WindowProps {
             .field("has_parent", &parent.is_some())
             .field("modal", modal)
             .field("restorable", restorable)
+            .field("hidden_from_captures", hidden_from_captures)
             .finish()
     }
 }
@@ -395,6 +398,7 @@ impl Default for WindowProps {
             parent: None,
             modal: false,
             restorable: true,
+            hidden_from_captures: false,
         }
     }
 }
