@@ -2335,27 +2335,6 @@ fn nothing_is_said_of_a_source_that_is_off() {
     assert_eq!(listed(&service, Who::Person).1, None);
 }
 
-// How long List is held before it is answered, with ten sources.
-#[test]
-#[ignore]
-fn measure_the_look_for_old_catalogues() {
-    let apps = account("http://127.0.0.1:1/x");
-    for n in 1..10 {
-        let name = format!("s{n}");
-        add_source(&apps, &name, "http://127.0.0.1:1/x");
-        std::fs::write(apps.folders.others.join(format!("{name}.flatpakrepo")), "[Flatpak Repo]\nTitle=One\n").unwrap();
-    }
-    let service = fetching(apps, || true, false);
-    service.fetch_old();
-    let mut took: Vec<u128> = (0..200).map(|_| {
-        let start = Instant::now();
-        service.fetch_old();
-        start.elapsed().as_micros()
-    }).collect();
-    took.sort_unstable();
-    println!("ten sources: median {} us, 95th {} us, most {} us", took[100], took[190], took[199]);
-}
-
 #[test]
 fn a_caller_that_stops_reading_costs_only_itself() {
     let apps = account("http://127.0.0.1:1/x");
