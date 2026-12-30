@@ -482,8 +482,9 @@ fn magnified(k: (bool, NodeId), m: &MagnifyEvent, tx: &mut Tx) -> bool {
         e.is_held = false;
         due().remove(&k.1);
     }
+    // The lift has the last of the movement with it (on macOS; none elsewhere).
+    e.view.pinched(by, place);
     if m.phase != GesturePhase::Ended {
-        e.view.pinched(by, place);
         e.show();
         return false;
     }
@@ -491,7 +492,7 @@ fn magnified(k: (bool, NodeId), m: &MagnifyEvent, tx: &mut Tx) -> bool {
     e.view.let_go(place);
     e.scrolled.taken();
     e.asked = None;
-    // From past a limit or an edge. Under a pixel, to a whole one, is no way to wait for.
+    // From where the fingers had it. Under a pixel, to a whole one, is no way to wait for.
     let far = [0, 1].map(|i| (drawn.1[i] - e.view.at()[i]).abs());
     let comes_back = drawn.0 != e.view.scale() || far.iter().any(|d| *d > PIXEL.get());
     if comes_back {

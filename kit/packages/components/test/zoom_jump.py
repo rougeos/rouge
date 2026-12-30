@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""In no drawn frame is a zoom view's content out of the view, or far from where it just was (T1118).
+"""In no drawn frame does a zoom view's content jump, or go out of the view but under a pinch (T1118).
 
 Under our compositor, headless with its test input, the fingers of test/app/zoomJump.tsx pinch,
 scroll, fling and rest, and keys ask for zooms, make the view smaller and give the content another
@@ -8,7 +8,8 @@ each axis, in every frame:
 
 - content no longer than the view is within it, one longer leaves no gap inside an edge. What is
   out by more than that only gets smaller, but for what the fingers scroll past an edge: that is
-  the stretch of any scroll area, and no more;
+  the stretch of any scroll area, and no more. A pinch is free of this and the next rule: its point
+  stays under the fingers until they lift, as in the Mac's Preview (zoom_pixels.py has that point);
 - content that fits is centered, or nearer the center than in the frame before;
 - content moves no further than a zoom about some point of the view takes it, and what the
   fingers scrolled, or their glide;
@@ -291,17 +292,22 @@ def judge(frames, is_at_rest=True, is_pointed=False):
             is_on_way = not frame["pinched"] and not before["pinched"] and frame["content"][2] != before["content"][2]
             most = max(max(was_out[i], was_off[i] or 0.0, past) + STRETCH * fingers, STRETCH * went[i] if is_on_way else 0.0)
             # A pinch takes a way where it has come by then.
+            is_pinch = frame["pinched"] or before["pinched"] or frame["pinches"] > before["pinches"]
             starts = [(was_at[i], before["content"][2 + i])]
             if frame["pinched"] and frame["pinches"] > before["pinches"]:
                 goal = (before["at"][i], before["scale"] * frame["content"][2 + i] / frame["scale"])
                 share = min(WAY_FASTEST * after, 1.0)
                 starts += [tuple(a + share * k / 8 * (b - a) for a, b in zip(starts[0], goal)) for k in range(1, 9)]
-            moved = min(beyond_a_zoom(at[i], frame["content"][2 + i], *start, port) for start in starts)
+            size = frame["content"][2 + i]
+            moved = min(beyond_a_zoom(at[i], size, *start, port) for start in starts)
+            if is_pinch:
+                # One that began beside the content is about its middle, which may be out of the view.
+                moved = min(moved, *(abs(start[0] + start[1] / 2 - at[i] - size / 2) for start in starts))
             on_its_way = min(WAY_FASTEST * after, 1.0) * max((abs(to[i] - was_at[i]) for to in goals), default=0.0)
             explained = 1.05 * fingers + abs(out[i] - was_out[i]) + 2 * glide[i] * after + on_its_way
-            if out[i] > most + EPS:
+            if out[i] > most + EPS and not is_pinch:
                 said = "out of the view"
-            elif off[i] is not None and was_off[i] is not None and off[i] > max(was_off[i], past) + fingers + EPS:
+            elif off[i] is not None and was_off[i] is not None and not is_pinch and off[i] > max(was_off[i], past) + fingers + EPS:
                 said = "away from the center"
             elif not is_anew and moved > explained + STRAY:
                 said = "jumped"

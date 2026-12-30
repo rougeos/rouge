@@ -12,6 +12,12 @@ drawn any more, with the fingers still down or lifted, the compositor's picture 
 along lines through the view, each border between two cells is where the reported rectangle has it,
 within EPS pixels.
 
+And where the view says that it is, by the same readings and in each frame in between: while fingers
+pinch, the point that they took stays under the pointer within a pixel, also when the picture is smaller
+than the view or shows a gap at an edge; a pinch that begins beside the picture is about its middle;
+when they lift it goes to its place, centered or to the edge; and a pinch on the way there begins from
+where the picture is drawn. The Mac's Preview does all of it.
+
     python3 packages/components/test/zoom_pixels.py         # after building test/app/zoomPixels.tsx
 
 Without the compositor's binary an UNJUDGED line, as the other checks under it (pinch.py)."""
@@ -58,7 +64,7 @@ class Stand:
              "--renderer", "pixman", "--socket", self.name, "--control", "--no-shell-folders", "--wallpaper", "none"],
             cwd=KIT, env=env, stdout=self.log, stderr=subprocess.STDOUT)
         self.ctl, self.app = os.path.join(rt, self.name + ".control"), None
-        self.record, self.read_to, self.last = os.path.join(rt, "record.jsonl"), 0, None
+        self.record, self.read_to, self.last, self.frames = os.path.join(rt, "record.jsonl"), 0, None, []
         if not wait_for(lambda: os.path.exists(self.ctl), 15):
             raise RuntimeError("the compositor did not start: " + open(self.log_path, errors="replace").read()[-2000:])
         self.app = App(bundle=BUNDLE, size=WINDOW, n=0, painter="cpu", cwd=KIT,
@@ -84,6 +90,7 @@ class Stand:
         self.read_to += len(data)
         new = [r["view"] for r in map(json.loads, data.splitlines()) if r["k"] == "zoom"]
         self.last = new[-1] if new else self.last
+        self.frames += new
         return bool(new)
 
     def settle(self):
@@ -94,6 +101,7 @@ class Stand:
                 quiet = time.monotonic() + STILL_S
 
     def point(self, x, y):
+        self.pointer = (x, y)
         self.send("test_motion", x=self.window["x"] + x, y=self.window["y"] + y)
 
     def key(self, k):
@@ -103,6 +111,24 @@ class Stand:
     def pinch_event(self, phase, **more):
         self.send("test_pinch", phase=phase, time_us=int(time.monotonic() * 1e6), **more)
         time.sleep(0.012)
+
+    def begin(self):
+        """A pinch begins: from here on the frames are kept."""
+        self.read()
+        self.frames = self.frames[-1:]
+        self.pinch_event("begin", fingers=2)
+
+    def strays(self, about=None):
+        """How far, in pixels, the content's point under the pointer (or at `about`) went from there
+        in the frames of the pinch, at most; and in how many it was drawn."""
+        frames = [f for f in self.frames if f["pinched"]]
+        if not frames:
+            return None, 0
+        x, y = about or self.pointer
+        point = lambda f: [(at - f["content"][i]) / f["content"][2 + i] for i, at in enumerate((x, y))]
+        first = point(frames[0])
+        away = [abs(p - q) * f["content"][2 + i] * self.scale for f in frames for i, (p, q) in enumerate(zip(point(f), first))]
+        return max(away), len(frames)
 
     def pan(self, dx, dy, steps=6):
         for _ in range(steps):
@@ -167,40 +193,92 @@ def judge(s):
     """The gestures at one scale: a reading after each."""
     ok = lambda what: check(f"zoom.pixels.{s.scale}.{what}", *s.painted())
     changes = lambda *scales: [s.pinch_event("change", scale=scale) for scale in scales]
+
+    def under(what, about=None):
+        away, many = s.strays(about)
+        check(f"zoom.pixels.{s.scale}.{what}: its point stays", many > 1 and away <= 1, {"pixels": away, "frames": many})
+
+    def rests(what):
+        """Centered where it fits, to a whole pixel; no gap at an edge where it does not."""
+        c, v = s.last["content"], s.last["view"]
+        gaps = [(c[i] - v[i], v[i] + v[2 + i] - c[i] - c[2 + i]) for i in (0, 1)]
+        right = all(abs(a - b) <= 2.1 / s.scale if a + b > 0 else max(a, b) <= 1 / s.scale for a, b in gaps)
+        check(f"zoom.pixels.{s.scale}.{what}: in its place", right, {"gaps": [[round(g, 1) for g in pair] for pair in gaps]})
+
     s.point(170, 130)
     s.settle()
     fit = s.last["scale"]
     ok("fit")
-    s.pinch_event("begin", fingers=2)
+    s.begin()
     changes(1.2, 1.5, 1.83)
     ok("a pinch in, held")
+    under("a pinch in")
     if not s.last["scale"] > 1.5 * fit:
         check(f"zoom.pixels.{s.scale}.input", False, {"scale": [fit, s.last["scale"]]})
     s.pinch_event("end")
     ok("a pinch in, lifted")
-    s.pinch_event("begin", fingers=2)
+    s.begin()
     changes(1.1, 1.37)
     ok("in again, held")
+    under("in again")
     s.pinch_event("end")
     ok("in again, lifted")
     s.pan(-41.7, -23.4)
     ok("scrolled")
-    s.pinch_event("begin", fingers=2)
+    s.begin()
     changes(0.9, 0.81)
     ok("out, held")
     changes(0.6, 0.35)
     ok("out until it fits, held")
+    under("out until it fits")
+    c, v = s.last["content"], s.last["view"]
+    check(f"zoom.pixels.{s.scale}.out until it fits: not centered under the fingers",
+          abs(c[0] + c[2] / 2 - v[0] - v[2] / 2) > 10, {"content": c, "view": v})
+    s.pinch_event("end")
+    # Taken again on its way to the middle.
+    time.sleep(0.06)
+    s.begin()
+    changes(1.05, 1.2)
+    ok("taken on its way back, held")
+    under("taken on its way back")
     s.pinch_event("end")
     ok("out until it fits, lifted")
+    rests("out until it fits")
+    # Beside it: over the view's corner.
+    s.key("f")
+    s.settle()
+    s.begin()
+    changes(0.7)
+    s.pinch_event("end")
+    s.settle()
+    s.point(60, 60)
+    c = s.last["content"]
+    s.begin()
+    changes(1.1, 1.3)
+    ok("beside it, held")
+    under("beside it", (c[0] + c[2] / 2, c[1] + c[3] / 2))
+    s.pinch_event("end")
+    # At a corner, far in and out past fit: the owner's own sequence.
     s.key("1")
     ok("to 100%")
-    s.point(431, 297)
-    s.pinch_event("begin", fingers=2)
+    s.point(60, 60)
+    s.begin()
     changes(1.13, 1.31)
+    ok("over 100%, held")
     s.pinch_event("end")
     ok("over 100%, lifted")
+    rests("over 100%")
+    s.begin()
+    changes(0.7, 0.4, 0.2, 0.15)
+    ok("from a corner out past fit, held")
+    under("from a corner out past fit")
+    s.pinch_event("end")
+    ok("from a corner out past fit, lifted")
+    rests("from a corner out past fit")
+    s.point(431, 297)
     s.key("f")
     ok("back to fit")
+    rests("back to fit")
 
 
 def main():
