@@ -62,6 +62,8 @@ interface Drawn {
   readonly selected: string | undefined;
   /** Room before the first tab, which lets tabs that scroll move with the rest (see the effects). */
   readonly room?: Room;
+  /** Where the row is scrolled to in the commit that brings it. */
+  readonly scroll?: number;
   /** This commit lands with no motion: it changes what is scrolled, not what is seen. */
   readonly isLanding?: boolean;
   /** Another one for another list: its tabs are new elements, so nothing travels to them. */
@@ -206,11 +208,15 @@ const Separator = tiwi.view`
   bg-line-2
 `;
 
+// Out of the layout, so that a long title makes no tab, and no row, wider than its share.
 const TabFrame = tiwi(Pressable)`
+  absolute
+  top-0
+  bottom-0
+  start-0
+  end-0
   flex
   flex-row
-  flex-1
-  min-w-0
   items-center
   justify-center
   gap-1.5
@@ -345,6 +351,7 @@ export const Tabs: FC<TabsProps> = props => {
       const grow = () => setDrawn(last => ({
         ...last,
         isLanding: false,
+        scroll: undefined,
         room: undefined,
         entering: last.entering.filter(id => !drawn.entering.includes(id)),
       }));
@@ -352,8 +359,7 @@ export const Tabs: FC<TabsProps> = props => {
       const isAppended = added > 0 && drawn.shown.slice(-added).every(item => drawn.entering.includes(item.tab.id));
       const ahead = after - view - at;
       if (isAppended && ahead > 0 && scroller.current) {
-        setDrawn(last => ({ ...last, isLanding: true, room: { before: ahead, width: before + ahead } }));
-        native.scrollTo(scroller.current, after - view, 0);
+        setDrawn(last => ({ ...last, isLanding: true, scroll: after - view, room: { before: ahead, width: before + ahead } }));
         void notifyOnNextCommit().then(grow);
         setTimeout(grow, DRAWN_WITHIN_MS);
         return;
@@ -383,14 +389,23 @@ export const Tabs: FC<TabsProps> = props => {
       return;
     }
     const timer = setTimeout(async () => {
-      if (drawn.room && scroller.current) {
-        const at = (await native.scroll(scroller.current))?.[0] ?? 0;
-        native.scrollTo(scroller.current, Math.max(0, at - drawn.room.before), 0);
-      }
-      setDrawn(last => ({ ...last, room: undefined, isLanding: !!last.room, shown: last.shown.filter(item => !item.isGone) }));
+      const at = drawn.room && scroller.current ? (await native.scroll(scroller.current))?.[0] ?? 0 : undefined;
+      setDrawn(last => ({
+        ...last,
+        isLanding: !!last.room,
+        scroll: at === undefined || !last.room ? undefined : Math.max(0, at - last.room.before),
+        room: undefined,
+        shown: last.shown.filter(item => !item.isGone),
+      }));
     }, CLOSED_AFTER_MS);
     return () => clearTimeout(timer);
   }, [drawn.shown]);
+
+  useLayoutEffect(() => {
+    if (drawn.scroll !== undefined && scroller.current) {
+      native.scrollTo(scroller.current, drawn.scroll, 0);
+    }
+  }, [drawn.scroll]);
 
   // The selected tab is kept in view, once it has its width.
   useLayoutEffect(() => {
@@ -405,7 +420,8 @@ export const Tabs: FC<TabsProps> = props => {
   const isAlone = !!isHiddenWhenAlone && tabs.length === 1 && items.length === 1;
   const look = isPending ? drawn.selected : selected;
   const motion = isMotionReduced || drawn.isLanding ? "still" : "moving";
-  const room = drawn.room ? <Room $motion={motion} style={{ w: drawn.room.before }} /> : <Room $motion={motion} />;
+  // Always a number: a width that was never set does not move to one.
+  const room = <Room $motion={motion} style={{ w: drawn.room?.before ?? 0 }} />;
 
   const close = (id: string) => {
     const at = ids.indexOf(id);
@@ -458,7 +474,7 @@ export const Tabs: FC<TabsProps> = props => {
                     label={title} role="tab" isSelected={isSelected} isFocusable={!item.isGone} hasPressHold={false}
                     keys={onClose ? ["Delete", "Backspace"] : undefined}
                     $selected={id === look} $material={isOnMaterial && id !== look} $press={id !== look}
-                    style={isClosing ? { radius: metrics.radius, w: item.width, min_w: item.width, grow: 0, shrink: 0 } : { radius: metrics.radius }}
+                    style={isClosing ? { radius: metrics.radius, w: item.width } : { radius: metrics.radius }}
                     testID={testID && `${testID}-${id}`}
                     onPress={item.isGone ? undefined : () => onSelect(id)}
                     onKeyDown={() => {
