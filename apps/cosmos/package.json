@@ -8,6 +8,9 @@
   "kit": {
     "id": "com.rougeos.Cosmos",
     "name": "Cosmos",
+    "summary": "Browse the web with separate profiles",
+    "description": "Open a page in Personal or Studio. Each profile keeps its own browsing history and site data. Move tabs between the top and the side of the window without reloading the page.",
+    "icon": "icon.svg",
     "hasWindow": true,
     "size": [1080, 700],
     "titleBar": "hidden",
