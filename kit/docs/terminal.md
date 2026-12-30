@@ -61,10 +61,11 @@ The panel keeps its corners and its edge.
   Without a view it resolves as with one, when there is room. At `reset()`, and when the hook goes, every
   pending `write` resolves at once, and its bytes that were not yet parsed are dropped. A `write` after
   the hook is gone resolves at once and does nothing.
-- **When the view goes**, the focus is taken, typed input that waits is dropped and a call of `onResize`
-  that is out is forgotten. A call of `onInput` that is out stays out and its answer counts, so nothing
-  passes it; if it carried typed input and answers `"full"`, that input is dropped with the rest. A long
-  paste that is still going is cut there.
+- **When the view goes**, the focus is taken and a call of `onResize` that is out is forgotten. One input
+  (a paste, a key) goes whole or not at all: typed input of which `onInput` has taken nothing is dropped,
+  also the one whose first piece is out and then answers `"full"`, and one of which a piece was taken is
+  finished, in order, before anything else is sent. A call of `onInput` that is out stays out and its
+  answer counts.
 - **Nothing from before a reset is heard after it.** A call, an answer or a copy that was still on its way
   to the app at `reset()` is dropped: no old keys, answer, size or clipboard text reach a new session.
   Nothing said to a view that is gone is heard by the next one.

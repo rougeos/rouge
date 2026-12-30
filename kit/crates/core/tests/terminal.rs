@@ -1097,3 +1097,81 @@ fn a_size_that_was_not_told_is_told_to_the_next_view() {
     assert!(ticket > latest);
     assert_eq!(told, Call::Resize(size(30, 7)));
 }
+
+/// A bracketed paste of more than one piece, the view gone while its first is out, and a question
+/// of the program's waiting behind it. Gives the number of the first piece's call and what it held.
+fn paste_whose_view_goes(t: &Terminal, heard: &Receiver<News>) -> (u64, Vec<u8>) {
+    t.go_live();
+    t.write(b"mode paste on\nt ready\n".to_vec());
+    assert_eq!(heard.recv_timeout(WAIT).expect("the title"), News::Title("ready".into()));
+    t.paste(&"x".repeat(PIECE + 10));
+    let (ticket, Call::Input(first)) = call(heard) else { panic!("no paste") };
+    t.set_view(false);
+    t.write(b"q\nt asked\n".to_vec());
+    assert_eq!(heard.recv_timeout(WAIT).expect("the title"), News::Title("asked".into()));
+    (ticket, first)
+}
+
+#[test]
+fn a_paste_that_has_begun_is_finished_before_anything_else() {
+    let (t, heard) = terminal(20, 5);
+    let (ticket, first) = paste_whose_view_goes(&t, &heard);
+    t.answered(ticket, Took::Written);
+    let (ticket, Call::Input(rest)) = call(&heard) else { panic!("no rest") };
+    // A later piece that is not taken is tried again.
+    t.answered(ticket, Took::Full);
+    assert_eq!(call(&heard), (ticket, Call::Input(rest.clone())));
+    t.answered(ticket, Took::Written);
+    assert_eq!([first, rest].concat(), format!("\x1b[200~{}\x1b[201~", "x".repeat(PIECE + 10)).into_bytes());
+    let (ticket, sent) = call(&heard);
+    assert_eq!(sent, Call::Input(b"answer\n".to_vec()));
+    t.answered(ticket, Took::Written);
+    quiet(&heard);
+}
+
+#[test]
+fn a_paste_of_which_nothing_was_taken_is_dropped_whole() {
+    // Not taken after the view went, and waiting to be made again when it goes.
+    for waits_as_the_view_goes in [false, true] {
+        let (t, heard) = terminal(20, 5);
+        let (mut ticket, _) = paste_whose_view_goes(&t, &heard);
+        if waits_as_the_view_goes {
+            t.set_view(true);
+            t.answered(ticket, Took::Written);
+            // The rest of that one, and then a second paste that is not taken.
+            let (rest, _) = call(&heard);
+            t.answered(rest, Took::Written);
+            let (answer, _) = call(&heard);
+            t.answered(answer, Took::Written);
+            t.paste(&"y".repeat(PIECE + 10));
+            ticket = call(&heard).0;
+            t.answered(ticket, Took::Full);
+            t.set_view(false);
+            t.write(b"q\n".to_vec());
+        } else {
+            t.answered(ticket, Took::Full);
+        }
+        let (answer, sent) = loop {
+            // A retry of the paste may have been told before the view went.
+            let next = call(&heard);
+            if next.0 != ticket {
+                break next;
+            }
+            t.answered(ticket, Took::Full);
+        };
+        assert_eq!(sent, Call::Input(b"answer\n".to_vec()), "{waits_as_the_view_goes}");
+        t.answered(answer, Took::Written);
+        quiet(&heard);
+    }
+}
+
+#[test]
+fn a_reset_sends_nothing_more_of_a_paste_that_has_begun() {
+    let (t, heard) = terminal(20, 5);
+    let (ticket, _) = paste_whose_view_goes(&t, &heard);
+    t.reset();
+    t.go_live();
+    t.answered(ticket, Took::Written);
+    quiet(&heard);
+}
+
