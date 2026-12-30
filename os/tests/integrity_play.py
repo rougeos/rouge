@@ -3976,6 +3976,12 @@ def t_play():
             rc_a == 0 and again_w["Cosmos"] and "Rouge article two" in (again_tab or "") and again.get("second.html", 0) >= 1)
         browser_end()
         rc_c, o_c = rcrun("python3 -I /run/g7/cosmos-guest.py unserve", timeout=120, lines=5)
+        # The three loads, each as the tab's label and the requests the server has had for that page.
+        loads = [f"load 1, first article: tab {tab!r}, requests {first.get('first.html')}",
+                 f"load 2, second article with no network: tab {offline_tab!r}, requests {offline.get('second.html')}",
+                 f"load 3, second article with it again: tab {again_tab!r}, requests {again.get('second.html')}"]
+        print("\n".join(loads), flush=True)
+        ev.append("--- Cosmos's three loads\n" + "\n".join(loads))
         ev.append(f"--- Cosmos: server (rc {rc_v}) {o_v}\n--- typed {typed!r}, tab {tab!r}, green pixels {green_before} -> {shown}, "
                   f"asked {first}; windows: {json.dumps(windows_then)[:1500]}\n--- its sandbox (rc {rc_i})\n{o_i}\n"
                   f"--- with no network (rc {rc_n}) {o_n}: typed {typed_offline!r}, tab {offline_tab!r}, asked {offline}\n"
