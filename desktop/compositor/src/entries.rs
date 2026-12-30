@@ -83,6 +83,10 @@ pub struct Entry {
     /// It was, and the person took the offer: it comes back like any other.
     #[serde(skip)]
     pub is_taken: bool,
+    /// The number of its picture (restart_pictures.rs). Written only where there is one, so that
+    /// a version of before reads the file where there is none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<u64>,
 }
 
 fn is_first(desktop: &usize) -> bool {
@@ -480,6 +484,7 @@ pub fn longest() -> Vec<Entry> {
         place: k.place.clone(),
         desktop: usize::MAX,
         had_keyboard: false,
+        picture: None,
         aside: Some(u64::MAX),
         is_taken: false,
     };
@@ -508,7 +513,7 @@ mod tests {
     /// `app/window`, with a star behind it: it had the keyboard.
     fn entry(of: &str) -> Entry {
         let (app, window) = of.trim_end_matches('*').split_once('/').unwrap();
-        Entry { app: app.into(), name: Some(name(window)), place: place(), desktop: 0, had_keyboard: of.ends_with('*'), aside: None, is_taken: false }
+        Entry { app: app.into(), name: Some(name(window)), place: place(), desktop: 0, had_keyboard: of.ends_with('*'), aside: None, is_taken: false, picture: None }
     }
 
     fn all(of: &[&str]) -> Vec<Entry> {

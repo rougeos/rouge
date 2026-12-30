@@ -62,6 +62,9 @@ pub struct Verdict {
     pub is_terminal: bool,
     /// For game mode (game.rs), whichever keys it is told.
     pub is_game: bool,
+    /// For the pictures kept over a restart (restart_pictures.rs): the entry was read and
+    /// is neither a web browser's nor one of security. False in any doubt.
+    pub is_pictured: bool,
 }
 
 /// The modifiers a client is told with a key held.
@@ -119,6 +122,12 @@ impl Translate {
     /// Whether the installed entry of a Flatpak app says that it is a game.
     pub fn is_game(&self, app: &App) -> bool {
         app.engine.as_deref() == Some(FLATPAK) && key_of(app).and_then(|key| self.known.get(&key)).is_some_and(|(_, said)| said.is_game)
+    }
+
+    /// Whether what its launcher file says lets an app be pictured. None: not known.
+    pub fn is_kind_pictured(&self, app: &App) -> Option<bool> {
+        let key = key_of(app).filter(|_| app.engine.as_deref() == Some(FLATPAK))?;
+        self.known.get(&key).map(|(_, said)| said.is_pictured)
     }
 }
 
@@ -204,7 +213,9 @@ fn verdict(installations: &[PathBuf], id: &str) -> Verdict {
         let categories = value(&entry, "Desktop Entry", "Categories").unwrap_or_default();
         let is_in = |category| categories.split(';').any(|c| c == category);
         let is_translated = value(&metadata, GROUP, KEY) != Some("true");
-        return Verdict { is_translated, is_terminal: is_translated && is_in("TerminalEmulator"), is_game: is_in("Game") };
+        let types = value(&entry, "Desktop Entry", "MimeType").unwrap_or_default();
+        let is_pictured = crate::restart_pictures::is_kind_pictured(categories, types);
+        return Verdict { is_translated, is_terminal: is_translated && is_in("TerminalEmulator"), is_game: is_in("Game"), is_pictured };
     }
     Verdict::default()
 }
@@ -417,18 +428,22 @@ mod tests {
         app(&person, "org.a.Twice", "[X-Rouge]\nfollows-shortcut-key=true\n", "");
         app(&system, "org.a.Twice", "[Application]\n", "");
         let folders = [person, system];
-        let translated = Verdict { is_translated: true, ..Verdict::default() };
+        // (A web browser has no kept picture, nor one whose entry was not read.)
+        app(&system, "org.a.Web", "[Application]\n", "Network;WebBrowser;");
+        let read = Verdict { is_pictured: true, ..Verdict::default() };
+        let translated = Verdict { is_translated: true, ..read };
         for (id, want) in [
             ("org.a.Plain", translated),
-            ("org.a.Follows", Verdict::default()),
+            ("org.a.Follows", read),
+            ("org.a.Web", Verdict { is_pictured: false, ..translated }),
             ("org.a.Other", translated),
             ("org.a.Terminal", Verdict { is_terminal: true, ..translated }),
             ("org.a.Game", Verdict { is_game: true, ..translated }),
-            ("org.a.GameFollows", Verdict { is_game: true, ..Verdict::default() }),
+            ("org.a.GameFollows", Verdict { is_game: true, ..read }),
             ("org.a.GameTool", translated),
             ("org.a.NoEntry", Verdict::default()),
             ("org.a.Huge", Verdict::default()),
-            ("org.a.Twice", Verdict::default()),
+            ("org.a.Twice", read),
             ("org.a.Absent", Verdict::default()),
             ("../system/app/org.a.Plain", Verdict::default()),
             ("..", Verdict::default()),

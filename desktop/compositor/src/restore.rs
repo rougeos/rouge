@@ -62,6 +62,9 @@
 //! - **One clock:** the date is that of the start with our own time since, so that a
 //!   clock that is set meanwhile changes nothing here.
 //! - **What is written of all this,** and when, is disk.rs's.
+//! - **The windows' pictures** (restart_pictures.rs) are taken as the login service says
+//!   that the machine restarts or shuts down, and at no other end. No app is started
+//!   before those of the last session are read and gone from the disk.
 //! - **The desktop's program says back** (`Say`) which app it has started and which
 //!   it could not, and what the person wants: the offer opened or dismissed, the
 //!   setting, and whether the end that is coming keeps the open windows. That last
@@ -328,6 +331,10 @@ impl Comp {
             self.places_opened();
             tracing::warn!("the last session's record is not read after {} ms", FIRST.as_millis());
         }
+        // (With no record, nothing names them: they go.)
+        if !self.restore.is_kept() {
+            self.restart_pictures.read(Vec::new(), (0, 0));
+        }
     }
 
     /// The session is in front, and its input devices are open. The first time.
@@ -406,6 +413,12 @@ impl Comp {
         r.disk.opened(kept, guard, is_written);
         r.disk.is_lost = is_lost;
         r.tries();
+        // Those that come back by themselves want their picture; the others' go. With Shift
+        // held or the setting off that is none of them.
+        let wanted = r.entries.all().iter().filter(|e| !e.is_aside() && !r.is_held_off).filter_map(|e| e.picture).collect();
+        let most = self.picture_most();
+        self.restart_pictures.read(wanted, most);
+        let r = &mut self.restore;
         // (All of them, seen or not: each that is here is not to come again.)
         let open = self.entries_of(|_| true);
         let r = &mut self.restore;
@@ -423,6 +436,16 @@ impl Comp {
             tracing::info!("the apps of the last session are offered");
         }
         true
+    }
+
+    /// The pictures' thread has said something: what waits for it is looked at again.
+    pub fn restore_changed(&mut self) {
+        self.restore.is_changed = true;
+    }
+
+    /// Frees the pictures of the windows that are here, or will not come.
+    pub fn pictures_follow(&mut self) {
+        self.restart_pictures.follow(self.restore.entries.all());
     }
 
     /// After each turn of the loop.
@@ -448,6 +471,7 @@ impl Comp {
             tracing::warn!("the session was to end and has not: what is open is kept again");
             self.end_is_over(true);
         }
+        self.pictures_follow();
         self.questions_answered(now);
         self.held_answered(now);
         let r = &mut self.restore;
@@ -471,7 +495,8 @@ impl Comp {
         } else {
             [r.entries.due().filter(|_| r.is_in_front), Some(r.settles).filter(|at| now < *at)]
         };
-        let due = of_who_waits.chain(of_its_own.into_iter().flatten()).min();
+        let of_pictures = self.restart_pictures.due(Instant::now()).filter(|_| !r.answers.is_empty()).map(|at| now + at.saturating_duration_since(Instant::now()) * r.speed.unwrap_or(1));
+        let due = of_who_waits.chain(of_its_own.into_iter().flatten()).chain(of_pictures).min();
         self.restore_waits(due, now);
         let told = self.restore_told();
         if told != self.restore.told {
@@ -512,6 +537,7 @@ impl Comp {
         } else {
             true
         };
+        let is_told = is_told && self.restart_pictures.due(Instant::now()).is_none();
         let r = &mut self.restore;
         for (_, answer) in r.answers.extract_if(.., |(until, _)| is_told || now >= *until) {
             answer();
@@ -552,7 +578,9 @@ impl Comp {
     /// guard for it is on the disk, or cannot be written (disk.rs).
     pub fn restore_told(&self) -> serde_json::Value {
         let r = &self.restore;
-        let starts = if r.is_in_front && r.disk.may_start(&r.end) { r.entries.starts() } else { Vec::new() };
+        // (No app before the last session's pictures are gone from the disk.)
+        let may_start = r.is_in_front && r.disk.may_start(&r.end) && !self.restart_pictures.is_reading();
+        let starts = if may_start { r.entries.starts() } else { Vec::new() };
         serde_json::json!({ "on": r.is_on(), "start": starts, "offer": r.entries.offered() })
     }
 
@@ -573,6 +601,14 @@ impl Comp {
             return;
         }
         let commands = self.activation.presses.commands();
+        // The setting off: no picture is wanted any more, on the disk or in memory. The box
+        // without its tick, said after the end was: what was taken for it goes.
+        if said.contains(&Say::Setting(false)) {
+            self.restart_pictures.forget();
+        }
+        if self.restore.is_ending() && said.contains(&Say::End(false)) {
+            self.restart_pictures.clear();
+        }
         let r = &mut self.restore;
         let now = r.now();
         // (As the session ends there is no offer to be seen.)
@@ -685,6 +721,8 @@ impl Comp {
         self.restore.is_changed = true;
         self.restore.went.comes(&app, name.as_ref());
         let entry = self.restore.entries.is_here(&app, name.as_ref(), now)?;
+        // (Before the frame that shows the window.)
+        self.pictures_follow();
         // (One with a name has it back already, unless its place had to go for another's.)
         if sessions::with(w, |s| s.is_returned) != Some(true)
             && let Some([x, y, ..]) = entry.place.rect
@@ -754,7 +792,7 @@ impl Comp {
         if name.is_none() && client.as_ref().is_some_and(has_named) {
             return None;
         }
-        Some(Entry { app, name, place: self.place_now(w)?, desktop: self.desktop_position(w), had_keyboard, aside: None, is_taken: false })
+        Some(Entry { app, name, place: self.place_now(w)?, desktop: self.desktop_position(w), had_keyboard, aside: None, is_taken: false, picture: None })
     }
 
     /// The window that has the keyboard, or gets it back: from the desktop's own
@@ -843,6 +881,9 @@ impl Comp {
         let now = self.restore.now();
         self.places_noted(true);
         let open = self.entries_open();
+        // Only the login service's word can be taken back, and it alone is of a restart or a
+        // shutdown (ending.rs has the sign-out's).
+        let windows = if is_final { Vec::new() } else { self.entries_with_windows() };
         let (r, places) = (&mut self.restore, self.sessions.places());
         if let End::Told(then) = &mut r.end {
             then.entries = Entries::joined(std::mem::take(&mut then.entries), open);
@@ -861,6 +902,25 @@ impl Comp {
         r.ends_until = now + STAYS;
         r.answers.push((now + within, answer));
         r.tries();
+        if is_final || !self.restore.is_kept() {
+            return;
+        }
+        let is_kept = self.restore.is_on() && self.restore.keeps_open.is_none_or(|(_, on)| on);
+        let End::Told(mut then) = std::mem::take(&mut self.restore.end) else { return };
+        if is_kept {
+            self.pictures_take(&mut then.entries, &windows);
+        } else {
+            then.entries.iter_mut().for_each(|e| e.picture = None);
+            self.restart_pictures.clear();
+        }
+        self.restore.end = End::Told(then);
+    }
+
+    /// The open windows that come back, each with its entry.
+    fn entries_with_windows(&self) -> Vec<(Window, Entry)> {
+        let name_of = |w: &Window| sessions::with(w, |s| s.last_name()).flatten();
+        let all = self.windows().rev().filter(|w| is_to_come_back(w));
+        all.filter_map(|w| Some((w.clone(), self.entry_of(w, name_of(w), false)?))).collect()
     }
 
     /// The word is taken back: nothing was ended by it.
@@ -879,6 +939,8 @@ impl Comp {
         let End::Told(then) = std::mem::take(&mut r.end) else { return };
         r.stands = false;
         let is_kept = r.keeps_open.take().is_none_or(|(_, on)| on) && r.is_on();
+        // Called off: what was taken for it goes at once.
+        self.restart_pictures.clear();
         // (Nobody could be started meanwhile.)
         let now = r.now();
         r.entries.begins(now);

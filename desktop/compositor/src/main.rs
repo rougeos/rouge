@@ -100,6 +100,7 @@ mod ready;
 mod recognize;
 mod record;
 mod render;
+mod restart_pictures;
 mod restore;
 mod row;
 mod sandbox;
@@ -740,6 +741,13 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     let record = folder.and_then(|dir| record::start(dir, date, slow, move || tells.ping()));
     state.sessions.start(screen, record.is_some());
     state.restore.start(record, date);
+    // Where the windows' pictures are kept over a restart. A build for people has nowhere
+    // until it is settled who can read them there, and takes none.
+    #[cfg(feature = "test-hooks")]
+    if let Some(dir) = test_hooks::var_os(Hook::Pictures).map(PathBuf::from) {
+        let store = restart_pictures::folder::Folder::new(dir).map_err(|e| format!("the pictures' folder: {e}"))?;
+        restart_pictures::start(&mut state, Box::new(store)).map_err(|e| format!("the pictures' thread: {e}"))?;
+    }
     // Who says that the session ends. (Without them our own order to stop is the word.)
     let is_session = notify.is_some();
     state.manager = session::Manager::new(notify);

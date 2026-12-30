@@ -466,6 +466,7 @@ pub mod tests {
             place: place(),
             desktop: 1,
             had_keyboard: true,
+            picture: None,
             aside: Some(DATE),
             is_taken: false,
         };

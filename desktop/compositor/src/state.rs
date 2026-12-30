@@ -529,6 +529,8 @@ pub struct Comp {
     pub sessions: crate::sessions::Sessions,
     /// The last session's windows, as they come back (T426).
     pub restore: crate::restore::Restore,
+    /// Their windows' pictures (T426).
+    pub restart_pictures: crate::restart_pictures::Pictures,
     /// Who tells that the session ends (ending.rs).
     pub callers: crate::ending::Callers,
     _waiting: smithay::reexports::wayland_server::backend::GlobalId,
@@ -810,6 +812,7 @@ impl Comp {
             app_menu: None,
             sessions,
             restore: Default::default(),
+            restart_pictures: Default::default(),
             callers: Default::default(),
             _waiting: waiting,
             text,

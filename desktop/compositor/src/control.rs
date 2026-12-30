@@ -61,6 +61,8 @@
 //!                       the old way, by one more step, to hold it against the new
 //!   {"cmd":"set_material","on":true,"stops_at_two":false}  the blur's picture
 //!                       half of each side, not a quarter, to hold the two together
+//!   {"cmd":"kept_cost","copies":1}  what an end's pictures of the open windows would take
+//!                       (restart_pictures.rs): the card, the packing, the disk
 //!   {"cmd":"card_times","mode":"steps"}  what frames cost the card, step by
 //!                       step (card_times.rs); "one": one query round the whole
 //!                       pass; "off" as at the start; no mode: the readings.
@@ -530,6 +532,9 @@ enum Request {
     /// mode. `calls`: each pass makes what one blur asks of the driver, on a picture of next to
     /// nothing. Either, said, forgets every reading too.
     CardTimes { mode: Option<crate::card_times::Mode>, slow: Option<bool>, calls: Option<bool> },
+    /// What the pictures of the open windows would take at an end (restart_pictures.rs),
+    /// `copies` of each: the card's time, the packing's and the disk's. Nothing is kept.
+    KeptCost { copies: Option<u32> },
 }
 
 struct Conn {
@@ -1350,6 +1355,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             v["on_disk"] = json!(state.restore.is_kept());
             v["due"] = json!(v["due"] == true || state.restore.is_busy());
             v["restore"] = state.restore_report();
+            v["pictures"] = state.restart_pictures.report();
             v["ok"] = json!(true);
             v
         }
@@ -1688,6 +1694,13 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             let scale = state.scale(state.main_screen());
             let set = is_set.then(|| (mode.unwrap_or_default(), slow == Some(true), (calls == Some(true)).then_some(scale)));
             json!({"ok": true, "times": state.backend.card_times(set)})
+        }
+        Request::KeptCost { copies } => {
+            let dir = std::env::var_os("XDG_CACHE_HOME").map(std::path::PathBuf::from).or_else(|| std::env::var_os("HOME").map(|home| std::path::PathBuf::from(home).join(".cache")));
+            match dir.ok_or_else(|| "neither XDG_CACHE_HOME nor HOME says where".to_string()).and_then(|dir| state.pictures_cost(copies.unwrap_or(1), &dir)) {
+                Ok(cost) => json!({"ok": true, "cost": cost}),
+                Err(e) => json!({"ok": false, "error": e}),
+            }
         }
         Request::Bench { frames, reblur, watched, output } => match shown_screen(state, output.as_deref())
             .and_then(|screen| state.bench_frames(screen, frames.min(500), reblur.unwrap_or(false), watched.unwrap_or(false)))
