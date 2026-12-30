@@ -320,6 +320,9 @@ pub struct Comp {
     pub grab_cursor: Option<&'static str>,
     /// What the pointer shows this frame (cursor.rs, `cursor_prepare`).
     pub cursor_draw: crate::cursor::Draw,
+    /// Our cursors from the image's theme, for when the painter has none
+    /// (theme_cursor.rs, T2741).
+    pub cursor_theme: crate::theme_cursor::Theme,
     /// The cursor debug mark (cursor.rs, T106): off unless switched on.
     pub cursor_mark: crate::cursor::Mark,
     /// Our cursor theme's pictures, recognized in a client's cursor
@@ -724,6 +727,7 @@ impl Comp {
             cursor_status: CursorImageStatus::default_named(),
             grab_cursor: None,
             cursor_draw: Default::default(),
+            cursor_theme: Default::default(),
             cursor_mark: Default::default(),
             pictures: crate::recognize::Pictures::off(),
             drag: None,

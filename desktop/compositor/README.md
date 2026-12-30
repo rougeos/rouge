@@ -1231,7 +1231,8 @@ shares no build with the renderer.
   spinner cursors turning at the display's rate from the painter's spinner sheet; at scale 1, 1.5
   and 2, each checked; a client's own surface
   cursor as it is, unless it is a picture from our cursor theme, which is drawn as our cursor of
-  that kind (T106, D218, `--cursor-theme`); and without a painter, the built-in arrow.
+  that kind (T106, D218, `--cursor-theme`); while the painter has none to give (no painter, a dead
+  one, one still asked), ours from that theme, and the built-in arrow where it cannot be read (T2741).
 - **A window handled without its app** (task T120, D202, [docs/window-frames.md](docs/window-frames.md)).
   A window is moved from its frame, and from the drag region its app declared, which the
   compositor handles itself, so both work on a window whose app reads nothing. There is no key
