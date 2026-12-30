@@ -21,8 +21,9 @@ export type SessionEvent =
   | { readonly kind: "disconnected" };
 
 /** One reader per attachment. During replay the control may draw but must never reply.
+ * Await each push before supplying another chunk. A synchronous sink consumes it inline.
  * A malformed frame or a lost stream calls for listing sessions again. Only ENDED proves exit. */
-export function sessionReader(onEvent: (event: SessionEvent) => void) {
+export function sessionReader(onEvent: (event: SessionEvent) => void | Promise<void>) {
   const header = new Uint8Array(HEADER);
   const view = new DataView(header.buffer);
   let phase: "initial" | "replay" | "live" | "closed" = "initial";
@@ -32,7 +33,7 @@ export function sessionReader(onEvent: (event: SessionEvent) => void) {
   function disconnect() {
     if (phase !== "closed") {
       phase = "closed";
-      onEvent({ kind: "disconnected" });
+      return onEvent({ kind: "disconnected" });
     }
   }
 
@@ -58,30 +59,25 @@ export function sessionReader(onEvent: (event: SessionEvent) => void) {
         const rows = grid.getUint16(0, true);
         const columns = grid.getUint16(2, true);
         if (!rows || !columns) {
-          disconnect();
-          return;
+          return disconnect();
         }
         if (phase === "initial") {
           phase = "replay";
         }
-        onEvent({ kind: "size", rows, columns, isReplay: phase === "replay" });
-        break;
+        return onEvent({ kind: "size", rows, columns, isReplay: phase === "replay" });
       }
       case OUTPUT:
-        onEvent({ kind: "output", bytes, isReplay: phase === "replay" });
-        break;
+        return onEvent({ kind: "output", bytes, isReplay: phase === "replay" });
       case REPLAYED:
         phase = "live";
-        onEvent({ kind: "replayed" });
-        break;
+        return onEvent({ kind: "replayed" });
       case ENDED:
         phase = "closed";
-        onEvent({ kind: "ended", waitStatus: new DataView(bytes.buffer).getUint32(0, true) });
-        break;
+        return onEvent({ kind: "ended", waitStatus: new DataView(bytes.buffer).getUint32(0, true) });
     }
   }
 
-  function push(bytes: Uint8Array) {
+  async function push(bytes: Uint8Array) {
     let at = 0;
     while (at < bytes.length && phase !== "closed") {
       const count = Math.min(bytes.length - at, target.length - filled);
@@ -96,8 +92,7 @@ export function sessionReader(onEvent: (event: SessionEvent) => void) {
       if (target === header) {
         const length = view.getUint32(1, true);
         if (!accepts(kind, length)) {
-          disconnect();
-          return;
+          return disconnect();
         }
         target = new Uint8Array(length);
         if (length > 0) {
@@ -106,11 +101,16 @@ export function sessionReader(onEvent: (event: SessionEvent) => void) {
       }
       const payload = target;
       target = header;
-      deliver(kind, payload);
+      const pending = deliver(kind, payload);
+      if (pending && typeof pending.then === "function") await pending;
     }
   }
 
-  return { push, disconnect };
+  function close() {
+    phase = "closed";
+  }
+
+  return { push, disconnect, close };
 }
 
 function frame(kind: number, length: number) {

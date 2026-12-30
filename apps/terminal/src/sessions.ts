@@ -145,7 +145,8 @@ export interface SessionWindow {
   readonly size: () => Size;
   /** Reset the control for each new replay. Writes stay disabled until replayed. */
   readonly onAttach: (attachment: Attachment) => void;
-  readonly onEvent: (event: Exclude<SessionEvent, { kind: "ended" }>) => void;
+  /** Return the control’s write promise to hold back even the next frame in this read. */
+  readonly onEvent: (event: Exclude<SessionEvent, { kind: "ended" }>) => void | Promise<void>;
   readonly onRefresh: (environments: readonly Environment[]) => void;
 }
 
@@ -154,12 +155,27 @@ async function follow(stream: ServiceStream, window: SessionWindow): Promise<End
   let detaching: Promise<StreamWrite> | undefined;
   let isLive = false;
   let isWriting = false;
+  let release: (() => void) | undefined;
   const reader = sessionReader(event => {
     if (end || window.signal.aborted) return;
     if (event.kind === "ended" || event.kind === "disconnected") end = event;
     if (event.kind === "replayed") isLive = true;
-    if (event.kind !== "ended") window.onEvent(event);
+    if (event.kind === "ended") return;
+    const pending = window.onEvent(event);
+    if (!pending || typeof pending.then !== "function") return;
+    // Keep only the current waiter. Racing each frame against a shared cancellation
+    // promise would retain a reaction per frame until the window closes.
+    return new Promise<void>((resolve, reject) => {
+      pending.then(resolve, reject);
+      if (window.signal.aborted || end?.kind === "detached") resolve();
+      else release = resolve;
+    }).finally(() => { release = undefined; });
   });
+
+  function stopReading() {
+    reader.close();
+    release?.();
+  }
 
   async function write(frames: Iterable<Uint8Array>): Promise<StreamWrite> {
     if (end || window.signal.aborted) return "over";
@@ -178,13 +194,21 @@ async function follow(stream: ServiceStream, window: SessionWindow): Promise<End
     }
   }
 
+  window.signal.addEventListener("abort", stopReading);
   try {
     window.onAttach({
       input: bytes => write(inputFrames(bytes)),
       resize: (rows, columns) => write([resizeFrame(rows, columns)]),
       detach: async () => {
+        // A pending disconnect notification can still be cancelled before reconnect.
+        if (end?.kind === "disconnected") {
+          end = { kind: "detached" };
+          stopReading();
+          return;
+        }
         if (end) return;
         end = { kind: "detached" };
+        stopReading();
         detaching = stream.write(detachFrame());
         await detaching;
         stream.close();
@@ -192,13 +216,16 @@ async function follow(stream: ServiceStream, window: SessionWindow): Promise<End
     });
     while (!end && !window.signal.aborted) {
       const read = await stream.read();
-      if (read.kind === "bytes") reader.push(read.bytes);
-      else reader.disconnect();
+      if (read.kind === "bytes") await reader.push(read.bytes);
+      else await reader.disconnect();
     }
     // detach may have been requested synchronously inside onAttach or onEvent.
     if (detaching) await detaching;
     return end ?? { kind: "detached" };
   } finally {
+    end ??= { kind: "detached" };
+    window.signal.removeEventListener("abort", stopReading);
+    stopReading();
     stream.close();
   }
 }

@@ -94,3 +94,22 @@ test("a paste splits at 1 MiB with neither lost nor repeated bytes", () => {
   assert.deepEqual([...parts[1]], [0, 2, 0, 0, 0, 66, 67]);
   assert.deepEqual([...inputFrames(new Uint8Array())], []);
 });
+
+test("a single read pauses before each next frame, including the replay boundary", async () => {
+  const events = [];
+  const first = Promise.withResolvers();
+  const second = Promise.withResolvers();
+  const reader = sessionReader(event => {
+    events.push(event.kind);
+    if (event.kind === "output") return events.length === 2 ? first.promise : second.promise;
+  });
+  const output = [1, 1, 0, 0, 0, 65];
+  const done = reader.push(Uint8Array.from([...size, ...output, ...output, ...replayed, ...ended]));
+  assert.deepEqual(events, ["size", "output"]);
+  first.resolve();
+  await first.promise;
+  assert.deepEqual(events, ["size", "output", "output"]);
+  second.resolve();
+  await done;
+  assert.deepEqual(events, ["size", "output", "output", "replayed", "ended"]);
+});

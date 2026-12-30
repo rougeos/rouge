@@ -196,3 +196,97 @@ test("detach from onAttach sends a frame without waiting for history", async t =
   assert.deepEqual(await attachSession(pair, hooks), { kind: "detached" });
   assert.deepEqual(await detached.promise, [3, 0, 0, 0, 0]);
 });
+
+const history = [1, 1, 0, 0, 0, 65];
+
+test("another read cannot enable input or deliver live output while history is pending", async t => {
+  const server = Promise.withResolvers();
+  await service(t, socket => {
+    socket.write(open(grid, history));
+    server.resolve(socket);
+  });
+  const started = Promise.withResolvers();
+  const rendered = Promise.withResolvers();
+  const events = [];
+  const hooks = window();
+  let writer;
+  hooks.onAttach = attachment => { writer = attachment; };
+  hooks.onEvent = event => {
+    events.push(event.kind);
+    if (event.kind === "output" && event.isReplay) {
+      started.resolve();
+      return rendered.promise;
+    }
+  };
+  const finished = attachSession(pair, hooks);
+  await started.promise;
+  const socket = await server.promise;
+  socket.end(Buffer.from([...ready, ...history, ...exit]));
+  await once(socket, "finish");
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(events, ["size", "output"]);
+  assert.equal(await writer.input(Uint8Array.of(3)), "full");
+  rendered.resolve();
+  assert.deepEqual(await finished, { kind: "ended", waitStatus: 768 });
+  assert.deepEqual(events, ["size", "output", "replayed", "output"]);
+});
+
+for (const action of ["abort", "detach", "reject"]) {
+  test(action + " while the control is full releases the attachment and skips remaining frames", async t => {
+    const closed = Promise.withResolvers();
+    const calls = await service(t, socket => {
+      socket.on("close", closed.resolve);
+      socket.on("data", () => {});
+      socket.write(open(grid, history, ready, history, exit));
+    });
+    const controller = new AbortController();
+    const hooks = window();
+    hooks.signal = controller.signal;
+    const started = Promise.withResolvers();
+    const rendered = Promise.withResolvers();
+    const events = [];
+    let writer;
+    hooks.onAttach = attachment => { writer = attachment; };
+    hooks.onEvent = event => {
+      events.push(event.kind);
+      if (event.kind === "output") {
+        started.resolve();
+        return rendered.promise;
+      }
+    };
+    const finished = attachSession(pair, hooks);
+    await started.promise;
+    if (action === "reject") {
+      rendered.reject(new Error("control closed"));
+      await assert.rejects(finished, /control closed/);
+    } else {
+      if (action === "abort") controller.abort();
+      else await writer.detach();
+      assert.deepEqual(await finished, { kind: "detached" });
+      rendered.reject(new Error("late rejection"));
+    }
+    await closed.promise;
+    assert.equal(await writer.input(Uint8Array.of(3)), "over");
+    assert.deepEqual(events, ["size", "output"]);
+    assert.equal(calls.length, 1);
+  });
+}
+
+test("detach cancels a pending disconnect notification before any reconnect", async t => {
+  const calls = await service(t, socket => socket.end(open(grid)));
+  const hooks = window();
+  let writer;
+  hooks.onAttach = attachment => { writer = attachment; };
+  const started = Promise.withResolvers();
+  const handling = Promise.withResolvers();
+  hooks.onEvent = event => {
+    if (event.kind !== "disconnected") return;
+    started.resolve();
+    return handling.promise;
+  };
+  const finished = attachSession(pair, hooks);
+  await started.promise;
+  await writer.detach();
+  assert.deepEqual(await finished, { kind: "detached" });
+  assert.equal(calls.length, 1);
+});
