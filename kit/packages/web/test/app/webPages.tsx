@@ -85,7 +85,7 @@ const App: FC = () => {
         <Button testID="opens" onPress={() => page.go("stand-in:shown,opens")}>Opens</Button>
         <Button testID="back" onPress={() => page.back()}>Back</Button>
         <Button testID="forward" onPress={() => page.forward()}>Forward</Button>
-        <Button testID="close" onPress={() => page.close()}>Close</Button>
+        <Button testID="close" onPress={() => { page.close(); opened?.close(); }}>Close</Button>
         <Button testID="taking" onPress={() => setTaking((is) => !is)}>Take new pages</Button>
         <Button testID="quit" onPress={() => quit()}>Quit</Button>
       </Line>
