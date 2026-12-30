@@ -178,9 +178,10 @@ type Calls = Arc<Mutex<HashMap<String, usize>>>;
 struct Answering(Calls, String);
 
 impl Answering {
-    fn of(calls: &Calls, sender: &str) -> Option<Answering> {
+    /// A place for `key`, which has OF_ONE of them, of `in_all`.
+    fn of(calls: &Calls, sender: &str, in_all: usize) -> Option<Answering> {
         let mut held = calls.lock().unwrap();
-        if held.values().sum::<usize>() >= AT_ONCE || held.get(sender).is_some_and(|&n| n >= OF_ONE) {
+        if held.values().sum::<usize>() >= in_all || held.get(sender).is_some_and(|&n| n >= OF_ONE) {
             return None;
         }
         *held.entry(sender.to_owned()).or_default() += 1;
@@ -201,6 +202,9 @@ impl Drop for Answering {
 pub struct Development {
     socket: PathBuf,
     running: Commands,
+    /// The calls being answered by the caller's name at the bus, and by its
+    /// process.
+    names: Calls,
     calls: Calls,
     /// The last number that a caller was given: never one of two commands.
     last: Mutex<u32>,
@@ -208,7 +212,7 @@ pub struct Development {
 
 impl Development {
     pub fn new(socket: PathBuf) -> Development {
-        Development { socket, running: Commands::default(), calls: Calls::default(), last: Mutex::new(0) }
+        Development { socket, running: Commands::default(), names: Calls::default(), calls: Calls::default(), last: Mutex::new(0) }
     }
 }
 
@@ -370,6 +374,18 @@ impl Development {
         }
         let sender = header.sender().ok_or_else(denied)?.to_string();
 
+        // Nothing is made of a call before it is counted. First by its name at
+        // the bus, with no number for all, so that one name's flood is refused
+        // at once and takes nothing from another.
+        let too_many = || Error::LimitsExceeded("too many calls at once".into());
+        let _of_name = Answering::of(&self.names, &sender, usize::MAX).ok_or_else(too_many)?;
+        // Then by its process: one app has several names, all of its proxy, and
+        // so they never fill the places of all.
+        let by = tokio::time::Instant::now() + ANSWER;
+        let caller = tokio::time::timeout_at(by, process_of(bus, &sender)).await.ok().flatten().ok_or_else(denied)?;
+        let _answering =
+            Answering::of(&self.calls, &pid_of(&caller).ok_or_else(denied)?, AT_ONCE).ok_or_else(too_many)?;
+
         // `rouge-env` and Podman take words that are text.
         let text = || Error::InvalidArgs("a command is text".into());
         let argv = argv.0.into_iter().map(word).collect::<Option<Vec<_>>>().ok_or_else(text)?;
@@ -379,13 +395,6 @@ impl Development {
         let call = Call { argv, cwd, env: envs.0, fds: fds.iter().map(|(n, _)| *n).collect() };
         let mut call = written(&call).ok_or_else(|| Error::LimitsExceeded("the command is too long".into()))?;
         call.push(0);
-
-        // One app has several names at the bus, all of one process: its proxy.
-        // Counted by that, so that its names never fill the places of all.
-        let by = tokio::time::Instant::now() + ANSWER;
-        let caller = tokio::time::timeout_at(by, process_of(bus, &sender)).await.ok().flatten().ok_or_else(denied)?;
-        let _answering = Answering::of(&self.calls, &pid_of(&caller).ok_or_else(denied)?)
-            .ok_or_else(|| Error::LimitsExceeded("too many calls at once".into()))?;
 
         let taken = async {
             let fds = std::iter::once(caller).chain(fds.into_iter().map(|(_, fd)| fd)).collect();
@@ -490,12 +499,24 @@ mod tests {
     }
 
     #[test]
+    fn by_name_one_has_its_places_and_takes_none_from_another() {
+        let names = Calls::default();
+        let many: Vec<Answering> =
+            (0..AT_ONCE * 4).map(|n| Answering::of(&names, &format!(":1.{n}"), usize::MAX).unwrap()).collect();
+        let _one: Vec<Answering> =
+            (0..OF_ONE - 1).map(|_| Answering::of(&names, ":1.0", usize::MAX).unwrap()).collect();
+        assert!(Answering::of(&names, ":1.0", usize::MAX).is_none());
+        assert!(Answering::of(&names, ":2.1", usize::MAX).is_some());
+        drop(many);
+    }
+
+    #[test]
     fn a_fixed_number_of_calls_of_one_and_of_all() {
         let calls = Calls::default();
-        let mut held: Vec<Answering> = (0..OF_ONE).map(|_| Answering::of(&calls, ":1.1").unwrap()).collect();
-        assert!(Answering::of(&calls, ":1.1").is_none());
-        held.extend((OF_ONE..AT_ONCE).map(|n| Answering::of(&calls, &format!(":2.{n}")).unwrap()));
-        assert!(Answering::of(&calls, ":3.1").is_none());
+        let mut held: Vec<Answering> = (0..OF_ONE).map(|_| Answering::of(&calls, ":1.1", AT_ONCE).unwrap()).collect();
+        assert!(Answering::of(&calls, ":1.1", AT_ONCE).is_none());
+        held.extend((OF_ONE..AT_ONCE).map(|n| Answering::of(&calls, &format!(":2.{n}"), AT_ONCE).unwrap()));
+        assert!(Answering::of(&calls, ":3.1", AT_ONCE).is_none());
         drop(held);
         assert!(calls.lock().unwrap().is_empty());
     }
