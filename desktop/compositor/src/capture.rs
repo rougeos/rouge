@@ -242,7 +242,7 @@ impl Comp {
         let (k, geometry) = (crate::app_scale::of_window(w), crate::shape::own(w).loc);
         mark.parts = parts
             .into_iter()
-            .map(|r| crate::app_scale::rect_holding(crate::shape::sane_rect(r), corner, k))
+            .map(|r| { let _ = (corner, k); crate::shape::sane_rect(r) })
             .map(|r| Rectangle::new(r.loc - geometry, r.size))
             .collect();
         mark
