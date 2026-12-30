@@ -56,6 +56,8 @@ WAY_FRAMES = 8
 WAY_SHARE = 0.5
 # How much of what is left of a way a second of it goes at most: a fifth or so in a frame.
 WAY_FASTEST = 15.0
+# How long the way back after a pinch takes, at most.
+WAY_BACK_S = 0.5
 # How long the content has not moved when it is at rest: a way that is due begins sooner.
 STILL_S = 0.3
 KEYS = {"f": 33, "1": 2, "2": 3, "5": 6, "3": 4, "r": 19, "p": 25, "o": 24}
@@ -264,6 +266,8 @@ def judge(frames, is_at_rest=True, is_pointed=False):
     fastest, glide, let_go = [0.0, 0.0], [0.0, 0.0], [0.0, 0.0]
     # How far the fingers went since they came down, until what they stretched is back.
     went, is_down = [0.0, 0.0], False
+    # When fingers that pinched last lifted: what they left is on its way back for a while.
+    lifted = -math.inf
     for n, frame in enumerate(frames):
         if frame["view"] is None or frame["content"][2] <= 0:
             continue
@@ -281,6 +285,8 @@ def judge(frames, is_at_rest=True, is_pointed=False):
             # Where it was going until this frame, and where it goes from now on.
             goals = [f["at"] for f, is_goal in ((before, not before["pinched"]), (frame, not frame["pinched"] and (is_taken or before["pinched"]))) if is_goal]
             is_down = "ended" not in frame["phases"] and (is_down or "began" in frame["phases"])
+            if before["pinched"] and not frame["pinched"]:
+                lifted = frame["t"]
         for i in (0, 1):
             if not was:
                 continue
@@ -294,7 +300,8 @@ def judge(frames, is_at_rest=True, is_pointed=False):
             past = let_go[i] + GLIDE_PAST * glide[i] / GLIDE_MOST if glide[i] else 0.0
             went[i] = went[i] + frame["wheel"][i] if is_down or frame["phases"] or frame["source"] == "EdgeReturn" else 0.0
             # What they stretch during a way is seen as far as the way has come.
-            is_on_way = not frame["pinched"] and not before["pinched"] and frame["content"][2] != before["content"][2]
+            # A way to another size, or back to its place after a pinch, which may only move it.
+            is_on_way = not frame["pinched"] and not before["pinched"] and (frame["content"][2] != before["content"][2] or frame["t"] - lifted < WAY_BACK_S)
             most = max(max(was_out[i], was_off[i] or 0.0, past) + STRETCH * fingers, STRETCH * went[i] if is_on_way else 0.0)
             # A pinch takes a way where it has come by then.
             is_pinch = frame["pinched"] or before["pinched"] or frame["pinches"] > before["pinches"]
