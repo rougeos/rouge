@@ -18,7 +18,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FC } from "react";
 import { plus, x, type Icon as IconData } from "@rouge-kit/icons";
 import { t, type Text } from "@rouge-kit/intl";
-import { native, useIsMotionReduced, type HostNode } from "@rouge-kit/react";
+import { native, notifyOnNextCommit, useIsMotionReduced, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Icon } from "./icon.tsx";
 import { IconButton } from "./iconButton.tsx";
@@ -37,10 +37,13 @@ export interface TabItem {
   readonly icon?: IconData;
 }
 
-// A tab as drawn. A closed one is drawn until it has shrunk to nothing.
+// A tab as drawn. A closed one is drawn until it has shrunk to nothing: first as it stood, for the
+// frame in which its width is read, then shrinking, with what it holds laid out at that width.
 interface Shown {
   readonly tab: TabItem;
   readonly isGone: boolean;
+  /** A closed tab's width before it shrinks; absent until it is read. */
+  readonly width?: number;
 }
 
 interface Drawn {
@@ -49,7 +52,7 @@ interface Drawn {
   readonly shown: readonly Shown[];
   /** Added, and still at no width: they grow once that has been drawn. */
   readonly entering: readonly string[];
-  /** The raised look stays here while tabs are entering. */
+  /** The raised look stays here until the tabs begin to move. */
   readonly selected: string | undefined;
   /** Another one for another list: its tabs are new elements, so nothing travels to them. */
   readonly list: number;
@@ -61,6 +64,9 @@ interface Drawn {
 
 // Longer than the standard's Resize takes to come to rest (0.3 s spring, docs/motion.md).
 const CLOSED_AFTER_MS = 500;
+
+// How long the move waits for the frame before it, in a window that draws none.
+const DRAWN_WITHIN_MS = 100;
 
 //
 // Props.
@@ -131,7 +137,7 @@ const Place = tiwi.view`
     width: {
       full: `
         flex-1
-        min-w-[112px]
+        min-w-[120px]
       `,
       none: `
         shrink-0
@@ -185,7 +191,7 @@ const TabFrame = tiwi(Pressable)`
   items-center
   justify-center
   gap-1.5
-  px-6
+  px-5
   corner-continuous
   text-secondary
   inactive:text-secondary
@@ -262,7 +268,7 @@ export const Tabs: FC<TabsProps> = props => {
       // What was drawn keeps its place, closed ones too; each new one goes after the one before it.
       shown = drawn.shown.map(item => {
         const tab = given.get(item.tab.id);
-        return tab ? { tab, isGone: false } : { tab: item.tab, isGone: true };
+        return tab ? { tab, isGone: false } : { tab: item.tab, isGone: true, width: item.width };
       });
       tabs.forEach((tab, i) => {
         if (!shown.some(item => item.tab.id === tab.id)) {
@@ -274,18 +280,45 @@ export const Tabs: FC<TabsProps> = props => {
     const entering = isAnother || isMotionReduced
       ? []
       : [...drawn.entering.filter(id => ids.includes(id)), ...added];
-    setDrawn({ ids, shown, entering, selected: entering.length ? drawn.selected : selected, list: drawn.list + (isAnother ? 1 : 0) });
-  } else if (drawn.entering.length === 0 && drawn.selected !== selected) {
+    const isWaiting = entering.length > 0 || shown.some(item => item.isGone && item.width === undefined);
+    setDrawn({ ids, shown, entering, selected: isWaiting ? drawn.selected : selected, list: drawn.list + (isAnother ? 1 : 0) });
+  }
+  // A move begins once the frame before it has been drawn: a new tab's place at no width, a closed
+  // tab's width still to be read.
+  const isPending = drawn.entering.length > 0 || drawn.shown.some(item => item.isGone && item.width === undefined);
+  if (isSameList && !isPending && drawn.selected !== selected) {
     setDrawn({ ...drawn, selected });
   }
 
-  // A new tab grows once its place at no width has been drawn.
   useLayoutEffect(() => {
-    if (drawn.entering.length === 0 || !strip.current) {
+    if (!isPending) {
       return;
     }
-    native.afterDrawn(strip.current, () => setDrawn(last => ({ ...last, entering: [] })));
-  }, [drawn.entering]);
+    let isDone = false;
+    const move = async () => {
+      if (isDone) {
+        return;
+      }
+      isDone = true;
+      const closed = drawn.shown.filter(item => item.isGone && item.width === undefined).map(item => item.tab.id);
+      const widths = new Map(await Promise.all(closed.map(async id => {
+        const node = nodes.current.get(id);
+        const rect = node ? await native.rect(node) : null;
+        return [id, rect?.[2] ?? 0] as const;
+      })));
+      setDrawn(last => ({
+        ...last,
+        entering: last.entering.filter(id => !drawn.entering.includes(id)),
+        shown: last.shown.map(item => widths.has(item.tab.id) ? { ...item, width: widths.get(item.tab.id) } : item),
+      }));
+    };
+    void notifyOnNextCommit().then(move);
+    const timer = setTimeout(move, DRAWN_WITHIN_MS);
+    return () => {
+      isDone = true;
+      clearTimeout(timer);
+    };
+  }, [drawn.ids]);
 
   useEffect(() => {
     if (!drawn.shown.some(item => item.isGone)) {
@@ -298,15 +331,15 @@ export const Tabs: FC<TabsProps> = props => {
   // The selected tab is kept in view, once it has its width.
   useLayoutEffect(() => {
     const node = nodes.current.get(selected);
-    if (node && drawn.entering.length === 0) {
+    if (node && !isPending) {
       native.reveal(node);
     }
-  }, [selected, drawn.entering, drawn.list]);
+  }, [selected, isPending, drawn.list]);
 
   const current = new Map(tabs.map(tab => [tab.id, tab]));
-  const items = drawn.shown.map(item => ({ tab: current.get(item.tab.id) ?? item.tab, isGone: item.isGone || !current.has(item.tab.id) }));
+  const items = drawn.shown.map(item => ({ ...item, tab: current.get(item.tab.id) ?? item.tab, isGone: item.isGone || !current.has(item.tab.id) }));
   const isAlone = !!isHiddenWhenAlone && tabs.length === 1 && items.length === 1;
-  const look = drawn.entering.length ? drawn.selected : selected;
+  const look = isPending ? drawn.selected : selected;
   const motion = isMotionReduced ? "still" : "moving";
 
   const close = (id: string) => {
@@ -322,8 +355,8 @@ export const Tabs: FC<TabsProps> = props => {
             <UnderRow aria-hidden>
               {items.map((item, i) => {
                 const id = item.tab.id;
-                const isNone = item.isGone || drawn.entering.includes(id);
-                const isLook = id === look && !item.isGone;
+                const isNone = item.width !== undefined && item.isGone || drawn.entering.includes(id);
+                const isLook = id === look && !isNone;
                 const hasSeparator = i > 0 && !isLook && items[i - 1].tab.id !== look && !isNone;
                 // The raised look is one element, so that it slides from tab to tab.
                 return (
@@ -339,7 +372,8 @@ export const Tabs: FC<TabsProps> = props => {
             {isAlone ? undefined : items.map(item => {
               const { id, title, icon } = item.tab;
               const isSelected = id === selected && !item.isGone;
-              const isNone = item.isGone || drawn.entering.includes(id);
+              const isClosing = item.isGone && item.width !== undefined;
+              const isNone = isClosing || drawn.entering.includes(id);
               return (
                 <Place key={id} $width={isNone ? "none" : "full"} $motion={motion} aria-hidden={item.isGone}
                   testID={testID && `${testID}-${id}-place`}>
@@ -352,7 +386,8 @@ export const Tabs: FC<TabsProps> = props => {
                     label={title} role="tab" isSelected={isSelected} isFocusable={!item.isGone} hasPressHold={false}
                     keys={onClose ? ["Delete", "Backspace"] : undefined}
                     $selected={id === look} $material={isOnMaterial && id !== look} $press={id !== look}
-                    style={{ radius: metrics.radius }} testID={testID && `${testID}-${id}`}
+                    style={isClosing ? { radius: metrics.radius, w: item.width, min_w: item.width, grow: 0, shrink: 0 } : { radius: metrics.radius }}
+                    testID={testID && `${testID}-${id}`}
                     onPress={item.isGone ? undefined : () => onSelect(id)}
                     onKeyDown={() => {
                       const at = ids.indexOf(id);

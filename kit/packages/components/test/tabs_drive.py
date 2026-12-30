@@ -27,8 +27,19 @@ def settle(s=0.7):
     time.sleep(s)
 
 
-def click(id, after=0.0):
+def where(id):
+    """The middle of `id` on the display, where it is drawn: a scrolled tab's too."""
+    b = node(id)["bounds"]
+    got = a.inspect.call("drawn", ids=[id]) or {}
+    d = (got.get(id) or {}).get("bounds")
+    if d and abs(d[0] - b[0]) > 1:
+        print(f"NOTE {id}: tree x {b[0]:.0f}, drawn x {d[0]:.0f}", flush=True)
     x, y = centre(a, id)
+    return (x + d[0] - b[0], y) if d else (x, y)
+
+
+def click(id, after=0.0):
+    x, y = where(id)
     pointer("move", int(x), int(y))
     pointer("click")
     time.sleep(after)
@@ -289,6 +300,15 @@ def strips():
         click(ids[1] + "-close")
         away()
     strip("close", close)
+    click("tabs-narrow", 0.8)
+
+    def add_scrolled():
+        click("tabs-new")
+        away()
+    for _ in range(3):
+        click("tabs-new", 0.7)
+    strip("add-narrow-scrolled", add_scrolled)
+    click("tabs-narrow", 0.8)
 
 
 def reduced():

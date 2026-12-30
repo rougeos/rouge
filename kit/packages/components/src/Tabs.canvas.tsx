@@ -109,7 +109,8 @@ const Terminals: FC<WindowProps> = props => {
   const add = () => {
     const number = ++serial.current;
     const id = `${session.id}-new-${number}`;
-    const count = session.tabs.length + 1;
+    // A number no tab of this session has had.
+    const count = SESSIONS.find(item => item.id === session.id)!.tabs.length + number;
     change({ tabs: [...session.tabs, tab(id, t`Shell ${count}`)], selected: id });
   };
   const close = (id: string, next: string | undefined) => {
