@@ -4,7 +4,8 @@
 
 - `move`: a page goes to another view with its history, its scroll place and a half-written form;
 - `hidden`: a page that no view shows keeps running and stops drawing, and draws again when shown;
-- `history`: a followed link, back and forward.
+- `history`: a followed link, back and forward;
+- `new`: a link for a new window is refused unless the app takes the page, which keeps its opener.
 
 The pages come from a server of this script's, on this computer only.
 
@@ -28,7 +29,9 @@ BUNDLE = os.path.join(HERE, "app", "dist", "webPages.mjs")
 PAGE = """<!doctype html><meta charset="utf-8"><body style="margin:0;height:3000px;background:%s">
 <a id="next" href="/two" style="position:absolute;left:0;top:0;width:100%%;height:60px;display:block">next</a>
 <input id="field" style="position:absolute;left:0;top:70px;width:200px;height:30px">
+<a href="/three" target="_blank" rel="opener" style="position:absolute;left:0;top:115px;width:200px;height:30px;display:block">another window</a>
 <script>
+if (location.pathname === "/three" && window.opener) document.body.style.background = "#0000c0";
 let drawn = 0, ran = 0, turned = 0;
 addEventListener("wheel", e => {{ turned += e.deltaY; say(); }}, {{ passive: true }});
 const say = () => {{ document.title = [location.pathname, field.value, Math.round(scrollY), document.visibilityState, drawn, ran, Math.round(turned)].join("|"); }};
@@ -39,7 +42,7 @@ for (const t of ["input", "scroll", "visibilitychange"]) addEventListener(t, say
 say();
 </script>""".replace("{{", "{").replace("}}", "}")
 # One colour a page, seen below the link and the field.
-COLOURS = {"/one": ("#00c000", (0, 192, 0)), "/two": ("#c000c0", (192, 0, 192))}
+COLOURS = {"/one": ("#00c000", (0, 192, 0)), "/two": ("#c000c0", (192, 0, 192)), "/three": ("#c0c000", (0, 0, 192))}
 
 
 class Page(http.server.BaseHTTPRequestHandler):
@@ -137,6 +140,18 @@ def main():
         check("web.real.history.back", back and wait_for(lambda: is_colour(a, "left", "/one")), (out(a, "title"), out(a, "history"), out(a, "address"), colour(a, "left")))
         a.inspect.act("forward")
         check("web.real.history.forward", wait_for(lambda: said(a)[0] == "/two" and out(a, "history") == "back -", 40), (out(a, "title"), out(a, "history")))
+        a.inspect.act("back")
+        wait_for(lambda: said(a)[0] == "/one" and is_colour(a, "left", "/one"), 40)
+        time.sleep(0.5)
+        press(a, "in-left", 130)
+        refused = wait_for(lambda: out(a, "offers") == "1", 40)
+        time.sleep(1.0)
+        check("web.real.new.refused", refused and said(a)[0] == "/one" and find(a.tree(), "in-opened") is None and is_colour(a, "left", "/one"), (out(a, "offers"), out(a, "title"), colour(a, "left")))
+        a.inspect.act("taking")
+        press(a, "in-left", 130)
+        taken = wait_for(lambda: out(a, "offers") == "2" and find(a.tree(), "in-opened") is not None, 40)
+        # Blue: it is the third page and has its opener. Yellow without one.
+        check("web.real.new.taken", taken and wait_for(lambda: is_colour(a, "opened", "/three"), 40) and said(a)[0] == "/one", (out(a, "offers"), out(a, "title"), taken and colour(a, "opened")))
         check("web.real.no-error", out(a, "error") == "-" and out(a, "pending") == "-", (out(a, "error"), out(a, "pending")))
     finally:
         a.stop()
