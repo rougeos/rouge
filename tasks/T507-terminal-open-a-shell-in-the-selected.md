@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T07:57Z
+updated: 2026-12-30T08:11Z
 blocked: The client now matches Kit 935ad07676. The window and shortcuts need T2721’s input and selection work and T2734’s engine. Verify a shell and reconnect in the actual package on both architectures.
 parent: T118
 priority: high
@@ -88,3 +88,4 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-30T07:29Z OS built the terminal engine from source on arm64 in T2734. It passed 77 of 79 Kit cases, the same count as the release build. Still to check are the x86_64 build, 16 KiB pages and an interactive terminal with the packaged engine.
 - 2026-12-30T07:48Z I read the Terminal control run 52701665339 at 935ad07676. At 07:47 UTC there were 24 successful arm64 jobs. The box image job was skipped. The x86_64 checks were running. This does not establish typing or selection in a window.
 - 2026-12-30T07:57Z I checked the session tests that OS moved out of the image build in c4a7643989. Run 52700542451 passed on x86_64 and arm64 in two minutes. The separate image 31 build and the Terminal window checks are still outstanding.
+- 2026-12-30T08:11Z I read the final Terminal control run 52701665339 at 935ad07676. All 43 jobs that ran passed, including the arm64 and x86_64 checks, the macOS job and the final judgment. The box image was skipped. The installed shell still needs input, selection, reattachment and the engine on 16 KiB pages.
