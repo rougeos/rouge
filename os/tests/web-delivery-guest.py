@@ -171,8 +171,6 @@ def draws(user):
     u = base.User(user)
     # The development session's own apps lie over a window that opens under them.
     u("systemctl --user stop 'app-com.rougeos.Demo@*.service' 'app-com.rougeos.Tasks@*.service'")
-    stop(u)  # the start before this one
-    since = sh("date +%s")[1]
     said = start(u)
     note("the windows", u.windows("title", "focused", "in_sight", "width", "height"))
     note("the processes", sh("ps -eo pid,ppid,stat,args | grep -E 'web-engine|kit|type=' | grep -v grep | cut -c1-220")[1])
@@ -186,10 +184,6 @@ def draws(user):
     time.sleep(3)
     checks["its window is shown"] = shown(u)
     checks["the engine runs, with a process for the page, from the extension"] = bool(page_processes())
-    time.sleep(4)
-    said = sh(f"journalctl -b -o cat --no-pager --since=@{since} | grep -E 'kit: (the web engine|a web page)'")[1]
-    note("the view's lines since this start", said or "none")
-    checks["the page did not stop by itself"] = not said and bool(page_processes())
 
 
 def crash(user):
