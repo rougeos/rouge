@@ -62,6 +62,9 @@ pub enum ToEngine {
     /// Runs a script in the page: tests and measurements.
     Script { page: u32, script: String },
     Resize { page: u32, size: SurfaceSize },
+    /// Whether a view shows the page. One that no view shows keeps running and draws nothing. A new page
+    /// is shown.
+    Show { page: u32, on: bool },
     Input { page: u32, input: Input },
     /// The picture is the engine's again.
     PictureDone { page: u32, picture: u64 },
@@ -381,7 +384,7 @@ impl Message for ToEngine {
             ToEngine::Adopt { size: s, .. } | ToEngine::Resize { size: s, .. } => size(s),
             ToEngine::Go { address: t, .. } | ToEngine::Script { script: t, .. } => text(t, ADDRESS),
             ToEngine::Input { input: i, .. } => input(i),
-            ToEngine::Close { .. } | ToEngine::Do { .. } | ToEngine::PictureDone { .. } => Ok(()),
+            ToEngine::Close { .. } | ToEngine::Do { .. } | ToEngine::PictureDone { .. } | ToEngine::Show { .. } => Ok(()),
             ToEngine::Answer { .. } | ToEngine::Heard { .. } | ToEngine::StillThere { .. } | ToEngine::End | ToEngine::Unknown => Ok(()),
         }
     }

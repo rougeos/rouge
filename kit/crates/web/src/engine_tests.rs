@@ -936,3 +936,35 @@ fn an_engine_that_someone_ended_is_not_started_once_more() {
         assert!(!is_by_force(status), "{status:?}");
     }
 }
+
+/// A page that no view shows is told so, once, also the one that a new engine makes for it. It loses what only
+/// a shown page has: the keyboard, its list, cursor and caret.
+#[test]
+fn a_hidden_page_is_told_so_and_has_no_keyboard() {
+    let mut both = Both::new();
+    let surface = Noted::new(&both.app);
+    let view = both.app.open(surface.clone(), ViewOptions::default(), Arc::new(|| {}));
+    both.engine_reads();
+    let page = page_of(&both, &view).unwrap();
+    let client = surface.client.lock().unwrap().clone().unwrap();
+    client.input(Input::Focus { on: true });
+    both.engine_reads();
+    both.done.clear();
+    surface.said();
+    view.show(false);
+    view.show(false);
+    both.engine_reads();
+    assert!(both.done == [ToEngine::Input { page, input: Input::Focus { on: false } }, ToEngine::Show { page, on: false }]);
+    assert_eq!(surface.said(), ["1 no popup", "1 no cursor", "1 no caret"]);
+    both.done.clear();
+    both.stops();
+    both.starts();
+    view.reload();
+    both.engine_reads();
+    let page = page_of(&both, &view).unwrap();
+    assert!(both.done == [ToEngine::Show { page, on: false }], "told again, and no keyboard");
+    both.done.clear();
+    view.show(true);
+    both.engine_reads();
+    assert!(both.done == [ToEngine::Show { page, on: true }]);
+}

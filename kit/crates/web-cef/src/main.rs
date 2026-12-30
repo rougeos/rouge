@@ -189,6 +189,7 @@ fn take(message: ToEngine) {
         ToEngine::Resize { page, size } => _ = on(page).map(|v| v.resized(size)),
         ToEngine::Do { page, what } => _ = on(page).map(|v| v.command(what)),
         ToEngine::PictureDone { page, picture } => _ = on(page).map(|v| v.done(picture)),
+        ToEngine::Show { page, on: is_shown } => _ = on(page).map(|v| v.show(is_shown)),
         // It asks no questions and offers no pages yet.
         ToEngine::Hello { .. } | ToEngine::Adopt { .. } | ToEngine::Answer { .. } | ToEngine::Heard { .. } | ToEngine::Unknown => {}
     }

@@ -139,6 +139,13 @@ pub fn web_command(id: u32, command: String) -> Result<()> {
     Ok(())
 }
 
+/// Whether an element shows the view's page now.
+#[napi]
+pub fn web_show(id: u32, on: bool) -> Result<()> {
+    shown(id)?.page.show(on);
+    Ok(())
+}
+
 #[napi]
 pub fn web_eval(id: u32, script: String) -> Result<()> {
     if shown(id)?.page.script(&script) { Ok(()) } else { Err(Error::from_reason("the script is too long")) }

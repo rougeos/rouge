@@ -289,8 +289,9 @@ wrap_load_handler! {
         fn on_loading_state_change(&self, _browser: Option<&mut Browser>, loading: ::std::os::raw::c_int, back: ::std::os::raw::c_int, forward: ::std::os::raw::c_int) {
             (self.view.events)(Event::Loading { loading: loading != 0, can_back: back != 0, can_forward: forward != 0 })
         }
-        fn on_load_error(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, _code: Errorcode, message: Option<&CefString>, url: Option<&CefString>) {
-            if frame.is_some_and(|f| f.is_main() == 1) {
+        fn on_load_error(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, code: Errorcode, message: Option<&CefString>, url: Option<&CefString>) {
+            // A load that was given up, by `stop` or for another address, did not fail.
+            if code != Errorcode::ERR_ABORTED && frame.is_some_and(|f| f.is_main() == 1) {
                 (self.view.events)(Event::LoadFailed { address: text(url), reason: text(message) })
             }
         }
@@ -418,6 +419,16 @@ fn cursor(t: CursorType) -> ks::Cursor {
 // What the app asks for: size, input and commands
 
 impl CefView {
+    /// A hidden page runs on and draws nothing.
+    pub fn show(&self, is_shown: bool) {
+        self.with_host(|h| {
+            h.was_hidden((!is_shown) as i32);
+            if is_shown {
+                h.invalidate(PaintElementType::VIEW);
+            }
+        });
+    }
+
     pub fn resized(&self, size: SurfaceSize) {
         let size = within(size);
         let scale_changed = {
