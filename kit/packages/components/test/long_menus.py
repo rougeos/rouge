@@ -361,9 +361,10 @@ def recorded(at):
 
 
 def held(r, path):
-    """A slow scroll, then the fingers still on the pad: nothing moves by itself, whatever the
-    pointer is over. After the lift, a pointer on a strip scrolls as one that has just come there."""
-    def case(name, end, dy):
+    """A scroll, then the fingers still on the pad: nothing moves by itself, whatever the pointer
+    is over. The fingers stop just as the arrow comes under the pointer, or well after. After the
+    lift, a pointer on a strip scrolls on; a mouse wheel's scroll is taken over at once."""
+    def case(name, end, dy, count):
         r.open("long", "long-menu")
         if end == "bottom":
             r.wheel(*r.middle(), 200)
@@ -372,22 +373,23 @@ def held(r, path):
         r.move(x, y)
         time.sleep(0.3)
         _, at = recorded(0)
-        finger(r, dy, 30)
+        finger(r, dy, count)
         time.sleep(0.3)
         first = r.picture(f"held-{name}-a")
         time.sleep(3.0)
         second = r.picture(f"held-{name}-b")
         lines, at = recorded(at)
-        still = first.tobytes() == second.tobytes()
         # The offset in every frame drawn since the last movement, the fingers still down.
         since = max((l["t"] for l in lines if l["k"] == "ev"), default=None)
-        offsets = [(round(l["t"] - since, 3), round(l["y"].get("long-menu-rows", -1), 1)) for l in lines
-                   if since is not None and l["k"] == "fr" and l["t"] >= since]
-        if offsets or lines:
-            every = [round(l["y"].get("long-menu-rows", -1), 1) for l in lines if l["k"] == "fr"]
-            print(f"MEASURE long.{path}.held-{name} offsets as the fingers moved {every[:-len(offsets) or None]}", flush=True)
-            print(f"MEASURE long.{path}.held-{name} frames with the fingers still: {len(offsets)} (seconds, offset) {offsets[:6]} .. {offsets[-4:]}", flush=True)
-        check(f"long.{path}.held-{name}", still, f"the list was {'still' if still else 'moving'} over 3 s with two fingers on the pad")
+        frames = [(round(l["t"], 3), round(l["y"].get("long-menu-rows", -1), 1)) for l in lines if l["k"] == "fr"]
+        if frames:
+            resting = [(round(t - since, 3), y) for t, y in frames if t >= since]
+            print(f"MEASURE long.{path}.held-{name} offsets as the fingers moved {[y for t, y in frames if t < since]}", flush=True)
+            print(f"MEASURE long.{path}.held-{name} frames with the fingers still: {len(resting)} (seconds, offset) {resting[:8]} .. {resting[-4:]}", flush=True)
+        # A frame or two after the last movement may still be drawing it.
+        late = [(t, y) for t, y in frames if since is not None and t > since + 0.1]
+        check(f"long.{path}.held-{name}", first.tobytes() == second.tobytes() and not late,
+              f"frames with a new offset over 3 s with two fingers on the pad: {len(late)}, {late[:3]}")
         r.send({"cmd": "test_axis", "source": "finger", "stop_y": True})
         if end:
             gone = wait_for(lambda: not r.mark(end)[0], 12, 0.1)
@@ -395,12 +397,27 @@ def held(r, path):
         else:
             time.sleep(1.0)
             third = r.picture(f"held-{name}-c")
-            check(f"long.{path}.held-{name}-lifted", third.tobytes() == second.tobytes(), "off the strips, still after the lift")
+            time.sleep(1.0)
+            check(f"long.{path}.held-{name}-lifted", third.tobytes() == r.picture(f"held-{name}-d").tobytes(), "off the strips, still after the lift")
         r.shut("long-menu")
 
-    case("middle", None, 2.0)
-    case("top-strip", "top", 2.0)
-    case("bottom-strip", "bottom", -2.0)
+    case("middle", None, 2.0, 30)
+    for end, dy in (("top", 2.0), ("bottom", -2.0)):
+        # The strip comes under the pointer half a row from the end: at the seventh movement.
+        case(f"{end}-strip", end, dy, 7)
+        case(f"{end}-strip-past", end, dy, 30)
+
+    # The wheel, after fingers that lifted: the strip under the pointer starts at once.
+    r.open("long", "long-menu")
+    x, y = r.strip("top")
+    r.move(x, y - 2)
+    r.move(x, y)
+    finger(r, 2.0, 3)
+    r.send({"cmd": "test_axis", "source": "finger", "stop_y": True})
+    r.wheel(*r.strip("bottom"), 4)
+    gone = wait_for(lambda: not r.mark("bottom")[0], 12, 0.1)
+    check(f"long.{path}.held-then-wheel", bool(gone), f"the pointer on the bottom strip after the wheel: the end reached={bool(gone)}")
+    r.shut("long-menu")
 
 
 def submenu(r, path):
