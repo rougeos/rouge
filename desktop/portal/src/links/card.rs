@@ -554,6 +554,7 @@ mod tests {
     }
 
     /// One call on a socket of the program's, and its first answer.
+    #[cfg(feature = "any-caller")]
     async fn call(socket: &std::path::Path, message: &str) -> (UnixStream, Value) {
         let stream = UnixStream::connect(socket).await.expect("the socket");
         wire::write(&stream, message.as_bytes()).await.expect("written");

@@ -6,7 +6,12 @@ is asked by an app in a sandbox, and a stand-in browser is started; in the other
 front end's place.
 
     python3 -I test/links.py --program target/checked/rouge-portal [--only NAME] [--no-front-end]
-                             [--compositor TARGET]
+                             [--compositor TARGET] [--any-caller PATH]
+
+With `--any-caller` (the program built with the feature `any-caller`, for a machine of the workflow's has
+no login session) the step `asked` runs too: the whole way of the question about an app's link, with a
+stand-in browser and two stand-in apps, and this check in the desktop's place. There `--program` is the
+build without the feature, and the step `shut` shows that it lets nobody else in.
 
 Needs what check.py needs, and bubblewrap for `through`. With `--compositor` (the folder of a built
 compositor with its test hooks and probe) the step `whole` runs too: the real compositor in the stand-in's
@@ -22,6 +27,8 @@ from check import FRONT, FRONT_ENDS, NAME, PATH, SETTINGS, Bus, Gio, GLib, check
 CHOOSER, REQUEST = "org.freedesktop.impl.portal.AppChooser", "org.freedesktop.impl.portal.Request"
 BUS = ("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus")
 FILM, TALK = "org.example.Film", "org.example.Talk"
+MAIL = "org.example.Post"
+QUESTIONS = "com.rougeos.LinkQuestions"
 BROWSER, OTHER, LIAR = "org.example.Browser", "org.example.Another", "org.example.Aaa"
 WEB, HTTPS = "x-scheme-handler/http", "x-scheme-handler/https"
 MANAGER = "rouge_press_manager_v1"
@@ -151,6 +158,84 @@ def apps(work, *browsers, chosen=None):
     (work / "home/.config/mimeapps.list").write_text(default)
 
 
+def call(path, method, more=False, **parameters):
+    """One call on a varlink socket: the connection and a reader of its answers."""
+    connection = socket.socket(socket.AF_UNIX)
+    connection.settimeout(10)
+    connection.connect(str(path))
+    connection.sendall(json.dumps({"method": method, "parameters": parameters, "more": more}).encode() + b"\0")
+    def answers():
+        data = b""
+        with contextlib.suppress(OSError):
+            while part := connection.recv(65536):
+                data += part
+                while b"\0" in data:
+                    message, data = data.split(b"\0", 1)
+                    yield json.loads(message)
+    return connection, answers()
+
+
+class Shell:
+    """The desktop's program in this check's hands: it follows the portal's questions, and says how the
+    screen is (`is_locked`) whenever it is asked."""
+
+    def __init__(self, path):
+        self.path, self.is_locked, self.question, self.checks = path, False, None, 0
+        assert until(path.exists, 5), "no socket of the portal's"
+        self.connection, answers = call(path, f"{QUESTIONS}.Watch", more=True)
+        self.connection.settimeout(None)
+        def follow():
+            for told in answers:
+                told = told["parameters"]
+                self.question = told["question"]
+                if told["check"] is not None:
+                    self.checks += 1
+                    self.say("Screen", locked=self.is_locked, check=told["check"])
+        threading.Thread(target=follow, daemon=True).start()
+
+    def say(self, method, **parameters):
+        connection, answers = call(self.path, f"{QUESTIONS}.{method}", **parameters)
+        with connection:
+            answer = next(answers, {})
+        return answer.get("error", "").rpartition(".")[2] or "done"
+
+    def asked(self):
+        """The question, once there is one."""
+        until(lambda: self.question, 5)
+        return self.question
+
+    def gone(self):
+        self.connection.shutdown(socket.SHUT_RDWR)
+        self.connection.close()
+
+
+class Answers:
+    """rouge-answers' socket, with the two calls about links. `kept`: by kind, the choice."""
+
+    def __init__(self, path):
+        self.kept, self.calls = {}, []
+        self.listener = socket.socket(socket.AF_UNIX)
+        self.listener.bind(str(path))
+        self.listener.listen()
+        threading.Thread(target=self.accept, daemon=True).start()
+
+    def accept(self):
+        with contextlib.suppress(OSError):
+            while True:
+                connection, _ = self.listener.accept()
+                with connection:
+                    data = b""
+                    while b"\0" not in data and (more := connection.recv(4096)):
+                        data += more
+                    message = json.loads(data.split(b"\0")[0])
+                    method, parameters = message["method"].rpartition(".")[2], message["parameters"]
+                    self.calls.append(method)
+                    if method == "SaveLink":
+                        self.kept[parameters["scheme"]] = parameters
+                    link = self.kept.get(parameters["scheme"])
+                    connection.sendall(json.dumps({"parameters": {"link": link} if link else {}}).encode() + b"\0")
+
+
 class Desk:
     """A bus with the program on it, a compositor, and this check around them."""
 
@@ -158,7 +243,9 @@ class Desk:
         self.work = work
         (work / "home").mkdir()
         apps(work, BROWSER)
-        self.bus = Bus(work, f"env WAYLAND_DISPLAY=wayland-t {program}", front_end, (SETTINGS, CHOOSER))
+        # (Read by the build for checks alone.)
+        self.answers = Answers(work / "answers")
+        self.bus = Bus(work, f"env WAYLAND_DISPLAY=wayland-t ROUGE_PORTAL_TEST_ANSWERS={work}/answers {program}", front_end, (SETTINGS, CHOOSER))
         self.compositor = Compositor(work / "run/wayland-t") if compositor else None
         self.front = None
         if not front_end:
@@ -552,13 +639,107 @@ def whole(desk, target):
     film.wait()
 
 
-STEPS = [opens, limits, own, *SAID, through, whole]
+def of_a_kind(desk, id, name, scheme="example"):
+    """An installed app that declares a kind of link of its own: a stand-in that writes down its start."""
+    program = desk.work / f"bin/{id}"
+    program.write_text(f'#!/bin/sh\nprintf "%s\\n%s\\n" "$1" "$XDG_ACTIVATION_TOKEN" > {desk.work}/opened-{id}.part\nmv {desk.work}/opened-{id}.part {desk.work}/opened-{id}\n')
+    program.chmod(0o755)
+    folder = desk.work / "home/.local/share/applications"
+    (folder / f"{id}.desktop").write_text(f"[Desktop Entry]\nType=Application\nName={name}\nExec={program} %u\nStartupNotify=true\nMimeType=x-scheme-handler/{scheme};\n")
+
+
+def asked(desk):
+    """The whole way: the stand-in browser, in a sandbox, asks the real front end to open a link of an
+    app's own kind; the desktop is asked, and the app that was chosen is started with the link."""
+    apps(desk.work, FILM, chosen=FILM)
+    for id, name in ((TALK, "Talk"), (MAIL, "Post")):
+        of_a_kind(desk, id, name)
+    with (desk.work / "home/.local/share/applications/mimeinfo.cache").open("a") as cache:
+        cache.write(f"x-scheme-handler/example={TALK}.desktop;{MAIL}.desktop;\n")
+    service = Apps(desk.work / "run/rouge-apps/apps")
+    service.says["example"] = links_answer("example", ids=(TALK, MAIL))
+    address = f"example://{MARKER}?code={MARKER}"
+    socket_path = desk.work / "run/rouge-portal/links"
+    film = app_in_a_sandbox(desk)
+    nothing = lambda: not any((desk.work / f"opened-{id}").exists() for id in (TALK, MAIL))
+    def ask(token):
+        quiet()
+        desk.press(token=token)
+        film.stdin.write(address + "\n")
+        film.stdin.flush()
+    def ends():
+        return film.stdout.readline().strip()
+    try:
+        shell = Shell(socket_path)
+        ask("press-one")
+        question = shell.asked()
+        said = question and (question["browser"], question["scheme"], question["token"], [(app["id"], app["source"], app["can_open"]) for app in question["apps"]])
+        check("the desktop is asked, with the browser, the kind, the browser's press and every app", said == (FILM, "example", "press-one", [(TALK, "flathub", True), (MAIL, "flathub", True)]), said)
+        check("and nothing starts before the answer", nothing())
+        number = question["number"]
+        refused = [shell.say("Answer", number=number, app=BROWSER, token="x"), shell.say("Answer", number=number + "0", app=MAIL, token="x"), shell.say("Close", number="weblink-0-1")]
+        check("an app that was not listed, and another question's number, answer nothing", refused == ["BadRequest", "Gone", "Gone"] and nothing(), refused)
+        checks = shell.checks
+        check("the person's answer is taken", shell.say("Answer", number=number, app=MAIL, token="press-answer") == "done")
+        code, got = ends(), started(desk, MAIL)
+        check("the chosen app is started with the link and the token of the answering press", code == str(DONE) and got == (address, "press-answer") and nothing(), (code, got and got[1]))
+        check("the desktop was asked how the screen is, before the choice was kept and before the answer", shell.checks >= checks + 2, shell.checks - checks)
+        check("and the choice is kept", desk.answers.kept.get("example", {}).get("id") == MAIL, desk.answers.kept)
+        check("the same number answers nothing a second time", shell.say("Answer", number=number, app=TALK) == "Gone")
+
+        ask("press-two")
+        code, got = ends(), started(desk, MAIL)
+        check("the kept choice opens with no question, with the browser's press", code == str(DONE) and got == (address, "press-two") and shell.question is None, (code, got and got[1]))
+
+        desk.answers.kept.clear()
+        ask("press-three")
+        number = shell.asked()["number"]
+        shell.say("Close", number=number)
+        check("a no: canceled, nothing starts and nothing is kept", ends() == str(CANCELED) and nothing() and not desk.answers.kept)
+
+        ask("press-four")
+        shell.asked()
+        shell.say("Screen", locked=True)
+        check("a lock ends the question with nothing", ends() == str(CANCELED) and nothing() and not desk.answers.kept and until(lambda: shell.question is None, 2))
+
+        shell.say("Screen", locked=False)
+        ask("press-five")
+        number = shell.asked()["number"]
+        shell.is_locked = True
+        shell.say("Answer", number=number, app=MAIL, token="press-late")
+        check("a yes on a screen that says it is locked opens nothing and keeps nothing", ends() == str(CANCELED) and nothing() and not desk.answers.kept)
+
+        shell.is_locked = False
+        shell.say("Screen", locked=False)
+        ask("press-six")
+        shell.asked()
+        shell.gone()
+        check("the desktop's program goes: canceled, and nothing starts", ends() == str(CANCELED) and nothing())
+        ask("press-seven")
+        check("with no desktop's program: canceled", ends() == str(CANCELED) and nothing() and not desk.answers.kept)
+        check("no token is in the log", not any(token in desk.log() for token in ("press-one", "press-answer", "press-six")))
+    finally:
+        film.kill()
+        film.wait()
+
+
+def shut(desk):
+    """The build without `any-caller`, on a machine whose programs are in no login session."""
+    path = desk.work / "run/rouge-portal/links"
+    assert until(path.exists, 5), "no socket of the portal's"
+    connection, answers = call(path, f"{QUESTIONS}.Watch", more=True)
+    with connection:
+        seen = next(answers, {})
+    check("a program that is in no login session: refused", seen.get("error") == f"{QUESTIONS}.NotAllowed", seen)
+
+
+STEPS = [opens, limits, own, *SAID, through, asked, shut, whole]
 
 
 def run(step, program, front_end, target):
     before = len(failures)
     with tempfile.TemporaryDirectory(prefix="rouge-portal-check-") as work:
-        desk = Desk(Path(work).resolve(), program, front_end if step in (through, whole) else None, step is not whole)
+        desk = Desk(Path(work).resolve(), program, front_end if step in (through, asked, whole) else None, step is not whole)
         try:
             step(desk, *([target] if step is whole else []))
         except Exception as error:
@@ -579,6 +760,7 @@ def main():
     parser.add_argument("--only", action="append", choices=[step.__name__ for step in STEPS])
     parser.add_argument("--no-front-end", action="store_true")
     parser.add_argument("--compositor", type=Path)
+    parser.add_argument("--any-caller", type=Path)
     options = parser.parse_args()
     front_end = None if options.no_front_end else next((path for path in FRONT_ENDS if os.access(path, os.X_OK)), None)
     if not front_end and not options.no_front_end:
@@ -586,8 +768,12 @@ def main():
     for step in STEPS:
         if (options.only and step.__name__ not in options.only) or (step in (through, whole) and not front_end) or (step is whole and not options.compositor):
             continue
+        if step in (asked, shut) and not (options.any_caller and front_end):
+            print(f"\nNOT RUN: {step.__name__}", flush=True)
+            continue
         print(f"\n{step.__name__}", flush=True)
-        print(f"      {timed(lambda: run(step, options.program.resolve(), front_end, options.compositor and options.compositor.resolve())):.1f} s", flush=True)
+        program = options.any_caller if step is asked else options.program
+        print(f"      {timed(lambda: run(step, program.resolve(), front_end, options.compositor and options.compositor.resolve())):.1f} s", flush=True)
     print(f"\n{len(failures)} failed: {'; '.join(failures)}" if failures else "\nall passed", flush=True)
     sys.exit(bool(failures))
 

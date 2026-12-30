@@ -2,7 +2,7 @@
 
 An app can have a kind of link of its own, such as `example://` ([D473](../../../decisions/D473-a-browser-may-lead-back-into-an-app.md)). Signing in through the browser ends in one, and it can carry the secret of the sign-in, so the wrong app must never get it. This page says who decides what (task T2596). The code is [`src/links/app.rs`](../src/links/app.rs).
 
-**Nothing is opened yet.** The question is not drawn and nothing keeps a choice, so the real program answers no.
+The question is drawn by the desktop's program (task T2813). Its look is not settled: the branch takes the first of the two proposals of T2658.
 
 ## Who decides what
 
@@ -12,7 +12,7 @@ An app can have a kind of link of its own, such as `example://` ([D473](../../..
 | The compositor | whether the person has just pressed something in the caller (`rouge_press_v1`) |
 | `rouge-apps` (`Links`, `List`) | which installed apps declare the kind, from where each is, and whether a copy is the system's |
 | This program | who may ask, which app, whether the person is asked, and what a kept choice holds for |
-| The question card (to come) | asks the person |
+| The question card (the desktop's program, `shell-questions`) | asks the person, and says how the screen is |
 | The store (`rouge-answers`: `ReadLink`, `SaveLink`) | keeps the choice where no app can write |
 
 ## The steps
@@ -80,10 +80,22 @@ It implements `Card`.
 - A question that stands when the screen locks ends with nothing.
 - `is_unlocked()` says how the screen is now, and no where that is not known.
 
+## Between the portal and the desktop
+
+The card goes the way the desktop's other questions go: the portal serves a socket, and the desktop's program follows it and draws. The portal's part is [`src/links/card.rs`](../src/links/card.rs); the desktop's is `desktop/apps/shell-questions/src/webLinkFlow.ts`, over `@rouge-kit/system/web-link-questions`.
+
+- The socket is `rouge-portal/links` in the person's runtime folder, varlink, interface `com.rougeos.LinkQuestions`. It lets in the person's own programs outside a sandbox.
+- `Watch` tells, at once and at each change, the question to show or none, and the number of an asking about the screen or none. One program follows; a new one takes its place.
+- `Answer {number, app, token}` is the yes: an app of that question that can open, and the token of the press that answered. `Close {number}` is the no. Both say `Gone` for any question but the one shown.
+- `Screen {locked, check}` says how the screen is, at each change, and with its number to each asking. A lock ends every question.
+- The portal numbers each question once, holds those that wait and shows one at a time. Where no program follows, nobody is asked and the screen counts as locked.
+
+The desktop shows it on the surface of the system's other questions, so the compositor gives it the keyboard by itself only while the person's press in the browser is the last one, leaves it out behind the lock, and says of each press on it whether it counts: one that began half a second or more after the question was up. The activation token of the answer is asked for after that word. It does not name the chosen app, so an app that looks at no token and was not running opens behind the browser.
+
 ## The store
 
 `rouge-answers` keeps one choice for each kind of link for one person: `id`, `source`, and `installation` or, for the system's copy, none (os/services/answers). This program calls `ReadLink` and `SaveLink`; Settings lists and forgets them.
 
 ## Checks
 
-`cargo test` has the tests `promise_1` to `promise_7` for the steps above, with stand-ins for the computer, the card and the store; one for who counts as a browser, with a stand-in for `rouge-apps`; and two for reading `Links`. `test/links.py` runs the built program with a stand-in for `rouge-apps`: the step `own` for who is refused before what is asked, the press and the bounds, and a step for each answer that hands over nothing.
+`cargo test` has the tests `promise_1` to `promise_7` for the steps above, with stand-ins for the computer, the card and the store; one for who counts as a browser, with a stand-in for `rouge-apps`; and two for reading `Links`. `cargo test` also has the card's own rules (`links::card`), and with the feature `any-caller` the calls on its socket. `test/links.py` runs the built program with a stand-in for `rouge-apps`: the step `own` for who is refused before what is asked, the press and the bounds, and a step for each answer that hands over nothing. The step `asked` goes the whole way with the real front end, a stand-in browser, two stand-in apps, a stand-in store and the check in the desktop's place; `shut` shows that the shipped build lets nobody else in. In the desktop, `test/webLinkFlow.test.mjs` has the rules of who may answer and when, and `test/webLinkQuestions.test.mjs` of `@rouge-kit/system` the calls; the portal and the desktop read the same example (`test/link-question.json`).
