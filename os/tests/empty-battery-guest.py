@@ -132,7 +132,7 @@ def hold(unit, who, *how):
          f"--who={who}", "sleep", "900")
     held = until(lambda: who in run("systemd-inhibit", "--list", "--no-pager").stdout, 10)
     if not held:
-        check("setup", False, run("journalctl", "-b", "--no-pager", "-u", unit).stdout[-400:])
+        check("setup", False, f"{unit}: " + run("journalctl", "-b", "--no-pager", "-u", unit).stdout[-400:])
 
 
 def lid_is(closed):
@@ -169,7 +169,7 @@ def steps():
     must("systemctl", "restart", "rouge-idle-guard")
     look()
 
-    got = charge().get("parameters", {})
+    got = charge()
     check("charge_said", got == {"on_battery": True, "percent": 50, "minutes": 1500, "low": False, "off_percent": 3}, got)
     # (50 - 5) % at 5 % an hour, halved: 4.5 h.
     left = alarms()
@@ -178,7 +178,7 @@ def steps():
     hold("eb1-root", "eb1-root")
     battery(8)
     look()
-    got = charge().get("parameters", {})
+    got = charge()
     check("low_said", got.get("low") is True and got.get("percent") == 8, got)
 
     # The system's own line holds: firmware being written.
@@ -188,7 +188,7 @@ def steps():
 
     supply("AC", online=1)
     look()
-    got = charge().get("parameters", {})
+    got = charge()
     check("charger_stops", got.get("on_battery") is False and "percent" not in got and alarms() == [0], (got, alarms()))
     supply("AC", online=0)
     battery(40)
@@ -224,8 +224,17 @@ def steps():
     must("systemctl", "stop", "eb1-root2")
 
     # A person's full line does not hold an empty battery.
-    must("useradd", "-M", "-G", "wheel", "eb1person")
+    must("useradd", "-M", "eb1person")
+    # A full line of a person who is not at the screen needs polkit's yes: this
+    # test machine gives it, so that there is one to pass over.
+    os.makedirs("/run/polkit-1/rules.d", exist_ok=True)
+    write("/run/polkit-1/rules.d/10-eb1.rules",
+          'polkit.addRule(function(action, subject) {\n'
+          '  if (subject.user == "eb1person" && action.id.indexOf("org.freedesktop.login1.inhibit-") == 0)\n'
+          '    return polkit.Result.YES;\n});\n')
+    time.sleep(3)
     hold("eb1-person", "eb1-person", "-p", "User=eb1person", "-p", "PAMName=login")
+    check("persons_line_held", "eb1-person" in run("systemd-inhibit", "--list", "--no-pager").stdout)
     with open("/dev/console", "w") as console:
         console.write(f"eb1: results {open(f'{DIR}/result').read().split()}\n")
         console.write("eb1: emptying\n")

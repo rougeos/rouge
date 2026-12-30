@@ -714,7 +714,8 @@ def t_empty_battery():
     """EB1: the empty battery (spec 22, P6), in empty-battery-guest.py. The
     battery, the lid and the suspend are stand-ins; the turning off is real."""
     checks = ["charge_said", "alarm_set", "low_said", "system_line_holds", "charger_stops", "lid", "slept",
-              "charger_in_sleep_stops", "slept_again", "too_low_to_sleep", "lid_open", "awake_at_4_stays"]
+              "charger_in_sleep_stops", "slept_again", "too_low_to_sleep", "lid_open", "awake_at_4_stays",
+              "persons_line_held"]
     crit = ("With a made-up battery in the kernel's shape: the guard says the charge, holds an alarm that would wake a "
             "sleeping computer, warns at 8 %, turns nothing off at 2 % while a block of the system's own is held, and "
             "forgets all at a charger; after a sleep with the lid closed it does nothing with a charger come, and "
@@ -747,4 +748,4 @@ def t_empty_battery():
         v.stop()
     got = dict(re.findall(r"([a-z_0-9]+)=(ok|fail)", result))
     record("EB1", "An empty battery turns the computer off", crit,
-           off and all(got.get(c) == "ok" for c in checks), f"off={off}\n{result}\n{tail(v)}")
+           off and "setup" not in got and all(got.get(c) == "ok" for c in checks), f"off={off}\n{result}\n{tail(v)}")
