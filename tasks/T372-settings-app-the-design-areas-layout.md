@@ -5,8 +5,9 @@ status: in-progress
 owner: Kit design agent (Settings, round 12)
 area: kit
 created: 2026-12-22
-updated: 2026-12-30T11:42Z
-preview: canvas kit/t372-settings-design: Settings: one subject an area; Settings: Account; Settings: Network; Settings: Keyboard and Language & Time; Settings: search; Settings: Screen; Settings: Screen, gone into one of several; Settings: Agents; Settings: Agents, a third tab or none (compare); Settings: Maintenance; Settings: Appearance; Settings: Wallpaper; Settings: at its smallest
+updated: 2026-12-30T11:55Z
+waiting: the owner
+preview: canvas kit/t372-settings-design: Settings: one subject an area; Settings: Account; Settings: Network; Settings: Keyboard and Language & Time; Settings: Screen; Settings: Screen, gone into one of several; Settings: Appearance; Settings: Wallpaper; Settings: Battery; Settings: Agents, a third tab or none (compare); Settings: Agents; Settings: Maintenance; Settings: search; Settings: at its smallest
 priority: high
 ---
 
@@ -197,6 +198,16 @@ Lean: 1
   - The battery bar should look more like the storage bar.
   - Rest is pretty good.
 - 2026-12-30T11:42Z agent, state: All of it is in hand: the changes on screen as the next round, and an agent looking for wallpaper photos.
+- 2026-12-30T11:55Z agent, iteration 12: Your points are drawn. Press Open Preview.
+  - Account: Internet Accounts is at the end of You. Two tabs are left, You and Other Users.
+  - Rows: 1 px more between title and subtitle. It is a change to the shared row, so every app would get it. Keep it?
+  - Help With Public Wi-Fi now says "Opens a café or hotel network's sign-in page for you." No semicolons are left in Settings.
+  - Screen: the sizes are now the top left corner of a window with some text in it. A screen turned upright gets upright pictures.
+  - Appearance: Automatic is first. The small windows also have our own window buttons now.
+  - Wallpaper: the strips fade where there is more. Photos has its place and is empty until the photos are found.
+  - Keyboard: three tabs, Keyboard, Trackpad and Mouse. Typing is a section of Keyboard, "Help While Typing".
+  - Battery: its bar is the storage bar.
+  - Your turn: is the 1 px right, and which for Agents? A: no third tab. B: Usage, what each account used and a limit. C: While Away, when it tells you. I would take A.
 
 ## Done when
 
@@ -480,3 +491,5 @@ Lean: 1
   - "The battery bar should look more like the storage bar."
   - "Rest is pretty good."
   - Not answered: A, B or C for Agents. It is asked again with the next round.
+- 2026-12-30T11:53Z Iteration 12 is pushed to kit/t372-settings-design (fa1072cfa9), not yet shown to the owner: the nine remarks of 2026-12-30, rendered off screen, 49 prototype tests and the type check pass. One point between title and subtitle is a trial in the library's SectionRow. A, B or C for Agents is still open. No photos yet for the wallpaper strip.
+- 2026-12-30T11:55Z preview: canvas kit/t372-settings-design: Settings: one subject an area; Settings: Account; Settings: Network; Settings: Keyboard and Language & Time; Settings: Screen; Settings: Screen, gone into one of several; Settings: Appearance; Settings: Wallpaper; Settings: Battery; Settings: Agents, a third tab or none (compare); Settings: Agents; Settings: Maintenance; Settings: search; Settings: at its smallest

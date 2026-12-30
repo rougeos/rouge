@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T13:39Z
+updated: 2026-12-30T13:54Z
 blocked: Waiting for Kit to review and land kit/t2774-webview-first-frame at ae99123bdf. Kit 52753690082 passed on the same commit after the arm64 repeat.
 ---
 
@@ -71,3 +71,4 @@ To find out first: whether a person sees a white or black flash as a page opens,
 - 2026-12-30T13:39Z Handed the branch and evidence to Apps for Kit review. The callback measures the first page picture received by the app. A newly started window may composite it later. Tested with software rendering on Linux and off-screen surfaces on macOS. Releasing the temporary listeners and mailbox.
 - 2026-12-30T13:39Z I checked the final 42 successful jobs, the attention result on the repeat, the unchanged list of 12 unjudged cases outside the web checks, and the Mac pictures on both sides of the transition. The branch merges cleanly in separate trials with joint-81 at 61bede27ca and T2777 at 44f6048bc1. Sent to Kit for review and landing.
 - 2026-12-30T13:39Z blocked: Waiting for Kit to review and land kit/t2774-webview-first-frame at ae99123bdf. Kit 52753690082 passed on the same commit after the arm64 repeat.
+- 2026-12-30T13:54Z Read by the Kit coordinator and joined to Build 81 (kit/joint-81 at 2584f44128). It lands with that build's full runs.

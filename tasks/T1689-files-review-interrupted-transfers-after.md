@@ -2,11 +2,10 @@
 id: T1689
 title: Files — Review interrupted transfers after a restart
 status: in-progress
-owner: Files recovery agent
+owner: apps-t1689-rows
 area: apps
 created: 2026-12-26
-updated: 2026-12-27T12:55Z
-blocked: Rework inside the shared transfer list after T797 settles the row and window. The rejected standalone draft is withdrawn.
+updated: 2026-12-30T14:43Z
 parent: T881
 ---
 
@@ -53,3 +52,18 @@ Design this separately from T797. Show what is known and where to look without r
 - 2026-12-27T12:55Z Withdrew the preview. At both widths each item led with a generic status and repeated the full paths. At 360 points one filename occupied four lines across both locations. Dismiss was the only action. My earlier review checked correctness and missed how hard that was to scan.
   - Reconsider the separate window. Start with the file and the next useful action in the existing transfer list. Keep exact paths available on demand, with no automatic retry.
 - 2026-12-27T12:55Z blocked: Rework inside the shared transfer list after T797 settles the row and window. The rejected standalone draft is withdrawn.
+- 2026-12-30T14:40Z The owner approved the shared transfer window in T797. The joint Files branch at 6573c9eb49 already puts earlier requests in that window. It shows the destination in the title and the source below.
+  - Long paths can be shortened on both lines. Dismiss records the choice only in the current window controller. Check similar names and what returns after reopening before including these notices in a release.
+- 2026-12-30T14:40Z started: Review interrupted copies and moves in the approved T797 window. Check the two locations and the meaning of Dismiss when a second session can still finish the work.
+- 2026-12-30T14:40Z unblocked: T797 now has an approved shared window. Keep the old preview withdrawn and review the integrated rows privately before another round.
+- 2026-12-30T14:41Z At 6573c9eb49 only the exact local job gets transfer controls. A saved claim cannot retry, stop, overwrite or delete a file. An earlier session and another writer look alike.
+  - A pending record says “Not started” even if it came from a backup. A saved claim says “Result unknown” without naming Copy or Move.
+  - The second-session check shares one database object. The installed open requests process-exclusive access. This check does not establish updates across processes.
+- 2026-12-30T14:42Z Dismiss remembers one object. It survives a redraw and docking. A progress update, an earlier row disappearing or a restart can bring it back. A late success disappears without Finished.
+  - Close with no usable sidebar and no local work hides all recovery notices and deletes local warning records. It does not change files.
+  - Record explicit dismissal for the exact request, attempt and state. Leave the other writer’s record intact. Show any later warning and give a visible late success the usual three seconds.
+- 2026-12-30T14:42Z Both shortened lines have pointer tooltips after 700 ms. There is no keyboard action to inspect both. The Home root and a folder called Home produce the same label. The database has no request time.
+  - Keep the T797 row. Show Copy or Move and the filename, with an accessible Details action for both exact locations and an explicit Dismiss. Reserve × for Stop.
+  - For live conflicts the alternate name replaces the source. Two identically named files can show identical choices. Keep Both on a move renames the source into the destination.
+  - Source review only. T797 approved the live layout. The separate T1689 design stays withdrawn. No app, preview or tests run.
+- 2026-12-30T14:43Z started: Prepare a private comparison in the agreed T797 window. Distinguish a copy from a move and show which source is involved before Keep Both. No live file operations or new review request.

@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-29T21:53Z
-blocked: Waiting for image 31 and its matching extension in T2647. Run the mid-page cancellation and subsequent page read through readPicture on both processors. Opening a PDF from Files in packaged Preview also needs T844.
+updated: 2026-12-30T14:41Z
+blocked: Use the image 31 extension for cancellation followed by a second PDF on both processors. The installed launch from Files with a read-only grant still needs T844.
 ---
 
 ## Goal
@@ -39,3 +39,6 @@ The way a confined helper gets one file is settled and seen (T701). For PDF the 
 - 2026-12-29T21:53Z OS measured the x86_64 addition at 6.13 MB installed and 2.38 MB compressed. It reports that the 3d1b5c90ba repair stops PDF drawing within two seconds of closing the output on both architectures. The next page opens in those trials.
   - I traced Preview’s cleanup through readPicture. It aborts the request, and the Flatpak helper closes its output stream. OS exercised askHelper. Check readPicture with the native module on image 31 by aborting while a page is drawing, then reading a different document. The installed grant still needs T844.
 - 2026-12-29T21:53Z blocked: Waiting for image 31 and its matching extension in T2647. Run the mid-page cancellation and subsequent page read through readPicture on both processors. Opening a PDF from Files in packaged Preview also needs T844.
+- 2026-12-30T14:41Z OS confirmed 52733309392 as the image 31 build to use. Verified on main that the framework package copies the page decoder and Poppler separately and includes 3d1b5c90ba for cancellation.
+  - The application still needs to exercise readPicture with the matching native module. A delivery test alone does not check cancellation through the viewer.
+- 2026-12-30T14:41Z blocked: Use the image 31 extension for cancellation followed by a second PDF on both processors. The installed launch from Files with a read-only grant still needs T844.

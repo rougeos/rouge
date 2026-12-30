@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-30T11:46Z
+updated: 2026-12-30T14:20Z
 blocked: Waiting for the owner’s review of the Environments page in iteration 1. The installed editor check needs T2356 and T2357.
 waiting: the owner
 parent: T498
@@ -60,3 +60,15 @@ Kit owns the automatic offer in T2357. Software’s offer after installation sta
   - OS has written the check that the next command uses the remaining environment and an unrelated running command continues. The installed editor and folder check is still open.
 - 2026-12-30T10:08Z Kit’s link interface and question landed on main at 86b10afde0 with desktop 80. I compared the Apps, Kit and desktop files at 2ccd649152 with the tested c1ffffbc48. The Settings design is still on the first iteration, and using a real editor still needs the packaged service.
 - 2026-12-30T11:46Z The first OS image trial for editor links (T2356, run 52724760735) exercised commands, unlinking and restart. Five checks failed because the test environment lacked utilities. Some other checks could pass without looking for the folder. OS is repeating F38 with corrected checks. Testing the installed editor itself remains open.
+- 2026-12-30T13:42Z Both shortened F38 editor-link trials exceeded 45 minutes. OS is repeating them in the normal setup order. I checked the revised test at 94dd7d4e96. It verifies command routing across two links and folder reads in test processes. I am separating out what still needs a running editor in T2358. The first Settings preview is unchanged.
+- 2026-12-30T13:43Z Prepared the installed Settings check for the two editors in T2358 and shared it with OS. After removing one link, read a fresh file in the running editor, quit fully, then try a different file in that folder. Verify that the file still exists and that the other project still opens and runs commands. Reopening a cached tab would not establish folder access. No installed editor was tested yet.
+- 2026-12-30T13:44Z OS plans to include the link service in image 33 and will confirm the image before scheduling T2358. If Settings uses the live service there, check both editors in the same visit. Otherwise repeat on the first image with both. Keep the launch from the editor’s own icon separate until Kit adds that part of T2357.
+- 2026-12-30T14:11Z OS reports all 19 image checks passed in 52762158606, including command routing after unlink. The installed Settings app has no link controller yet. Start the independent data work against the desktop 80 interface. Keep iteration 1 and its review unchanged. A running VS Code or Zed is still needed for the folder checks.
+- 2026-12-30T14:12Z Started the separate Settings controller on kit/t2726-data from de5e0a8541. Kit supplies the ordered links and saved refusals. The apps service supplies installations, including apps without an answer.
+- 2026-12-30T14:15Z The controller now joins the apps service’s list with Kit’s linked IDs and uses the desktop’s app names. It checks that the selected installation is still current before writing. TypeScript passed for Settings.
+- 2026-12-30T14:16Z All five controller checks passed with Kit’s test service. Removing the first link left the second in place, and linking again appended it. A lost reply triggered a fresh read with no repeated write.
+  - The reinstall test first changed the original list in place. It now supplies a new list as the service does, and the controller rejects the stale action.
+- 2026-12-30T14:18Z The controller preserves open, closed and unknown app states. It checks again after a write, on refresh and when Settings regains focus. Kit’s shared installation watch doesn’t report starts and quits.
+  - Settings TypeScript and both files’ formatting and lint checks passed. The five tests passed twice, including changes from elsewhere and closing during a pending check.
+  - The controller is separate from iteration 1. Connecting the page and testing an installed editor still need the design review and the system image.
+- 2026-12-30T14:20Z Reviewed c78e2eead5 on kit/t2726-data. I ran Settings type checking and all five controller tests with Kit’s local test service and a sample installation list. All passed. The controller preserves unknown running state and checks the selected installation before writing. The page and its owner review have not changed.

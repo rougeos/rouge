@@ -6,7 +6,7 @@
 
 **Installed on image 24.** Both the launcher and the shortcut list opened the front Files window’s folder with nothing selected (T1709). The active output name matched in Settings, the sound menu and the sound server (T498, T2477).
 
-**Next installed checks.** The test PC runs image 30 with desktop 75. Once image 31 passes and reaches the PC, OS will check Settings and Files in one visit. First confirm that the saved microphone and identity choices survive an apps service restart (T498, T2559). Then check the File menu (T2369), Rename from the item menu (T2536), the focus ring and Return in Favorites (T2560). Image 31 includes the focus fix (T776).
+**Image 31 on the x86_64 test PC.** Settings recovered both saved permissions after the apps service restarted (T498, T2559). The File menu followed the front window (T2369). Rename stayed in each of the three views (T2536). Return in Favorites and on the divider left the selected filename alone (T2560, T776). The next Files check needs a directory read that finishes after the person has left the folder.
 
 **Image 30 TEST on arm64.** Changing the identity permission in Settings survived reopening and updating an app (T2559). Both switches recovered after the apps service restarted. An interrupted change needed a new press. Reinstalling the same build made the launcher ask again (T498). Use 4 GiB for VM trials through image 30 (T1542).
 
@@ -18,21 +18,23 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 
 ## Order of work
 
-**Awaiting Kit review and landing (December 30).** Apps verified three branches on both Linux architectures and handed them to Kit. Dock items respond to clicks across their full height (T2790). The Files transfer window can animate changes in height (T2779). The web view keeps the app background until the page paints (T2774). After Kit lands the changes, enable the animation in Files (T797) and repeat the Cosmos check in both appearances on the installed system (T503).
+**In the desktop 81 candidate (December 30).** Apps verified three changes on both Linux architectures. Dock items respond to clicks across their full height (T2790). The Files transfer window can animate changes in height (T2779). The web view keeps the app background until the page paints (T2774). After Kit lands the changes, enable the animation in Files (T797) and repeat the Cosmos check in both appearances on the installed system (T503).
 
 1. **Open Terminal in a development environment (T507, T2349).** The trial client reattached to the same shell and recovered 120 lines in a test sandbox on x86_64 (T826, T2354, T2722). Desktop 80 includes Kit’s two-way stream (T2723). If a reconnect reply goes missing, the client checks the session list before retrying once with the same session.
 
-   The first window draws the session picker and sample output with Ghostty’s text engine (D483). Kit’s arm64 tests still miss key and pointer events (T2721). Check those events and the preview module before opening the design round. Check the packaged engine on 16 KiB pages and on x86_64 (T2734).
+   Review the first Terminal design in T507. The session picker and shell use sample data with Ghostty’s text engine (D483). All four arm64 input checks passed, and both views drew in light and dark on macOS (T2721). Check the packaged engine on 16 KiB pages and on x86_64 (T2734).
 
    The installed app needs the OS grant planned for image 32 (T2722) and Kit’s package declaration (T2723). Wait for the end of replay before accepting input. In a disposable environment, print 120 numbered lines and check the final line. Resize the window and compare the rows and columns reported by the shell. Scroll back, select a middle line and copy it into a test field. Close the window while a foreground program waits for input. Reattach, finish that program and verify its output and the earlier history. Show a stopped or missing environment without falling back to a host shell (D502). Coordinate new windows with Kit (T742).
 
    Check Control-C with and without a selection, Control-V and the chosen Command shortcuts with a foreground program (T1796). Confirm that clipboard reads from programs get an immediate empty reply (T1031, D435).
 
-   **Link an editor in Settings (T2726, T2356, T2357).** The first Settings preview uses sample links. Desktop 80 includes Kit’s link interface and automatic question. On image 33, match installed editors to the links and saved refusals. Include editors with no previous answer. Check where each editor’s commands run. A link lets the app read and change the whole environment, including what the person types in its terminals (D457). Check that unlinking stops the editor’s commands in that environment and leaves its other links intact. Explain that the editor keeps access to the folders until it closes. Try this with both editors in T2358.
+   **Link an editor in Settings (T2726, T2356, T2357).** The first Settings preview uses sample links. Desktop 80 includes Kit’s link interface and automatic question. Match installed editors to the links and saved refusals. Include editors with no previous answer. Check where each editor’s commands run. A link lets the app read and change the whole environment, including what the person types in its terminals (D457). Check that unlinking stops the editor’s commands in that environment and leaves its other links intact. Explain that the editor keeps access to the folders until it closes.
+
+   OS plans to ship the link service in image 33. The service passed 19 image checks (T2356). Connect the Settings controller to the installed app list and link service while the page is in review. If the live page is in that image, check it during the VS Code and Zed visit (T2358). Otherwise repeat those steps on the first image with both. Check that launching from the editor’s icon uses the first linked environment once Kit adds that behavior (T2357).
 
 2. **Run Cosmos as an installed Flatpak (T503, T2731).** Cosmos opened from the launcher without file grants on arm64 with 4 KiB pages and on x86_64. The test server received one request for the first article, none for the second while offline and one for that same address when back online. Both titles matched.
 
-   Desktop 80 includes Cosmos. Repeat with image 33 on the Air. The failed address stayed available for correction in both Linux trials. Recheck it after desktop 82 lands (T2777). Review the offline error page with the owner (T2058).
+   Desktop 80 includes Cosmos. Repeat with image 33 on the Air. The failed address stayed available for correction in both Linux trials. After desktop 81 lands with T2774 and T2777, compare the merged web code with the tested versions, apply the Cosmos change and recheck correction and Back. Review the offline error page with the owner (T2058).
 
    The prebuilt engine is limited to test and development images (D570). Keep personal accounts out of the trial until Kit has verified page isolation in the embedded engine (T2732). Check the shared engine and sandbox on arm64 with 16 KiB pages (T1662, T1674), then check that an update preserves the profile (T2378).
 
@@ -40,7 +42,7 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 
    Review all four combinations of tab placement and address entry (T2058). Check horizontal sidebar swipes with Kit (T2061). The [browser study](cosmos-comparison.md) and Favorites comparison (T2189, T2064) separate open choices from the requested controls. Easels are excluded.
 
-3. **Check Files on the installed desktop with OS.** Verify external drives (T2031) and the system chooser (T659, T935) on arm64. Both close orders passed on desktop 64 (T1490, T1706). Check which window receives commands from the menu bar (T2369) and whether a new window hides another completely (T2589). Compare saved records after manual launch, session restore, explicit Close and crash recovery (T1678). Check thumbnail reuse across sign-out, the cache limit and eviction order (T1735). Verify access and storage before enabling Trash and Put Back (T1451).
+3. **Check Files on the installed desktop with OS.** Verify external drives (T2031) and the system chooser (T659, T935) on arm64. Both close orders passed on desktop 64 (T1490, T1706). On image 31 both title bars stayed accessible (T2589). Check menu commands while a dialog is open and after a window closes (T2369). Compare saved records after manual launch, session restore, explicit Close and crash recovery (T1678). Check thumbnail reuse across sign-out, the cache limit and eviction order (T1735). Verify access and storage before enabling Trash and Put Back (T1451).
 
    **Files on the Air.** Check both changes from the image 28 feedback with desktop 81. Keep the current window intact when opening a folder from the dock (T2760). Give a new window the front browser’s size and a separate position. With none open, keep the last closed window’s size and position (T2769, D245). Coordinate Quit and the dock indicator with Kit (T2754). Review a smaller Large Icons grid (T2758) and naming a new folder in place (T2759) with the owner.
 
@@ -78,9 +80,9 @@ After approval, check [local playback](../kit/docs/video.md) from a read-only do
 
 **When a service restarts (T2609, T2574).** Image 27 can close a waiting call. Resume the Settings automatic updates watch and interrupted Software catalog reads after a pause. Discard incomplete results and stop when the reader leaves. Never repeat a setting change or an install. Coordinate the shared desktop checks with Kit T2608.
 
-On the test PC, leave App Permissions open during the service restart (T2618). Verify that the current installation’s microphone and identity choices return. If a check before saving was interrupted, verify that only a fresh press can save (T498).
+On image 31, Settings showed that App Permissions were unavailable during a service restart. The saved microphone and identity choices returned within 12 seconds without a write (T2618). On arm64, interrupting a check before saving required a fresh press (T498).
 
-Revise the first setup preview (T497). Check Kit’s right-aligned text input (T2787) in a settings row, with no border or fill, and give the Personal setup headings more room above their controls. Use the lock screen’s Accessibility menu, show the Wi-Fi password step and let people find a time zone by a nearby city such as San Francisco. Center the recovery check and the appearance choices. Show the selected wallpaper, visible accent colors and Light and Dark previews. Kit reviews the shared avatar border (T2594) and compares lock screen controls (T2595) separately.
+Review iteration 8 of first setup with the owner (T497). Both name fields now use Kit’s right-aligned input (T2787) without a border or fill. The Personal setup headings have 8 points of space below them. Use the lock screen’s Accessibility menu, show the Wi-Fi password step and let people find a time zone by a nearby city such as San Francisco. Center the recovery check and the appearance choices. Show the selected wallpaper, visible accent colors and Light and Dark previews. Kit reviews the shared avatar border (T2594) and compares lock screen controls (T2595) separately.
 
 Integrate the approved Notes window (T496, T978) with the shared document editor (T791), toolbar and sidebar (T1593). Keep the approved scrollbar (T2336, T2738) and check short documents and empty lists with T2778. Preserve [library identity](17-first-party-apps.md#notes), document formatting and the original text on a rejected edit (T1477, T2241). Keep the compact save warning until Kit supplies a shared in-app banner (T2784).
 
@@ -112,7 +114,7 @@ On image 22 the dock showed each Files window’s folder name, including the min
 
 Review **Keep in Dock** on the same folder in the Files list and sidebar (T2417). The preview uses a temporary list. Once the wording is settled, connect both menus to the dock’s list (T774, T780). Ship the dock’s removal command with the Files action that can put a folder back. Removing a shortcut must leave the folder and Favorites intact.
 
-Check the [approved folder views](16-files-app.md#folder-views) in the live Files window (T775). Use one selection and search across Large Icons (T777), List and Columns (T776). Check editing names in place (T2382), resizing and two windows restoring different views (T786). Desktop 70 removed Rename from the toolbar (T2536). Use the item’s context menu and Enter. Check that both start editing the intended item in the current view and return keyboard focus to it. Use Kit’s row menus for Table, List and IconGrid.
+Check the [approved folder views](16-files-app.md#folder-views) in the live Files window (T775). Use one selection and search across Large Icons (T777), List and Columns (T776). Check editing names in place (T2382), resizing and two windows restoring different views (T786). On the image 31 PC, Rename preserved the extension and returned focus to the row (T2536). Replacing a nested folder showed the new contents within two seconds. Check that a late result cannot change the current folder or its selection.
 
 Use Kit’s folder and file drawings in all three views (T1126, T1907, T2386). Check the first frame, selection in active and inactive windows, and that real thumbnails take precedence.
 
@@ -140,7 +142,7 @@ The owner approved [Software](17-first-party-apps.md#browsing-software) iteratio
 
 In Software, describe the question about letting the computer confirm it’s you when the system lists it as pending (T508, T2530, D475). Keep that question separate from granted access. Use the owner’s spelling Flatport in the hardware report (T2372).
 
-On image 28, compare “Ask you to confirm it’s you” at first launch and in Settings (T2558, T2559, D475). Change the permission, reopen the app and verify the saved choice after an update. Keep an unanswered question distinct from a refusal. Testing an actual identity check awaits the desktop password prompt (T2530).
+The first-launch dialog and Settings both use “Ask you to confirm it’s you” (T2558, T2559, D475). On both Linux architectures the saved choice survived reopening and an update. Testing an actual identity check awaits the desktop password prompt (T2530).
 
 Image 30 stores each app’s permission to accept connections from other devices on the same network (T2334, D454). Review the switch on the app’s page first (T498). The automatic question needs the system to tell the desktop when an app is waiting for a connection (T2725, T2719). Try a game that uses UDP and gets no prompt. Check that a person can allow connections from Settings, reopen the page and withdraw permission.
 
