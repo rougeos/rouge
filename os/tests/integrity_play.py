@@ -3608,14 +3608,14 @@ def t_play():
         arch = [w for w in words if w.startswith("--arch=")][:1]
         branch = [w.removeprefix("--branch=") for w in words if w.startswith("--branch=")][:1]
         rc_d, o_d = rcrun(f"{mgr} mkdir -p /home/{u}/user/Ordinary", timeout=60, lines=3)
-        asked = []
+        rows_asked = []
         for folder in (f"/home/{u}/user", f"/home/{u}/user/Ordinary"):
             question = " ".join(["flatpak info", f"--file-access={folder}", *arch, "--", sample, *branch])
             rc_q, o_q = rcrun(f"{mgr} {question}", timeout=60, lines=3)
-            asked.append((question, rc_q, o_q))
+            rows_asked.append((question, rc_q, o_q))
         checks34["flatpak info says, as the save dialog asks it, that the person's folders are hidden from it"] = (
             rc_d == 0 and bool(arch) and bool(branch)
-            and all(rc == 0 and re.search(r"^hidden\r?$", o, re.M) is not None for _, rc, o in asked))
+            and all(rc == 0 and re.search(r"^hidden\r?$", o, re.M) is not None for _, rc, o in rows_asked))
         rc_u, o_u = rcrun(f"{mgr} flatpak uninstall --installation=rouge -y --noninteractive {sample}", timeout=90)
         checks34["a person cannot remove it"] = rc_u != 0 and v.run(f"test -d {core}/app/{sample}/current/active/files")[0] == 0
         _, o_i = v.run(f"stat -c '%i %h' /usr/lib/*-linux-gnu/libc.so.6 {core}/runtime/org.freedesktop.Platform/*/26.08/active/files/lib/*-linux-gnu/libc.so.6")
@@ -3660,22 +3660,22 @@ def t_play():
                     return bool(ok(s))
                 time.sleep(0.25)
 
-        def keys(*names):
+        def press_named(*names):
             qmp_input([[{"type": "key", "data": {"down": d, "key": {"type": "qcode", "data": k}}}] for k, d in names])
-        keys(("meta_l", True), ("spc", True), ("spc", False), ("meta_l", False))
+        press_named(("meta_l", True), ("spc", True), ("spc", False), ("meta_l", False))
         listed = panel_until(lambda s: s.get("open"))
-        keys(*[(k, d) for k in "sample" for d in (True, False)])
+        press_named(*[(k, d) for k in "sample" for d in (True, False)])
         time.sleep(1)
         screendump(qsock, "G7-launcher-sample")
-        keys(("ret", True), ("ret", False))
+        press_named(("ret", True), ("ret", False))
         seen_s, ws = wait_windows({"the sample app": is_sample}, seconds=60)
         checks34["with no window of it left, its name typed in the launcher and Return opens it"] = (
             gone and listed and seen_s["the sample app"])
         if not seen_s["the sample app"] and (launcher_state().get("launcher") or {}).get("open"):
-            keys(("esc", True), ("esc", False), ("esc", True), ("esc", False))
+            press_named(("esc", True), ("esc", False), ("esc", True), ("esc", False))
         rcrun(f"{mgr} flatpak kill {sample}", timeout=60, lines=3)
         ev34.append(f"--- list (rc {rc_a})\n{o_a}\n--- info (rc {rc_n})\n{o_n}\n--- its permissions (rc {rc_p})\n{o_p}\n"
-                    f"--- its entry's line: {o_e}\n" + "".join(f"--- {q} (rc {rc})\n{o}\n" for q, rc, o in asked) +
+                    f"--- its entry's line: {o_e}\n" + "".join(f"--- {q} (rc {rc})\n{o}\n" for q, rc, o in rows_asked) +
                     f"--- uninstall (rc {rc_u})\n{o_u}\n--- inodes\n{o_i}\n--- the installation\n{o_c}\n--- its ten largest files that are no links\n{o_big}\n"
                     f"--- start (rc {rc_r}) {o_r}; windows: {json.dumps(ws)[:2000]}\n--- its caches (rc {rc_f})\n{o_f}\n"
                     f"--- took {round(time.time() - t34)} s")
