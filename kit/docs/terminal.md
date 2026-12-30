@@ -120,6 +120,11 @@ oversized sequences.
 
 ## Building
 
+On Linux, the workflow fetches the library as the image builds it: from source, by OS, pushed under
+a tag that says what it was built from (`tests/ci/terminal-engine-pull.py`;
+`os/tools/libghostty-vt-tag`). A missing tag is said, and nothing is built in its place. The build
+job runs the engine's and the view's checks with it.
+
 The library is not in the repository. `tests/ci/terminal-engine.sh` builds it (the official Zig
 release and the release archives, each pinned by its sum) and prints `KIT_VT_PREFIX`:
 
@@ -131,7 +136,7 @@ KIT_ADDON_FEATURES=terminal-engine crates/node-host/build-addon.sh
 ```
 
 On a developer's Mac nothing is needed: the control builds without the feature, with the stand-in. The image's element
-and the kit workflow do not name the feature yet.
+does not name the feature yet.
 
 The canvas entry "Terminal" is written in the stand-in's script, so it shows that script as text where the
 engine is in.
