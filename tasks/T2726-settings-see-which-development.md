@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-30T10:08Z
+updated: 2026-12-30T11:46Z
 blocked: Waiting for the owner’s review of the Environments page in iteration 1. The installed editor check needs T2356 and T2357.
 waiting: the owner
 parent: T498
@@ -59,3 +59,4 @@ Kit owns the automatic offer in T2357. Software’s offer after installation sta
   - Links covers only apps with a link or a saved Don’t Link. For an editor with no previous answer, use the installed app list as well. Pass the environment ID on every Unlink. Leaving it out would remove every link.
   - OS has written the check that the next command uses the remaining environment and an unrelated running command continues. The installed editor and folder check is still open.
 - 2026-12-30T10:08Z Kit’s link interface and question landed on main at 86b10afde0 with desktop 80. I compared the Apps, Kit and desktop files at 2ccd649152 with the tested c1ffffbc48. The Settings design is still on the first iteration, and using a real editor still needs the packaged service.
+- 2026-12-30T11:46Z The first OS image trial for editor links (T2356, run 52724760735) exercised commands, unlinking and restart. Five checks failed because the test environment lacked utilities. Some other checks could pass without looking for the folder. OS is repeating F38 with corrected checks. Testing the installed editor itself remains open.

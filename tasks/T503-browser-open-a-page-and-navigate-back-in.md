@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T11:27Z
+updated: 2026-12-30T11:48Z
 blocked: Waiting for the desktop 82 group with T2777 and e3db9e0f52. The installed image 33 check on the Air and T2732 before personal accounts remain separate.
 parent: T118
 priority: high
@@ -259,3 +259,4 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-30T11:26Z x86_64 trial gh-52738885674 passed. I checked the screenshots. The field kept the failed URL after the error page finished loading and after switching back to Personal. Studio remained blank. Correcting the address, following a link and going Back all worked. The engine’s own error page remains.
 - 2026-12-30T11:27Z arm64 trial gh-52738852012 passed too. I checked both pictures and both server requests. The refused address was still in the field and the corrected page showed The outer islands. Published e3db9e0f52 on kit/t503-failed-address for Kit’s desktop 82 group with T2777. Neither trial replaces the full workflow or the installed Air check.
 - 2026-12-30T11:27Z blocked: Waiting for the desktop 82 group with T2777 and e3db9e0f52. The installed image 33 check on the Air and T2732 before personal accounts remain separate.
+- 2026-12-30T11:48Z Compared Kit’s 6933a268ee with the 44a0e124a9 used in both hosted Cosmos trials. Only the expected result of Kit’s unknown-scheme test changed. The engine and public interface are unchanged. Cosmos shows failed HTTP and HTTPS addresses and leaves other schemes out of the field.
