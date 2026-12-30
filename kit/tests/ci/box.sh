@@ -70,6 +70,20 @@ start)
     mounts=(-v "$repo:/src")
     loose=(--security-opt seccomp=unconfined --security-opt apparmor=unconfined --security-opt systempaths=unconfined)
     sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
+    # TEMPORARY (T2800): the flags one at a time.
+    if [ -n "${KIT_ROOTS_FLAGS+x}" ]; then
+      loose=(); off=1
+      for f in $KIT_ROOTS_FLAGS; do
+        case $f in
+        seccomp) loose+=(--security-opt seccomp=unconfined) ;;
+        apparmor) loose+=(--security-opt apparmor=unconfined) ;;
+        systempaths) loose+=(--security-opt systempaths=unconfined) ;;
+        sysctl) off=0 ;;
+        esac
+      done
+      sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=$off
+      echo "FLAGS: ${KIT_ROOTS_FLAGS:-none}; ${loose[*]-}; restrict_userns=$off"
+    fi
   fi
   if [ "${1:-}" = --card ]; then
     shift
