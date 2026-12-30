@@ -52,8 +52,21 @@ interface LockScreenProps {
 const Across = tiwi(Column)`
   absolute
   items-center
-  enter-fade
-  duration-300
+
+  ${{
+    comesIn: `
+      enter-fade
+      duration-300
+    `,
+  }}
+`;
+
+// The bar and everybody's pictures, which the desktop that a sign-in brings does not have: they go as it starts.
+const Extras = tiwi.view`
+  absolute
+  inset-0
+  exit-fade
+  duration-200
 `;
 
 //
@@ -62,7 +75,11 @@ const Across = tiwi(Column)`
 
 export const LockScreen: FC<LockScreenProps> = props => {
   const { w, h, state, isMain, onSubmit, onChoose } = props;
-  const { hasMoves, isResting, join, leave, number, signIn } = state;
+  const { hasMoves, isArriving, isResting, join, leave, number, signIn } = state;
+  // The one picture that the sign-in screen leaves and the person's desktop begins with (T2765): the gold, the
+  // time, the person, an empty field and "Signing in…".
+  const isHandOver = isArriving || signIn?.isStarting === true;
+  const isSharedClock = isArriving || signIn !== undefined;
   const { person } = usePerson(signIn);
   const color = person?.color ?? NOBODY;
   const { battery } = useBattery(!isResting);
@@ -74,24 +91,28 @@ export const LockScreen: FC<LockScreenProps> = props => {
   return (
     <LeavingScreen w={w} h={h} testID={SCREEN} label={!isMain ? undefined : signIn ? t`Sign In` : t`Lock Screen`} leaving={leaving} isTimeInScene>
       {motion => ({
-        background: <LockGold w={w} h={h} color={color} isMoving={isMoving} part={isMain ? "behind" : "whole"} motion={motion} />,
+        background: <LockGold w={w} h={h} color={color} isMoving={isMoving} isSharedClock={isSharedClock} isInPlace={isArriving} part={isMain ? "behind" : "whole"} motion={motion} />,
         clock: now ? (
-          <Across role="none" style={{ abs: [0, clockTop(h), 0, null] }}>
+          <Across $comesIn={!isArriving} role="none" style={{ abs: [0, clockTop(h), 0, null] }}>
             <LockClock label={t`${now.time}, ${now.date}`} timeID={TIME} minutes={now.minutes} hasMoves={hasMoves} />
           </Across>
         ) : undefined,
         day: now ? (
-          <Across role="none" style={{ abs: [0, clockTop(h) + dayTop(false), 0, null] }}>
+          <Across $comesIn={!isArriving} role="none" style={{ abs: [0, clockTop(h) + dayTop(false), 0, null] }}>
             <LockDay date={now.date} isLarge={false} />
           </Across>
         ) : undefined,
-        front: isMain ? <LockGold w={w} h={h} color={color} isMoving={isMoving} part="front" motion={motion} /> : undefined,
+        front: isMain ? <LockGold w={w} h={h} color={color} isMoving={isMoving} isSharedClock={isSharedClock} isInPlace={isArriving} part="front" motion={motion} /> : undefined,
         content: !isMain ? undefined : (
           <Heard>
             {leave?.is === "begun" ? <LockGoing what={leave.what} top={promptTop(h, PROMPT_HEIGHT) + PROMPT.person + PROMPT.gap} /> : (
               <>
                 {person ? <LockPassword person={person} top={promptTop(h, PROMPT_HEIGHT)} state={state} onSubmit={onSubmit} /> : undefined}
-                <LockStatus inset={barInset(CORNERS)} battery={battery} state={state} onChoose={onChoose} />
+                {isHandOver ? undefined : (
+                  <Extras role="none">
+                    <LockStatus inset={barInset(CORNERS)} battery={battery} state={state} onChoose={onChoose} />
+                  </Extras>
+                )}
                 <LockLeave inset={barInset(CORNERS)} leave={leave} hasJoinFailed={join === "failed"} isSignIn={signIn !== undefined} />
                 <LockLevel w={w} h={h} isResting={isResting} />
               </>
