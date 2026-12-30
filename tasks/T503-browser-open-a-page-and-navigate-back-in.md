@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T18:58Z
+updated: 2026-12-30T19:09Z
 blocked: Waiting for the installed image 33 trial on the Air. Check first paint, offline address correction, navigation and Back. Keep personal accounts out until T2732 and T2783 are verified together.
 parent: T118
 priority: high
@@ -325,3 +325,4 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-30T18:14Z The desktop 82 development engine and native module passed all seven live download cases on arm64 (52808370152) and x86_64 (52808372541) after the test retained the runner settings. This verifies the Kit interface with a loopback server. The installed app and the choice of destination remain separate.
 - 2026-12-30T18:55Z Kit and OS plan to include T2732 and T2783 together in image 34. Image 33 still covers first paint, address correction, navigation and Back with local test pages. Keep personal accounts out until the packaged pair has been verified.
 - 2026-12-30T18:58Z The updated T2732 keeps the refused address and reason in page state, even if no page opened. I checked the dry merge against the earlier download and recovery trials. T2796 is testing this behavior with the desktop 82 changes. The installed check remains separate.
+- 2026-12-30T19:09Z The updated startup refusal check passed on both Linux targets in the desktop 82 web trial (T2796). The page state kept both the address and the reason. The next installed check for that pair still needs image 34.

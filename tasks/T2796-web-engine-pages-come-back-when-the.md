@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T18:58Z
+updated: 2026-12-30T19:09Z
 blocked: Kit joined c96bab200f in desktop 82 at 8797f56395. Waiting for the full build checks and landing. Verify the startup failure path again when T2732 is included.
 ---
 
@@ -61,3 +61,4 @@ Seen in a trial, not in daily use.
 - 2026-12-30T18:57Z The current T2732 at 62bf399982 changes how an unopened page reports its failure. My earlier trial kept only the failure event. The current code also keeps the reason in the page state. Use the new code and retire the earlier suggestion. I have told Kit.
   - A dry merge with 7748660cf8 needed four resolutions. I checked the resolved files against both branches. Testing the combined web sources for startup refusal and recovery, including the new state assertion.
 - 2026-12-30T18:58Z Combined trials 52818315585 on arm64 and 52818318439 on x86_64 use the desktop 82 branch at 7748660cf8 with the updated T2732 at 62bf399982. Each checks the web source hashes before compiling. Check by 19:20 UTC.
+- 2026-12-30T19:09Z The current desktop 82 web sources and T2732 combined passed on arm64 (52818315585) and x86_64 (52818318439). Both passed 102 unit and 25 process tests. Each refused to show a page without isolation and kept the refused address and reason in page state. The separate local recovery check passed on both, including a slow page at 32 seconds and a stalled engine at 30 seconds. Kit has the merge details.
