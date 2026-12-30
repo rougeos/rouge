@@ -377,18 +377,28 @@ class Test:
         time.sleep(1)
 
     def fill_to_the_limit(self, since):
-        """Apps that each take a little, until the guard asks an app to end or
-        pauses. With swap off the room is what is available."""
+        """An app that takes most of what there is, then 8 MiB at a time (less
+        than Files gives back) until the guard asks an app to end or pauses.
+        With swap off the room is what is available. The small steps are
+        files in memory: a process for each would take more than its step."""
         units = []
-        first = meminfo("MemAvailable") - 1150
+        first = meminfo("MemAvailable") - 1200
         if first > 0:
             units.append(self.app(f"Near{len(units)}", LOAD, "fill", str(first), "--rate", "1000", "--seed", "31"))
-            self.wait(lambda: meminfo("MemAvailable") < 1200, 30)
-        while len(units) < 40:
-            time.sleep(1)
+        # Until it is all taken.
+        last = 0
+        for _ in range(60):
+            time.sleep(2)
+            now = meminfo("MemAvailable")
+            if abs(last - now) < 4:
+                break
+            last = now
+        for n in range(80):
             if self.state().get("paused") or "asked to end" in journal(since):
                 break
-            units.append(self.app(f"Near{len(units)}", LOAD, "fill", "12", "--rate", "100", "--seed", str(32 + len(units))))
+            with open(f"/dev/shm/mg1-step{n}", "wb") as f:
+                f.write(os.urandom(8 << 20))
+            time.sleep(0.7)
         return units
 
     def screen(self):
@@ -422,6 +432,7 @@ class Test:
 
         def over(units, since):
             self.stop(*units)
+            run("sh", "-c", "rm -f /dev/shm/mg1-step*")
             self.order("Resume")
             self.wait(lambda: self.state().get("paused") is False and not self.frozen(), 30)
             # A guard that starts again has the whole limits: "go on" halved
