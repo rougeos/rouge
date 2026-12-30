@@ -57,6 +57,10 @@ export interface DocumentEditorProps {
   /** Takes the keyboard focus as it appears, only when nothing in the window has it (a window that
    *  opens). For a document the person just made, call `native.focus` with the `ref`. */
   readonly shouldAutoFocus?: boolean;
+  /** When its text fits, a drag still stretches the document and springs it back
+   *  (`bounce-always-y` on its field). Off by default: a text with nothing to scroll does not
+   *  move. */
+  readonly shouldBounce?: boolean;
   readonly testID?: string;
   readonly ref?: Ref<HostNode>;
   readonly onChange?: (value: string) => void;
@@ -86,6 +90,10 @@ const Page = tiwi.input`
   outline-none
   placeholder:text-secondary
   selection:bg-selection
+
+  ${{
+    bounce: "bounce-always-y",
+  }}
 `;
 
 //
@@ -93,12 +101,13 @@ const Page = tiwi.input`
 //
 
 export const DocumentEditor: FC<DocumentEditorProps> = props => {
-  const { label, value, placeholder, spelling = "correct", shouldAutoFocus, testID, ref, onChange } = props;
+  const { label, value, placeholder, spelling = "correct", shouldAutoFocus, shouldBounce = false, testID, ref, onChange } = props;
 
   return (
     <Layout role="none">
       <Page
         ref={ref}
+        $bounce={shouldBounce}
         multiline
         document
         insertsTab
