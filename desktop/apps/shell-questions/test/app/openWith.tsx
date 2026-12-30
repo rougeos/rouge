@@ -61,7 +61,7 @@ const Trial: FC = () => {
   }, []);
 
   const answer = (said: string) => {
-    process.stderr.write(`ow-said: ${said}\n`);
+    console.error(`ow-said: ${said}`);
     setIsAsking(false);
   };
 

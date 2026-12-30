@@ -119,6 +119,9 @@ class Dialog:
         """These answers and no more, a second after the first of them."""
         wait(lambda: self.said(), 3)
         time.sleep(1)
+        if self.said() != list(lines):
+            with open(self.a.err_path, errors="replace") as f:
+                print(f"NOTE said {self.said()}, the dialog is {'there' if 'open-with-confirm' in self.nodes() else 'gone'}, focus {self.focused()}; the app: {f.read()[-1500:]!r}", flush=True)
         return self.said() == list(lines)
 
     def stays(self):
