@@ -210,9 +210,10 @@ export const Settings: FC<SettingsProps> = props => {
   const battery = useBatteryStatus();
   const hasBattery = battery.status !== "noBattery";
   const screens = useScreens();
-  const named = (a: Area): Area => ({
-    ...a, ...(hasBattery ? undefined : a.withoutBattery), blocks: a.blocks.filter((b) => b.show === "link" || hasShown(thingOf(b.thing), battery, system)),
-  });
+  const named = (a: Area): Area => {
+    const as = { ...a, ...(hasBattery ? undefined : a.withoutBattery) };
+    return { ...as, blocks: as.blocks.filter((b) => b.show === "link" || hasShown(thingOf(b.thing), battery, system)) };
+  };
   const areas = areasOf(structure).map(named);
   const isHome = structure.nav === "home";
   const { values, setValue } = useSettingValues(initialValues);

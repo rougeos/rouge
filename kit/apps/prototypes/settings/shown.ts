@@ -11,7 +11,7 @@ import type { AppUpdatesState, SystemController } from "./useSystem.ts";
 import { strings } from "./strings.ts";
 
 export const isShown = (setting: Setting, battery: BatteryStatusController, system: SystemController): boolean => {
-  if (battery.status === "noBattery" && setting.needsBattery) {
+  if (battery.status === "noBattery" ? setting.needsBattery : setting.needsNoBattery) {
     return false;
   }
   switch (setting.id) {

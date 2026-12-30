@@ -51,8 +51,8 @@ export interface Area {
   readonly line?: string;
   /** The person's own account: the sidebar draws it as their picture and name (accountRow.tsx). */
   readonly isOwnAccount?: boolean;
-  /** On a computer with no battery: what is left in the area names it. */
-  readonly withoutBattery?: { readonly title: string; readonly line?: string };
+  /** On a computer with no battery: what is left in the area names it, and may be one page. */
+  readonly withoutBattery?: { readonly title: string; readonly line?: string; readonly blocks?: readonly Block[] };
 }
 
 export interface AreaGroup {
@@ -116,7 +116,7 @@ const roomsOf = (third: AgentsThird): readonly AreaGroup[] => [
     { ...single("privacy"), line: "Permissions, Encryption" },
   ] },
   { areas: [
-    { id: "battery", title: "Battery", icon: powerGlyph, hue: "green", blocks: [full("battery", undefined, "Usage"), full("batteryHealth"), full("sleep")], line: "Power Mode, Sleep", withoutBattery: { title: "Power", line: "Power Mode, Sleep" } },
+    { id: "battery", title: "Battery", icon: powerGlyph, hue: "green", blocks: [full("battery", undefined, "Usage"), full("batteryHealth"), full("sleep")], line: "Power Mode, Sleep", withoutBattery: { title: "Power", line: "Power Mode, Sleep", blocks: [full("battery"), under("sleep")] } },
     { id: "storage", title: "Storage", icon: driveGlyph, hue: "graphite", blocks: [full("storage", undefined, "Disk"), full("backup")], line: "Disk Space, Backup" },
     { id: "updates", title: "Maintenance", icon: updateGlyph, hue: "cyan", blocks: [full("updates"), full("reset"), full("about", undefined, "About")], line: "Updates, Start Over" },
   ] },

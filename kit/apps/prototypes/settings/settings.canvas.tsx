@@ -443,8 +443,12 @@ const missing = (title: string, height: number, fakes: readonly Fake[], note: st
   </Page>
 ), { group: GROUP, size: [1028, height + 160], padding: 24, background: "sunken" });
 
-export const BatteryNone = missing("battery missing: no battery", 680, DESKTOP,
-  "A computer with no battery: nothing about the battery is there, not even an empty graph. The area is Power, with the power mode and sleep.");
+export const PowerNoBattery = entry("Settings: Power, on a computer with no battery", () => (
+  <Page>
+    <Fakes fakes={DESKTOP}><Settings structure="rooms" initialPlace={{ area: "battery" }} height={720} testID="settings-power" /></Fakes>
+    <Note $width="window">{`The area is Power and it is one page. Kept: the power mode, the screen off and sleep. Gone: everything about the battery, and the pairs for on battery and plugged in. New here, not built and not decided: what the power button does, waking for the network, and starting again after a power cut. ${FAKE}`}</Note>
+  </Page>
+), { group: GROUP, size: [1028, 880], padding: 24, background: "sunken" });
 export const BatteryNoHistory = missing("battery missing: no history yet", 680, [NOTHING_RECORDED],
   "The first day: the live level, and one line in the graph's place that says it fills as the computer is used. The list of what used the battery comes with the record.");
 export const BatteryNoHealth = missing("battery missing: no health figure", 680, [fake(useBatteryStatus, () => ({ ...LAPTOP_BATTERY, health: undefined, chargeCycles: undefined }))],

@@ -87,7 +87,7 @@ export const ThingSection: FC<ThingSectionProps> = props => {
       ) : groups.map((group, g) => group.items[0]!.id === "wallpaper.collections" ? (
         <WallpaperCollections key={g} chosen={String(values.get(pictureKey) ?? values.get("wallpaper.picker") ?? FIRST_WALLPAPER)} testID={testID} onChoose={(id) => onChange(pictureKey, id)} />
       ) : (
-        <Section key={g} title={group.title} note={group.footnote} testID={`${testID}-g${g}`}>
+        <Section key={g} title={hasBattery ? group.title : group.titleWithoutBattery ?? group.title} note={group.footnote} testID={`${testID}-g${g}`}>
           {group.items.filter(shows).map((setting) => (
             <SettingRow
               key={setting.id}

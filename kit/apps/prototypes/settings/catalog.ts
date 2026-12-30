@@ -46,11 +46,15 @@ export interface Setting {
   readonly isDeeper?: boolean;
   /** Shown only on a computer with a battery. */
   readonly needsBattery?: boolean;
+  /** Shown only on a computer known to have none. */
+  readonly needsNoBattery?: boolean;
 }
 
 export interface SettingGroup {
   readonly title?: string;
   readonly footnote?: string;
+  /** Its title on a computer with no battery, where the usual one says nothing there. */
+  readonly titleWithoutBattery?: string;
   readonly items: readonly Setting[];
 }
 
@@ -525,9 +529,16 @@ export const THINGS: readonly Thing[] = [
         { id: "display.off", title: "Turn the Screen Off After", control: select("5 Minutes", ["2 Minutes", "5 Minutes", "10 Minutes", "Never"]), needsBattery: true, also: ["screen timeout", "display sleep", "screen saver", "screen turns off"] },
         { id: "battery.sleep", title: "Sleep After", control: select("10 Minutes", ["5 Minutes", "10 Minutes", "30 Minutes", "1 Hour", "Never"]), needsBattery: true, also: ["sleep", "standby", "suspend"] },
       ] },
-      { title: "Plugged In", items: [
+      { title: "Plugged In", titleWithoutBattery: "Sleep", items: [
         { id: "display.offPlugged", title: "Turn the Screen Off After", control: select("10 Minutes", ["2 Minutes", "5 Minutes", "10 Minutes", "Never"]), also: ["screen timeout", "display sleep", "screen turns off"] },
         { id: "battery.sleepPlugged", title: "Sleep After", control: select("30 Minutes", ["10 Minutes", "30 Minutes", "1 Hour", "Never"]), also: ["sleep", "standby", "never sleep", "stay awake"] },
+      ] },
+      { title: "Power Button", items: [
+        { id: "power.button", title: "Pressing the Power Button", control: select("Sleeps", ["Sleeps", "Shuts Down", "Asks What to Do"]), needsNoBattery: true, also: ["power button", "turn off button", "shut down button"] },
+      ] },
+      { title: "Waking", items: [
+        { id: "power.wakeNetwork", title: "Wake for Network Access", description: "Other computers can reach what you share while it sleeps.", control: off(), needsNoBattery: true, also: ["wake on lan", "wake on network", "remote access"] },
+        { id: "power.afterCut", title: "Start Up After a Power Cut", control: off(), needsNoBattery: true, also: ["power failure", "turn on automatically", "outage"] },
       ] },
       { items: [
         { id: "battery.lid", title: "Closing the Lid", description: "It stays on only while a monitor and the charger are both connected.", control: infoValue("Sleeps"), needsBattery: true, also: ["lid", "clamshell", "sleep"] },
