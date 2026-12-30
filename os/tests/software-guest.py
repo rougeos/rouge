@@ -58,7 +58,7 @@ def serve():
     platform = f"org.rouge.Test.Platform/{arch}/1"
     tree = f"{WORK}/tree"
     put(f"{tree}/metadata", f"[Application]\nname={APP}\nruntime={platform}\nsdk={platform}\ncommand=true\n".encode())
-    os.makedirs(f"{tree}/files")
+    os.makedirs(f"{tree}/export")
     entry = (f'<?xml version="1.0" encoding="UTF-8"?><components version="0.8" origin="flatpak"><component type="desktop-application">'
              f'<id>{APP}</id><name>Aardvark Reader</name><summary>Stands in for a catalogue</summary>'
              f'<bundle type="flatpak">app/{APP}/{arch}/stable</bundle>'

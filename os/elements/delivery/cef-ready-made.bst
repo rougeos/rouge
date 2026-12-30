@@ -2,9 +2,10 @@
 # minimal distribution that kit's crates/web-cef/fetch.sh pins, unpacked into
 # one folder and without debug symbols (T1662, os/docs/web-engine-delivery.md).
 #
-# A PRODUCT MAY NOT TAKE IT. It is not our build of Chromium: it is for tests
-# only, nothing of it is published, and the program built over it runs with
-# Chromium's own sandbox off. os/files/product-absent names it, its mark
+# A PRODUCT MAY NOT TAKE IT. It is not our build of Chromium: it is for the
+# TEST and development images only (D570), the app repository never holds it,
+# and the program built over it runs with Chromium's own sandbox off.
+# os/files/product-absent names it, its mark
 # `ready-made` goes into the extension's metadata, and os/tools/app-publish
 # refuses what carries the mark.
 #

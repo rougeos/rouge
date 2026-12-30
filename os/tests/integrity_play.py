@@ -1301,6 +1301,8 @@ def t_play():
     title = "The play set of the dev/TEST image: its windows open by themselves and from the strip's opener, framed by the painter"
     crit = ("Software, typed in the launcher, opens from the image's own installation, shows an app of a fetched catalogue with "
             "its icon read from the screen, and has no right of its own to install (task T2397). "
+            "Cosmos, typed in the launcher, opens from the image and loads a page that the test serves: its title on the tab and its "
+            "color on the screen; with no network the same app does not get a second page, which it gets with it again (task T2731). "
             "No program of ours (the compositor, the framework's and the apps') crashes in the machine, but those the "
             "tests end themselves (G14's, and at the end Files, whose report must then hold a stack with a frame in node and "
             "one in kit_node_host.node, and whose core is beside the results; os/tests/crash-guest.py). While Files and a GTK window "
@@ -3843,6 +3845,165 @@ def t_play():
         ev.append(f"--- Software: source (rc {rc_v})\n{o_v}\n--- fetch (rc {rc_h})\n{o_h}\n--- magenta pixels {before} -> {shown}; "
                   f"windows: {json.dumps(ws)[:1500]}\n--- its sandbox (rc {rc_i})\n{o_i}\n--- cleanup (rc {rc_c}) {o_c}\n"
                   f"--- Software took {round(time.time() - t_soft)} s")
+
+        # T2731: Cosmos, a Flatpak of the image's own installation, on the web
+        # engine's extension. It is opened from the launcher, an address is typed
+        # into its field on the machine's keyboard, and the page that the test
+        # serves (os/tests/cosmos-guest.py) has to come: its title on the tab, read
+        # from the app's inspect interface, its color on the screen and the request
+        # in the server's log. Then the same app with no network, which may not get
+        # the second page.
+        t_cosmos = time.time()
+        browser = "com.rougeos.Cosmos"
+        # A folder that the sandbox and the session share.
+        browser_sock = f"/run/user/{uid}/app/{browser}/inspect.sock"
+
+        def is_browser(w):
+            return (w.get("sandbox") or {}).get("app") == browser and w.get("mapped")
+
+        def browser_ask(*words):
+            _, t = v.run(f"{mgr} python3 /run/g7/spelling.py {browser_sock} {' '.join(words)} 2>&1 | tail -1", timeout=60)
+            try:
+                return json.loads(t.strip().splitlines()[-1])
+            except (ValueError, IndexError):
+                return None
+
+        def browser_tab():
+            """The tab's own label: what is inside a tab is not in the tree."""
+            rows = browser_ask("rows", "cosmos-tab")
+            return next((str(label or "") for i, label in rows if i == "cosmos-tab"), None) if isinstance(rows, list) else None
+
+        def browser_until(ok, seconds):
+            end = time.time() + seconds
+            while True:
+                got = ok()
+                if got or time.time() >= end:
+                    return got
+                time.sleep(2)
+
+        def green(name):
+            _, _, px = screendump(qsock, name)
+            return sum(1 for i in range(0, len(px), 3) if px[i] < 60 and px[i + 1] > 220 and 90 < px[i + 2] < 165)
+
+        def asked():
+            _, o = rcrun(f"{mgr} python3 -I /run/g7/cosmos-guest.py requests", timeout=120, lines=3)
+            found = re.search(r'^\{"first.*$', o.replace("\r", ""), re.M)
+            return json.loads(found.group(0)) if found else {}
+
+        def type_address(name):
+            """Into the field, emptied first, and Return. Says what the field held before it."""
+            # A direct Flatpak start can open behind another window. Focusing
+            # the field alone does not give that window the keyboard.
+            ws = windows()
+            window = next((w for w in ws if is_browser(w)), None)
+            if not window:
+                return None
+            if not window.get("focused"):
+                others = [w.get("frame") or w for w in ws if w is not window and w.get("mapped")]
+                free = uncovered(window.get("frame") or window, others)
+                if not free:
+                    return None
+                press(qsock, *free[0])
+                if not browser_until(lambda: any(is_browser(w) and w.get("focused") for w in windows()), 10):
+                    return None
+            browser_ask("act", "cosmos-address", "focus")
+            set_keys(("ctrl", True), ("a", True), ("a", False), ("ctrl", False))
+            keys = []
+            for c in f"http://127.0.0.1:8767/{name}":
+                if c == ":":
+                    keys += [("shift", True), ("semicolon", True), ("semicolon", False), ("shift", False)]
+                else:
+                    k = {"/": "slash", ".": "dot"}.get(c, c)
+                    keys += [(k, True), (k, False)]
+            set_keys(*keys)
+            time.sleep(2)
+            typed = (browser_ask("states", "cosmos-address") or {}).get("value")
+            set_keys(("ret", True), ("ret", False))
+            return typed
+
+        def browser_end():
+            rcrun(f"{mgr} flatpak kill {browser}", timeout=60, lines=3)
+            browser_until(lambda: not any(is_browser(w) for w in windows()), 30)
+            # What the test's own run of it left: a page kept there would be shown with no network.
+            rcrun(f"""{mgr} sh -c 'rm -rf "$HOME/.var/app/{browser}" "$HOME/apps/{browser}"'""", timeout=60, lines=3)
+
+        push_file(v, os.path.join(here, "cosmos-guest.py"), "/run/g7/cosmos-guest.py")
+        rc_v, o_v = rcrun(f"{mgr} python3 -I /run/g7/cosmos-guest.py serve", timeout=300, lines=15)
+        green_before = green("G7-cosmos-before")
+        v.run(f"{mgr} systemctl --user set-environment KIT_INSPECT={browser_sock}")
+        set_keys(("meta_l", True), ("spc", True), ("spc", False), ("meta_l", False))
+        time.sleep(1)
+        set_keys(*[(k, down) for k in "cosmos" for down in (True, False)])
+        time.sleep(1)
+        set_keys(("ret", True), ("ret", False))
+        seen_w, ws = wait_windows({"Cosmos": is_browser}, seconds=90)
+        v.run(f"{mgr} systemctl --user unset-environment KIT_INSPECT")
+        checks["Cosmos, typed in the launcher, opens its window from the image"] = seen_w["Cosmos"]
+        if not seen_w["Cosmos"]:
+            # A panel that found nothing is still up.
+            set_keys(("esc", True), ("esc", False))
+        browser_until(lambda: browser_ask("states", "cosmos-address"), 60)
+        typed = type_address("first.html")
+        browser_until(lambda: "Rouge article one" in (browser_tab() or ""), 90)
+        tab, shown = browser_tab(), 0
+        end = time.time() + 30
+        while time.time() < end:
+            shown = green("G7-cosmos")
+            if shown >= 20000:
+                break
+            time.sleep(3)
+        first = asked()
+        checks["the typed address brings the test's page: its title on Cosmos's tab, its color on the screen (G7-cosmos.png)"] = (
+            rc_v == 0 and "Rouge article one" in (tab or "") and green_before < 500 and shown >= 20000 and first.get("first.html", 0) >= 1)
+        rc_i, o_i = rcrun(f"{mgr} systemd-run --user --quiet --collect --pipe --wait --expand-environment=no "
+                          f"flatpak run --command=cat {browser} /.flatpak-info", timeout=90, lines=60)
+        context = {k: sorted(x for x in val.split(";") if x and not x.startswith("!"))
+                   for k, val in re.findall(r"^(filesystems|sockets|devices|shared)=(.*?)\r?$", o_i, re.M)}
+        checks["and Cosmos has a window, the graphics card, the network and sound at most, and no folder"] = (
+            rc_i == 0 and context.get("shared") == ["network"] and "wayland" in context.get("sockets", [])
+            and set(context.get("sockets", [])) <= {"wayland", "pulseaudio"} and context.get("devices") == ["dri"]
+            and not context.get("filesystems"))
+        windows_then = windows()
+        browser_end()
+
+        # The same app started with no network of its own: the page may not come.
+        rc_n, o_n = rcrun(f"{mgr} systemd-run --user --quiet --collect --unit=g7-cosmos-offline --setenv=KIT_INSPECT={browser_sock} "
+                          f"flatpak run --unshare=network {browser}", timeout=90, lines=5)
+        offline_w, _ = wait_windows({"Cosmos": is_browser}, seconds=90)
+        browser_until(lambda: browser_ask("states", "cosmos-address"), 60)
+        typed_offline = type_address("second.html")
+        browser_until(lambda: "Rouge article two" in (browser_tab() or ""), 30)
+        offline_tab, offline = browser_tab(), asked()
+        checks["with no network the same Cosmos opens and does not get the page"] = (
+            rc_n == 0 and offline_w["Cosmos"] and "127.0.0.1:8767/second.html" in str(typed_offline)
+            and bool(offline_tab) and "Rouge article two" not in offline_tab and offline.get("second.html") == 0)
+        screendump(qsock, "G7-cosmos-offline")
+        browser_end()
+
+        # Once more with the network, for the same page: so that the run above was
+        # not refused by a wrong address or a server that had ended.
+        rc_a, o_a = rcrun(f"{mgr} systemd-run --user --quiet --collect --unit=g7-cosmos-again --setenv=KIT_INSPECT={browser_sock} "
+                          f"flatpak run {browser}", timeout=90, lines=5)
+        again_w, _ = wait_windows({"Cosmos": is_browser}, seconds=90)
+        browser_until(lambda: browser_ask("states", "cosmos-address"), 60)
+        typed_again = type_address("second.html")
+        browser_until(lambda: "Rouge article two" in (browser_tab() or ""), 90)
+        again_tab, again = browser_tab(), asked()
+        checks["and started with it again, the same page comes"] = (
+            rc_a == 0 and again_w["Cosmos"] and "Rouge article two" in (again_tab or "") and again.get("second.html", 0) >= 1)
+        browser_end()
+        rc_c, o_c = rcrun(f"{mgr} python3 -I /run/g7/cosmos-guest.py unserve", timeout=120, lines=5)
+        # The three loads, each as the tab's label and the requests the server has had for that page.
+        loads = [f"load 1, first article: tab {tab!r}, requests {first.get('first.html')}",
+                 f"load 2, second article with no network: tab {offline_tab!r}, requests {offline.get('second.html')}",
+                 f"load 3, second article with it again: tab {again_tab!r}, requests {again.get('second.html')}"]
+        print("\n".join(loads), flush=True)
+        ev.append("--- Cosmos's three loads\n" + "\n".join(loads))
+        ev.append(f"--- Cosmos: server (rc {rc_v}) {o_v}\n--- typed {typed!r}, tab {tab!r}, green pixels {green_before} -> {shown}, "
+                  f"asked {first}; windows: {json.dumps(windows_then)[:1500]}\n--- its sandbox (rc {rc_i})\n{o_i}\n"
+                  f"--- with no network (rc {rc_n}) {o_n}: typed {typed_offline!r}, tab {offline_tab!r}, asked {offline}\n"
+                  f"--- with it again (rc {rc_a}) {o_a}: typed {typed_again!r}, tab {again_tab!r}, asked {again}; "
+                  f"cleanup (rc {rc_c}) {o_c}\n--- Cosmos took {round(time.time() - t_cosmos)} s")
 
         # T853: Task Manager, an app of the image as Settings is, opened by its
         # entry's name in the launcher ("task" alone would find Tasks too) and gone
