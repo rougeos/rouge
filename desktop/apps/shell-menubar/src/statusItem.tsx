@@ -15,6 +15,8 @@ interface StatusItemProps {
   readonly label: Text;
   /** A glyph, or the letters that stand in its place. */
   readonly icon: IconData | FilledIcon | string;
+  /** Draws the icon's filled twin; only for an icon that has one. */
+  readonly isFilled?: boolean;
   /** Drawn at the secondary ink: on, with nothing connected, or with no effect now. */
   readonly isFaint: boolean;
   readonly testID: string;
@@ -66,11 +68,11 @@ const Letters = tiwi.text`
 //
 
 export const StatusItem: FC<StatusItemProps> = props => {
-  const { label, icon, isFaint, testID } = props;
+  const { label, icon, isFilled, isFaint, testID } = props;
   const ink = isFaint ? "secondary" : "full";
   return (
     <ItemBox label={label} $ink={ink} testID={testID}>
-      {typeof icon === "string" ? <Letters $ink={ink}>{icon}</Letters> : <Icon icon={icon} />}
+      {typeof icon === "string" ? <Letters $ink={ink}>{icon}</Letters> : <Icon icon={icon as FilledIcon} isFilled={isFilled} />}
     </ItemBox>
   );
 };
