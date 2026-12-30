@@ -2,11 +2,11 @@
 id: T2792
 title: Scrolling: an area with role none still takes a drag
 status: in-progress
-owner: apps-t2792
+owner: apps-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T17:39Z
-blocked: Kit workflow 52802903494 is running on 44a2a843ac. The branch merges cleanly in a dry check with joint-82 at 771f99a111.
+updated: 2026-12-30T17:58Z
+blocked: Kit to review and land kit/t2792-scroll-role at 44a2a843ac in desktop 82. The branch adds checks and guidance. Touch and trackpad movement already work.
 ---
 
 ## Goal
@@ -41,3 +41,9 @@ Nothing shipped depends on it today; the empty list leaves the role out. An app'
 - 2026-12-30T17:30Z Pushed 44a2a843ac for the Kit workflow. Only a comment and the scrolling page and change note followed the two hosted runs. No API, product behavior or renderer pin changed.
 - 2026-12-30T17:30Z blocked: Kit workflow 52802903494 is running on 44a2a843ac. The branch merges cleanly in a dry check with joint-82 at 771f99a111.
 - 2026-12-30T17:39Z Read the workflow logs at 9 minutes. All 160 backend tests passed, including scroll_with_role_none. The component structure check, typecheck and both Clippy stages passed. Other jobs are still running.
+- 2026-12-30T17:53Z Read the conformance log from 52802903494. The horizontal bar and all three bounce checks ran and passed, including the empty List and Table returning to rest in both directions.
+- 2026-12-30T17:56Z unblocked: Kit workflow 52802903494 passed on 44a2a843ac. The arm64 workflow included all 160 backend tests, the conformance checks and component structure. The macOS job passed. x86_64 ran the focused backend test separately.
+- 2026-12-30T17:56Z Ready for Kit review and landing in desktop 82 from kit/t2792-scroll-role at 44a2a843ac. This covers real movement and the role’s omission. T2801 remains open for child positions in the accessibility tree.
+- 2026-12-30T17:58Z assigned: apps-coordinator
+- 2026-12-30T17:58Z Apps checked the signed head and all 23 job logs in 52802903494. The role test, 160 backend tests, horizontal scrollbar and three bounce cases passed. Six unrelated arm64 cases had no verdict (T2668 and T2800). The focused test passed separately on x86_64. The inaccurate accessible positions remain in T2801.
+- 2026-12-30T17:58Z blocked: Kit to review and land kit/t2792-scroll-role at 44a2a843ac in desktop 82. The branch adds checks and guidance. Touch and trackpad movement already work.

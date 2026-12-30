@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t2799
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T17:48Z
+updated: 2026-12-30T17:59Z
 blocked: The full Kit workflow 52804257907 is still running. Its engine checks passed on both architectures.
 parent: T503
 ---
@@ -45,3 +45,6 @@ T2097 checked both event orders with a model. The current web view gives Cosmos 
 - 2026-12-30T17:45Z checked: Repeat T2097 with a live local page. Check the file contents, cancellation, the surviving tab and the originating profile on both Linux architectures.
 - 2026-12-30T17:45Z blocked: The full Kit workflow 52804257907 is still running. Its engine checks passed on both architectures.
 - 2026-12-30T17:48Z Apps checked mixed releases against cd39083c5e in arm64 run 52804671327. With d4adac2b2e throughout, one download was offered and canceled. All four mixed combinations refused, left no file and loaded the next page.
+- 2026-12-30T17:54Z Apps checked T2796 with this branch on x86_64 52805150583 and ARM64 52805154925. Cancel settled in about 30 seconds with no tabs left and the engine paused. A fresh engine then saved to the same path.
+  - The control and four mixed-version combinations also passed between the previous desktop and this branch on ARM64 52804671327.
+- 2026-12-30T17:59Z A trial joining the web sources for desktop 82 passed on arm64 (52806303092) and x86_64 (52806312812) with the T2732 field correction. The 127 enabled tests included the three download regressions. The live trial covered refusal and page recovery. Repeat live downloads on the integrated branch.

@@ -2,11 +2,11 @@
 id: T2796
 title: Web engine: pages come back when the engine stops answering
 status: in-progress
-owner: apps-t2796
+owner: apps-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T17:52Z
-blocked: Waiting for Kit workflow 52803008761 and the desktop 82 web trials. Apps checked both signed commits, both live engine runs and the Cosmos windows. Kit reviews and lands the branch.
+updated: 2026-12-30T17:59Z
+blocked: Kit to review and land kit/t2796-web-recovery at c96bab200f in desktop 82. Workflow 52803008761 passed. Both combined trials passed with the T2732 correction.
 ---
 
 ## Goal
@@ -48,3 +48,11 @@ Seen in a trial, not in daily use.
 - 2026-12-30T17:50Z Desktop 82 trial 52805042518 on x86_64 also passed the 127 enabled tests before the same missing shows_error field stopped the engine build. The two repeats include that field. Separately, T2796 with T2799 on desktop 81 passed the x86_64 Cancel trial with no open tabs (52805150583).
 - 2026-12-30T17:51Z Apps reports the combined x86_64 trial passed in 52805150583. With the last tab closed and the engine paused, cancel finished in 30.09 seconds, left no file and allowed one replacement engine to save to that path.
 - 2026-12-30T17:52Z The same combined cancellation trial passed on arm64 in 52805154925. It took 30.10 seconds, left no partial file and allowed the next save at the same path.
+- 2026-12-30T17:57Z Kit 52803008761 passed at c96bab200f. The run included arm64 Rust, all ten behavior groups and their judgment, the macOS job and both engine builds. The full x86_64 suites and macOS 27 were outside the branch plan. Rechecked the source join against the tested download head d4adac2b2e, with no conflicts.
+- 2026-12-30T17:57Z Ready for Kit review in desktop 82. The behavior log from group 6 has 69 web passes with no failed or unjudged web cases. Signed branch kit/t2796-web-recovery at c96bab200f is clean. Apps has the handoff. No merge here.
+- 2026-12-30T17:58Z assigned: apps-coordinator
+- 2026-12-30T17:58Z Apps confirmed 25 successful jobs in 52803008761, including both Linux engine builds, the macOS job and 69 web passes in group 6. Six unrelated arm64 cases had no verdict (T2668 and T2800).
+  - Arm64 trial 52806303092 with the T2732 field correction compiled, passed 102 unit and 25 process tests, and refused to show a page without the required isolation. In the separate development trial, a slow local page loaded in 32.02 seconds and a stalled engine warned at 5 seconds and stopped at 30. Reload worked. This checks the joined web sources only.
+- 2026-12-30T17:58Z blocked: Kit to review and land kit/t2796-web-recovery at c96bab200f in desktop 82. Kit workflow 52803008761 passed. Apps is following the extra x86_64 trial of the combined web sources in 52806312812, due by 18:11 UTC.
+- 2026-12-30T17:59Z The x86_64 repeat 52806312812 passed the same 127 enabled tests, the refusal check and the separate development recovery trial. The slow page took 32.01 seconds. Both targets warned at 5 seconds and stopped at 30. The correction is for Kit to include when joining T2732. No branch changes.
+- 2026-12-30T17:59Z blocked: Kit to review and land kit/t2796-web-recovery at c96bab200f in desktop 82. Workflow 52803008761 passed. Both combined trials passed with the T2732 correction.

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T17:52Z
+updated: 2026-12-30T17:59Z
 blocked: Waiting for the installed image 33 trial on the Air. Check first paint, offline address correction, navigation and Back. Keep personal accounts out until T2732 and T2783 are verified together.
 parent: T118
 priority: high
@@ -320,3 +320,5 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-30T17:48Z All five arm64 combinations passed in 52804671327. The matching new versions offered one download and honored Cancel. The four combinations with an older app, native module or engine offered none. Two issued no request and two disconnected from the unfinished response. In every case the Downloads folder was empty and the next article opened.
 - 2026-12-30T17:50Z The corrected x86_64 trial 52805150583 passed. The only tab closed during the download. I paused the engine after bytes reached the temporary file. Cancel completed after 30.09 seconds with no file left. One fresh engine then saved all 262,148 bytes at the same path. This combined T2796 and T2799 on desktop 81.
 - 2026-12-30T17:52Z Arm64 run 52805154925 passed the same test. Cancel finished in 30.10 seconds after the last tab closed with the engine paused. No partial file remained. One new engine saved all 262,148 bytes to the same path. Both desktop 81 development runs now cover this case. The installed app still needs its own check.
+- 2026-12-30T17:59Z Both desktop 82 web trials passed on the combined T2732, T2796 and T2799 sources with the missing field added to T2732. Arm64 52806303092 and x86_64 52806312812 each passed 127 enabled tests and refused to show a page without isolation.
+  - A separate development run on each processor used local articles to check delayed loads and recovery. The installed image with T2783 still needs checking before accounts are used.
