@@ -3,6 +3,7 @@
 // words, reads nothing of the computer and never takes a password.
 export { Avatar, type AvatarMeasure } from "./avatar.tsx";
 export { DesktopTransition, LOCKING, SIGN_IN } from "./desktopTransition.tsx";
+export { FieldLook, type FieldLookKind, type FieldLookValue } from "./fieldLook.ts";
 export { Frost } from "./frost.ts";
 export { GoldBackground, TIME_LOOK, type BackgroundDensity, type GoldLight, type TimeLook } from "./goldBackground.tsx";
 export { LeavingScreen, type LockLeaving, type SceneMotion } from "./leavingScreen.tsx";

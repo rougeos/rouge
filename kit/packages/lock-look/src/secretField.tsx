@@ -5,10 +5,12 @@
 // The dots are drawn alone. What the field says of itself is that it is one for a password, and whose.
 //
 // No caret: on a locked screen one that blinks would wake the computer twice a second, all night.
-import type { FC, ReactNode } from "react";
+import { useContext, type FC, type ReactNode } from "react";
 import { Preview, TextInput, useMetrics, type ControlSize } from "@rouge-kit/components";
 import type { Text } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
+import { FieldLook } from "./fieldLook.ts";
+import { LookField } from "./lookField.tsx";
 
 //
 // Props.
@@ -43,6 +45,10 @@ const Layout = tiwi.view`
 const Dots = tiwi.text`
   absolute
   text-primary-solid
+
+  ${{
+    white: `text-white`,
+  }}
 `;
 
 //
@@ -52,16 +58,20 @@ const Dots = tiwi.text`
 export const SecretField: FC<SecretFieldProps> = props => {
   const { label, placeholder, size, typed, hasKeys, isInvalid, isClosed, trailing, testID } = props;
   const { height, line, lower, pad, text } = useMetrics(size);
+  const look = useContext(FieldLook);
+  const isWhite = look.kind !== "today" && look.kind !== "material";
 
   // `Preview`: the field may be shown focused, and has no focus. `abs`: start, top, end, bottom; the dots stand
   // where the field has its text.
   return (
     <Layout role="none">
-      <Preview>
+      {look.kind !== "today" ? (
+        <LookField look={look} placeholder={typed > 0 ? undefined : placeholder} size={size} typed={typed} isInvalid={isInvalid} isClosed={isClosed} trailing={trailing} />
+      ) : <Preview>
         <TextInput
           label={label}
           value=""
-          placeholder={typed > 0 ? undefined : placeholder}
+          placeholder={typed > 0 || look.isBlank ? undefined : placeholder}
           size={size}
           isSecure
           isInvalid={isInvalid}
@@ -70,9 +80,9 @@ export const SecretField: FC<SecretFieldProps> = props => {
           trailing={trailing}
           testID={testID}
         />
-      </Preview>
-      {typed > 0 ? (
-        <Dots role="none" style={{ size: text, lh: line, abs: [pad, (height - line) / 2 + lower, pad, null] }}>{"•".repeat(typed)}</Dots>
+      </Preview>}
+      {typed > 0 && !look.isBlank ? (
+        <Dots role="none" $white={isWhite} style={{ size: text, lh: line, abs: [pad, (height - line) / 2 + lower, pad, null] }}>{"•".repeat(typed)}</Dots>
       ) : undefined}
     </Layout>
   );
