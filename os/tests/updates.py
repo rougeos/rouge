@@ -2016,6 +2016,62 @@ def t_signature(good, two="sig-two"):
         record(t, title, crit, "pass" if V.passed(t) else "fail", "\n".join(V.ev[t]))
 
 
+def t_raised(old="two"):
+    """TS5 (task T2576): an update brings a policy that asks for generation 2
+    (tag gen2, signed with key two); from then on what key one signed, which
+    names generation 1 alone, is refused. OLD and tiny-one are signed with key
+    one; the computer takes tiny-one before the update."""
+    from integrity import Verdicts
+    V = Verdicts({"TS5": ["taken before", "updated", "asks generation 2", "refused after", "rouge-update", "bootc"]})
+    words = 'Required email "gen-2@rouge-dev.invalid" not found'
+    take = (f"skopeo copy -q docker://{REGISTRY}/rouge-test:tiny-one dir:/run/tiny-one > /run/t5.out 2>&1; "
+            "echo rc=$?; cat /run/t5.out; rm -rf /run/tiny-one")
+    m = Machine("TS5", overlay("TS5"))
+    v = m.start()
+    try:
+        v.login(300)
+        v.run(INSECURE)
+        _, out = v.run(take, timeout=600)
+        V.note("TS5", "taken before", "rc=0" in [x.strip() for x in out.splitlines()],
+               f"before the update, an image signed with key one:\n{out}")
+        want = layout_blobs("gen2")[0]
+        rc, out = v.run(f"(rouge-update --to {REGISTRY}/rouge-test:gen2 2>&1 | tail -6; exit ${{PIPESTATUS[0]}})",
+                        timeout=3600)
+        came = rc == 0 and staged_image(v) == want and reboot_until_login(v)[0]
+        good, names = uncounted(v) if came else (False, [])
+        V.note("TS5", "updated", came and good and image_digest(v) == want,
+               f"rouge-update to gen2: status {rc}, entries {names}\n{out}")
+        _, out = v.run("cat /etc/containers/policy.json")
+        V.note("TS5", "asks generation 2", "gen-2@rouge-dev.invalid" in out and "gen-1@" not in out, out)
+        _, out = v.run(take, timeout=600)
+        V.note("TS5", "refused after", "rc=1" in [x.strip() for x in out.splitlines()] and words in out,
+               f"after the update, the same image:\n{out}")
+        _, out = v.run("C=$(journalctl -n 0 --show-cursor | sed -n 's/^-- cursor: //p'); "
+                       f"rouge-update --to {REGISTRY}/rouge-test:{old} > /run/t5.out 2> /run/t5.err; echo RC=$?; "
+                       "cat /run/t5.err; echo ==JOURNAL==; journalctl --sync; "
+                       'journalctl -t rouge-update --after-cursor="$C" --no-pager -o cat', timeout=1800)
+        said, _, journal = out.partition("==JOURNAL==")
+        staged = staged_image(v)
+        V.note("TS5", "rouge-update", "RC=4" in [x.strip() for x in said.splitlines()] and NOT_OURS in said
+               and words in journal and not staged,
+               f"rouge-update --to {old} (key one):\n{said}\njournal:\n{journal}\nstaged {staged or 'nothing'}")
+        _, out = v.run(f"bootc switch {REGISTRY}/rouge-test:{old} > /run/t5.out 2>&1; echo rc=$?; cat /run/t5.out",
+                       timeout=1800)
+        staged = staged_image(v)
+        V.note("TS5", "bootc", "rc=1" in [x.strip() for x in out.splitlines()] and words in out and not staged,
+               f"bootc switch {old}:\n{out}\nstaged {staged or 'nothing'}")
+        v.poweroff()
+    except Exception as e:  # noqa: BLE001
+        V.note("TS5", "taken before", False, f"harness error: {e!r}")
+    finally:
+        m.stop()
+    record("TS5", "After an update that raises the generation, the older key is refused",
+           "a computer asking for generation 1 takes an image signed with key one, updates to a version signed with "
+           "key two whose policy asks for generation 2, and then refuses images signed with key one, by skopeo, "
+           "rouge-update and bootc switch, and stages nothing", "pass" if V.passed("TS5") else "fail",
+           "\n".join(V.ev["TS5"]))
+
+
 def t_cut_a(n, rnd):
     """Power cuts 1 to 5 s after `bootc switch` returned, /boot mounted;
     then the next update, which removes what the cut left."""
@@ -5512,7 +5568,7 @@ TABLE = [
     Part("ST", ("--between", "between,newest,later"), numbered("ST", 1, 3)),
     # A version on trial, and signatures (task T1546), in a part with room
     # that every run has.
-    Part("G", ("--trial", "good", "--signature", "two"), ("G1", "G8", "G10") + numbered("TS", 1, 4)),
+    Part("G", ("--trial", "good", "--signature", "two"), ("G1", "G8", "G10") + numbered("TS", 1, 5)),
     Part("GF", ("--trial", "failed"), numbered("G", 4, 7) + ("G9",)),
     Part("GP", ("--trial", "panic"), ("G2",)),
     Part("GN", ("--trial", "never"), ("G3",)),
@@ -5667,8 +5723,8 @@ def parser():
                     help="ST1 to ST3: a version that may not be skipped (task T1489), on a disk that follows the tag "
                          "`follow`; three tags of the layout")
     ap.add_argument("--signature", default="", metavar="GOOD",
-                    help="TS1 to TS4: signatures (task T1546). GOOD: a tag signed with key one whose files differ from "
-                         "what runs; needs the tags sig-* that os/tests/signing.py makes of it")
+                    help="TS1 to TS5: signatures (tasks T1546, T2576). GOOD: a tag signed with key one whose files differ from "
+                         "what runs; needs the tags sig-*, gen2 and tiny-one of updates.yml")
     ap.add_argument("--signers", action="store_true",
                     help="K1 to K5: a withdrawn signing key (task T1937). Needs the tags a, two, three, panic, old and liar; "
                          "a is of generation 1, two, three and panic of generation 2 with the notice, old of 1")
@@ -5745,6 +5801,7 @@ def main():
             t_trial_never()
         if A.signature:
             t_signature(A.signature)
+            t_raised()
         if A.between:
             t_between(*A.between.split(","))
         if A.signers:

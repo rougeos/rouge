@@ -264,6 +264,13 @@ jobs:
           python3 os/tests/make-variant.py /var/tmp/oci/a /var/tmp/oci/panic \
             --add /usr/libexec/rouge-test-panic 755 /var/tmp/panic --add /usr/lib/bootc/kargs.d/99-rouge-test-panic.toml 644 /var/tmp/panic.toml
           variants=(a two panic)
+          if [ "$PART" = G ]; then
+            # gen2 (TS5, task T2576): an update whose policy asks for the
+            # next generation of the image keys.
+            python3 os/tests/make-variant.py /var/tmp/oci/a /var/tmp/oci/gen2 \
+              --put /etc/containers/policy.json 644 "$RUNNER_TEMP/sigkeys/policy-gen-2.json" | tee out/variant-gen2.txt
+            variants+=(gen2)
+          fi
         elif [ "$PART" = GF ]; then
           python3 os/tests/make-variant.py /var/tmp/oci/a /var/tmp/oci/two \
             --append /usr/lib/bootc/install/00-rouge.toml $'\n# trial-test two\n' | tee out/variant-two.txt
@@ -368,6 +375,7 @@ jobs:
         elif [ "$PART" = G ] || [ "$PART" = GP ]; then
           seal localhost/rouge-test:unsigned-two localhost/rouge-test:two "$k" two
           seal localhost/rouge-test:unsigned-panic localhost/rouge-test:panic "$k" panic
+          [ "$PART" != G ] || seal localhost/rouge-test:unsigned-gen2 localhost/rouge-test:gen2 "$k" gen2
         elif [ "$PART" = GF ]; then
           seal localhost/rouge-test:unsigned-two localhost/rouge-test:two "$k" two
         elif [ "$PART" = IW ]; then
@@ -425,7 +433,7 @@ jobs:
         # skopeo compresses the layers with gzip on the way into the layout
         # (the published images are zstd: kernel-zstd below).
         sudo mkdir -p /var/tmp/registry
-        for t in a ours kernel hang noroot two panic stall pa pb pc three old; do
+        for t in a ours kernel hang noroot two panic stall pa pb pc three old gen2; do
           sudo podman image exists localhost/rouge-test:$t || continue
           sudo skopeo copy -q containers-storage:localhost/rouge-test:$t oci:/var/tmp/registry:$t
         done
@@ -510,7 +518,11 @@ jobs:
             done
             os/tests/signing.py index /var/tmp/registry sig-two sig-index
             os/tests/signing.py tiny /var/tmp/registry tiny
-            chosen=(sig-two=two sig-index=two sig-other=other sig-bare=bare sig-elsewhere=one@rouge-other sig-unsigned= sig-newer= tiny=)
+            # TS5: a small image signed with key one, which names generation
+            # 1 alone; gen2 is signed with key two, which a computer asking
+            # for generation 1 takes.
+            os/tests/signing.py relabel /var/tmp/registry tiny tiny-one org.rouge.test.generation=1
+            chosen=(gen2=two sig-two=two sig-index=two sig-other=other sig-bare=bare sig-elsewhere=one@rouge-other sig-unsigned= sig-newer= tiny=)
           fi
           t0=$(date +%s)
           os/tests/signing.py sign /var/tmp/registry "$RUNNER_TEMP/sigkeys" "${chosen[@]}" | tee out/signed.txt

@@ -63,6 +63,8 @@ A generation's secrets have its number in their names, and each workflow reads t
 
 `next` refuses, with nothing changed, unless: the environments `dev-boot-signing` (runs of `main` and `base/*`) and `dev-image-signing` (`main`) are there with exactly those branch rules; the checkout's workflows read the secrets that it writes; nothing under the image's policy and the notices is changed and not committed; and the checkout is at `main`'s generation. It says which secrets of the new generation GitHub holds already. After a stop it can be started again from whatever was left; started again after it ended well, it refuses.
 
+For whoever adds a secret later: a workflow that builds a secret's name (`secrets[format(…)]`) hands its job every secret of its environment, of the repository and of the organization, so a secret added to any of those three is within that job's reach.
+
 `next` renews the boot key, the module key and the image key, and writes the notice that withdraws the last boot key. It writes the certificates, `gen-N` in the image's policy and the notice into the checkout. Those files are one commit.
 
 - An image carries the notice. Sealed with other keys (the tests, the arm64 development image, a variant's) the notice is left out: it is for computers that hold our keys.

@@ -109,13 +109,17 @@ def keys(folder):
     run("skopeo", "generate-sigstore-key", "--output-prefix", os.path.join(folder, "stand-in"),
         "--passphrase-file", empty)
     certificates(folder)
-    policy = {"default": [{"type": "insecureAcceptAnything"}],
-              "transports": {"docker": {f"{GUEST}/{REPOSITORY}": [{
-                  "type": "sigstoreSigned",
-                  "pki": {"caRootsPath": f"{KEY_FOLDER}/test-roots.pem", "subjectEmail": EMAIL.format(1)},
-                  "signedIdentity": {"type": "matchRepository"}}]}}}
-    with open(os.path.join(folder, "policy.json"), "w") as f:
-        json.dump(policy, f, indent=1)
+    # policy.json asks for generation 1; policy-gen-2.json is what an update
+    # that raises the generation brings (TS5).
+    for name, generation in (("policy.json", 1), ("policy-gen-2.json", 2)):
+        policy = {"default": [{"type": "insecureAcceptAnything"}],
+                  "transports": {"docker": {f"{GUEST}/{REPOSITORY}": [{
+                      "type": "sigstoreSigned",
+                      "pki": {"caRootsPath": f"{KEY_FOLDER}/test-roots.pem",
+                              "subjectEmail": EMAIL.format(generation)},
+                      "signedIdentity": {"type": "matchRepository"}}]}}}
+        with open(os.path.join(folder, name), "w") as f:
+            json.dump(policy, f, indent=1)
     with open(os.path.join(folder, "guest.yaml"), "w") as f:
         f.write(f"docker:\n  {GUEST}/{REPOSITORY}:\n    use-sigstore-attachments: true\n")
 

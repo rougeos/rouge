@@ -63,3 +63,7 @@ The signing job that uses the environment, and the enrollment of the lab certifi
 - [D107](D107-separate-debug-key.md): debug builds use a key product machines never trust.
 - [D121](D121-signing-keys.md), [D125](D125-second-key-offline.md), [D129](D129-agent-identity-and-tokens-deferred.md): the plan for the real keys, unchanged.
 - Q104 in [specs/open-questions.md](../specs/open-questions.md): the signing choices still open.
+
+## Note, 2026-12-30
+
+The GitHub environment is renamed from `lab-signing` to `dev-boot-signing`, since the keys are the development version's and not the bench's own (tasks T2577 and T2576). GitHub does not give a stored secret back, so the move is made with the next generation of the keys: until that commit is on `main`, `lab-signing` is still in use, and it is deleted afterwards. The secrets carry their generation in their names ([os/docs/dev-keys.md](../os/docs/dev-keys.md)). The keys and who may trust them have changed since this record was written ([D429](D429-the-public-test-image-is-signed.md), [D440](D440-offline-keys-only-in-firmware.md)); the decision stands as refined by them.
