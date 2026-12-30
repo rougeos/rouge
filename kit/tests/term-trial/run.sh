@@ -64,8 +64,13 @@ fi
 
 # The same program as the only one of a virtual machine whose kernel has 16 KiB pages (emulated).
 say "a 16 KiB kernel"
-command -v qemu-system-aarch64 >/dev/null || sudo -n dnf install -yq qemu-system-aarch64-core >/dev/null 2>&1 || true
-command -v qemu-system-aarch64 >/dev/null || { echo "VM not run: no qemu and no way to install it"; exit 0; }
+# No root in the container: the emulator's packages are downloaded and unpacked in the work folder.
+q=$work/qemu
+mkdir -p "$q/rpms" "$q/root"
+dnf download -q --resolve --setopt=cachedir="$q/cache" --destdir "$q/rpms" qemu-system-aarch64-core >/dev/null
+for r in "$q"/rpms/*.rpm; do rpm2archive - <"$r" | tar -xzf - -C "$q/root"; done
+qemu() { LD_LIBRARY_PATH=$q/root/usr/lib64:$q/root/usr/lib64/pulseaudio "$q/root/usr/bin/qemu-system-aarch64" -L "$q/root/usr/share/qemu" "$@"; }
+qemu --version | head -1
 mirror=https://deb.debian.org/debian
 curl -fsSL --retry 3 $mirror/dists/trixie/main/binary-arm64/Packages.xz | xz -dc > "$work/Packages"
 pkg=$(awk '$1=="Package:"{p=$2} $1=="Depends:"&&p=="linux-image-arm64-16k"{print $2; exit}' "$work/Packages")
@@ -78,6 +83,7 @@ echo "kernel $(basename "$vmlinuz")"
 cp "$bin" "$work/root/init"
 ldd "$bin" | grep -o '/[^ ]*' | while read -r l; do mkdir -p "$work/root$(dirname "$l")"; cp -L "$l" "$work/root$l"; done
 (cd "$work/root" && find . | cpio -o -H newc --quiet | gzip -1) > "$work/initrd.gz"
-timeout 900 qemu-system-aarch64 -M virt -cpu max -m 2048 -smp 2 -nographic -no-reboot -kernel "$vmlinuz" \
+export -f qemu; export q
+timeout 900 bash -c 'qemu "$@"' _ -M virt -cpu max -m 2048 -smp 2 -nographic -nic none -no-reboot -kernel "$vmlinuz" \
   -initrd "$work/initrd.gz" -append "console=ttyAMA0 quiet panic=-1" </dev/null | tee "$work/vm.log" | grep -a 'PAGESIZE\|CHECK\|WRONG\|MEMORY\|STRESS\|VM-DONE\|panic\|Kernel\|rror' || true
 grep -aq "VM-DONE" "$work/vm.log" || { tail -30 "$work/vm.log"; exit 1; }
