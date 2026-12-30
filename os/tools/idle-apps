@@ -1,0 +1,1123 @@
+#!/usr/bin/env python3
+"""Swap with many idle apps, measured on a TEST computer (T2780). How to read it: os/docs/idle-apps.md.
+
+    idle-apps run [options]   as root on the computer; follows the run until it ends and prints the table
+    idle-apps follow          follows a run that is going on (after a lost connection)
+    idle-apps undo            puts the computer back (the run does this itself however it ends)
+
+Options of run: --setups A,B,C,D  --limit-s S  --leave-gib G  --person NAME  --max-pages N
+--probe-every N  --interval-s S  --idle-s S  --swap-gib G  --zram-mib M  --stall-bound PERCENT
+
+Every swap area it makes is temporary and NOT encrypted: a computer with test data only.
+Python's standard library only; nothing it does is written anywhere that the next start reads.
+"""
+import argparse
+import base64
+import fcntl
+import hashlib
+import http.client
+import json
+import os
+import pwd
+import random
+import shutil
+import signal
+import socket
+import statistics
+import struct
+import subprocess
+import sys
+import threading
+import time
+import traceback
+import urllib.parse
+import zipfile
+
+sys.dont_write_bytecode = True
+
+UNIT = "idle-apps"
+RUN = "/run/idle-apps"                  # the undo's state and the script's own copy
+STATE = RUN + "/state.json"
+OUT = "/var/tmp/idle-apps"              # results: in memory, gone at the next start
+RESULTS = OUT + "/results.jsonl"
+LOG = OUT + "/log"
+SWAP_DIR_NAME = "idle-apps-swap"
+PROFILE = "idle-apps-test"              # a folder of this name in each app's data
+PORT = 9222
+MIB = 1 << 20
+
+CHROMIUM = "org.chromium.Chromium"
+FIREFOX = "org.mozilla.firefox"
+OFFICE = "org.libreoffice.LibreOffice"
+MPV = "io.mpv.Mpv"
+CALCULATOR = "org.gnome.Calculator"
+APPS = (CHROMIUM, FIREFOX, OFFICE, MPV, CALCULATOR)
+
+ZSWAP = "/sys/module/zswap/parameters/"
+ZSWAP_KEYS = ("enabled", "compressor", "max_pool_percent", "accept_threshold_percent", "shrinker_enabled")
+SYSCTLS = ("vm.swappiness", "vm.page-cluster")
+GUARD_DROPIN = "/run/systemd/system/rouge-memory.service.d/60-rouge-pausing.conf"
+
+# The pages, in the order every set-up opens them: long encyclopedia articles of
+# different subjects, with a documentation page after every fourth.
+ARTICLES = """
+Roman_Empire World_War_II Byzantine_Empire Ottoman_Empire French_Revolution Industrial_Revolution Cold_War
+Renaissance Ancient_Egypt Mongol_Empire History_of_China History_of_India British_Empire Napoleon
+Abraham_Lincoln Isaac_Newton Albert_Einstein Charles_Darwin Leonardo_da_Vinci William_Shakespeare
+Wolfgang_Amadeus_Mozart Ludwig_van_Beethoven Johann_Sebastian_Bach Vincent_van_Gogh Pablo_Picasso
+Marie_Curie Nikola_Tesla Galileo_Galilei Aristotle Plato Immanuel_Kant Friedrich_Nietzsche Karl_Marx
+Adam_Smith Christianity Islam Buddhism Hinduism Judaism Philosophy Mathematics Physics Chemistry Biology
+Astronomy Geology Medicine Economics Psychology Sociology Linguistics Archaeology Anthropology Evolution
+Genetics DNA Cell_(biology) Photosynthesis Immune_system Human_brain Heart Quantum_mechanics
+General_relativity Special_relativity Electromagnetism Thermodynamics Big_Bang Black_hole Solar_System
+Sun Moon Mars Jupiter Saturn Milky_Way Galaxy Earth Ocean Atlantic_Ocean Pacific_Ocean Amazon_River Nile
+Himalayas Alps Sahara Antarctica Arctic Africa Asia Europe North_America South_America Australia Japan
+China India Brazil Russia France Germany Italy Spain United_Kingdom United_States Canada Mexico Egypt
+Greece Turkey Iran Indonesia Nigeria Argentina London Paris New_York_City Tokyo Rome Istanbul Cairo
+Beijing Mumbai Moscow Berlin Madrid Climate_change Volcano Earthquake Hurricane Glacier Rainforest Coral_reef
+Dinosaur Mammal Bird Fish Insect Reptile Amphibian Elephant Tiger Whale Shark Eagle Honey_bee Ant Spider Tree
+Rose Wheat Rice Maize Coffee Tea Chocolate Wine Beer Bread Cheese Olympic_Games Association_football
+Cricket Tennis Basketball Chess Jazz Opera Cinema Photography Architecture Sculpture Painting Literature
+Poetry Novel Theatre Dance Computer Internet Telephone Television Radio Automobile Aviation Rail_transport
+Ship Bridge Skyscraper Steam_engine Electricity Nuclear_power Solar_power Wind_power Petroleum Coal Iron
+Steel Aluminium Copper Gold Silver Uranium Hydrogen Oxygen Carbon Silicon Vaccine Antibiotic Cancer Malaria
+Influenza Tuberculosis
+""".split()
+DOCS = ["https://docs.python.org/3/library/%s.html" % m for m in """
+os asyncio subprocess typing pathlib collections itertools functools datetime logging argparse unittest json
+re socket threading multiprocessing decimal math random urllib.request http.server sqlite3 csv zipfile""".split()]
+DOCS += ["https://developer.mozilla.org/en-US/docs/Web/" + p for p in (
+    "JavaScript/Reference/Global_Objects/Array", "JavaScript/Reference/Global_Objects/String", "CSS/CSS_grid_layout",
+    "API/Fetch_API", "API/Canvas_API", "HTML/Element/input", "HTTP/Status", "API/WebSocket")]
+DOCS += ["https://www.sqlite.org/lang_select.html", "https://www.sqlite.org/pragma.html",
+         "https://git-scm.com/docs/git-config", "https://www.rfc-editor.org/rfc/rfc9110.html"]
+
+
+def pages():
+    """The fixed list: the same addresses in the same order for every set-up."""
+    out, docs = [], list(DOCS)
+    for i, a in enumerate(ARTICLES):
+        out.append("https://en.wikipedia.org/wiki/" + urllib.parse.quote(a))
+        if i % 4 == 3 and docs:
+            out.append(docs.pop(0))
+    return out
+
+
+FIREFOX_PAGES = ["https://en.wikipedia.org/wiki/Library", "https://en.wikipedia.org/wiki/Museum",
+                 "https://docs.python.org/3/tutorial/classes.html"]
+
+
+def note(text):
+    line = time.strftime("%H:%M:%S ") + text
+    print(line, flush=True)
+
+
+def record(kind, **fields):
+    line = json.dumps(dict(kind=kind, t=round(time.time(), 1), **fields), separators=(",", ":"))
+    with open(RESULTS, "a") as f:
+        f.write(line + "\n")
+    print(line, flush=True)
+
+
+def read(path, default=None):
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        if default is None:
+            raise
+        return default
+
+
+def write(path, value):
+    with open(path, "w") as f:
+        f.write(str(value))
+
+
+def sh(*cmd, timeout=120, check=True):
+    p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    if check and p.returncode:
+        raise RuntimeError(f"{' '.join(cmd)}: status {p.returncode}: {(p.stderr or p.stdout).strip()[-400:]}")
+    return p.stdout
+
+
+def meminfo():
+    out = {}
+    for line in read("/proc/meminfo").splitlines():
+        k, v = line.split(":", 1)
+        out[k] = int(v.split()[0]) * (1024 if v.strip().endswith("kB") else 1)
+    return out
+
+
+def vmstat():
+    return {k: int(v) for k, v in (l.split() for l in read("/proc/vmstat").splitlines())}
+
+
+def pressure():
+    out = {}
+    for line in read("/proc/pressure/memory").splitlines():
+        kind, *pairs = line.split()
+        out[kind] = {k: float(v) for k, v in (p.split("=") for p in pairs)}
+    return out
+
+
+def swaps():
+    """[(path, size in KiB, priority)]"""
+    return [(f[0], int(f[2]), int(f[4])) for f in (l.split() for l in read("/proc/swaps").splitlines()[1:])]
+
+
+def disk_written():
+    """Bytes written to the computer's own disks since its start."""
+    total = 0
+    for name in os.listdir("/sys/block"):
+        if name.startswith(("zram", "loop", "dm-", "ram", "sr", "md", "nbd")):
+            continue
+        total += int(read(f"/sys/block/{name}/stat").split()[6]) * 512
+    return total
+
+
+def zram_disks():
+    return [n for n in os.listdir("/sys/block") if n.startswith("zram")]
+
+
+def swap_home():
+    """Where a swap file can be: a writable btrfs subvolume that is nobody's home and no system image."""
+    for line in read("/proc/self/mountinfo").splitlines():
+        left, right = line.split(" - ", 1)
+        root, mount, options = left.split()[3:6]
+        if right.split()[0] == "btrfs" and root == "/@machine" and "rw" in options.split(","):
+            return os.path.join(mount, SWAP_DIR_NAME)
+    raise RuntimeError("no writable mount of the @machine subvolume for the swap file")
+
+
+# ---- the undo -------------------------------------------------------------------------------
+
+class Person:
+    def __init__(self, name):
+        p = pwd.getpwnam(name)
+        self.name, self.uid, self.gid, self.home = name, p.pw_uid, p.pw_gid, p.pw_dir
+        self.slice = f"/sys/fs/cgroup/user.slice/user-{self.uid}.slice/user@{self.uid}.service"
+
+    def user(self, *cmd, **kw):
+        return sh("systemd-run", "--user", "-M", f"{self.name}@.host", "--quiet", "--collect", "--wait", "--pipe", *cmd, **kw)
+
+    def start(self, unit, *cmd):
+        sh("systemd-run", "--user", "-M", f"{self.name}@.host", "--quiet", "--collect", f"--unit={unit}",
+           "--slice=app.slice", *cmd)
+
+    def profile(self, app):
+        return f"{self.home}/apps/{app}/data/{PROFILE}"
+
+    def groups(self):
+        """Every control group of one of the five apps that has processes."""
+        out = []
+        for where, dirs, _ in os.walk(self.slice):
+            name = os.path.basename(where)
+            if name.startswith(("app-", "flatpak-")) and any(a in name or a.replace(".", "\\x2e") in name for a in APPS) \
+                    and "populated 1" in read(where + "/cgroup.events", ""):
+                out.append(where)
+                dirs.clear()
+        return out
+
+
+def close_apps(person):
+    end = time.time() + 40
+    while True:
+        groups = person.groups()
+        if not groups:
+            return
+        for g in groups:
+            try:
+                write(g + "/cgroup.kill", 1)
+            except OSError:
+                pass
+        if time.time() > end:
+            raise RuntimeError("apps still have processes: " + " ".join(os.path.basename(g) for g in groups))
+        time.sleep(0.5)
+
+
+def swap_to_found(state):
+    """The swap areas, zswap and the sysctls as they were found."""
+    ours = state["swapfile"]
+    if any(p == ours for p, _, _ in swaps()):
+        sh("swapoff", ours, timeout=600)
+    if os.path.exists(ours):
+        os.unlink(ours)
+    if os.path.isdir(os.path.dirname(ours)):
+        os.rmdir(os.path.dirname(ours))
+    for key in ("compressor", "max_pool_percent", "accept_threshold_percent", "shrinker_enabled", "enabled"):
+        if key in state["zswap"] and read(ZSWAP + key) != state["zswap"][key]:
+            write(ZSWAP + key, state["zswap"][key])
+    z = state.get("zram")
+    if z and read(z["sys"] + "/disksize") != z["disksize"]:
+        if any(p == z["dev"] for p, _, _ in swaps()):
+            sh("swapoff", z["dev"], timeout=600)
+        zram_make(z, z["disksize"])
+    on = [p for p, _, _ in swaps()]
+    for path, _, priority in state["swaps"]:
+        if path not in on:
+            zram = os.path.basename(path).startswith("zram")
+            sh("swapon", *(["--priority", str(priority)] if priority >= 0 else []), *(["--discard"] if zram else []), path)
+    for key, value in state["sysctl"].items():
+        write("/proc/sys/" + key.replace(".", "/"), value)
+
+
+def zram_make(z, size):
+    write(z["sys"] + "/reset", 1)
+    write(z["sys"] + "/comp_algorithm", z["algorithm"])
+    write(z["sys"] + "/disksize", size)
+    sh("mkswap", "-q", z["dev"])
+
+
+def guard_watch_only():
+    """The memory guard goes on watching and writing when it would pause, and pauses nothing."""
+    sh("systemctl", "stop", "rouge-memory.service", "rouge-memory.socket", "rouge-memory-accounts.socket", check=False)
+    os.makedirs(os.path.dirname(GUARD_DROPIN), exist_ok=True)
+    if not os.path.lexists(GUARD_DROPIN):
+        os.symlink("/dev/null", GUARD_DROPIN)
+    sh("systemctl", "daemon-reload")
+    sh("systemctl", "start", "rouge-memory.service")
+
+
+def guard_as_found(state):
+    if not state["guard_masked_by_us"]:
+        return
+    if os.path.lexists(GUARD_DROPIN):
+        os.unlink(GUARD_DROPIN)
+        try:
+            os.rmdir(os.path.dirname(GUARD_DROPIN))
+        except OSError:
+            pass
+    sh("systemctl", "daemon-reload")
+    if state["guard_active"]:
+        sh("systemctl", "restart", "rouge-memory.service")
+
+
+def undo():
+    """Everything back. Each step is tried however the others went; again is harmless."""
+    try:
+        with open(STATE) as f:
+            state = json.load(f)
+    except OSError:
+        print("undo: no run has left anything to put back (after a restart only files can be left)")
+        try:
+            path = swap_home()
+            shutil.rmtree(path, ignore_errors=True)
+        except RuntimeError:
+            pass
+        return 0
+    person = Person(state["person"])
+    failed = []
+
+    def step(name, fn):
+        try:
+            fn()
+        except Exception as e:
+            failed.append(f"{name}: {e}")
+
+    def give_back():
+        write("/proc/sys/vm/nr_hugepages", state["nr_hugepages"])
+
+    def profiles():
+        for app in APPS:
+            shutil.rmtree(person.profile(app), ignore_errors=True)
+            if os.path.exists(person.profile(app)):
+                raise RuntimeError(f"{person.profile(app)} is still there")
+
+    step("close the apps", lambda: close_apps(person))
+    step("give the memory back", give_back)
+    step("swap, zswap and sysctls", lambda: swap_to_found(state))
+    step("the memory guard", lambda: guard_as_found(state))
+    step("the test profiles", profiles)
+
+    left = [f"{k}={read(ZSWAP + k)}" for k, v in state["zswap"].items() if read(ZSWAP + k) != v]
+    left += [f"{k}={read('/proc/sys/' + k.replace('.', '/'))}" for k, v in state["sysctl"].items()
+             if read("/proc/sys/" + k.replace(".", "/")) != v]
+    if read("/proc/sys/vm/nr_hugepages") != state["nr_hugepages"]:
+        left.append("nr_hugepages=" + read("/proc/sys/vm/nr_hugepages"))
+    if sorted((p, pr) for p, _, pr in swaps()) != sorted((p, pr) for p, _, pr in state["swaps"]):
+        left.append(f"swaps={swaps()}")
+    if os.path.lexists(GUARD_DROPIN) and state["guard_masked_by_us"]:
+        left.append("the guard's pausing is still masked")
+    if failed or left:
+        print("undo: NOT COMPLETE (a restart of the computer puts back all but files): " + "; ".join(failed + left))
+        return 1
+    os.unlink(STATE)
+    print("undo: done, everything is as it was found")
+    return 0
+
+
+# ---- the browser ----------------------------------------------------------------------------
+
+class CDP:
+    """Chromium's debugging protocol over its own WebSocket, the part that is used here."""
+
+    def __init__(self, port):
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        c.request("GET", "/json/version")
+        url = urllib.parse.urlparse(json.load(c.getresponse())["webSocketDebuggerUrl"])
+        c.close()
+        self.sock = socket.create_connection(("127.0.0.1", port), timeout=10)
+        key = base64.b64encode(os.urandom(16)).decode()
+        self.sock.sendall((f"GET {url.path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nUpgrade: websocket\r\n"
+                           f"Connection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n").encode())
+        self.buffer = b""
+        head = b""
+        while not head.endswith(b"\r\n\r\n"):
+            head += self.bytes(1)
+        accept = base64.b64encode(hashlib.sha1((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()).digest())
+        if b"101" not in head.split(b"\r\n")[0] or accept not in head:
+            raise RuntimeError("the browser refused the WebSocket")
+        self.next = 0
+        self.crashed = set()
+
+    def bytes(self, n):
+        while len(self.buffer) < n:
+            got = self.sock.recv(65536)
+            if not got:
+                raise ConnectionError("the browser closed the connection")
+            self.buffer += got
+        out, self.buffer = self.buffer[:n], self.buffer[n:]
+        return out
+
+    def send(self, data, opcode=1):
+        head = bytes([0x80 | opcode])
+        if len(data) < 126:
+            head += bytes([0x80 | len(data)])
+        elif len(data) < 65536:
+            head += bytes([0x80 | 126]) + struct.pack(">H", len(data))
+        else:
+            head += bytes([0x80 | 127]) + struct.pack(">Q", len(data))
+        mask = os.urandom(4)
+        self.sock.sendall(head + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(data)))
+
+    def message(self):
+        whole = b""
+        while True:
+            first, second = self.bytes(2)
+            n = second & 127
+            if n == 126:
+                n = struct.unpack(">H", self.bytes(2))[0]
+            elif n == 127:
+                n = struct.unpack(">Q", self.bytes(8))[0]
+            data = self.bytes(n)
+            opcode = first & 15
+            if opcode == 8:
+                raise ConnectionError("the browser closed the WebSocket")
+            if opcode == 9:
+                self.send(data, 10)
+            elif opcode in (0, 1, 2):
+                whole += data
+                if first & 0x80:
+                    return json.loads(whole)
+
+    def call(self, method, params=None, session=None, timeout=60):
+        self.next += 1
+        msg = {"id": self.next, "method": method, "params": params or {}}
+        if session:
+            msg["sessionId"] = session
+        self.sock.settimeout(timeout)
+        self.send(json.dumps(msg).encode())
+        end = time.time() + timeout
+        while time.time() < end:
+            got = self.message()
+            if got.get("method") in ("Inspector.targetCrashed", "Target.targetCrashed"):
+                self.crashed.add(got.get("params", {}).get("targetId") or got.get("sessionId"))
+                if got.get("sessionId") == session and session:
+                    raise RuntimeError("the page's process is gone")
+            if got.get("id") == self.next:
+                if "error" in got:
+                    raise RuntimeError(f"{method}: {got['error'].get('message')}")
+                return got["result"]
+        raise TimeoutError(method)
+
+    def attach(self, target):
+        return self.call("Target.attachToTarget", {"targetId": target, "flatten": True})["sessionId"]
+
+    def evaluate(self, session, expression, timeout=60):
+        r = self.call("Runtime.evaluate", {"expression": expression, "awaitPromise": True, "returnByValue": True},
+                      session, timeout)
+        if "exceptionDetails" in r:
+            raise RuntimeError("the page's script failed")
+        return r["result"].get("value")
+
+
+FRAMES = "new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(!!document.wasDiscarded))))"
+SCROLL = """new Promise(done => {
+  let y = 0, n = 0, worst = 0, last = performance.now();
+  const step = now => {
+    worst = Math.max(worst, now - last); last = now;
+    if (n++ >= 30 || y > document.documentElement.scrollHeight) { scrollTo(0, 0); done([n, Math.round(worst)]); return; }
+    y += innerHeight; scrollTo(0, y); requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+})"""
+
+
+def open_page(cdp, url, load_s=25):
+    """A new tab; returns (target, loaded). The debugger lets go of it afterwards, so that it idles."""
+    target = cdp.call("Target.createTarget", {"url": url})["targetId"]
+    session = cdp.attach(target)
+    end, state = time.time() + load_s, None
+    try:
+        while time.time() < end:
+            state = cdp.evaluate(session, "location.protocol + ' ' + document.readyState + ' ' + "
+                                          "(document.body ? document.body.innerText.length : 0)", 20)
+            if state.startswith("https: complete"):
+                break
+            time.sleep(0.25)
+    except (RuntimeError, TimeoutError):
+        pass
+    finally:
+        try:
+            cdp.call("Target.detachFromTarget", {"sessionId": session}, timeout=10)
+        except (RuntimeError, TimeoutError):
+            pass
+    parts = (state or "").split()
+    return target, len(parts) == 3 and parts[0] == "https:" and parts[1] != "loading" and int(parts[2]) > 2000
+
+
+def go_back(cdp, target):
+    """Bring a page to the front and wait for two frames, then scroll through it."""
+    out = {}
+    session = None
+    try:
+        before, start = vmstat(), time.monotonic()
+        cdp.call("Target.activateTarget", {"targetId": target}, timeout=60)
+        session = cdp.attach(target)
+        out["discarded"] = cdp.evaluate(session, FRAMES)
+        out["front_ms"] = round((time.monotonic() - start) * 1000)
+        start = time.monotonic()
+        out["scroll_steps"], out["worst_frame_ms"] = cdp.evaluate(session, SCROLL, 90)
+        out["scroll_ms"] = round((time.monotonic() - start) * 1000)
+        after = vmstat()
+        for k in ("pswpin", "pgmajfault", "zswpin"):
+            out[k] = after.get(k, 0) - before.get(k, 0)
+    except TimeoutError:
+        out["failed"] = "no answer in time"
+    except RuntimeError as e:
+        out["failed"] = str(e)
+    finally:
+        if session:
+            try:
+                cdp.call("Target.detachFromTarget", {"sessionId": session}, timeout=10)
+            except (RuntimeError, TimeoutError):
+                pass
+    return out
+
+
+# ---- the documents --------------------------------------------------------------------------
+
+def odf(path, kind, body):
+    mime = f"application/vnd.oasis.opendocument.{kind}"
+    ns = " ".join(f'xmlns:{p}="urn:oasis:names:tc:opendocument:xmlns:{u}:1.0"'
+                  for p, u in (("office", "office"), ("text", "text"), ("table", "table")))
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("mimetype", mime, zipfile.ZIP_STORED)
+        z.writestr("content.xml", f'<?xml version="1.0" encoding="UTF-8"?><office:document-content {ns} '
+                   f'office:version="1.3"><office:body>{body}</office:body></office:document-content>')
+        z.writestr("META-INF/manifest.xml", '<?xml version="1.0" encoding="UTF-8"?><manifest:manifest '
+                   'xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3">'
+                   f'<manifest:file-entry manifest:full-path="/" manifest:media-type="{mime}"/>'
+                   '<manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/></manifest:manifest>')
+
+
+def documents(folder):
+    """A report of about 40 pages and a sheet of 8,000 rows, the same every time."""
+    r = random.Random(2780)
+    words = ("the of and a to in is was for on that with by as from at this river city house market water "
+             "report value order system people year small large first second north south growth plan").split()
+    paragraphs = "".join("<text:p>%s.</text:p>" % " ".join(r.choice(words) for _ in range(r.randint(60, 120))).capitalize()
+                         for _ in range(280))
+    odf(folder + "/report.odt", "text", f"<office:text>{paragraphs}</office:text>")
+    rows = []
+    for i in range(1, 8001):
+        cells = "".join(f'<table:table-cell office:value-type="float" office:value="{r.randint(1, 9999)}"/>' for _ in range(6))
+        label = f'<table:table-cell office:value-type="string"><text:p>item {i}</text:p></table:table-cell>'
+        total = f'<table:table-cell table:formula="of:=SUM([.B{i}:.G{i}])"/>'
+        rows.append(f"<table:table-row>{label}{cells}{total}</table:table-row>")
+    odf(folder + "/figures.ods", "spreadsheet",
+        f'<office:spreadsheet><table:table table:name="Figures">{"".join(rows)}</table:table></office:spreadsheet>')
+
+
+def prepare_profiles(person):
+    for app in APPS:
+        path = person.profile(app)
+        shutil.rmtree(path, ignore_errors=True)
+        # Each level is made as the person's, where it is missing.
+        at = person.home
+        for part in os.path.relpath(path, person.home).split("/"):
+            at = os.path.join(at, part)
+            if not os.path.isdir(at):
+                os.mkdir(at, 0o700)
+                os.chown(at, person.uid, person.gid)
+    office = person.profile(OFFICE)
+    documents(office)
+    fox = person.profile(FIREFOX)
+    prefs = {"browser.aboutwelcome.enabled": False, "browser.shell.checkDefaultBrowser": False,
+             "datareporting.policy.dataSubmissionEnabled": False, "browser.startup.homepage_override.mstone": "ignore",
+             "toolkit.telemetry.reportingpolicy.firstRun": False, "trailhead.firstrun.didSeeAboutWelcome": True}
+    with open(fox + "/user.js", "w") as f:
+        f.writelines(f"user_pref({json.dumps(k)}, {json.dumps(v)});\n" for k, v in prefs.items())
+    for root, _, files in os.walk(person.home + "/apps"):
+        if PROFILE in root:
+            for name in files:
+                os.chown(os.path.join(root, name), person.uid, person.gid)
+
+
+# ---- sending idle apps to the disk (C and D) ------------------------------------------------
+
+class Sender(threading.Thread):
+    """Apps that have used under 1 % of a processor for idle_s are sent out, in 64 MiB steps."""
+
+    def __init__(self, person, idle_s):
+        super().__init__(daemon=True)
+        self.person, self.idle_s = person, idle_s
+        self.stop = threading.Event()
+        self.seen = {}          # group -> [(when, processor microseconds)]
+        self.sent = self.steps = self.stopped_for_pressure = 0
+        self.idle_now = 0
+
+    def busy(self):
+        p = pressure()
+        return p["some"]["avg10"] > 10 or p["full"]["avg10"] > 3
+
+    def idle_groups(self):
+        now, out = time.monotonic(), []
+        for g in self.person.groups():
+            try:
+                used = int(dict(l.split() for l in read(g + "/cpu.stat").splitlines())["usage_usec"])
+            except (OSError, KeyError):
+                continue
+            history = self.seen.setdefault(g, [])
+            history.append((now, used))
+            while len(history) > 1 and history[1][0] <= now - self.idle_s:
+                history.pop(0)
+            when, then = history[0]
+            if now - when >= self.idle_s and used - then < 0.01 * (now - when) * 1e6:
+                out.append(g)
+        return out
+
+    def held(self, group):
+        """What of a group is still in memory: its anonymous pages and their compressed copies."""
+        stat = dict(l.split() for l in read(group + "/memory.stat").splitlines())
+        return int(stat.get("anon", 0)) + int(stat.get("zswap", 0))
+
+    def run(self):
+        while not self.stop.wait(5):
+            try:
+                groups = self.idle_groups()
+                self.idle_now = len(groups)
+                for g in groups:
+                    self.send(g)
+            except Exception:
+                note("sender: " + traceback.format_exc(limit=1).replace("\n", " "))
+
+    def send(self, group):
+        useless = 0
+        while not self.stop.is_set():
+            if self.busy():
+                self.stopped_for_pressure += 1
+                return
+            try:
+                before = self.held(group)
+                if before < 16 * MIB:
+                    return
+                try:
+                    write(group + "/memory.reclaim", f"{64 * MIB} swappiness=max")
+                except BlockingIOError:
+                    pass        # less than a step was there to take
+                gained = before - self.held(group)
+            except OSError:
+                return          # the group has ended
+            self.steps += 1
+            self.sent += max(gained, 0)
+            useless = 0 if gained >= MIB else useless + 1
+            if useless >= 3:
+                return
+
+
+# ---- one set-up -----------------------------------------------------------------------------
+
+def figures(setup, state):
+    m, v, p = meminfo(), vmstat(), pressure()
+    out = dict(available_mib=m["MemAvailable"] // MIB, anon_mib=m["AnonPages"] // MIB,
+               swap_used_mib=(m["SwapTotal"] - m["SwapFree"]) // MIB, pswpin=v.get("pswpin", 0), pswpout=v.get("pswpout", 0),
+               majfault=v.get("pgmajfault", 0), disk_written_mib=disk_written() // MIB,
+               some10=p["some"]["avg10"], full10=p["full"]["avg10"], full_total_us=int(p["full"]["total"]))
+    if setup == "A":
+        orig = used = 0
+        for z in zram_disks():
+            fields = read(f"/sys/block/{z}/mm_stat").split()
+            orig, used = orig + int(fields[0]), used + int(fields[2])
+        out.update(compressed_mib=used // MIB, held_mib=orig // MIB, ratio=round(orig / used, 2) if used else None)
+    else:
+        pool, held = m.get("Zswap", 0), m.get("Zswapped", 0)
+        out.update(compressed_mib=pool // MIB, held_mib=held // MIB, ratio=round(held / pool, 2) if pool else None,
+                   zswpin=v.get("zswpin", 0), zswpout=v.get("zswpout", 0), zswpwb=v.get("zswpwb", 0))
+    return out
+
+
+def apply_setup(setup, state, o):
+    swap_to_found(state)
+    write("/proc/sys/vm/swappiness", 100)
+    write("/proc/sys/vm/page-cluster", 3 if setup == "D" else 0)
+    z = state.get("zram")
+    if setup == "A":
+        write(ZSWAP + "enabled", "N")
+        if o.zram_mib and z:
+            sh("swapoff", z["dev"], timeout=600)
+            zram_make(z, str(o.zram_mib * MIB))
+            sh("swapon", "--priority", "100", "--discard", z["dev"])
+    else:
+        path = state["swapfile"]
+        make_swapfile(path, o.swap_gib << 30)
+        for p, _, _ in swaps():
+            sh("swapoff", p, timeout=600)
+        sh("swapon", "--priority", "10", path)
+        m = meminfo()
+        # zswap counts its percent against all memory, the reserved part too.
+        percent = max(1, round(30 * (m["MemTotal"] - m.get("Hugetlb", 0)) / m["MemTotal"]))
+        write(ZSWAP + "compressor", "zstd")
+        write(ZSWAP + "max_pool_percent", percent)
+        write(ZSWAP + "shrinker_enabled", "Y")
+        write(ZSWAP + "enabled", "Y")
+    sh("sync")
+    write("/proc/sys/vm/drop_caches", 3)
+    write("/proc/sys/vm/compact_memory", 1)
+    time.sleep(5)
+
+
+def make_swapfile(path, size):
+    folder = os.path.dirname(path)
+    os.makedirs(folder, mode=0o700, exist_ok=True)
+    # No copy-on-write (FS_IOC_SETFLAGS, FS_NOCOW_FL), set on the empty folder: files made in it take it.
+    fd = os.open(folder, os.O_RDONLY)
+    try:
+        flags = struct.unpack("i", fcntl.ioctl(fd, 0x80086601, struct.pack("i", 0)))[0]
+        fcntl.ioctl(fd, 0x40086602, struct.pack("i", flags | 0x00800000))
+    finally:
+        os.close(fd)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        os.posix_fallocate(fd, 0, size)
+    finally:
+        os.close(fd)
+    sh("mkswap", "-q", path)
+
+
+def ended_something(since):
+    """Lines of the kernel's killer or systemd-oomd since `since`."""
+    out = sh("journalctl", "--since", f"@{since}", "-o", "cat", "--no-pager", "_TRANSPORT=kernel", "+",
+             "SYSLOG_IDENTIFIER=systemd-oomd", check=False, timeout=30)
+    return [l[:200] for l in out.splitlines() if "Out of memory: Killed" in l or l.startswith("Killed ")
+            or "invoked oom-killer" in l]
+
+
+def guard_lines(since):
+    out = sh("journalctl", "-u", "rouge-memory.service", "--since", f"@{since}", "-o", "cat", "--no-pager",
+             check=False, timeout=30)
+    return [l for l in out.splitlines() if l.startswith(("memory is short", "would go on", "there is room"))]
+
+
+def wait_group(person, app, seconds=90):
+    end = time.time() + seconds
+    while time.time() < end:
+        if any(app in g or app.replace(".", "\\x2e") in g for g in person.groups()):
+            return True
+        time.sleep(0.5)
+    return False
+
+
+class Stop(Exception):
+    pass
+
+
+class Setup:
+    def __init__(self, name, state, o, person):
+        self.name, self.state, self.o, self.person = name, state, o, person
+        self.open = []           # apps and pages open, by name
+        self.pages = []          # (number, url, target)
+        self.probed = set()
+        self.guard_at = None
+        self.cdp = None
+
+    def check(self):
+        if time.time() > self.end:
+            raise Stop("time limit")
+        full = pressure()["full"]["avg10"]
+        if full >= self.o.stall_bound:
+            raise Stop(f"pressure: memory full avg10 {full:.0f} %")
+        killed = ended_something(self.since)
+        if killed:
+            record("killed", setup=self.name, lines=killed[:5])
+            raise Stop("something was ended for memory")
+        lines = guard_lines(self.since)
+        if lines and self.guard_at is None:
+            self.guard_at = len(self.open)
+            record("guard", setup=self.name, open=self.guard_at, line=lines[0][:400])
+        for app in self.started:
+            if not any(app in g or app.replace(".", "\\x2e") in g for g in self.person.groups()):
+                raise Stop(f"{app} has ended")
+
+    def opened(self, what):
+        self.open.append(what)
+        record("open", setup=self.name, open=len(self.open), pages=len(self.pages), what=what, **figures(self.name, self.state))
+        time.sleep(self.o.interval_s)
+        self.check()
+
+    def launch(self, app, *args):
+        self.person.start(f"idle-apps-{app.split('.')[-1].lower()}-{self.name}", "flatpak", "run", app, *args)
+        if not wait_group(self.person, app):
+            raise RuntimeError(f"{app} did not start")
+        time.sleep(8)
+        self.started.append(app)
+        self.opened(app)
+
+    def probe(self):
+        hidden = [p for p in self.pages if p[0] not in self.probed]
+        if not hidden:
+            return
+        middle = min(hidden, key=lambda p: abs(p[0] - len(self.pages) // 2))
+        chosen = [("oldest", hidden[0]), ("middle", middle), ("newest", self.pages[-1])]
+        for which, (number, url, target) in chosen:
+            self.probed.add(number)
+            record("back", setup=self.name, open=len(self.open), which=which, page=number,
+                   age=len(self.pages) - number - 1, **go_back(self.cdp, target))
+            time.sleep(1)
+
+    def run(self):
+        o = self.o
+        apply_setup(self.name, self.state, o)
+        prepare_profiles(self.person)
+        guard_watch_only()
+        time.sleep(5)
+        self.since = int(time.time())
+        self.end = time.time() + o.limit_s
+        self.started = []
+        record("setup", setup=self.name, zswap={k: read(ZSWAP + k) for k in self.state["zswap"]}, swaps=swaps(),
+               sysctl={k: read("/proc/sys/" + k.replace(".", "/")) for k in SYSCTLS},
+               memory_left_mib=(meminfo()["MemTotal"] - meminfo().get("Hugetlb", 0)) // MIB, **figures(self.name, self.state))
+        sender, reason = None, "the list ended"
+        try:
+            office = self.person.profile(OFFICE)
+            if self.name in "CD":
+                sender = Sender(self.person, o.idle_s)
+                sender.start()
+            self.launch(FIREFOX, "--no-remote", "--profile", self.person.profile(FIREFOX), *FIREFOX_PAGES)
+            self.launch(OFFICE, f"-env:UserInstallation=file://{office}/profile", "--norestore", "--nologo",
+                        "--nofirststartwizard", office + "/report.odt", office + "/figures.ods")
+            self.launch(CALCULATOR)
+            self.launch(MPV, "--idle=yes", "--force-window=yes")
+            data = self.person.profile(CHROMIUM)
+            self.launch(CHROMIUM, f"--remote-debugging-port={PORT}", f"--user-data-dir={data}", "--no-first-run",
+                        "--no-default-browser-check", "--password-store=basic", "--disable-sync", "--process-per-tab",
+                        "--ozone-platform-hint=auto", "about:blank")
+            self.cdp = self.connect()
+            failures = 0
+            for url in pages()[:o.max_pages or None]:
+                self.check()
+                target, loaded = open_page(self.cdp, url)
+                if not loaded:
+                    failures += 1
+                    record("not-loaded", setup=self.name, url=url)
+                    self.cdp.call("Target.closeTarget", {"targetId": target})
+                    if failures >= 6 and failures > len(self.pages):
+                        raise Stop("pages do not load: no network?")
+                    continue
+                self.pages.append((len(self.pages), url, target))
+                self.opened(f"page {len(self.pages)}")
+                if len(self.pages) % o.probe_every == 0:
+                    self.probe()
+                    self.check()
+        except Stop as e:
+            reason = str(e)
+        except (ConnectionError, TimeoutError, RuntimeError, OSError) as e:
+            reason = f"failed: {type(e).__name__}: {e}"[:300]
+            killed = ended_something(self.since)
+            if killed:
+                record("killed", setup=self.name, lines=killed[:5])
+                reason = "something was ended for memory"
+        # One more round at the end, in the state that stopped it.
+        if self.cdp and self.pages and not reason.startswith("failed"):
+            try:
+                self.probe()
+            except (ConnectionError, OSError) as e:
+                note(f"the last probe failed: {e}")
+        if sender:
+            sender.stop.set()
+            sender.join(60)
+        alive = None
+        if self.cdp:
+            try:
+                alive = sum(t["type"] == "page" for t in self.cdp.call("Target.getTargets", timeout=30)["targetInfos"]) - 1
+            except (ConnectionError, TimeoutError, RuntimeError, OSError):
+                pass
+            self.cdp.sock.close()
+        groups = self.person.groups()
+        record("stop", setup=self.name, reason=reason, open=len(self.open), pages=len(self.pages), pages_alive=alive,
+               apps=len(self.started), groups=len(groups), guard_at=self.guard_at,
+               seconds=round(time.time() - (self.end - o.limit_s)), guard_lines=guard_lines(self.since)[:10],
+               sent_mib=sender and sender.sent // MIB, send_steps=sender and sender.steps,
+               idle_groups=sender and sender.idle_now, send_held_back=sender and sender.stopped_for_pressure,
+               **figures(self.name, self.state))
+
+    def connect(self):
+        end = time.time() + 60
+        while True:
+            try:
+                return CDP(PORT)
+            except (OSError, RuntimeError, ValueError):
+                if time.time() > end:
+                    raise RuntimeError("the browser's debugging port does not answer")
+                time.sleep(1)
+
+
+# ---- the table ------------------------------------------------------------------------------
+
+def table():
+    try:
+        with open(RESULTS) as f:
+            lines = [json.loads(l) for l in f if l.startswith("{")]
+    except OSError:
+        return "no results"
+    setups = [l["setup"] for l in lines if l["kind"] == "setup"]
+    stops = {l["setup"]: l for l in lines if l["kind"] == "stop"}
+    firsts = {l["setup"]: l for l in lines if l["kind"] == "setup"}
+    common = min((s["pages"] for s in stops.values()), default=0)
+
+    def med(values):
+        values = [v for v in values if v is not None]
+        return str(round(statistics.median(values))) if values else "-"
+
+    def backs(s, which, key, limit=None):
+        return med(l.get(key) for l in lines if l["kind"] == "back" and l["setup"] == s and l["which"] == which
+                   and (limit is None or l["age"] + l["page"] < limit))
+
+    rows = [["set-up"] + setups]
+
+    def row(title, fn):
+        rows.append([title] + [str(fn(s)) if s in stops else "-" for s in setups])
+
+    row("pages open at the stop", lambda s: stops[s]["pages"])
+    row("apps beside the pages", lambda s: stops[s]["apps"])
+    row("open when the guard would pause", lambda s: stops[s]["guard_at"] or "never")
+    row("stopped by", lambda s: stops[s]["reason"].split(":")[0])
+    row("seconds", lambda s: stops[s]["seconds"])
+    for which in ("oldest", "middle", "newest"):
+        row(f"to front, {which}, ms", lambda s, w=which: backs(s, w, "front_ms"))
+        row(f"scroll, {which}, ms", lambda s, w=which: backs(s, w, "scroll_ms"))
+    row(f"oldest to front, up to {common} pages, ms", lambda s: backs(s, "oldest", "front_ms", common))
+    row("probes with no answer", lambda s: sum(1 for l in lines if l["kind"] == "back" and l["setup"] == s and "failed" in l))
+    row("swapped in, MiB", lambda s: (stops[s]["pswpin"] - firsts[s]["pswpin"]) * os.sysconf("SC_PAGE_SIZE") // MIB)
+    row("swapped out, MiB", lambda s: (stops[s]["pswpout"] - firsts[s]["pswpout"]) * os.sysconf("SC_PAGE_SIZE") // MIB)
+    row("written to the disk, MiB", lambda s: stops[s]["disk_written_mib"] - firsts[s]["disk_written_mib"])
+    row("compression at the stop", lambda s: stops[s]["ratio"] or "-")
+    row("memory full stall, s", lambda s: round((stops[s]["full_total_us"] - firsts[s]["full_total_us"]) / 1e6, 1))
+    row("sent ahead, MiB", lambda s: stops[s]["sent_mib"] if stops[s]["sent_mib"] is not None else "-")
+    width = [max(len(r[i]) for r in rows) for i in range(len(rows[0]))]
+    return "\n".join("  ".join(c.ljust(width[i]) for i, c in enumerate(r)).rstrip() for r in rows)
+
+
+# ---- the run --------------------------------------------------------------------------------
+
+def options(argv):
+    p = argparse.ArgumentParser(prog="idle-apps")
+    p.add_argument("--setups", default="A,B,C,D")
+    p.add_argument("--limit-s", type=int, default=465, help="each set-up's opening time")
+    p.add_argument("--leave-gib", type=float, default=7.8)
+    p.add_argument("--person", default="dev")
+    p.add_argument("--max-pages", type=int, default=0)
+    p.add_argument("--probe-every", type=int, default=10)
+    p.add_argument("--interval-s", type=float, default=1.5)
+    p.add_argument("--idle-s", type=int, default=90)
+    p.add_argument("--swap-gib", type=int, default=16)
+    p.add_argument("--zram-mib", type=int, default=0, help="zram's size in A (0: as the computer has it)")
+    p.add_argument("--stall-bound", type=float, default=25.0)
+    o = p.parse_args(argv)
+    o.setups = o.setups.upper().split(",")
+    if not set(o.setups) <= set("ABCD") or not all(o.setups):
+        p.error("--setups takes A, B, C and D")
+    return o
+
+
+def checks(o):
+    """Refused before anything changes."""
+    if os.geteuid():
+        raise RuntimeError("run it as root")
+    if subprocess.run(["systemctl", "is-active", "--quiet", UNIT]).returncode == 0:
+        raise RuntimeError("a run is going on: idle-apps follow")
+    if os.path.exists(STATE):
+        raise RuntimeError("an earlier run was not put back: idle-apps undo")
+    person = Person(o.person)
+    env = person.user("sh", "-c", "echo $WAYLAND_DISPLAY; flatpak list --app --columns=application")
+    lines = env.split()
+    if not lines or "wayland" not in lines[0]:
+        raise RuntimeError(f"{o.person} has no Wayland session")
+    missing = [a for a in APPS if a not in lines]
+    if missing:
+        raise RuntimeError("not installed for this person: " + " ".join(missing))
+    if person.groups():
+        raise RuntimeError("one of the five apps is running: close it first (the run would end it)")
+    if not os.path.isdir(person.home + "/apps"):
+        raise RuntimeError(f"{person.home}/apps is not there: the person's folder is not open")
+    m = meminfo()
+    leave = int(o.leave_gib * (1 << 30))
+    if m["MemTotal"] < leave:
+        raise RuntimeError("less memory than is to be left")
+    if set(o.setups) & set("BCD"):
+        where = os.path.dirname(swap_home())
+        free = shutil.disk_usage(where).free
+        if free < (o.swap_gib + 8) << 30:
+            raise RuntimeError(f"{free >> 30} GiB free at {where}: the swap file wants {o.swap_gib} and 8 to spare")
+        if not os.path.exists(ZSWAP + "enabled"):
+            raise RuntimeError("no zswap in this kernel")
+    return person
+
+
+def found(o, person):
+    """Everything the run changes, as it is now."""
+    state = dict(person=person.name, nr_hugepages=read("/proc/sys/vm/nr_hugepages"), swaps=swaps(),
+                 sysctl={k: read("/proc/sys/" + k.replace(".", "/")) for k in SYSCTLS},
+                 zswap={k: read(ZSWAP + k) for k in ZSWAP_KEYS if os.path.exists(ZSWAP + k)},
+                 swapfile=(swap_home() + "/swapfile") if set(o.setups) & set("BCD") else "/nonexistent/swapfile",
+                 guard_masked_by_us=not os.path.lexists(GUARD_DROPIN),
+                 guard_active=subprocess.run(["systemctl", "is-active", "--quiet", "rouge-memory.service"]).returncode == 0)
+    for path, _, _ in state["swaps"]:
+        name = os.path.basename(path)
+        if name.startswith("zram"):
+            sys_dir = f"/sys/block/{name}"
+            algorithm = read(sys_dir + "/comp_algorithm").split("[")[-1].split("]")[0]
+            state["zram"] = dict(dev=path, sys=sys_dir, disksize=read(sys_dir + "/disksize"), algorithm=algorithm)
+    if os.path.exists(state["swapfile"]):
+        os.unlink(state["swapfile"])
+    return state
+
+
+def reserve(o):
+    m = meminfo()
+    page = m["Hugepagesize"]
+    want = (m["MemTotal"] - int(o.leave_gib * (1 << 30))) // page
+    write("/proc/sys/vm/compact_memory", 1)
+    write("/proc/sys/vm/drop_caches", 3)
+    for _ in range(5):
+        write("/proc/sys/vm/nr_hugepages", want)
+        if meminfo()["HugePages_Total"] >= want:
+            break
+        write("/proc/sys/vm/compact_memory", 1)
+        time.sleep(2)
+    m = meminfo()
+    left = m["MemTotal"] - m.get("Hugetlb", 0)
+    record("memory", total_mib=m["MemTotal"] // MIB, reserved_mib=m.get("Hugetlb", 0) // MIB, left_mib=left // MIB,
+           left_gib=round(left / (1 << 30), 2), processors=os.cpu_count(), kernel=os.uname().release,
+           zram_bytes={z: int(read(f"/sys/block/{z}/disksize")) for z in zram_disks()})
+    if abs(left - o.leave_gib * (1 << 30)) > 0.2 * (1 << 30):
+        raise RuntimeError(f"memory left is {left / (1 << 30):.2f} GiB, wanted {o.leave_gib}")
+
+
+def worker(argv):
+    o = options(argv)
+    with open(STATE) as f:
+        state = json.load(f)
+    person = Person(state["person"])
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    reserve(o)
+    failed = 0
+    for name in o.setups:
+        note(f"set-up {name}")
+        try:
+            Setup(name, state, o, person).run()
+        except Exception as e:
+            failed += 1
+            record("failed", setup=name, error=f"{type(e).__name__}: {e}"[:400])
+            traceback.print_exc()
+        close_apps(person)
+        swap_to_found(state)
+    text = table()
+    write(OUT + "/table.txt", text + "\n")
+    return 1 if failed else 0
+
+
+def follow():
+    """The log as it grows, until the run has ended. Ctrl-C ends the run and puts everything back."""
+    def end(*_):
+        print("\nstopping the run and putting everything back ...", flush=True)
+        subprocess.run(["systemctl", "stop", UNIT])
+    signal.signal(signal.SIGINT, end)
+    signal.signal(signal.SIGTERM, end)
+    signal.signal(signal.SIGHUP, signal.SIG_DFL)       # a lost connection leaves the run to end by itself
+    with open(LOG) as f:
+        while True:
+            line = f.readline()
+            if line:
+                sys.stdout.write(line)
+                sys.stdout.flush()
+                continue
+            state = sh("systemctl", "show", "-P", "ActiveState", UNIT, check=False).strip()
+            if state not in ("active", "activating", "deactivating"):
+                sys.stdout.write(f.read())
+                break
+            time.sleep(1)
+    print(table())
+    print(f"results: {RESULTS}")
+    if os.path.exists(STATE):
+        print("NOT PUT BACK: run idle-apps undo, or restart the computer")
+        return 1
+    result = sh("systemctl", "show", "-P", "Result", UNIT, check=False).strip()
+    return 0 if result in ("", "success") else 1
+
+
+def run(argv):
+    o = options(argv)
+    person = checks(o)
+    os.makedirs(RUN, mode=0o700, exist_ok=True)
+    shutil.rmtree(OUT, ignore_errors=True)
+    os.makedirs(OUT, mode=0o700)
+    script = RUN + "/idle-apps"
+    shutil.copyfile(os.path.abspath(__file__), script)
+    state = found(o, person)
+    write(LOG, "")
+    # The undo's state is written before anything is changed.
+    write(STATE, json.dumps(state))
+    whole = len(o.setups) * (o.limit_s + 120) + 60
+    subprocess.run(["systemctl", "reset-failed", UNIT], capture_output=True)
+    try:
+        sh("systemd-run", "--quiet", f"--unit={UNIT}", "--service-type=exec",
+           "-p", "OOMScoreAdjust=-900", "-p", "MemorySwapMax=0", "-p", "MemoryMin=256M",
+           "-p", f"RuntimeMaxSec={whole}", "-p", "TimeoutStopSec=600",
+           "-p", f"StandardOutput=append:{LOG}", "-p", f"StandardError=append:{LOG}",
+           "-p", f"ExecStopPost={sys.executable} -I {script} undo",
+           sys.executable, "-I", script, "worker", *argv)
+    except BaseException:
+        undo()
+        raise
+    print(f"run started: at most {whole // 60} minutes; Ctrl-C stops it and puts everything back", flush=True)
+    return follow()
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help"):
+        print(__doc__)
+        return 0
+    cmd, rest = argv[0], argv[1:]
+    try:
+        if cmd == "run":
+            return run(rest)
+        if cmd == "worker":
+            return worker(rest)
+        if cmd == "follow" and not rest:
+            return follow()
+        if cmd == "undo" and not rest:
+            if os.environ.get("SERVICE_RESULT") is None and \
+                    subprocess.run(["systemctl", "is-active", "--quiet", UNIT]).returncode == 0:
+                subprocess.run(["systemctl", "stop", UNIT])
+            return undo()
+    except RuntimeError as e:
+        print(f"idle-apps: {e}", file=sys.stderr)
+        return 2
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
