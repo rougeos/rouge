@@ -46,8 +46,6 @@ function scene(wallpaper: Wallpaper) {
       <WallpaperField wallpaper={wallpaper} w={W} h={H} />
       {BLOCKS.map(({ at, size, color: fill }) => <view key={fill} style={{ abs: [at[0], at[1]], w: size[0], h: size[1], fill }} />)}
       <Panel style={{ abs: [FRONT.x, FRONT.y], w: FRONT.w, h: FRONT.h, fill: { l: `${tinted.l}d6`, d: `${tinted.d}d9` }, bblur: 30, bsat: 2.4 }} />
-      {/* The probe's window paints black at 3 of 255 over its material. */}
-      <Panel style={{ abs: [FRONT.x, FRONT.y], w: FRONT.w, h: FRONT.h, fill: "#00000003" }} />
     </Stage>
   );
 }
