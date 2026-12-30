@@ -1,11 +1,11 @@
 ---
 id: T907
 title: Picture helper: a progressive photo without the passes that are not shown
-status: queued
+status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T16:34Z
+updated: 2026-12-29T23:35Z
 parent: T675
 ---
 
@@ -32,3 +32,9 @@ To find out first: libjpeg-turbo smooths a picture whose finer passes are missin
 - 2026-12-23T16:34Z OS coordinator: measured on the lab PC for Quick Look's size (1040 by 650, scale 2), middle of 12:
   - A progressive photo of 12 megapixels takes 100 ms where the same photo stored the ordinary way takes 41; one of 48 megapixels takes 325 where the ordinary one takes 100.
   - The size alone is known after 4 to 8 ms, also when asked beside the picture, which it slows by 1 to 3 ms. So Preview asks for both at once (T912), and the helper needs no new option.
+- 2026-12-29T23:25Z started
+- 2026-12-29T23:34Z Built on base/progressive: at an eighth of each side, the passes an eighth does not use are left out; same pixels to the last bit.
+  - Build machine (aarch64), 24 MP, whole request: progressive 338 ms before, 73 ms after (usual 126 ms). A quarter and a half are unchanged. Not yet measured on the test PC.
+- 2026-12-29T23:35Z Read by the coordinator line by line, and accepted for image 31. A generated photo of 24 megapixels, saved as progressive, takes 73 ms at an eighth in place of 338 ms, with the same pixels to the last bit.
+  - Nothing changes at a quarter and a half: there every pass is needed.
+  - Left: the time on the test PC, and the tests on x86_64, which run when the image is built.

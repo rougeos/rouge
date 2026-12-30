@@ -2,10 +2,10 @@
 id: T1940
 title: Sessions: several people signed in at once, one in front
 status: in-progress
-owner: t1940-side
+owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-29T07:12Z
+updated: 2026-12-29T23:40Z
 blocked: At work: a change of person, first by the account service alone, then with both people's programs going on (pieces 4a and 4b, which land together after both outside readings). The trial with a desktop that hangs is done: the next person comes forward in 0.14 s.
 parent: T1939
 ---
@@ -254,3 +254,7 @@ What is missing:
 - 2026-12-29T06:43Z Going from one person to another and back passes on an image with two real desktops (G45 and G27, run 52461192748). The branch goes into the twenty-fifth image next.
 - 2026-12-29T07:10Z Merged base/joint-25 into base/sign-in-screen-side locally (dd49ce81a0, not pushed). Unit tests, source checks and interface checks pass; no image run yet.
 - 2026-12-29T07:12Z The sign-in screen's side is joined with image 25 (dd49ce81a0): every resolution read, 523 and 62 and 60 tests pass. The rows G20, G27, G44 and G45 run with image 25's full run.
+- 2026-12-29T23:34Z Next piece: a change that ends for a sleep, and a sign-out in between. Then the test image turns the switch on, which the administrator's question (T878) and "is it really you" (T2530) wait for too.
+- 2026-12-29T23:34Z assigned: os-coordinator
+- 2026-12-29T23:40Z started
+- 2026-12-29T23:40Z Started the last piece: a change between two people that a sleep or a sign-out comes into.

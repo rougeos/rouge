@@ -1,11 +1,11 @@
 ---
 id: T2653
 title: Encrypted system area: the services' own limits fit into the limit above them
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T20:06Z
+updated: 2026-12-29T23:45Z
 ---
 
 ## Goal
@@ -20,3 +20,9 @@ Either the limit above follows from the single ones, or the build says when they
 
 - [ ] The limit above is at least the sum of the single ones, or a page says why not
 - [ ] A check fails when a new service's limit no longer fits, seen red once
+
+## Log
+
+- 2026-12-29T23:25Z started
+- 2026-12-29T23:42Z The services' limit now follows from what each service declares, plus 1 MiB, and a source check holds the fit. Tried in a virtual machine: an existing area got the new limit with its files unchanged. Committed on a local branch, awaiting review.
+- 2026-12-29T23:45Z Read and accepted for image 31. The limit for all services together is computed from what each declares, and 8 MiB in place of 16 stay for the accounts' small records.

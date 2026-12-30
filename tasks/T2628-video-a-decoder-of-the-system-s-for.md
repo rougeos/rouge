@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T23:24Z
+updated: 2026-12-29T23:53Z
 parent: T1749
 ---
 
@@ -75,3 +75,4 @@ It begins with a page: how an app reaches it, what one app can use up, how the p
 - 2026-12-29T22:47Z Player's grant on an arm64 virtual machine: the seven rows of F36 pass, and were seen red without the change and with the rules spoiled. x86_64 runs under way.
 - 2026-12-29T23:13Z base/video-grant: x86_64 whole Flatpak part passed (35 results) and the new rows were seen red; arm64 rows pass on a virtual machine. Ready for the coordinator to read; not in an image run yet.
 - 2026-12-29T23:24Z The player's grant is read and accepted for image 31: the decoder's socket and nothing else, in the test image only.
+- 2026-12-29T23:53Z The player's test row is named F37 from image 31 on; F35 and F36 are the X11 apps' rows.
