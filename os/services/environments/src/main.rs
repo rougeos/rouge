@@ -5,10 +5,9 @@
 //! every other one is refused. Nothing runs on the computer for an app
 //! (README.md).
 
-mod host;
-#[path = "link.rs"]
 #[allow(dead_code)]
-mod link;
+mod command;
+mod host;
 mod monitor;
 #[path = "env/record.rs"]
 #[allow(dead_code)]
@@ -84,7 +83,7 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
     // DoNotQueue: a name that is held is an error).
     let connection = zbus::connection::Builder::session()?
         .serve_at("/org/freedesktop/Flatpak/SessionHelper", helper)?
-        .serve_at(host::PATH, host::Development::default())?
+        .serve_at(host::PATH, host::Development::new(runtime.join("rouge-environments/commands.sock")))?
         .allow_name_replacements(false)
         .replace_existing_names(false)
         .name(NAME)?

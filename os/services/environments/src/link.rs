@@ -113,7 +113,9 @@ pub fn save(person: &Person, app: &str, link: &Link) -> Res<()> {
     let folder = record_of(person, app)?;
     let failed = |e: std::io::Error| format!("{}: {e}", folder.display());
     std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&folder).map_err(failed)?;
-    write_new(&folder.join(FILE), link.text().as_bytes()).map_err(failed)
+    write_new(&folder.join(FILE), link.text().as_bytes()).map_err(failed)?;
+    changed(person);
+    Ok(())
 }
 
 /// Replaces `path` whole.
@@ -161,6 +163,7 @@ pub fn follow(person: &Person, changed: &str) -> Res<()> {
         link.folders = folders_of(person, &link.environments);
         save(person, &app, &link)?;
     }
+    self::changed(person);
     Ok(())
 }
 
@@ -198,10 +201,13 @@ fn dismissed_of(person: &Person, app: &str) -> PathBuf {
     runtime(person).join("requests.d").join(format!("{app}!dismissed"))
 }
 
-/// Tells whoever watches `requests` to read them again.
-fn changed(person: &Person) {
+/// Tells whoever watches `requests` that `Links` or `Requests` may answer
+/// differently now.
+pub fn changed(person: &Person) {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
-    if let Err(e) = write_new(&runtime(person).join("requests"), now.as_nanos().to_string().as_bytes()) {
+    let made = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(runtime(person));
+    let written = made.and_then(|()| write_new(&runtime(person).join("requests"), now.as_nanos().to_string().as_bytes()));
+    if let Err(e) = written {
         rouge_peer::log!("rouge-environments: the requests' file: {e}");
     }
 }
@@ -262,7 +268,7 @@ pub fn close_request(person: &Person, app: &str, dismissed: bool) {
 
 /// The unit of the service that starts an app's commands: their clients of the
 /// engine run in it.
-pub const HELPER: &str = "rouge-environments.service";
+pub const SERVICE: &str = "rouge-environments-sessions.service";
 
 pub fn engine(environment: &str) -> String {
     format!("rouge-environments-engine@{environment}.service")
@@ -336,7 +342,7 @@ pub fn signal(unit: &str, is: impl Fn(&[u8]) -> bool, signal: i32, leaders: bool
 /// clients first, so that none starts one after this has looked.
 pub fn end_commands(environments: &[String], app: &str) {
     let prefix = format!("{app}:");
-    let units: Vec<String> = std::iter::once(HELPER.to_owned()).chain(environments.iter().map(|e| engine(e))).collect();
+    let units: Vec<String> = std::iter::once(SERVICE.to_owned()).chain(environments.iter().map(|e| engine(e))).collect();
     let end = || {
         units.iter().map(|u| signal(u, |m| m.starts_with(prefix.as_bytes()), libc::SIGKILL, false)).sum::<usize>()
     };
@@ -371,6 +377,21 @@ mod tests {
     fn a_mark_is_a_whole_variable() {
         assert_eq!(mark_in(b"A=1\0ROUGE_HOST_COMMAND=a.b:7\0"), Some(&b"a.b:7"[..]));
         assert_eq!(mark_in(b"XROUGE_HOST_COMMAND=a\0ROUGE_HOST_COMMANDS=b\0"), None);
+    }
+
+    #[test]
+    fn the_watched_file_tells_of_each_change_of_the_links() {
+        let top = std::env::temp_dir().join(format!("rouge-link-watched-{}", std::process::id()));
+        let person = Person { uid: 0, home: top.clone(), runtime: top.clone() };
+        let seen = || std::fs::read_to_string(top.join("rouge-environments/requests")).unwrap_or_default();
+        let link = Link { environments: vec!["0123456789ab".into()], ..Link::default() };
+        save(&person, "a.b", &link).unwrap();
+        let linked = seen();
+        assert!(!linked.is_empty());
+        // The environment is not there: as after its removal.
+        follow(&person, "0123456789ab").unwrap();
+        assert_ne!(seen(), linked);
+        std::fs::remove_dir_all(top).unwrap();
     }
 
     #[test]

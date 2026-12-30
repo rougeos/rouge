@@ -1,9 +1,9 @@
 # Answers org.freedesktop.Flatpak for one person, in place of Flatpak's session
-# helper, and runs no command on the computer: a linked app's runs in its dev
-# environment (os/services/environments/README.md;
+# helper, and runs no command: a host command is refused, or passed on to
+# rouge-environments-sessions.service (os/services/environments/README.md;
 # tasks T2355, T2356). Started by the bus, at the first start of an app.
 [Unit]
-Description=Rouge dev environments: what apps ask of the session
+Description=Rouge dev environments: what starting an app asks of the session
 PartOf=graphical-session.target
 # The certificate socket listens before anyone is told where it is, and its
 # server starts with us, so that no app waits for that. A helper that cannot
@@ -11,8 +11,9 @@ PartOf=graphical-session.target
 Wants=rouge-environments-certs.socket rouge-environments-certs.service
 After=rouge-environments-certs.socket
 # The sessions of environments are asked for at a socket of their own, which
-# listens from the first start of an app on.
-Wants=rouge-environments-sessions.socket
+# listens from the first start of an app on; so does the socket where host
+# commands are passed on.
+Wants=rouge-environments-sessions.socket rouge-environments-commands.socket
 StartLimitIntervalSec=0
 
 [Service]
@@ -32,16 +33,27 @@ RuntimeDirectoryMode=0700
 RuntimeDirectoryPreserve=yes
 UMask=0077
 NoNewPrivileges=yes
+# The user manager runs these in a user namespace of their own.
+ProtectSystem=strict
+# The run folder is read-only but for what the unit names.
+ReadOnlyPaths=/run
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native
-SystemCallFilter=~@aio
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @aio
 SystemCallErrorNumber=EPERM
-# No namespace of the unit's own (no Protect*=, no Private*=, no
-# RestrictNamespaces=): a linked app's command starts its environment as
-# `rouge-env` does, which asks the launcher of the person's network, and reads
-# what an app's bus proxy is from /proc (task T2356). No code of an app runs
-# here: the client of the engine does, one for each command.
 LimitCORE=0
-MemoryMax=1G
+MemoryMax=32M
 MemorySwapMax=0
-OOMPolicy=continue
-TasksMax=2048
+TasksMax=16

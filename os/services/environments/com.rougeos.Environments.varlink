@@ -44,8 +44,12 @@ method EndSession(environment: string, session: string) -> ()
 # app's host commands run in the environment linked first, and it has the
 # folders of all of them from its next start.
 #
-# The file $XDG_RUNTIME_DIR/rouge-environments/requests is replaced at each
-# change of the requests: watch it, and call Requests.
+# The file $XDG_RUNTIME_DIR/rouge-environments/requests is replaced whenever
+# Links or Requests would answer differently (Link, Answer, Unlink, a request,
+# a rename or removal of an environment, a removed app where the service learns
+# of it). Watch it; its change means: read Requests and Links again.
+# Link.environments holds environment ids (the names are in List), in the order
+# in which they were linked: commands run in the first.
 type Link (app: string, environments: []string, refused: bool)
 # instance: the sandbox's instance id, as the compositor has it.
 type Request (app: string, instance: string, reason: (host_command))

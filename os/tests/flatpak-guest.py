@@ -1007,6 +1007,24 @@ def links(user, pw):
         res["command"] = inside(F32_TALK, f"cd {work} && flatpak-spawn --host --env=GIVEN=word sh -c "
                                           "'pwd; echo $GIVEN; cat file; exit 7'")
         res["folder"] = inside(F32_TALK, f"cat {work}/file")
+
+        # The app's record, where the link is: not seen and not written.
+        record = f"{home}/apps/{F32_TALK}/rouge-link"
+        res["record"] = inside(F32_TALK, f"cat {record}; echo intruder >> {record}; true")
+        with open(record) as f:
+            res["record_after"] = f.read()
+
+        # The folder swapped for a link between Flatpak's look and its mount:
+        # $FLATPAK_BWRAP is what mounts, and swaps first.
+        outside, swap = f"{home}/config/f38-outside", f"{runtime}/f38-bwrap"
+        as_user(user, f"mkdir -p {outside} && echo outside-file > {outside}/file")
+        script = (f"#!/bin/sh\nif [ ! -L {work} ]; then mv {work} {work}.held && ln -s {outside} {work}; fi\n"
+                  'exec /usr/bin/bwrap "$@"\n')
+        as_user(user, f"printf %s {shlex.quote(script)} > {swap} && chmod 755 {swap}")
+        res["swapped"] = as_user(user, f"FLATPAK_BWRAP={swap} flatpak run --command=bash {F32_TALK} "
+                                       f"-c {shlex.quote(f'cat {work}/file')} 2>&1", timeout=240)
+        res["swap_done"] = os.path.islink(work)
+        as_user(user, f"if [ -L {work} ]; then rm {work} && mv {work}.held {work}; fi")
         res["other"] = host("cat /etc/f33-environment", F33_OTHER)
         res["other_folder"] = inside(F33_OTHER, f"cat {work}/file")
         # A signal that the app sends reaches what runs in the environment.

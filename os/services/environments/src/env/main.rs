@@ -15,6 +15,10 @@
 #[path = "../frame.rs"]
 #[allow(dead_code)]
 mod frame;
+#[path = "../command.rs"]
+#[allow(dead_code)]
+mod command;
+mod commands;
 mod life;
 #[path = "../link.rs"]
 #[allow(dead_code)]
@@ -398,7 +402,9 @@ fn rename(person: &Person, id: &str, mut words: impl Iterator<Item = String>) ->
     let mut record = person.load(id)?;
     record.name = checked_name(name)?;
     dev_mode_is_on(person)?;
-    person.replace(&record)
+    person.replace(&record)?;
+    link::changed(person);
+    Ok(())
 }
 
 fn set_folders(person: &Person, id: &str, mut words: impl Iterator<Item = String>) -> Res<()> {

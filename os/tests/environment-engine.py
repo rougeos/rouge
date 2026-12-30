@@ -141,7 +141,7 @@ def setup(built):
     for d in (f"{HOME}/.config", f"{HOME}/.config/systemd", UNITS):
         folder(d)
     units = f"{ROOT}/services/environments/units"
-    for unit in glob.glob(f"{units}/rouge-environments-engine@.*") + glob.glob(f"{units}/rouge-environments-sessions.*"):
+    for unit in glob.glob(f"{units}/rouge-environments-engine@.*") + glob.glob(f"{units}/rouge-environments-sessions.*") + glob.glob(f"{units}/rouge-environments-commands.socket"):
         write(f"{UNITS}/{os.path.basename(unit)}", open(unit).read())
     ctl("daemon-reload")
     os.makedirs(TMP, mode=0o755, exist_ok=True)
@@ -1654,63 +1654,160 @@ def ee38():
     env_cmd("remove", env)
 
 
+# What the service that answers host commands does with a call: passes it to
+# `rouge-env serve` with a descriptor of the caller's process and the command's
+# own. Ends with the command's status, or 125 and the reason.
+FRONT = """
+import json, os, signal, socket, sys
+pid, cwd, variables, stop = int(sys.argv[1]), sys.argv[2], json.loads(sys.argv[3]), int(sys.argv[4])
+conn = socket.socket(socket.AF_UNIX)
+conn.connect(os.environ["XDG_RUNTIME_DIR"] + "/rouge-environments/commands.sock")
+call = json.dumps({"argv": sys.argv[5:], "cwd": cwd, "env": variables, "fds": [0, 1, 2]}).encode() + b"\\0"
+socket.send_fds(conn, [call], [os.pidfd_open(pid), 0, 1, 2])
+said = b""
+def heard():
+    global said
+    while b"\\0" not in said:
+        more = conn.recv(4096)
+        if not more:
+            sys.exit(126)
+        said += more
+    one, said = said.split(b"\\0", 1)
+    return json.loads(one)
+first = heard()
+if "error" in first:
+    print("refused:", first["error"], flush=True)
+    sys.exit(125)
+if stop:
+    os.kill(stop, signal.SIGSTOP)
+status = heard()["exit"]
+sys.exit(os.waitstatus_to_exitcode(status) % 256)
+"""
+
+
+def stand_in(app, number):
+    """A process that the computer takes for `app`: a scope of the app's name
+    and a mount over /.flatpak-info, as Flatpak makes them."""
+    write(f"{TMP}/info-{app}", f"[Application]\nname={app}\n[Instance]\ninstance-id={number}\nrouge-app-install=x\n", uid=0)
+    seconds = 6000 + number
+    box = ["bwrap", "--die-with-parent", "--tmpfs", "/", "--ro-bind", "/usr", "/usr", "--proc", "/proc",
+           "--symlink", "usr/bin", "/bin", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",
+           "--ro-bind", f"{TMP}/info-{app}", "/.flatpak-info", "sleep", str(seconds)]
+    scope = subprocess.Popen(prefix() + ["systemd-run", "--user", "--quiet", "--collect", "--scope",
+                                         f"--unit=app-flatpak-{app}-{number}", *box], stdin=subprocess.DEVNULL)
+    for _ in range(200):
+        for pid in sh(["pgrep", "-u", str(UID), "-f", f"^sleep {seconds}$"])[1].split():
+            return scope, int(pid)
+        time.sleep(0.05)
+    raise RuntimeError(f"no stand-in for {app}")
+
+
 def ee39():
-    """A linked app's command (T2356), as the service that answers host commands
-    starts it; the link written by hand, taken away through the socket."""
+    """A linked app's command (T2356), from the service that answers host
+    commands on; that service and the app stood in for, the link written by
+    hand, taken away through the socket."""
     env = create("linked", WORK)
     engine_socket(env)
-    ctl("start", "rouge-environments-sessions.socket")
-    app, mark = "a.b.Editor", "ROUGE_HOST_COMMAND"
+    sh(["usermod", "-aG", "wheel", USER])
+    ctl("start", "rouge-environments-sessions.socket", "rouge-environments-commands.socket")
+    write(f"{TMP}/front.py", FRONT, uid=0)
+    app = "a.b.Editor"
     folder(f"{HOME}/apps/{app}")
     link = f"{HOME}/apps/{app}/rouge-link"
+    editor, other = stand_in(app, 1), stand_in("a.b.Other", 2)
 
-    def host(number, *command, cwd=WORK, popen=False):
-        env_of = {"PATH": "/usr/bin:/usr/sbin", "HOME": HOME, "USER": USER, "XDG_RUNTIME_DIR": RUNTIME,
-                  "DBUS_SESSION_BUS_ADDRESS": f"unix:path={RUNTIME}/bus", mark: f"{app}:{number}",
-                  "ROUGE_APP_ENV_0": "GIVEN=a b", "ROUGE_APP_ENV_1": f"{mark}=x"}
-        args = ["setpriv", f"--reuid={UID}", f"--regid={pwd.getpwnam(USER).pw_gid}", "--init-groups", "--",
-                ENV_PROG, "host", env, app, str(number), "--cwd", cwd, "--", *command]
+    def host(*command, cwd=WORK, popen=False, caller=None, stop=0):
+        variables = {"GIVEN": "a b", "ROUGE_HOST_COMMAND": "x"}
+        args = prefix() + ["systemd-run", "--user", "--quiet", "--collect", "--pipe", "--wait", sys.executable, "-I",
+                           f"{TMP}/front.py", str(caller or editor[1]), cwd, json.dumps(variables), str(stop),
+                           *command]
         if popen:
-            return subprocess.Popen(args, env=env_of, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            return subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                     stderr=subprocess.STDOUT, text=True)
-        return sh(args, env=env_of)
+        return sh(args)
 
-    unlinked = host(1, "cat", "/etc/passwd")
-    write(link, f"[link]\ninstall=x\nenvironments={env};\nfolders={WORK};\nrefused=false\n")
-    ran = host(2, "sh", "-c", f'pwd; echo "$GIVEN"; echo "${mark}"; exit 7')
-    elsewhere = host(3, "sh", "-c", "pwd", cwd=PRIVATE)
+    def ended(running):
+        try:
+            return running.wait(timeout=20)
+        except subprocess.TimeoutExpired:
+            running.kill()
+            return None
+
+    def inside():
+        return podman(env, "exec", "main", "sh", "-c",
+                      "find /proc -maxdepth 2 -name cmdline -exec cat {} + 2>/dev/null")[1]
+
+    def linked():
+        write(link, f"[link]\ninstall=x\nenvironments={env};\nfolders={WORK};\nrefused=false\n")
+
+    refused = (125, "refused: denied")
+    unlinked = host("cat", "/etc/passwd")
+    asked = os.path.exists(f"{RUNTIME}/rouge-environments/requests.d/{app}")
+    linked()
+
+    def watched():
+        try:
+            with open(f"{RUNTIME}/rouge-environments/requests") as f:
+                return f.read()
+        except FileNotFoundError:
+            return ""
+
+    ran = host("sh", "-c", 'pwd; echo "$GIVEN"; case "$ROUGE_HOST_COMMAND" in a.b.Editor:*) echo marked;; esac; exit 7')
+    elsewhere = host("sh", "-c", "pwd", cwd=PRIVATE)
+    another = host("cat", "/etc/passwd", caller=other[1])
+    dev_mode(False)
+    off = host("sh", "-c", "echo no")
+    dev_mode(True)
+    before = watched()
     renamed = env_cmd("rename", env, "renamed")
+    at_rename = watched()
     stopped = env_cmd("stop", env)
-    again = host(4, "sh", "-c", "echo back")
+    again = host("sh", "-c", "echo back")
     folders = env_cmd("folders", env, "--folder", WORK, "--folder", SECOND)
     followed = open(link).read()
-    running = host(5, "sh", "-c", "echo up; sleep 300", popen=True)
+    running = host("sh", "-c", "echo up; sleep 301", popen=True)
     up = running.stdout.readline().strip()
+    before_unlink = watched()
     answered("Unlink", app=app)
-    try:
-        code = running.wait(timeout=20)
-    except subprocess.TimeoutExpired:
-        running.kill()
-        code = None
-    # The engine's listing: the command is gone from the container.
-    left = podman(env, "exec", "main", "sh", "-c", "find /proc -maxdepth 2 -name cmdline -exec cat {} + 2>/dev/null")[1]
-    after = host(6, "sh", "-c", "echo no")
+    told = before != at_rename and before_unlink != watched()
+    code = ended(running)
+    left = inside()
+    after = host("sh", "-c", "echo no")
+    # Taken away while the engine takes the command, past every look of
+    # Unlink's: the service is held still until the command is inside.
     answered("Unlink", app=app)
-    write(link, f"[link]\ninstall=x\nenvironments={env};\nfolders={WORK};\nrefused=false\n")
+    linked()
+    serve = int(ctl("show", "-p", "MainPID", "--value", "rouge-environments-sessions.service")[1])
+    running = host("sh", "-c", "echo up; sleep 302", popen=True, stop=serve)
+    gap = running.stdout.readline().strip()
+    os.unlink(link)
+    os.kill(serve, signal.SIGCONT)
+    gap_code = ended(running)
+    gap_left = inside()
+    linked()
     env_cmd("remove", env)
     removed = open(link).read()
+    for scope, pid in (editor, other):
+        os.kill(pid, signal.SIGKILL)
+        scope.wait(timeout=10)
+    sh(["gpasswd", "-d", USER, "wheel"])
     check("EE39 a linked app's commands run in its environment", {
-        "unlinked": unlinked[0] != 0 and "not linked" in unlinked[1],
-        "runs in the folder, with the variable and the mark": ran == (7, f"{WORK}\na b\n{app}:2"),
+        "unlinked": unlinked == refused and asked,
+        "runs in the folder, with the variable and the mark": ran == (7, f"{WORK}\na b\nmarked"),
         "another working folder is the first": elsewhere == (0, WORK),
+        "another app is refused": another == refused,
+        "dev mode off": off == refused,
         "after a rename and a stop": renamed[0] == 0 and stopped[0] == 0 and again == (0, "back"),
         "the link follows the folders": folders[0] == 0 and f"folders={WORK};{SECOND};" in followed,
-        "taken away, the command ends": up == "up" and code is not None and code != 0,
-        "nothing of it runs on": "sleep\x00300" not in left,
-        "the next is refused": after[0] != 0 and "not linked" in after[1],
-        "a removed environment leaves the link": f"environments=\n" in removed and "folders=\n" in removed,
-    }, {"unlinked": unlinked, "ran": ran, "elsewhere": elsewhere, "again": again, "followed": followed,
-        "code": code, "left": left, "after": after, "removed": removed, "journal": journal(env)})
+        "taken away, the command ends": up == "up" and code not in (0, None),
+        "nothing of it runs on": "sleep\x00301" not in left,
+        "the next is refused": after == refused,
+        "taken away while the engine takes it": gap == "up" and gap_code not in (0, None) and "sleep\x00302" not in gap_left,
+        "the watched file tells of a rename and an unlink": told,
+        "a removed environment leaves the link": "environments=\n" in removed and "folders=\n" in removed,
+    }, {"unlinked": unlinked, "asked": asked, "ran": ran, "elsewhere": elsewhere, "another": another, "off": off,
+        "again": again, "followed": followed, "code": code, "left": left, "after": after, "gap": [gap, gap_code],
+        "gap_left": gap_left, "removed": removed, "journal": journal(env)})
 
 
 def cleanup():

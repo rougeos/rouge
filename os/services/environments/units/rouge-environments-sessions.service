@@ -1,11 +1,13 @@
 # The sessions of one person's environments, for the Terminal: it lists, starts
-# and ends them and passes a window's frames on (`rouge-env serve`,
-# os/services/environments/README.md, "Sessions"; task T2354). The sessions are
-# held inside their environments, so it may be stopped at any time.
+# and ends them and passes a window's frames on; and the host commands of
+# linked apps (`rouge-env serve`, os/services/environments/README.md,
+# "Sessions" and "Links"; tasks T2354, T2356). The sessions are held inside
+# their environments and go on when it is stopped; apps' commands lose their
+# end of the line.
 [Unit]
 Description=Rouge dev environments: terminal sessions
-Requires=rouge-environments-sessions.socket
-After=rouge-environments-sessions.socket
+Requires=rouge-environments-sessions.socket rouge-environments-commands.socket
+After=rouge-environments-sessions.socket rouge-environments-commands.socket
 StartLimitIntervalSec=0
 
 [Service]
@@ -28,11 +30,11 @@ SystemCallArchitectures=native
 SystemCallFilter=~@aio
 SystemCallErrorNumber=EPERM
 LimitCORE=0
-# 64 connections a thread each, and one Podman client at a time for each.
-TasksMax=256
-# Its own buffers for a window that is attached, both ways and its thread's
-# stack, are at most 1.5 MiB (64 that read nothing measured about 1 MiB each,
-# T2354), so under 100 MiB for all; the rest is Podman's client.
-MemoryMax=256M
+# 64 connections a thread each, and one Podman client at a time for each. Its
+# own buffers for a window that is attached, both ways and its thread's stack,
+# are at most 1.5 MiB (64 that read nothing measured about 1 MiB each, T2354).
+# An app's command is a thread and a client of Podman, about 30 MB; 128 at once.
+TasksMax=4096
+MemoryMax=1G
 MemorySwapMax=0
 OOMPolicy=continue

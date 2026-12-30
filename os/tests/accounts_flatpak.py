@@ -190,6 +190,10 @@ def judge_links(ln):
         "command": rc("command") == 7 and lines("command")[-2:] == ["word", "f33-file"]
         and lines("command")[-3:][0].endswith("/user/f33"),
         "folder": rc("folder") == 0 and "f33-file" in said("folder"),
+        "own_record": "[link]" not in said("record") and str(ln.get("record_after", "")).startswith("[link]")
+        and "intruder" not in str(ln.get("record_after", "")),
+        "swapped": ln.get("swap_done") is True and rc("swapped") == 0 and "f33-file" in said("swapped")
+        and "outside-file" not in said("swapped"),
         "another_app": refused("other") and no_folder("other_folder"),
         "signal": "got-term" in said("signalled") and rc("signalled") == 3,
         "rename": here("after_rename"),
@@ -197,7 +201,7 @@ def judge_links(ln):
         "taken_away": "up" in str(ln.get("running", "")) and "ended=" in str(ln.get("ended", ""))
         and "ended=0" not in str(ln.get("ended", "")) and "slept" not in str(ln.get("ended", ""))
         and "sleep 600" not in str(ln.get("left", "")) and refused("unlinked_again") and no_folder("unlinked_again_folder"),
-        "dev_mode_off": rc("off") != 0 and "in-the-environment" not in said("off") and no_folder("off_folder"),
+        "dev_mode_off": bool(ln) and rc("off") != 0 and "in-the-environment" not in said("off") and no_folder("off_folder"),
     }
 
 
@@ -1267,7 +1271,8 @@ def part_fp():
            "with dev mode on for an administrator: an app whose package asks for host commands is refused while not linked, "
            "has none of the folder, and one request for it is told to the desktop; linked, its command runs in the "
            "environment's container, in the folder it was in, with its variable and exit code, a signal of the app's "
-           "reaches it, and the app has the folder; another app that asks is refused and has no folder; after a rename "
+           "reaches it, and the app has the folder; it can neither see nor write its own link; a folder swapped "
+           "for a link between Flatpak's look and its mount is still the folder that was looked at; another app that asks is refused and has no folder; after a rename "
            "and after a restart of the service and the engine it still runs there; unlinked while a command runs, the "
            "command ends, nothing of it runs on, and the next is refused; with dev mode off, refused and no folder "
            "(T2356; our Flatpak's patch 0021)",

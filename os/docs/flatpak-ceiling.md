@@ -114,9 +114,11 @@ and only there (T2356, [spec 43](../../specs/43-dev-environments.md)):
   it. The person's `rouge-environments` answers that name and runs nothing for
   an app that is not linked;
 - an app that the person linked is given the folders of its environments,
-  read and write: folders at or under `~/user` by their real paths, listed in
-  `rouge-link` in the app's data directory, for the install of the app that
-  the file names. A no of the person's for a folder stays.
+  read and write: folders at or under `~/user`, listed in `rouge-link` in the
+  app's data directory, for the install of the app that the file names. Each
+  is opened through no link, beneath `~/user`, and mounted by that
+  descriptor; one inside another listed one is left out. A no of the person's
+  for a folder stays.
 
 Dev mode is read from the account service's list
 (`/run/rouge/accounts-list/<uid>.json`, root's). The link file is the

@@ -763,8 +763,16 @@ impl Drop for Place {
 /// made for each connection and no more are kept waiting: `rouge_peer::serve`
 /// makes all of its own at the start, which here were 60 MB.
 pub fn serve(person: Person) -> Res<()> {
-    let listener = rouge_peer::listen_activated().map_err(|e| e.to_string())?;
+    let mut sockets =
+        rouge_peer::listen_activated_named(&["sessions", "commands"]).map_err(|e| e.to_string())?.into_iter();
+    let (Some(listener), Some(commands)) = (sockets.next(), sockets.next()) else {
+        return Err("two sockets are needed".into());
+    };
     let person = Arc::new(person);
+    let for_commands = Arc::clone(&person);
+    std::thread::Builder::new()
+        .spawn(move || crate::commands::serve(for_commands, commands))
+        .map_err(|e| format!("a thread: {e}"))?;
     let held = Arc::new(AtomicUsize::new(0));
     loop {
         let mut conn = match listener.accept() {
