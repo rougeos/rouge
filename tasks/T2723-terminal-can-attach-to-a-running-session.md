@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T06:29Z
+updated: 2026-12-30T10:08Z
 parent: T507
 ---
 
@@ -43,3 +43,4 @@ Use the Attach method in os/services/environments/com.rougeos.Environments.varli
 - 2026-12-30T06:07Z Read whole by the coordinator and accepted at 44c3ed93cc. It goes into the 80th build with the browser's line.
   - The first two items need the real service, and the installed Terminal on the image that has it (32).
 - 2026-12-30T06:29Z Apps' client worked against this stream (44c3ed93cc) in an OS job on x86_64 (52692129895), outside and inside a stand-in Terminal: size 33 by 96, detach, 120 lines of replay and the same shell again. Left: the installed package, and closing a window.
+- 2026-12-30T10:08Z On main with the 80th build of the desktop (2ccd649152). The full runs were green on both processors.

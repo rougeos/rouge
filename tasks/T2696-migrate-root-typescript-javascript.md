@@ -1,11 +1,11 @@
 ---
 id: T2696
 title: Migrate root TypeScript/JavaScript workspace from npm to Yarn 4 (D567)
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T06:22Z
+updated: 2026-12-30T09:07Z
 ---
 
 ## Goal
@@ -46,3 +46,9 @@ Migrate the root TypeScript/JavaScript workspace (kit/, desktop/, apps/, tools/,
 - 2026-12-30T06:15Z Accepted at 337f9d8ab0. The timing check that failed once passed on the rerun and on the other processor; an older run from before this branch shows the same failure, so it is not this change.
   - Apps checks its programs on this head. Then it lands alone, between the 79th and the 80th build if that suits Apps.
 - 2026-12-30T06:22Z Apps checked its programs on 337f9d8ab0 and agrees: it lands alone, right after the 79th build. Apps then converts the browser's one lockfile entry.
+- 2026-12-30T09:04Z On main as c0284a389b. Full runs of the branch read job by job: desktop 52698220093, kit 52698216227 on both processors, no red line.
+- 2026-12-30T09:07Z done
+
+## Result
+
+The root workspace installs with Yarn 4.19.0, kept in the repository, with every version exact and no warning. On main as c0284a389b; both full runs were green on both processors.

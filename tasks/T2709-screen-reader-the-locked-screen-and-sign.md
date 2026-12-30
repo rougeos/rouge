@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T07:02Z
+updated: 2026-12-30T10:04Z
 parent: T2603
 ---
 
@@ -40,3 +40,7 @@ Sign-in also remembers that the reader was on, so that it speaks by itself after
 - 2026-12-30T06:28Z Both outside readings are done. One list of repairs is with the agent; the first is that keeping the reader's setting never stands in the way of a password check. It lands after that, with or after T2712.
 - 2026-12-30T07:02Z The repairs from the reading are written and pushed (1b51c5ee54), the reader's word now as T2712's account service takes it, with its example lines in the check. Hosted jobs are running.
 - 2026-12-30T07:02Z Our half and the base's use the same lines now, checked against the base's examples. The two together, on a real sign-in, are tried in image 33.
+- 2026-12-30T09:13Z Taking over (a second agent). The last plain hosted check failed one unit test: it still asked sign-in's connection to give up after its limit, which the last change ended on purpose. The test now tries the session's connection. The fault run passed, but two of its faults were only red on this same stale test, so they are run again.
+- 2026-12-30T09:17Z Joined with T2710 and the 80th build on kit/reader-82. The join needed one repair beyond the conflicts: sign-in's kept 'on' ran before the keys were the compositor's, so its voice would not have started. Targeted checks are running on both processors.
+- 2026-12-30T09:53Z Targeted checks on the joined tree are green on both processors (unit 793, clippy, the lock, voice, reader and speech steps). One expectation changed: the reader coming on is now said in the screen's language. The one full kit and desktop run, both processors, is started.
+- 2026-12-30T10:04Z Correction to the last but one line: the wrong order at the join would not have kept the voice from starting, only put its start off until the first sentence. A check for it is being run.

@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T07:03Z
+updated: 2026-12-30T07:33Z
 parent: T791
 ---
 
@@ -33,3 +33,6 @@ Open Apps/Notes/Long note on kit/t496-editor-preview at 5b29fb0772. Inside Windo
 - 2026-12-30T06:39Z Bar on multi-line fields is on kit/t2738-editor-bar with checks scroll-bar.field.*; hosted job 52696396722 runs them with and without the change.
 - 2026-12-30T07:02Z The coordinator looked at the Notes window drawn with the bar: right. Branch kit/t2738-notes bfe84629d3 and its checked module went to the Apps coordinator, who puts them into the Notes preview (T496). Not tried yet: scrolling it by hand.
 - 2026-12-30T07:03Z Pictures of the Notes entry (24: two sizes, list shown and hidden, top, middle, bottom, light and dark) are in build/t2738/pictures; the bar clears the panel's corners in all. Module for kit/t2738-notes made by the branch's own run 52697467580.
+- 2026-12-30T07:11Z Found by the check on Linux: a press on the bar or a drag of it, while typing, takes the keyboard from the field. The repair is written and being proven. The Notes preview that the owner has (T496, iteration 5) has the fault; the look is not touched.
+- 2026-12-30T07:33Z A press on a field's bar leaves the field its focus, caret and selection (the check caught that it did not). Proven on 7191a008fc, hosted job gh-52700877169: all field checks pass; drag and track press fail without the fix. Full kit run 52701782827 is running.
+- 2026-12-30T07:33Z The lost keyboard is repaired and proven at 7191a008fc: a press or a drag on the bar keeps the text's selection. Handed to Apps as a patch for the Notes preview. The full run goes on; then Build 81.

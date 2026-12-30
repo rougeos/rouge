@@ -1,11 +1,11 @@
 ---
 id: T2690
 title: Question whether it is you: the smaller points of the last reading
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T06:48Z
+updated: 2026-12-30T10:08Z
 parent: T2641
 ---
 
@@ -42,3 +42,8 @@ The list is with the coordinator.
 - 2026-12-30T06:47Z The last checks of the question are in (head 4ce215da92); kit run 52690364204 and desktop run 52690364050 are green, every job read. With the coordinator
 - 2026-12-30T06:48Z checked: Each point of the list is repaired, or answered with a reason
 - 2026-12-30T06:48Z Read by the coordinator and accepted at 4ce215da92; both of its runs are green. What was open on the first item is answered by the base system, which limits how often an app may ask since image 31. It goes into the 80th build.
+- 2026-12-30T10:08Z done
+
+## Result
+
+The last points of the question whether it is you are repaired, each with its check. On main with the 80th build of the desktop (2ccd649152).
