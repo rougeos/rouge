@@ -69,7 +69,7 @@ export const WifiStatus: FC<WifiStatusProps> = props => {
         onAction={wifiPick(controller, settings)}
         onOpenChange={setIsMenuOpen}
       />
-      {question ? <WifiPassword question={question} anchor="menu-bar-wifi" testID="menu-bar-wifi-password" /> : undefined}
+      {question ? <WifiPassword question={question} anchor="menu-bar-wifi-shape" opener="menu-bar-wifi" testID="menu-bar-wifi-password" /> : undefined}
     </>
   );
 };
