@@ -72,7 +72,9 @@ In 16 generated cases across both tab layouts, using the row number ran a differ
 
 **Stopping a visit (T503, T2685).** On both Linux processors, Cosmos at `3f2f6d1960` passed the same navigation checks using Kit’s page object from `f0349dfd5c`. When the reader typed a new address and the server took time to answer, the field kept the new address while the article stayed on screen. Stop restored the article’s address and left Forward available. With the original view, the field reverted to the article’s address as soon as the reader pressed Return.
 
-These trials used a single view. The four layouts in T2058 still use sample pages. Verify that the live page survives a layout change and that each profile keeps its own site data (T2686). Before including Cosmos in an image, check that text copied from a page pastes into another app (T2342).
+**Moving a live tab and switching profiles (T503, T2685, T2686).** In the development window at `b39f4f0ce2`, moving the tabs from the top to the left and back kept the current page and its history without another request. Personal and Studio visited the same local site. Each profile sent back its own preference cookie. Back in Studio returned to its starting blank page and went no further. Personal still had the second article in its Forward history.
+
+In those runs, selecting and copying the heading *The outer islands* put that text in a separate app when the reader pasted it (T2342). Both Linux arm64 (52689631966) and x86_64 (52689643358) passed. The four layouts in the owner’s preview (T2058) still use sample pages. The installed trial (T2731) uses local articles while Kit checks page isolation in the embedded engine (T2732).
 
 **Back in a live page (T2253, T2273).** On both Linux targets, a single Kit WebView opened *The outer islands* in the separate browser engine with no history in either direction. Following a link to *A winter crossing* made Back available. Back restored the original title and address. Only Forward was available then. Each run requested each article once.
 

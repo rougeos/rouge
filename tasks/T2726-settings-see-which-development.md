@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-30T05:52Z
+updated: 2026-12-30T06:01Z
 blocked: Waiting for the owner’s review of the Environments page in iteration 1. The installed editor check needs T2356 and T2357.
 waiting: the owner
 parent: T498
@@ -47,3 +47,4 @@ Kit owns the automatic offer in T2357. Software’s offer after installation sta
 - 2026-12-30T05:51Z I reviewed the first T2357 types at a20c650910. The list keeps the first environment at the front. A past Don’t Link is a property of an app. A refused or failed read is a separate result. Link and Unlink read again after any outcome, so a lost reply never needs an automatic second write.
   - Asked Kit to check closing Settings during a refresh. The caller can otherwise wait for the two-second timeout.
 - 2026-12-30T05:52Z Kit confirmed the close-during-refresh issue and is fixing it in T2357 for both environment links and saved permissions.
+- 2026-12-30T06:01Z OS moved editor linking to image 33 after review. The calls are unchanged. Confirm the final wording for Unlink with OS before connecting the real button. It ends commands started by the app and blocks new ones in that environment. Work already left there can remain.

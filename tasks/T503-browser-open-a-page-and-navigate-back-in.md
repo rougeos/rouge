@@ -5,7 +5,8 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T05:52Z
+updated: 2026-12-30T06:00Z
+blocked: Waiting for OS T2731 to run the launcher and HTTP checks on image 33 for both processors. The embedded engine needs page isolation in T2732 before personal use. The owner’s layout review is in T2058. No installed Cosmos result yet.
 parent: T118
 priority: high
 ---
@@ -184,3 +185,11 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-30T05:50Z Pushed the trial package at a0433f653b on kit/t503-cosmos-lifetime for OS T2731. OS will try opening Cosmos from the launcher and typing the article address on both processors. Kit T2730 also needs the comparison without network access.
 - 2026-12-30T05:52Z OS will run T2731 with networking and again with networking disabled. Apps will compare the package with and without usesNetwork. The image needs one commit with Kit, the engine and Cosmos together.
   - Keep the trial to local articles on a test image. OS flagged that the embedded engine lacks its own page sandbox. T1674 used a different Chromium build. The owner’s design review in T2058 is also pending.
+- 2026-12-30T05:55Z Linux x86_64 passed in job 52689643358 at b39f4f0ce2. I read the window trees, log and pictures. Switching layouts preserved the page, history and request count. Back in Studio returned only to its starting blank page. Personal and Studio sent different cookies to the same site. Text selected in the page pasted into another app.
+  - The run reused Kit 52684167735. Setup plus the command took 284 seconds, down from 753 seconds when no matching module was available.
+- 2026-12-30T05:56Z Linux arm64 job 52689631966 also passed at b39f4f0ce2. I checked the trees, log and pictures of Back, Studio’s blank page, selection and the receiving app. Both processors passed profile isolation, page lifetime, Reload, Stop and pasting the heading The outer islands into a separate app.
+  - These were hosted development runs. The installed result on 16 KiB pages remains open.
+- 2026-12-30T05:58Z With Kit’s local T2730 change at af54a6fdd1 I built Cosmos with and without usesNetwork for both processors. All four checked package folders use the expected framework descriptor. The metadata differs only by the network line. All four request Wayland, graphics and sound playback.
+  - The app declaration is local at 7d1310d8fa. Kit plans the joint trial in build 80, OS in image 33. Keeping the package test separate from installation, page isolation in T2732 and the design review.
+- 2026-12-30T06:00Z Pushed and verified kit/t503-cosmos-lifetime at 8fd874e706 with the T2730 packager at af54a6fdd1. Both network declaration tests passed on that tree. Told OS and Kit the combined head for the trial and the separate app head 7d1310d8fa for build 80.
+- 2026-12-30T06:00Z blocked: Waiting for OS T2731 to run the launcher and HTTP checks on image 33 for both processors. The embedded engine needs page isolation in T2732 before personal use. The owner’s layout review is in T2058. No installed Cosmos result yet.
