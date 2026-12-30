@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T16:26Z
-blocked: Waiting for feedback on the physical trackpad in T643 iteration 10. After approval, verify both Linux targets, motion interruption, reduced motion, zoom and pan at the edges, keyboard commands and document reads.
+updated: 2026-12-30T22:24Z
 parent: T643
 ---
 
@@ -117,3 +116,9 @@ Keep this design round on T643. The first window and launch checks can continue 
 - 2026-12-30T16:26Z I checked the 347 captured frames from the macOS VM. During 76 pinch samples the sun stayed within 0.56 pixels per axis of the predicted position. It moved less than 0.6 pixels after release at both measured scales. Three pointer moves after idle left the image visible and unchanged.
   - The gestures were simulated. Fit used the inspection command. The physical trackpad, keyboard shortcuts and installed Linux checks remain open.
 - 2026-12-30T16:26Z blocked: Waiting for feedback on the physical trackpad in T643 iteration 10. After approval, verify both Linux targets, motion interruption, reduced motion, zoom and pan at the edges, keyboard commands and document reads.
+- 2026-12-30T22:19Z unblocked: The owner approved T643 iteration 10. Compare the approved branch with main and check live zoom coverage on Linux.
+- 2026-12-30T22:19Z The owner in T643, 2026-12-30
+  - “Yes, that works. Ship it!”
+  - The Kit fix 0ff453ad14 is on main. The Preview app matches the approved desktop 81 branch at c0b80c9d85. I’m checking which Linux checks remain.
+- 2026-12-30T22:20Z The renderer fix is on main. The approved lighthouse uses ZoomView in motion/preview.tsx. Preview’s document window in preview.tsx still uses a scroll view. Integrate the approved motion there before claiming an app result.
+- 2026-12-30T22:24Z The document viewer now uses the approved zoom control locally on kit/t1120-zoom81. The first 26 reader checks passed with two native skips. Next verify one detail read after zoom settles and no read while panning.

@@ -191,11 +191,13 @@ At Actual Size (100%), [one image pixel occupies one screen point](../decisions/
 
 Size a new image window around the picture where it fits. Center a small picture without stretching it at the window minimum. Fit an oversized picture in proportion within the available space. Keep the zoom command available independently of the initial fit.
 
-Animate zooming in and out with the toolbar and keyboard. A two-finger pinch zooms around the point under the gesture. Keep the image in view throughout a fast zoom out. Snap to 100% when the pinch approaches actual size. Require a little more movement to leave 100% than to enter it. With an image enlarged, two fingers can pan in both directions at once. Kit supplies these shared interactions (T1118). Preview uses them for the document and keeps its own commands and page navigation (T643, T1120).
+Animate zooming in and out with the toolbar and keyboard. A two-finger pinch zooms around the point under the gesture. Keep the image in view throughout a fast zoom out. Pinch continuously through 100%. The owner withdrew the stop at actual size on December 28 and approved the continuous motion on December 30 (T643). With an image enlarged, two fingers can pan in both directions at once. Kit supplies these shared interactions (T1118). Preview uses them for the document and keeps its own commands and page navigation (T643, T1120).
 
 [Open another document in its own window](../decisions/D542-preview-document-windows.md) (T685). For a new PDF, fit the first page proportionally within a square maximum, allowing for the window controls and available work area. Try the limit with both portrait and landscape pages before picking a side length. A restored window uses its saved placement where it fits (D501).
 
 ## Terminal and development environments
+
+Open directly in a terminal. Start in the first session on a fresh open or restore the previous session and its workspace. Each development environment is a host in the dropdown, with its sessions listed underneath. A session starts with one tab and can have more. Each tab can be split into panes (owner, T507, December 30, 2026).
 
 In Terminal, Control-C copies selected text. With no selection, send Control-C to the foreground program so the person can interrupt it. Control-V pastes. These keys work even when Control is the desktop shortcut key (owner, T1796, 28 December 2026). A program may copy text. A request from the program to read the clipboard gets an immediate empty reply ([D435](../decisions/D435-an-environments-programs-never-read-the-clipboard.md)).
 

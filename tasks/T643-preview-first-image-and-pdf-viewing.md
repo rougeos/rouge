@@ -5,11 +5,11 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T15:57Z
-blocked: Waiting for feedback on zooming in and out over the lighthouse in iteration 10. The clean installation still needs a real image, PDF and unreadable file on both architectures.
+updated: 2026-12-30T22:23Z
+blocked: Waiting for review of the portrait and landscape opening sizes in iteration 11. T1120 continues with the approved zoom behavior. Installed image, PDF and unreadable-file checks remain.
 waiting: the owner
 parent: T103
-preview: canvas kit/t643-zoom81: Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image; Apps/Preview/Read a PDF
+preview: canvas kit/t643-zoom81: Apps/Preview/Read a PDF; Apps/Preview/Read a landscape PDF; Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image
 priority: high
 ---
 
@@ -85,6 +85,12 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
 - 2026-12-30T15:57Z agent, iteration 10: Does the same detail stay under your pointer when you pinch in and out?
   - Close the old preview and press Open Preview. In the large picture, put the pointer on the lighthouse, zoom in past 100%, then pinch back out quickly and lift your fingers.
   - On the test Mac the picture stayed within one pixel of where we expected it during the pinch. The sideways jump after release was gone too. We used simulated gestures, so I’d like to check how it feels on your trackpad.
+- 2026-12-30T22:17Z owner: Yes, that works. Ship it!
+- 2026-12-30T22:17Z owner: Like for our Peek feature, we should start the window at the PDF page size.
+- 2026-12-30T22:18Z agent, state: Thank you. I’ll keep the approved zoom behavior and match Preview’s starting window to the PDF page, as Peek does. I’ll check how it fits on a smaller display too.
+- 2026-12-30T22:22Z agent, iteration 11: Does the opening size feel right for both tall and wide pages?
+  - Reopen the preview and compare Read a PDF with Read a landscape PDF. The first page sets the shape of each window. I used the same portrait page width as Peek and kept Preview’s margins.
+  - Try Next Page in the landscape example. The second page is tall and should fit inside the same window. These are sample pages.
 
 ## Done when
 
@@ -252,3 +258,12 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
 - 2026-12-30T15:57Z I checked the original Fit scene in light and dark, pictures from 49 and 53 ms after release, the final position and the return to Fit. The title updates when zoom settles. The picture stayed aligned during the interval when it previously jumped. The gesture input was generated on the test Mac.
 - 2026-12-30T15:57Z preview: canvas kit/t643-zoom81: Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image; Apps/Preview/Read a PDF
 - 2026-12-30T15:57Z blocked: Waiting for feedback on zooming in and out over the lighthouse in iteration 10. The clean installation still needs a real image, PDF and unreadable file on both architectures.
+- 2026-12-30T22:18Z unblocked: The owner approved zoom and requested a page-sized PDF window.
+- 2026-12-30T22:18Z started: Check which zoom fixes are already on main and prepare the PDF window at the size of its first page.
+- 2026-12-30T22:18Z The owner, 2026-12-30, on iteration 10
+  - “Yes, that works. Ship it!”
+  - “Like for our Peek feature, we should start the window at the PDF page size.”
+- 2026-12-30T22:22Z On kit/t643-zoom81 at 6615c03882, the portrait sample opens at 576 × 820 pt and the landscape one at 784 × 612 pt. The trial uses a 728 pt long edge to give the portrait page the same 520 pt width as Peek, plus Preview’s 20 pt margins. Type checking passed. I inspected both orientations in both appearances and rendered them at 1× and 2×.
+  - The real viewer sends a first-page size hint. A late decode can miss the window’s initial size deadline. A clean install, work area limits and live page turns remain to be checked. T1120 covers bringing the approved zoom control to the document reader.
+- 2026-12-30T22:22Z preview: canvas kit/t643-zoom81: Apps/Preview/Read a PDF; Apps/Preview/Read a landscape PDF; Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image
+- 2026-12-30T22:23Z blocked: Waiting for review of the portrait and landscape opening sizes in iteration 11. T1120 continues with the approved zoom behavior. Installed image, PDF and unreadable-file checks remain.

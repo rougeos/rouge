@@ -5,9 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T22:14Z
-blocked: Waiting for review of iteration 17 against the regular copy window. Then check live copy and move conflicts on both processors, including keyboard focus and screen reader descriptions. Installed sign-out stays in T856.
-waiting: the owner
+updated: 2026-12-30T22:24Z
 parent: T117
 preview: canvas kit/t797-conflict: Apps/Files/Same name in two folders
 priority: high
@@ -123,6 +121,10 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
   - “Target/Same.txt already exists” replaces the bar. The last line just says “Keep both as Same 2.txt”.
   - The regular copy window is still below for comparison. No files change in this preview.
   - your turn: Does this layout make it clear which file you’re keeping?
+- 2026-12-30T22:16Z owner: Yes that's good. Though if I click keep both on the first one, does the 2nd one update to proposing Same 3?
+- 2026-12-30T22:16Z agent, state: I’ll check how the live queue handles the second suggestion when the first transfer takes Same 2.txt. This preview uses fixed examples.
+- 2026-12-30T22:17Z agent: No. In the live app the second row still offers Same 2.txt after the first takes it. You have to click Keep Both again to find out it’s taken. Files protects the first copy and then offers Same 3.txt.
+  - I’ll fix the stale suggestion and check that the second row updates before you click it. It will still wait for you to choose Keep Both or Skip.
 
 ## Done when
 
@@ -449,3 +451,12 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
 - 2026-12-30T22:14Z On kit/t797-conflict at 26f0719be5, the first line uses the regular transfer title and includes the source folder. The second line names the existing file beside Skip and Keep Both. The third line shows the proposed name without sizes.
   - Files types passed. I checked the comparison in light and dark at 1× and 2×. The German and Korean drafts cut off the sample path beside the buttons. Shortening those drafts let the full path fit in both languages.
 - 2026-12-30T22:14Z blocked: Waiting for review of iteration 17 against the regular copy window. Then check live copy and move conflicts on both processors, including keyboard focus and screen reader descriptions. Installed sign-out stays in T856.
+- 2026-12-30T22:16Z started: Check how Files handles two transfers suggesting the same name. Follow both actions through the live queue and check the approved layout.
+- 2026-12-30T22:16Z The owner, 2026-12-30, on iteration 17
+  - “Yes that's good. Though if I click keep both on the first one, does the 2nd one update to proposing Same 3?”
+- 2026-12-30T22:16Z unblocked: The owner approved the layout. Check what happens when the first row takes the name proposed by both rows.
+- 2026-12-30T22:17Z The queue currently keeps the second suggestion until a second attempt collides. No files are replaced. Check that accepting the first name refreshes competing suggestions in the same folder and an old click cannot authorize a different name.
+- 2026-12-30T22:20Z Both Linux trials gh-52788329136 and gh-52787810558 show Keep both as Same 2.txt after North finished. A new window check failed on that exact stale name before a second click.
+- 2026-12-30T22:23Z The window check now sees Same 3.txt while North is still copying. A stale press cannot accept or skip South. A further collision on Same 3.txt offers Same 4.txt. Files types passed. Four focused suites passed 105 checks with one Linux-only skip.
+- 2026-12-30T22:24Z On kit/t797-conflict at eff6f969eb, 472 checks passed across 17 suites on macOS with 77 skips. Types, component structure and message extraction passed. A rolled back choice leaves both suggestions alone. The tests also cover another folder, a later arrival, byte names, and accepting the move before the copy.
+- 2026-12-30T22:24Z Started the live Files comparison at eff6f969eb on arm64 in gh-52852556837 and x86_64 in gh-52852556627. Both use native modules from Kit run 52785374414. Check by 22:39 UTC.

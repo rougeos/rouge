@@ -5,9 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T20:29Z
-blocked: Waiting for feedback on the session picker and shell in iteration 1. The installed app still needs the packaged engine and session grant.
-waiting: the owner
+updated: 2026-12-30T22:25Z
 parent: T118
 preview: canvas kit/t507-terminal: Apps/Terminal/Choose a session; Apps/Terminal/Running shell
 priority: high
@@ -24,6 +22,8 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-30T14:30Z agent, iteration 1: This is the first Terminal design round. In Choose a session, open Documentation. Use Sessions to go back, then try Start and Open Shell for Rust.
   - The environments and output are examples. Nothing starts on your computer. Typing commands, copying and pasting, and reconnecting to a real shell come later.
   - Is it clear which environment you’re in and how to return to a running session or start a new one?
+- 2026-12-30T22:20Z owner: I'm not loving this. I think we should copy the Rex UI: have a dropdown to choose the host (in our case, we already have a "host" for each env). When opening a new terminal, we just either start a new terminal in the first session, or we restore where you were last time. Each host allows for multiple sessions (shown under the host un the dropdown) and each session can have multiple tabs (one by default), and each tab can have any number of panels.
+- 2026-12-30T22:21Z agent, state: I’ll open directly in a terminal and put the environments and their sessions in a dropdown. I’ll show tabs inside a session, split panes inside a tab, and how you return to where you left off.
 
 ## Done when
 
@@ -157,3 +157,8 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-30T16:00Z OS included the terminal engine element in the image 33 build at 231cdf883a. Verify which parts are in the installed package before testing a real shell.
 - 2026-12-30T20:29Z Correcting the image 33 expectation. At a8f197308b the OS has the library recipe from T2734. Its native module omits terminal-engine, so the control cannot send typed keys. Requested the installed engine in OS task T2811, with the first suitable desktop pin that includes T2721.
   - Desktop 82 at 68e616cf9f has the same TerminalView and TerminalHandle interfaces as the preview. Links and menu actions still need app wiring. The multiline paste question (T2809) and recovery after a crash (T2810) remain open. T2354 already keeps the shell running separately.
+- 2026-12-30T22:21Z unblocked: The owner requested the host and session menu from Rex in place of the separate session chooser.
+- 2026-12-30T22:21Z started: Show the first session on a fresh open, resume the previous location after reopening, and nest sessions under each environment.
+- 2026-12-30T22:21Z The owner, 2026-12-30, on iteration 1
+  - “I'm not loving this. I think we should copy the Rex UI: have a dropdown to choose the host (in our case, we already have a "host" for each env). When opening a new terminal, we just either start a new terminal in the first session, or we restore where you were last time. Each host allows for multiple sessions (shown under the host un the dropdown) and each session can have multiple tabs (one by default), and each tab can have any number of panels.”
+- 2026-12-30T22:25Z The two proposed examples open a first shell and restore a previously used session. The menu groups sessions by environment. The preview uses sample output and makes no connections.

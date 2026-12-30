@@ -419,6 +419,10 @@ Keep the speed visible in the summary. Preserve the source, destination, progres
 
 **Approved in T797 on December 30, 2026.** Show Finished for three seconds. Use 13 pt text throughout the window and sidebar, a plain chevron in the sidebar summary and a round Stop button. For a single transfer, show the name below the window controls, directly above the bar.
 
+When a name is taken, keep the copy or move title and include the source folder so two originals with the same name are distinguishable. Put the existing destination path and “already exists” in place of the progress bar, beside Skip and Keep Both. Show the proposed name alone on the third line. Each button describes its action and the full paths.
+
+If two rows offer the same name in the same folder, choosing Keep Both on one should update the other suggestion. The second transfer still needs a choice. An earlier choice cannot authorize a newly suggested name. Another writer can still take that name, so check again when creating the destination.
+
 T798 measures the rate from completed bytes over elapsed time. Count each transfer once. Distinguish measuring, stalled and finished. A full byte count can precede finalization. While the destination is finishing, show indeterminate progress and omit the rate and time remaining. Other active copies still contribute to the combined rate. Keep the total unknown while Files is still discovering items. Kit T804 covers the progress bar.
 
 Kit T800 starts with cancellable copies of a regular file between open folders. A name conflict leaves the existing item alone. Keeping both tries a new name. If the source changes during the copy, discard the incomplete result and let the person retry. Show success only when the destination exists under its final name.
