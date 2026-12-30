@@ -66,22 +66,14 @@ const Send = tiwi(Pressable)`
   disabled:opacity-disabled
 `;
 
+// The line as the locked screen has it (lockPrompt.tsx).
 const Line = tiwi.view`
   flex
   flex-row
   h-5
-  justify-center
-`;
-
-const Pill = tiwi.view`
-  flex
-  flex-row
   items-center
+  justify-center
   gap-1.5
-  h-5
-  px-2.5
-  rounded-full
-  bg-black/55
   text-white
 `;
 
@@ -167,12 +159,8 @@ export const LockLiveField: FC<LockLiveFieldProps> = props => {
         {still ? <Preview>{input}</Preview> : input}
       </Place>
       <Line role="none">
-        {message === undefined ? undefined : (
-          <Pill role="none">
-            {message === strings.capsLock ? <Icon icon={arrowBigUpDash} size={14} stroke={2} /> : undefined}
-            <Said>{message}</Said>
-          </Pill>
-        )}
+        {message === strings.capsLock ? <Icon icon={arrowBigUpDash} size={14} stroke={2} /> : undefined}
+        {message === undefined ? undefined : <Said>{message}</Said>}
       </Line>
     </Layout>
   );

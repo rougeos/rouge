@@ -4,6 +4,8 @@
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import type { Text } from "@rouge-kit/intl";
+import { useInk } from "./lockInk.ts";
+import { LockShade } from "./lockShade.tsx";
 
 //
 // Constants.
@@ -30,6 +32,11 @@ const Day = tiwi.text`
   font-medium
 
   ${{
+    ink: {
+      dark: "text-[#1c1c1e]/90",
+      black: "text-black",
+      white: "text-white",
+    },
     size: {
       large: `
         text-[24px]
@@ -50,5 +57,12 @@ const Day = tiwi.text`
 export const LockDay: FC<LockDayProps> = props => {
   const { date, isLarge } = props;
 
-  return <Day role="none" $size={isLarge ? "large" : "medium"}>{date}</Day>;
+  const size = isLarge ? "large" : "medium";
+  const isDark = useInk("date")?.isDark;
+
+  return (
+    <LockShade text="date" copy={<Day role="none" $size={size} $ink={isDark ? "white" : "black"}>{date}</Day>}>
+      <Day role="none" $size={size} $ink={isDark ? "dark" : undefined}>{date}</Day>
+    </LockShade>
+  );
 };

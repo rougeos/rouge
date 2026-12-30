@@ -1,6 +1,7 @@
 // What stands behind the lock screen where its looks are tried (T2742, T2743): the screen's own gold, and
 // pictures drawn here that are hard for what stands on them: white, black, a mid gray, a colorful one and a
-// busy one. The veil is the black at 30% that the lock screen lays over what is behind it.
+// busy one, and one that is a bright sky over dark ground, so that the texts stand on different brightness.
+// The veil is the black at 30% that the lock screen lays over what is behind it.
 import type { FC } from "react";
 import { isSnapshot } from "@rouge-kit/canvas";
 import { GoldBackground, personColor } from "@rouge-kit/lock-look";
@@ -10,7 +11,7 @@ import { tiwi } from "@rouge-kit/style";
 // Props.
 //
 
-export type LivePicture = "gold" | "white" | "black" | "gray" | "colorful" | "busy";
+export type LivePicture = "gold" | "white" | "black" | "gray" | "colorful" | "busy" | "split";
 
 export const PICTURES: readonly LivePicture[] = ["gold", "white", "black", "gray", "colorful", "busy"];
 
@@ -38,6 +39,7 @@ const Layout = tiwi.view`
       gray: "bg-[#808080]",
       colorful: "bg-[#2667ff]",
       busy: "bg-[#f4efe2]",
+      split: "bg-[#eef3f8]",
     },
   }}
 `;
@@ -79,7 +81,9 @@ export const LockLivePicture: FC<LockLivePictureProps> = props => {
         <Shape key={fill} $round role="none" style={{ abs: [x * w, y * h], w: d, h: d, fill }} />
       )) : picture === "busy" ? Array.from({ length: columns * Math.ceil(h / TILE) }, (_, i) => (
         <Shape key={i} role="none" style={{ abs: [(i % columns) * TILE, Math.floor(i / columns) * TILE], w: TILE, h: TILE, fill: TILES[(i * 7 + Math.floor(i / columns) * 3) % TILES.length]! }} />
-      )) : undefined}
+      )) : picture === "split" ? (
+        <Shape role="none" style={{ abs: [0, h * 0.42], w, h: h * 0.58, fill: "#17222c" }} />
+      ) : undefined}
       {isVeiled && picture !== "gold" ? <Veil role="none" /> : undefined}
     </Layout>
   );

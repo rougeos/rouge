@@ -20,3 +20,5 @@ export { LockSubmit } from "./lockSubmit.tsx";
 export { personColor } from "./personColor.ts";
 export { barInset, clockTop, PROMPT, promptTop } from "./places.ts";
 export { SecretField } from "./secretField.tsx";
+export { inksByPlace, inksTogether, LockInk, type Ink, type InkText, type LockInkValue, type Under } from "./lockInk.ts";
+export { LockShade } from "./lockShade.tsx";

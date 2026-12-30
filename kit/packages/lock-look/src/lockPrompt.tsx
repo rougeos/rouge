@@ -2,13 +2,13 @@
 // checked, refused, a wait, Caps Lock on. A screen reader hears the line through whoever draws this
 // (apps/lock, heard.tsx); it keeps its height when empty, so nothing moves. The field is given: this holds
 // no password and hears no key.
-import { useContext, type FC, type ReactNode } from "react";
+import { Fragment, type FC, type ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { arrowBigUpDash } from "@rouge-kit/icons";
 import { Column, Icon, Row } from "@rouge-kit/components";
 import type { Text } from "@rouge-kit/intl";
-import { GlassLook } from "./glassLook.ts";
-import { LockGlass } from "./lockGlass.tsx";
+import { useInk } from "./lockInk.ts";
+import { LockShade } from "./lockShade.tsx";
 
 //
 // Props.
@@ -67,23 +67,28 @@ const Line = tiwi(Row)`
   justify-center
   gap-1.5
   text-white
-`;
 
-// On the glass, the line stands on a pill of its own, as wide as what it says.
-const Pill = tiwi(Row)`
-  relative
-  shrink-0
-  h-5
-  px-2.5
-  items-center
-  justify-center
-  gap-1.5
+  ${{
+    ink: {
+      dark: "text-[#1c1c1e]",
+      black: "text-black",
+      white: "text-white",
+    },
+  }}
 `;
 
 const MessageText = tiwi.text`
   text-xs
   font-medium
   text-white
+
+  ${{
+    ink: {
+      dark: "text-[#1c1c1e]",
+      black: "text-black",
+      white: "text-white",
+    },
+  }}
 `;
 
 const Note = tiwi.text`
@@ -91,7 +96,11 @@ const Note = tiwi.text`
   text-white/70
 
   ${{
-    onGlass: "text-white",
+    ink: {
+      dark: "text-[#1c1c1e]/80",
+      black: "text-black",
+      white: "text-white",
+    },
     fades: `
       enter-fade
       exit-fade
@@ -108,12 +117,13 @@ const Note = tiwi.text`
 
 export const LockPrompt: FC<LockPromptProps> = props => {
   const { message, isCapsLock, note, whose, isNoteFading, isHidden, children } = props;
-  const glass = useContext(GlassLook);
-  const said = (
-    <>
+
+  const isDark = useInk("line")?.isDark;
+  const said = (ink: "dark" | "black" | "white" | undefined) => (
+    <Line role="none" $ink={ink}>
       {message && isCapsLock ? <Icon icon={arrowBigUpDash} size={14} stroke={2} /> : null}
-      {!message && note ? <Note role="none" $onGlass={glass !== undefined} $fades={isNoteFading}>{note}</Note> : <MessageText role="none">{message ?? ""}</MessageText>}
-    </>
+      {!message && note ? <Note role="none" $ink={ink} $fades={isNoteFading}>{note}</Note> : <MessageText role="none" $ink={ink}>{message ?? ""}</MessageText>}
+    </Line>
   );
 
   // The line has no test id, so that with another key it is another element, and what was in it is gone.
@@ -121,14 +131,9 @@ export const LockPrompt: FC<LockPromptProps> = props => {
     <Layout role="none" testID="lock-secret" $hidden={isHidden}>
       <FieldRow role="none">{children}</FieldRow>
       <Message role="group" aria-label={message ?? note ?? ""} testID="lock-message">
-        <Line key={whose} role="none">
-          {glass && (message || note) ? (
-            <Pill role="none">
-              <LockGlass isField={false} />
-              {said}
-            </Pill>
-          ) : said}
-        </Line>
+        <Fragment key={whose}>
+          <LockShade text="line" copy={message || note ? said(isDark ? "white" : "black") : null}>{said(isDark ? "dark" : undefined)}</LockShade>
+        </Fragment>
       </Message>
     </Layout>
   );

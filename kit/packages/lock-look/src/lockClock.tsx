@@ -8,6 +8,8 @@ import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { AnimatedNumber, Column, CrossFade, Row } from "@rouge-kit/components";
 import type { Text } from "@rouge-kit/intl";
+import { useInk } from "./lockInk.ts";
+import { LockShade } from "./lockShade.tsx";
 
 //
 // Constants.
@@ -54,6 +56,11 @@ const Time = tiwi(Row)`
   tabular-nums
 
   ${{
+    ink: {
+      dark: "text-[#1c1c1e]",
+      black: "text-black",
+      white: "text-white",
+    },
     size: {
       large: `
         text-[128px]
@@ -80,13 +87,23 @@ const Time = tiwi(Row)`
 export const LockClock: FC<LockClockProps> = props => {
   const { label, timeID, fadeLength = 600, minutes, hasMoves, isLarge } = props;
   const size = isLarge ? "large" : "medium";
+  const isDark = useInk("clock")?.isDark;
 
   return (
     <Layout role="group" aria-label={label} testID="lock-clock">
       <CrossFade contentKey={timeID} duration={fadeLength} blurFade={12} resize="instant">
-        <Time role="none" testID={timeID} $size={size}>
-          <AnimatedNumber value={minutes % (24 * 60)} format={HOURS_MINUTES} direction="up" hasSteadyWidth isStill={!hasMoves} testID={`${timeID}-number`} />
-        </Time>
+        <LockShade
+          text="clock"
+          copy={(
+            <Time role="none" $size={size} $ink={isDark ? "white" : "black"}>
+              <AnimatedNumber value={minutes % (24 * 60)} format={HOURS_MINUTES} direction="up" hasSteadyWidth isStill={!hasMoves} testID={`${timeID}-shade`} />
+            </Time>
+          )}
+        >
+          <Time role="none" testID={timeID} $size={size} $ink={isDark ? "dark" : undefined}>
+            <AnimatedNumber value={minutes % (24 * 60)} format={HOURS_MINUTES} direction="up" hasSteadyWidth isStill={!hasMoves} testID={`${timeID}-number`} />
+          </Time>
+        </LockShade>
       </CrossFade>
     </Layout>
   );

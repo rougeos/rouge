@@ -7,6 +7,8 @@ import { Column, Row } from "@rouge-kit/components";
 import type { Text } from "@rouge-kit/intl";
 import type { ImageSource } from "@rouge-kit/react";
 import { Avatar, type AvatarMeasure } from "./avatar.tsx";
+import { useInk } from "./lockInk.ts";
+import { LockShade } from "./lockShade.tsx";
 
 //
 // Props.
@@ -50,6 +52,14 @@ const Name = tiwi.text`
   leading-[26px]
   font-semibold
   text-white
+
+  ${{
+    ink: {
+      dark: "text-[#1c1c1e]",
+      black: "text-black",
+      white: "text-white",
+    },
+  }}
 `;
 
 const Beside = tiwi(Name)`
@@ -67,14 +77,27 @@ const Note = tiwi.text`
 
 export const LockPerson: FC<LockPersonProps> = props => {
   const { name, beside, color, size, picture, note, label } = props;
+  const isDark = useInk("name")?.isDark;
+  const ink = isDark ? "dark" : undefined;
+  const shadeInk = isDark ? "white" : "black";
 
   return (
     <Layout role="none" testID="lock-chosen">
       <Avatar name={name} color={color} size={size} picture={picture} isOnWallpaper />
-      <NameLine role={label === undefined ? "none" : "group"} aria-label={label}>
-        <Name role="none">{name}</Name>
-        {beside === undefined ? null : <Beside role="none" testID="lock-chosen-beside">{beside}</Beside>}
-      </NameLine>
+      <LockShade
+        text="name"
+        copy={(
+          <NameLine role="none">
+            <Name role="none" $ink={shadeInk}>{name}</Name>
+            {beside === undefined ? null : <Beside role="none" $ink={shadeInk}>{beside}</Beside>}
+          </NameLine>
+        )}
+      >
+        <NameLine role={label === undefined ? "none" : "group"} aria-label={label}>
+          <Name role="none" $ink={ink}>{name}</Name>
+          {beside === undefined ? null : <Beside role="none" $ink={ink} testID="lock-chosen-beside">{beside}</Beside>}
+        </NameLine>
+      </LockShade>
       {note ? <Note role="none">{note}</Note> : null}
     </Layout>
   );

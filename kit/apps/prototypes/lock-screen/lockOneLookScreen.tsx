@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FC } from "react";
 import { isSnapshot, runNow } from "@rouge-kit/canvas";
 import { Column, Preview } from "@rouge-kit/components";
-import { barInset, clockTop, dayTop, GlassLook, LockClock, LockDay, PROMPT, promptTop, type GlassVersion } from "@rouge-kit/lock-look";
+import { barInset, clockTop, dayTop, GlassLook, GoldBackground, inksByPlace, inksTogether, LockClock, LockDay, LockInk, personColor, PROMPT, promptTop, TIME_LOOK, type GlassVersion, type Ink, type InkText, type LockInkValue } from "@rouge-kit/lock-look";
 import { fake, Fakes } from "@rouge-kit/react";
 import { useRecording } from "@rouge-kit/shell-menubar/useRecording";
 import { tiwi } from "@rouge-kit/style";
@@ -25,6 +25,7 @@ import { usePerson, type LockedPerson } from "../../../../desktop/apps/lock/src/
 import { useSceneMotion } from "../../../../desktop/apps/lock/src/useSceneMotion.ts";
 import { useSlowCheck } from "../../../../desktop/apps/lock/src/useSlowCheck.ts";
 import { useWait } from "../../../../desktop/apps/lock/src/useWait.ts";
+import { UNDER } from "./lockInkPictures.ts";
 import { LockLivePicture, type LivePicture } from "./lockLivePicture.tsx";
 
 //
@@ -33,11 +34,16 @@ import { LockLivePicture, type LivePicture } from "./lockLivePicture.tsx";
 
 export type ScreenState = "empty" | "typed" | "checking" | "refused" | "capsLock" | "wait" | "menu";
 
+/** The texts on the picture: as shipped; turned light or dark each by its own place, or all together; or
+ *  white always, with a shade of their shape. */
+export type TextLook = "today" | "ownPlace" | "together" | "shade";
+
 //
 // Constants.
 //
 
 export const SCREEN_STATES: readonly ScreenState[] = ["empty", "typed", "checking", "refused", "capsLock", "wait", "menu"];
+export const TEXT_LOOKS: readonly TextLook[] = ["today", "ownPlace", "together", "shade"];
 const W = 1280;
 const H = 800;
 const PROMPT_TOP = promptTop(H, PROMPT.person + PROMPT.gap + PROMPT.field + PROMPT.message);
@@ -60,6 +66,19 @@ const NETWORKS = ["Harbor", "Lantern Studio", "Ferry"].map((name, i) => ({
   key: name, name: { text: name, bytes: name }, security: "password" as const, bars: 3 as const, savedId: name, hasWrongPassword: false, isJoined: i === 0, isGone: false,
 }));
 const noop = () => undefined;
+const SHADED: Ink = { isDark: false, shade: 1 };
+const ALL_SHADED: Readonly<Record<InkText, Ink>> = { clock: SHADED, date: SHADED, name: SHADED, line: SHADED };
+const WHITE: Ink = { isDark: false, shade: 0 };
+const ALL_WHITE: Readonly<Record<InkText, Ink>> = { clock: WHITE, date: WHITE, name: WHITE, line: WHITE };
+
+/** How the texts are drawn over a picture. Over the gold the turning ones are drawn as shipped. */
+export const inkOver = (picture: LivePicture, text: TextLook, isStrong: boolean, isOpaque: boolean): LockInkValue | undefined => {
+  if (text === "today") { return undefined; }
+  const setting = isOpaque ? "opaque" : isStrong ? "contrast" : undefined;
+  if (text === "shade") { return { inks: ALL_SHADED, setting }; }
+  if (picture === "gold") { return setting ? { inks: ALL_WHITE, setting } : undefined; }
+  return { inks: (text === "together" ? inksTogether : inksByPlace)(UNDER[picture]), setting };
+};
 
 //
 // Controller.
@@ -85,6 +104,10 @@ interface LockOneLookScreenProps {
   readonly isStrong: boolean;
   readonly isOpaque: boolean;
   readonly isVeiled: boolean;
+  readonly text: TextLook;
+  /** On a sheet of several screens, each time needs a name of its own, or the gold draws one of them only;
+   *  the screen is then put together here as the lock program does it. */
+  readonly timeID?: string;
 }
 
 //
@@ -106,7 +129,7 @@ const Across = tiwi(Column)`
 //
 
 export const LockOneLookScreen: FC<LockOneLookScreenProps> = props => {
-  const { version, picture, state, hasOthers, isStrong, isOpaque, isVeiled } = props;
+  const { version, picture, state, hasOthers, isStrong, isOpaque, isVeiled, text, timeID } = props;
   const between = hasOthers ? { hasField: true, hasOthers: true, isChanging: false, why: undefined } : undefined;
   const locked: LockState = { ...LOCKED, ...STATES[state], between };
   const time = lockTimeAt(NOW);
@@ -127,26 +150,34 @@ export const LockOneLookScreen: FC<LockOneLookScreenProps> = props => {
     ...(state === "menu" ? [fake(useBarKeys, useOpened)] : []),
   ];
 
+  const id = timeID ?? "one-look-time";
+  const gold = (part: "behind" | "front") => (
+    <GoldBackground w={W} h={H} color={personColor("")} speed={1} density="medium" isFrozen={isSnapshot()} veil={part === "behind" ? 0.3 : undefined} shapeOf={id} layer={part} timeLook={part === "front" ? TIME_LOOK : undefined} />
+  );
+
   // `abs`: start, top, end, bottom.
   return (
-    <GlassLook.Provider value={{ version, isOpaque, isStrong }}>
-      <Fakes key={state === "menu" ? "menu" : "screen"} fakes={fakes}>
-        <Preview>
-          {picture === "gold" ? <LockScreen w={W} h={H} state={locked} isMain onSubmit={noop} onChoose={noop} /> : (
-            <Whole role="none" testID={SCREEN} style={{ w: W, h: H }}>
-              <LockLivePicture picture={picture} w={W} h={H} isVeiled={isVeiled} />
-              <Across role="none" style={{ abs: [0, clockTop(H), 0, null] }}>
-                <LockClock label={time.time} timeID="one-look-time" minutes={time.minutes} hasMoves={false} />
-              </Across>
-              <Across role="none" style={{ abs: [0, clockTop(H) + dayTop(false), 0, null] }}>
-                <LockDay date={time.date} isLarge={false} />
-              </Across>
-              <LockPassword person={PERSON} top={PROMPT_TOP} state={locked} onSubmit={noop} />
-              <LockStatus inset={barInset(16)} battery={{ level: 82, state: "discharging" }} isOnlyAccount={!hasOthers} state={locked} onChoose={noop} />
-            </Whole>
-          )}
-        </Preview>
-      </Fakes>
-    </GlassLook.Provider>
+    <LockInk.Provider value={inkOver(picture, text, isStrong, isOpaque)}>
+      <GlassLook.Provider value={{ version, isOpaque, isStrong }}>
+        <Fakes key={state === "menu" ? "menu" : "screen"} fakes={fakes}>
+          <Preview>
+            {picture === "gold" && timeID === undefined ? <LockScreen w={W} h={H} state={locked} isMain onSubmit={noop} onChoose={noop} /> : (
+              <Whole role="none" testID={SCREEN} style={{ w: W, h: H }}>
+                {picture === "gold" ? gold("behind") : <LockLivePicture picture={picture} w={W} h={H} isVeiled={isVeiled} />}
+                <Across role="none" style={{ abs: [0, clockTop(H), 0, null] }}>
+                  <LockClock label={time.time} timeID={id} minutes={time.minutes} hasMoves={false} />
+                </Across>
+                <Across role="none" style={{ abs: [0, clockTop(H) + dayTop(false), 0, null] }}>
+                  <LockDay date={time.date} isLarge={false} />
+                </Across>
+                {picture === "gold" ? gold("front") : undefined}
+                <LockPassword person={PERSON} top={PROMPT_TOP} state={locked} onSubmit={noop} />
+                <LockStatus inset={barInset(16)} battery={{ level: 82, state: "discharging" }} isOnlyAccount={!hasOthers} state={locked} onChoose={noop} />
+              </Whole>
+            )}
+          </Preview>
+        </Fakes>
+      </GlassLook.Provider>
+    </LockInk.Provider>
   );
 };
