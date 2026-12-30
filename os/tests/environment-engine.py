@@ -1865,6 +1865,14 @@ def ee39():
     unlink_took = time.monotonic() - began
     taken_codes = {k: ended(r) for k, r in taken.items()}
     taken_left = inside()
+    # The app installed anew and linked again: what the earlier install started ends.
+    linked()
+    earlier = host("sh", "-c", "echo up; exec sleep 306", popen=True)
+    earlier_up = earlier.stdout.readline().strip()
+    write(link, open(link).read().replace(f"install={mine}", "install=1-1"))
+    answered("Link", app=app, environment=second)
+    earlier_code = ended(earlier)
+
     linked()
     env_cmd("remove", env)
     removed = open(link).read()
@@ -1893,6 +1901,8 @@ def ee39():
         "the other environment's command goes on": two_up == "up" and two_runs,
         "and ends when that one is taken too": two_code not in (0, None),
         "the next is refused": after == refused,
+        "linked anew after a new install, the earlier one's command ends": earlier_up == "up"
+        and earlier_code not in (0, None),
         "a long command ends by itself, whatever it shows": long == {k: 5 for k in own},
         "a signal reaches it": signalled == {k: 7 for k in own},
         "and unlink ends it at once": taken_up == ["up", "up"] and unlink_took < 10

@@ -505,7 +505,7 @@ mod tests {
     fn a_child_with_no_mark_ends_though_its_parent_is_killed_first() {
         let group = std::env::temp_dir().join(format!("rouge-env-kill-{}", std::process::id()));
         std::fs::create_dir_all(&group).unwrap();
-        let script = "for i in $(seq 40); do env -i sleep 60 & done; echo up; wait";
+        let script = "for i in $(seq 400); do env -i sleep 60 & done; echo up; wait";
         let mut parent = std::process::Command::new("sh")
             .args(["-c", script])
             .env(MARK, "a.b:kill:1")
@@ -518,11 +518,11 @@ mod tests {
         let children = format!("/proc/{0}/task/{0}/children", parent.id());
         let children: Vec<i32> =
             std::fs::read_to_string(children).unwrap().split_whitespace().map(|p| p.parse().unwrap()).collect();
-        assert_eq!(children.len(), 40);
+        assert_eq!(children.len(), 400);
         // The parent first, as a group may list them.
         let listed: String = std::iter::once(parent.id() as i32).chain(children.iter().copied()).map(|p| format!("{p}\n")).collect();
         std::fs::write(group.join("cgroup.procs"), listed).unwrap();
-        assert_eq!(signal(&group, |m| m == b"a.b:kill:1", libc::SIGKILL, Reach::All), 41);
+        assert_eq!(signal(&group, |m| m == b"a.b:kill:1", libc::SIGKILL, Reach::All), 401);
         parent.wait().unwrap();
         std::thread::sleep(std::time::Duration::from_millis(500));
         let left: Vec<&i32> = children
