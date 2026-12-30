@@ -1,7 +1,7 @@
 import type { FC } from "react";
 import { Button, Column, FileIcon, IconButton, ProgressBar, Row } from "@rouge-kit/components";
 import { x } from "@rouge-kit/icons";
-import { t, Tr } from "@rouge-kit/intl";
+import { select, t, Tr } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import { isNameKey } from "./byteNames.ts";
 import { fileKind } from "./fileIcon.ts";
@@ -83,6 +83,10 @@ const Amount = tiwi.text`
   truncate
   text-secondary-material
   text-xs
+
+  ${{
+    proposal: "truncate-middle",
+  }}
 `;
 
 const Speed = tiwi.text`
@@ -91,6 +95,42 @@ const Speed = tiwi.text`
   font-medium
   shrink-0
 `;
+
+// Show the root only when a child called Home would be ambiguous.
+// A focused button always describes both full paths.
+function conflictFolder(folder: string) {
+  const home = t.string`Home`;
+  const path = location(folder);
+  const full = folder ? `${home}/${path}` : home;
+  return { full, short: path === home || path.startsWith(`${home}/`) ? full : path };
+}
+
+// Let Kit isolate a right-to-left stem separately so the new number
+// and extension stay together. Only the displayed proposal is split.
+function keepBothLabel(alternative: string) {
+  const suffix = / [0-9]+(?:\.[^.]*)?$/u.exec(alternative)?.[0] ?? "";
+  const stem = alternative.slice(0, alternative.length - suffix.length);
+  return t`Keep both as ${stem}${suffix}`;
+}
+
+function conflictText(row: QueuedTransfer, file: string, alternative: string | undefined) {
+  const { operation } = row;
+  const from = conflictFolder(row.source);
+  const to = conflictFolder(row.destination);
+  const target = displayName(row.targetName);
+  // A second collision can be on a name different from the original.
+  const source = row.name === row.targetName ? from.short : `${from.short}/${file}`;
+  const original = `${from.full}/${file}`;
+  const existing = `${to.full}/${target}`;
+  const proposed = alternative && `${to.full}/${alternative}`;
+  const destination = `${to.short}/${target}`;
+  return {
+    title: t`${destination} already exists`,
+    status: t`${select(operation, { move: "Move", other: "Copy" })} from ${source}`,
+    skip: t`Skip ${select(operation, { move: "moving", other: "copying" })} ${original} to ${existing}`,
+    keep: proposed && t`${select(operation, { move: "Move", other: "Copy" })} ${original} to ${proposed}`,
+  };
+}
 
 //
 // Component.
@@ -107,6 +147,7 @@ export const TransferRow: FC<TransferRowProps> = props => {
   const file = displayName(name);
   const conflict = row?.conflict;
   const alternative = conflict?.proposal && displayName(conflict.proposal.key);
+  const choice = row && conflict && conflictText(row, file, alternative);
   const isStopped = result?.kind === "canceled" && !result.isSkipped;
   const original = location(source);
   const sizes = result?.kind === "exists" && result.sizes;
@@ -123,7 +164,7 @@ export const TransferRow: FC<TransferRowProps> = props => {
     <Layout role="none" $enter={isNew} testID={`transfer-${id}`}>
       <FileIcon kind={kind === "file" ? undefined : kind} size={40} testID={`item-${id}`} />
       <Content role="none">
-        <Details role="none"><Name>{title}</Name></Details>
+        <Details role="none"><Name>{choice?.title ?? title}</Name></Details>
         {row && (!result || isConfirmed(result)) ? (
           <>
             <Line role="none">
@@ -153,16 +194,22 @@ export const TransferRow: FC<TransferRowProps> = props => {
         ) : (
           <>
             <Line role="none">
-              <Name role="status">
+              <Name role="status" aria-description={choice?.title}>
                 {notice?.status === "unstarted" ? t`Not started`
-                  : notice?.status === "uncertain" ? t`Result unknown` : detail}
+                  : notice?.status === "uncertain" ? t`Result unknown` : choice?.status ?? detail}
               </Name>
-              {row && conflict ? (
+              {row && choice ? (
                 <>
-                  <Button size="regular" testID={`skip-${id}`} onPress={() => onAction(row, "skip")}>
+                  <Button size="regular" description={choice.skip} testID={`skip-${id}`} onPress={() => onAction(row, "skip")}>
                     <Tr>Skip</Tr>
                   </Button>
-                  <Button size="regular" isDisabled={!alternative} testID={`keep-${id}`} onPress={() => onAction(row, "keepBoth")}>
+                  <Button
+                    size="regular"
+                    description={choice.keep}
+                    isDisabled={!alternative}
+                    testID={`keep-${id}`}
+                    onPress={() => onAction(row, "keepBoth")}
+                  >
                     <Tr>Keep Both</Tr>
                   </Button>
                 </>
@@ -188,8 +235,8 @@ export const TransferRow: FC<TransferRowProps> = props => {
               )}
             </Line>
             <Details role="none">
-              <Amount>
-                {alternative ? t`Keep both as ${alternative}`
+              <Amount $proposal={!!alternative}>
+                {alternative ? keepBothLabel(alternative)
                   : isStopped ? t`The original file is unchanged.` : t`From ${original}/${file}`}
               </Amount>
               {sizes && <Speed>{compareSizes(sizes.incoming, sizes.existing)}</Speed>}

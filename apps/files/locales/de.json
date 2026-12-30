@@ -159,7 +159,8 @@
         "src/filesBrowser.tsx:36",
         "src/filesNeighbor.tsx:36",
         "src/saveFields.tsx:89",
-        "src/transferText.ts:25"
+        "src/transferRow.tsx:102",
+        "src/transferText.ts:16"
       ],
       "state": "draft",
       "translation": "Persönlicher Ordner"
@@ -675,7 +676,7 @@
       "source": "Transfer not supported",
       "where": [
         "src/filesBrowser.tsx:153",
-        "src/transferText.ts:56"
+        "src/transferText.ts:47"
       ],
       "state": "draft",
       "translation": "Übertragung nicht unterstützt"
@@ -684,7 +685,7 @@
       "source": "Transfer failed",
       "where": [
         "src/filesBrowser.tsx:154",
-        "src/transferText.ts:57"
+        "src/transferText.ts:48"
       ],
       "state": "draft",
       "translation": "Übertragung fehlgeschlagen"
@@ -1201,7 +1202,7 @@
       "source": "Retry",
       "where": [
         "src/folderStatus.tsx:44",
-        "src/transferRow.tsx:173"
+        "src/transferRow.tsx:220"
       ],
       "state": "draft",
       "translation": "Wiederholen"
@@ -1408,10 +1409,86 @@
         "other": "{$count} Objekte werden übertragen"
       }
     },
+    "EIYwM0bw": {
+      "source": "Keep both as {$stem}{$suffix}",
+      "where": [
+        "src/transferRow.tsx:113"
+      ],
+      "state": "draft",
+      "translation": "Als „{$stem}{$suffix}“ behalten"
+    },
+    "ThJxbwUf": {
+      "source": "{$destination} already exists",
+      "where": [
+        "src/transferRow.tsx:128"
+      ],
+      "state": "draft",
+      "translation": "„{$destination}“ ist schon vorhanden"
+    },
+    "RjjAs4FP": {
+      "source": {
+        "match": [
+          "operation"
+        ],
+        "move": "Move from {$source}",
+        "other": "Copy from {$source}"
+      },
+      "where": [
+        "src/transferRow.tsx:129"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "operation"
+        ],
+        "move": "Aus {$source} bewegen",
+        "other": "Aus {$source} kopieren"
+      }
+    },
+    "ZHUYqfH8": {
+      "source": {
+        "match": [
+          "operation"
+        ],
+        "move": "Skip moving {$original} to {$existing}",
+        "other": "Skip copying {$original} to {$existing}"
+      },
+      "where": [
+        "src/transferRow.tsx:130"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "operation"
+        ],
+        "move": "Verschieben von „{$original}“ nach „{$existing}“ überspringen",
+        "other": "Kopieren von „{$original}“ nach „{$existing}“ überspringen"
+      }
+    },
+    "B592FAkz": {
+      "source": {
+        "match": [
+          "operation"
+        ],
+        "move": "Move {$original} to {$proposed}",
+        "other": "Copy {$original} to {$proposed}"
+      },
+      "where": [
+        "src/transferRow.tsx:131"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "operation"
+        ],
+        "move": "„{$original}“ nach „{$proposed}“ verschieben",
+        "other": "„{$original}“ nach „{$proposed}“ kopieren"
+      }
+    },
     "Nx72z2Ol": {
       "source": "Stop Moving {$file}",
       "where": [
-        "src/transferRow.tsx:113"
+        "src/transferRow.tsx:154"
       ],
       "state": "draft",
       "translation": "Verschieben von „{$file}“ stoppen"
@@ -1419,7 +1496,7 @@
     "Obfbwc5U": {
       "source": "Stop Copying {$file}",
       "where": [
-        "src/transferRow.tsx:113"
+        "src/transferRow.tsx:154"
       ],
       "state": "draft",
       "translation": "Kopieren von „{$file}“ stoppen"
@@ -1427,7 +1504,7 @@
     "dly4gBLc": {
       "source": "Stopping…",
       "where": [
-        "src/transferRow.tsx:114",
+        "src/transferRow.tsx:155",
         "src/transferSidebar.tsx:98"
       ],
       "state": "draft",
@@ -1436,7 +1513,7 @@
     "55fSBNB1": {
       "source": "Finishing…",
       "where": [
-        "src/transferRow.tsx:116",
+        "src/transferRow.tsx:157",
         "src/transferSidebar.tsx:103"
       ],
       "state": "draft",
@@ -1445,7 +1522,7 @@
     "FA0aDS1l": {
       "source": "Preparing…",
       "where": [
-        "src/transferRow.tsx:117",
+        "src/transferRow.tsx:158",
         "src/transferSidebar.tsx:102"
       ],
       "state": "draft",
@@ -1454,7 +1531,7 @@
     "b_1P1DVK": {
       "source": "Renaming…",
       "where": [
-        "src/transferRow.tsx:118",
+        "src/transferRow.tsx:159",
         "src/transferSidebar.tsx:102"
       ],
       "state": "draft",
@@ -1463,7 +1540,7 @@
     "mu1gVrHM": {
       "source": "Not started",
       "where": [
-        "src/transferRow.tsx:157"
+        "src/transferRow.tsx:198"
       ],
       "state": "draft",
       "translation": "Nicht gestartet"
@@ -1471,7 +1548,7 @@
     "pdHEroId": {
       "source": "Result unknown",
       "where": [
-        "src/transferRow.tsx:158"
+        "src/transferRow.tsx:199"
       ],
       "state": "draft",
       "translation": "Ergebnis unbekannt"
@@ -1479,7 +1556,7 @@
     "6Uau97lH": {
       "source": "Skip",
       "where": [
-        "src/transferRow.tsx:163"
+        "src/transferRow.tsx:204"
       ],
       "state": "draft",
       "translation": "Überspringen"
@@ -1487,7 +1564,7 @@
     "7L6E9JoD": {
       "source": "Keep Both",
       "where": [
-        "src/transferRow.tsx:166"
+        "src/transferRow.tsx:213"
       ],
       "state": "draft",
       "translation": "Beide behalten"
@@ -1495,23 +1572,15 @@
     "rwaD8bBQ": {
       "source": "Dismiss {$file}",
       "where": [
-        "src/transferRow.tsx:177"
+        "src/transferRow.tsx:224"
       ],
       "state": "draft",
       "translation": "„{$file}“ ausblenden"
     },
-    "kLfhWRlY": {
-      "source": "Keep both as {$alternative}",
-      "where": [
-        "src/transferRow.tsx:192"
-      ],
-      "state": "draft",
-      "translation": "Zweite Datei als „{$alternative}“ behalten"
-    },
     "KWwRDwiJ": {
       "source": "The original file is unchanged.",
       "where": [
-        "src/transferRow.tsx:193"
+        "src/transferRow.tsx:240"
       ],
       "state": "draft",
       "translation": "Die Originaldatei ist unverändert."
@@ -1519,7 +1588,7 @@
     "2hTAz7lb": {
       "source": "From {$original}/{$file}",
       "where": [
-        "src/transferRow.tsx:193"
+        "src/transferRow.tsx:240"
       ],
       "state": "draft",
       "translation": "Aus „{$original}/{$file}“"
@@ -1552,8 +1621,8 @@
       "source": "Finished",
       "where": [
         "src/transferSidebar.tsx:101",
-        "src/transferText.ts:43",
-        "src/transferText.ts:45"
+        "src/transferText.ts:34",
+        "src/transferText.ts:36"
       ],
       "state": "draft",
       "translation": "Fertig"
@@ -1577,7 +1646,7 @@
     "TTKo499D": {
       "source": "0 B/s",
       "where": [
-        "src/transferText.ts:17"
+        "src/transferText.ts:8"
       ],
       "state": "draft",
       "translation": "0 B/s"
@@ -1585,7 +1654,7 @@
     "gviBqYQ-": {
       "source": "{$speed}/s",
       "where": [
-        "src/transferText.ts:17"
+        "src/transferText.ts:8"
       ],
       "state": "draft",
       "translation": "{$speed}/s"
@@ -1593,8 +1662,8 @@
     "LRUfmDZH": {
       "source": "Invalid name",
       "where": [
-        "src/transferText.ts:21",
-        "src/transferText.ts:55"
+        "src/transferText.ts:12",
+        "src/transferText.ts:46"
       ],
       "state": "draft",
       "translation": "Ungültiger Name"
@@ -1602,7 +1671,7 @@
     "QASI4ipD": {
       "source": "Moved {$name} to {$destination}",
       "where": [
-        "src/transferText.ts:34"
+        "src/transferText.ts:25"
       ],
       "state": "draft",
       "translation": "„{$name}“ nach „{$destination}“ verschoben"
@@ -1610,7 +1679,7 @@
     "OR0GzKzE": {
       "source": "Copied {$name} to {$destination}",
       "where": [
-        "src/transferText.ts:34"
+        "src/transferText.ts:25"
       ],
       "state": "draft",
       "translation": "„{$name}“ nach „{$destination}“ kopiert"
@@ -1618,7 +1687,7 @@
     "cjDw5dnI": {
       "source": "{$destination}/{$name}",
       "where": [
-        "src/transferText.ts:37"
+        "src/transferText.ts:28"
       ],
       "state": "draft",
       "translation": "{$destination}/{$name}"
@@ -1626,7 +1695,7 @@
     "e6tqfeRm": {
       "source": "Moving {$name} to {$destination}",
       "where": [
-        "src/transferText.ts:38"
+        "src/transferText.ts:29"
       ],
       "state": "draft",
       "translation": "„{$name}“ wird nach „{$destination}“ verschoben"
@@ -1634,7 +1703,7 @@
     "1ikg7m9X": {
       "source": "Copying {$name} to {$destination}",
       "where": [
-        "src/transferText.ts:38"
+        "src/transferText.ts:29"
       ],
       "state": "draft",
       "translation": "„{$name}“ wird nach „{$destination}“ kopiert"
@@ -1642,7 +1711,7 @@
     "aSRD_y8m": {
       "source": "Copied. Check the destination folder.",
       "where": [
-        "src/transferText.ts:43"
+        "src/transferText.ts:34"
       ],
       "state": "draft",
       "translation": "Kopiert. Prüfe den Zielordner."
@@ -1650,7 +1719,7 @@
     "QLcuV-qy": {
       "source": "Moved. The destination changed.",
       "where": [
-        "src/transferText.ts:44"
+        "src/transferText.ts:35"
       ],
       "state": "draft",
       "translation": "Verschoben. Das Ziel hat sich geändert."
@@ -1658,7 +1727,7 @@
     "p6EWAMpI": {
       "source": "Moved. Check the destination.",
       "where": [
-        "src/transferText.ts:45"
+        "src/transferText.ts:36"
       ],
       "state": "draft",
       "translation": "Verschoben. Prüfe das Ziel."
@@ -1666,7 +1735,7 @@
     "ck9Gdt1m": {
       "source": "Name in use",
       "where": [
-        "src/transferText.ts:46"
+        "src/transferText.ts:37"
       ],
       "state": "draft",
       "translation": "Name bereits vergeben"
@@ -1674,7 +1743,7 @@
     "9NyAH99Q": {
       "source": "Skipped",
       "where": [
-        "src/transferText.ts:47"
+        "src/transferText.ts:38"
       ],
       "state": "draft",
       "translation": "Übersprungen"
@@ -1682,7 +1751,7 @@
     "NnvXp5yz": {
       "source": "Stopped",
       "where": [
-        "src/transferText.ts:47"
+        "src/transferText.ts:38"
       ],
       "state": "draft",
       "translation": "Gestoppt"
@@ -1690,7 +1759,7 @@
     "J7z3aqFC": {
       "source": "Not enough space",
       "where": [
-        "src/transferText.ts:48"
+        "src/transferText.ts:39"
       ],
       "state": "draft",
       "translation": "Zu wenig Speicherplatz"
@@ -1698,7 +1767,7 @@
     "v41fCmyf": {
       "source": "File not found",
       "where": [
-        "src/transferText.ts:49"
+        "src/transferText.ts:40"
       ],
       "state": "draft",
       "translation": "Datei nicht gefunden"
@@ -1706,7 +1775,7 @@
     "Wnsl_Vn1": {
       "source": "Not a regular file",
       "where": [
-        "src/transferText.ts:50"
+        "src/transferText.ts:41"
       ],
       "state": "draft",
       "translation": "Keine reguläre Datei"
@@ -1714,7 +1783,7 @@
     "mKIRkfun": {
       "source": "The selected file was replaced.",
       "where": [
-        "src/transferText.ts:51"
+        "src/transferText.ts:42"
       ],
       "state": "draft",
       "translation": "Die ausgewählte Datei wurde ersetzt."
@@ -1722,7 +1791,7 @@
     "NVhKjxiX": {
       "source": "The source file changed.",
       "where": [
-        "src/transferText.ts:52"
+        "src/transferText.ts:43"
       ],
       "state": "draft",
       "translation": "Die Quelldatei hat sich geändert."
@@ -1730,7 +1799,7 @@
     "SYfRc9qM": {
       "source": "Can’t move between disks",
       "where": [
-        "src/transferText.ts:53"
+        "src/transferText.ts:44"
       ],
       "state": "draft",
       "translation": "Verschieben zwischen Laufwerken nicht möglich"
@@ -1738,7 +1807,7 @@
     "c8FlZy_D": {
       "source": "Can’t move into itself",
       "where": [
-        "src/transferText.ts:54"
+        "src/transferText.ts:45"
       ],
       "state": "draft",
       "translation": "Verschieben in sich selbst nicht möglich"
@@ -1752,7 +1821,7 @@
         "other": "{$count} transfers"
       },
       "where": [
-        "src/transferText.ts:62"
+        "src/transferText.ts:53"
       ],
       "state": "draft",
       "translation": {
@@ -1766,15 +1835,15 @@
     "M-KRcH2T": {
       "source": "{$next} vs. {$current}",
       "where": [
-        "src/transferText.ts:68"
+        "src/transferText.ts:59"
       ],
       "state": "draft",
-      "translation": "{$next} gegenüber {$current}"
+      "translation": "{$next} vs. {$current}"
     },
     "lkmgh7vQ": {
       "source": "{$written} of {$size}",
       "where": [
-        "src/transferText.ts:75"
+        "src/transferText.ts:66"
       ],
       "state": "draft",
       "translation": "{$written} von {$size}"

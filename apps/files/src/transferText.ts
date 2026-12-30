@@ -1,19 +1,10 @@
-import { currentLanguage, languageTag, plural, t } from "@rouge-kit/intl";
+import { formatSize, plural, t } from "@rouge-kit/intl";
 import { destinationName, isNameKey } from "./byteNames.ts";
 import { isConfirmed, type QueuedTransfer, type TransferResult } from "./transferQueue.ts";
 import type { TransferEvidence } from "./useTransfers.ts";
 
-const locale = languageTag(currentLanguage());
-const units = ["byte", "kilobyte", "megabyte", "gigabyte", "terabyte"].map(unit =>
-  new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay: "short", maximumFractionDigits: 1 }));
-
-function bytes(value: number) {
-  const index = value >= 1e12 ? 4 : value >= 1e9 ? 3 : value >= 1e6 ? 2 : value >= 1e3 ? 1 : 0;
-  return units[index].format(value / 1000 ** index);
-}
-
 export function formatRate(rate: number) {
-  const speed = bytes(rate);
+  const speed = formatSize(rate);
   return rate === 0 ? t`0 B/s` : t`${speed}/s`;
 }
 
@@ -63,14 +54,14 @@ export function transferCount(count: number) {
 }
 
 export function compareSizes(incoming: number, existing: number) {
-  const next = bytes(incoming);
-  const current = bytes(existing);
+  const next = formatSize(incoming);
+  const current = formatSize(existing);
   return t`${next} vs. ${current}`;
 }
 
 export function transferred(completed: number, total: number | undefined) {
-  const written = bytes(completed);
+  const written = formatSize(completed);
   if (total === undefined) return written;
-  const size = bytes(total);
+  const size = formatSize(total);
   return t`${written} of ${size}`;
 }
