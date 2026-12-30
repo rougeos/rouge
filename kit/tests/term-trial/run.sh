@@ -33,8 +33,8 @@ if [ "$engine" = ghostty ]; then
   say "download sizes: $(du -sh "$work/$z.tar.xz" "$work/vt.tar.gz" "$work/vt-deps.tar.gz" | cut -f1 | tr '\n' ' ')"
   t=$(date +%s%N)
   (cd "$work/libghostty-vt-1.1.0" && ZIG_GLOBAL_CACHE_DIR=$work/zig-cache "$work/$z/zig" build --prefix "$work/vt" \
-    --system "$work/libghostty-vt-1.1.0-deps" -Doptimize=ReleaseFast -Dcpu=baseline)
-  echo "BUILD ghostty | zig build | $(( ($(date +%s%N) - t) / 1000000 )) ms"
+    --system "$work/libghostty-vt-1.1.0-deps" -Doptimize=${VT_OPTIMIZE:-ReleaseFast} -Dcpu=baseline)
+  echo "BUILD ghostty | zig build ${VT_OPTIMIZE:-ReleaseFast} | $(( ($(date +%s%N) - t) / 1000000 )) ms"
   export GHOSTTY_PREFIX=$work/vt
 fi
 
