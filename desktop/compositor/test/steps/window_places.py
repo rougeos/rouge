@@ -83,7 +83,7 @@ def step(hc, renderer, target, work):
     def is_to_start(who):
         """The desktop's program is told to start it, and says that it has."""
         told = lambda: who in lines()[-1]["restore"]["start"]
-        assert hc.wait_for(told, 5), f"{who} is not to be started: {lines()[-1]['restore']} {ask('test_places')['restore']} {open(os.path.join(kept, 'windows.json')).read()[:3000]}"
+        assert hc.wait_for(told, 5), f"{who} is not to be started: {lines()[-1]['restore']}"
         now["desk"]("feed-write " + (json.dumps({"restore": "started", "id": who}) + "\n").encode().hex())
 
     def windows():
@@ -105,11 +105,13 @@ def step(hc, renderer, target, work):
         p = hc.Probe(target, now["env"])
         p("s told")
         apps.append(p)
+        p.says = who
         said = p(f"s get one {session} 1").split()
         return p, said[-1] if session == "-" else session
 
     def opens(p, key, name, wh):
-        p(f"s open {key} {wh[0]} {wh[1]} 3355aa in=one name={name}")
+        # (Its window says which app it is of, as an app's own does: only such a one comes back.)
+        p(f"s open {key} {wh[0]} {wh[1]} 3355aa in=one name={name} app={p.says}")
 
     def move(key, to):
         """The person puts a window's top left corner there, with the keys that move it, taken at its middle."""
