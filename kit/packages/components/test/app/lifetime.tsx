@@ -176,7 +176,7 @@ const KEYMAP = defineShortcuts([], {});
 
 const Keys: FC<{ readonly children: ReactNode }> = props => {
   const { children } = props;
-  return <CommandWindow registry={useCommandRegistry({ keymap: KEYMAP })}>{children}</CommandWindow>;
+  return <CommandWindow registry={useCommandRegistry(KEYMAP)}>{children}</CommandWindow>;
 };
 
 // What is around the page: the commands, only where a check asks for them.
