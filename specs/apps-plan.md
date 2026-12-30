@@ -2,6 +2,8 @@
 
 **First goal (December 29).** Develop Rouge on an M1 MacBook Air running Rouge. On an installed arm64 system with 16 KiB pages, open a shell in the chosen development environment, browse in Cosmos, work with project files in Files and install an app through Software. Check the same workflows on x86_64. Defer unrelated polish.
 
+**Temporary Kit work for desktop 82 (December 30).** Check that Cosmos can receive or cancel a download after its tab closes (T2799), that a hung engine can recover while a slow page keeps loading (T2796), and that a scroll area with no semantic role still responds to a drag (T2792). Keep each on its own branch for Kit to review and land. The Cosmos trial uses a destination the app can already write.
+
 **Installed on image 23.** Files lets people [rename an item](16-files-app.md#new-folder-and-rename) in Large Icons, List and Columns without leaving the view (T634, T775). Two overlapping windows returned in order after sign-in (T1709). Settings let a person without administrator rights change their own password (T2446).
 
 **Installed on image 24.** Both the launcher and the shortcut list opened the front Files window’s folder with nothing selected (T1709). The active output name matched in Settings, the sound menu and the sound server (T498, T2477).

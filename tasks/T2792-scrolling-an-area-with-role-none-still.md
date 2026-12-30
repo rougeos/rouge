@@ -1,11 +1,11 @@
 ---
 id: T2792
 title: Scrolling: an area with role none still takes a drag
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: apps-t2792
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T14:03Z
+updated: 2026-12-30T17:16Z
 ---
 
 ## Goal
@@ -18,3 +18,7 @@ Nothing shipped depends on it today; the empty list leaves the role out. An app'
 
 - [ ] A scroll area with role="none" scrolls and stretches under a trackpad and a touch drag as one without a role does, or the type refuses that role on it and the scrolling page says why
 - [ ] A check covers it
+
+## Log
+
+- 2026-12-30T17:16Z started: Apps is carrying this for Kit on kit/t2792-scroll-role. Compare touch and trackpad input with and without an explicit role. Keep the accessibility intent and test the difference. Kit reviews and lands.
