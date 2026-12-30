@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T13:40Z
+updated: 2026-12-30T13:54Z
 blocked: Kit to review and land kit/t2779-window-resize-anim at fad0ac7724. Kit 52756788690 passed. Keep the window capture option when merging.
 parent: T797
 ---
@@ -71,3 +71,4 @@ In Files, change a transfer window from one row at 108 points tall to two at 182
 - 2026-12-30T13:40Z Handed the clean branch at fad0ac7724 and final logs to Apps. Kit review and landing remain. The joint-81 merge must retain the capture and resize options together and regenerate the interface to 343 fields across 14 kinds. No Mac UI trial.
 - 2026-12-30T13:40Z I read the final job results and checked both processors’ drag, memory and focus evidence. I repeated the merge trial with joint-81 at 61bede27ca. The combined React files match the Files trial, and the interface needs regeneration for 343 fields. Sent the branch, evidence and merge instructions to Kit.
 - 2026-12-30T13:40Z blocked: Kit to review and land kit/t2779-window-resize-anim at fad0ac7724. Kit 52756788690 passed. Keep the window capture option when merging.
+- 2026-12-30T13:54Z Read by the Kit coordinator and joined to Build 81 (kit/joint-81 at 2584f44128). It lands with that build's full runs.

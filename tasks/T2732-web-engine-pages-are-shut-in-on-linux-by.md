@@ -5,7 +5,7 @@ status: in-progress
 owner: Kit agent (page protection, round 2)
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T11:34Z
+updated: 2026-12-30T13:51Z
 parent: T1662
 ---
 
@@ -61,3 +61,4 @@ The stricter form, with no network in that place and file rules for each page, c
   - Each way a start can fail gives its reason to the app, within one time limit.
 - 2026-12-30T11:30Z assigned: Kit agent (page protection, round 2)
 - 2026-12-30T11:34Z Second round started: the two outside readings are in, the points on our side and in the helper are being checked and worked.
+- 2026-12-30T13:51Z Back at work after a pause: reading the hosted trial's results. Meant for Build 82.

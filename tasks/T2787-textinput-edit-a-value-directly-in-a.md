@@ -5,7 +5,7 @@ status: in-progress
 owner: Kit design agent (row field)
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T11:33Z
+updated: 2026-12-30T13:52Z
 parent: T497
 ---
 
@@ -28,3 +28,11 @@ The smallest example is a SectionRow labeled Full name with a regular TextInput,
 
 - 2026-12-30T11:33Z assigned: Kit design agent (row field)
 - 2026-12-30T11:33Z started
+- 2026-12-30T11:51Z Kit design: TextInput variant="row" is on kit/t2787-row-field (5f542bb492): no box, fill or ring; text and hint end where a row value ends; long values rest at their start with a fade. Pictures made off screen. A trial of clicking, dragging and typing is running on a hosted runner.
+- 2026-12-30T13:52Z Interaction trial on a hosted runner (runs 52744070129, 52744745500), at 5f542bb492:
+  - typing, clicking left of the text, clicking at its end, dragging over it, a long value with Home and End, and the error bubble behaved as meant;
+  - the first Tab into a field not yet focused selects the whole value.
+  - No new native module: the patch changes no Rust. Not for password rows yet.
+- 2026-12-30T13:52Z Read by the coordinator at 5f542bb492, with its pictures: no border, no fill, text and placeholder at the row's end. Given to Apps for the Setup preview (T497).
+  - Left after the owner's word: checks, component pages, the change note.
+  - Not for passwords yet: a long right-aligned secret would hide its caret.

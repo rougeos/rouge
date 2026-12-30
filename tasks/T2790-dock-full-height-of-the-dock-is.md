@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T13:05Z
+updated: 2026-12-30T13:54Z
 blocked: Kit to review and land kit/t2790-dock-full-height at 82a3af3226. Full Kit 52751277648 passed.
 parent: T780
 ---
@@ -50,3 +50,4 @@ Make the entire vertical height of the dock clickable (primary click and right c
 - 2026-12-30T13:04Z Kit 52751277648 on 82a3af3226 passed all 38 scheduled jobs, verdict received after 27 minutes. Both behavior-6 logs checked. Each has 140 dock-related passes, zero failures or unjudged cases, including the final gap assertions. The dock took 152 s on arm64 and 140 s on x86_64. Branch kit/t2790-dock-full-height ready for Kit review and landing. No run remains.
 - 2026-12-30T13:05Z I verified the published head, full Kit verdict and both behavior logs. The change applies cleanly to joint-81 at 61bede27ca. Sent the branch and evidence to Kit for review and landing in the desktop.
 - 2026-12-30T13:05Z blocked: Kit to review and land kit/t2790-dock-full-height at 82a3af3226. Full Kit 52751277648 passed.
+- 2026-12-30T13:54Z Read by the Kit coordinator and joined to Build 81 (kit/joint-81 at 2584f44128). It lands with that build's full runs.
