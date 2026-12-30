@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-30T00:35Z
-blocked: Waiting for the installed F14 results from image 31 on arm64 and x86_64. Check one install, one update, one removal and three distinct jobs.
+updated: 2026-12-30T10:48Z
+blocked: Waiting for the installed arm64 report in T2776. The x86_64 run passed.
 parent: T851
 ---
 
@@ -41,3 +41,10 @@ Have the disposable F14 trial wait for that action before pressing it once. Keep
 - 2026-12-30T00:35Z The Software tree on main matches the tested change at 9256cf1668. The only change to Software in desktop 77 is the installed test.
   - Image 31 at 9ec3ddf13f pins kit/play to 904a450a45. That element bundles installed.mjs as store.mjs for F14. The guest still checks that build 1 appeared, the result matched and no installation remained.
 - 2026-12-30T00:35Z blocked: Waiting for the installed F14 results from image 31 on arm64 and x86_64. Check one install, one update, one removal and three distinct jobs.
+- 2026-12-30T10:46Z I read the x86_64 report from the last image 31 branch check, run 52718170975 at 4c1e0d7c8c. F14 passed all 97 checks. Software’s controller took four seconds. The guest required build 1 to launch, one install, one update, one removal, three jobs and no installed copy at the end.
+  - The accounts workflow runs only on x86_64. I asked OS for the separate arm64 evidence.
+- 2026-12-30T10:46Z blocked: The x86_64 F14 trial passed. Awaiting the corresponding arm64 trial from OS.
+- 2026-12-30T10:47Z OS confirmed the accounts run was x86_64 only. I released the VM slot after the launcher comparison. OS will arrange the arm64 accounts check from main run 52733309392.
+- 2026-12-30T10:47Z blocked: Waiting for OS to run the accounts test on the arm64 image from 52733309392. The x86_64 run passed.
+- 2026-12-30T10:48Z OS assigned T2776 for the whole arm64 F14 test. Its installed result goes here.
+- 2026-12-30T10:48Z blocked: Waiting for the installed arm64 report in T2776. The x86_64 run passed.

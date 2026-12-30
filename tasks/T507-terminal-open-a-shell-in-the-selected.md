@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T10:09Z
+updated: 2026-12-30T10:28Z
+blocked: Waiting for Kit T2721 to verify the preview module selection and correct the control’s input failures. Then check the two entries again and post the design round. The installed shell and 16 KiB check still need T2734.
 parent: T118
 priority: high
 ---
@@ -106,3 +107,15 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
   - Open Preview needs a change to Kit’s native module selection. Today the same source can build a stand-in or a working engine. Kit is separating their stamps. Until then, check the engine only in an isolated offscreen render.
 - 2026-12-30T10:08Z At d3f505b4d3 the x86_64 build log for 52722109412 shows all 51 steps of the engine tests completed. 6,793 passed and 261 were skipped. Installation then failed copying license files from a missing uucode directory. Sent OS the failure. The arm64 job was still running at 10:07 UTC.
 - 2026-12-30T10:09Z Kit’s service stream and Terminal package declaration landed at 4f73ead19c in desktop 80. The window trial follows the key table in Kit’s current proposal with Shift on Control-W and Control-Q for window commands. These keys are still open to review. The picker and shell views passed strict typing again.
+- 2026-12-30T10:10Z Correction on preview selection. Kit already records Cargo features in each module stamp. The stamp also needs to cover the new engine sources. I updated the local branch to include 3a7fb06072, which does that. Kit replaced the first hosted build with 52727807635. The preview launcher and module workflow still need to request the feature.
+- 2026-12-30T10:11Z The matching arm64 run 52722102813 was cancelled. It supplies no result for the fixed tests. Waiting on OS for the next packaged engine.
+- 2026-12-30T10:11Z blocked: Waiting for the macOS module in 52727807635 to inspect the first Terminal window. T2721 needs to select the engine in Open Preview and T2734 needs to package it. The installed shell and both shortcut settings still need a live check.
+- 2026-12-30T10:11Z Saved the first window in local commit 2750fda80d on kit/t507-terminal, including the two design entries. The immutable install and focused type check passed against 3a7fb06072. No owner preview, workflow or installed check yet.
+- 2026-12-30T10:12Z OS added separate pinned sources for both missing uucode notices at cecdef4fe6. Awaiting the package build.
+- 2026-12-30T10:19Z Kit confirmed that run 52727904766 at 60ae05d2de supersedes the cancelled 52727807635. I took the matching sources and marked both canvas entries as needing terminal-engine. A repeat type check waited for memory while the arm64 disk was being made. The owner preview still needs Kit’s launcher changes.
+- 2026-12-30T10:20Z After installation freed memory, the window and both canvas entries passed the focused TypeScript check again at 9eac8dc638 with the feature declaration.
+- 2026-12-30T10:24Z The second image booted on arm64 with 4 KiB pages for the browser trial. Terminal’s own control at 60ae05d2de passed the 14 engine cases in 52727929156 but failed selection, mouse reporting and the key to frame check. Waiting on Kit T2721 before treating typing or copying as available.
+- 2026-12-30T10:27Z unblocked: The module and its stamp returned in 52727904766. With the feature the stamp matched, without it the module was refused. The job failed the Alt-B check at engine.rs line 117. Using the module only to inspect the views off screen. No Open Preview.
+- 2026-12-30T10:28Z The two views in local commit 7d0cb9260d passed strict TypeScript and drew in light and dark at 1× and 2×. I saw the running Documentation session under Web, the stopped Rust environment and the shell with sample output. The first render caught two translation placeholders with the same name. I fixed the names and removed the extra dark border around the shell.
+  - The real engine drew the sample. The preview runs no commands, and the module’s own keyboard checks have failures. Kit is tracing the missing events.
+- 2026-12-30T10:28Z blocked: Waiting for Kit T2721 to verify the preview module selection and correct the control’s input failures. Then check the two entries again and post the design round. The installed shell and 16 KiB check still need T2734.

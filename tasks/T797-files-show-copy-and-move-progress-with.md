@@ -5,9 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T07:30Z
-blocked: Waiting for the owner’s review of the single transfer in iteration 12.
-waiting: the owner
+updated: 2026-12-30T10:49Z
 parent: T117
 preview: canvas kit/t797-rows: Apps/Files/Copy and move; Apps/Files/Copy and move — sidebar; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — folder
 priority: high
@@ -94,6 +92,8 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
 - 2026-12-30T07:17Z agent, state: I’ll compare the single transfer with Finder, give the window buttons more room and use the same folder icon as Files. I’ll keep the grouped layout and round stop button, and restore the plain chevron in the sidebar.
 - 2026-12-30T07:30Z agent, iteration 12: Does the single transfer now have enough space below the window buttons?
   - Please reopen Open Preview for this version. The name sits just above the bar. “Copy and move — folder” shows the Files folder and file icons together. The grouped layout and round stop buttons stay as before. Click anywhere in the sidebar summary with the plain chevron to bring the window back.
+- 2026-12-30T10:47Z owner: Ok, that's much better. Let's try with bigger icons (and the progress bar not totally centered).
+- 2026-12-30T10:49Z agent, state: I’ll try larger file and folder icons and let the bar shift a little to the right. I’ll keep the stop button and the extra space below the window controls.
 
 ## Done when
 
@@ -281,3 +281,6 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
   - Types passed. I checked the four examples in both themes and scales and twelve additional states at 1×, including stopping a folder, the last row alone and clearing the sidebar. The full sample name fits after accounting for the sidebar divider.
   - The transfers are simulated. No live file operations or keyboard test.
 - 2026-12-30T07:30Z blocked: Waiting for the owner’s review of the single transfer in iteration 12.
+- 2026-12-30T10:49Z unblocked: The owner asked to try larger icons and allow the bar to shift off center.
+- 2026-12-30T10:49Z The owner, December 30, 2026 UTC
+  - “Ok, that's much better. Let's try with bigger icons (and the progress bar not totally centered).”
