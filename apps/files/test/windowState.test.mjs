@@ -1203,6 +1203,49 @@ test("closing or ending a window during an edit cannot revive it or write to a r
   restored.finish("closed");
 });
 
+for (const action of ["Rename", "New Folder"]) {
+  test(action + " keeps its work report after the last browser closes and finishes before Quit", async t => {
+    const db = await LiveDb.open(":memory:");
+    const work = [];
+    const quit = t.mock.fn();
+    const cache = new FolderCache(dir, undefined, undefined, undefined, {
+      setUnfinishedWork(value) { work.push(value); return true; }, quit,
+    });
+    t.after(() => {
+      cache.close();
+      db.raw.close();
+    });
+    const windows = new FilesWindows(db);
+    const view = windows.open(undefined, undefined, cache);
+    view.update({ selected: ["private"] });
+    const started = Promise.withResolvers();
+    const pending = Promise.withResolvers();
+    const prepare = async () => async () => {
+      started.resolve(work.at(-1));
+      return pending.promise;
+    };
+    const edit = action === "Rename"
+      ? view.beginRename({ prepareRename: prepare }, {}, "private")
+      : view.beginCreateFolder({ prepareCreateFolder: prepare }, {});
+    await edit.ready;
+    assert.deepEqual(work, []);
+    const result = edit.confirm("new");
+    const report = await started.promise;
+    assert.equal(report.summary, "Saving 1 change");
+    view.finish("closed");
+    assert.equal(work.at(-1), report);
+    report.onQuitRequest();
+    report.onQuitRequest();
+    assert.equal(cache.transfers.snapshot().quit.phase, "finish");
+    assert.equal(quit.mock.callCount(), 0);
+    pending.resolve("confirmed");
+    assert.equal(await result, "superseded");
+    assert.deepEqual(windows.keys(), []);
+    assert.deepEqual(work, [report, undefined]);
+    assert.equal(quit.mock.callCount(), 1);
+  });
+}
+
 test("a new folder never retries an unproven creation or a failed check after creation", {
   skip: process.platform !== "linux",
 }, async t => {

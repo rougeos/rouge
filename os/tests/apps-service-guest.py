@@ -404,6 +404,16 @@ def reader_folder():
     folder = f"{WORK}/reader"
     here = os.path.dirname(os.path.abspath(__file__))
     fg.sh(f"install -Dm644 -t {folder} {here}/*.ts {here}/store-sources.mjs")
+    # The reader's files import the package of localized text, for names that are
+    # shown. Nothing here shows one, so a stand-in takes its place: the package
+    # is TypeScript, which node does not read under node_modules.
+    package = f"{folder}/node_modules/@rouge-kit/intl"
+    fg.sh(f"install -d -m755 {package}")
+    for name, text in (("package.json", '{"name": "@rouge-kit/intl", "type": "module", "exports": "./index.js"}'),
+                       ("index.js", 'export const t = () => { throw new Error("a text is asked of the stand-in"); };')):
+        with open(f"{package}/{name}", "w") as f:
+            f.write(text + "\n")
+        os.chmod(f"{package}/{name}", 0o644)
     return folder
 
 

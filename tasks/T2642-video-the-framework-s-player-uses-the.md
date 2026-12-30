@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T23:35Z
+updated: 2026-12-30T00:34Z
 parent: T1749
 ---
 
@@ -62,3 +62,6 @@ The framework's player finds the compressed video, hands it to the decoder's pro
 - 2026-12-29T22:58Z The player speaks version 2 of the protocol, and a package can ask for the decoder with one line. Checks are green on both processors against a stand-in. Next: the coordinator reads it for the 78th; a run against the real service waits for the base's half on main.
 - 2026-12-29T23:00Z Last points from the base: a connection closed before any answer is tried once more and then taken as no decoder; the making-an-app page says whom another app asks.
 - 2026-12-29T23:35Z Closed before any answer: once more after 500 ms, then as no decoder; a failed or closing player asks nothing more; head d5d0e0be6f, stand-in checks pass 3x on both processors (runs 52635390725, 52635414155), faults red (run 52635435105); kit workflow 52637394092 started.
+- 2026-12-29T23:48Z Read whole by the coordinator at d5d0e0be6f: the client, the element, the pictures and the packaging. Nothing to change. It joins once the base's half of version 2 is on main and its own whole run is read.
+- 2026-12-30T00:33Z kit workflow 52637394092 on d5d0e0be6f: success, every job that ran, both processors; arm64 behaviour 7346 PASS, 0 FAIL, 1 KNOWN, 5 UNJUDGED (launches and drag checks, none of the video's).
+- 2026-12-30T00:34Z Its whole run on the branch is green (52637394092), on both processors. It waits for the base's half on main.

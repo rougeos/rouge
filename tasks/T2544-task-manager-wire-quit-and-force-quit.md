@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-30T00:08Z
-blocked: Waiting for desktop 78 to land and for installed trials on both architectures. Check Save and reopen, then group Quit and selection of the last copy. The visible X11 case needs T919.
+updated: 2026-12-30T00:35Z
+blocked: Waiting for image 31 to check Save and reopen, then an installed desktop 78 for group Quit and the remaining selection. Both need arm64 and x86_64. A visible X11 case needs T919.
 ---
 
 ## Goal
@@ -128,3 +128,6 @@ Coordinate with kit-coordinator (which is wiring Quit / Force Quit for running a
 - 2026-12-30T00:07Z blocked: Waiting for Kit to include 80e415679d in desktop 78 and for clean installed trials on both architectures. Check Save and reopen, then repeat group Quit and confirm the last copy stays selected. The visible X11 case needs T919.
 - 2026-12-30T00:08Z Kit reviewed the selection change and included it in kit/joint-78. Verified that its Task Manager tree matches 80e415679d. Restored the guest’s original desktop, stopped the guest and removed its temporary disk.
 - 2026-12-30T00:08Z blocked: Waiting for desktop 78 to land and for installed trials on both architectures. Check Save and reopen, then group Quit and selection of the last copy. The visible X11 case needs T919.
+- 2026-12-30T00:35Z Desktop 77 on main at 904a450a45 includes the warning for an unresponsive copy. Image 31 at 9ec3ddf13f pins it. Use that image for Save and reopen.
+  - The change that keeps the remaining copy selected matches 80e415679d on the desktop 78 branch. Check that separately when it ships.
+- 2026-12-30T00:35Z blocked: Waiting for image 31 to check Save and reopen, then an installed desktop 78 for group Quit and the remaining selection. Both need arm64 and x86_64. A visible X11 case needs T919.

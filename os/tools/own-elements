@@ -53,6 +53,9 @@
 #              it: the desktop, the framework, its apps and the portal speak
 #              to each other, and one left behind goes unseen (task T1292). A
 #              hardware variant's own elements move by themselves.
+#              One in no image may be at another commit for a while, with the
+#              comment `# Another commit of ours: WHY`, which goes once it is
+#              at the common one again.
 #           4. with its license texts in the image, or with a word why not
 #              (`license-texts` below).
 #           Exit 1 with the names.
@@ -209,11 +212,15 @@ if [ "${1:-}" = check ]; then
   refuse "cache list" "$(left "${cached}" "${uncached[@]}")"
   refuse "group of the reproducibility check" "$(left "${grouped}" "${uncompared[@]}")"
   pins="$(cd "${here}/../elements" && grep -r -A3 --exclude-dir=variants 'url: github:rougeos/rouge\.git' . | sed -n 's#^\./\(.*\.bst\)-  ref: #\1 #p' | sort -k2)"
+  apart="$(cd "${here}/../elements" && grep -rl --exclude-dir=variants '^# Another commit of ours: .' . | sed 's#^\./##' || true)"
+  strays="$(grep -F -f <(sed 's/$/ /' <<<"${apart:-none}") <<<"${pins}" || true)"
+  pins="$(grep -vF -f <(sed 's/$/ /' <<<"${apart:-none}") <<<"${pins}" || true)"
   [ "$(cut -d' ' -f2 <<<"${pins}" | sort -u | grep -c .)" = 1 ] || { echo "own-elements: our own repository at more than one commit, or at none:" >&2; sed 's/^/  /' <<<"${pins}" >&2; bad=1; }
+  [ -z "${strays}" ] || ! grep -qF "${pins##* }" <<<"${strays}" || { echo "own-elements: at the common commit again, so its comment 'Another commit of ours' goes:" >&2; grep -F "${pins##* }" <<<"${strays}" | sed 's/^/  /' >&2; bad=1; }
   license_texts "${here}/../elements" || bad=1
   [ "${bad}" = 0 ] || exit 1
   count() { printf '%s\n' "$1" | wc -l | tr -d ' '; }
-  echo "own-elements: every element is in a cache list ($(count "${cached}") listed) and in a group of the reproducibility check ($(count "${grouped}")); $(count "${pins}") are built from our repository, all at ${pins##* }"
+  echo "own-elements: every element is in a cache list ($(count "${cached}") listed) and in a group of the reproducibility check ($(count "${grouped}")); $(count "${pins}") are built from our repository, all at ${pins##* }${strays:+; apart, as they say: ${strays}}"
   exit 0
 fi
 arch="$1"; kernel="$2"; what="${3:-cache}"; variant="${4:-generic}"

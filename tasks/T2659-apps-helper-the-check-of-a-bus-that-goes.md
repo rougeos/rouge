@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T23:42Z
+updated: 2026-12-30T00:34Z
 parent: T2649
 ---
 
@@ -15,8 +15,8 @@ The check that the apps helper ends when the message bus goes answers differentl
 
 ## Done when
 
-- [ ] It is known why, with the order of events that makes it fail
-- [ ] Twenty runs on each processor are the same
+- [x] It is known why, with the order of events that makes it fail
+- [x] Twenty runs on each processor are the same
 
 ## Log
 
@@ -25,3 +25,5 @@ The check that the apps helper ends when the message bus goes answers differentl
 - 2026-12-29T23:05Z Cause, seen in a hosted run: the manager goes, the bus ends while the helper asks who has the manager's name, that is taken as a failed try and it tries to connect for ever. The helper's fault, not the check's. Repair and a check of that order pushed to kit/t2659-bus-goes; runs under way.
 - 2026-12-29T23:42Z Repair on kit/t2659-bus-goes: with it, 20 release and 20 debug runs of units.py on each processor, 80 of 80 passed; helper tests and clippy pass. The new case 'as a manager comes' fails 3 of 3 with the old helper. units.py does run in CI (kit.yml, unit-rust job). Not landed.
 - 2026-12-29T23:42Z Read by the coordinator and joined into kit/joint-78 (the 78th). The helper was at fault: a step that failed because the bus had gone was tried again for ever. The check now holds the helper still, so that the order is the same every time.
+- 2026-12-30T00:34Z checked: It is known why, with the order of events that makes it fail
+- 2026-12-30T00:34Z checked: Twenty runs on each processor are the same

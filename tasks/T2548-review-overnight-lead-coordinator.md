@@ -1,11 +1,11 @@
 ---
 id: T2548
 title: Review overnight lead-coordinator decisions (2026-12-28)
-status: queued
+status: done
 owner: lead-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T11:20Z
+updated: 2026-12-30T00:53Z
 priority: high
 ---
 
@@ -55,3 +55,8 @@ Do you approve the decisions lead-coordinator made on 2026-12-28, or would you l
   - (2) Confirmed full steam ahead on T2408 (binfmt_misc 32-bit translator, still OFF in images until T1954 Steam trial).
   - (7) Asked Kit to confirm keyboard activation counts as a user press under D255/D473; approved 3-layer URI scheme anti-stealing plan (Flatport duplicate-scheme check + on-device ask-before-steal guard + future domain-verified links).
   - (1, 2, 5, 8) Provided plain-English explanations directly to the owner on D469 text input, binfmt_misc mechanism, NTFS windows_names bug, and T2423 screen reader security boundaries.
+- 2026-12-30T00:53Z done
+
+## Result
+
+Owner reviewed 2026-12-29T11:18Z and all follow-ups were routed and answered.

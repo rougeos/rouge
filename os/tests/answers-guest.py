@@ -383,14 +383,24 @@ def an9():
          and (now.st_ino, now.st_mtime_ns) == (st.st_ino, st.st_mtime_ns), r)
 
     # The service ends and starts again: the folder is the same one, so a watch
-    # on it holds, and the number is not known until the next answer.
+    # on it holds, and the file from before is taken away. Whoever follows the
+    # file reads when it goes (com.rougeos.Answers.varlink), as the person's
+    # rouge-person-net does, and that writes the number anew: at any moment
+    # after, there is none, or the number that is true, never the file from before.
+    def is_from_before():
+        try:
+            return os.stat(path).st_mtime_ns == st.st_mtime_ns
+        except FileNotFoundError:
+            return False
+
     was = show("InvocationID")
     must(f"systemctl kill -s KILL {UNIT}")
     end = time.monotonic() + 20
-    while (show("InvocationID") == was or show("ActiveState") != "active" or number("an1") is not None) and time.monotonic() < end:
+    while (show("InvocationID") == was or show("ActiveState") != "active" or is_from_before()) and time.monotonic() < end:
         time.sleep(0.1)
-    r = [number("an1"), said(person("an1", "Read")), number("an1")]
-    note("AN9", "started-again", r == [None, ("no", False, 56), 56] and os.stat(CHANGED).st_ino == folder.st_ino, r)
+    r = [is_from_before(), number("an1"), said(person("an1", "Read")), number("an1")]
+    note("AN9", "started-again", r[0] is False and r[1] in (None, 56) and r[2:] == [("no", False, 56), 56]
+         and os.stat(CHANGED).st_ino == folder.st_ino, r)
 
     # A folder with room for nothing more, once the service has started: then it
     # takes away what is there.

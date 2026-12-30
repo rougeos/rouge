@@ -201,7 +201,7 @@ How each is applied:
   is above or under, a name some other program answers on this OS: the
   portals (`org.freedesktop.portal.`, `org.freedesktop.impl.portal.`),
   `org.freedesktop.Flatpak`, `org.freedesktop.DBus`,
-  `org.freedesktop.systemd1`, `org.freedesktop.login1`, `org.a11y.`,
+  `org.freedesktop.systemd1`, `org.freedesktop.login1`, `org.a11y.`, `org.freedesktop.a11y`,
   three of the sound system's (`org.pulseaudio.Server`,
   `org.pipewire.Telephony`, `org.freedesktop.ReserveDevice1.`), two that
   the desktop will answer (`org.freedesktop.secrets`, the password store,

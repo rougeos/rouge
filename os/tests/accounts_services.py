@@ -169,7 +169,7 @@ AN_TITLES = {
             "rouge-apps.service there is no way to the answers' socket, from outside there is"),
     "AN9": ("A change is told in /run", "fifty saves by the person, and at each reply their file has its revision already; "
             "another person cannot read, write or remove it, nor can the person write it; a refused call leaves it as it is; "
-            "after a kill the folder is the same one and the file is back with the next answer; with no room for the file two "
+            "after a kill the folder is the same one, the file from before is gone and the next answer has one with the true number; with no room for the file two "
             "saves are kept, with one line in the journal, and the next call writes it; it goes at the sign-out and stays "
             "gone when the account is removed"),
 }
