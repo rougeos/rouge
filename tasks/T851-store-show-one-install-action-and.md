@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T16:35Z
+updated: 2026-12-30T17:47Z
 blocked: Waiting for image 33 and its signed Software package. On both processors, check Install, Update and Remove, recovery after a lost reply, retained documents and catalog reload.
 parent: T508
 ---
@@ -272,3 +272,6 @@ Show when an update is installed while the earlier version is still running. Kee
 - 2026-12-30T16:35Z Full Kit run 52785374414 passed on f148979be1 at 16:32 UTC. I checked all 43 active jobs. The first job started 12 min 47 s after the push. Active work took 26 min 24 s. The longest job was x86_64 behavior shard 1 at 19 min 45 s.
   - Both catalog reader jobs passed. Six unrelated checks per processor had no verdict in five runs. T2668 and T2800 track them. OS and lead have the result.
 - 2026-12-30T16:35Z blocked: Waiting for image 33 and its signed Software package. On both processors, check Install, Update and Remove, recovery after a lost reply, retained documents and catalog reload.
+- 2026-12-30T17:44Z Image 33 run 52786450312 stopped before the Software trials. The x86_64 service test expected fetching on the first List and got failed. The local server can return HTTP 500 before List reads the state. I sent OS and the lead the failed step and a way to control the order for T516. The arm64 image job passed but its installed trials remain open.
+- 2026-12-30T17:46Z Using a disposable copy of 231cdf883a in the OS team’s arm64 container. In the test process only, delay the catalog reading by half a second after starting the fetch. Compare the original test with one where the server waits to send HTTP 500. Then remove the delay and repeat three times. No OS checkout changes.
+- 2026-12-30T17:47Z Reproduced the same failed instead of fetching result in the original service test. Holding the HTTP 500 reply until List returned fixed the delayed case. Without the delay, the patched test passed three times (0.84, 0.88 and 0.84 seconds). All original assertions ran. The patch changes only the test server and its release. Sent OS and the lead the patch for T516 and image 33. No OS work branch changed.

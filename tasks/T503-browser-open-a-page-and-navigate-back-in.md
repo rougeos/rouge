@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T17:38Z
+updated: 2026-12-30T17:44Z
 blocked: Waiting for the installed image 33 trial on the Air. Check first paint, offline address correction, navigation and Back. Keep personal accounts out until T2732 and T2783 are verified together.
 parent: T118
 priority: high
@@ -312,3 +312,8 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
   - With bbd9d9e9cf (52802385615) the warning appeared after 5.13 seconds. At 29.74 seconds the page said it stopped and the toolbar changed to Reload. The address stayed put. Only pressing Reload made a third visit, in the same tab with one new engine. This trial built the engine and native module from source using the pinned Chromium binary. The old build reused the matching native module.
 - 2026-12-30T17:38Z I checked the x86_64 Cosmos window, log and accessibility trees from 52802589392. The slow image loaded after 34 seconds with no warning. The paused engine produced the warning after 5.02 seconds and stopped after 29.82. Reload restored Harbor 3 at the same address in the same tab, with exactly one new engine.
   - Like arm64, this run built the native module and engine from bbd9d9e9cf using the pinned Chromium binary. Only tests have changed since. These are development windows. The installed Air check is still open.
+- 2026-12-30T17:39Z The web engine updates separately from an app (T1662). Check the T2799 download handshake with the previous app, with the previous engine and with the previous JavaScript using the new native module. Use a disposable arm64 runner and a local page. Verify refusal and a second navigation after each mismatched update.
+- 2026-12-30T17:40Z Started arm64 trial 52804671327 with cd39083c5e and d4adac2b2e. First verify that a matching release can decline a download. Then try the app, native module and engine in four mixed combinations. Check by 18:05 UTC.
+- 2026-12-30T17:43Z The x86_64 test launcher in 52803889380 exited with code 127 before opening a page. Kit forwards only selected variables to its child. My launcher depended on another one. I fixed the test to write the checked executable path into the launcher, then verified it with an empty environment.
+  - Both first runs used that launcher. The repeats are 52805154925 on arm64 and 52805150583 on x86_64. They use the same combined production sources on d4adac2b2e and c96bab200f. Check by 18:04 UTC.
+- 2026-12-30T17:44Z The first arm64 cancellation trial (52803837581) stopped at the same test launcher as x86_64. Both repeats with the corrected path are running. Separately, the x86_64 image 33 build stopped in a catalog service test (T851), before the installed Cosmos checks.

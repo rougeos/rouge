@@ -22,6 +22,8 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 
 **Desktop 81 and image 33 (December 30).** Desktop 81 landed at `c0b80c9d85`. Its dock responds across the full height of an item (T2790). Software and Cosmos landed together at `f148979be1`, the common revision in the image 33 build (`231cdf883a`). Both Linux architectures passed the Apps unit and screen checks. All 43 active jobs in the full run (52785374414) passed. Kit’s report flagged six checks per processor without a verdict in five runs. Kit tracks GTK drag and app launch coverage in T2800. T2668 tracks the external disk check. Verify the installed packages before closing T851 and T503.
 
+Image 33’s first x86_64 build stopped in the apps service test for an unavailable catalog (52786450312). The local server can answer before Software sees the fetch start. Apps reproduced that order on arm64 and sent OS a test fix that holds the reply until the first reading (T851). OS reviews the fix and runs the next image build (T516).
+
 1. **Open Terminal in a development environment (T507, T2349).** The trial client reattached to the same shell and recovered 120 lines in a test sandbox on x86_64 (T826, T2354, T2722). Desktop 80 includes Kit’s two-way stream (T2723). If a reconnect reply goes missing, the client checks the session list before retrying once with the same session.
 
    Review the first Terminal design in T507. The session picker and shell use sample data with Ghostty’s text engine (D483). All four arm64 input checks passed, and both views drew in light and dark on macOS (T2721). The image 33 build includes the terminal engine. Check the installed package on 16 KiB pages and on x86_64 (T2734).
