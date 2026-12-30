@@ -123,13 +123,14 @@ static void controls_of_their_own(void)
     NUMBER("semaphores", about.words[SEMAPHORES_AT]);
     SHOW(syscall(SYS_msgctl, queue, IPC_STAT | LATER, &about));
     NUMBER("most bytes", about.words[MOST_BYTES_AT]);
-    /* Without it they mean the first forms, which are shorter. Nothing is written past those. */
-    memset(about.all, 7, sizeof about.all);
-    syscall(SYS_shmctl, memory, IPC_STAT, &about);
-    int is_untouched = 1;
-    for (int i = 72; i < 256; i++)
-        is_untouched &= about.all[i] == 7;
-    HOLDS(is_untouched);
+    /* The kernel takes them without it as well, and means the same. */
+    memset(about.all, 0, sizeof about.all);
+    SHOW(syscall(SYS_shmctl, memory, IPC_STAT, &about));
+    NUMBER("size", about.words[SIZE_AT]);
+    SHOW(syscall(SYS_semctl, semaphores, 0, IPC_STAT, &about));
+    NUMBER("semaphores", about.words[SEMAPHORES_AT]);
+    SHOW(syscall(SYS_msgctl, queue, IPC_STAT, &about));
+    NUMBER("most bytes", about.words[MOST_BYTES_AT]);
     SHOW(syscall(SYS_shmctl, memory, IPC_RMID | LATER, 0));
     SHOW(syscall(SYS_semctl, semaphores, 0, IPC_RMID | LATER, 0));
     SHOW(syscall(SYS_msgctl, queue, IPC_RMID | LATER, 0));
