@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T06:23Z
-blocked: The client passed in a stand-in Terminal sandbox. The real Terminal window and shortcuts need the T2721 control and the T2723 package support in Kit build 80. OS is repeating the outside test after correcting its setup.
+updated: 2026-12-30T06:27Z
+blocked: The x86_64 client passed inside and outside the test sandbox. The installed window needs Kit’s control (T2721), engine build (T2734), package support (T2723) and OS grant (T2722). Check both architectures and T2349 with the real app.
 parent: T118
 priority: high
 ---
@@ -71,3 +71,6 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-30T06:22Z OS is building the engine in T2734. I compared Kit’s Rust control at 20c90ab9b2 with the client. The control offers up to 64 KiB of input at once, within the client’s 1 MiB frame. A full write took no bytes and can be repeated. A closed stream ends input.
   - The client at a5681fae90 passed strict TypeScript and all 25 tests in a separate Yarn install with Kit’s 44c3ed93cc stream. The client has no app manifest yet. Add the workspace entry when wiring the first window.
 - 2026-12-30T06:23Z reworded the goal; it was: Follow D502 and T458. Confirm how Terminal enters the chosen environment with OS. The engine and multiplexer remain open (Q150).
+- 2026-12-30T06:27Z I verified the x86_64 repeat in run 52692129895. The client matched the supplied 08357d4949 runner byte for byte. It exited 0 outside the sandbox and inside the stand-in Terminal. Both runs selected an environment, started a shell, typed, resized to 33 × 96, detached and recovered 120 lines and the same shell.
+  - OS used test image run 52665600751 with the Terminal changes from 2d25e9ea1f overlaid. With the account service masked, Flatpak reported that it could not read saved permissions or reserve the app folder. No window was open. This leaves the installed app, real control and keyboard checks outstanding.
+- 2026-12-30T06:27Z blocked: The x86_64 client passed inside and outside the test sandbox. The installed window needs Kit’s control (T2721), engine build (T2734), package support (T2723) and OS grant (T2722). Check both architectures and T2349 with the real app.

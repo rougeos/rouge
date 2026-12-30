@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T06:24Z
+updated: 2026-12-30T06:27Z
 blocked: Waiting for OS T2731 to run the launcher and HTTP checks on image 33 for both processors. The embedded engine needs page isolation in T2732 before personal use. The owner’s layout review is in T2058. No installed Cosmos result yet.
 parent: T118
 priority: high
@@ -201,3 +201,5 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-30T06:22Z Tested the move to Yarn on an isolated copy of T2696 at 337f9d8ab0 with the browser and network support from 8fd874e706. All seven Cosmos dependencies resolve locally. Only the new Cosmos workspace was added to the lock. The immutable install, type check and bundle passed.
   - The package metadata comparison passed again for both architectures. Omitting usesNetwork removed only the network grant, leaving sound and the web extension in place. OS can keep its trial pin while Kit switches to Yarn.
 - 2026-12-30T06:24Z Prepared the Cosmos handoff for Kit build 80. Git accepted the two-file conversion against 7d1310d8fa’s app and the lock from 337f9d8ab0. Reapplying it reproduced the manifest and lock used in the packaging check. The published trial commit is unchanged.
+- 2026-12-30T06:27Z Kit will apply the Apps change 7d1310d8fa and its verified Yarn conversion in build 80 after the workspace migration. The published trial remains at 8fd874e706. It includes both the web engine at a797838ef0 and the network declaration at af54a6fdd1.
+  - I confirmed the unrelated Settings test fix at 517da01496 is already in the published build 79 branch. The installed network checks and page isolation are still open.
