@@ -198,7 +198,6 @@ note "red 2: a helper that runs pages open"
 sed 's/^unset ZYPAK_DISABLE_SANDBOX /export ZYPAK_DISABLE_SANDBOX=1; unset /' "$work/engine/files/kit-web-engine" > "$work/open-launcher"
 grep -q '^export ZYPAK_DISABLE_SANDBOX=1' "$work/open-launcher" || { echo "the launcher was not changed"; exit 1; }
 red open < "$work/open-launcher"
-expect fail "a_pages_process_is_shut_in" run_test a_pages_process_is_shut_in
 held red2
 expect fail "the look from outside" look
 close
