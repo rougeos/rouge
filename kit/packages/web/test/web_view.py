@@ -410,7 +410,7 @@ def pages():
     click(a, "in-left")
     refused = wait_for(lambda: out(a, "offers") == "1")
     time.sleep(0.5)
-    check("web.page.new.refused", refused and place(a, "opened") != (0, 0, 0) and find(a.tree(), "in-opened") is None, (out(a, "offers"), place(a, "opened")))
+    check("web.page.new.refused", refused and place(a, "opened") != (0, 0, 0) and find(a.tree(), "in-opened") is None and history()[0] == "stand-in:shown,opens", (out(a, "offers"), place(a, "opened"), history()))
     a.inspect.act("taking")
     click(a, "in-left")
     taken = wait_for(lambda: out(a, "offers") == "2" and find(a.tree(), "in-opened") is not None)
