@@ -2,11 +2,11 @@
 id: T503
 title: Browser — Open a page and navigate back in the Kit web view
 status: in-progress
-owner: apps coordinator
+owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T20:29Z
-blocked: Waiting for the installed image 33 trial on the Air. Check first paint, offline address correction, navigation and Back. Keep personal accounts out until T2732 and T2783 are verified together.
+updated: 2026-12-30T21:19Z
+blocked: Waiting for final desktop 82 trials 52842158139 and 52842166639. Check by 21:44 UTC. Installed navigation needs image 33. Keep personal accounts out until the paired T2732 and T2783 image is verified.
 parent: T118
 priority: high
 ---
@@ -327,3 +327,7 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-30T18:58Z The updated T2732 keeps the refused address and reason in page state, even if no page opened. I checked the dry merge against the earlier download and recovery trials. T2796 is testing this behavior with the desktop 82 changes. The installed check remains separate.
 - 2026-12-30T19:09Z The updated startup refusal check passed on both Linux targets in the desktop 82 web trial (T2796). The page state kept both the address and the reason. The next installed check for that pair still needs image 34.
 - 2026-12-30T20:29Z Image 33 run 52833758607 uses fc3f451f9a. I checked that Cosmos, the framework and its native module all pin f148979be1. The installed trial still uses test pages only.
+- 2026-12-30T21:18Z unblocked: Desktop 82 now includes T2732. Kit asked for the live download, refusal and recovery checks on the actual combined revision e145773f87. The installed trial remains separate.
+- 2026-12-30T21:18Z started: I compared the final web engine, web client, module interface and download test with the earlier combined trial. They match. Running the final branch without source changes on both processors. Use generated local pages and disposable profiles.
+- 2026-12-30T21:19Z Started the final desktop 82 trials on arm64 (52842158139) and x86_64 (52842166639). Each checks e145773f87 before building its engine and module. The refusal check runs before the local article tests. Check recovery, seven downloads, cancellation after the last tab closes and one Reload in a Cosmos window. Review by 21:44 UTC.
+- 2026-12-30T21:19Z blocked: Waiting for final desktop 82 trials 52842158139 and 52842166639. Check by 21:44 UTC. Installed navigation needs image 33. Keep personal accounts out until the paired T2732 and T2783 image is verified.

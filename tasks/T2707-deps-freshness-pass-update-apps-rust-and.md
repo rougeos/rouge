@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-30T18:54Z
+updated: 2026-12-30T21:20Z
 blocked: Waiting for desktop 82 to land with T2704. Compare all seven Apps manifests and the Yarn lock file on main with the checked desktop branch.
 ---
 
@@ -67,3 +67,4 @@ Owner request (2026-12-29): audit and update apps/app-store/catalog-reader/Cargo
 - 2026-12-30T18:54Z I checked all 79 dependency references in the seven app manifests against the desktop 82 lock file at dfc6c7a9b1. All 68 local links resolve to the intended workspaces. Five apps pin React and the test renderer at 19.3.1. Preview pins TypeScript at 7.1.2. All 11 external pins match the root.
   - Compared with f2e3cab8bf, only the Cosmos and Notes workspace entries were added to the lock. The five earlier manifests are identical. The other two match their tested revisions.
 - 2026-12-30T18:54Z blocked: Waiting for desktop 82 to land with T2704. Compare all seven Apps manifests and the Yarn lock file on main with the checked desktop branch.
+- 2026-12-30T21:20Z The final desktop 82 branch at e145773f87 passed the same audit. All seven manifests and all 79 package references agree with the lock. The comparison on main still follows landing.
