@@ -209,18 +209,18 @@ An app that is installed stays with its own source, wherever that is in the list
 
 ### A catalogue is fetched without being asked for
 
-Nobody has to call `Refresh` for a catalogue to come. When `List` is called and a source that is on has none that is its own, or one older than a day, the service starts a fetch of it and answers at once with what is there. The same is looked at every ten minutes while the service runs and the updates are on. `Watch` says another `sources_mark` when the word below changes, and when the catalogue is there.
+Nobody has to call `Refresh` for a catalogue to come. When `List` is called and a source that is on has none that is its own, or one older than a day, the service starts a fetch of it and answers at once with what is there. The same is looked at every ten minutes while the service runs and the updates are on. With the updates off nothing is fetched behind the person's back: a catalogue comes when they open a program that calls `List`. `Watch` says another `sources_mark` when the word below changes, and when the catalogue is there.
 
 `catalogue_fetch` says why a catalogue is missing or old, and is there only while there is something to say:
 
 | `catalogue_fetch` | | Say |
 | --- | --- | --- |
-| `fetching` | it is being fetched now | that it is loading |
-| `offline` | the computer has no network | that, and show what is there |
+| `fetching` | it is being fetched now, or waits for its turn | that it is loading |
+| `offline` | the computer has no network, or the fetch found none | that, and show what is there |
 | `failed` | the last fetch did not work. It is left alone for five minutes, then the next `List` tries again | "try again later" |
 | `metered` | the connection costs, so nothing is fetched unasked. `Refresh` fetches it all the same | that, with a button that calls `Refresh` |
 
-With no `catalogue_fetch` and `catalogue_missing`, call `List` again. From Software, a `Refresh` asks a source once in five minutes at most: one that just worked is answered `done` with `changed: false`, and one that just failed with that failure.
+With no `catalogue_fetch` and `catalogue_missing`, call `List` again. Nothing is tried again within five minutes of the last attempt, however that ended, unless a program of the person's calls `Refresh`: from Software, a `Refresh` in that time is answered `done` with `changed: false` after one that worked, and with the failure after one that did not, `Offline` too. A fetch of the service's own that waited for its turn looks at the network again before it asks.
 
 ### Results that are kept
 
@@ -289,9 +289,10 @@ A call that it may not make gives it `NotAllowed`, as every call does to every o
 **What it gets less of than the person's programs**
 
 - **`Access` says nothing of the person's answers.** `access` is what the app gets before any of them, and `first_start` is missing with `not-for-you`: what belongs to a word in `asks` stands in `refused` whether or not the person has allowed it. So a taken-over Software does not learn what the person allowed their other apps.
-- **`Cancel` is for jobs that it asked for**, and the parts of its `UpdateAll`. A job of the person's other programs, or of the service's own, is `NotAllowed`, also when Software's call joined it.
+- **`Cancel` is for jobs that it asked for**, and the parts of its `UpdateAll`. A job of the person's other programs, or of the service's own, is `NotAllowed`, also when Software's call joined it. A job of Software's that a program of the person's asks for too becomes the person's: Software cancels it no more, and what is bounded here no longer holds for it.
+- **The person's own programs go first.** Their waiting jobs run before Software's, and Software's before the service's own updates. An update of the service's own that is downloading is put aside for a job of Software's, since a person pressed the button, but the same one only once in ten minutes.
 - **Ten of its jobs** may not have ended at once: `Busy`. The rest of the line is for the person's programs.
-- **A job of its own begins only with 2 GiB free** on the account's disk, else it fails with `NoRoom`. The check is at the start of the job, not through it.
+- **Its installs and updates leave 2 GiB free** on the account's disk: beside that, what is to be fetched has to fit. Else the job fails with `NoRoom`, at its start or as soon as it shows while it downloads, and what was fetched for it is cleaned up as after a cancel. A removal needs no room.
 
 **What a Software taken over can do**, and this is accepted (D410): install apps of the image's sources, update and remove apps, without a question. A removal keeps the app's data, and an app that is opened for the first time asks as every app does. Each job is a line in the journal, with who asked: `rouge-apps: job …: install org.example.App from flathub, asked by Software`.
 

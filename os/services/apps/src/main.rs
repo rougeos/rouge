@@ -53,7 +53,7 @@ use flatpak::Half;
 use halves::Halves;
 use jobs::Jobs;
 use open::Marks;
-use refresh::{Fetches, Refreshes, OLD, PAUSE};
+use refresh::{Fetches, Refreshes, OLD};
 use rouge_peer::{has_left, read_message, write_message, Caller, Slots};
 use std::os::unix::fs::MetadataExt;
 use std::os::unix::net::UnixStream;
@@ -160,7 +160,7 @@ impl Service {
             Ok(Call::Change(ask)) => self.jobs.ask_of(ask, By::Person, who == Who::Software).and_then(|job| wire::answer(&Started { job }, false)),
             // Software is not told what the person allowed their other apps.
             Ok(Call::Access { id, .. }) if who == Who::Software => self.asked(&Call::Access { id, is_bare: true }),
-            Ok(Call::Cancel { job }) => self.jobs.cancel_of(&job, who == Who::Software).and_then(|()| wire::answer(&Empty {}, false)),
+            Ok(Call::Cancel { job }) => self.jobs.cancel(&job, who == Who::Software).and_then(|()| wire::answer(&Empty {}, false)),
             Ok(Call::Settings) => wire::answer(&self.jobs.setting(), false),
             Ok(Call::SetUpdates { on }) => {
                 let updates = if on { Updates::On } else { Updates::Off };
@@ -226,10 +226,19 @@ impl Service {
     }
 
     /// The source's refresh: the one that runs, or a new one.
-    fn start(&self, source: &str, more: bool) -> Result<Arc<refresh::Job>, Reason> {
+    fn start(&self, source: &str) -> Result<Arc<refresh::Job>, Reason> {
         let (worker, fetches, asked) = (self.worker.clone(), self.fetches.clone(), source.to_string());
+        let (jobs, is_offline) = (self.jobs.clone(), self.is_offline);
         let work = move |on_percent: &dyn Fn(u32)| {
-            let end = match worker.answer(&Call::Refresh { source: asked.clone(), more }, on_percent) {
+            // One of the service's own may have waited for its turn, and the
+            // network be another one by now.
+            if !fetches.is_asked(&asked) {
+                if let Some(word) = jobs.is_metered().then_some("metered").or_else(|| is_offline().then_some("offline")) {
+                    fetches.say(&asked, Some(word));
+                    return Err(Reason::Offline);
+                }
+            }
+            let end = match worker.answer(&Call::Refresh { source: asked.clone(), more: false }, on_percent) {
                 Said::Done(changed) => Ok(changed),
                 Said::Failed(reason) => Err(reason),
                 _ => Err(Reason::Failed),
@@ -240,19 +249,9 @@ impl Service {
         let told = || self.fetches.say(source, Some("fetching"));
         self.refreshes.join_telling(source, told, work).map_err(|e| {
             rouge_peer::log!("rouge-apps: Refresh {source}: {e}");
-            self.fetches.say(source, Some("failed"));
+            self.fetches.ended(source, &Err(Reason::Failed));
             Reason::Failed
         })
-    }
-
-    /// How old the catalogue of a source of the image's is, if it is that
-    /// source's.
-    fn age(&self, source: &str) -> Option<Duration> {
-        let apps = &self.worker.apps;
-        let known = sources::of_image(&apps.folders).into_iter().find(|s| s.name == source)?;
-        let seen = changed::look(&apps.account, &apps.state, std::slice::from_ref(&known)).sources.pop()?;
-        let is_its = seen.catalogue.is_ok_and(|there| there.from.ok().is_some_and(|from| Ok(from) == seen.mark));
-        refresh::age(&apps.account, source, is_its)
     }
 
     /// Fetches in the background each catalogue that is missing or older than a
@@ -264,23 +263,35 @@ impl Service {
             return;
         }
         let apps = &self.worker.apps;
-        for known in sources::of_image(&apps.folders) {
-            let seen = changed::look(&apps.account, &apps.state, std::slice::from_ref(&known)).sources.pop();
-            if !seen.is_some_and(|seen| seen.is_on) {
+        let known = sources::of_image(&apps.folders);
+        let look = changed::look(&apps.account, &apps.state, &known);
+        for (known, seen) in known.iter().zip(look.sources) {
+            let name = &known.name;
+            if !seen.is_on {
+                self.fetches.say(name, None);
                 continue;
             }
-            let word = match self.age(&known.name) {
+            // What is said of one that is under way stays.
+            if self.refreshes.is_under_way(name) {
+                continue;
+            }
+            let word = match refresh::age(&apps.account, name, changed::is_its(&seen)) {
                 Some(age) if age < OLD => None,
-                _ if self.fetches.failed_lately(&known.name).is_some() => Some("failed"),
-                _ if self.jobs.is_metered() => Some("metered"),
-                _ if (self.is_offline)() => Some("offline"),
-                _ => {
-                    // A failure is in the journal.
-                    let _ = self.start(&known.name, false);
-                    continue;
-                }
+                _ => match self.fetches.lately(name) {
+                    Some(Some(Reason::Offline)) => Some("offline"),
+                    Some(Some(_)) => Some("failed"),
+                    // It worked, and still tells no age: not again for now.
+                    Some(None) => None,
+                    None if self.jobs.is_metered() => Some("metered"),
+                    None if (self.is_offline)() => Some("offline"),
+                    None => {
+                        // A failure is in the journal.
+                        let _ = self.start(name);
+                        continue;
+                    }
+                },
             };
-            self.fetches.say(&known.name, word);
+            self.fetches.say(name, word);
         }
     }
 
@@ -290,16 +301,16 @@ impl Service {
         // Known at once, whatever is being refreshed now.
         let is_known = sources::of_image(&self.worker.apps.folders).iter().any(|k| k.name == source);
         // On Software's word a source is asked once in a while at most.
-        if who == Who::Software && is_known {
-            if let Some(reason) = self.fetches.failed_lately(&source) {
-                return drop(write_message(s, &wire::error(name, reason), WRITE_TIME));
-            }
-            if self.age(&source).is_some_and(|age| age < PAUSE) {
-                let done = wire::answer(&Step::Done { changed: false }, false);
-                return drop(write_message(s, &done.unwrap_or_else(|reason| wire::error(name, reason)), WRITE_TIME));
-            }
+        if let (Who::Software, Some(last)) = (who, self.fetches.lately(&source)) {
+            let done = last.map_or_else(|| wire::answer(&Step::Done { changed: false }, false), Err);
+            return drop(write_message(s, &done.unwrap_or_else(|reason| wire::error(name, reason)), WRITE_TIME));
         }
-        let started = if is_known { self.start(&source, more) } else { Err(Reason::UnknownSource) };
+        let started = if is_known {
+            self.fetches.ask(&source);
+            self.start(&source)
+        } else {
+            Err(Reason::UnknownSource)
+        };
         let job = match started {
             Ok(job) => job,
             Err(reason) => return drop(write_message(s, &wire::error(name, reason), WRITE_TIME)),

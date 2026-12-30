@@ -25,8 +25,8 @@ impl Who {
     /// not use, and not the setting for updates, which one taken over could
     /// turn off.
     pub fn may(self, call: &Call) -> bool {
-        let reads = matches!(call, Call::List | Call::Watch { .. } | Call::Text(_) | Call::Art { .. } | Call::Look { .. } | Call::Access { .. });
-        self == Who::Person || reads || matches!(call, Call::Refresh { .. } | Call::Change(_) | Call::Cancel { .. })
+        self == Who::Person
+            || matches!(call, Call::List | Call::Watch { .. } | Call::Text(_) | Call::Art { .. } | Call::Look { .. } | Call::Access { .. } | Call::Refresh { .. } | Call::Change(_) | Call::Cancel { .. })
     }
 }
 

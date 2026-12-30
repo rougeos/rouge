@@ -2059,20 +2059,20 @@ fn what_software_asks_for_is_bounded() {
     let software = |id: &str| jobs.ask_of(install_of(id), By::Person, true);
     let first = software("S0").unwrap();
     for job in [&theirs, &own] {
-        assert_eq!(jobs.cancel_of(job, true), Err(Reason::NotAllowed));
+        assert_eq!(jobs.cancel(job, true), Err(Reason::NotAllowed));
     }
     // One that was there stays its first caller's.
     assert_eq!(software("A"), Ok(theirs.clone()));
-    assert_eq!(jobs.cancel_of(&theirs, true), Err(Reason::NotAllowed));
+    assert_eq!(jobs.cancel(&theirs, true), Err(Reason::NotAllowed));
     for i in 1..10 {
         software(&format!("S{i}")).unwrap();
     }
     assert_eq!(software("S10"), Err(Reason::Busy));
     assert!(jobs.ask(install_of("B"), By::Person).is_ok(), "the person's places are their own");
-    assert_eq!(jobs.cancel_of(&first, true), Ok(()));
+    assert_eq!(jobs.cancel(&first, true), Ok(()));
     assert!(software("S10").is_ok());
     // And the person cancels any.
-    assert_eq!(jobs.cancel(&theirs), Ok(()));
+    assert_eq!(jobs.cancel(&theirs, false), Ok(()));
     drop((say, tasks));
 }
 
@@ -2088,6 +2088,110 @@ fn software_leaves_room_on_the_disk() {
     let job = jobs.ask(install_of("B"), By::Person).unwrap();
     say.send(Word::Failed(Reason::SourceDown, None)).unwrap();
     assert_eq!(until(&jobs, &job, is_end).step, SOURCE_DOWN);
+}
+
+// The person's own programs go ahead of Software's jobs that wait, and
+// Software ahead of the service's own updates.
+#[test]
+fn the_persons_jobs_go_ahead_of_softwares() {
+    let Played { mut jobs, say, tasks, .. } = played(fresh("state"));
+    Arc::get_mut(&mut jobs).unwrap().room = 0;
+    jobs.run().unwrap();
+    let a = jobs.ask(install_of("A"), By::Person).unwrap();
+    until(&jobs, &a, |s| *s == JobStep::Preparing);
+    let software = jobs.ask_of(install_of("S"), By::Person, true).unwrap();
+    let theirs = jobs.ask(install_of("P"), By::Person).unwrap();
+    say.send(Word::Failed(Reason::SourceDown, None)).unwrap();
+    until(&jobs, &theirs, |s| *s == JobStep::Preparing);
+    assert_eq!(until(&jobs, &software, |_| true).step, JobStep::Waiting);
+    drop((say, tasks));
+}
+
+// Software puts an update of the service's own aside, since a person pressed
+// the button, but the same one once in ten minutes only; joining it, it does
+// not make it a person's.
+#[test]
+fn software_puts_an_update_aside_once() {
+    let Played { mut jobs, say, tasks, .. } = played(fresh("state"));
+    Arc::get_mut(&mut jobs).unwrap().room = 0;
+    jobs.run().unwrap();
+    let own = jobs.ask(update_of("X"), By::Itself).unwrap();
+    until(&jobs, &own, |s| *s == JobStep::Preparing);
+    assert_eq!(jobs.ask_of(update_of("X"), By::Person, true), Ok(own.clone()));
+    assert_eq!(until(&jobs, &own, |_| true).by, By::Itself);
+    assert_eq!(jobs.cancel(&own, true), Err(Reason::NotAllowed));
+    let first = jobs.ask_of(install_of("A"), By::Person, true).unwrap();
+    until(&jobs, &first, |s| *s == JobStep::Preparing);
+    assert_eq!(jobs.cancel(&first, true), Ok(()));
+    until(&jobs, &own, |s| *s == JobStep::Preparing);
+    let second = jobs.ask_of(install_of("B"), By::Person, true).unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(until(&jobs, &own, |_| true).step, JobStep::Preparing, "not put aside again");
+    assert_eq!(until(&jobs, &second, |_| true).step, JobStep::Waiting);
+    // A program of the person's puts it aside all the same.
+    let theirs = jobs.ask(install_of("P"), By::Person).unwrap();
+    until(&jobs, &theirs, |s| *s == JobStep::Preparing);
+    drop((say, tasks));
+}
+
+// A job that a program of the person's joins is the person's: Software cancels
+// it no more, neither by itself nor with the whole that it is part of.
+#[test]
+fn a_job_that_the_person_joins_is_theirs() {
+    let Played { mut jobs, say, tasks, .. } = played(fresh("state"));
+    Arc::get_mut(&mut jobs).unwrap().room = 0;
+    jobs.run().unwrap();
+    let all = jobs.ask_of(Ask::All, By::Person, true).unwrap();
+    let part = parts_of(&jobs, &all).remove(0);
+    let id = until(&jobs, &part, |_| true).id.unwrap();
+    assert_eq!(jobs.ask(Ask::Update { id, installations: None }, By::Person), Ok(part.clone()));
+    assert_eq!(jobs.cancel(&part, true), Err(Reason::NotAllowed));
+    let _ = jobs.cancel(&all, true);
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(!is_end(&until(&jobs, &part, |_| true).step), "cancelled with the whole");
+    drop((say, tasks));
+}
+
+// What is to be fetched is known only once the sources are asked: Software's
+// job ends then, as at a cancel, if that would not leave the room.
+#[test]
+fn software_stops_a_download_that_leaves_no_room() {
+    let Played { mut jobs, say, tasks, .. } = played(fresh("state"));
+    Arc::get_mut(&mut jobs).unwrap().room = 0;
+    jobs.run().unwrap();
+    let job = jobs.ask_of(install_of("A"), By::Person, true).unwrap();
+    has_asked(&tasks, &["pull org.example.A"]);
+    say.send(Word::Needs(u64::MAX)).unwrap();
+    assert_eq!(until(&jobs, &job, is_end).step, JobStep::Failed { error: Reason::NoRoom, too_old: None });
+    has_asked(&tasks, &["pull org.example.A", "clean false"]);
+    // The person's own program is not held to it.
+    let job = jobs.ask(install_of("B"), By::Person).unwrap();
+    has_asked(&tasks, &["pull org.example.A", "clean false", "pull org.example.B"]);
+    say.send(Word::Needs(u64::MAX)).unwrap();
+    say.send(Word::Failed(Reason::SourceDown, None)).unwrap();
+    assert_eq!(until(&jobs, &job, is_end).step, SOURCE_DOWN);
+}
+
+// Watch says another mark, the caller reads List, and List starts a fetch: not
+// again, whatever the last one ended with, also where no age comes of it.
+#[test]
+fn a_source_is_not_fetched_again_and_again() {
+    for said in [r#"{"Failed":"Offline"}"#, r#"{"Done":false}"#] {
+        let apps = account("http://127.0.0.1:1/x");
+        let dir = fresh("loop");
+        let (script, tries) = (dir.join("worker"), dir.join("tries"));
+        let real = built("rouge-apps");
+        program(&script, &format!("in=$(cat)\ncase \"$in\" in\n*Refresh*) echo >> {0}; echo '{said}';;\n*) printf %s \"$in\" | {1} --answer;;\nesac", tries.display(), real.display()));
+        let mut service = fetching(apps, || false, false);
+        let inner = Arc::get_mut(&mut service).unwrap();
+        let limit = Limits { silence: Duration::from_secs(20), total: Duration::from_secs(60) };
+        inner.worker = Arc::new(Worker { program: script, apps: inner.worker.apps.clone(), one: limit, refresh: limit });
+        for _ in 0..10 {
+            listed(&service, Who::Software);
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        assert_eq!(std::fs::read_to_string(&tries).unwrap().lines().count(), 1, "{said}");
+    }
 }
 
 /// A service that fetches catalogues by itself.
@@ -2138,9 +2242,10 @@ fn a_missing_catalogue_is_fetched_when_it_is_read() {
     set(120);
     let refresh = json!({"method": "com.rougeos.Apps.Refresh", "parameters": {"source": SOURCE}}).to_string();
     assert_eq!(Slow::call(&service, Who::Software, &refresh).rest(), [json!({"parameters": {"step": "done", "changed": false}})]);
-    assert!(age() >= 100, "asked all the same: {} {:?}", age(), service.age(SOURCE));
+    assert!(age() >= 100, "asked all the same");
     // A day later it is.
     set(25 * 3600);
+    service.fetches.forget();
     assert_eq!(listed(&service, Who::Person).1, Some("fetching".into()));
     listed_until(&service, |(_, word)| word.is_none());
     assert!(age() < 60);
@@ -2153,7 +2258,7 @@ fn a_catalogue_that_cannot_be_fetched_says_why() {
     for (service, word) in [(fetching(gone(), || true, false), "offline"), (fetching(gone(), || false, true), "metered")] {
         assert_eq!(listed(&service, Who::Software), (None, Some(word.into())));
         assert_eq!(listed(&service, Who::Software), (None, Some(word.into())));
-        assert_eq!(service.fetches.failed_lately(SOURCE), None, "{word}");
+        assert_eq!(service.fetches.lately(SOURCE), None, "{word}");
     }
     // A source that hangs up on each that connects, and counts them.
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -2171,12 +2276,84 @@ fn a_catalogue_that_cannot_be_fetched_says_why() {
     // program asks again.
     assert_eq!(listed(&service, Who::Software).1, Some("failed".into()));
     let refresh = json!({"method": "com.rougeos.Apps.Refresh", "parameters": {"source": SOURCE}}).to_string();
-    let (why, asked) = (service.fetches.failed_lately(SOURCE).unwrap(), calls.load(Ordering::SeqCst));
+    let (why, asked) = (service.fetches.lately(SOURCE).unwrap().unwrap(), calls.load(Ordering::SeqCst));
     assert!(asked > 0);
     assert_eq!(Slow::call(&service, Who::Software, &refresh).rest(), [fails(&format!("{why:?}"))]);
     assert_eq!(calls.load(Ordering::SeqCst), asked);
     Slow::call(&service, Who::Person, &refresh).rest();
     assert!(calls.load(Ordering::SeqCst) > asked);
+}
+
+// A fetch of the service's own looks at the network when its turn comes, not
+// only when it got in line; one that a call asked for goes on. And while one is
+// under way, that is what is said of it.
+#[test]
+fn a_fetch_that_waited_looks_at_the_network_again() {
+    let service = fetching(account("http://127.0.0.1:1/x"), || false, false);
+    let network = service.jobs.network.clone();
+    let metered = |is: bool| std::fs::write(&network, format!(r#"{{"version":1,"metered":{is}}}"#)).unwrap();
+    let (go, held) = mpsc::channel::<()>();
+    service.refreshes.join(OTHER, move |_| Ok(held.recv().is_err())).unwrap();
+    // Gets in line behind it, on a connection that costs nothing yet.
+    service.fetch_old();
+    assert!(service.refreshes.is_under_way(SOURCE));
+    metered(true);
+    assert_eq!(listed(&service, Who::Software).1, Some("fetching".into()), "one under way");
+    drop(go);
+    let after = listed_until(&service, |(_, word)| word.as_deref() != Some("fetching"));
+    assert_eq!(after, (None, Some("metered".into())));
+    assert_eq!(service.fetches.lately(SOURCE), None, "no source was asked");
+    // Asked for by a call, it is fetched all the same.
+    let refresh = json!({"method": "com.rougeos.Apps.Refresh", "parameters": {"source": SOURCE}}).to_string();
+    Slow::call(&service, Who::Person, &refresh).rest();
+    assert!(service.fetches.lately(SOURCE).is_some());
+}
+
+// Offline as the fetch found it, and the network not yet known to be gone: not
+// again at the next List, nor on Software's word.
+#[test]
+fn a_fetch_that_found_no_network_is_not_repeated_at_once() {
+    let service = fetching(account("http://127.0.0.1:1/x"), || false, false);
+    service.fetches.ended(SOURCE, &Err(Reason::Offline));
+    assert_eq!(listed(&service, Who::Software).1, Some("offline".into()));
+    assert!(!service.refreshes.is_under_way(SOURCE));
+    let refresh = json!({"method": "com.rougeos.Apps.Refresh", "parameters": {"source": SOURCE}}).to_string();
+    assert_eq!(Slow::call(&service, Who::Software, &refresh).rest(), [fails("Offline")]);
+}
+
+// Nothing is left said of a source that is turned off, and what `List` says is
+// what its mark of the sources was made of.
+#[test]
+fn nothing_is_said_of_a_source_that_is_off() {
+    let service = fetching(account("http://127.0.0.1:1/x"), || true, false);
+    let apps = &service.worker.apps;
+    assert_eq!(listed(&service, Who::Person).1, Some("offline".into()));
+    let known = sources::of_image(&apps.folders);
+    let look = changed::look(&apps.account, &apps.state, &known);
+    assert_eq!(look.sources[0].fetch.as_deref(), Some("offline"));
+    sh(&apps.account, &format!("flatpak --user remote-modify --disable {SOURCE}"));
+    assert_eq!(listed(&service, Who::Person).1, None);
+}
+
+// How long List is held before it is answered, with ten sources.
+#[test]
+#[ignore]
+fn measure_the_look_for_old_catalogues() {
+    let apps = account("http://127.0.0.1:1/x");
+    for n in 1..10 {
+        let name = format!("s{n}");
+        add_source(&apps, &name, "http://127.0.0.1:1/x");
+        std::fs::write(apps.folders.others.join(format!("{name}.flatpakrepo")), "[Flatpak Repo]\nTitle=One\n").unwrap();
+    }
+    let service = fetching(apps, || true, false);
+    service.fetch_old();
+    let mut took: Vec<u128> = (0..200).map(|_| {
+        let start = Instant::now();
+        service.fetch_old();
+        start.elapsed().as_micros()
+    }).collect();
+    took.sort_unstable();
+    println!("ten sources: median {} us, 95th {} us, most {} us", took[100], took[190], took[199]);
 }
 
 #[test]
@@ -3206,7 +3383,7 @@ fn played_sharing(state: PathBuf, newer: &[&str], shared: &[&str], kept: Duratio
                     *back.lock().unwrap() = Some(word);
                     return;
                 }
-                let is_last = !matches!(word, Word::Came(_) | Word::Asks(_));
+                let is_last = !matches!(word, Word::Needs(_) | Word::Came(_) | Word::Asks(_));
                 let _ = line(&mut s, &word);
                 if is_last {
                     return;
@@ -3298,18 +3475,18 @@ fn jobs_run_one_by_one_and_can_be_cancelled() {
     assert_eq!(until(&jobs, &b, |_| true).step, JobStep::Waiting);
 
     // Cancelled while it downloads: its process ends, and what it got goes.
-    assert_eq!(jobs.cancel(&a), Ok(()));
+    assert_eq!(jobs.cancel(&a, false), Ok(()));
     until(&jobs, &a, |s| *s == JobStep::Cancelled);
     has_asked(&tasks, &["pull org.example.A", "clean false", "pull org.example.B"]);
-    assert_eq!((jobs.cancel(&a), jobs.cancel("1-1")), (Err(Reason::TooLate), Err(Reason::UnknownJob)));
+    assert_eq!((jobs.cancel(&a, false), jobs.cancel("1-1", false)), (Err(Reason::TooLate), Err(Reason::UnknownJob)));
 
     // In place: too late.
     say.send(Word::Pulled(part_of("B"))).unwrap();
     until(&jobs, &b, |s| *s == JobStep::Installing);
-    assert_eq!(jobs.cancel(&b), Err(Reason::TooLate));
+    assert_eq!(jobs.cancel(&b, false), Err(Reason::TooLate));
     // One that waits is cancelled at once, and never runs.
     let c = ask("C").unwrap();
-    assert_eq!(jobs.cancel(&c), Ok(()));
+    assert_eq!(jobs.cancel(&c, false), Ok(()));
     assert_eq!(until(&jobs, &c, |_| true).step, JobStep::Cancelled);
     say.send(Word::Placed { changed: true, restart: true }).unwrap();
     assert_eq!(until(&jobs, &b, is_end).step, JobStep::Done { changed: true, restart: true });
@@ -3317,12 +3494,12 @@ fn jobs_run_one_by_one_and_can_be_cancelled() {
     // All of them, while the sources are asked: at once, and nothing follows.
     let all = jobs.ask(Ask::All, By::Person).unwrap();
     until(&jobs, &all, |s| *s == JobStep::Preparing);
-    assert_eq!(jobs.cancel(&all), Ok(()));
+    assert_eq!(jobs.cancel(&all, false), Ok(()));
     assert_eq!(until(&jobs, &all, |_| true).step, JobStep::Cancelled);
     // And once more, to its part: that one is cancelled with it.
     let all = jobs.ask(Ask::All, By::Person).unwrap();
     until(&jobs, &all, |s| *s == JobStep::Downloading { percent: 0 });
-    assert_eq!(jobs.cancel(&all), Ok(()));
+    assert_eq!(jobs.cancel(&all, false), Ok(()));
     assert_eq!(until(&jobs, &all, is_end).step, JobStep::Cancelled);
     let parts: Vec<_> = jobs.list().jobs.into_iter().filter(|j| j.kind == JobKind::Update).map(|j| (j.id, j.step)).collect();
     assert_eq!(parts, [(Ok("org.example.A".into()), JobStep::Cancelled)]);
@@ -3441,7 +3618,7 @@ fn a_cancelled_job_does_not_go_on_with_what_came_before() {
     let own = jobs.ask(update_of("A"), By::Person).unwrap();
     // Cancelled when it has just begun.
     let (job, ask) = jobs.next().unwrap();
-    assert_eq!((&job, jobs.cancel(&job)), (&own, Ok(())));
+    assert_eq!((&job, jobs.cancel(&job, false)), (&own, Ok(())));
     say.send(PLACED).unwrap();
     assert_eq!(jobs.change(&job, &ask), JobStep::Cancelled);
     assert_eq!(*tasks.lock().unwrap(), Vec::<String>::new());
@@ -3463,7 +3640,7 @@ fn nothing_is_downloaded_for_an_update_that_was_stopped() {
         has_asked(&tasks, &["clean true", "place 1", "clean false"]);
     };
     stopped(&|jobs, _| assert!(jobs.set_updates(Updates::Off, &|| true).is_ok()));
-    stopped(&|jobs, all| jobs.cancel(all).unwrap());
+    stopped(&|jobs, all| jobs.cancel(all, false).unwrap());
 }
 
 #[test]
