@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T07:46Z
+updated: 2026-12-30T08:12Z
 blocked: Waiting for the owner to review the scrollbar in iteration 6 and for Kit T2738 to land the shared editor repair. The installed library check remains open.
 waiting: the owner
 parent: T118
@@ -179,3 +179,4 @@ Start with durable notes in one local library. Preserve library identity so a se
   - Kit’s Linux check kept the selection through pressing and dragging and sent the next key to the note. I checked types, all eight examples in both themes at 1× and 2× and 24 off-screen scrolling views. All 56 pictures matched the previous version byte for byte. I did not use a physical keyboard or mouse on the Mac.
 - 2026-12-30T07:46Z The preview tool flagged the older canvas branch. I checked the proposed patch from 113967d46b. The preview already has its 720 × 400 minimum and window wrapper alongside the later tab change. Reapplying it would conflict. Retaining the tested version.
 - 2026-12-30T07:46Z blocked: Waiting for the owner to review the scrollbar in iteration 6 and for Kit T2738 to land the shared editor repair. The installed library check remains open.
+- 2026-12-30T08:12Z Kit’s full scrollbar run 52701782827 at 7191a008fc passed. All 44 jobs that ran succeeded, including both processor types, both macOS jobs and the final judgment. The box image was skipped. The focus fix is already in iteration 6. The shared change still awaits landing in Kit.
