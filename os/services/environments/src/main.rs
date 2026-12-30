@@ -86,8 +86,6 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
         .serve_at(host::PATH, host::Development::new(runtime.join("rouge-environments/commands.sock")))?
         .allow_name_replacements(false)
         .replace_existing_names(false)
-        // A message is up to 126 MB: what is not yet taken up waits at the bus.
-        .max_queued(1)
         .name(NAME)?
         .build()
         .await?;

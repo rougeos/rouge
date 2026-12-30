@@ -1003,9 +1003,10 @@ def links(user, pw):
             time.sleep(0.5)
         return text
 
-    def make_environment(name, folder):
-        as_user(user, f"mkdir -p {folder} && echo f33-file > {folder}/file")
-        made = as_user(user, f"{F33_ENV} create --name {name} --image {F33_IMAGE} --folder {folder} 2>&1")[1]
+    def make_environment(name, folder, *more):
+        as_user(user, f"mkdir -p {folder} {' '.join(more)} && echo f33-file > {folder}/file")
+        named = " ".join(f"--folder {f}" for f in (folder, *more))
+        made = as_user(user, f"{F33_ENV} create --name {name} --image {F33_IMAGE} {named} 2>&1")[1]
         load = as_user(user, f"url=$({F33_ENV} socket {made}) && podman --url $url import {WORK}/f33.tar {F33_IMAGE} 2>&1",
                        timeout=300)
         return made, load
@@ -1015,7 +1016,7 @@ def links(user, pw):
     res["install"] = [as_user(user, f"flatpak install --user -y --noninteractive rouge-test {a} 2>&1", timeout=600)
                       for a in (F32_TALK, F33_OTHER)]
     res["image"] = f33_image(f"{WORK}/f33.tar")
-    env, res["load"] = make_environment("one", work)
+    env, res["load"] = make_environment("one", work, f"{work}-extra")
     res["env"] = env
     other_env = ""
     try:
@@ -1032,6 +1033,11 @@ def links(user, pw):
         res["command"] = inside(F32_TALK, f"cd {work} && flatpak-spawn --host --env=GIVEN=word sh -c "
                                           "'pwd; echo $GIVEN; cat file; exit 7'")
         res["folder"] = inside(F32_TALK, f"cat {work}/file")
+        # Started in a folder that is not the first, by the app's own name for it.
+        res["cwd"] = inside(F32_TALK, 'cd "$HOME/user/f33-extra" && flatpak-spawn --host pwd')
+        # A command that ends at once, many times: none is told before it has a number.
+        res["at_once"] = inside(F32_TALK, "n=0; while [ $n -lt 200 ]; do flatpak-spawn --host true || break; "
+                                          "n=$((n+1)); done; echo ran=$n", timeout=600)
 
         # The app's record, where the link is: not seen and not written.
         record = f"{home}/apps/{F32_TALK}/rouge-link"

@@ -196,6 +196,8 @@ def judge_links(ln):
         and "outside-file" not in said("swapped"),
         "another_app": refused("other") and no_folder("other_folder"),
         "signal": "got-term" in said("signalled") and rc("signalled") == 3,
+        "folder_it_started_in": rc("cwd") == 0 and lines("cwd")[-1].endswith("/user/f33-extra"),
+        "ends_at_once": "ran=200" in said("at_once"),
         "large_call": rc("large") != 0 and "the command is too long" in said("large")
         and bool(ln.get("heard")) and ln.get("heard") == ln.get("heard_after"),
         "other_goes_on": "ended=" in str(ln.get("first_ended", "")) and "ended=0" not in str(ln.get("first_ended", ""))
@@ -1280,7 +1282,8 @@ def part_fp():
            "environment's container, in the folder it was in, with its variable and exit code, a signal of the app's "
            "reaches it, and the app has the folder; it can neither see nor write its own link; a folder swapped "
            "for a link between Flatpak's look and its mount is still the folder that was looked at; another app that asks is refused and has no folder; after a rename "
-           "and after a restart of the service and the engine it still runs there; a call longer than a command may be, "
+           "and after a restart of the service and the engine it still runs there; a command started in a folder of the environment that is not its "
+           "first runs there; 200 commands that end at once are each told as ended; a call longer than a command may be, "
            "from an app with no link, is refused and the service goes on; with two environments linked and one taken "
            "away, the command in the other goes on; unlinked while its environment starts, a command does not run; "
            "unlinked while a command runs, the "
