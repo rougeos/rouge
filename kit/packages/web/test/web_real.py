@@ -149,9 +149,9 @@ def errors(base, refused):
             a.inspect.act("refused")
             a.inspect.act("go")
             holds("replaced", (f"{base}/two", "-", "-"))
-            # Nothing comes to show a failure, so the document stays and nothing is said to have failed over it.
+            # To a scheme that nothing opens: the engine shows its page for that too.
             a.inspect.act("astray")
-            holds("only-where-shown", (f"{base}/astray", "-", "-"))
+            holds("unknown-scheme", (f"{base}/astray", "nope://other.example/", "-"))
         finally:
             a.stop()
 
