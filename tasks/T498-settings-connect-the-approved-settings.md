@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T07:06Z
+updated: 2026-12-30T07:57Z
 blocked: Waiting for the owner to review Devices on the Same Network on the Checkers page. The separate PC checks still need the lab visit.
 waiting: the owner
 parent: T118
@@ -422,3 +422,4 @@ Kit is designing the layout in T372. Start with one real setting or status, such
 - 2026-12-30T05:15Z blocked: Waiting for the owner to review Devices on the Same Network on the Checkers page. The separate PC checks still need the lab visit.
 - 2026-12-30T07:05Z OS confirmed image 30 is on the test PC after the update. Asked for the saved app permissions and Files checks at the next desktop visit in the OS lab slot. Sound can go with the routine hardware check.
 - 2026-12-30T07:06Z OS will check Settings and Files together after image 31 passes and reaches the PC. That image includes T776’s focus repair, T2544 and T2661. This avoids repeating the Files visit. No hour is set.
+- 2026-12-30T07:57Z Updated the Apps plan and the PC checklist for the shared image 31 visit. I checked that the new candidate c4a7643989 still pins Files and Settings to desktop 77. Run 52696776991 was cancelled after an arm64 failure. Its replacement 52700542398 is in progress. The PC still runs image 30.

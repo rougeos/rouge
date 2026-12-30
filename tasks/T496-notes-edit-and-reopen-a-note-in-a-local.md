@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T07:11Z
-blocked: Waiting for the owner’s review of the editor scrollbar in iteration 5. The shared control needs T2738 on main. The installed library check remains open.
+updated: 2026-12-30T08:12Z
+blocked: Waiting for the owner to review the scrollbar in iteration 6 and for Kit T2738 to land the shared editor repair. The installed library check remains open.
 waiting: the owner
 parent: T118
 preview: canvas kit/t2738-notes: Apps/Notes/Local library; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Long note at minimum size; Apps/Notes/Unsaved changes at minimum size
@@ -47,6 +47,10 @@ Start with durable notes in one local library. Preserve library identity so a se
   - Close the old preview and choose Open Preview again to load the new editor. In Long note at minimum size, scroll to both ends, then hide the list and try again. Does the bar look right?
   - the canvas around it is older than main's
 - 2026-12-30T07:11Z agent: In this preview, dragging or clicking the scrollbar can interrupt typing. Click back in the note to continue. Kit is checking a fix.
+- 2026-12-30T07:34Z agent, state: Kit fixed the interruption while typing. I’m rebuilding the preview with that fix. The old version is still available while it builds.
+- 2026-12-30T07:46Z agent, iteration 6: Does the scrollbar feel right now, including when you go back to typing?
+  - Please close the old preview and reopen it. In Long note, select some text and drag the scrollbar. Your selection should stay put, and you should be able to type without clicking back into the note. The layout is unchanged.
+  - the canvas around it is older than main's
 
 ## Done when
 
@@ -167,3 +171,12 @@ Start with durable notes in one local library. Preserve library identity so a se
   - The editor’s standard bar appeared inside the right edge and cleared both rounded corners. There is no app-specific inset. Hand scrolling and dragging the thumb still need an interactive check.
 - 2026-12-30T07:07Z blocked: Waiting for the owner’s review of the editor scrollbar in iteration 5. The shared control needs T2738 on main. The installed library check remains open.
 - 2026-12-30T07:11Z Kit found in a Linux check that pressing or dragging the scrollbar can take focus away from the editor. I added a note to iteration 5. Waiting for Kit to verify its framework fix before building a new preview module.
+- 2026-12-30T07:34Z unblocked: Kit verified that pressing or dragging the scrollbar keeps the editor’s focus, caret and selection. Apply that change to the Notes preview and check the matching module.
+- 2026-12-30T07:35Z The one-file scrollbar change is at 92dd61497d on the Notes module branch. The hosted Mac build is 52704093020. The owner can still use iteration 5 until the new module is verified.
+- 2026-12-30T07:35Z blocked: Waiting for the Mac module in run 52704093020 to recheck the editor and replace the preview.
+- 2026-12-30T07:44Z unblocked: Hosted Mac run 52704093020 passed at 92dd61497d in 9 min 42 s. I’ll verify the branch-specific module, then check the same Notes views with it.
+- 2026-12-30T07:46Z The Notes preview now runs at 1df282fc42 with the module from run 52704093020. The module’s stamp matches the branch and inputs. Only the editor focus change was added to iteration 5.
+  - Kit’s Linux check kept the selection through pressing and dragging and sent the next key to the note. I checked types, all eight examples in both themes at 1× and 2× and 24 off-screen scrolling views. All 56 pictures matched the previous version byte for byte. I did not use a physical keyboard or mouse on the Mac.
+- 2026-12-30T07:46Z The preview tool flagged the older canvas branch. I checked the proposed patch from 113967d46b. The preview already has its 720 × 400 minimum and window wrapper alongside the later tab change. Reapplying it would conflict. Retaining the tested version.
+- 2026-12-30T07:46Z blocked: Waiting for the owner to review the scrollbar in iteration 6 and for Kit T2738 to land the shared editor repair. The installed library check remains open.
+- 2026-12-30T08:12Z Kit’s full scrollbar run 52701782827 at 7191a008fc passed. All 44 jobs that ran succeeded, including both processor types, both macOS jobs and the final judgment. The box image was skipped. The focus fix is already in iteration 6. The shared change still awaits landing in Kit.

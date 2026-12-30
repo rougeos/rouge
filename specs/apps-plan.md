@@ -6,11 +6,11 @@
 
 **Installed on image 24.** Both the launcher and the shortcut list opened the front Files window’s folder with nothing selected (T1709). The active output name matched in Settings, the sound menu and the sound server (T498, T2477).
 
-**Next installed checks.** On the test PC with image 28 or later, check the File menu (T2369), Rename from the item menu (T2536), the focus ring and Return in Favorites (T2560, T776). Check saved microphone and identity choices in Settings (T498, T2559). Image 28 pins Files, Settings and Task Manager to `5d1470103d` (desktop 72). Check ejecting an external disk (T2031), New Window placement (T2589) and recovery after a service restart (T2609).
+**Next installed checks.** The test PC runs image 30 with desktop 75. Once image 31 passes and reaches the PC, OS will check Settings and Files in one visit. First confirm that the saved microphone and identity choices survive an apps service restart (T498, T2559). Then check the File menu (T2369), Rename from the item menu (T2536), the focus ring and Return in Favorites (T2560). Image 31 includes the focus fix (T776).
 
-**Image 30 TEST on arm64.** Changing the identity permission in Settings survived reopening and updating an app (T2559). Both switches recovered after the apps service restarted. An interrupted change needed a new press. Reinstalling the same build made the launcher ask again (T498). The test PC is on image 29 after the signed update. Coordinate a single desktop visit with OS after image 30 reaches the PC. Use 4 GiB for VM trials through image 30 (T1542).
+**Image 30 TEST on arm64.** Changing the identity permission in Settings survived reopening and updating an app (T2559). Both switches recovered after the apps service restarted. An interrupted change needed a new press. Reinstalling the same build made the launcher ask again (T498). Use 4 GiB for VM trials through image 30 (T1542).
 
-Desktop 77 landed at `904a450a45`. The image 31 candidate (`9ec3ddf13f`) pins that revision. Check first launch and Quit in Task Manager (T506, T2648, T2544) and the Software update trial (T2661) on both architectures.
+Image 31 pins Files, Settings and Task Manager to desktop 77 (`904a450a45`). Check first launch and Quit in Task Manager (T506, T2648, T2544) and the Software update trial (T2661) on both architectures.
 
 The [board](14-task-board.md) holds evidence and outstanding work. The [app list](17-first-party-apps.md) records the product scope.
 
@@ -18,7 +18,7 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 
 ## Order of work
 
-1. **Open Terminal in a development environment (T507, T2349).** The trial client reattached to the same shell and recovered 120 lines in a test sandbox on x86_64 (T826, T2354, T2722). The client now connects Kit’s terminal control to the two-way stream (T2721, T2723). Check it in a window with keyboard input and Ghostty’s text engine (D483). OS is building the engine for arm64 first (T2734).
+1. **Open Terminal in a development environment (T507, T2349).** The trial client reattached to the same shell and recovered 120 lines in a test sandbox on x86_64 (T826, T2354, T2722). The client now connects Kit’s terminal control to the two-way stream (T2721, T2723). Check it in a window with keyboard input and Ghostty’s text engine (D483). The arm64 engine built from source passed 77 of 79 Kit cases, matching the release build’s count. Check the engine on 16 KiB pages and on x86_64 (T2734).
 
    The installed app needs the OS grant planned for image 32 (T2722) and Kit’s package declaration (T2723). Wait for the end of replay before accepting input. Confirm that typing, resizing and reattaching after closing the window preserve the running program and its history. Show a stopped or missing environment without falling back to a host shell (D502). Coordinate new windows with Kit (T742).
 
@@ -36,6 +36,8 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 
 3. **Check Files on the installed desktop with OS.** Verify external drives (T2031) and the system chooser (T659, T935) on arm64. Both close orders passed on desktop 64 (T1490, T1706). Check which window receives commands from the menu bar (T2369) and whether a new window hides another completely (T2589). Compare saved records after manual launch, session restore, explicit Close and crash recovery (T1678). Check thumbnail reuse across sign-out, the cache limit and eviction order (T1735). Verify access and storage before enabling Trash and Put Back (T1451).
 
+   **On the Air (image 28).** Keep the current window intact when opening a folder from the dock (T2760). Give a new window the front browser’s size and a separate position. With none open, keep the last closed window’s size and position (T2769, D245). Coordinate Quit and the dock indicator with Kit (T2754). Review a smaller Large Icons grid (T2758) and naming a new folder in place (T2759) with the owner.
+
    **Closing Files under memory pressure (T2680, OS T518).** Keep Files out of automatic shutdown. On main, Files now reports Home edits and pending transfer results through completion (T2682, `de354d3bd0`). With Kit’s request to exit when idle (T2681), check refusal during writes, safe exit and a simultaneous launch on both architectures.
 
    **Next Files change after desktop 72 (T2370).** Someone with a full disk may need Files to make room. If the requested folder is readable but the window can’t be saved, offer [a temporary window or Retry](16-files-app.md#window-state). Review both choices, then check that reopening can save again without repeating any file operation. A newer database still requires a compatible version of Files.
@@ -50,6 +52,8 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 5. **Install, launch and update an app.** Use Software as the first package for the image installation (T2397, T515). Start it from the launcher and check catalog reads on arm64 and x86_64 (T2069). Check installation, updates and removal with the separate grant OS plans for image 32 (T516). Follow Software from search through the permission page to install (T508, T851). Open the app from Files (T771). Under [D448](../decisions/D448-every-app-has-a-home-of-its-own.md), warn before deleting documents in an app’s Home. With private Homes on disk (T2297), compare Save and reopen through an app’s own dialog and through Files (T1082). Check that Show App Data still reveals documents after removing only the app and Settings counts them once (T802). Check the installed inventory and restart advice after a shared browser update (T1662, T2277). Open Settings from the related system control (T372, T498). Check real power changes, default viewers after restart (T645) and automatic update preferences (T852).
 
    **First catalog download (T508, T516, T2729).** The service starts fetching when Software asks for the list. Keep a matching saved catalog visible while offline or after a failed attempt. On a metered connection, wait for a person to choose Load Anyway. Opening a second window or receiving a change notice must never make that choice.
+
+   In the same preview, show the permissions an installed app gets by default. Software cannot see the person’s answers. Direct people to Settings for their choices. Check that a missing answer never appears as a refusal.
 
    **After removal (OS T770, Kit T1331).** Desktop 76 supplies [app change notices and a fresh reading](../kit/docs/changes/2026-12-29-T1331.md). An unknown running state cannot establish that an app closed. OS accepted app records for image 31. During installation or after scanning 2,000 entries, the service may be unable to tell whether an app has data. Keep the warning whenever data may exist. On removal, keep the data and check that Files moves the app from Installed to Uninstalled. Verify the document separately from the saved app record.
 
@@ -66,13 +70,15 @@ After approval, check [local playback](../kit/docs/video.md) from a read-only do
 
 **When a service restarts (T2609, T2574).** Image 27 can close a waiting call. Resume the Settings automatic updates watch and interrupted Software catalog reads after a pause. Discard incomplete results and stop when the reader leaves. Never repeat a setting change or an install. Coordinate the shared desktop checks with Kit T2608.
 
-On image 29, leave App Permissions open during a service restart (T2618). Verify that the current installation’s microphone and identity choices return. If a check before saving was interrupted, verify that only a fresh press can save (T498).
+On the test PC, leave App Permissions open during the service restart (T2618). Verify that the current installation’s microphone and identity choices return. If a check before saving was interrupted, verify that only a fresh press can save (T498).
 
 Revise the first setup preview (T497). Use the lock screen’s Accessibility menu, show the Wi-Fi password step and let people find a time zone by a nearby city such as San Francisco. Center the recovery check and the appearance choices. Show the selected wallpaper, visible accent colors and Light and Dark previews. Kit reviews the shared avatar border (T2594) and compares lock screen controls (T2595) separately.
 
 While installed checks wait, keep the approved Notes toolbar with Search and New Note above the shared sidebar and single editor (T496, T791, T1593). The first paragraph supplies the title. Check the editor’s standard scrollbar while scrolling a long note at both window sizes, with the list visible and hidden. It should clear the rounded corners of the content panel (T2336, T2738). Use temporary notes for this design round. Keep conversion of existing libraries separate (T2241).
 
 Settings opens on the test PC from the launcher, dock and system menu (T2387). On a clean install, change a live setting and compare Power and Sound with the desktop controls (T498). Check that missing hardware and an unavailable service look different. Ship working pages while the visual review in T372 continues.
+
+Show the current Wi-Fi IP address in Settings on the Air (T2757). Check that the address belongs to the joined network and disappears on disconnect, even with a cable connected.
 
 Open the matching Settings page from each menu bar status menu (T2533, T498). Kit owns the menu items and shared link names. Apps adds Wi-Fi, Bluetooth and Keyboard in that order and enables each item with its page. Check each link at launch and in an existing window, including when a search hides the destination. Preserve window size and restore the last page on an ordinary launch.
 
