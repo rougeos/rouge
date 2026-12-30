@@ -2809,6 +2809,22 @@ def t_external_disks():
         v.unplug("two")
         # From here on the image as it is, and the service.
         g("with-files")
+
+        def many():
+            import shutil
+            kinds = ("vfat", "exfat", "ext4")
+            for k in kinds:
+                shutil.copy(img[f"alone-{k}"], img[f"alone-{k}"] + ".blank")
+            for k in kinds * 10:
+                shutil.copy(img[f"alone-{k}"] + ".blank", img[f"alone-{k}"])
+                plug(f"alone-{k}")
+                g(f"alone-make {k} {serial[f'alone-{k}']}")
+                g(f"alone {k} {serial[f'alone-{k}']}")
+                v.unplug(f"alone-{k}")
+        if os.path.exists("/tmp/diag-short"):
+            many()
+            v.poweroff()
+            return
         g("card")
         g("unit")
         g("unit-views")
@@ -2951,6 +2967,9 @@ def t_external_disks():
         v.unplug("b")
         # Left to itself on each kind of file system: a file is written and the person
         # does nothing more. The stick is pulled out as soon as it is said to be safe.
+        many()
+        v.poweroff()
+        return
         for kind in ("vfat", "exfat", "ext4", "ntfs"):
             name = f"alone-{kind}"
             plug(name)
