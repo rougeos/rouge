@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T15:56Z
-blocked: Waiting for the arm64 diagnostic, due by 16:11 UTC. Compare the file identity and the window state before any repeat on x86_64.
+updated: 2026-12-30T16:02Z
+blocked: Waiting for gh-52787034386 on arm64. Check Ctrl+W and restoration against the active surface, then check the same-name conflict and the remaining interactions. Read by 16:17 UTC.
 parent: T117
 preview: canvas kit/t797-rows: Apps/Files/Copy and move; Apps/Files/Copy and move — sidebar; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — folder
 priority: high
@@ -392,3 +392,7 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
 - 2026-12-30T15:56Z unblocked: Both processors passed all 546 tests. In each window Cancel left no request. Copy To showed Target selected and Choose Folder enabled, then no progress appeared in six seconds. Neither database had a transfer. Check the live window before waiting for idle and measure whether the file system supplies identities.
 - 2026-12-30T15:56Z Started gh-52785957244 on arm64 with the same app sources and the README correction. Capture the window a quarter second after Choose Folder, before the idle wait, and ask the same native module to identify Home, Copy.txt and Target.
 - 2026-12-30T15:56Z blocked: Waiting for the arm64 diagnostic, due by 16:11 UTC. Compare the file identity and the window state before any repeat on x86_64.
+- 2026-12-30T15:59Z unblocked: The native module identified Home, Target and Copy.txt. Choose Folder still had focus after the press. My driver clicked about 130 ms after selecting the folder. Kit ignores confirmations during the first 500 ms a window has focus. Repeat after the full interval.
+- 2026-12-30T15:59Z blocked: Waiting for gh-52786534137 on arm64. The driver now gives the focused chooser 650 ms before confirming and checks that it closes. Read by 16:14 UTC.
+- 2026-12-30T16:02Z unblocked: On gh-52786534137, the delayed press confirmed the folder. Real Copy and Move both committed their bytes. Each saved result survived the row clearing. The next driver step wrongly treated the default window ID as the focused window. The transfer report showed active and the browser showed inactive. Use each window’s focus report.
+- 2026-12-30T16:02Z blocked: Waiting for gh-52787034386 on arm64. Check Ctrl+W and restoration against the active surface, then check the same-name conflict and the remaining interactions. Read by 16:17 UTC.

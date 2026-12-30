@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T15:54Z
+updated: 2026-12-30T16:04Z
 blocked: Waiting for full run 52785374414 and the installed image 33 trial on the Air. Check first paint, offline address correction and Back. Keep personal accounts out until T2732 and T2783 are verified together.
 parent: T118
 priority: high
@@ -295,3 +295,5 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-30T15:53Z unblocked: I read run 52783687375 on 5e2d34eae8. Both unit suites and both screen suites passed on desktop 81. Only tasks changed on main in the meantime. Landing the joint change now.
 - 2026-12-30T15:53Z Cosmos landed alongside Software at f148979be1. The WebView and engine sources match the tested T2774 and T2777 revisions. Sent OS the common commit. A failed address stays available for correction.
 - 2026-12-30T15:54Z blocked: Waiting for full run 52785374414 and the installed image 33 trial on the Air. Check first paint, offline address correction and Back. Keep personal accounts out until T2732 and T2783 are verified together.
+- 2026-12-30T16:00Z OS confirmed that image 33 at 231cdf883a pins f148979be1. Full run 52786450312 has started. Cosmos has no folder grant, upload chooser or download handling. This trial covers local articles, offline correction, Back and first paint.
+- 2026-12-30T16:04Z Filed Kit T2799 against its planned download work. Reproduce a page starting a download, opening another tab and closing itself in the live engine. The earlier T2097 model cannot demonstrate file delivery. No new folder access requested.

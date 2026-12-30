@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T15:54Z
-blocked: A real Open or Save needs an installed test image with T1701, T935 and the Files listener enabled together. On both architectures check cold and warm requests, Quick Look failures, independent callers, cancellation, mixed access and Save with File Type and Replace.
+updated: 2026-12-30T16:04Z
+blocked: Waiting for OS to pair the Files listener and desktop provider in a local VM with T1701 and T935. Check cold and warm Open, mixed access, Cancel, Save and Replace. Registration stays off in public images.
 parent: T651
 preview: canvas kit/t659-save-layout: Save with File Type; Save with Name Above; Save in Downloads; Simple Save with File Type; Save Dialog Unavailable; File Not Delivered; Open a Mixed Selection; Open an Editable File; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
 priority: high
@@ -639,3 +639,9 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-30T15:48Z blocked: A real Open or Save needs an installed test image with T1701, T935 and the Files listener enabled together. On both architectures check cold and warm requests, Quick Look failures, independent callers, cancellation, mixed access and Save with File Type and Replace.
 - 2026-12-30T15:48Z assigned: apps-coordinator
 - 2026-12-30T15:54Z Corrected the Files README on the integration branch at 681363a158. Verified the request adapter already advertises access and returns the person’s Open choice. Only the local picker accepts folders. Asked OS and Kit to coordinate the installed trial before enabling the listener.
+- 2026-12-30T16:00Z unblocked: OS offered a local VM trial. Prepare a local branch from the image 33 revision with just the approved Open and Save changes and the Files listener. Keep the public entry point unchanged.
+- 2026-12-30T16:02Z The local trial branch applies the two approved Files commits on f148979be1. The listener builds and types pass. Adding it uncovered a missing export in the launch test host. The extracted plural translation also needs the reviewed drafts from the combined branch.
+- 2026-12-30T16:03Z Prepared a signed local branch on the image 33 app revision for OS to test in a VM. Only Files changed. Types, both translation checks and the 704 KiB build passed. The four focused suites passed 166 tests on macOS and skipped 17, including the Linux listener. I sent OS the revision and trial steps.
+- 2026-12-30T16:03Z blocked: Waiting for OS to pair the Files listener and desktop provider in a local VM with T1701 and T935. Check cold and warm Open, mixed access, Cancel, Save and Replace. Registration stays off in public images.
+- 2026-12-30T16:04Z OS accepted the local revision. The arm64 VM trial will include two callers at once, the caller closing, keyboard use and failure to start Files. No change to public images.
+- 2026-12-30T16:04Z The dialogs are tried locally.

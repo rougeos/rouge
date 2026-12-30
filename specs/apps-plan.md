@@ -18,11 +18,11 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 
 ## Order of work
 
-**Desktop 81 and image 33 (December 30).** Desktop 81 landed at `c0b80c9d85`. Its dock responds across the full height of an item (T2790). Software and Cosmos landed together at `f148979be1`, the common revision sent to OS for image 33. Both Linux architectures passed the Apps unit and screen checks. Verify the installed packages before closing T851 and T503.
+**Desktop 81 and image 33 (December 30).** Desktop 81 landed at `c0b80c9d85`. Its dock responds across the full height of an item (T2790). Software and Cosmos landed together at `f148979be1`, the common revision in the image 33 build (`231cdf883a`). Both Linux architectures passed the Apps unit and screen checks. Verify the installed packages before closing T851 and T503.
 
 1. **Open Terminal in a development environment (T507, T2349).** The trial client reattached to the same shell and recovered 120 lines in a test sandbox on x86_64 (T826, T2354, T2722). Desktop 80 includes Kit’s two-way stream (T2723). If a reconnect reply goes missing, the client checks the session list before retrying once with the same session.
 
-   Review the first Terminal design in T507. The session picker and shell use sample data with Ghostty’s text engine (D483). All four arm64 input checks passed, and both views drew in light and dark on macOS (T2721). Check the packaged engine on 16 KiB pages and on x86_64 (T2734).
+   Review the first Terminal design in T507. The session picker and shell use sample data with Ghostty’s text engine (D483). All four arm64 input checks passed, and both views drew in light and dark on macOS (T2721). The image 33 build includes the terminal engine. Check the installed package on 16 KiB pages and on x86_64 (T2734).
 
    Check that the packaged Terminal gets the image 32 session grant (T2722, T2723). Wait for the end of replay before accepting input. In a disposable environment, print 120 numbered lines and check the final line. Resize the window and compare the rows and columns reported by the shell. Scroll back, select a middle line and copy it into a test field. Close the window while a foreground program waits for input. Reattach, finish that program and verify its output and the earlier history. Show a stopped or missing environment without falling back to a host shell (D502). Coordinate new windows with Kit (T742).
 
@@ -38,7 +38,7 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 
    The prebuilt engine is limited to test and development images (D570). For desktop 82, OS must ship the page sandbox helper and launcher (T2783) before or alongside Kit’s protection (T2732). Without them, packaged Cosmos cannot display a page. Check the installed versions together on the Air with 16 KiB pages (T1662, T1674). Keep personal accounts out until page isolation is verified on that image. Then check that an update preserves the profile (T2378).
 
-   The [first window](17-first-party-apps.md#cosmos) followed a link and went Back on Linux arm64, Linux x86_64 and Apple silicon macOS. On both Linux targets, the development window kept the page and history through a layout change (T2685), kept two profiles’ cookies separate (T2686) and copied text to another app (T2342). Check that cookies survive reopening, downloads reach Files and a link can open in another tab.
+   The [first window](17-first-party-apps.md#cosmos) followed a link and went Back on Linux arm64, Linux x86_64 and Apple silicon macOS. On both Linux targets, the development window kept the page and history through a layout change (T2685), kept two profiles’ cookies separate (T2686) and copied text to another app (T2342). Check that cookies survive reopening and a link can open in another tab. Image 33 gives Cosmos no folder access. Check a download when its tab closes with Kit’s live engine (T2097, T2799) before choosing how to save the file in Downloads. Uploads need the system chooser.
 
    Review all four combinations of tab placement and address entry (T2058). Check horizontal sidebar swipes with Kit (T2061). The [browser study](cosmos-comparison.md) and Favorites comparison (T2189, T2064) separate open choices from the requested controls. Easels are excluded.
 
@@ -176,7 +176,7 @@ With the desktop 67 refusals installed, test [replacement on a full NTFS drive](
 
 Use Kit’s shared field error (T1900) for refused names in New Folder and both Save layouts (T2419). Check that the field regains focus without moving the buttons. Keep disk and service failures visible when focus moves.
 
-The Files branch accepts the Open access choice. Copy To and Move To use the local folder picker. Requests from other apps remain off. Test the Files listener, the desktop’s FileChooser provider and its visible failure notice together with the portal front end (T659, T935, T1701, T2782).
+The Files branch accepts the Open access choice. Copy To and Move To use the local folder picker. Requests from other apps remain off. OS is checking a separate local build in an arm64 VM (T659). Test two callers, cancellation, mixed access, Save and Replace. Check the desktop’s visible failure notice and the portal front end together before enabling the provider (T935, T1701, T2782).
 
 Image 24 asks about the microphone when an app starts recording (T2299). Desktop 71 lets people change a saved yes or no in Settings (T2569, T498). On the installed desktop, verify that the switch stays hidden until the first answer and that changing it leaves the app’s other permissions intact.
 
