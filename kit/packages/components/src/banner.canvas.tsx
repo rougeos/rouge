@@ -37,7 +37,7 @@ const MESSAGES: Record<Change, Record<Words, string>> = {
     Long: "Your last change could not be saved. Your text is still here. Keep this window open until it is saved.",
   },
   "Changed elsewhere": {
-    Short: "Changed elsewhere. Your text is still here.",
+    Short: "Changed elsewhere. Yours is still here.",
     Long: "This note was changed somewhere else while you were editing it. Your text is still here. Save a copy to keep both.",
   },
 };
@@ -90,9 +90,9 @@ const Strip = tiwi(Row)`
   items-center
   gap-2
   ps-3
-  pe-2
-  py-2
-  bg-notice-fill
+  pe-1.5
+  py-1.5
+  bg-fill-1
   border-b-[0.5px]
   border-line-1
   enter-standard-blur
@@ -112,11 +112,12 @@ const Float = tiwi(Column)`
 `;
 
 const Card = tiwi(Row)`
+  max-w-full
   items-center
   gap-2
   ps-3
-  pe-2
-  py-2
+  pe-1.5
+  py-1.5
   bg-surface-1
   dark:bg-surface-2
   ring-[0.5px]
@@ -147,13 +148,17 @@ const Sign = tiwi.view`
 
 const Message = tiwi.text`
   min-w-0
+  shrink
   text-sm
   text-primary
   whitespace-normal
 
   ${{
     fills: "flex-1",
-    quiet: "text-xs text-secondary",
+    quiet: `
+      text-xs
+      text-secondary
+    `,
   }}
 `;
 
