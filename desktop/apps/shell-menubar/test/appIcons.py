@@ -397,8 +397,6 @@ def icons():
         check("app-icons.the-next-opening-of-a-silent-one-has-force-quit", then[:2] == ["open", "quitByForce"], {"rows": then})
 
         chat.tell({"menuAt": "/menu", "slow": 0}, "set")
-        chat = b.anew(chat)
-        b.icon(chat, Menu={"path": "/menu"})
         b.menu("Chat")
         wait_for(lambda: b.all_rows("Chat") == ALL, 5, 0.05)
         first_rows, picked = b.all_rows("Chat"), b.pick("Chat", "row:6")
