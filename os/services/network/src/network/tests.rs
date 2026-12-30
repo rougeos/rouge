@@ -5,7 +5,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
-use std::os::unix::fs::MetadataExt as _;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::{Arc, Mutex};
 use std::sync::mpsc::channel;
@@ -123,6 +122,9 @@ struct World {
     /// The attempt whose end comes a little later.
     due: Option<String>,
 }
+
+/// Puts one object's interface into what the stand-in says it manages.
+type Add<'a> = dyn FnMut(&str, &str, &[(&'static str, Value<'static>)]) + 'a;
 
 fn station(name: &str, flags: u32) -> Station {
     let password = (flags & (PASSWORD | STRONG) != 0).then_some(RIGHT);
@@ -261,7 +263,7 @@ impl World {
             all.entry(object(path).into()).or_default().insert(interface.into(), of);
         };
         // A port's settings of each kind, and which object the port names.
-        let config = |add: &mut dyn FnMut(&str, &str, &[(&'static str, Value<'static>)]), kind: u8, port: u8, all: &[&'static str]| {
+        let config = |add: &mut Add, kind: u8, port: u8, all: &[&'static str]| {
             let data: Vec<HashMap<String, Value>> = all.iter().map(|a| HashMap::from([("address".into(), Value::from(*a)), ("prefix".into(), Value::from(24u32))])).collect();
             let path = format!("{TOP}/IP{kind}Config/{port}");
             add(&path, &format!("{NM}.IP{kind}Config"), &[("AddressData", data.into())]);
