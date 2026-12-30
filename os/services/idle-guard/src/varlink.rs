@@ -363,7 +363,7 @@ mod tests {
         assert_eq!(call(get, true), reply(r#"{"parameters":{"battery":300,"plugged":0,"may_set":true}}"#));
         let charge = r#"{"method":"com.rougeos.Sleep.GetCharge"}"#;
         assert_eq!(call(charge, false), reply(r#"{"parameters":{"low":false,"off_percent":3,"on_battery":false}}"#));
-        shared.charged(true, Some(Charge { percent: 8.4, minutes: Some(20), charger: false }), true);
+        shared.charged(true, Some(Charge { percent: 8.4, minutes: Some(20), charger: false, drains: true }), true);
         assert_eq!(call(charge, false), reply(r#"{"parameters":{"low":true,"minutes":20,"off_percent":3,"on_battery":true,"percent":8}}"#));
         assert_eq!(call(r#"{"method":"com.rougeos.Sleep.WatchCharge","more":true}"#, false), Answer::WatchCharge);
         for bad in [put("{}"), put(r#"{"battery":0}"#), put(r#"{"battery":600,"plugged":1}"#),
