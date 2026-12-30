@@ -963,7 +963,15 @@ def alone(kind, serial):
     it. Ends the moment the disk is said to be safe, for the host to pull it out."""
     d, a = plugged(serial)
     mb = ALONE[kind][2]
-    wait(lambda: rests(a)[0] == "closed", 30)  # the file system, just made, is known to the service
+    if wait(lambda: rests(a)[0] == "closed", 30) is None:  # the file system, just made, is known to the service
+        print("DIAG NOT SEEN", kind, shown(of(ANN, "disks", a)))
+        for what in (f"udevadm info /dev/{d}1 | grep -E 'ID_FS|SEQNUM|USEC'", f"blkid -p /dev/{d}1", f"udisksctl info -b /dev/{d}1",
+                     f"udisksctl info -b /dev/{d} | head -30",
+                     "journalctl -b -u systemd-udevd -u udisks2 -u rouge-disks --no-pager -o short-monotonic | tail -30",
+                     "busctl tree org.freedesktop.UDisks2 --list | grep block"):
+            print("DIAG $", what)
+            for line in sh(what)[1].splitlines()[-60:]:
+                print("DIAG  ", line[:200])
     say(f"alone-{kind}-disk", "ann's file before it", shown(of(ANN, "disks", a)))
     p = call(f"alone-{kind}-open", ANN, "Open", volume=f"{a}-p1", rests=True)[1].get("folder", "")
     say(f"alone-{kind}-file", "ann: writes a file there", person(ANN, "big", f"{p}/rested.bin", mb)[1])

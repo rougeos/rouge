@@ -2804,6 +2804,7 @@ def t_external_disks():
             shutil.copy(img[f"alone-{k}"] + ".blank", img[f"alone-{k}"])
             plug(f"alone-{k}")
             g(f"alone-make {k} {n}")
+            g(f"alone {k} {n}")
             v.unplug(f"alone-{k}")
         for i in range(0):
             plug("alone-ext4")
