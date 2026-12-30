@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-27
-updated: 2026-12-29T23:40Z
+updated: 2026-12-30T00:04Z
 blocked: At work: a change of person, first by the account service alone, then with both people's programs going on (pieces 4a and 4b, which land together after both outside readings). The trial with a desktop that hangs is done: the next person comes forward in 0.14 s.
 parent: T1939
 ---
@@ -258,3 +258,4 @@ What is missing:
 - 2026-12-29T23:34Z assigned: os-coordinator
 - 2026-12-29T23:40Z started
 - 2026-12-29T23:40Z Started the last piece: a change between two people that a sleep or a sign-out comes into.
+- 2026-12-30T00:04Z A sleep and a sign-out in between are built and unit-tested on base/change-ends; image rows are running on hosted runners.

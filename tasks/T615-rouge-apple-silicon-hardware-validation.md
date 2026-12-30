@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-27T15:07Z
+updated: 2026-12-30T00:08Z
 ---
 
 ## Goal
@@ -46,3 +46,4 @@ Tracks every applicable hardware feature on M1 (47 features, starting with J313)
   - auto-brightness: partial (rouge-power=active, awaiting T474 ALS calibration)
   - Updated rouge-hil.py to detect live /run/user/*/rouge-power/power socket (27/27 unit tests pass).
 - 2026-12-27T15:07Z Ran full read-only rouge-hil.py matrix sweep on bare-metal M1 booted on rouge-apple-7.4.0-rev6 (main f7dd48d36): 0 regressions across all 38 automated PASS probes (0 failed units, T261 bundle.bin SHA-256 verified). Refreshed hardware/apple/hil/matrix/status/j313.json and SUPPORT.md to 7.4.0-rouge-apple (f7dd48d36).
+- 2026-12-30T00:08Z Verified hardware mic-lid-disconnect live on the M1 laptop (1.20261228.7974): live capture active while lid open, exact all-zero samples while SW_LID=1 (aop-audio-lid), immediate recovery on lid reopen. Updated j313.json and SUPPORT.md on main (48/58, 82.8%). Also tested LG UltraFine 5K over Thunderbolt 3 on rev7: both 2x1 tiles routed to apple-dcp and 5120x2880@60 advertised, but external DCP link timed out with black screen; rev9 carries phy/apple/atc DP tunnel fixes (2fa40d7512, d5d9f64528) and will be retested cleanly once rev9 boots.

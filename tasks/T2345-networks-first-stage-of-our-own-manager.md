@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T23:45Z
+updated: 2026-12-30T00:08Z
 parent: T1901
 ---
 
@@ -120,3 +120,4 @@ Whoever builds it has not read NetworkManager's code (D411).
 - 2026-12-29T23:11Z Piece 5 is on base/network-word: NC14 and NC15 pass on x86_64 (gh-52631869008) and on arm64 (Mac virtual machine). Left: the two outside readings, a built image with lint, the test computer.
 - 2026-12-29T23:31Z The word that says who holds the cables: both outside readings are read, and the review points are being repaired. Nothing on a computer changes meanwhile: the word is `present` everywhere.
 - 2026-12-29T23:45Z The network word: review points repaired on base/network-word; trials on x86_64 and arm64 running
+- 2026-12-30T00:08Z The network word: the first x86_64 trial with faults at each step found one more fault of the way back; repaired, trials run again
