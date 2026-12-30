@@ -24,6 +24,8 @@ const SAID: usize = 256;
 const MESSAGE: usize = 64 * 1024;
 /// After so many words of a frame's console, its process is told to let go of what it keeps for them.
 const KEPT: u32 = 1000;
+/// The most sessions whose console is counted at once.
+const SESSIONS: usize = 256;
 
 thread_local! {
     /// By the number of their page. Never borrowed during a call into Chromium, which may call back.
@@ -170,6 +172,10 @@ fn session_of(message: &[u8]) -> Option<&str> {
 fn counted(page: u32, session: Option<&str>) {
     let is_due = WATCHED.with_borrow_mut(|w| {
         let Some(watched) = w.get_mut(&page) else { return false };
+        // Sessions of frames that are gone stay counted: let go of all before there are many.
+        if watched.console.len() >= SESSIONS {
+            watched.console.clear();
+        }
         let count = watched.console.entry(session.map(String::from)).or_default();
         *count = (*count + 1) % KEPT;
         *count == 0
