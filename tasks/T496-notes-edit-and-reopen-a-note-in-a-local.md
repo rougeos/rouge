@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T10:55Z
+updated: 2026-12-30T10:57Z
 blocked: Waiting for feedback on the empty sidebar in iteration 7 and Kit T2778 for bounce in short notes and empty lists. The installed check still needs the shared editor.
 waiting: the owner
 parent: T118
@@ -206,3 +206,4 @@ Start with durable notes in one local library. Preserve library identity so a se
 - 2026-12-30T10:55Z I checked the schema and writes. Notes and selections both use the library ID. Both existing database tests passed, including independent edits and selections after a forced exit and an upgrade across libraries.
   - I inspected the empty sidebar at both window sizes. The preview’s existing 720 × 400 canvas minimum is unchanged since iteration 6, so I kept its matching canvas and module.
 - 2026-12-30T10:55Z blocked: Waiting for feedback on the empty sidebar in iteration 7 and Kit T2778 for bounce in short notes and empty lists. The installed check still needs the shared editor.
+- 2026-12-30T10:57Z Kit is adding shouldBounce to DocumentEditor and extending the same option on List to its empty state. The shared editor change needs a new Mac module. Waiting for the checked revision in T2778.

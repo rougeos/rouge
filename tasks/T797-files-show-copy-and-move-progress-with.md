@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T10:56Z
+updated: 2026-12-30T10:57Z
 parent: T117
 preview: canvas kit/t797-rows: Apps/Files/Copy and move; Apps/Files/Copy and move — sidebar; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — folder
 priority: high
@@ -99,6 +99,7 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
 - 2026-12-30T10:56Z owner: That's great! Can we use standard list enter/exit animations for when we add/remove transfers? With the window animating it's growth/shrink too.
 - 2026-12-30T10:56Z agent, state: I’ll check how Kit animates list changes and try the same motion for transfers and the window height.
 - 2026-12-30T10:56Z owner: Also, just checking: we use 13pt font size everywhere for this?
+- 2026-12-30T10:57Z agent: There are two sizes. The file or folder name in the window and sidebar, and the Stopped message, use 14 pt. The size, speed, percentage, group title and Show in Files button use 13 pt. I’ll leave them as they are for the motion example.
 
 ## Done when
 
@@ -297,3 +298,5 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
 - 2026-12-30T10:56Z unblocked: The owner liked the larger icons and asked for motion when transfers enter and leave.
 - 2026-12-30T10:56Z The owner, December 30, 2026 UTC
   - “That's great! Can we use standard list enter/exit animations for when we add/remove transfers? With the window animating it's growth/shrink too.”
+- 2026-12-30T10:57Z I checked the preview’s text sizes against Kit. The name and Stopped use the 14-point default. Transfer details, speed, the percentage and window title use 13 points.
+- 2026-12-30T10:57Z Kit T2779 tracks changes of height for an open desktop window. Checking the drawn example separately with the same resize motion on its parent.
