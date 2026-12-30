@@ -595,8 +595,13 @@ jobs:
     # kit/docs/notices.md; about 10 s, what it takes to fetch the compositor's crates.
     - name: The desktop's crates against the list of notices
       run: python3 -I ../../kit/tests/ci/notices.py --under desktop
+    # One makes disks in a namespace of its own, which this runner's system keeps programs from.
     - name: Unit tests
-      run: cargo test --locked --profile checked
+      env:
+        ROUGE_PORTAL_MOUNTS: needed
+      run: |
+        sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
+        cargo test --locked --profile checked
     - name: Clippy
       run: cargo clippy --locked --release --all-targets -- -D warnings
     - name: The check on a private bus, with the real front end
