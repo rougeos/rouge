@@ -240,7 +240,7 @@ test("a page taken by another view later in the same turn is not hidden", async 
 test("an offer that cannot be taken is refused", () => {
   openWebPage({ address: "a:1", onNewPage: (offer) => offer.accept() });
   assert.throws(() => hear(offered(10)), /no surface/);
-  assert.deepEqual(asked.slice(2), ["refuse 10"]);
+  assert.deepEqual(asked.slice(2), ["take 10", "refuse 10"]);
 });
 
 test("what the page says of an address does not clear one that was asked for after it", () => {
