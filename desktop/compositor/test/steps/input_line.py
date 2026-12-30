@@ -32,7 +32,7 @@ def step(hc, renderer, target, work):
 
     try:
         hc.told_to(ctl, {"cmd": "test_motion", "x": 5, "y": 5})
-        told(("desktop", "nobody", []), "with nothing open, the pointer is the desktop's and the keys are nobody's")
+        told(("nobody", "nobody", []), "with nothing open and no desktop piece, both are nobody's")
         app = subprocess.Popen([os.path.join(target, "examples", "test-client"), "300", "200", "336699", "line"], env=cenv, stdout=subprocess.DEVNULL)
         assert hc.wait_for(lambda: line()["keys"]["by"] == "app", 5), line()
         w = hc.ask(ctl, {"cmd": "windows"})["windows"][0]
