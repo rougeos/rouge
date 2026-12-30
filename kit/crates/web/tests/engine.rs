@@ -301,6 +301,7 @@ fn a_page_loads_draws_and_takes_input() {
     let mut p = open(&engine, "");
     p.loaded();
     assert!(p.state.address == "stand-in:" && p.shown(|s| s.size) == (40, 30));
+    p.until("told of the first picture", |p| p.heard.iter().any(|event| matches!(event, Event::FirstPicture { .. })));
     assert!(matches!(p.heard[..], [Event::Visit { .. }, Event::FirstPicture { .. }]));
     p.wheel();
     p.press();

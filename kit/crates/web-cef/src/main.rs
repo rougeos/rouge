@@ -23,6 +23,7 @@ mod keys;
 #[cfg(target_os = "macos")]
 mod mac;
 mod page;
+mod paint;
 mod profile;
 mod stroke;
 mod view;
@@ -340,6 +341,9 @@ fn events(page: u32) -> Events {
     };
     let now = Mutex::new(Now { life: Life::Live, address: None, title: String::new(), loading: [true, false, false], ended: None });
     Box::new(move |event| {
+        if matches!(event, Event::Loading { loading: false, .. }) {
+            paint::loaded(page);
+        }
         let mut n = now.lock().unwrap();
         match event {
             Event::Address(address) => n.address = Some(short(address)),

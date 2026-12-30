@@ -13,7 +13,7 @@ use kit_web::focus::{Ask, Focus};
 use kit_web::line::message::{ADDRESS, Cause, Command as Do, Editing, Ended, Profile, written};
 use kit_web::line::within;
 
-use crate::{Sent, keys, offered_view, page, say_offered, string, stroke};
+use crate::{Sent, keys, offered_view, page, paint, say_offered, string, stroke};
 
 /// The platform's cursor handle in `on_cursor_change` (unused: we map the cursor type).
 #[cfg(target_os = "macos")]
@@ -304,13 +304,16 @@ wrap_render_handler! {
             }
         }
         fn on_accelerated_paint(&self, _browser: Option<&mut Browser>, type_: PaintElementType, _dirty: Option<&[Rect]>, info: Option<&AcceleratedPaintInfo>) {
+            if paint::waiting(self.view.page()) {
+                return;
+            }
             let Some(info) = info else { return };
             let layer = if type_ == PaintElementType::POPUP { Layer::Popup } else { Layer::Main };
             self.view.present(layer, info);
         }
         fn on_paint(&self, _browser: Option<&mut Browser>, type_: PaintElementType, _dirty: Option<&[Rect]>, buffer: *const u8, width: ::std::os::raw::c_int, height: ::std::os::raw::c_int) {
             // The software path, when the engine has no GPU (or shared textures are off).
-            if buffer.is_null() || width <= 0 || height <= 0 {
+            if buffer.is_null() || width <= 0 || height <= 0 || paint::waiting(self.view.page()) {
                 return;
             }
             let len = width as usize * height as usize * 4;
@@ -383,6 +386,9 @@ wrap_focus_handler! {
 wrap_request_handler! {
     struct KitRequest { view: Arc<CefView> }
     impl RequestHandler {
+        fn on_document_available_in_main_frame(&self, browser: Option<&mut Browser>) {
+            paint::document(self.view.page(), browser.as_deref());
+        }
         fn on_render_process_terminated(&self, browser: Option<&mut Browser>, status: TerminationStatus, code: ::std::os::raw::c_int, _error: Option<&CefString>) {
             if let Some(browser) = browser {
                 self.view.update_focus(browser, |f| {
@@ -413,8 +419,10 @@ wrap_life_span_handler! {
     struct KitLife { view: Arc<CefView> }
     impl LifeSpanHandler {
         fn on_after_created(&self, browser: Option<&mut Browser>) {
+            let Some(browser) = browser else { return };
+            paint::opened(self.view.page(), browser);
             // One that we asked for is known already, by what the call gave back.
-            let (Some(browser), Some(offer)) = (browser, &self.view.offer) else { return };
+            let Some(offer) = &self.view.offer else { return };
             let page = self.view.surface.page;
             BROWSERS.with(|b| b.borrow_mut().insert(page, browser.clone()));
             if let Some(host) = browser.host() {
@@ -428,6 +436,7 @@ wrap_life_span_handler! {
         fn on_before_close(&self, _browser: Option<&mut Browser>) {
             // Here already for a view that we closed; still there for a page that closed itself.
             BROWSERS.with(|b| b.borrow_mut().remove(&self.view.surface.page));
+            paint::closed(self.view.page());
             stroke::closed(self.view.surface.page);
             crate::opener_closed(self.view.surface.page);
             (self.view.events)(Event::Closed)
