@@ -72,9 +72,9 @@ The engine has a user namespace of its own, below the one that owns the person's
 
 **A start that fails.** The socket closes the connections that wait ([os/docs/service.md](../../docs/service.md), "A start that fails"), so each call costs one try and the socket stays. `rouge-env` asks the launcher alone first, and so says when there is no network; an engine that fails after that leaves why, its own line or Podman's last, in `$XDG_RUNTIME_DIR/rouge-environments/why-<id>`, which is not in its view. A person cannot read the journal.
 
-The main container uses the engine's network as its own (`--network=host`), so a port it listens on is on the `localhost` of the person's apps.
+The main container runs a command of this element's, whatever `ENTRYPOINT` its image has. The main container uses the engine's network as its own (`--network=host`), so a port it listens on is on the `localhost` of the person's apps.
 
-**Other folders.** A running engine keeps the view it has. At the next start the view has the new ones. A container cannot be given other folders, so `run` keeps a main container that was made with others as an image (`localhost/rouge-env-main`) and makes it anew from that: what was installed in it stays. The image is tagged until the new container is there, so a change that was cut off is taken up at the next `run`.
+**Other folders.** A running engine keeps the view it has. At the next start the view has the new ones. A container cannot be given other folders, so `run` keeps a main container that was made with others as an image (`localhost/rouge-env-main`) and makes it anew from that: what was installed in it stays. The image is tagged until the new container is there, so a change that was cut off is taken up at the next `run`. Where the engine cannot say whether that image is there, the start fails: the first image never takes its place.
 
 ### When an engine ends
 
@@ -96,7 +96,7 @@ In these two cases the unit ends, so the calls that wait are closed.
 
 A `stop` (and `remove`), a sign-out, a restart and a shutdown send SIGTERM to the engine's process (`KillMode=mixed`). It asks what runs in the containers to end, and kills what is left after 10 s. Dev mode going off and another network wait for nothing. An engine that ends because nobody uses it has no container that runs, so nobody to ask.
 
-1. What was run in the main container (`run`, `exec`) gets SIGTERM, and SIGHUP where it has a terminal. A container's stop signal does not reach these.
+1. What was run in the main container (`run`, `exec`, the sessions) gets SIGTERM. A container's stop signal does not reach these. At a terminal a program gets SIGHUP too; one that catches only one of the two is sent that one alone, so that the other does not end it before it has saved; a shell (at a terminal, taking no SIGTERM) is hung up on only when nothing else runs in its terminal session, after 4 s at most, as its end hangs up on those. What is stopped (`Ctrl+Z`) gets SIGCONT with its signal, so that it hears it.
 2. Once that has ended, or after 5 s, every other container is stopped with its own stop signal.
 3. The main container holds only `sleep`, so it goes with the engine.
 
@@ -104,12 +104,38 @@ A `stop` (and `remove`), a sign-out, a restart and a shutdown send SIGTERM to th
 
 A main container that was made before this does not ignore it, and what was run in it is killed at once.
 
-**Not yet:** the graphics card (its description is not in the view); the Varlink interface.
+**Not yet:** the graphics card (its description is not in the view); the Varlink interface, but for [sessions](#sessions).
+
+## Sessions
+
+Terminal sessions that go on when their window is closed (T2354; [spec 43](../../../specs/43-dev-environments.md), section 4). The interface is [com.rougeos.Environments.varlink](com.rougeos.Environments.varlink): `List`, `Sessions`, `NewSession`, `EndSession` and `Attach`, at `$XDG_RUNTIME_DIR/rouge-environments/sessions.sock`. Only the person's own programs outside a sandbox are answered. **No app is given the socket yet**, Terminal included.
+
+| Part | What it does |
+| --- | --- |
+| `rouge-environments-sessions.socket` and `.service` (`rouge-env serve`) | Lists, starts and ends sessions and passes a window's frames on. It keeps nothing, so it may be restarted at any time. It reads no terminal output |
+| `rouge-session`, one for each session | Runs inside the main container, mounted read only at `/run/rouge-session`; static, so any image can run it. Holds the terminal and the shell (`bash` where there is one, else `sh`, as a login shell) and reads what the program writes whether a window is there or not |
+| `run-<id>/sessions/` | The holders' sockets, `/run/rouge-sessions` in the container. Emptied at each start of the engine |
+
+**Spec 43 chose zmx as the holder; this is one of ours in its place for now**, as zmx needs a Zig toolchain in the build (D468). The frames between a window and the holder are what the Terminal sees, so another holder can take its place.
+
+**What comes back** is the program's own output, not a picture of the screen, read as a terminal reads it and kept only where it is known (`src/session/screen.rs`): text, cursor movement and editing, colours and styles, modes, the title, the palette's colours, links, the working folder and the shell's marks of prompts. **A window that attaches gets nothing else from before:** no pictures, bell, notification, progress or clipboard, no change of its window's size, place or state, no query, and nothing that is not on that list; live output afterwards is passed whole. One that attaches in the middle of a sequence sees its rest as text. A title, a palette or a mode comes back only as far as the output that set it is kept: what was set on a full screen that was left, but for its private modes, is not; nor, where the oldest output is cut off, is a title, a palette's colour, insert mode or anything else not named below. Kept: 4 MiB of the normal screen and 1 MiB of the full (alternate) one, which therefore takes nothing from the history. Both are counted in bytes, not lines: output with a colour of its own for every letter comes back with fewer lines. Of a full screen that was left, only the entry, the leave and the modes set on it are kept. Where the oldest output is cut off, the modes, scrolling region and colour it had set are set again. A window of another width than the one the output was written for wraps it differently. The folder a session is listed with is the environment's first one now: after `folders` changed it, a session made before the engine's next start may run in another.
+
+**Limits.** 32 sessions an environment, 8 windows a session. A program writes no faster than the slowest window reads; once more than 1 MiB waits for a window, the program waits until less than half a MiB does, and a window that has not come down to that in 10 s is dropped, however little by little it takes, and attaches again (a whole replay, some 5 MiB, is made up in that time at half a MiB a second). With no window, nothing holds it back, and nothing does once the holder has been sent SIGTERM. These limits are where taking stops: one piece more (64 KiB) can lie beyond them. A large paste reaches the holder in pieces, and each counts as typing where the size is settled. When the program has ended, a window has 10 s to take the last output and its end. The holder and the programs are in the engine's unit (`app.slice`), so they are paused and ended as an app is.
+
+**What a terminal has to do.** Treat all output as untrusted. From the size in force to the end of the replay, only draw: answer nothing and act on nothing (the interface, `Attach`). Answer a program's queries afterwards (they come live to every window: with two windows the program hears two answers).
+
+**What ends a session:** its program; `EndSession`; the environment stopping; dev mode going off; the person's network being replaced; a sign-out. An ordinary end of the program ends the session at once, as in any terminal. `EndSession` hangs up on every process of its terminal session, and 2 s later kills what is left. Where the program was ended by a signal, or ended after the holder was sent SIGTERM (a stop, a sign-out), the terminal stays until the rest of its session has gone, 10 s at most. What a window sent last is still passed to the holder after the window has gone, for 10 s at most.
+
+**At a stop or a sign-out** a program in a session is asked as any program in the main container is ([above](#asked-before-it-is-ended)); at a sign-out every process is also sent SIGTERM by the account service, so one that saves only at SIGHUP is ended there, as outside an environment. The holder takes no SIGTERM or SIGHUP, so that a program that is asked to end can still write to its terminal. Where a stream stops with no end of the program and the engine left why, the last line says it.
+
+A main container made before this has no holder in it: it is made anew at its next start, as for other folders, and until then `NewSession` answers `restart_needed`.
+
+**Not yet:** the socket in Terminal's runtime folder; `more`; the list of ended sessions and their cause (spec 43, section 2); saying anything to Settings.
 
 ## Tests
 
-- `os/tests/environment-engine.py`, on a Linux machine with real rootless Podman and `sudo` (not part of the image suite yet): `sudo python3 -I os/tests/environment-engine.py FOLDER`, where `FOLDER` holds `rouge-env` and `rouge-person-net` built for it.
+- `os/tests/environment-engine.py`, on a Linux machine with real rootless Podman and `sudo` (not part of the image suite yet): `sudo python3 -I os/tests/environment-engine.py FOLDER`, where `FOLDER` holds `rouge-env`, `rouge-person-net` and `rouge-session` built for it (`rouge-session` static: `cargo rustc --release --bin rouge-session -- -C target-feature=+crt-static`). EE29 to EE35 and EE38 are the sessions.
 
-- `cargo test` here: the copies and the watch, what counts as an answer on the socket.
+- `cargo test` here: the copies and the watch, what counts as an answer on the socket; what is replayed, who sets the size, the holder run with a real shell (`tests/session.rs`), and what the service passes on.
 - `os/tools/service-check`: it alone may install the bus file of `org.freedesktop.Flatpak`, and every image is checked for who is named there.
 - F32, in the image (`os/tests/flatpak-guest.py`, `environments`).
