@@ -151,6 +151,8 @@ Every machine of the image tests times itself, so no test starts one for this (t
 
 The image's build runs `cargo test` for the account service, and that leaves out the tests that need root, dm-crypt and btrfs: they are listed as "ignored", so a green base run says nothing about them (found on 2026-12-23, task T617; until then they had run on one build machine only).
 
+`environments.yml` runs the tests of `os/services/environments` that start real programs and count on time (`tests/session.rs`), on both processors, when a push changes that service or `os/peer`. The image's build leaves those out: on its busy machine they stopped a whole image now and then. A run of its own too, so a merge reads it.
+
 `accounts-root.yml` runs the ones of `os/accounts/src/space.rs` on hosted runners when a push changes `os/accounts` or one of the other paths it watches (above). It is a run of its own beside the base run, so a merge reads both. The kernel and the tools are the runner's, not ours.
 
 Its jobs run side by side, one test at a time in each. The longest tests are named in the workflow (`ALONE`) and have a job each; every other test, a new one too, is in the part `others`. A name there that is no test fails the run.
