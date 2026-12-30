@@ -28,6 +28,8 @@ Huge pages are reserved until about 7.8 GiB is left; zswap, the two sysctls, the
 
 The state found is written to `/run/idle-apps/state.json` before the first change, and the undo runs as the service's `ExecStopPost=`, so also after an error, a kill or the run's time limit. Nothing is written that the next start reads: after a power cut only the swap file and the test profiles can be left, and `undo` removes the file (the next run the profiles).
 
+An app that asks for the person's files or for notifications waits at its first start for the desktop's question, which nobody would answer. For an app of the five never asked about, the run keeps a "no" (they need neither) and the undo forgets it; after a power cut in a run that "no" stays, and Settings changes it.
+
 ## The load
 
 In each set-up, in this order: Firefox with three pages, LibreOffice with a generated report (about 40 pages) and sheet (8,000 rows), the calculator, mpv's empty window, Chromium, then one public page after another in Chromium, one renderer a page: long encyclopedia articles and documentation pages, the list fixed in the script. The pages opened earlier are left alone.
