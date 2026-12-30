@@ -497,7 +497,6 @@ fn input(outer: El, terminal: &Arc<Terminal>, place: &Arc<Mutex<Place>>, source:
         let (column, row) = cell_at(d.x, d.y, scale, m, size);
         let event = |action| MouseEvent { action, button: Some(button), column, row, mods: key_mods(mods) };
         let held = kept.lock().unwrap().held;
-        eprintln!("DEBUG drag at {column},{row} activating {} held {:?}", crate::signals::is_activating(tx), held.is_some());
         match d.phase {
             rune::Phase::Down => {
                 // The press that brings a window forward is not the program's (D213).
@@ -552,7 +551,6 @@ fn input(outer: El, terminal: &Arc<Terminal>, place: &Arc<Mutex<Place>>, source:
     let (t, kept) = (terminal.clone(), place.clone());
     let outer = outer.on_pointer_move_any(move |p: rune::PointerEvent, tx: &mut Tx| {
         tx.live_only();
-        eprintln!("DEBUG move {},{} pressing {}", p.x, p.y, p.pressing);
         if !p.pressing {
             let scale = kept.lock().unwrap().scale;
             let (column, row) = cell_at(p.x, p.y, scale, m, size);
@@ -615,6 +613,9 @@ mod tests {
             let mut rt = rune::App::new(spec).presence_opt_in(true).on_ime(composed).headless_runtime((640.0, 400.0), rune::Env::new(false, SCALE));
             rt.update(move |s, _tx| *s = host);
             rt.frame(0.0);
+            // A window that was never given the keyboard takes every press for the one that
+            // brings it forward, which is nobody's (D213).
+            rt.window_focus(true);
             rt.update(|h, tx| {
                 let key = h.tree().nodes[&2].key.clone();
                 tx.focus(key, false)
@@ -642,9 +643,6 @@ mod tests {
             loop {
                 let Ok(news) = self.heard.recv_timeout(Duration::from_secs(10)) else {
                     let shown = self.terminal.screen_text();
-                    self.terminal.input(b"probe");
-                    let after: Vec<News> = std::iter::from_fn(|| self.heard.recv_timeout(Duration::from_secs(1)).ok()).collect();
-                    eprintln!("DEBUG replaying {}, after a probe {after:?}", self.terminal.is_replaying());
                     panic!("no call; focus {}, screen {:?}", self.rt.has_focus(), &shown[shown.len().saturating_sub(80)..]);
                 };
                 if let News::Call { ticket, call } = news {
@@ -664,12 +662,18 @@ mod tests {
                 std::thread::yield_now();
             }
             self.draw();
-            eprintln!("DEBUG shows: {:?}, focus {}", self.terminal.size(), self.rt.has_focus());
         }
 
+        /// Nothing was sent. What else is asked of the program meanwhile is answered, so that the
+        /// next call is not held behind it.
         fn quiet(&self) {
             std::thread::sleep(Duration::from_millis(50));
-            assert!(!self.heard.try_iter().any(|n| matches!(n, News::Call { call: Call::Input(_), .. })));
+            while let Ok(news) = self.heard.try_recv() {
+                if let News::Call { ticket, call } = news {
+                    assert!(!matches!(call, Call::Input(_)), "sent {call:?}");
+                    self.terminal.answered(ticket, Took::Written);
+                }
+            }
         }
     }
 
@@ -708,8 +712,6 @@ mod tests {
             let m = metrics(SCALE);
             let at = |column: f32| (inset(SCALE) + column * m.width + 1.0, inset(SCALE) + m.height / 2.0);
             let ((x0, y0), (x1, y1)) = (at(0.0), at(4.0));
-            let key = w.rt.state.tree().nodes[&2].key.clone();
-            eprintln!("DEBUG press at {x0},{y0}; the element's middle {:?}", w.rt.find(&key));
             w.rt.pointer_move(x0, y0);
             w.draw();
             w.rt.pointer_down(x0, y0);
@@ -740,6 +742,15 @@ mod tests {
             w.shows("\x1b[?1000h\x1b[?1006hready", "ready");
             let m = metrics(SCALE);
             let (x, y) = (inset(SCALE) + 2.5 * m.width, inset(SCALE) + 1.5 * m.height);
+            // The press that brings the window forward is not the program's.
+            w.rt.window_focus(false);
+            w.rt.pointer_down(x, y);
+            w.draw();
+            w.rt.pointer_up(x, y);
+            w.draw();
+            w.quiet();
+            w.rt.window_focus(true);
+            w.draw();
             w.rt.pointer_move(x, y);
             w.draw();
             w.rt.pointer_down(x, y);
