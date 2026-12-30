@@ -399,6 +399,15 @@ impl Default for WindowProps {
     }
 }
 
+/// PROTOTYPE (T973): which ways a sideways stroke over an element is told to it.
+#[derive(Deserialize, serde::Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Swipe {
+    Back,
+    Forward,
+    Both,
+}
+
 /// How a trackpad gesture moves a scroll area that scrolls both ways.
 #[derive(Deserialize, serde::Serialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -680,6 +689,9 @@ pub struct Rare {
     /// A press on this node drags the `draggable` node of this id (itself, when it has no handle
     /// of its own).
     pub handle_of: Option<crate::NodeId>,
+    /// PROTOTYPE (T973): tell the client of a sideways stroke over this node that nothing under
+    /// the pointer can scroll ([`crate::protocol::Event::Swipe`]).
+    pub swipe: Option<Swipe>,
     /// A surface's source: the name its producer presents frames under ([`crate::surface`]).
     pub source: Option<String>,
     /// A scene element's built-in scene, by name (`dust`).

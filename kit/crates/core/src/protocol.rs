@@ -758,6 +758,11 @@ pub enum Event {
         #[serde(flatten)]
         shown: crate::zoom_view::Shown,
     },
+    /// PROTOTYPE (T973): a sideways stroke over a node with the `swipe` prop. `phase` is `begin`,
+    /// `move`, `end` (the fingers lifted) or `cancel`; `x`, `y` how far it has moved, in points,
+    /// right and down; `speed` how fast it moved right at the lift, in points a second.
+    #[serde(rename = "swipe")]
+    Swipe { id: NodeId, phase: &'static str, x: f32, y: f32, speed: f32 },
     /// The rows a virtual list shows, from `first` up to `last` (exclusive). Sent when they
     /// change; `first <= last <= count`, empty only for an empty list (T471). A list whose items lie
     /// side by side tells its items in view, and `columns`, how many stand in a line.
