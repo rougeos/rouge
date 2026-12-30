@@ -65,7 +65,7 @@ use smithay::{
         },
         wayland_server::protocol::wl_surface::WlSurface,
     },
-    utils::{Logical, Physical, Point, Rectangle, SERIAL_COUNTER, Size, Transform},
+    utils::{IsAlive, Logical, Physical, Point, Rectangle, SERIAL_COUNTER, Size, Transform},
 };
 use tokio::sync::mpsc::UnboundedSender;
 use zbus::zvariant::OwnedFd;
@@ -1346,8 +1346,10 @@ impl Comp {
     pub fn take_from_all(&mut self, had: Option<WlSurface>) {
         let (by, edge) = match self.lock.is_shut() {
             true => ("the screen is locked", crate::edge::Why::Lock),
-            false => ("a question for an administrator stands", crate::edge::Why::Keyboard),
+            false => ("a question for a password stands", crate::edge::Why::Keyboard),
         };
+        // Who had the keyboard, before anything is closed (`keyboard_stays`).
+        let stays = self.keyboard_may_stay();
         self.app_menu_over(false);
         self.switcher_cancel();
         self.copy_late_ends();
@@ -1378,9 +1380,14 @@ impl Comp {
         self.leaving.forget();
         self.entering.forget();
         self.ways.forget();
-        // The keyboard and the pointer.
-        self.keyboard_to_nobody();
-        self.focus_return = had;
+        // The keyboard and the pointer. One whether it is the person may leave the keyboard where it is.
+        let keys_go = self.keys_are_taken();
+        if keys_go {
+            self.keyboard_to_nobody();
+            self.focus_return = had;
+        } else {
+            self.keyboard_stays(stays, had);
+        }
         // Nobody may have had it, as an app was opening: the feed went on
         // naming the last window then.
         self.feed_sync();
@@ -1389,10 +1396,55 @@ impl Comp {
         // The dock has the windows no more, also where nobody had the keyboard.
         self.feed_dock();
         self.pointer_to_nobody();
-        self.held_ends();
+        self.held_buttons_end();
+        if keys_go {
+            self.held_keys_end();
+        }
         self.cursor_status = CursorImageStatus::default_named();
         // (The program that draws the locked screen may have it at once.)
         self.refresh_pointer_focus();
+    }
+
+    /// What the keys may stay with beside a question that does not take them: the window they are in, or a
+    /// surface of the shell's that stands on. Not what the desktop's own had them for (the launcher, the dock, a
+    /// list to choose from, an app that opens): those are closed, and the keys meant for them are nobody's.
+    fn keyboard_may_stay(&self) -> Stays {
+        let focus = self.seat.get_keyboard().unwrap().current_focus().filter(|f| f.alive());
+        let is_desktops = self.switching().is_some() || self.is_opening() || self.dock_keys_in_front();
+        match focus.filter(|f| !is_desktops && !self.launcher_holds(f)) {
+            Some(f) if self.window_of(&f).is_some() => Stays::Window,
+            Some(f) if self.layer_takes_keyboard(&f) => Stays::Layer(f),
+            _ => Stays::Nobody,
+        }
+    }
+
+    /// The keyboard beside a question that does not take it: with what it may stay with, else with nobody until
+    /// the question ends.
+    fn keyboard_stays(&mut self, stays: Stays, had: Option<WlSurface>) {
+        if matches!(stays, Stays::Layer(_)) {
+            self.asking_leaves_beneath(had.clone());
+        }
+        let to = match stays {
+            Stays::Window => had.clone(),
+            Stays::Layer(surface) => Some(surface),
+            Stays::Nobody => None,
+        };
+        let keyboard = self.seat.get_keyboard().unwrap();
+        // (What closed just before may have left the keys with nobody already, with one of them held.)
+        if to.is_none() || keyboard.current_focus() != to {
+            // What is held is let go where it was pressed: whoever has the keyboard next is told of none of it.
+            self.held_keys_end();
+            self.typing_breaks_off();
+        }
+        match to.clone() {
+            None => self.keyboard_to_nobody(),
+            // (Past `give_keyboard`, which gives nobody the keyboard while a question stands.)
+            Some(to) if keyboard.current_focus().as_ref() != Some(&to) => keyboard.set_focus(self, Some(to), SERIAL_COUNTER.next_serial()),
+            Some(_) => {}
+        }
+        // Back to the window at the end, where it is not the one that has it: after a layer surface that holds it
+        // alone too, when that goes.
+        self.focus_return = had.filter(|_| to.is_none() || to == self.exclusive_layer());
     }
 
     /// What is held down as the screen is locked is let go now, for nobody,
@@ -1400,7 +1452,7 @@ impl Comp {
     /// library goes on counting it as down: a later click would hold the
     /// pointer after its end, and the next window with the keyboard would be
     /// told of a key it never got.
-    fn held_ends(&mut self) {
+    fn held_buttons_end(&mut self) {
         let time = InputTime::now();
         let pointer = self.seat.get_pointer().unwrap();
         for button in self.buttons_down.clone() {
@@ -1408,6 +1460,11 @@ impl Comp {
             pointer.button(self, &ButtonEvent { button, state: ButtonState::Released, serial, time });
         }
         pointer.frame(self);
+    }
+
+    /// The same for the keys.
+    pub fn held_keys_end(&mut self) {
+        let time = InputTime::now();
         let keyboard = self.seat.get_keyboard().unwrap();
         let held: Vec<_> = self.key_fates.iter().filter(|(_, fate)| **fate == KeyFate::Forwarded).map(|(code, _)| *code).collect();
         for code in held {
@@ -1435,6 +1492,13 @@ impl Comp {
         // At once: a scroll may come in the same turn of the loop.
         self.refresh_pointer_focus();
     }
+}
+
+/// What the keyboard stays with beside a question (`Comp::keyboard_stays`).
+enum Stays {
+    Window,
+    Layer(WlSurface),
+    Nobody,
 }
 
 /// A length in points, in pixels.

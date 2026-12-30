@@ -67,7 +67,8 @@
 //! - **A question for an administrator** (administrator.rs) is its to draw too, over the open desktop: on a surface of
 //!   its own, whose namespace ends in `QUESTION`, on the output that the state's `question` names. While one stands it has
 //!   the pointer, a menu and the bar as the locked screen does, and says `{"submit":"now"}`, `{"answer":"no"}` and
-//!   `{"by":1}`, an administrator by the place in the list, each after a press.
+//!   `{"by":1}`, an administrator by the place in the list, each after a press. The question whether it is the person
+//!   (T2530) is drawn there too; a press on it is what gives it the keys where its app was not in front.
 //! - **While nobody is to see it** its frames come as a hidden window's do, once a second.
 
 use std::{
@@ -1284,6 +1285,8 @@ impl Comp {
             let press = || Press { at: Some(Instant::now()), did: self.lock_program_returns(), question: self.leave_question(), is_button: true, has_opened: false };
             let takes = if self.asking.has_input() { self.asking_counts() } else { self.between.takes_keys() && !self.leave_is_sent() };
             self.lock_program.press = takes.then(press);
+            // (A question that had no keys has them from a press on it.)
+            self.asking_takes_keys();
         }
         self.lock_program_button(button, ButtonState::Pressed, time);
         true
