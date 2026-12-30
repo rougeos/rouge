@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T07:29Z
+updated: 2026-12-30T07:48Z
 blocked: The client now matches Kit 935ad07676. The window and shortcuts need T2721’s input and selection work and T2734’s engine. Verify a shell and reconnect in the actual package on both architectures.
 parent: T118
 priority: high
@@ -86,3 +86,4 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-30T07:09Z Repeated against Kit commit 935ad07676 with the new TerminalSize and event checks. Strict TypeScript and all 36 checks passed. The additional check used Kit’s handle and real service stream framing with a substitute native host. It did not open a window.
 - 2026-12-30T07:09Z blocked: The client now matches Kit 935ad07676. The window and shortcuts need T2721’s input and selection work and T2734’s engine. Verify a shell and reconnect in the actual package on both architectures.
 - 2026-12-30T07:29Z OS built the terminal engine from source on arm64 in T2734. It passed 77 of 79 Kit cases, the same count as the release build. Still to check are the x86_64 build, 16 KiB pages and an interactive terminal with the packaged engine.
+- 2026-12-30T07:48Z I read the Terminal control run 52701665339 at 935ad07676. At 07:47 UTC there were 24 successful arm64 jobs. The box image job was skipped. The x86_64 checks were running. This does not establish typing or selection in a window.
