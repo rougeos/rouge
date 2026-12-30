@@ -3,7 +3,7 @@
 import { useEffect, useRef, type FC } from "react";
 import { askCopy } from "@rouge-kit/react";
 import { sessions } from "./useTerminal.ts";
-import type { TerminalHandle, Took } from "./terminal-session.ts";
+import type { TerminalHandle, TerminalSize, Took } from "./terminal-session.ts";
 
 //
 // Props.
@@ -16,7 +16,7 @@ export interface TerminalViewProps {
   readonly testID?: string;
   /** The bytes to send, as they are. One call is out at a time. */
   readonly onInput: (bytes: Uint8Array) => Promise<Took>;
-  readonly onResize: (columns: number, rows: number) => Promise<Took>;
+  readonly onResize: (size: TerminalSize) => Promise<Took>;
   /** More input than is held: none of it is sent. */
   readonly onInputRefused: () => void;
   readonly onTitleChange: (title: string) => void;

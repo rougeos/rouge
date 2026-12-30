@@ -22,7 +22,7 @@ fn terminal(columns: u16, rows: u16) -> (Terminal, Receiver<News>) {
     let send = Mutex::new(send);
     let t = Terminal::new(
         Box::new(StandIn::new(size(columns, rows))),
-        Arc::new(move |n| _ = send.lock().unwrap().send(n)),
+        Arc::new(move |_, n| _ = send.lock().unwrap().send(n)),
     );
     (t, heard)
 }
@@ -307,7 +307,7 @@ fn the_control_itself_answers_nothing_of_a_replay() {
     let send = Mutex::new(send);
     let t = Terminal::new(
         Box::new(Disobedient(StandIn::new(size(20, 3)))),
-        Arc::new(move |n| _ = send.lock().unwrap().send(n)),
+        Arc::new(move |_, n| _ = send.lock().unwrap().send(n)),
     );
     t.write(ASKING.to_vec());
     shows(&t, "old");
@@ -538,4 +538,27 @@ fn figures_for_scrolling() {
         }
         println!("scroll by {by}: {:?} a frame, {} rows built a frame", began.elapsed() / 100, built / 100);
     }
+}
+
+#[test]
+fn news_carries_the_reset_it_was_made_after() {
+    let (send, heard) = channel();
+    let send = Mutex::new(send);
+    let shared: Arc<Mutex<Option<Arc<Terminal>>>> = Arc::default();
+    let at_first = shared.clone();
+    // The app resets as the first piece of one batch of news reaches it: the rest of the batch is
+    // on its way, and must still say that it is old.
+    let t = Arc::new(Terminal::new(
+        Box::new(StandIn::new(size(20, 3))),
+        Arc::new(move |reset, news| {
+            let after = at_first.lock().unwrap().take().map(|t| t.reset());
+            _ = send.lock().unwrap().send((reset, after, news));
+        }),
+    ));
+    t.go_live();
+    *shared.lock().unwrap() = Some(t.clone());
+    t.write(ASKING.to_vec());
+    let news: Vec<(u64, Option<u64>, News)> = (0..4).map(|_| heard.recv_timeout(WAIT).unwrap()).collect();
+    let after = news[0].1.unwrap();
+    assert!(news.iter().all(|(reset, _, _)| *reset < after), "{news:?}");
 }

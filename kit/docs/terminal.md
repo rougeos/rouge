@@ -1,8 +1,9 @@
 # The terminal control
 
 A terminal inside an app: `TerminalView` and `useTerminal` of `@rouge-kit/components`. The app owns the
-session and the connection; the control draws it. The engine underneath is not chosen yet (Q150). What
-runs today is a scripted stand-in, which is no terminal emulator.
+session and the connection; the control draws it. The engine underneath is Ghostty's,
+`libghostty-vt` (D483). It is not in yet: what runs today is a scripted stand-in, which is no terminal
+emulator.
 
 ## Using it
 
@@ -14,7 +15,8 @@ const terminal = useTerminal()
   terminal={terminal}
   label="Terminal"
   onInput={bytes => stream.write(bytes)}
-  onResize={(columns, rows) => session.resize(columns, rows)}
+  // The control names them. The apps' own stream (`environment sessions`) takes rows first:
+  onResize={({ columns, rows }) => session.resize(rows, columns)}
   onInputRefused={...} onTitleChange={...} onBell={...}
 />
 ```
@@ -28,6 +30,9 @@ const terminal = useTerminal()
   were not yet parsed are dropped. A `write` after the view is gone resolves at once and does nothing.
 - **A call that is out is forgotten the same way.** If `onInput` or `onResize` has not answered at
   `reset()`, or when the view goes, its answer is ignored.
+- **Nothing from before a reset is heard after it.** A call or a copy that was still on its way to the
+  app at `reset()`, or when the view went, is dropped: no old keys, size or clipboard text reach a new
+  session.
 - **Replay is by order, not by time.** A new control, and one after `reset()`, is replaying until
   `goLive()`. A `write` made before `goLive()` is replay even when it is parsed after `goLive()` was
   called: the last output and the end of the history often arrive together. While replaying, the control
@@ -36,7 +41,8 @@ const terminal = useTerminal()
 - **One call at a time.** `onInput` and `onResize` answer `"written"` (the next goes), `"full"` (the same
   again shortly) or `"over"` (what waits is dropped; nothing more is sent until `reset()`). A piece is
   64 KiB at most. At most 4 MiB wait; more is refused whole (`onInputRefused`).
-- **Size.** Columns and rows follow the view's size, never below 2 by 1; only the latest is told.
+- **Size.** Always by name, `{ columns, rows }`: `onResize` gives it and `setSize` takes it, as
+  `terminal.setSize({ columns: 80, rows: 24 })`. Columns and rows follow the view's size, never below 2 by 1; only the latest is told.
   `setSize` from the session holds until the view's size changes again.
 - **Clipboard.** A program's copy goes to the clipboard from the control, live only, up to 1 MiB. No call
   reads the clipboard for a program (D435).

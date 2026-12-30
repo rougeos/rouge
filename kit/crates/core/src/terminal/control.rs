@@ -74,7 +74,10 @@ pub enum News {
     Refused,
 }
 
-pub type Tell = Arc<dyn Fn(News) + Send + Sync>;
+/// Each piece of news comes with the number of the reset it was made after (0 before the first):
+/// one made before the latest [`Terminal::reset`] may still be on its way when `reset` returns,
+/// and whoever it is for drops it. So no old key, size or clipboard text reaches a new session.
+pub type Tell = Arc<dyn Fn(u64, News) + Send + Sync>;
 type Wake = Arc<dyn Fn() + Send + Sync>;
 
 enum Command {
@@ -179,9 +182,9 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Inner {
-    fn say(&self, news: impl IntoIterator<Item = News>) {
+    fn say(&self, reset: u64, news: impl IntoIterator<Item = News>) {
         for n in news {
-            (self.tell)(n);
+            (self.tell)(reset, n);
         }
     }
 
@@ -218,8 +221,9 @@ impl Inner {
                         .out
                         .clone()
                         .map(|(ticket, call)| News::Call { ticket, call });
+                    let reset = queue.epoch;
                     drop(queue);
-                    self.say(news);
+                    self.say(reset, news);
                     queue = lock(&self.queue);
                     continue;
                 }
@@ -261,7 +265,8 @@ impl Inner {
                     self.heard(&mut queue, effects, source, &mut news);
                     news.extend(queue.next_call());
                     drop(queue);
-                    self.say(news);
+                    // Of the reset that these bytes were written after: a later one drops them.
+                    self.say(epoch, news);
                     self.changed();
                     queue = lock(&self.queue);
                 }
@@ -408,26 +413,28 @@ impl Terminal {
         Some(ticket)
     }
 
-    /// Forgets everything; a replay begins.
-    pub fn reset(&self) {
-        let waiting = {
+    /// Forgets everything; a replay begins. Gives the number of this reset: news with a lower one
+    /// is of before it.
+    pub fn reset(&self) -> u64 {
+        let (reset, waiting) = {
             let mut queue = lock(&self.inner.queue);
             if queue.is_closed {
-                return;
+                return queue.epoch;
             }
             queue.epoch += 1;
             queue.is_replaying = true;
             let waiting = queue.drop_all();
             queue.commands.push_back(Command::Reset);
             self.inner.work.notify_one();
-            waiting
+            (queue.epoch, waiting)
         };
-        self.inner.say(waiting.into_iter().map(News::Taken));
+        self.inner.say(reset, waiting.into_iter().map(News::Taken));
+        reset
     }
 
     /// The history ended: what is written from now on is the program's, live.
     pub fn go_live(&self) {
-        let news = {
+        let (reset, news) = {
             let mut queue = lock(&self.inner.queue);
             if queue.is_closed || !queue.is_replaying {
                 return;
@@ -437,14 +444,15 @@ impl Terminal {
             queue.resize = queue.window;
             queue.commands.push_back(Command::Live);
             self.inner.work.notify_one();
-            queue.next_call()
+            let news = queue.next_call();
+            (queue.epoch, news)
         };
-        self.inner.say(news);
+        self.inner.say(reset, news);
     }
 
     /// The control is gone: every pending write is told, and nothing more happens.
     pub fn close(&self) {
-        let waiting = {
+        let (reset, waiting) = {
             let mut queue = lock(&self.inner.queue);
             if queue.is_closed {
                 return;
@@ -453,10 +461,10 @@ impl Terminal {
             queue.epoch += 1;
             let waiting = queue.drop_all();
             self.inner.work.notify_one();
-            waiting
+            (queue.epoch, waiting)
         };
         *lock(&self.inner.wake) = None;
-        self.inner.say(waiting.into_iter().map(News::Taken));
+        self.inner.say(reset, waiting.into_iter().map(News::Taken));
     }
 
     /// A size the session says, in order with the output.
@@ -473,7 +481,7 @@ impl Terminal {
     /// program is told the latest one only, and nothing during a replay.
     pub fn window_holds(&self, size: Size) {
         let size = size.at_least();
-        let news = {
+        let (reset, news) = {
             let mut queue = lock(&self.inner.queue);
             if queue.is_closed || queue.window == Some(size) {
                 return;
@@ -484,36 +492,38 @@ impl Terminal {
             if !queue.is_replaying {
                 queue.resize = Some(size);
             }
-            queue.next_call()
+            let news = queue.next_call();
+            (queue.epoch, news)
         };
-        self.inner.say(news);
+        self.inner.say(reset, news);
     }
 
     /// Bytes for the program, as they are: typed text, a paste. Nothing during a replay (they are
     /// not kept for later). More than [`INPUT_HELD`] waiting is refused whole.
     pub fn input(&self, bytes: &[u8]) {
-        let news = {
+        let (reset, news) = {
             let mut queue = lock(&self.inner.queue);
             if queue.is_closed || queue.is_replaying || queue.is_over || bytes.is_empty() {
                 return;
             }
-            if queue.queue_input(bytes) {
+            let news = if queue.queue_input(bytes) {
                 queue.next_call()
             } else {
                 Some(News::Refused)
-            }
+            };
+            (queue.epoch, news)
         };
-        self.inner.say(news);
+        self.inner.say(reset, news);
     }
 
     /// The answer to the call with this number.
     pub fn answered(&self, ticket: u64, took: Took) {
-        let news = {
+        let (reset, news) = {
             let mut queue = lock(&self.inner.queue);
             if queue.out.as_ref().is_none_or(|(t, _)| *t != ticket) {
                 return;
             }
-            match took {
+            let news = match took {
                 Took::Written => {
                     queue.out = None;
                     queue.next_call()
@@ -532,9 +542,10 @@ impl Terminal {
                     queue.is_over = true;
                     None
                 }
-            }
+            };
+            (queue.epoch, news)
         };
-        self.inner.say(news);
+        self.inner.say(reset, news);
     }
 
     pub fn is_replaying(&self) -> bool {

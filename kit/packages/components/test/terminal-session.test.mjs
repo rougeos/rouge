@@ -9,16 +9,17 @@ function standIn() {
   const calls = [];
   let tell;
   let next = 0;
+  let resets = 0;
   const host = {
     terminalOpen: (_source, onNews) => ((tell = onNews), calls.push("open"), 1),
     terminalWrite: () => ++next,
-    terminalReset: () => calls.push("reset"),
+    terminalReset: () => (calls.push("reset"), ++resets),
     terminalGoLive: () => calls.push("live"),
     terminalSetSize: () => {},
     terminalAnswered: (_id, ticket, took) => calls.push(`answered ${ticket} ${took}`),
     terminalClose: () => calls.push("close"),
   };
-  return { host: () => host, calls, tell: news => tell(news) };
+  return { host: () => host, calls, tell: news => tell({ reset: resets, ...news }) };
 }
 
 const listeners = over => () => ({ onInput: async () => "written", onResize: async () => "written", onInputRefused() {}, onTitleChange() {}, onBell() {}, onCopy() {}, ...over });
@@ -78,4 +79,32 @@ test("a call is answered with what the app said, and a failed one is over", asyn
   native.tell({ is: "resize", ticket: 4, columns: 80, rows: 24 });
   await new Promise(resolve => setTimeout(resolve, 10));
   assert.deepEqual(native.calls.slice(1).sort(), ["answered 3 full", "answered 4 over"]);
+});
+
+test("what was said before a reset and arrives after it is heard by nobody", async () => {
+  const native = standIn();
+  const session = makeTerminalSession(native.host, "t");
+  const heard = [];
+  const hears = name => async (...given) => (heard.push([name, ...given]), "written");
+  session.attach(listeners({ onInput: hears("input"), onResize: hears("resize"), onCopy: hears("copy") }));
+  // Made before the reset (number 0), delivered after it.
+  const queued = [{ is: "input", ticket: 1, bytes, reset: 0 }, { is: "resize", ticket: 2, columns: 80, rows: 24, reset: 0 }, { is: "copy", text: "old", reset: 0 }];
+  session.handle.reset();
+  queued.forEach(native.tell);
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.deepEqual(heard, []);
+  assert.deepEqual(native.calls, ["open", "reset"]);
+  native.tell({ is: "resize", ticket: 3, columns: 80, rows: 24 });
+  native.tell({ is: "copy", text: "new" });
+  assert.deepEqual(heard, [["resize", { columns: 80, rows: 24 }], ["copy", "new"]]);
+});
+
+test("nor what was said before the view went", () => {
+  const native = standIn();
+  const session = makeTerminalSession(native.host, "t");
+  const heard = [];
+  const detach = session.attach(listeners({ onCopy: text => heard.push(text) }));
+  detach();
+  native.tell({ is: "copy", text: "old" });
+  assert.deepEqual(heard, []);
 });

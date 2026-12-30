@@ -12,11 +12,13 @@ use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
 use napi_derive::napi;
 
 /// What a terminal tells JavaScript: `is` is `taken`, `input`, `resize`, `title`, `copy`, `bell`
-/// or `refused`, and the rest is what that kind has.
+/// or `refused`, and the rest is what that kind has. `reset` is the number of the reset it was made
+/// after ([`terminal_reset`]).
 #[napi(object)]
 #[derive(Default)]
 pub struct TerminalNews {
     pub is: String,
+    pub reset: f64,
     pub ticket: Option<f64>,
     pub bytes: Option<Buffer>,
     pub columns: Option<u32>,
@@ -51,8 +53,8 @@ pub fn terminal_open(source: String, on_news: Function<TerminalNews, ()>) -> Res
     let tell: ThreadsafeFunction<TerminalNews, (), TerminalNews, Status, false> = on_news.build_threadsafe_function().callee_handled::<false>().build()?;
     let terminal = terminal::open(
         &source,
-        Arc::new(move |n| {
-            tell.call(news(n), ThreadsafeFunctionCallMode::NonBlocking);
+        Arc::new(move |reset, n| {
+            tell.call(TerminalNews { reset: reset as f64, ..news(n) }, ThreadsafeFunctionCallMode::NonBlocking);
         }),
     );
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
@@ -66,10 +68,8 @@ pub fn terminal_write(id: u32, bytes: Uint8Array) -> Option<f64> {
 }
 
 #[napi]
-pub fn terminal_reset(id: u32) {
-    if let Some(t) = open(id) {
-        t.reset();
-    }
+pub fn terminal_reset(id: u32) -> f64 {
+    open(id).map_or(0.0, |t| t.reset() as f64)
 }
 
 #[napi]

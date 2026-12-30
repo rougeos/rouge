@@ -57,7 +57,7 @@ export const TerminalSample: FC = () => {
 
   useEffect(() => {
     // What the box holds, said before the text, so that it wraps where the view ends.
-    terminal.setSize(58, 22);
+    terminal.setSize({ columns: 58, rows: 22 });
     void terminal.write(new TextEncoder().encode(SCRIPT));
     terminal.goLive();
   }, [terminal]);

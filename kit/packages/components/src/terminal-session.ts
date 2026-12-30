@@ -2,13 +2,22 @@
 // and the calls back to the program (docs/terminal.md).
 //
 // Every pending write settles: at `reset` and when the view goes away they resolve at once. A call of
-// `onInput` or `onResize` that is out then is answered to nothing: its number is no more.
+// `onInput` or `onResize` that is out then is answered to nothing: its number is no more. And what the
+// terminal said before the latest reset, and is only now delivered, is heard by nobody.
+
+/** Columns and rows, by name: what a session calls with them may take them in either order. */
+export interface TerminalSize {
+  readonly columns: number;
+  readonly rows: number;
+}
 
 /** What became of a call to the program: `full` is tried again, `over` ends input. */
 export type Took = "written" | "full" | "over";
 
 export interface TerminalNews {
   readonly is: "taken" | "input" | "resize" | "title" | "copy" | "bell" | "refused";
+  /** The number of the reset it was made after. */
+  readonly reset: number;
   readonly ticket?: number;
   readonly bytes?: Uint8Array;
   readonly columns?: number;
@@ -21,7 +30,8 @@ export interface TerminalHost {
   terminalOpen(source: string, onNews: (news: TerminalNews) => void): number;
   /** A number to be told back (`taken`) when more can be written; nothing when it can be at once. */
   terminalWrite(id: number, bytes: Uint8Array): number | null | undefined;
-  terminalReset(id: number): void;
+  /** Gives the number of this reset. */
+  terminalReset(id: number): number;
   terminalGoLive(id: number): void;
   terminalSetSize(id: number, columns: number, rows: number): void;
   terminalAnswered(id: number, ticket: number, took: Took): void;
@@ -31,7 +41,7 @@ export interface TerminalHost {
 /** What the view listens with. */
 export interface TerminalListeners {
   readonly onInput: (bytes: Uint8Array) => Promise<Took>;
-  readonly onResize: (columns: number, rows: number) => Promise<Took>;
+  readonly onResize: (size: TerminalSize) => Promise<Took>;
   readonly onInputRefused: () => void;
   readonly onTitleChange: (title: string) => void;
   readonly onBell: () => void;
@@ -46,7 +56,7 @@ export interface TerminalHandle {
   /** Resolves when more can be taken. Never rejects. */
   readonly write: (bytes: Uint8Array) => Promise<void>;
   /** A size the session says. */
-  readonly setSize: (columns: number, rows: number) => void;
+  readonly setSize: (size: TerminalSize) => void;
 }
 
 export interface TerminalSession {
@@ -60,6 +70,8 @@ export function makeTerminalSession(host: () => TerminalHost, source: string): T
   const pending = new Map<number, () => void>();
   let id: number | undefined;
   let isGone = false;
+  /** The number of the latest reset: news of an earlier one is dropped. */
+  let reset = 0;
   let listeners: (() => TerminalListeners) | undefined;
 
   const settle = () => {
@@ -83,7 +95,7 @@ export function makeTerminalSession(host: () => TerminalHost, source: string): T
   };
 
   const hear = (from: number, news: TerminalNews) => {
-    if (from !== id) {
+    if (from !== id || news.reset < reset) {
       return;
     }
     const { is, ticket = 0, bytes, columns = 0, rows = 0, text = "" } = news;
@@ -93,7 +105,7 @@ export function makeTerminalSession(host: () => TerminalHost, source: string): T
     } else if (is === "input") {
       call(from, ticket, to => to.onInput(bytes!));
     } else if (is === "resize") {
-      call(from, ticket, to => to.onResize(columns, rows));
+      call(from, ticket, to => to.onResize({ columns, rows }));
     } else if (is === "title") {
       listeners?.().onTitleChange(text);
     } else if (is === "copy") {
@@ -108,6 +120,7 @@ export function makeTerminalSession(host: () => TerminalHost, source: string): T
   /** The native terminal, opened at the first need of it; none once the view is gone. */
   const open = (): number | undefined => {
     if (id === undefined && !isGone) {
+      reset = 0;
       const opened: number = host().terminalOpen(source, news => hear(opened, news));
       id = opened;
     }
@@ -118,7 +131,7 @@ export function makeTerminalSession(host: () => TerminalHost, source: string): T
     reset: () => {
       const to = open();
       if (to !== undefined) {
-        host().terminalReset(to);
+        reset = host().terminalReset(to);
         settle();
       }
     },
@@ -133,7 +146,7 @@ export function makeTerminalSession(host: () => TerminalHost, source: string): T
       const ticket = to === undefined ? undefined : host().terminalWrite(to, bytes);
       return ticket === undefined || ticket === null ? Promise.resolve() : new Promise(resolve => pending.set(ticket, resolve));
     },
-    setSize: (columns, rows) => {
+    setSize: ({ columns, rows }) => {
       const to = open();
       if (to !== undefined) {
         host().terminalSetSize(to, columns, rows);
