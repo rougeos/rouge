@@ -92,8 +92,8 @@ fn main() {
     #[cfg(target_os = "linux")]
     let walls = walls::look(&beside, &trial_flags());
     #[cfg(target_os = "linux")]
-    if matches!(walls, walls::Walls::None) {
-        walls::refuse(&served);
+    if let walls::Walls::None(why) = walls {
+        walls::refuse(&served, why);
         folder.remove();
         return;
     }

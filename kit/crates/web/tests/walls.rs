@@ -152,9 +152,10 @@ fn a_pages_process_is_shut_in() {
     engine.quit();
 }
 
-/// In a package that gives no way.
+/// In a package that gives no way: no helper, a helper that gets no smaller sandbox, or an engine updated under
+/// the open app.
 #[test]
-#[ignore = "needs a real engine in a package with no helper: KIT_WEB_ENGINE"]
+#[ignore = "needs a real engine in a package that gives it no way: KIT_WEB_ENGINE"]
 fn a_package_with_no_way_shows_no_page() {
     let engine = engine();
     let address = serve("127.0.0.1");

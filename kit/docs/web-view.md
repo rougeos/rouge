@@ -408,9 +408,15 @@ the kernel. The engine runs with both on (`crates/web-cef/src/walls.rs`).
 | Outside a package, on a system that does not, or as root, or with `--no-sandbox` in `KIT_WEB_FLAGS` | Nothing. The app's output says that pages are not shut in |
 | In a package, with a helper beside the engine where Chromium looks for its own (`chrome-sandbox`) | Whatever the helper gives |
 | In a package without one | No page. Its `error` says why, and the page counts as stopped |
+| In a package with a helper, where Flatpak gives no smaller sandbox that holds this program | No page, and why |
+| In a package whose engine was updated while the app was open | No page, and why: the app is to be restarted |
 
 Flatpak lets nothing inside it make a namespace, so in a package the first wall needs a helper that asks
-Flatpak's portal for a smaller sandbox. **We ship none yet** (T2732), so a packaged app shows no page. A
+Flatpak's portal for a smaller sandbox. Chromium asks only whether a helper is there, and where the helper then gets
+nothing a page stays empty with nothing said. So the engine first asks Flatpak itself (`flatpak-spawn --sandbox`,
+4 s at most) for a sandbox that holds its own program. Flatpak starts one with the newest files of an extension,
+not with those the app was started with, which is why an engine that finds `.updated` beside itself or above it
+shows nothing. **We ship none yet** (T2732), so a packaged app shows no page. A
 package does not read `KIT_WEB_FLAGS`. On macOS nothing is shut in yet.
 
 The checks are `crates/web/tests/walls.rs`, run by hand or in a job.

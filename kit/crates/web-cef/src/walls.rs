@@ -3,7 +3,9 @@
 
 use std::collections::HashMap;
 use std::path::Path;
+use std::process::{Command, Stdio};
 use std::thread;
+use std::time::{Duration, Instant};
 
 use kit_web::line::message::{Cause, Ended, Life, ToApp, ToEngine};
 use kit_web::serve::Served;
@@ -13,12 +15,19 @@ pub enum Walls {
     Up,
     /// A development run on a system that gives Chromium no way: pages run open, and that is said.
     Down,
-    /// In a package with no way: no page is shown.
-    None,
+    /// In a package with no way: no page is shown, and each is told why.
+    None(&'static str),
 }
 
 /// What a page of an engine with no way is told.
 const REFUSED: &str = "this package gives the web engine no way to shut pages in, so it shows none";
+/// What a page is told when the helper is there and Flatpak does not give it the smaller sandbox.
+const DENIED: &str = "the web engine could not get a smaller sandbox to shut pages in, so it shows none";
+const UPDATED: &str = "the web engine was updated while this app was open: restart the app; until then it cannot shut pages in";
+
+/// How long the smaller sandbox may take. The framework waits 5 s for the engine's first word
+/// (`kit_web::engine::ANSWER`).
+const TRIES_FOR: Duration = Duration::from_secs(4);
 
 /// Whether this is an app's package.
 pub fn is_packaged() -> bool {
@@ -32,13 +41,44 @@ pub fn look(beside: &str, flags: &str) -> Walls {
         // setuid program would be. This is the question that Chromium itself asks about it.
         let helper = std::ffi::CString::new(format!("{beside}/chrome-sandbox")).unwrap_or_default();
         // SAFETY: a path that ends in a null.
-        return if unsafe { libc::access(helper.as_ptr(), libc::X_OK) } == 0 { Walls::Up } else { Walls::None };
+        if unsafe { libc::access(helper.as_ptr(), libc::X_OK) } != 0 {
+            return Walls::None(REFUSED);
+        }
+        // Flatpak starts a smaller sandbox with the newest of an extension's files, not with this app's.
+        let beside = Path::new(beside);
+        if beside.join(".updated").exists() || beside.parent().is_some_and(|p| p.join(".updated").exists()) {
+            return Walls::None(UPDATED);
+        }
+        return if has_smaller_sandbox() { Walls::Up } else { Walls::None(DENIED) };
     }
     // Chromium does not start as root with its walls on.
     // SAFETY: no arguments.
     let is_root = unsafe { libc::geteuid() } == 0;
     let is_told_off = flags.split_whitespace().any(|f| f.trim_start_matches("--") == "no-sandbox");
     if is_root || is_told_off || !has_namespaces() { Walls::Down } else { Walls::Up }
+}
+
+/// Whether Flatpak gives a smaller sandbox that holds this very program. Without it Chromium, which asks only
+/// whether a helper is there, waits for a process that never comes, and a page stays empty with nothing said.
+fn has_smaller_sandbox() -> bool {
+    let Ok(program) = std::env::current_exe() else { return false };
+    let mut ask = Command::new("flatpak-spawn");
+    ask.args(["--sandbox", "--no-network", "--watch-bus", "/usr/bin/test", "-x"]).arg(program);
+    // The helper's own libraries are for Chromium's processes, not for this one.
+    ask.env_remove("LD_PRELOAD").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    let Ok(mut child) = ask.spawn() else { return false };
+    let end = Instant::now() + TRIES_FOR;
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => return status.success(),
+            Ok(None) if Instant::now() < end => thread::sleep(Duration::from_millis(5)),
+            _ => {
+                child.kill().ok();
+                child.wait().ok();
+                return false;
+            }
+        }
+    }
 }
 
 /// Whether a process of ours may make namespaces, as Chromium does: one for users, and others inside it. Some
@@ -59,7 +99,7 @@ fn has_namespaces() -> bool {
 
 /// The engine's whole life where it shows no page: Chromium is never started. Whoever woke this thread has
 /// something for it.
-pub fn refuse(served: &Served) {
+pub fn refuse(served: &Served, why: &str) {
     let mut addresses = HashMap::new();
     served.hello(vec![]);
     loop {
@@ -85,7 +125,7 @@ pub fn refuse(served: &Served) {
             let Some(address) = addresses.get(&page) else { continue };
             let ended = Some(Ended { cause: Cause::DidNotStart, code: 0 });
             served.say(ToApp::State { page, life: Life::Crashed, address: None, title: String::new(), loading: false, can_back: false, can_forward: false, ended }, vec![]);
-            served.say(ToApp::LoadFailed { page, address: address.clone(), reason: REFUSED.into() }, vec![]);
+            served.say(ToApp::LoadFailed { page, address: address.clone(), reason: why.into() }, vec![]);
         }
         thread::park();
     }
