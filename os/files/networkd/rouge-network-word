@@ -352,7 +352,9 @@ def give_back():
     if not reload_network_manager():
         # It is to run: it is how this computer gets back on its network.
         run("systemctl", "reset-failed", "NetworkManager.service", check=False)
-        run("systemctl", "--no-block", "start", "NetworkManager.service")
+        # Its unit is ordered after ours (for the computer's start), so a
+        # plain start would wait for this very run to end.
+        run("systemctl", "--no-block", "--job-mode=ignore-dependencies", "start", "NetworkManager.service")
     asked = set()
     while True:
         states = network_manager_states() if network_manager_runs() else {}

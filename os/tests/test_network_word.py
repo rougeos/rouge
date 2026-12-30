@@ -99,6 +99,11 @@ class Computer:
                 self.rules = [p for p in self.rules if p != int(command[-1])]
         elif command[0] == "systemctl":
             words = [x for x in command[1:] if x != "--no-block"]
+            # NetworkManager's unit is ordered after ours: a plain start of it
+            # waits for the run that asked.
+            if words == ["start", "NetworkManager.service"]:
+                return ""
+            words = [x for x in words if not x.startswith("--job-mode=")]
             verb, units = words[0], words[1:]
             if units == [w.SERVICE]:
                 if "--no-block" not in command:
@@ -256,7 +261,7 @@ class Word(unittest.TestCase):
         w.main(["present"])
         self.assert_back()
         flushed = [i for i, x in enumerate(self.pc.ran) if "address flush" in x]
-        self.assertLess(max(flushed), self.pc.ran.index("systemctl --no-block start NetworkManager.service"),
+        self.assertLess(max(flushed), self.pc.ran.index("systemctl --no-block --job-mode=ignore-dependencies start NetworkManager.service"),
                         "clean before NetworkManager sees them")
 
     def test_a_network_manager_on_its_way_is_not_taken_for_a_stopped_one(self):
