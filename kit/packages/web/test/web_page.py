@@ -190,11 +190,14 @@ def main(work):
         left, top = x - w / 2, y - h / 2
         at = lambda px, py: hand.move(left + px, top + py)
 
+        # A press is left of 70 points where it can be: the hosted Mac runner has a dialog of the system's beside it.
         def press(px, py):
+            """A press in the page. Whether the app's field lost the keyboard to it."""
             at(px, py)
             time.sleep(0.1)
             hand.click()
             time.sleep(0.6)
+            return "focused" not in (find(a.tree(), "field").get("states") or [])
 
         def in_field(words):
             hand.move(*middle(a, "field"))
@@ -224,7 +227,7 @@ def main(work):
         got = on_clipboard(WORDS)
         check("web.page.copies", got == WORDS, got)
 
-        press(100, 155)
+        press(40, 155)
         hand.command("a")
         time.sleep(0.3)
         hand.command("x")
@@ -233,21 +236,21 @@ def main(work):
         check("web.page.cuts", cut and got == "to be cut", (got, said(a)))
 
         hold("pasted in")
-        press(100, 155)
+        press(40, 155)
         hand.command("v")
         pastes = wait_for(lambda: said(a)[3] == "pasted in")
         check("web.page.pastes", pastes, said(a))
 
         for name, py in (("own", 205), ("shadow", 245)):
             hold("sentinel")
-            press(100, py)
+            reached = press(40, py)
             hand.command("a")
             time.sleep(0.3)
             hand.command("c")
             time.sleep(0.5)
             hand.command("x")
             got = on_clipboard("sentinel")
-            check(f"web.page.password.{name}", got == "sentinel", got)
+            check(f"web.page.password.{name}", reached and got == "sentinel", (reached, got))
         # All of the page, from a place that is no field.
         press(350, 100)
         hold("sentinel")
