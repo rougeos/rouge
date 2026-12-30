@@ -470,6 +470,15 @@ reports its own counts. The task tool does not read runs.
 The renderer's own test suite is never compiled or run here (nor anywhere: it is a 14 GB
 compile). The renderer is only built as a dependency.
 
+## The catalog reader
+
+Software's catalog reader (`apps/app-store/catalog-reader`) is a native crate outside `kit/`'s
+workspace. The jobs `catalog reader (arm64)` and `(x86_64)` run `cargo build --release --locked` and
+`node --test test/reader.test.mjs` in the test container, with `kit/rust-toolchain.toml`'s Rust. On
+`main` always; on a branch when, against `main`, it changes the crate (its Markdown aside),
+`kit/rust-toolchain.toml`, `tests/ci/box-base` or `tests/ci/setup-fedora.sh`, or the head commit holds
+`[reader]`. Both count, x86_64 too. A test file that runs no test, or leaves one out, is red.
+
 ## A change to our apps alone
 
 **The short path** (T2287). A `kit/` branch whose diff against `main` holds files under `apps/` and

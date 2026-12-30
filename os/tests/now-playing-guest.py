@@ -484,7 +484,7 @@ def players():
         SEEN["the players"] = [outside.unique, group, app.unique]
         one("no sandbox: a picture inside its message", outside.says("inside", INSIDE), "picture")
         one("no sandbox: a file it can read itself is not shown", outside.says("file", f"file://{mine}"), b"none\n")
-        cover = {"/tmp/cover.png": text64(COVER)}
+        cover = {"/tmp/cover.png": text64(SECRET)}
         one("no sandbox: nor one in /tmp", outside.says("tmp", "file:///tmp/cover.png", keep=cover), b"none\n")
         one("a sandboxed app: a picture inside its message", app.says("inside", INSIDE), "picture")
         own_files(app)
@@ -516,14 +516,32 @@ def players():
 
 def own_files(app):
     """A sandboxed app's picture as a file in each of its folders."""
-    # The desktop's version in the image looks for it where it was before T2546. The next one, which has
-    # that change, shows it: then this row says so, and /tmp goes into the list below.
-    one("a sandboxed app: a file in its /tmp, none until the desktop knows its new place", app.says("its /tmp", "file:///tmp/cover.png", keep={"/tmp/cover.png": text64(COVER)}), b"none\n")
-    for where, folder in (("its data folder", "$XDG_DATA_HOME"), ("its cache", "$XDG_CACHE_HOME"), ("its TMPDIR", "$TMPDIR"),
-                          ("its runtime folder", f"$XDG_RUNTIME_DIR/app/{APP}")):
+    # Its /tmp is its folder for temporary files in its own folder (os/patches/flatpak/0019).
+    for where, folder in (("its /tmp", "/tmp"), ("its data folder", "$XDG_DATA_HOME"), ("its cache", "$XDG_CACHE_HOME"),
+                          ("its TMPDIR", "$TMPDIR"), ("its runtime folder", f"$XDG_RUNTIME_DIR/app/{APP}")):
         path = f"{folder}/cover.png"
         one(f"a sandboxed app: a file in {where}", app.says(where, f"file://{path}", keep={path: text64(COVER)}), "picture")
+    others_files(app)
 
+
+def others_files(app):
+    """Pictures in the person's own /tmp and in another app's, which the app names."""
+    theirs, other = "/tmp/now-playing-theirs.png", f"{HOME}/apps/org.example.Other"
+    made = not os.path.exists(other)
+    with as_the_user():
+        os.makedirs(f"{other}/tmp", exist_ok=True)
+        for file in (theirs, f"{other}/tmp/now-playing-other.png"):
+            with open(file, "wb") as f:
+                f.write(SECRET)
+    try:
+        one("a sandboxed app: not the file of that name in the person's /tmp", app.says("their tmp", f"file://{theirs}"), b"none\n")
+        one("a sandboxed app: not a file in another app's /tmp, by the path in its own", app.says("other tmp", "file:///tmp/now-playing-other.png"), b"none\n")
+        one("a sandboxed app: not a file in another app's /tmp, by that app's path", app.says("other path", f"file://{other}/tmp/now-playing-other.png"), b"none\n")
+    finally:
+        os.unlink(theirs)
+        os.unlink(f"{other}/tmp/now-playing-other.png")
+        if made:
+            shutil.rmtree(other)
 
 def web(app):
     """No address of the web is followed, this machine's own included."""

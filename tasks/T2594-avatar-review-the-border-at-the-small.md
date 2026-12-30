@@ -5,10 +5,9 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-30T00:54Z
-waiting: the owner
+updated: 2026-12-30T04:36Z
 parent: T497
-preview: canvas kit/t2594-avatar-border: The border, today and three ways
+preview: canvas kit/t2594-photos: The border on photos; Photos in setup and on sign-in; The border, today and three ways
 priority: high
 ---
 
@@ -28,6 +27,19 @@ Owner, 2026-12-29, in T497
   - Look at it in light and dark. I lean to C: it shows on a plain screen too, where A changes nothing at 56.
   - your turn: A, B, C or today?
 - 2026-12-29T11:30Z agent: To be clearer about C: on screens set to 100% or 150%, A looks exactly like today at 56, and C still shows a difference.
+- 2026-12-30T03:21Z owner: Can you show me examples with actual people pictures? (There are libraries of placeholder avatars that are open).
+- 2026-12-30T03:31Z agent: Yes. You will get the same four borders on photos of people, from an open library of placeholder portraits, beside the ones with initials. I post here when they are in the preview.
+- 2026-12-30T03:59Z agent, iteration 2: photos of people in all four borders, at the real sizes, in setup and on sign-in (switch the photo at the top there)
+  - look in dark, where the line separates a dark photo from the screen; on a white page a white line does nothing for a pale photo
+  - your turn: I still lean to C. Is C right for photos too, or shall I try a faint dark line for photos in light mode?
+- 2026-12-30T04:02Z agent, iteration 3: D is new: C in dark, and in light a faint dark line, so a pale photo keeps its edge on white (on sign-in it is C)
+  - compare C and D in light, on the near-white and light gray photos
+  - your turn: C or D? I lean to D.
+- 2026-12-30T04:06Z owner: Can we do D but with the brightness of A?
+- 2026-12-30T04:18Z agent, iteration 4: E is D with A's brightness: today's white in dark and on sign-in, the same faint dark line as D in light (A, B and C are gone)
+  - your turn: is E it?
+- 2026-12-30T04:26Z owner: Go for E. Ship it.
+- 2026-12-30T04:36Z agent: E it is. It goes into the real avatar next, for setup, sign-in and the lock screen, with photos as well as initials.
 
 ## Done when
 
@@ -48,3 +60,14 @@ Owner, 2026-12-29, in T497
 - 2026-12-29T11:31Z The coordinator looked at the pictures, in light and dark and enlarged at the three screen scales. At 56 points A is the same as today at 100% and 150%; C is the only one that shows at all three without a hard line. The choice is the owner's.
 - 2026-12-29T11:31Z assigned: kit-coordinator
 - 2026-12-30T00:54Z priority: high
+- 2026-12-30T03:59Z Iteration 2 built on kit/t2594-photos (642815e4e2): six CC0 portraits from Wikimedia Commons (Unsplash uploads from before June 2017) in today, A, B and C, at 96, 56, 32 and 24, in setup and on sign-in.
+  - The photos are not committed: kit/apps/canvas/dev/avatar-photos fetches them into the worktree's build/ and checks each sha256.
+  - Pictures read off-screen in light and dark at scales 1, 1.5 and 2.
+- 2026-12-30T03:59Z preview: canvas kit/t2594-photos: The border on photos; Photos in setup and on sign-in; The border, today and three ways
+- 2026-12-30T04:02Z Iteration 3 on kit/t2594-photos (77951bef5f): D added to all three entries, C in dark and in light C's widths in black at a tenth; on sign-in it is C.
+  - Five columns fit the preview's window: 32 and 24 are stacked in the photo grid, and the setup screens wrap three and two.
+- 2026-12-30T04:17Z Owner, 2026-12-30T04:06Z, in the thread: "Can we do D but with the brightness of A?"
+- 2026-12-30T04:18Z Iteration 4 on kit/t2594-photos (b5bb23b930): Today, D and E in all three entries, E last; A, B and C removed.
+- 2026-12-30T04:36Z The owner, 2026-12-30T04:26Z, in the thread: "Go for E. Ship it."
+  - The design is right. What is left is the build: the values into the shared avatar, a photo as its picture with initials while it loads or fails, checks, the workflow run and the landing.
+  - It is among the first pieces of the next Kit session, for the 79th build.

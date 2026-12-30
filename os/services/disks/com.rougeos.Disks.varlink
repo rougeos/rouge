@@ -330,6 +330,8 @@ type Ejected (
 #     they are opened again.
 #   gone: it was taken out meanwhile.
 #   failed: not everything may have been written, or that is not known.
+#     Also when the disk does not answer while what is written is being written out:
+#     then the eject has not finished, and what it could not close stays open.
 type Ended (done, busy, gone, failed)
 
 #   off: the disk is switched off.

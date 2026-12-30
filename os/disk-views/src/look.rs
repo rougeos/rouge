@@ -43,6 +43,8 @@ pub struct Open {
     pub person: String,
     pub folder: String,
     pub owners: Owners,
+    /// The kind of file system.
+    pub kind: String,
     /// What holds in this mount, such as `ro`. A view of it takes that over.
     pub how: String,
 }
@@ -196,10 +198,27 @@ impl Places {
             let Some((person, volume)) = m.folder.strip_prefix(&media).and_then(|f| f.split_once('/')) else { continue };
             if is_it && is_name(person) && is_name(volume) && volume.starts_with(start) {
                 let owners = owners(&m.kind, &m.options).ok_or(No::Kind)?;
-                open.push(Open { id: m.id, person: person.to_owned(), folder: volume.to_owned(), owners, how: m.how });
+                open.push(Open { id: m.id, person: person.to_owned(), folder: volume.to_owned(), owners, kind: m.kind, how: m.how });
             }
         }
         Ok(open)
+    }
+
+    /// Who has the volume open for writing, if it is one whose writing is kept short: an external
+    /// one, FAT or exFAT. (Read-only everywhere: `Closed`, nobody has it open to write.) Nothing of anybody's is asked for, so who is at the screen does not matter.
+    pub fn kept_written(&self, ask: &Ask) -> Result<Vec<Open>, No> {
+        let disk = self.disk(ask.disk).map_err(|_| No::NotKnown)?.ok_or(No::Disk)?;
+        if !self.is_external(&disk) {
+            return Err(No::Inside);
+        }
+        let (name, numbers) = self.part(&disk, ask.partition).ok_or(No::Disk)?;
+        let open = self.open(&name, &numbers, &ask.volume(&self.boot))?;
+        if open.iter().any(|o| !matches!(o.kind.as_str(), "vfat" | "exfat")) {
+            return Err(No::Kind);
+        }
+        let is_written_to = |o: &Open| o.how.split(',').any(|h| h == "rw");
+        let open: Vec<Open> = open.into_iter().filter(is_written_to).collect();
+        if open.is_empty() { Err(No::Closed) } else { Ok(open) }
     }
 
     /// Everything that has to be so before a view is made: who has it open, and for whom it is.

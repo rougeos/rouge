@@ -2,11 +2,12 @@
 id: T516
 title: The store as a Flatpak: can one signed app be given the right to install, safely (D191's second trial)
 status: in-progress
-owner: t516-store-reads
+owner: t516-install
 area: os
 created: 2026-12-22
-updated: 2026-12-28T19:14Z
+updated: 2026-12-30T04:21Z
 blocked: The reading half is in the twentieth joint branch, whose tests run now. After it is on main: a look at Software on the test PC, then the half that installs, updates and removes (stage C's changing calls).
+priority: high
 ---
 
 ## Goal
@@ -233,3 +234,7 @@ The part that only reads (what is installed, what an app would get) is being bui
 - 2026-12-28T17:38Z blocked: The reading half is in the twentieth joint branch, whose tests run now. After it is on main: a look at Software on the test PC, then the half that installs, updates and removes (stage C's changing calls).
 - 2026-12-28T18:50Z In tonight's landing. Its full run is in its tests since 18:37Z; it goes to main once the red rows, all of them faults of tests, are green with their repairs on the same image.
 - 2026-12-28T19:14Z On main (c679471ad, run 52346729081): the apps service gives Software a catalogue's texts and pictures over the one socket that Software is given. F31 shows it with a stand-in. Left: the signed package itself, and what installs.
+- 2026-12-30T04:21Z priority: high
+- 2026-12-30T04:21Z assigned: t516-install
+- 2026-12-30T04:21Z started
+- 2026-12-30T04:21Z Goes on: the calling half was finished with images 20 and later. Software is now given the right to install, update and remove, with the check that the caller is our signed store. For image 32.

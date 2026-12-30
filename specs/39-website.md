@@ -20,7 +20,7 @@ The owner, 2026-12-26: "The tech stack is cloudflare/tanstack start/vite/react/t
 - **Runtime & deployment:** Cloudflare Workers (`wrangler`, `@cloudflare/vite-plugin`), deployed from `web/`.
 - **Framework:** TanStack Start + TanStack Router on Vite and React 19.
 - **Styling & interactive primitives:** Tailwind CSS v4 + Tiwi (`tiwi`) + **Base UI (`@base-ui/react`)** for accessible interactive primitives (buttons, menus, popovers, dialogs, tabs, tooltips, collapsibles), wrapped in our own narrow typed component interfaces styled with `tiwi(BaseUI...)` following the repository's `// Props.`, `// Style.`, `// Component.` structure ([kit/docs/component-style.md](../kit/docs/component-style.md), matching the pattern of the reference app) with no class strings in JSX.
-- **Workspace isolation:** `web/` keeps its own `package.json`, `package-lock.json`, and `.github/workflows/web.yml` outside the root npm workspace, so website changes never disrupt `kit/`'s lock-check, native reconciler, or OS/Kit CI builds.
+- **Workspace isolation ([D567](../decisions/D567-yarn-package-manager.md)).** The website and its Electron preview runtime have separate Yarn lockfiles under `web/`. Both use the website’s vendored Yarn in `node_modules` mode, outside the root workspace. The web workflow checks both immutable installs for warnings and exact dependency versions. Vite+ manages Node through `web/.node-version`, checks formatting, lint and types, and runs the TypeScript tests with Vitest.
 - **Rename readiness (`Q79`):** All brand names, taglines, repository URLs, and domain strings come from one module (`web/src/brand.ts`) until final naming and domains are settled.
 
 ## 3. Visual, editorial, and motion direction (decided 2026-12-26)

@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T02:04Z
+updated: 2026-12-30T03:32Z
 ---
 
 ## Goal
@@ -32,3 +32,4 @@ The owner decided that an app gets no whole external disk, only a folder on it (
 - 2026-12-30T02:04Z checked: An app that asks for a folder is not given an external disk as a whole, by the mount itself and not by its path alone; a folder on it is given as before
 - 2026-12-30T02:04Z checked: The page on file dialogs says the same, with what a network share or a disk of the computer's own does
 - 2026-12-30T02:04Z Both halves are read and in kit/joint-78 (7fba9ab6bb): the portal and the framework's list agree, and one file of cases holds them to it. Left: the sentence in Files' dialog, which is Apps' (with T2669).
+- 2026-12-30T03:32Z On main with the desktop's 78th build (4a6fe5f21b), 2026-12-30: green in every job on both processors (kit run 52663864143, desktop run 52662798587).

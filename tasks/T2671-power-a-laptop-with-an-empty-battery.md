@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-30T03:03Z
+updated: 2026-12-30T03:19Z
 parent: T086
 ---
 
@@ -39,3 +39,4 @@ It is needed whether or not hibernation comes, and it is the first step of it.
 - 2026-12-30T03:03Z Ready for image 32: the points of both outside readings are repaired, read and accepted, and the test in a virtual machine passes.
   - Before every sleep on battery the clock's alarm is set and the lid is read. No single wrong reading turns a computer off.
   - Left: the screen stays dark at a wake by the clock (T2683, the desktop's), and a real laptop.
+- 2026-12-30T03:19Z Built and accepted; it waits for image 32, the one after next.

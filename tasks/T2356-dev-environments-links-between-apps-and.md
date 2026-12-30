@@ -1,11 +1,11 @@
 ---
 id: T2356
 title: Dev environments: links between apps and environments, and the commands of a linked app
-status: queued
-owner: os-coordinator
+status: in-progress
+owner: t2356-links
 area: os
 created: 2026-12-28
-updated: 2026-12-28T23:43Z
+updated: 2026-12-30T04:24Z
 parent: T826
 ---
 
@@ -25,3 +25,7 @@ It waits for dev mode's switch, the environments and the service that answers fo
 
 - 2026-12-28T23:43Z From T2352's tests, for the grant (specs/43 section 3): when the right of an administrator is taken, the account service takes the grant away in the same change.
   - The helper does not go by the person's own file alone, which follows a moment later. A test holds the change half-way and asks for a command then.
+- 2026-12-30T04:21Z assigned: t2356-links
+- 2026-12-30T04:21Z started
+- 2026-12-30T04:23Z started
+- 2026-12-30T04:24Z Calls for the desktop and Settings are settled: Link, Unlink, Links, Requests, Answer, Dismiss.

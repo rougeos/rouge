@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-30T01:39Z
+updated: 2026-12-30T03:19Z
 blocked: All points are checked. Closed when its branch lands with image 31.
 parent: T1694
 ---
@@ -42,3 +42,4 @@ Keep both checks useful when advancing the image’s Kit and Files pins. In f5f5
 - 2026-12-29T21:00Z Coordinator: checked on both architectures at the same image (run 52568480452). A read that fails is told as a failure, by the code; it was not forced this time.
 - 2026-12-29T21:36Z blocked: All points are checked. Closed when its branch lands with image 31.
 - 2026-12-30T01:39Z Finished and merged into the branch of image 31. Nobody works on it now; it waits for that image's full run.
+- 2026-12-30T03:19Z Built and accepted; it waits in image 31, which goes out for its full run once image 30 is on main.
