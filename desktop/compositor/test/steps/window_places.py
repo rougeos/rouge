@@ -9,7 +9,7 @@ import select
 import socket
 import time
 
-SECONDS = (6, 0)
+SECONDS = (17, 0)
 
 FILES, SETTINGS = "org.example.Files", "org.example.Settings"
 SMALL, LARGE = (680, 360), (980, 600)
