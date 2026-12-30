@@ -113,12 +113,16 @@ impl Voice {
         self.lang.as_deref().unwrap_or("en")
     }
 
-    /// Where the sound's tool finds its server: on the stick the voice's own runtime folder, two above
-    /// its socket (`STICK`), and this session's everywhere else.
-    pub fn runtime_folder(&self) -> Option<OsString> {
+    /// What the sound's tool needs in its environment to find its server: on the stick the voice's own
+    /// runtime folder, two above its socket (`STICK`), under both names (there the tool does not look
+    /// under `XDG_RUNTIME_DIR` alone), and this session's everywhere else.
+    pub fn sound_environment(&self) -> Vec<(&'static str, OsString)> {
         match &self.stick {
-            Some(socket) => socket.parent()?.parent().map(|folder| folder.into()),
-            None => std::env::var_os("XDG_RUNTIME_DIR"),
+            Some(socket) => {
+                let Some(folder) = socket.parent().and_then(Path::parent) else { return Vec::new() };
+                ["XDG_RUNTIME_DIR", "PIPEWIRE_RUNTIME_DIR"].map(|name| (name, folder.into())).into()
+            }
+            None => std::env::var_os("XDG_RUNTIME_DIR").map(|folder| ("XDG_RUNTIME_DIR", folder)).into_iter().collect(),
         }
     }
 

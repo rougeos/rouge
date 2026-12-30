@@ -8,7 +8,7 @@
 //! - **Nothing waits for it.** The tool runs on a thread of its own, one at a time. Of the keys that come while
 //!   it runs the newest is kept, so a held key starts no more runs than the tool can end.
 //! - **The tool** is `TOOL`, with an argument vector of which only the figure is made here, and an environment
-//!   of `XDG_RUNTIME_DIR` alone. It has `LIMIT`, then it is killed.
+//!   of its server's folder alone (voice.rs, `sound_environment`). It has `LIMIT`, then it is killed.
 //! - **On the stick** the sound server is there only while a connection to the voice is held, which is the
 //!   voice's thread's. Without one the tool fails.
 //! - **A tool that fails** is one line in the log until it works again, and no figure.
@@ -110,15 +110,15 @@ impl Comp {
             })
             .map_err(|e| io::Error::other(e.to_string()))?;
         let tool = test_hooks::var_os(Hook::VolumeTool).map_or_else(|| PathBuf::from(TOOL), PathBuf::from);
-        let folder = self.voice.runtime_folder();
+        let environment = self.voice.sound_environment();
         let mail = Arc::new(Mail::default());
         let served = mail.clone();
-        thread::Builder::new().name("volume".into()).spawn(move || serve(&served, &tool, folder, &tell))?;
+        thread::Builder::new().name("volume".into()).spawn(move || serve(&served, &tool, &environment, &tell))?;
         Ok(mail)
     }
 }
 
-fn serve(mail: &Mail, tool: &Path, folder: Option<OsString>, tell: &Sender<u32>) {
+fn serve(mail: &Mail, tool: &Path, environment: &[(&str, OsString)], tell: &Sender<u32>) {
     let mut is_told = false;
     loop {
         let mut wish = mail.wish.lock().unwrap_or_else(PoisonError::into_inner);
@@ -128,7 +128,7 @@ fn serve(mail: &Mail, tool: &Path, folder: Option<OsString>, tell: &Sender<u32>)
                 None => wish = mail.wake.wait(wish).unwrap_or_else(PoisonError::into_inner),
             }
         };
-        match turn(wish, |args| run(tool, args, folder.as_deref())) {
+        match turn(wish, |args| run(tool, args, environment)) {
             Ok(figure) => {
                 is_told = false;
                 if tell.send(figure).is_err() {
@@ -176,12 +176,10 @@ fn reading(answer: &[u8]) -> Option<(u32, bool)> {
 
 /// The tool run once, to its end or `LIMIT`: what it wrote, if it ended well. Started as the other programs
 /// are (chosen.rs, engine.rs): no signal blocked, the descriptors' limit as we got it, gone with us.
-fn run(tool: &Path, args: &[&str], folder: Option<&std::ffi::OsStr>) -> Result<Vec<u8>, String> {
+fn run(tool: &Path, args: &[&str], environment: &[(&str, OsString)]) -> Result<Vec<u8>, String> {
     let mut cmd = Command::new(tool);
     cmd.args(args).env_clear().stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
-    if let Some(folder) = folder {
-        cmd.env("XDG_RUNTIME_DIR", folder);
-    }
+    cmd.envs(environment.iter().map(|(name, value)| (name, value)));
     crate::session::unblock_signals_in_child(&mut cmd);
     crate::clients::limit_in_child(&mut cmd);
     // SAFETY: only an async-signal-safe call between fork and exec. (The thread that starts it lives as long

@@ -519,7 +519,8 @@ def volume_nobodys(hc, renderer, target, work, say):
             say(is_said and asked == [["get-volume", sink], ["set-volume", sink, "65%"]], f"{name}: up is 5 percent more, said: {heard}, {asked}")
             folder = stick if is_stick else rt
             envs = {tuple(r["env"]) for r in tool.runs()}
-            say(envs == {(f"XDG_RUNTIME_DIR={folder}",)}, f"{name}: the tool is given its server's folder and nothing else: {envs}")
+            names = ("PIPEWIRE_RUNTIME_DIR", "XDG_RUNTIME_DIR") if is_stick else ("XDG_RUNTIME_DIR",)
+            say(envs == {tuple(f"{n}={folder}" for n in names)}, f"{name}: the tool is given its server's folder and nothing else: {envs}")
             more = [r["more"] for r in tool.runs() if r["more"]]
             say(more == [], f"{name}: and no descriptor of ours: {more}")
             if window:
