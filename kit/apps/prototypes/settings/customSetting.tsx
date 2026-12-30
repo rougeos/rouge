@@ -176,7 +176,7 @@ export const CustomSetting: FC<CustomSettingProps> = props => {
       return (
         <StatusPanel icon={backupGlyph} hue="green" isMarked={isMarked} testID={testID}
           headline={state === "running" ? strings.backingUp(Math.round((progress ?? 0) * 100)) : state === "failed" ? strings.backupFailed : state === "none" ? strings.backupNone : strings.backedUp(last)}
-          detail={state === "none" ? undefined : state === "failed" ? `${reason} ${strings.lastFinished(last)}${then}` : `${strings.backupTo(destination)}${then}`}
+          detail={state === "none" ? undefined : state === "failed" ? `${reason}${then}` : `${strings.backupTo(destination)}${then}`}
           meter={state === "running" ? progress : undefined}
           isWarning={state === "failed"}
           action={state === "none" ? strings.setUpBackup : state === "running" ? undefined : strings.backUpNow} />
