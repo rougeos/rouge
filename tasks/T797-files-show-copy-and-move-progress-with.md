@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t797-conflict
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T16:06Z
+updated: 2026-12-30T16:12Z
 parent: T117
 preview: canvas kit/t797-rows: Apps/Files/Copy and move; Apps/Files/Copy and move — sidebar; Apps/Files/Copy and move — last browser closed; Apps/Files/Copy and move — folder
 priority: high
@@ -401,3 +401,13 @@ In iteration 7 the owner chose one window for all transfers (D550). Show the sam
 - 2026-12-30T16:06Z Prepare a focused design check for the conflict text only. Keep the approved 428 pt frame, 13 pt type, icons, buttons, motion and the successful rows unchanged. The interrupted cases in T1689 stay separate.
 - 2026-12-30T16:06Z assigned: apps-t797-conflict
 - 2026-12-30T16:06Z started: Trying copy and move labels with the source in the live conflict row on kit/t797-conflict. Keep the approved progress layout and interrupted transfers unchanged.
+- 2026-12-30T16:08Z The arm64 tree exposes the two Keep Both buttons under identical names with no description. I’ll put the operation and source next to each choice and give both buttons complete paths for screen readers.
+- 2026-12-30T16:09Z I reviewed gh-52787810558 on x86_64. It failed on the same two indistinguishable conflicts as arm64. Tab reached Skip. Keep Both operated only on the requested item, and reopening did not retry the stopped move. The large file and the window both showed 284.4 MB/s at the same instant.
+- 2026-12-30T16:10Z The 428 pt sample now reads “Target/Same.txt already exists” above “Copy from North” or “Move from South”. The operation sits beside the choices.
+  - The desktop 81 native module matched. Files types passed and both themes drew at 1× and 2×. Checking longer and nested names now.
+- 2026-12-30T16:11Z The first conflict sample shows which row is a copy and which is a move. I also found that the transfer formatter renders 5 byte in English. Kit’s shared formatter already gives 5 bytes in Files. Use it in the local sample and verify the fit in light and dark.
+- 2026-12-30T16:12Z I checked the type result and the 1× and 2× pictures in both appearances. The two rows now read Copy from North and Move from South, with 5 bytes vs. 5 bytes fitting below the controls. The shared formatter replaces the second size implementation. The revised conflict wording still needs review and translation. After approval, check the test that currently expects 100 byte/s or 100 B/s.
+- 2026-12-30T16:12Z The arm64 repeat on 681363a158 also showed a matching speed for the file and the total at 253.5 MB/s. The only failed check on both processors is the hidden conflict source. The revised wording is still local.
+- 2026-12-30T16:12Z The 428 × 182 pt drawing keeps Skip and Keep Both at 282 and 333 pt from the window edge. The labels now identify North/Surveys and South/Surveys beside a long proposed name ending in 2.txt.
+  - Both buttons describe the full paths in the accessibility tree. Skip says “Skip moving” or “Skip copying”. The second collision shows Same 2.txt is taken and offers Same 3.txt.
+  - Reviewed the short and nested examples in light and dark at both scales. Longer paths can still lose their middle onscreen. The sample uses static data. No input, live file changes, test suites or preview update.

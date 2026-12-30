@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T15:40Z
+updated: 2026-12-30T16:09Z
 blocked: Awaiting the Files integration under T797 and the installed reader check with the updated Open behavior. Test the one-row and five-row cases without pressing Tab.
 parent: T118
 ---
@@ -179,3 +179,4 @@ Use an isolated Linux desktop, a private session bus and generated Home. Leave t
 - 2026-12-30T15:37Z The focus change merged with the updated FilesBrowser and shortcut tests on the desktop 81 tree. Verify the integrated command paths with the four related navigation suites.
 - 2026-12-30T15:40Z Both Open-from-Back tests passed on the integrated desktop 81 Files sources, in List and Large Icons. The same run kept the selection on Back and allowed a direct open without selecting a child.
 - 2026-12-30T15:40Z blocked: Awaiting the Files integration under T797 and the installed reader check with the updated Open behavior. Test the one-row and five-row cases without pressing Tab.
+- 2026-12-30T16:09Z Confirmed both Linux runs at b82ccd1fc3 passed Open from toolbar Back in List and Large Icons. Each of the four checks focused the new folder once. This covers the command handler. The installed screen reader still needs the one-row and five-row visits after integration.
