@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-30T01:48Z
-blocked: Waiting for the full check of main at de354d3bd0, then Kit T2681 and an installed image on both architectures. Keep Files excluded until the desktop and Files can agree it is idle and serve a simultaneous launch.
+updated: 2026-12-30T02:15Z
+blocked: Waiting for Kit T2681 and an installed image on both architectures. Keep Files excluded until the desktop and Files agree it is idle, including a launch or a file dialog requested as it exits.
 parent: T518
 ---
 
@@ -47,3 +47,6 @@ Coordinate with Kit on the request to exit only when idle. Keep Files out of aut
 - 2026-12-30T01:46Z blocked: Waiting for the full check of main at de354d3bd0, then Kit T2681 and an installed image on both architectures. Keep Files excluded until the desktop and Files can agree it is idle and serve a simultaneous launch.
 - 2026-12-30T01:48Z The full main run 52657176420 is active on de354d3bd0. An attached watcher will report the result through the Apps inbox. The folder tool retained the merged worktree while the task is open.
   - The Mac warned of memory pressure at 01:47 UTC and board reads took up to seven seconds. The lead returned the shared build limit to one slot. No Apps guest or local build was running.
+- 2026-12-30T02:14Z unblocked: Main run 52657176420 at de354d3bd0 passed. I checked the job results and both Linux unit, conformance and Files behavior logs.
+- 2026-12-30T02:14Z The full run had 39 successful jobs and 11 skipped. Each architecture passed all eight new regressions and 107 Files Home checks in the 588-check behavior group. Each conformance log listed one known scrolling difference in T098, with no failures or unjudged results in the groups reviewed.
+- 2026-12-30T02:15Z blocked: Waiting for Kit T2681 and an installed image on both architectures. Keep Files excluded until the desktop and Files agree it is idle, including a launch or a file dialog requested as it exits.

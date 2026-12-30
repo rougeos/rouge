@@ -5,8 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T18:55Z
-blocked: Waiting for Kit’s sandboxed web engine in T2054 and its page lifetime and navigation interface. Check a real page, Back and copying text in T2342 before shipping.
+updated: 2026-12-30T02:17Z
 parent: T118
 ---
 
@@ -126,3 +125,8 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-29T11:03Z Kit confirmed a drag selects page text on Linux arm64, but Ctrl+C leaves the system clipboard unchanged (T2342). The fix depends on T2054. No first-party app uses Kit’s web view in an image yet. Tell Kit before the first one ships and check pasting copied page text into another app.
 - 2026-12-29T18:55Z T1658 delivered the WebPage proposal. The browser still needs the running engine behind it. T2054 is open and T2342 still depends on it for copying selected text. Updated the waiting reason so the board can report the actual dependency.
 - 2026-12-29T18:55Z blocked: Waiting for Kit’s sandboxed web engine in T2054 and its page lifetime and navigation interface. Check a real page, Back and copying text in T2342 before shipping.
+- 2026-12-30T02:13Z unblocked: Kit closed T2054. Check the public interface on main for opening a real page, retaining a tab and navigating back. T2342 is active again and only gates the separate clipboard check.
+- 2026-12-30T02:15Z T2054 is complete. The separate engine is on main. The current WebView has an initial address, observed address, title, loading state and navigation controls. Its page closes with the view.
+  - The lead coordinator and Kit confirmed on December 29 that Apps should start a runnable Cosmos page now. Use one mounted view with the existing two articles. The four layout previews in T2058 remain separate.
+  - Kit will send the page interface branch before closing T2685. Apps will repeat the real link and Back check with that interface on Linux arm64 and x86_64. T2686 covers profiles. Keep Cosmos off the image until T2342.
+- 2026-12-30T02:17Z I checked the T2058 window against Kit’s current WebView. I am reusing the navigation buttons and address field with one mounted page. The first address will stay fixed while the view reports later visits.
