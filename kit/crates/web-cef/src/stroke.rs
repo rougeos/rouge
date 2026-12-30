@@ -22,6 +22,8 @@ const BINDING: &str = "kitStroke";
 const SAID: usize = 256;
 /// The longest message of the browser's that is read. What it says of a page's frames grows with the page.
 const MESSAGE: usize = 64 * 1024;
+/// After so many words of a frame's console, its process is told to let go of what it keeps for them.
+const KEPT: u32 = 1000;
 
 thread_local! {
     /// By the number of their page. Never borrowed during a call into Chromium, which may call back.
@@ -35,6 +37,8 @@ struct Watched {
     /// The number of the last message sent.
     sent: i32,
     asked: Option<Asked>,
+    /// What each session's console has said since it was last told.
+    console: HashMap<Option<String>, u32>,
 }
 
 /// A stroke that waits for its answer. A newer one takes its place.
