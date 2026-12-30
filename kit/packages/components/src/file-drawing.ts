@@ -15,6 +15,8 @@ export interface FileDrawing {
   readonly kind: FileKind | undefined;
   /** For a tile up to `SMALL_TILE`: the sheet and its sign are redrawn on whole pixels. */
   readonly isSmall: boolean;
+  /** T2740, the round only: at 16, a shade under the sheet in the place of its ring. */
+  readonly shade?: { readonly color: string; readonly opacity: number };
 }
 
 /** A sign, about its own middle: strokes, filled shapes, or both. */
@@ -85,7 +87,16 @@ function mark(sign: Sign, down: number, color: string): string {
   ].join("");
 }
 
-function smallFileSvg(sign: Sign | undefined): string {
+export const fileSigns: Readonly<Record<FileKind, { readonly small: string }>> = SIGNS;
+
+function smallFileSvg(sign: Sign | undefined, shade?: FileDrawing["shade"]): string {
+  if (shade) {
+    return picture([clip("in-sheet", SMALL_SHEET)], [
+      `<path d="${SMALL_SHEET}" transform="translate(0 ${CELL * 0.6})" fill="${shade.color}" fill-opacity="${shade.opacity}"/>`,
+      `<path d="${SMALL_SHEET}" fill="#fcfcfd"/><path d="${SMALL_FLAP}" transform="translate(${CELL} ${-CELL})" fill="#c6cad1" clip-path="url(#in-sheet)"/>`,
+      sign ? `<path d="${sign.small}" transform="translate(${START} ${START}) scale(${CELL})" fill="${SIGN.small}"/>` : "",
+    ]);
+  }
   return picture([clip("in-sheet", SMALL_SHEET)], [
     `<path d="${SMALL_SHEET}" fill="${SHADE}" fill-opacity="${EDGE}"/>`,
     `<g clip-path="url(#in-sheet)"><rect x="${LEFT}" y="${END - CELL}" width="${RIGHT - LEFT}" height="${CELL}" fill="${SHADE}" fill-opacity="0.2"/></g>`,
@@ -98,7 +109,7 @@ export function fileSvg(drawing: FileDrawing): string {
   const { kind, isSmall } = drawing;
   const sign = kind && SIGNS[kind];
   if (isSmall) {
-    return smallFileSvg(sign);
+    return smallFileSvg(sign, drawing.shade);
   }
 
   return picture([

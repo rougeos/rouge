@@ -153,6 +153,7 @@ import { rowInk, selectionFamily, selectionShowsFocus, useFocusPreview, useSelec
 import type { SelectionMode } from "./selection.ts";
 import { useControlled } from "./useControlled.ts";
 import { useDrawnIcons } from "./useDrawnIcons.ts";
+import { onAccentIcon, type SelectedIcons } from "./selected-icons-round.ts";
 import { useRowAppIcons } from "./useRowAppIcons.ts";
 import { t, useLocale, type Text } from "@rouge-kit/intl";
 import { useEditedRow } from "./useEditedRow.ts";
@@ -296,6 +297,9 @@ interface Rec {
   di?: GlyphInk;
   /** The one row that the open menu is about, which is not selected. Left out of every other. */
   isOutlined: true | undefined;
+  /** T2740: the plate behind the icon, and a picture without its hairline. */
+  onTile: true | undefined;
+  pictureLook: "outlined" | "bare" | "faded";
   c0: string; c1: string; c2: string; c3: string; c4: string; c5: string; c6: string; c7: string;
 }
 
@@ -319,6 +323,7 @@ interface RowValues {
   readonly gi: GlyphInk;
   readonly ink: CellInk;
   readonly hasNoPicture: boolean;
+  readonly pictureLook: Rec["pictureLook"];
   readonly isDimmed: boolean;
   /** Where the ordinary drawing shows: beside a pale one, in an inactive window only. */
   readonly drawnIn: "all" | "inactive";
@@ -403,6 +408,8 @@ export interface TableProps<T> {
    *  `fill`: the neutral fill, focused or not (the sidebar's default); `tint` (selection-look.ts).
    *  A SelectionLookContext above sets it for every table inside. */
   readonly look?: SelectionLook;
+  /** T2740, the design round only: how icons are drawn on a row in the accent. */
+  readonly selectedIcons?: SelectedIcons;
   /** Shown when there are no rows. */
   readonly emptyText?: Text;
   /** Shown in the place of `emptyText` when there are no rows, for a table that can say more than a
@@ -629,7 +636,14 @@ const Picture = tiwi(Image)`
   border-line-2
 
   ${{
-    dimmed: "opacity-50",
+    look: {
+      outlined: "",
+      faded: "opacity-50",
+      bare: `
+        border-transparent
+        inactive:border-line-2
+      `,
+    },
   }}
 `;
 
@@ -896,6 +910,19 @@ const CellIcon = tiwi.view`
   }}
 `;
 
+// T2740: the plate behind an icon on a row in the accent.
+const Plate = tiwi.view`
+  absolute
+  top-0.5
+  -start-0.5
+  w-5
+  h-5
+  rounded-[5px]
+  corner-continuous
+  bg-surface-1
+  inactive:hidden
+`;
+
 // Under how many rows this one lies, a step each.
 const Indent = tiwi.view`
   h-full
@@ -961,7 +988,7 @@ export function Table<T>(props: TableProps<T>) {
     label, rows: topRows, rowKey, columns, childRows, expanded, defaultExpanded, onExpandedChange, isDisabled, isAbsent, isOpenable, selectionMode = "multiple", selected, defaultSelected, sort,
     size = DEFAULT_SIZE, rowHeight: rowHeightGiven, isAlternating = false, look: ownLook = "accent", emptyText = t`No Items`, emptyContent,
     isFramed = false, shouldBounce = false, shouldAutoFocus, edit, reveal, contentKey, focusRing = "row", forceState, className, testID = "table",
-    onSelectionChange, onSort, onColumnResize, onOpen, onKeyDown, onRowsInView,
+    onSelectionChange, onSort, onColumnResize, onOpen, onKeyDown, onRowsInView, selectedIcons: round = "today",
   } = props;
   const forced = useForced(forceState);
   const m = useMetrics(size);
@@ -1205,7 +1232,7 @@ export function Table<T>(props: TableProps<T>) {
       const sig = `${sel}${band}${isCursor ? "c" : ""}${cannotOpen ? "n" : ""}${isOutlined ? "o" : ""}${cellInk}${tree ? `${canAnyOpen}${depth}${isExpanded}` : ""}`;
       const app = appIconsShown?.[i];
       const picture = app === undefined ? pictures?.[i] ?? null : null;
-      const drawings = (icon: DrawnIcon | undefined) => [icon && drawnOf(icon, false), icon && isOn && family === "a" ? drawnOf(icon, true) : undefined] as const;
+      const drawings = (icon: DrawnIcon | undefined) => [icon && drawnOf(icon, false), icon && isOn && family === "a" ? drawnOf(onAccentIcon(icon, round), true) : undefined] as const;
       const old = cache.current.get(key);
       if (old && old.row === row && old.sig === sig && old.app === app && old.rec.p0 === picture) {
         const [d0, a0] = drawings(old.drawn);
@@ -1224,6 +1251,8 @@ export function Table<T>(props: TableProps<T>) {
       const made: Rec = {
         key, isSelected: isOn, sel, isCursor, band, g0: icon && !isDrawnIcon(icon) ? icon : null, ink: cellInk, gi: sel === "off" || cellInk !== "row" ? (drawn ? "faded" : "row") : glyphInk(toneOf ? toneOf(row as never) : "secondary", ink),
         p0: picture, d0, a0, cannotOpen, isOutlined,
+        onTile: round === "tile" && isOn && family === "a" ? true : undefined,
+        pictureLook: sel === "off" || cellInk !== "row" ? "faded" : round !== "today" && isOn && family === "a" ? "bare" : "outlined",
         square: shape === "square" ? app! : undefined, cut: shape === "tile" ? app! : undefined,
         whole: shape === "other" ? app! : undefined, plate: app === null ? true : undefined,
         ...(tree && {
@@ -1393,10 +1422,11 @@ export function Table<T>(props: TableProps<T>) {
                     )) : undefined}
                     {i === 0 && (iconOf || c.app) ? (
                       <CellIcon role="none" $ink={v.gi}>
+                        {when(r.onTile, <Plate role="none" />)}
                         {orPicture(when(r.g0, <Glyph glyph={r.g0!} filled={isIconFilled} stroke={1.75} />))}
                         {orPicture(when(r.d0, <DrawnIconPicture picture={r.d0!} size={ICON_SIZE} windows={v.drawnIn} testID={`${testID}-${r.key}-drawing`} />))}
                         {orPicture(when(r.a0, <DrawnIconPicture picture={r.a0!} size={ICON_SIZE} windows="active" testID={`${testID}-${r.key}-drawing-on-accent`} />))}
-                        {pictureOf ? when(r.p0, <Picture source={{ pixels: r.p0! }} $dimmed={v.isDimmed} testID={`${testID}-${r.key}-picture`} isDecorative />) : undefined}
+                        {pictureOf ? when(r.p0, <Picture source={{ pixels: r.p0! }} $look={v.pictureLook} testID={`${testID}-${r.key}-picture`} isDecorative />) : undefined}
                         {c.app ? when(r.plate, <AppIconPicture picture={undefined} size={ICON_SIZE} isDimmed={v.isDimmed} testID={`${testID}-${r.key}-app`} />) : undefined}
                         {c.app ? when(r.square, <AppIconPicture picture={{ image: r.square!, shape: "square" }} size={ICON_SIZE} isDimmed={v.isDimmed} testID={`${testID}-${r.key}-app`} />) : undefined}
                         {c.app ? when(r.cut, <AppIconPicture picture={{ image: r.cut!, shape: "tile" }} size={ICON_SIZE} isDimmed={v.isDimmed} testID={`${testID}-${r.key}-app`} />) : undefined}
@@ -1416,7 +1446,7 @@ export function Table<T>(props: TableProps<T>) {
   const edited = editing ? records[editIndex] : undefined;
   const editedRow = editing && edited ? {
     key: editing.row,
-    content: drawRow({ record: edited, sel: edited.sel, band: edited.band, gi: edited.gi, ink: edited.ink, hasNoPicture: edited.p0 === null, isDimmed: edited.gi === "row", drawnIn: edited.a0 ? "inactive" : "all", isDisabled: edited.sel === "off", depth: edited.depth, di: edited.di }, {
+    content: drawRow({ record: edited, sel: edited.sel, band: edited.band, gi: edited.gi, ink: edited.ink, hasNoPicture: edited.p0 === null, pictureLook: edited.pictureLook, isDimmed: edited.gi === "row", drawnIn: edited.a0 ? "inactive" : "all", isDisabled: edited.sel === "off", depth: edited.depth, di: edited.di }, {
       column: editing.column,
       content: (
         <CellField
@@ -1561,7 +1591,7 @@ export function Table<T>(props: TableProps<T>) {
               testID={`${testID}-list`}
               reactRow={editedRow}
               row={(r) => drawRow({
-                record: r as unknown as Rec, sel: r.sel.is(...SELS), band: r.band.is("even", "odd"), gi: r.gi.is(...GLYPH_INKS), ink: r.ink.is(...CELL_INKS), hasNoPicture: r.p0.not(), isDimmed: r.gi.eq("row"), drawnIn: r.a0!.not().map({ true: "all", false: "inactive" }), isDisabled: r.sel.eq("off"), depth: r.depth!.is(...DEPTHS), di: r.di!.is(...GLYPH_INKS),
+                record: r as unknown as Rec, sel: r.sel.is(...SELS), band: r.band.is("even", "odd"), gi: r.gi.is(...GLYPH_INKS), ink: r.ink.is(...CELL_INKS), hasNoPicture: r.p0.not(), pictureLook: r.pictureLook.is("outlined", "bare", "faded"), isDimmed: r.gi.eq("row"), drawnIn: r.a0!.not().map({ true: "all", false: "inactive" }), isDisabled: r.sel.eq("off"), depth: r.depth!.is(...DEPTHS), di: r.di!.is(...GLYPH_INKS),
               })}
             />
           </CutNames>

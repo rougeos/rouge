@@ -104,9 +104,9 @@ export const clip = (id: string, d: string) => `<clipPath id="${id}"><path d="${
 export const picture = (definitions: readonly string[], parts: readonly string[]) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${SIDE_LENGTH}" height="${SIDE_LENGTH}" viewBox="${CORNER} ${CORNER} ${SIDE_LENGTH} ${SIDE_LENGTH}"><defs>${definitions.join("")}</defs>${parts.join("")}</svg>`;
 
-export function folderSvg(drawing: FolderDrawing, accent: string): string {
+export function folderSvg(drawing: FolderDrawing, accent: string, colors?: ReturnType<typeof folderColors>): string {
   const { kind, isSmall, isOnAccent, hasBar } = drawing;
-  const c = isOnAccent ? selectedFolderColors(accent) : folderColors(accent);
+  const c = colors ?? (isOnAccent ? selectedFolderColors(accent) : folderColors(accent));
   const cover = front(0, 0), sole = front(SIDE, 2);
   const back = panel(252, TOP + CELL, END - 2, FOOT - CELL, 84);
   const paper = panel(300, TOP + 2 * CELL, END - CELL, FOOT - CELL, 40);

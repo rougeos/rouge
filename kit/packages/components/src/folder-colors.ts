@@ -36,7 +36,7 @@ const toLinear = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055
 const toEncoded = (v: number) => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
 const clamp = (v: number, low: number, high: number) => Math.min(high, Math.max(low, v));
 
-function toLch(hex: string): Lch {
+export function toLch(hex: string): Lch {
   const [r, g, b] = [1, 3, 5].map(i => toLinear(parseInt(hex.slice(i, i + 2), 16) / 255)) as [number, number, number];
   const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
   const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
@@ -55,7 +55,7 @@ function toRgb([lightness, chroma, hue]: Lch): readonly number[] {
 }
 
 /** The nearest color of that lightness and hue that a display has: only the chroma gives way. */
-function toHex([lightness, chroma, hue]: Lch): string {
+export function toHex([lightness, chroma, hue]: Lch): string {
   let c = chroma, rgb = toRgb([lightness, c, hue]);
   while (c > 0 && rgb.some(v => v < -1e-4 || v > 1 + 1e-4)) {
     c = Math.max(0, c - 0.002);
