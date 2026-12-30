@@ -40,7 +40,7 @@ def stand_in():
 def checks(n, desk, portal):
     d = n.d
     ready = bool(wait_for(lambda: d.node("menu-bar-clock"), 30))
-    check("file-dialog.the-desktop-is-there", ready)
+    check("file-dialog.the-desktop-is-there", ready, d.text()[-1500:])
     if not ready:
         return
     d.install(FIREFOX, "Firefox")
