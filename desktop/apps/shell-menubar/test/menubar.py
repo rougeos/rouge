@@ -579,7 +579,9 @@ def full_height(bar, ours):
                 continue
             time.sleep(0.4)
             # What is lit is the shape alone (T2745): the bar between two of them, and over and under, stays black.
-            points = [(int(x), HEIGHT // 2), (math.ceil(x + w) - 1, HEIGHT // 2), (int(x + w / 2), 0), (int(x + w / 2), HEIGHT - 1)]
+            # (A title and the system menu's mark have all of the bar between them and the next on that side.)
+            left = [] if id.startswith(("menu-bar-system", "menu-bar-app-menu")) else [(int(x), HEIGHT // 2)]
+            points = [*left, (math.ceil(x + w) - 1, HEIGHT // 2), (int(x + w / 2), 0), (int(x + w / 2), HEIGHT - 1)]
             colours = [colour_at(*point) for point in points]
             if not all(near(colour, (0, 0, 0), 8) for colour in colours):
                 spilled.append((id, colours))
