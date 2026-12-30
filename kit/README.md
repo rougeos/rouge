@@ -150,6 +150,13 @@ hands over to the vendored one too). Its cache is the checkout's `build/yarn/`.
 - **A new worktree** may take another's packages: `cp -cR` both `node_modules` and `build/yarn`,
   then `tools/yarn install --immutable`, which checks them against the lock and downloads nothing.
 
+**Vite+** (`vp`, D567) is a dependency of the root, and `.node-version` there names the Node of a
+dev machine, as in `web/`. Where Vite+ manages the machine's Node, `node` in the checkout is that
+version (it downloads it once). Elsewhere nothing here needs Vite+ on the machine: `tools/yarn`
+uses whatever `node` is on `PATH`. Scripts and checks are run as before; `vp check` and `vp test`
+are not set up yet (T2702, T2703). The suites in CI and the image use the Node we ship
+(`tests/ci/setup-fedora.sh`), which may be a patch release behind `.node-version`.
+
 ## Build
 
 ```sh
