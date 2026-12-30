@@ -76,18 +76,28 @@ mod engine {
         engine().refuse(offer);
     }
 
-    pub fn hear(page: &View) -> Vec<Value> {
-        page.hear().into_iter().filter_map(|event| said(page, event)).collect()
+    pub fn hear(page: &View, downloads: bool) -> Vec<Value> {
+        page.hear().into_iter().filter_map(|event| said(page, event, downloads)).collect()
     }
 
-    fn said(page: &View, event: Event) -> Option<Value> {
+    pub fn save(download: u64, path: String, finished: impl FnOnce(bool) + Send + 'static) {
+        engine().save(download, path, finished);
+    }
+
+    pub fn cancel(download: u64) {
+        engine().cancel(download);
+    }
+
+    fn said(page: &View, event: Event, downloads: bool) -> Option<Value> {
         match event {
             Event::State(s) => {
                 let life = match s.standing {
                     Standing::Live => "live",
                     Standing::Silent => "silent",
                     Standing::Stopped => "stopped",
-                    Standing::Closed => "closed",
+                    // A state replaces one earlier in the queue. Only the final event comes after
+                    // the downloads and child pages that the app must hear first.
+                    Standing::Closed => return None,
                 };
                 let state = json!({ "url": s.address, "title": s.title, "isLoading": s.is_loading, "canGoBack": s.can_go_back, "canGoForward": s.can_go_forward, "error": s.error.map(|e| json!({ "address": e.address, "reason": e.reason })) });
                 Some(json!({ "is": "state", "life": life, "state": state }))
@@ -100,7 +110,13 @@ mod engine {
                 None
             }
             Event::Offered { offer, address, from_press } => Some(json!({ "is": "offered", "offer": offer, "url": address, "isFromPress": from_press })),
-            Event::Visit { .. } | Event::Download { .. } | Event::Closed => None,
+            Event::Download { download, address, name } if downloads => Some(json!({ "is": "download", "download": download, "url": address, "name": name })),
+            Event::Download { download, .. } => {
+                cancel(download);
+                None
+            }
+            Event::Closed => Some(json!({ "is": "state", "life": "closed" })),
+            Event::Visit { .. } => None,
         }
     }
 }
@@ -113,7 +129,7 @@ pub fn web_private_profile() -> u32 {
 }
 
 /// What a view draws on and how it says that it has something to say.
-fn draws(source: &str, on_said: Function<(), ()>) -> Result<(Arc<dyn SurfaceHost>, Arc<dyn Fn() + Send + Sync>)> {
+fn draws(source: &str, on_said: Function<(), ()>) -> Result<(Arc<dyn SurfaceHost>, kit_web::engine::Wake)> {
     let tell: ThreadsafeFunction<(), (), (), Status, false> = on_said.build_threadsafe_function().callee_handled::<false>().build()?;
     let host = backend().surface(source).map_err(Error::from_reason)?;
     let wake = Arc::new(move || {
@@ -166,8 +182,28 @@ pub fn web_free_strokes(id: u32, is_wanted: bool) -> Result<()> {
 
 /// What the view has said since the last call, a list as JSON. Nothing for one that was closed.
 #[napi]
-pub fn web_hear(id: u32) -> String {
-    Value::Array(shown(id).map(|v| engine::hear(&v.page)).unwrap_or_default()).to_string()
+pub fn web_hear(id: u32, downloads: Option<bool>) -> String {
+    Value::Array(shown(id).map(|v| engine::hear(&v.page, downloads.unwrap_or(false))).unwrap_or_default()).to_string()
+}
+
+/// An offered page may have closed before it was taken and still have events to deliver.
+#[napi]
+pub fn web_has_closed(id: u32) -> bool {
+    shown(id).is_ok_and(|v| v.page.state().is_some_and(|s| s.standing == kit_web::engine::Standing::Closed))
+}
+
+#[napi]
+pub fn web_save(download: f64, path: String, finished: Function<bool, ()>) -> Result<()> {
+    let tell: ThreadsafeFunction<bool, (), bool, Status, false> = finished.build_threadsafe_function().callee_handled::<false>().build()?;
+    engine::save(download as u64, path, move |saved| {
+        tell.call(saved, ThreadsafeFunctionCallMode::NonBlocking);
+    });
+    Ok(())
+}
+
+#[napi]
+pub fn web_cancel(download: f64) {
+    engine::cancel(download as u64);
 }
 
 #[napi]

@@ -11,8 +11,8 @@ use napi::bindgen_prelude::*;
 use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
 use napi_derive::napi;
 
-/// What a terminal tells JavaScript: `is` is `taken`, `input`, `resize`, `title`, `copy`, `bell`
-/// or `refused`, and the rest is what that kind has. `reset` is the number of the reset it was made
+/// What a terminal tells JavaScript: `is` is `taken`, `input`, `resize`, `title`, `copy`, `bell`,
+/// `link` or `refused`, and the rest is what that kind has. `reset` is the number of the reset it was made
 /// after ([`terminal_reset`]).
 #[napi(object)]
 #[derive(Default)]
@@ -36,6 +36,7 @@ fn news(news: News) -> TerminalNews {
         News::Copy(text) => TerminalNews { text: Some(text), ..of("copy") },
         News::Bell => of("bell"),
         News::Refused => of("refused"),
+        News::Link(address) => TerminalNews { text: Some(address), ..of("link") },
     }
 }
 
@@ -51,6 +52,7 @@ fn open(id: u32) -> Option<Arc<Terminal>> {
 #[napi]
 pub fn terminal_open(source: String, on_news: Function<TerminalNews, ()>) -> Result<u32> {
     let tell: ThreadsafeFunction<TerminalNews, (), TerminalNews, Status, false> = on_news.build_threadsafe_function().callee_handled::<false>().build()?;
+    kit_backend_rune::choose_terminal_engine();
     let terminal = terminal::open(
         &source,
         Arc::new(move |reset, n| {
@@ -95,6 +97,15 @@ pub fn terminal_answered(id: u32, ticket: f64, took: String) {
     };
     if let Some(t) = open(id) {
         t.answered(ticket as u64, took);
+    }
+}
+
+/// `copy`, `paste`, `selectAll` or `clearHistory`, as the app's menus ask.
+#[napi]
+pub fn terminal_act(id: u32, action: String) {
+    let source = OPEN.lock().unwrap().get(&id).map(|(source, _)| source.clone());
+    if let Some(source) = source {
+        kit_backend_rune::terminal_act(&source, &action);
     }
 }
 
