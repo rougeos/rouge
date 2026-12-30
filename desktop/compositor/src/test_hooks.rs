@@ -110,6 +110,7 @@ hooks! {
     ScanoutSee = "ROUGE_SCANOUT_CHECK_SEE",
     #[cfg(feature = "scanout-check")]
     ScanoutUntold = "ROUGE_SCANOUT_CHECK_UNTOLD",
+    WokeByFile = "ROUGE_COMPOSITOR_TEST_WOKE_BY_FILE",
 }
 
 pub fn var_os(hook: Hook) -> Option<OsString> {

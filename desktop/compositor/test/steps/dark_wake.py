@@ -1,0 +1,172 @@
+"""A computer that wakes by its own clock lights no screen (T2683; unused.rs,
+`unused_for_sleep`, lock.rs, `sleep_over`). The check plays the login service and the
+base system's file that says what woke it. There is no card here: that a screen is put
+out is what the compositor says of it, and nothing is drawn meanwhile.
+
+Each of these is a fault that was put back and seen here:
+1. the screens not put out before the line on a sleep is let go;
+2. lit at the word of a wake by the clock;
+3. told there that somebody is there before that nobody is;
+4. a screen that comes lighting them;
+5. an input lighting them before the computer has slept;
+6. a sleep that was called off taken for a wake by the clock;
+7. left lit where the locked screen was not shown in time."""
+
+import os
+import select
+import time
+
+SECONDS = (14, 0)
+
+# (A second or two more than the compositor's own limit on the line.)
+HELD = (1.9, 3.5)
+
+
+def step(hc, renderer, target, work):
+    # Nothing of it depends on the renderer.
+    if renderer != "pixman":
+        return
+    say = lambda ok, what: hc.check(ok, f"{renderer}: {what} (T2683)")
+
+    def scene(name, service):
+        rt = os.path.join(work, f"{renderer}-dark-wake-{name}")
+        os.mkdir(rt, 0o700)
+        bus, note, env = hc.as_session(rt)
+        woke = os.path.join(rt, "woke-by")
+        env["ROUGE_COMPOSITOR_TEST_WOKE_BY_FILE"] = woke
+        return rt, bus, note, env, woke
+
+    class Machine:
+        def __init__(self, c, bus, woke):
+            self.c, self.bus, self.woke = c, bus, woke
+            hc.wait_for(lambda: bus.sleep_lines and bus.hints, 5)
+
+        def is_off(self):
+            return hc.ask(self.c.ctl, {"cmd": "test_idle"})["screen"]["is_off"]
+
+        def passes(self):
+            f = hc.ask(self.c.ctl, {"cmd": "frames"})["frames"]
+            return f["drawn"] + f["empty"]
+
+        def move(self, x=300):
+            hc.told_to(self.c.ctl, {"cmd": "test_motion", "x": x, "y": 300})
+
+        def hints(self, since):
+            return [h for _, h in self.bus.hints[since:]]
+
+        def sleeps(self, within=1.0):
+            """A sleep is coming: how long until our line is let go (None: never), and whether
+            the screens were out by then."""
+            t0 = time.monotonic()
+            self.bus.sleeps(True)
+            if not select.select([self.bus.sleep_lines[-1]], [], [], within)[0]:
+                return None, False
+            return time.monotonic() - t0, self.is_off()
+
+        def slept(self):
+            hc.ask(self.c.ctl, {"cmd": "test_idle", "slept_ms": 5000})
+
+        def wakes(self, by_clock):
+            """The login service's word, and the next line taken."""
+            if by_clock:
+                with open(self.woke + ".new", "w") as f:
+                    f.write('{"woke_by":"clock"}\n')
+                os.rename(self.woke + ".new", self.woke)
+            elif os.path.exists(self.woke):
+                os.remove(self.woke)
+            n = len(self.bus.sleep_lines)
+            self.bus.sleeps(False)
+            assert hc.wait_for(lambda: len(self.bus.sleep_lines) > n, 3), "no new line"
+            # (What it says is on the bus by then, or follows at once.)
+            time.sleep(0.4)
+
+    rt, bus, note, env, woke = scene("locked", True)
+    with note, hc.lock_draws(renderer, target, rt, "wayland-dark", "right", env) as (c, born):
+        m = Machine(c, bus, woke)
+        d = born()
+        assert hc.wait_for(lambda: d.answers().get("stage") == "open", 5), d.told()
+        d.up()
+        rests = lambda want: bool(hc.wait_for(lambda: d.answers()["rests"] == want, 3))
+
+        # A person's wake.
+        took, was_out = m.sleeps()
+        say(took is not None and was_out and c.stage() == "locked", f"the screens are out before the line on a sleep is let go: {took}, {was_out}")
+        m.slept()
+        n = len(bus.hints)
+        m.wakes(False)
+        say(not m.is_off() and m.hints(n) == [False, True] and rests(False), f"a person's wake lights them at the word: {m.is_off()}, {m.hints(n)}, {d.told()}")
+
+        # A wake by the clock.
+        m.move()
+        hc.wait_for(lambda: m.hints(0)[-1:] == [False], 3)
+        m.sleeps()
+        m.slept()
+        assert rests(True)
+        before, n = m.passes(), len(bus.hints)
+        m.wakes(True)
+        say(m.is_off() and m.hints(n) == [True], f"a wake by the clock lights nothing, and says that nobody is there, with no \"somebody\" first: {m.is_off()}, {m.hints(n)}")
+        say(d.answers()["rests"] and m.passes() == before, f"nothing is drawn, and the locked screen's program rests: {d.told()['rests']}, {m.passes() - before} passes")
+        c.menu("layer note top 0 40 884422 anchor=tlr exclusive=40 keyboard=none")
+        added = hc.told_to(c.ctl, {"cmd": "test_screen_add", "width": hc.SIZE[0], "height": hc.SIZE[1]})["output"]
+        time.sleep(0.3)
+        say(m.is_off() and d.answers()["rests"], f"neither what a program draws nor a screen that comes lights them: {m.is_off()}")
+        held = hc.told_to(c.ctl, {"cmd": "test_screen_leaves", "output": added})["held"]
+        hc.told_to(c.ctl, {"cmd": "test_screen_back", "output": added})
+        say(held and m.is_off(), f"a screen that is pulled and put back meanwhile is kept, in the dark: {held}")
+
+        # The next one, a day later.
+        m.sleeps()
+        m.slept()
+        n = len(bus.hints)
+        m.wakes(True)
+        say(m.is_off() and m.hints(n) == [True], f"and so a second time in a row: {m.is_off()}, {m.hints(n)}")
+
+        # The person comes.
+        n = len(bus.hints)
+        m.move(320)
+        lit = not m.is_off()
+        say(lit and bool(hc.wait_for(lambda: m.hints(n) == [False], 3)) and rests(False), f"an input then lights them, and says at once that somebody is there: {lit}, {m.hints(n)}")
+
+        # The person and the clock at once: the input is read before the word.
+        m.sleeps()
+        m.slept()
+        m.wakes(True)
+        m.sleeps()
+        m.slept()
+        n = len(bus.hints)
+        m.move(340)
+        lit = not m.is_off()
+        m.wakes(True)
+        say(lit and not m.is_off() and m.hints(n) == [False], f"an input read before the word of a wake by the clock: lit, and nothing says that nobody is there: {lit}, {m.hints(n)}")
+
+        # A sleep that is called off: the file of the last wake still there.
+        m.sleeps()
+        m.move(360)
+        say(m.is_off(), "an input before the computer has slept lights nothing: it would wake lit")
+        m.wakes(True)
+        say(not m.is_off(), "a sleep that is called off lights them at once, whatever the file says")
+
+        # The locked screen is never shown.
+        hc.ask(c.ctl, {"cmd": "unlock"})
+        assert hc.stage_is(c.ctl, "open")
+        m.move(380)
+        hc.told_to(c.ctl, {"cmd": "test_fail_renders", "n": 1000000})
+        took, was_out = m.sleeps(5)
+        say(took is not None and HELD[0] <= took <= HELD[1] and was_out, f"where it is not shown in time the screens are put out all the same, before the line goes: {took}, {was_out}")
+        hc.told_to(c.ctl, {"cmd": "test_fail_renders", "n": 0})
+        m.slept()
+        m.wakes(True)
+        say(m.is_off(), "and stay so at a wake by the clock")
+        m.move(400)
+        say(not m.is_off() and c.stage() == "locked", f"lit by the person, locked: {c.stage()}")
+
+    # Where the password cannot be checked the screen is not locked, and goes out all the same.
+    rt, bus, note, env, woke = scene("open", False)
+    with note, hc.lock_with(renderer, target, rt, "wayland-dark-open", "right", env, service=False) as c:
+        m = Machine(c, bus, woke)
+        took, was_out = m.sleeps()
+        m.slept()
+        n = len(bus.hints)
+        m.wakes(True)
+        say(was_out and took < 0.5 and m.is_off() and c.stage() == "open" and m.hints(n) == [True],
+            f"a screen that stays open at a sleep is put out too, and stays so at a wake by the clock: {took}, {was_out}, {c.stage()}, {m.hints(n)}")
