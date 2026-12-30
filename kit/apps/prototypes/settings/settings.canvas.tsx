@@ -317,7 +317,19 @@ export const AppDetail = entry("Settings: an app's page", () => (
     <Note $width="window">{`Everything about one app in one place: what it can use, whether it opens at sign-in or keeps running (never unseen), its size, and the actions that remove something, apart at the end. ${FAKE}`}</Note>
   </Page>
 ), OPTIONS);
-export const Maintenance = screen("Maintenance", "updates", "What was System & Updates. It opens on Updates, then Start Over, then About. Here with an update ready.", NEEDS_A_LOOK);
+export const Maintenance = entry("Settings: Maintenance", () => (
+  <Page>
+    <Apart>
+      <Labelled><Caption>Updates, here with one ready</Caption>
+        <Fakes fakes={NEEDS_A_LOOK}><Settings structure="rooms" initialPlace={{ area: "updates" }} width={W} height={H} testID="settings-updates" /></Fakes>
+      </Labelled>
+      <Labelled><Caption>System: this computer, then Start Over, apart at the end</Caption>
+        <Settings structure="rooms" initialPlace={{ area: "updates", thing: "about" }} width={W} height={H} testID="settings-system" />
+      </Labelled>
+    </Apart>
+    <Note $width="apart">{`Two tabs: Updates and System. System holds what was Start Over and About. ${FAKE}`}</Note>
+  </Page>
+), { group: GROUP, size: [1904, 840], padding: 24, background: "sunken" });
 export const Storage = screen("Storage", "storage", "Your files and where they are kept: the space left, and on its own tab the backup, as simple as Time Machine, with file history on this disk said plainly not to be a backup.", NEEDS_A_LOOK);
 export const Battery = screen("Battery", "battery", "How it stands now, the power mode, its level over the last 24 hours or 10 days with the time the screen was on, what the last sleep used, and the apps that used it at the end. Health and sleep each have a tab.");
 export const Accessibility = screen("Accessibility", "accessibility", "By what a person needs: seeing, hearing, moving.");
@@ -394,8 +406,7 @@ const OTHER_TABS: readonly { readonly area: string; readonly thing: ThingId; rea
   { area: "battery", thing: "batteryHealth", caption: "Battery: Health" },
   { area: "battery", thing: "sleep", caption: "Battery: Sleep" },
   { area: "storage", thing: "backup", caption: "Storage: Backup, here with one that did not finish" },
-  { area: "updates", thing: "reset", caption: "Maintenance: Start Over" },
-  { area: "updates", thing: "about", caption: "Maintenance: About" },
+  { area: "updates", thing: "about", caption: "Maintenance: System" },
   { area: "language", thing: "time", caption: "Language & Time: Time" },
 ];
 

@@ -118,7 +118,7 @@ const roomsOf = (third: AgentsThird): readonly AreaGroup[] => [
   { areas: [
     { id: "battery", title: "Battery", icon: powerGlyph, hue: "green", blocks: [full("battery", undefined, "Usage"), full("batteryHealth"), full("sleep")], line: "Power Mode, Sleep", withoutBattery: { title: "Power", line: "Power Mode, Sleep", blocks: [full("battery"), under("sleep")] } },
     { id: "storage", title: "Storage", icon: driveGlyph, hue: "graphite", blocks: [full("storage", undefined, "Disk"), full("backup")], line: "Disk Space, Backup" },
-    { id: "updates", title: "Maintenance", icon: updateGlyph, hue: "cyan", blocks: [full("updates"), full("reset"), full("about", undefined, "About")], line: "Updates, Start Over" },
+    { id: "updates", title: "Maintenance", icon: updateGlyph, hue: "cyan", blocks: [full("updates"), full("about", undefined, "System"), under("reset")], line: "Updates, Start Over" },
   ] },
   { areas: [
     { id: "language", title: "Language & Time", icon: globe, hue: "sea", blocks: [full("language"), full("time")], line: "Region, Formats, Clock" },

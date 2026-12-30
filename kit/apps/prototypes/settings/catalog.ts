@@ -556,7 +556,7 @@ export const THINGS: readonly Thing[] = [
   {
     id: "reset", title: "Start Over", icon: rotateCcw, hue: "red", summary: "Reset your settings, or erase this computer", essentials: 1, also: ["reset", "erase"],
     groups: [
-      { items: [
+      { title: "Start Over", items: [
         { id: "storage.resetMe", title: "Reset Your Apps and Settings", description: "Your files stay. Your apps' data and your settings go back to new.", control: custom, also: ["reset settings", "clean state"] },
         { id: "storage.erase", title: "Erase This Computer", description: "Everyone's files, apps and settings are removed.", control: custom, also: ["factory reset", "reset", "wipe", "start fresh", "as new", "sell computer"] },
       ] },
@@ -583,7 +583,7 @@ export const THINGS: readonly Thing[] = [
   {
     id: "about", title: "About This Computer", icon: info, hue: "silver", summary: "Version 1.4", essentials: 1, also: ["system information", "specs"],
     groups: [
-      { items: [
+      { title: "About This Computer", items: [
         { id: "about.summary", title: "This Computer", control: custom, also: ["what computer", "model", "specs", "memory", "processor"] },
         { id: "about.name", title: "Name", control: link("Home Laptop"), also: ["computer name", "hostname", "rename computer"] },
         { id: "about.version", title: "Version", control: infoValue("1.4 (2026.12.18)"), also: ["os version", "what version"] },
