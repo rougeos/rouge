@@ -6,12 +6,16 @@
 # end of the line.
 [Unit]
 Description=Rouge dev environments: terminal sessions
-Requires=rouge-environments-sessions.socket rouge-environments-commands.socket
+# Wants, not Requires: a person's manager has no gate to pace a start that a
+# required unit fails (os/docs/service.md, "A start that fails"). Without both
+# sockets the program ends at once, and Restart= paces that.
+Wants=rouge-environments-sessions.socket rouge-environments-commands.socket
 After=rouge-environments-sessions.socket rouge-environments-commands.socket
 StartLimitIntervalSec=0
 
 [Service]
 Type=exec
+Sockets=rouge-environments-sessions.socket rouge-environments-commands.socket
 ExecStart=/usr/libexec/rouge-environments/rouge-env serve
 # Beside the desktop, not among the apps: those are paused when memory runs out,
 # and offered to the person to end (spec 32, T1622).
