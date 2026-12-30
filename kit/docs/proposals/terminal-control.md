@@ -93,8 +93,8 @@ Decided by the owner (T1796): the first three rows, in both settings. Open, with
 - **D.** How a program gets a real Control-V. Lean: it does not; editors have another key for it
   (Control-Q in Vim on many systems).
 
-The app's packaging must say that it follows the choice itself (`follows-shortcut-key`, D277), or
-the desktop rewrites Command for it. Check that the packager does.
+The framework's packager already says that the app follows the choice itself
+(`follows-shortcut-key`, D277), so the desktop does not rewrite Command for it.
 
 ## 5. Size, title, bell, links, clipboard, focus
 
