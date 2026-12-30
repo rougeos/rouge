@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T09:32Z
+updated: 2026-12-30T09:36Z
 blocked: The installed window still needs Kit T2721 for input and selection and OS T2734 for the packaged engine, including 16 KiB pages. Check a real shell, reconnect after closing the window and both shortcut modes with T2349.
 parent: T118
 priority: high
@@ -99,3 +99,4 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-30T09:31Z I reviewed T2734 at 3ba9b30b12. It keeps the library in ReleaseSafe and lets its tests run in Debug. Both test targets now compile on x86_64. The build in 52716809437 took 1,594 s. I read the complete log after the summary cut off.
   - 6,791 tests passed and 261 were skipped. Both failures are the same path test in tinyio at test.zig line 649. The test expected NameTooLong and read 8. Sent OS the full result. The arm64 build was still running at 09:29 UTC.
 - 2026-12-30T09:32Z The successful arm64 job 52717084673 was a separate LLVM experiment. Its script printed the failure status of a trial build and never ran the engine tests. I flagged this for OS. The matching arm64 job 52716803687 was still running at 09:31 UTC. Wait for its own results before comparing processors.
+- 2026-12-30T09:36Z The matching arm64 run 52716803687 has finished. I read the full build artifact. The same path test failed in the same two targets as on x86_64, with 6,791 passed and 261 skipped on each processor. The arm64 build took 2,045 s. I sent OS and Kit the comparison. Neither run reached the installed engine check.
