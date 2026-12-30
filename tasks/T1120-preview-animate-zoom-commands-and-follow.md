@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T22:59Z
-blocked: Waiting for desktop 82 to land the combined Apps changes. T643 and Kit T2816 track the new PDF navigation.
+updated: 2026-12-30T23:25Z
+blocked: The zoom checks passed and desktop 82 is on main. The combined Files and Preview branch still needs the T1689 correction and fresh checks on both processors.
 parent: T643
 ---
 
@@ -138,3 +138,4 @@ Keep this design round on T643. The first window and launch checks can continue 
 - 2026-12-30T22:49Z blocked: Waiting for the combined check at 219fab65c9 and desktop 82. Continuous PDF navigation follows in T643 with Kit T2816.
 - 2026-12-30T22:59Z I read run 52856335493 on 219fab65c9. Both Apps unit jobs and both screen jobs passed on x86_64 and arm64. The longest was the x86_64 unit job at 8 minutes 55 seconds. This run covers the combined Files and Preview changes. Desktop 82 lands first.
 - 2026-12-30T22:59Z blocked: Waiting for desktop 82 to land the combined Apps changes. T643 and Kit T2816 track the new PDF navigation.
+- 2026-12-30T23:25Z blocked: The zoom checks passed and desktop 82 is on main. The combined Files and Preview branch still needs the T1689 correction and fresh checks on both processors.

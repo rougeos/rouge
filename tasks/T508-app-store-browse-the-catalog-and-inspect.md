@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T23:14Z
+updated: 2026-12-30T23:21Z
 blocked: Waiting for review of the fuller app page in iteration 10. The installed catalog and management checks still need image 33 (T851).
 waiting: the owner
 parent: T118
@@ -566,3 +566,6 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-30T23:14Z I reviewed the full page at 7bc7025da8, the Installed version in dark mode with both detail rows open and the narrow view down through the hardware report. The information bar shows 48 MB without opening another section. The report stays separate from permissions.
 - 2026-12-30T23:14Z preview: canvas kit/t508-catalog-states: Apps/Software/Featured app; Apps/Software/Default access; Apps/Software/Narrow featured app; Apps/Software/Metered connection; Apps/Software/Saved catalog offline; Apps/Software/Source unavailable; Apps/Software/Disk full; Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
 - 2026-12-30T23:14Z blocked: Waiting for review of the fuller app page in iteration 10. The installed catalog and management checks still need image 33 (T851).
+- 2026-12-30T23:21Z Compared iteration 10 with the current catalog reader and the system’s offer. The offer can give a developer, version and maximum download for the app alone. Extra packages and installed size have different figures. The catalog can give the category, description and a separate Flatport test report.
+  - The live page currently uses the source as its publisher label. Keep the source and developer distinct. Match the exact bundle before filling in details. The test report lists processors that were tested, which cannot establish every processor the app supports.
+  - The current listing type lacks the license, screenshots, release notes, languages and list of supported processors in the sample. Carry through the available fields after review and omit missing ones. T893 covers screenshot delivery.

@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T23:17Z
+updated: 2026-12-30T23:22Z
+blocked: Connect the approved switch when the per-app Settings page from T372 is available. Check it with an installed app and repeat the pending Sound checks on hardware. OS is reviewing the other direction in T2820.
 parent: T118
 preview: canvas kit/t498-reached: Settings: Devices on your network
 ---
@@ -455,3 +456,9 @@ Kit is designing the layout in T372. Start with one real setting or status, such
   - Kit agreed to remove the background switch from T372 as well. Review the approved network control against the live Settings permissions reader next.
 - 2026-12-30T23:17Z The live page groups saved microphone and identity choices. It does not have a page for one app yet. The list of answers omits an app until its first choice.
   - Read the selected app directly when needed. Distinguish an unanswered permission from an unavailable service, save against the current revision and confirm a change after an interrupted reply. Keep the existing list free of extra requests.
+- 2026-12-30T23:19Z All 26 permission checks passed before the change. An explicit read already covers apps that declare identity confirmation but have no saved answers.
+  - The selected page can use that same read for both permissions, even when the app never asked to accept connections.
+- 2026-12-30T23:21Z The selected app reads the permission for incoming connections. If the system has never asked, the switch starts off. An old service without this permission leaves the choice unavailable.
+  - 31 controller checks passed, including granting and withdrawing through Kit’s test service, switching apps during a read, a reinstall and a lost reply. The grouped page made no extra requests. Settings type checking passed. The live app page and installed check still follow.
+- 2026-12-30T23:22Z I reviewed e20cd02bfc on kit/t498-permissions and repeated the 31 permission checks and Settings type check. All passed. The controller reads one app when selected and leaves the grouped list unchanged. It requires a fresh press after an interrupted change. No live page has been changed.
+- 2026-12-30T23:22Z blocked: Connect the approved switch when the per-app Settings page from T372 is available. Check it with an installed app and repeat the pending Sound checks on hardware. OS is reviewing the other direction in T2820.

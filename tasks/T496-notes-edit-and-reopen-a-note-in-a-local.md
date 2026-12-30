@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T19:14Z
-blocked: Both Linux bundle trials passed. Kit has f35d9f033f for desktop 82. Verify opening and reopening from the installed launcher on a clean image after integration.
+updated: 2026-12-30T23:25Z
+blocked: Waiting for an image with desktop 82. Open Notes from the installed launcher, edit a note, close and reopen it on both processors.
 parent: T118
 preview: canvas kit/t2738-notes: Apps/Notes/Local library; Apps/Notes/Empty library; Apps/Notes/Empty library at minimum size; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Long note at minimum size; Apps/Notes/Unsaved changes at minimum size
 priority: high
@@ -294,3 +294,5 @@ Start with durable notes in one local library. Preserve library identity so a se
 - 2026-12-30T15:44Z I verified x86_64 run 52782407762. All 34 checks passed. All six window trees, both native logs, the warning and reopened pictures and the two database reads agree with arm64. The first process held the draft on both requests and Retry changed the revision just once. The second process reopened that note and exited normally.
 - 2026-12-30T15:44Z blocked: Both Linux bundle trials passed. Kit has f35d9f033f for desktop 82. Verify opening and reopening from the installed launcher on a clean image after integration.
 - 2026-12-30T19:14Z Kit replaced the Notes placeholder icon in desktop 82. The Notes branch now has the same icon at 69b9835020. All 19 service file tests passed and I checked the desktop entry and its SVG. The installed launcher check is still open.
+- 2026-12-30T23:24Z Notes and the shared editor landed with desktop 82 at 3fe5ae3bbe. The full app matches 69b9835020. T970 and T978 cover the recovery checks on both processors.
+- 2026-12-30T23:25Z blocked: Waiting for an image with desktop 82. Open Notes from the installed launcher, edit a note, close and reopen it on both processors.

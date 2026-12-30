@@ -1,12 +1,11 @@
 ---
 id: T2707
 title: Deps freshness pass: update Apps Rust and TS dependencies
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-30T21:20Z
-blocked: Waiting for desktop 82 to land with T2704. Compare all seven Apps manifests and the Yarn lock file on main with the checked desktop branch.
+updated: 2026-12-30T23:24Z
 ---
 
 ## Goal
@@ -16,7 +15,7 @@ Owner request (2026-12-29): audit and update apps/app-store/catalog-reader/Cargo
 ## Done when
 
 - [x] apps/app-store/catalog-reader/Cargo.lock is audited and updated with tests and notices green
-- [ ] All apps/*/package.json files have exact current versions aligned with the root workspace
+- [x] All apps/*/package.json files have exact current versions aligned with the root workspace
 
 ## Log
 
@@ -68,3 +67,11 @@ Owner request (2026-12-29): audit and update apps/app-store/catalog-reader/Cargo
   - Compared with f2e3cab8bf, only the Cosmos and Notes workspace entries were added to the lock. The five earlier manifests are identical. The other two match their tested revisions.
 - 2026-12-30T18:54Z blocked: Waiting for desktop 82 to land with T2704. Compare all seven Apps manifests and the Yarn lock file on main with the checked desktop branch.
 - 2026-12-30T21:20Z The final desktop 82 branch at e145773f87 passed the same audit. All seven manifests and all 79 package references agree with the lock. The comparison on main still follows landing.
+- 2026-12-30T23:24Z unblocked: Desktop 82 landed at 3fe5ae3bbe. Compared the seven manifests and lock file with the tested tree.
+- 2026-12-30T23:24Z I read Kit run 52847237999 and desktop run 52846192263. Both passed. The manifests and lock file match 4343c3436e. I repeated the audit on main. All 68 local links and 11 registry pins match, including TypeScript 7.1.2 for Preview and React 19.3.1 in five apps.
+- 2026-12-30T23:24Z checked: All apps/*/package.json files have exact current versions aligned with the root workspace
+- 2026-12-30T23:24Z done
+
+## Result
+
+The catalog reader and licenses passed on both processors. All 79 dependency references in the seven Apps packages match the root workspace and lock file on main.

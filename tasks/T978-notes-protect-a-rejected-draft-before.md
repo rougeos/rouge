@@ -1,12 +1,11 @@
 ---
 id: T978
 title: Notes — Protect a rejected draft before the next render
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T19:14Z
-blocked: The Notes branch at 69b9835020 matches the complete app in desktop 82 at b182646f91. Waiting for the full checks and landing with T791. The installed launcher check stays in T496.
+updated: 2026-12-30T23:24Z
 parent: T496
 ---
 
@@ -20,7 +19,7 @@ T977 is separate. Add no new storage, closing action, visual change or registrat
 
 - [x] Check a same-turn Quit, cancellation, failed recovery, two readers and a successful final Retry against the real controller with a controlled host. Use only a localized count. A clean editor does not register anything.
 - [x] Keep the pending decision current and avoid repeated prompts. Closing a clean reader must not clear a different draft. Recheck the original Notes cases, including double recovery and dead handlers.
-- [ ] Review the controller and keep window integration with T496. Verify both targets and the landing after design review.
+- [x] Review the controller and keep window integration with T496. Verify both targets and the landing after design review.
 
 ## Log
 
@@ -129,3 +128,13 @@ T977 is separate. Add no new storage, closing action, visual change or registrat
 - 2026-12-30T19:14Z started: Comparing the icon with the Notes master and the app package in desktop 82.
 - 2026-12-30T19:14Z Reproduced the T224 failure on f35d9f033f. With the Notes icon from 681194aa22, all 19 service file checks passed. The generated desktop entry names Notes and its installed SVG matches the design file byte for byte. The entire Notes folder matches desktop 82 at b182646f91.
 - 2026-12-30T19:14Z blocked: The Notes branch at 69b9835020 matches the complete app in desktop 82 at b182646f91. Waiting for the full checks and landing with T791. The installed launcher check stays in T496.
+- 2026-12-30T23:24Z What is built of this is on main with the desktop's 82nd build (3fe5ae3bbe), checked on both processors. It reaches a computer with the image that takes this build, which OS decides. Open for the points left under "Done when".
+- 2026-12-30T23:24Z unblocked: The complete Notes package on main at 3fe5ae3bbe matches 69b9835020. Only the application icon differs from the two Linux trials.
+- 2026-12-30T23:24Z I rechecked arm64 run 52782384825 and x86_64 run 52782407762. Both passed 34 tests. Close and Quit held the draft while the saved text stayed at revision 6. Retry saved revision 7 exactly once. A fresh process reopened it.
+  - The Notes source and editor match the tree tested by Kit 52847237999 and desktop 52846192263. Both passed. The clean install and launcher check stays in T496.
+- 2026-12-30T23:24Z checked: Review the controller and keep window integration with T496. Verify both targets and the landing after design review.
+- 2026-12-30T23:24Z done
+
+## Result
+
+Notes protects the rejected draft on Close and Quit. Retry and reopening passed on both processors. Verified the landing on main.

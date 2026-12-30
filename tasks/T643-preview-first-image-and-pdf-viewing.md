@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T23:17Z
+updated: 2026-12-30T23:25Z
+blocked: Waiting for the shared reader in T2816 without the pending Quick Look design. Follow with both Linux checks, a scanned PDF timing and installed document access on both processors.
 parent: T103
 preview: canvas kit/t643-zoom81: Apps/Preview/Read a PDF; Apps/Preview/Read a landscape PDF; Apps/Preview/Read a PDF with thumbnails; Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image
 priority: high
@@ -311,3 +312,11 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
 - 2026-12-30T23:12Z The Kit reader can place mixed-size pages in a single zoom view and keep a small set of pages and thumbnails decoded. Preview still needs its first read to identify the format and size the window.
   - Kit is adding an option to pin all later reads to the same file version. I will check page selection, zoom and cancellation against the shared controls in a private copy.
 - 2026-12-30T23:17Z Preview is connected to Kit’s shared reader at 3669634981 in a private copy. It keeps the opening picture until the reader answers, passes the original file facts and moves one fit-width view with the page keys and thumbnail strip. The first type check passed. Checking the handoff and page movement next.
+- 2026-12-30T23:19Z 35 local tests passed, two native file-opening checks skipped. The tests run the real shared reader with a substitute picture helper. Mixed pages, a 500-page jump, page keys, sidebar selection, a change of display and replacements during reads all passed. Checking that the approved canvas uses these same controls.
+- 2026-12-30T23:22Z The generated portrait, landscape and thumbnail examples now use Preview’s real PDF controls. Every opening has its own reader identity. I verified two different PDFs and reopening a changed file in one Preview instance, including a late answer from the first document.
+  - Type checking and component structure passed against Kit 3669634981. Of 40 local checks, 38 passed and two need native file access. The opening read still identifies the PDF before the shared reader reads page one. Time it with a real scan, then check window sizing, gestures and installed file grants on both processors.
+- 2026-12-30T23:23Z Reviewed 4933c45f23 on kit/t643-pages and repeated the type, structure and controller checks against Kit 3669634981 in a separate copy. All 38 runnable checks passed. The two native file checks still need Linux and Kit’s file opener.
+  - The original picture stays visible until the reader answers. Reopening a changed path gives it a new identity. A late page cannot cover a different document. The tested Kit copy includes unapproved Quick Look work and stays out of the Apps branch.
+  - The first page is decoded twice. Measure the handoff on a scanned PDF before deciding whether to change how the two readers share it.
+- 2026-12-30T23:23Z blocked: Waiting for the shared reader in T2816 without the pending Quick Look design. Follow with both Linux checks, a scanned PDF timing and installed document access on both processors.
+- 2026-12-30T23:25Z Kit is preparing the shared reader on main without Quick Look changes. Its interface matches the tested copy. The pending change can stay isolated until both Kit checks pass.
