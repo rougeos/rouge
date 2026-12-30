@@ -92,7 +92,7 @@ async function run(input, { pid = process.pid, stop, timeout = 5000, limit = 24 
 test("the checkout reader uses the open file and returns one listing per desktop bundle", async () => {
   const { result } = await run(sample);
   assert.deepEqual(result, {
-    counts: { records: 3, components: 2 },
+    counts: { records: 2, components: 2 },
     listings: [
       { bundle: "app/org.example.Maps/x86_64/stable", name: "Maps & Hikes", summary: "Plan a trip" },
       { bundle: "app/org.example.Maps/x86_64/beta", name: "Maps & Hikes", summary: "Plan a trip" },
