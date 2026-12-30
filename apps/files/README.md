@@ -14,6 +14,9 @@ selected, an empty search field and no history. The original window
 keeps its selection, search and history. On a PC keyboard the logo key
 serves as Command.
 
+Choose **Open Folder** in the dock to open that folder in a new window.
+Any Files windows already open keep their place.
+
 In Home, use **New Folder** (Command+Shift+N or Ctrl+Shift+N) to create
 a folder in the current location. Select a single item and press Return
 to rename it in place in Large Icons, List or Columns. Return accepts

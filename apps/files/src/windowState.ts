@@ -533,17 +533,20 @@ export class FilesWindows {
 
   // A restore may come later. Leave unrelated saved rows alone and
   // never take a placement already claimed by one of them.
-  nextPlacement(): string | undefined {
-    if (this.mounted) return undefined;
-    return this.db.get<{ placement_id: string }>(`
+  // A second window can finish loading first. Only the one that reserved
+  // the last closed place may still use it once a sibling has mounted.
+  nextPlacement(reserved?: string): string | undefined {
+    if (this.mounted && reserved === undefined) return undefined;
+    const id = this.db.get<{ placement_id: string }>(`
       SELECT placement_id FROM last_closed_window AS last
       WHERE NOT EXISTS (
         SELECT 1 FROM open_windows WHERE COALESCE(placement_id, window_key) = last.placement_id
       )
     `)?.placement_id;
+    return reserved === undefined || reserved === id ? id : undefined;
   }
 
-  create(path = "", key = randomUUID()): string {
+  create(path = "", key = randomUUID(), reservedPlacement?: string): string {
     validate(path, [], "ascending");
     // Check again under the write lock after any asynchronous folder read.
     writeFilesDb(this.db, () => this.db.run(`
@@ -551,7 +554,7 @@ export class FilesWindows {
       SELECT ?, ?, '[]', 'ascending', ?,
         COALESCE(active.folder_view, last.folder_view), COALESCE(active.sidebar_width, last.sidebar_width)
       FROM last_active_window AS last LEFT JOIN open_windows AS active USING (window_key)
-    `, [key, storedPath(path), this.nextPlacement() ?? null], TABLES));
+    `, [key, storedPath(path), this.nextPlacement(reservedPlacement) ?? null], TABLES));
     return key;
   }
 

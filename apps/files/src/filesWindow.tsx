@@ -1,6 +1,7 @@
-import { createContext, useState, type FC, type ReactNode } from "react";
+import { createContext, useLayoutEffect, useRef, useState, type FC, type ReactNode, type RefObject } from "react";
 import type { Text } from "@rouge-kit/intl";
-import { Window, type WindowSize } from "@rouge-kit/react";
+import { useViewSize, Window, type HostNode, type WindowSize } from "@rouge-kit/react";
+import { tiwi } from "@rouge-kit/style";
 
 //
 // Constants.
@@ -17,22 +18,41 @@ export const FilesWindowTitle = createContext<((title: Text) => void) | undefine
 interface FilesWindowProps {
   readonly id: string;
   readonly initialSize: WindowSize | undefined;
+  readonly shownSize: RefObject<WindowSize | undefined>;
   readonly children: ReactNode;
   readonly onResizeEnd: (size: WindowSize) => void;
   readonly onClose: () => void;
 }
 
 //
+// Style.
+//
+
+const Bounds = tiwi.view`
+  w-full
+  h-full
+`;
+
+//
 // Component.
 //
 
 export const FilesWindow: FC<FilesWindowProps> = props => {
-  const { id, initialSize, children, onResizeEnd, onClose } = props;
+  const { id, initialSize, shownSize, children, onResizeEnd, onClose } = props;
   const [title, setTitle] = useState<Text>();
+  // The desktop can restore or fit a window without a user resize. Use
+  // that size for a new neighbor only, never as this window's preference.
+  const bounds = useRef<HostNode>(null);
+  const size = useViewSize(bounds, { when: "settled" });
+  useLayoutEffect(() => {
+    if (size) shownSize.current = size;
+  }, [size, shownSize]);
 
   return (
     <Window id={id} title={title} initialSize={initialSize} onResizeEnd={onResizeEnd} onClose={onClose}>
-      <FilesWindowTitle.Provider value={setTitle}>{children}</FilesWindowTitle.Provider>
+      <Bounds ref={bounds} role="none">
+        <FilesWindowTitle.Provider value={setTitle}>{children}</FilesWindowTitle.Provider>
+      </Bounds>
     </Window>
   );
 };
