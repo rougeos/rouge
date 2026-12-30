@@ -17,6 +17,8 @@ interface Typing {
   /** The letter whose accents are offered: the last of the text. */
   readonly held: string | undefined;
   readonly marked: number | undefined;
+  /** The keys whose repeats do nothing now: those that opened and answered a bar that has closed. */
+  readonly spent?: readonly string[];
 }
 
 //
@@ -30,18 +32,23 @@ const KEYS = ["*", "Enter", "Escape", "Backspace", "ArrowLeft", "ArrowRight"];
 // Functions.
 //
 
-function chosen(typing: Typing, index: number | undefined): Typing {
+function chosen(typing: Typing, index: number | undefined, by?: string): Typing {
   const accent = typing.held === undefined || index === undefined ? undefined : ACCENTS[typing.held]?.[index];
   const text = accent === undefined ? typing.text : typing.text.slice(0, -1) + accent;
-  return { text, held: undefined, marked: undefined };
+  const spent = typing.held === undefined ? undefined : [typing.held, by ?? typing.held];
+  return { text, held: undefined, marked: undefined, spent };
 }
 
 /** What one key does, as the real menu would: a held letter opens it, and going on typing keeps the plain one. */
 function typed(typing: Typing, key: string, isRepeat: boolean): Typing {
+  // A letter still down after its bar closed (a number was typed, or Escape) does not open it again.
+  if (isRepeat && typing.spent?.includes(key)) {
+    return typing;
+  }
   const accents = typing.held === undefined ? undefined : ACCENTS[typing.held];
   if (accents) {
     const count = accents.length;
-    if (isRepeat && key === typing.held) {
+    if (isRepeat && key.toLowerCase() === typing.held?.toLowerCase()) {
       return typing;
     }
     if (key === "ArrowRight" || key === "ArrowLeft") {
@@ -50,14 +57,14 @@ function typed(typing: Typing, key: string, isRepeat: boolean): Typing {
       return { ...typing, marked: (from + step + count) % count };
     }
     if (key === "Enter") {
-      return chosen(typing, typing.marked);
+      return chosen(typing, typing.marked, key);
     }
     if (key === "Escape") {
-      return chosen(typing, undefined);
+      return chosen(typing, undefined, key);
     }
     const index = key === "0" ? 9 : Number(key) - 1;
     if (/^[0-9]$/.test(key) && index < count) {
-      return chosen(typing, index);
+      return chosen(typing, index, key);
     }
   }
   if (isRepeat && ACCENTS[key]) {
