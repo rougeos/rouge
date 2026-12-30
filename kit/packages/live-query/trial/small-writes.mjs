@@ -50,10 +50,11 @@ function text(bytes, seed) {
 
 async function app(bundle) {
   const { LiveDb, isDiskFull } = await import(pathToFileURL(bundle).href);
-  let db, way, roomPath, note, revision;
+  let db, way, roomPath, note, revision, folder;
   const does = {
     async open({ name, size, data, reserved }) {
       way = WAYS[name];
+      folder = data;
       const path = join(data, "notes.sqlite");
       const began = performance.now();
       db = await LiveDb.open(path);
@@ -115,6 +116,11 @@ async function app(bundle) {
           }
           revision++;
           said.ok++;
+          // A person types slower than the system writes back: each edit is on the disk, and the
+          // space of what it replaced is free, before the next. Without this an edit only changes a
+          // page still in memory, and needs no room at all. The folder is synced, not the database's
+          // files: a close of one of those would take the database's lock away.
+          run("sync", "-f", folder);
         } catch (error) {
           said.first ??= i;
           const kind = isDiskFull(error) ? "full" : `${error.code}:${error.errcode}:${error.message}`;
@@ -206,9 +212,11 @@ function fill(volume) {
 
 function keepFilling(volume) {
   const code = `const fs = require("fs"), noise = require("crypto").randomBytes(4096);
-    for (let n = 0; ; n++) { try { fs.writeFileSync(process.argv[1] + "/other-" + n, noise); } catch { n--; } }`;
-  const child = spawn(process.execPath, ["-e", code, join(volume.at, "user")], { stdio: "ignore" });
-  return () => new Promise((resolve) => child.once("exit", resolve).kill("SIGKILL"));
+    for (let n = 0; ; n++) { if (n === 1) process.stdout.write("on"); try { fs.writeFileSync(process.argv[1] + "/other-" + n, noise); } catch { if (n === 0) process.stdout.write("on"); n--; } }`;
+  const child = spawn(process.execPath, ["-e", code, join(volume.at, "user")], { stdio: ["ignore", "pipe", "ignore"] });
+  const stop = () => new Promise((resolve) => child.once("exit", resolve).kill("SIGKILL"));
+  // Not before it has written: an edit made while it is still starting would meet no one.
+  return new Promise((resolve) => child.stdout.once("data", () => resolve(stop)));
 }
 
 function start(bundle) {
@@ -264,7 +272,7 @@ async function one(work, bundle, name, size, kase) {
     if (isNewStart) await running.ask("close");
     fill(volume);
     if (isSnapshot) volume.snapshot();
-    if (isFilled) stop = keepFilling(volume);
+    if (isFilled) stop = await keepFilling(volume);
     let again;
     if (isNewStart) {
       await running.end();
