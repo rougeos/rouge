@@ -50,7 +50,8 @@ class Fails:
 
         def prepare(desktop):
             for id, name in APPS.items():
-                desktop.install(id, name, image=True)
+                # (In the person's folder, where the compositor's check of units looks too (`window`).)
+                desktop.install(id, name)
 
         self.d = Desktop(BUNDLE, {}, prepare=prepare, compositor_env={"DBUS_SESSION_BUS_ADDRESS": self.manager.address, "ROUGE_COMPOSITOR_TEST_LATE_MS": "10000"})
         self.up = bool(wait_for(lambda: self.d.node("menu-bar-clock"), 30)) and bool(self.d.is_ready())
@@ -168,7 +169,8 @@ def the_dialog():
         heard = q.said()
         check("start-fails.heard", "This App Couldn’t Open\\n" + SENTENCE.format("Bravo") in heard and "An app couldn’t open." in q.tree(), {"card": heard})
         check("start-fails.no-notice-beside-it", came and not q.banner("Bravo"), {"noticed": q.noticed("Bravo")})
-        had = q.focused()
+        # (Nobody has it for a few seconds after a press that opens an app, T455: then it is given back.)
+        had = wait_for(lambda: q.focused() == mine and mine, 8, 0.1)
         q.d.key(ESC)
         time.sleep(0.5)
         check("start-fails.takes-no-keyboard", had == mine and q.surface() is not None, {"was": mine, "focused": had})
