@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // Supervises a Vite dev server in its own process group and guarantees the entire
-// process tree (npm -> vite -> workerd/miniflare) exits cleanly both on SIGTERM/SIGINT
+// process tree (Yarn -> vite -> workerd/miniflare) exits cleanly both on SIGTERM/SIGINT
 // and if the parent Electron host is SIGKILL'd or crashes.
 //
 // Usage:
 //   node vite-runner.mjs --parent-pid <PID> --cwd <webDir> --port <port> [--project-vite | --cmd <bin>] [--arg <arg> ...]
 
-import { execFileSync, spawn } from "node:child_process";
+import {execFileSync, spawn} from "node:child_process";
 
 const args = process.argv.slice(2);
 let parentPid = 0;
@@ -36,8 +36,17 @@ for (let i = 0; i < args.length; i++) {
   }
 }
 
-if (!Number.isInteger(parentPid) || parentPid <= 1 || !cwd || !Number.isInteger(port) || port < 1 || port > 65535) {
-  process.stderr.write("[vite-runner] missing or invalid --parent-pid, --cwd, or --port\n");
+if (
+  !Number.isInteger(parentPid) ||
+  parentPid <= 1 ||
+  !cwd ||
+  !Number.isInteger(port) ||
+  port < 1 ||
+  port > 65535
+) {
+  process.stderr.write(
+    "[vite-runner] missing or invalid --parent-pid, --cwd, or --port\n"
+  );
   process.exit(2);
 }
 
@@ -109,12 +118,17 @@ function listDescendantPids(rootPid) {
   }
 }
 
-const cmd = customCmd || (projectVite ? "./node_modules/.bin/vite" : "npm");
-const viteArgs = ["--host", "127.0.0.1", "--port", String(port), "--strictPort"];
-const cmdArgs = customCmd ? customArgs
-  : projectVite ? ["dev", ...viteArgs] : ["run", "dev", "--", ...viteArgs];
+const cmd = customCmd || (projectVite ? "./node_modules/.bin/vite" : "./yarn");
+const viteArgs = [
+  "--host",
+  "127.0.0.1",
+  "--port",
+  String(port),
+  "--strictPort",
+];
+const cmdArgs = customCmd ? customArgs : ["dev", ...viteArgs];
 
-const env = { ...process.env };
+const env = {...process.env};
 delete env.ELECTRON_RUN_AS_NODE;
 
 // detached: true places the spawned Vite command in its own process group (PGID = child.pid).
@@ -125,7 +139,7 @@ const child = spawn(cmd, cmdArgs, {
   stdio: ["ignore", "pipe", "pipe"],
 });
 
-const childPid = child.pid;
+const childPid = child.pid ?? 0;
 if (!childPid) {
   process.stderr.write("[vite-runner] failed to spawn dev server\n");
   process.exit(1);
@@ -134,8 +148,16 @@ if (!childPid) {
 // Report child PGID to parent Electron host on a structured control line.
 process.stdout.write(`__VITE_PGID__:${childPid}\n`);
 
-child.stdout.on("data", (chunk) => { if (!shuttingDown) process.stdout.write(chunk); });
-child.stderr.on("data", (chunk) => { if (!shuttingDown) process.stderr.write(chunk); });
+child.stdout.on("data", chunk => {
+  if (!shuttingDown) {
+    process.stdout.write(chunk);
+  }
+});
+child.stderr.on("data", chunk => {
+  if (!shuttingDown) {
+    process.stderr.write(chunk);
+  }
+});
 
 let shuttingDown = false;
 let childExited = false;
@@ -196,7 +218,7 @@ child.on("exit", (code, signal) => {
   }
 });
 
-child.on("error", (err) => {
+child.on("error", err => {
   process.stderr.write(`[vite-runner] spawn error: ${err.message}\n`);
   if (!shuttingDown) {
     shutdown("spawn-error", 1);

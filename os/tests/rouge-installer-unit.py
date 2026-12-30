@@ -388,7 +388,7 @@ check("and sees it end", seen[-1]["state"] == "installed" and seen[-1]["disk_unt
 with open(tmp + "/job") as f:
     job = json.load(f)
 check("the child gets the disk's facts and nothing from the caller",
-      job["diskseq"] == 7 and job["facts"]["serial"] == "S2" and set(job) == {"facts", "diskseq", "image", "follows", "swap", "windows", "protect"} and job["swap"] == 0 and job["windows"] == [], job)
+      job["diskseq"] == 7 and job["facts"]["serial"] == "S2" and set(job) == {"facts", "diskseq", "image", "follows", "swap", "windows", "protect", "beside"} and job["beside"] is False and job["swap"] == 0 and job["windows"] == [], job)
 
 for f in ("go", "job"):
     if os.path.exists(f"{tmp}/{f}"):
@@ -449,14 +449,29 @@ check("keys: the computer and the plan say they will be written",
 for what, other, want in (
         ("an empty disk", ("erase", [], None), ("can", True)),
         ("a disk of files", ("erase_named", ["files"], None), ("can", True)),
-        ("a disk with Windows", ("erase_named", ["windows", "files"], None), ("not_offered", False)),
+        ("a disk with Windows, ours beside its keys", ("erase_named", ["windows", "files"], None), ("can", True)),
+        ("a disk with Windows and Linux", ("erase_named", ["windows", "linux"], None), ("not_offered", False)),
         ("a disk with Linux", ("erase_named", ["linux"], None), ("not_offered", False)),
         ("a set shared with Linux", ("erase_shared", ["lvm"], None), ("not_offered", False)),
         ("a disk that could not be looked into", ("not_offered", [], ri.Why("in_use", "in use")), ("not_offered", False))):
     disks["sdc"] = disk(8, name="sdc", verdict=other)
     got = keys_of(call(address, "Plan", {"disk": 7}))
     check(f"keys, beside {what}: {want[0]}", got == want, got)
+# Windows stays: what the firmware holds decides, and the person is told.
 disks["sdc"] = disk(8, name="sdc", verdict=("erase_named", ["windows"], None))
+asked_of = []
+for state, want, told_ in (("setup", ("can", True), []), ("keys_gone", ("not_offered", False), ["keys_gone"]),
+                           ("foreign_on", ("needs_cleared_keys", False), ["keys_delete_platform_only"]),
+                           ("protected", ("already", False), [])):
+    ri.enroll = lambda *a, state=state: asked_of.append(a) or (0, {"state": state})
+    p = call(address, "Plan", {"disk": 7})["parameters"]["plan"]
+    check(f"keys, beside Windows, {state}: {want[0]}, told {told_}", (p["protection"], p["protect"]) == want
+          and [w["code"] for w in p["warnings"] if w["code"].startswith("keys")] == told_, p)
+check("keys: beside Windows the look says so, and what is there is kept",
+      asked_of[-1] == ("look", "--keep-held", "--beside"), asked_of[-2:])
+ri.enroll = lambda *a: asked_of.append(a) or (0, {"state": "setup"})
+call(address, "Probe")
+check("keys: without it too", asked_of[-1] == ("look", "--keep-held"), asked_of[-1])
 check("keys: the system on the disk that is erased does not count", keys_of(call(address, "Plan", {"disk": 8})) == ("can", True))
 disks["sda"] = disk(1, name="sda", verdict=("not_offered", [], ri.Why("running", "the stick")))
 del disks["sdc"]
@@ -473,7 +488,7 @@ for f in ("go", "job"):
         os.unlink(f"{tmp}/{f}")
 p = call(address, "Plan", {"disk": 7})["parameters"]["plan"]
 check("keys: offered before the other system is there", (p["protection"], p["protect"]) == ("can", True), p)
-disks["sdc"] = disk(8, name="sdc", verdict=("erase_named", ["windows"], None))
+disks["sdc"] = disk(8, name="sdc", verdict=("erase_named", ["linux"], None))
 r = call(address, "Start", {"plan": p["plan"]})
 while not os.path.exists(tmp + "/job"):
     time.sleep(0.02)
@@ -485,7 +500,28 @@ check("keys: a system that came since the plan: the run writes none, and Watch's
       r == {"parameters": {}} and job["protect"] is False and (said["protection"], said["protect"]) == ("not_offered", False),
       (r, job["protect"], said))
 go("ok")
-to_end(w)
+last = to_end(w)[-1]
+check("keys, at the end of a run that wrote none by its plan: nothing is said, and no reason",
+      (last["protection"], last["protection_note"]) == (None, None), last)
+del disks["sdc"]
+for f in ("go", "job"):
+    if os.path.exists(f"{tmp}/{f}"):
+        os.unlink(f"{tmp}/{f}")
+p = call(address, "Plan", {"disk": 7})["parameters"]["plan"]
+disks["sdc"] = disk(8, name="sdc", verdict=("erase_named", ["windows"], None))
+r = call(address, "Start", {"plan": p["plan"]})
+while not os.path.exists(tmp + "/job"):
+    time.sleep(0.02)
+with open(tmp + "/job") as f:
+    job = json.load(f)
+w = watcher()
+reply(w)
+check("keys: Windows that came since the plan: written, beside its keys",
+      r == {"parameters": {}} and job["protect"] is True and job["beside"] is True, (r, job))
+go("ok")
+last = to_end(w)[-1]
+check("keys, at the end of a run that was to write them and says nothing of them: failed, not_written",
+      (last["protection"], (last["protection_note"] or {}).get("code")) == ("failed", "not_written"), last)
 del disks["sdc"]
 kept_here, s.system_for_here = s.system_for_here, lambda: ("nvidia", "ghcr.io/x/n:z")
 got = keys_of(call(address, "Plan", {"disk": 7}))
@@ -513,6 +549,22 @@ for what, asked, told, want in (
         ("a write that failed", True, found(why="read_back", wrote=["db"]), "failed"),
         ("a run that said nothing of them", True, None, "failed")):
     check(f"keys, at the end: {what}", s.ending(asked, told) == want, s.ending(asked, told))
+
+# Why, where it failed: the two that a person can do something about, and one
+# for every other reason, known or not.
+for what, asked, told, want in (
+        ("not asked for", False, found("setup", "other_would_not_start"), None),
+        ("protected", True, found("ours_off", wrote=["db", "KEK", "PK"]), None),
+        ("Windows would not start", True, found(why="other_would_not_start"), "windows_would_not_start"),
+        ("the keys for Windows's updates were emptied", True, found(why="kek_gone"), "windows_keys_missing"),
+        *((why, True, found(why=why), "not_written") for why in (
+            "other_unreadable", "other_not_read", "no_start_entry", "nothing_to_keep", "not_known", "read_back",
+            "not_saved", "one that comes later")),
+        ("Secure Boot off and nothing written", True, found("ours_off"), "not_written"),
+        ("a run that said nothing of them", True, None, "not_written")):
+    got = s.ending_note(asked, told)
+    check(f"keys, why not: {what}", (got and got["code"]) == want and (got is None) == (s.ending(asked, told) != "failed")
+          and (got is None or (got["names"] == {} and got["sentence"].endswith("."))), got)
 
 # The plan's swap: from the computer's memory and the disk's size, and the run
 # is told the same.
@@ -973,7 +1025,7 @@ handed = []
 s.child_events, ri.resolve_tools = Said, lambda names: {}
 ri.execute = lambda t, o, keys, arch, image: handed.append(o) or {"failed": False}
 s.run({"diskseq": 7, "facts": s.facts(disks["sdb"]), "image": {}, "follows": "x", "swap": 0, "windows": [[8, "windows_active"]],
-       "protect": True})
+       "protect": True, "beside": True})
 for n, f in kept[0].items():
     setattr(ri, n, f)
 s.child_events = kept[1]
@@ -982,7 +1034,7 @@ for n, f in kept[2].items():
 os.umask(kept[3])
 kept = kept[4]
 check("the engine gets what was confirmed, and whether to write the keys",
-      [(o.get("windows"), o.get("protect")) for o in handed] == [([[8, "windows_active"]], True)], handed)
+      [(o.get("windows"), o.get("protect"), o.get("beside")) for o in handed] == [([[8, "windows_active"]], True, True)], handed)
 
 # The last write was made and the run could not say so: the disk's own table
 # decides.
@@ -1367,7 +1419,8 @@ for ending, state, untouched, code, *more in (
         check(f"stand-in {ending}: the run", all(fits(r, replies["Watch"]) for r in seen)
               and seen[-1]["state"] == state and seen[-1]["start_windows"] is (windows_is == "paused") and seen[-1]["disk_untouched"] is untouched
               and (seen[-1]["note"] or {}).get("code") == code
-              and seen[-1]["protection"] == ("protected" if state == "installed" else None), seen[-1:])
+              and seen[-1]["protection"] == ("protected" if state == "installed" else None)
+              and seen[-1]["protection_note"] is None, seen[-1:])
         # Watch sends the newest state: a watcher that wakes late misses the
         # percentages in between, the last one too.
         percents, last = [x["percent"] for x in seen if x["percent"] is not None], 70 if waits and code else 100

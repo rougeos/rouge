@@ -5,11 +5,12 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-29T19:00Z
-blocked: Waiting for review of the removal labels in iteration 1. The Save question needs an image with desktop 74. The mounted pull, write failure, real disk and chooser checks remain open.
+updated: 2026-12-30T04:13Z
+blocked: Waiting for the owner’s review of iteration 2. The installed checks still need a real drive, a mounted pull, failure while writing, the chooser and T2715 for automatic opening.
 waiting: the owner
 parent: T117
 preview: canvas kit/t2031-disk-status: Apps/Files/External disks/Disk status; Apps/Files/External disks/Disk status in a wider sidebar; Apps/Files/External disks/Matching disks
+priority: high
 ---
 
 ## Goal
@@ -27,6 +28,15 @@ Start with a focused design round and the interface with the system. Check the i
 - 2026-12-29T18:54Z agent, iteration 1: A drive can still need ejecting after the last app closes. Files used to say “In use” just as the desktop told you nothing was using it. Try “Eject before unplugging” and the shorter “Eject first”.
   - Compare the two sidebar widths. Open Studio or Archive to see both volumes change together. In Matching disks, look for Disk 1 and Disk 2. These are sample drives.
   - your turn: Is it clear which disk to eject and when you can unplug it?
+- 2026-12-30T04:04Z owner: You're confusing me more and more with your BS.
+  - What' does "after the last app close" mean?
+  - What does "Eject first" mean?
+  - This is all nonsensical.
+- 2026-12-30T04:09Z agent, state: I meant that you can close a document while the computer is still finishing a write to the drive. Closing the document alone doesn’t tell you whether you can pull the cable. “Eject first” meant click the eject button next to the drive and wait before unplugging it.
+  - I made you decode both the question and the label. I’ll show the answer directly on the drive, so you can tell when to leave it plugged in and when you can unplug it.
+- 2026-12-30T04:13Z agent, iteration 2: Can you tell when it’s safe to pull the cable?
+  - In Disk status, look at Travel. It says “Keep plugged in.” Click Eject Disk at the top. When Travel says “Safe to unplug,” you can pull the cable.
+  - This is a sample drive. Nothing on your computer is ejected.
 
 ## Done when
 
@@ -443,3 +453,15 @@ Start with a focused design round and the interface with the system. Check the i
   - The preview trees retain the full drive name, the read-only marker and removal advice. The control uses the same live safety check. No change to the shipped app yet.
 - 2026-12-29T18:54Z blocked: Waiting for review of the removal labels in iteration 1. The Save question needs an image with desktop 74. The mounted pull, write failure, real disk and chooser checks remain open.
 - 2026-12-29T19:00Z Saved iteration 1 at 29718a95a3 on kit/t2031-disk-status for the task preview. The branch stays local during review.
+- 2026-12-30T00:54Z priority: high
+- 2026-12-30T03:54Z T2332 supersedes the first click for approved drives. The existing removal labels in iteration 1 are still under review. Knowing a drive is separate from knowing it is safe to unplug.
+  - With the T2715 service, repeat the physical trial for two people. Check an unknown drive, a refusal and later opening, each person’s approval, lock and unlock, restart, lost power during sleep, and a drive that has been forgotten. Never resume an interrupted write just because a drive reappears.
+- 2026-12-30T04:09Z unblocked: The owner found the removal labels and the explanation unclear.
+- 2026-12-30T04:09Z Owner, December 29, 2026
+  - “You're confusing me more and more with your BS.
+  - What' does "after the last app close" mean?
+  - What does "Eject first" mean?
+  - This is all nonsensical.”
+- 2026-12-30T04:13Z Iteration 2 at 48983dda3c uses Keep plugged in at both widths. The two Disk status examples now show the disk service confirming that Travel can come out while it is still connected. The delay only simulates that reply in the canvas.
+  - Focused types and all five light and dark examples at 1× and 2× passed. I checked the 296 pt sidebar. Matching disks keep both the disk number and removal advice. The installed safety check is unchanged.
+- 2026-12-30T04:13Z blocked: Waiting for the owner’s review of iteration 2. The installed checks still need a real drive, a mounted pull, failure while writing, the chooser and T2715 for automatic opening.
