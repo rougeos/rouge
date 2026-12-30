@@ -1,6 +1,6 @@
 # The walk of orca-walk.py (T2710): builds what it needs, fetches Orca into a folder of its own (nothing is
-# installed) and walks the places given. For a hosted job, from the repository's root:
-#   kit/tests/tools/remote start --hosted --rust BRANCH -- 'bash desktop/apps/installer/test/orca-walk.sh all'
+# installed) and walks the places given. For a hosted job, which starts in kit/:
+#   kit/tests/tools/remote start --hosted --rust BRANCH -- 'bash ../desktop/apps/installer/test/orca-walk.sh all'
 set +e
 T=$(git rev-parse --show-toplevel); K=$T/kit; CLI=$K/packages/cli/node/cli.mjs
 places=${*:-all}
