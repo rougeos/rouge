@@ -78,6 +78,18 @@ struct Mail {
     wake: Condvar,
 }
 
+impl Mail {
+    fn next(&self) -> Wish {
+        let mut wish = self.wish.lock().unwrap_or_else(PoisonError::into_inner);
+        loop {
+            match wish.take() {
+                Some(next) => return next,
+                None => wish = self.wake.wait(wish).unwrap_or_else(PoisonError::into_inner),
+            }
+        }
+    }
+}
+
 /// The compositor's side. None until a key is first pressed.
 #[derive(Default)]
 pub struct Volume(Option<Arc<Mail>>);
@@ -121,13 +133,8 @@ impl Comp {
 fn serve(mail: &Mail, tool: &Path, environment: &[(&str, OsString)], tell: &Sender<u32>) {
     let mut is_told = false;
     loop {
-        let mut wish = mail.wish.lock().unwrap_or_else(PoisonError::into_inner);
-        let wish = loop {
-            match wish.take() {
-                Some(wish) => break wish,
-                None => wish = mail.wake.wait(wish).unwrap_or_else(PoisonError::into_inner),
-            }
-        };
+        // (The lock is given back before the tool runs: the compositor's loop takes it at every key.)
+        let wish = mail.next();
         match turn(wish, |args| run(tool, args, environment)) {
             Ok(figure) => {
                 is_told = false;
@@ -249,7 +256,7 @@ mod tests {
         assert_eq!(reading(b"Volume: 0.57\n"), Some((57, false)));
         for wrong in [
             "", "Volume: \n", "Volume: 0.30", "Volume: loud\n", "Volume: -0.30\n", "Volume: NaN\n", "Volume: inf\n", "Volume: 1e3\n",
-            "Volume: 99.0\n", "Volume: 0.30 [muted]\n", "Volume: 0.30\nVolume: 0.60\n", "volume: 0.30\n",
+            "Volume: 99.0\n", "Volume: 3e-1\n", "Volume: +0.30\n", "Volume: 0.30 [muted]\n", "Volume: 0.30\nVolume: 0.60\n", "volume: 0.30\n",
         ] {
             assert_eq!(reading(wrong.as_bytes()), None, "{wrong:?}");
         }

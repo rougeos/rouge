@@ -647,7 +647,8 @@ shares no build with the renderer.
   at the locked screen, the sign-in screen and in setup, with the reader on, it speaks to the voice's
   socket itself (`$XDG_RUNTIME_DIR/speech-dispatcher/speechd.sock`). So far "Screen reader on" and "off";
   the screens' sentences follow. A voice that is missing or wrong costs silence alone. Where nobody is signed
-  in, `rouge-voice.target` runs while the reader is on and ten seconds after. On the installer's stick
+  in, `rouge-voice.target` runs while the reader is on and ten seconds after, and is ordered again where the
+  voice is gone. On the installer's stick
   nothing is ordered: connecting starts the voice, at the socket that `ROUGE_VOICE_SOCKET` names, read in
   the setup's session alone. Where nobody is signed in and the reader is on, the volume keys set the output with
   `wpctl` in steps of 5 percent, never below 30, the mute key only unmutes, and each press says the figure

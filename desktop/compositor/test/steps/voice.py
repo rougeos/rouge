@@ -9,7 +9,10 @@ after the reader is off; no longer wait for a voice just started; Control waking
 socket not tried again; any yes taken; no limit of time; no word of the reader turned on or off.
 
 And the volume keys there (T2675, volume.rs), with a stand-in for the sound server's tool.
-Faults put back and seen there: VOLUME_FAULTS."""
+Faults put back and seen there: the keys taken with the reader off, or in a person's session; no floor; the mute key
+muting; the tool given our environment, or a descriptor of ours, or on the stick not the voice's folder; no repeat of a
+held key; no limit of time; a failure's status unread; a line for every failure; a tool that outlives the compositor;
+no figure said; the keys left to the app."""
 
 import json
 import os
@@ -583,13 +586,18 @@ def volume_nobodys(hc, renderer, target, work, say):
                 n, texts, runs = lines(), len(voice.texts()), len(tool.runs())
                 began = time.monotonic()
                 hc.press(ctl, UP)
-                took = answers()
+                if mode != "missing":
+                    hc.wait_for(lambda: len(tool.runs()) > runs, 3, 0.005)
+                # Again while the tool runs: the compositor takes the key and answers all the same.
+                asked = time.monotonic()
+                hc.press(ctl, UP)
+                answers()
+                took = time.monotonic() - asked
                 is_told = hc.wait_for(lambda: lines() == n + 1, 4, 0.02)
                 after = time.monotonic() - began
                 if mode == "hang":
                     pid = tool.runs()[runs]["pid"]
                     say(0.8 < after < 2 and not os.path.exists(f"/proc/{pid}"), f"{name}: a tool that hangs is killed after its second, and reaped: {after:.2f} s")
-                hc.press(ctl, UP)
                 time.sleep(1.5 if mode == "hang" else 0.5)
                 say(is_told and took < 0.5 and lines() == n + 1 and voice.texts()[texts:] == [],
                     f"{name}: a tool that does not do it ({mode}): the compositor answers ({took:.2f} s), one line ({lines() - n}), nothing said: {voice.texts()[texts:]}")

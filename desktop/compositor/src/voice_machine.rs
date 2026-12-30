@@ -396,7 +396,8 @@ impl Machine {
     /// The voice is not there where the target should have it: the target is ordered once more, if the
     /// sentence, where there is one, has had no order yet. It then has as long as for a voice just started.
     fn orders_again(&mut self, acts: &mut Vec<Act>) -> bool {
-        if self.place != Place::Screen || !self.is_on || !self.target {
+        // (A target is wanted only where nobody is signed in and there is a manager: `Place::Screen`.)
+        if !self.is_on || !self.target {
             return false;
         }
         if let Some(job) = &mut self.job {
