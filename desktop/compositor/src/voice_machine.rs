@@ -17,7 +17,8 @@
 //! for an answer.
 //!
 //! **The requests**, each with the one code that takes it: the client's name 208, `CANCEL self` 213, the language
-//! 201, `SPEAK` 230, the text 225. Anything else ends the connection.
+//! 201, `SPEAK` 230, the text 225, and, before the language where it is to change, the priority 202. Anything else
+//! ends the connection.
 //!
 //! **A sentence's text carries its order's number**, and leaves only while that is the last order given
 //! (voice.rs). In a person's session the voice's socket unit is asked for once a sentence, at its first try to
@@ -54,6 +55,8 @@ pub const REPLY_MOST: usize = 4096;
 pub struct Said {
     pub text: String,
     pub lang: String,
+    /// Said only if nothing else is being said, by anybody who speaks to the same voice.
+    pub is_low: bool,
 }
 
 /// Where the voice is.
@@ -139,6 +142,7 @@ pub enum Act {
 enum Due {
     Name,
     Cancel,
+    Priority,
     Language,
     Speak,
     Text,
@@ -149,6 +153,7 @@ impl Due {
         match self {
             Due::Name => 208,
             Due::Cancel => 213,
+            Due::Priority => 202,
             Due::Language => 201,
             Due::Speak => 230,
             Due::Text => 225,
@@ -185,6 +190,8 @@ struct Job {
 struct Link {
     /// The replies that are still to come, in order.
     due: VecDeque<Due>,
+    /// The priority that was asked for is the lowest.
+    is_low: bool,
 }
 
 #[derive(Default)]
@@ -204,6 +211,9 @@ pub struct Machine {
     until: Instant,
     is_on: bool,
     target: bool,
+    /// The target stays once it was wanted (the setup of a computer): another orders it too, on a connection
+    /// of its own, so a stop of ours could arrive after that one's start.
+    keeps_target: bool,
     /// Where the reader was turned off: when the target and the connection go.
     stop_at: Option<Instant>,
     /// The target was started, and the voice has not answered since.
@@ -212,7 +222,13 @@ pub struct Machine {
 
 impl Machine {
     pub fn new(place: Place, now: Instant) -> Self {
-        Machine { place, conn: Conn::None, job: None, until: now, is_on: false, target: false, stop_at: None, is_cold: false }
+        Machine { place, conn: Conn::None, job: None, until: now, is_on: false, target: false, stop_at: None, is_cold: false, keeps_target: false }
+    }
+
+    /// `keeps`: a target that was wanted stays.
+    pub fn keeping_target(mut self, keeps: bool) -> Self {
+        self.keeps_target = keeps;
+        self
     }
 
     /// When it wants a `Tick`, if nothing else happens.
@@ -261,7 +277,7 @@ impl Machine {
         self.time(now, &mut acts);
         self.advance(now, &mut acts);
         let is_screen = self.place == Place::Screen;
-        let target = is_screen && (self.is_on || (self.target && self.stop_at.is_some()));
+        let target = is_screen && (self.is_on || (self.target && (self.keeps_target || self.stop_at.is_some())));
         // (Nothing is waiting for a voice whose target goes.)
         self.is_cold &= target;
         if is_screen && (changed || target != self.target) {
@@ -290,7 +306,7 @@ impl Machine {
             Conn::Up(link) => {
                 // Being set up, or with something of ours not yet gone: nothing of it can be playing, as
                 // `CANCEL self` went before, and dropping it is what stops the rest.
-                if unsent || link.due.iter().any(|due| matches!(due, Due::Name | Due::Language | Due::Speak)) {
+                if unsent || link.due.iter().any(|due| matches!(due, Due::Name | Due::Priority | Due::Language | Due::Speak)) {
                     self.drop_link(acts);
                 } else {
                     if link.due.back() != Some(&Due::Cancel) {
@@ -372,6 +388,11 @@ impl Machine {
             Conn::Up(link) if link.due.is_empty() => link,
             _ => return,
         };
+        if job.step == Step::Language && job.said.is_low != link.is_low {
+            link.is_low = job.said.is_low;
+            let priority = if link.is_low { "notification" } else { "text" };
+            return send(link, Due::Priority, &format!("SET self PRIORITY {priority}"), acts);
+        }
         let (due, line, next) = match job.step {
             Step::Cancel => (Due::Cancel, "CANCEL self".to_owned(), Step::Language),
             Step::Language => (Due::Language, format!("SET self LANGUAGE {}", job.said.lang), Step::Speak),

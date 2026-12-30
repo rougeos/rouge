@@ -268,6 +268,10 @@ pub struct Comp {
     pub reader_switch: crate::reader_switch::Switch,
     /// The words that are said where no reader runs (voice.rs).
     pub voice: crate::voice::Voice,
+    /// What the screens that speak for themselves are saying (spoken.rs).
+    pub spoken: crate::spoken::Spoken,
+    /// The screen reader's word to the computer (reader_kept.rs).
+    pub reader_kept: crate::reader_kept::Kept,
     /// The volume keys where nobody is signed in (volume.rs).
     pub volume: crate::volume::Volume,
     /// How each app is, for the shell's piece that shows it (apps.rs).
@@ -543,6 +547,8 @@ pub struct Comp {
     pub text: crate::text_input::TextInputs,
     /// The typing method that is on, and what waits for its answer (typing.rs).
     pub typing: crate::typing::Typing,
+    /// Who takes the input, since when (taken.rs).
+    pub taken: crate::taken::Taken,
     /// rouge_material_v1's global (material.rs), and whether materials are
     /// drawn.
     pub material_global: crate::material::MaterialGlobal,
@@ -696,6 +702,8 @@ impl Comp {
             reader: crate::reader::Reader::default(),
             reader_switch: crate::reader_switch::Switch::default(),
             voice: crate::voice::Voice::default(),
+            spoken: Default::default(),
+            reader_kept: Default::default(),
             volume: Default::default(),
             apps: Default::default(),
             space,
@@ -825,6 +833,7 @@ impl Comp {
             _waiting: waiting,
             text,
             typing: Default::default(),
+            taken: Default::default(),
             material_global,
             tint: Default::default(),
             leaving,
@@ -2455,6 +2464,8 @@ impl Comp {
         }
         if switches_reader {
             self.reader_switch_toggle();
+            // (The keys alone: reader_kept.rs.)
+            self.reader_kept_tells(self.reader_switch.wish());
         }
         // (Before its window is pinged for the press: one ping serves both.)
         if pressed && kept.is_none() && modifier == Some(false) && field.is_some() {
@@ -3616,9 +3627,10 @@ pub struct ClientState {
     pub app_by_unit: Option<String>,
     /// It runs in the unit of the desktop's portal service (globals.rs).
     pub is_portal: bool,
-    /// The control group of the unit it ran in when it connected, and the service manager's id of
-    /// that unit's start (awake.rs).
-    pub unit_start: Option<(String, String)>,
+    /// The unit of the copy of an app that it is of, and the service manager's id of that unit's start
+    /// as it connected (awake.rs, `copy_unit`).
+    pub copy_unit: Option<String>,
+    pub start: Option<String>,
     /// The unit that the guard may pause it with, as it was when it connected; and whether it has
     /// (paused.rs).
     pub unit: Option<String>,
@@ -3876,8 +3888,10 @@ impl Comp {
             Some(at) => (at, None, false),
             None => match self.place_returned(window) {
                 // (Not one that comes back by itself: all of those stand as they did.)
-                Some(at) if back.is_some() => (at, None, true),
-                Some(at) => (self.uncovering_kept(window, at), None, true),
+                Some(at) => match &back {
+                    Some(entry) => (self.restore_stands(window, entry, at), None, true),
+                    None => (self.uncovering_kept(window, at), None, true),
+                },
                 None => (self.place(window), self.first_fit(window), false),
             },
         };

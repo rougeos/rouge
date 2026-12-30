@@ -116,15 +116,6 @@ pub struct Say {
     id: String,
 }
 
-/// The unit that the app `id` runs in, by the one that its connection came from. An X11 app's comes
-/// from its X server, whose unit has the rest of the app's name in its own (os/docs/x11-apps.md, "The
-/// contract"). None: it is not that app's.
-fn unit_of_app(unit: &str, id: &str) -> Option<String> {
-    let server = unit.strip_prefix("rouge-x11@").and_then(|name| name.strip_suffix(".service"));
-    let unit = server.map_or_else(|| unit.to_string(), |name| format!("app-flatpak-{name}.scope"));
-    (app_of_unit(&unit).as_deref() == Some(id)).then_some(unit)
-}
-
 /// The unit that is the mode for the app's unit `unit`, the name written as `systemd-escape` does.
 fn service_of(unit: &str) -> String {
     let mut name = String::from("rouge-game@");
@@ -156,7 +147,8 @@ impl Comp {
             return None;
         }
         let id = id_of(data)?;
-        let unit = unit_of_app(data.unit.as_deref()?, id).filter(|unit| service_of(unit).len() <= NAME_MAX)?;
+        // Its copy's (awake.rs, `copy_unit`), if that is named after it.
+        let unit = data.copy_unit.clone().filter(|unit| app_of_unit(unit).as_deref() == Some(id) && service_of(unit).len() <= NAME_MAX)?;
         Some(Played { id: id.into(), unit })
     }
 
@@ -428,22 +420,6 @@ async fn is_active(bus: &Connection, path: &OwnedObjectPath) -> zbus::Result<boo
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn an_apps_unit_is_the_one_with_its_id() {
-        let game = "org.example.Game";
-        for (unit, want) in [
-            ("app-flatpak-org.example.Game-7.scope", Some("app-flatpak-org.example.Game-7.scope")),
-            ("rouge-x11@org.example.Game-7.service", Some("app-flatpak-org.example.Game-7.scope")),
-            ("app-flatpak-org.example.Other-7.scope", None),
-            ("rouge-x11@org.example.Other-7.service", None),
-            ("rouge-x11@org.example.Game-7.socket", None),
-            ("vte-spawn-7.scope", None),
-        ] {
-            assert_eq!(unit_of_app(unit, game).as_deref(), want, "{unit}");
-        }
-        assert_eq!(unit_of_app(r"rouge-x11@org.example.A\x2dGame-7.service", "org.example.A-Game").as_deref(), Some(r"app-flatpak-org.example.A\x2dGame-7.scope"));
-    }
 
     /// As `systemd-escape --template=rouge-game@.service` prints them.
     #[test]

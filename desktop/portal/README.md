@@ -145,6 +145,8 @@ Between a press on "Open with" and the app's having the file, nothing may use th
 - **A file of the disks that is missing or not understood** says nothing: what is held stays.
 - **What cannot be watched** is looked at again after 60 s. Otherwise no time of ours runs.
 
+**For the desktop's notice of a file dialog that failed** there is `failed-dialog.json` in the same folder ([docs/file-dialogs.md](docs/file-dialogs.md), section 13).
+
 **For the desktop**, which finds this program as the user of the drive: `$XDG_RUNTIME_DIR/rouge-portal/holds.json`, only the person's to read and out of a sandbox's reach, replaced whole: `{"version":1,"written":N,"holds":[{"volume":"...","apps":["..."]}]}`. `written` is the number of the disks' file that was read last. The program clears the list itself as it starts, before it takes its name (of a link it removes the link); if it cannot, it ends with an error.
 
 **At an eject** (`closing`) the hold is let go first. When the eject is refused or given up, the volume is held again. Then, as before (T2034):

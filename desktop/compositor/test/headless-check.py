@@ -26923,6 +26923,10 @@ class Accounts:
         self.ready, self.turn = threading.Event(), threading.Lock()
         self.ready.set()
         self.came, self.asked, self.answered, self.conns, self.approved = 0, [], [], [], []
+        # The screen reader's word, as it was said (`{"op":"reader"}`), and what is answered to it.
+        self.readers, self.reader_says, self.reader_asks = [], b'{"answer":"done"}\n', []
+        # Every request's word that was said here.
+        self.ops = []
         self.start()
 
     def start(self):
@@ -27003,6 +27007,13 @@ class Accounts:
         refused = b'{"answer":"unavailable","reason":"request"}\n'
         try:
             asks = json.loads(line)
+            self.ops.append(asks["op"])
+            if asks["op"] == "reader" and type(asks.get("on")) is bool:
+                self.readers.append(asks["on"])
+                self.reader_asks.append(asks)
+                s.sendall(self.reader_says)
+                # (On the sign-in screen's socket it is a connection's one request.)
+                return self.people is None
             if self.people is not None and asks["op"] == "list":
                 return self.lists(s)
             if self.knows and asks["op"] in self.WORDS:
@@ -27102,6 +27113,62 @@ KEYS = dict(zip("qwertyuiopasdfghjklzxcvbnm;'", (*range(16, 26), *range(30, 39),
 BACKSPACE, ENTER, ESCAPE, CONTROL, SHIFT, SUPER, CAPS = 14, 28, 1, 29, 42, 125, 58
 
 
+class ReaderService:
+    """The stand-in for the service of a person's session that keeps whether the screen reader was on
+    (reader_kept.rs), in the words of os/accounts/reader-examples.jsonl: `ready`, then each line answered with
+    its number. `says`: the name of the example whose answer it gives, or None for none. `holds`: cleared, an
+    answer waits. `drops`: so many words close the connection with no answer."""
+
+    def __init__(self, path):
+        self.path, self.lines, self.conns, self.says, self.open, self.drops = path, [], 0, "on", [], 0
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../os/accounts/reader-examples.jsonl")) as f:
+            self.examples = {e["name"]: e for e in map(json.loads, f)}
+        self.holds = threading.Event()
+        self.holds.set()
+        self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.listener.bind(path)
+        self.listener.listen(8)
+        threading.Thread(target=self.accepts, daemon=True).start()
+
+    def words(self):
+        return [line["on"] for line in self.lines]
+
+    def accepts(self):
+        while True:
+            try:
+                conn, _ = self.listener.accept()
+            except OSError:
+                return
+            self.conns += 1
+            self.open.append(conn)
+            threading.Thread(target=self.serve, args=(conn,), daemon=True).start()
+
+    def serve(self, conn):
+        with contextlib.suppress(OSError, ValueError):
+            conn.sendall(json.dumps(self.examples["ready"]["answer"]).encode() + b"\n")
+            for line in conn.makefile("rb"):
+                asked = json.loads(line)
+                assert set(asked) == set(self.examples["on"]["request"]) and asked["op"] == "reader", asked
+                self.lines.append(asked)
+                if self.drops:
+                    self.drops -= 1
+                    conn.shutdown(socket.SHUT_RDWR)
+                    break
+                self.holds.wait()
+                if self.says is not None:
+                    conn.sendall(json.dumps({**self.examples[self.says]["answer"], "number": asked["number"]}).encode() + b"\n")
+        conn.close()
+
+    def stop(self):
+        self.holds.set()
+        for s in [self.listener, *self.open]:
+            with contextlib.suppress(OSError):
+                s.shutdown(socket.SHUT_RDWR)
+            s.close()
+        with contextlib.suppress(OSError):
+            os.unlink(self.path)
+
+
 class Voice:
     """The voice's stand-in (voice.rs): a server that speaks its protocol (SSIP) and keeps every byte that it is
     told (`told`). `mode`: ok; hang (takes the connection and no more); drip (an answer a byte at a time, for
@@ -27182,6 +27249,8 @@ class Voice:
                             answer = "208-" + "x" * (self.pad - len("208-\r\n208 OK\r\n")) + "\r\n208 OK"
                     else:
                         answer = {"CANCEL": "213 OK CANCELED", "SET": "201 OK LANGUAGE SET"}.get(line.split()[0], "400 ERR")
+                        if line.startswith("SET self PRIORITY"):
+                            answer = "202 OK PRIORITY SET"
                     if mode == "code":
                         answer = "208 OK"
                     if mode == "no" or (self.refuses and line.startswith(self.refuses)):

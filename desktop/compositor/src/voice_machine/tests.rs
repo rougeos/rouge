@@ -23,7 +23,7 @@ impl Walk {
     }
 
     fn order(&mut self, said: Option<&str>, is_on: bool, leaves: bool) -> Vec<Act> {
-        let said = said.map(|text| Said { text: text.into(), lang: "en".into() });
+        let said = said.map(|text| Said { text: text.into(), lang: "en".into(), is_low: false });
         let order = Order { number: 0, said, leaves, is_on, changed: false, was_on: is_on, at: self.now };
         self.machine.step(Input::Order { order, unsent: false }, self.now)
     }
@@ -121,7 +121,7 @@ fn the_screen_left_is_not_spoken_to_again() {
     walk.up_to("one", true, 0);
     let at = walk.now;
     let leaves = Order { number: 0, said: None, leaves: true, is_on: true, changed: false, was_on: true, at };
-    let said = Order { number: 0, said: Some(Said { text: "two".into(), lang: "en".into() }), leaves: false, is_on: true, changed: false, was_on: true, at };
+    let said = Order { number: 0, said: Some(Said { text: "two".into(), lang: "en".into(), is_low: false }), leaves: false, is_on: true, changed: false, was_on: true, at };
     // Both before the thread took either.
     let acts = walk.step(Input::Order { order: said.after(leaves), unsent: false });
     assert_eq!(acts, [line("CANCEL self"), Act::Drop, Act::Socket, Act::Connect]);
@@ -155,7 +155,7 @@ fn sent_again_only_where_it_was_certainly_not_taken() {
 fn every_limit_counts_from_the_order() {
     let mut walk = Walk::new(false);
     // Taken late: what is left of its second.
-    let order = Order { number: 0, said: Some(Said { text: "one".into(), lang: "en".into() }), leaves: false, is_on: true, changed: false, was_on: true, at: walk.now };
+    let order = Order { number: 0, said: Some(Said { text: "one".into(), lang: "en".into(), is_low: false }), leaves: false, is_on: true, changed: false, was_on: true, at: walk.now };
     walk.at(600);
     walk.step(Input::Order { order: order.clone(), unsent: false });
     assert_eq!(walk.machine.wake(), Some(walk.began + LIMIT));
@@ -190,13 +190,13 @@ fn a_voice_that_was_just_started_has_longer() {
 #[test]
 fn off_the_target_and_the_connection_go_after_ten_seconds() {
     let off = |walk: &mut Walk| {
-        let said = Some(Said { text: "off".into(), lang: "en".into() });
+        let said = Some(Said { text: "off".into(), lang: "en".into(), is_low: false });
         let order = Order { number: 0, said, leaves: false, is_on: false, changed: true, was_on: true, at: walk.now };
         walk.step(Input::Order { order, unsent: false })
     };
     // (As the reader itself turns on.)
     let on = |walk: &mut Walk| {
-        let said = Some(Said { text: "on".into(), lang: "en".into() });
+        let said = Some(Said { text: "on".into(), lang: "en".into(), is_low: false });
         let order = Order { number: 0, said, leaves: false, is_on: true, changed: true, was_on: false, at: walk.now };
         walk.step(Input::Order { order, unsent: false })
     };
@@ -239,6 +239,17 @@ fn off_the_target_and_the_connection_go_after_ten_seconds() {
 }
 
 #[test]
+fn in_a_setup_the_target_stays_once_it_was_started() {
+    let mut walk = Walk::new(true);
+    walk.machine.keeps_target = true;
+    walk.up_to("on", true, 0);
+    let order = Order { number: 0, said: None, leaves: false, is_on: false, changed: true, was_on: true, at: walk.now };
+    walk.step(Input::Order { order, unsent: false });
+    let acts = walk.at(20000);
+    assert!(!acts.contains(&Act::Target(false)), "{acts:?}");
+}
+
+#[test]
 fn the_target_is_wanted_where_nobody_is_signed_in() {
     let mut walk = Walk::new(true);
     assert_eq!(walk.say("on")[0], Act::Target(true));
@@ -265,7 +276,7 @@ fn only_a_reply_of_the_protocol_is_read() {
 #[test]
 fn on_and_off_at_once_is_nothing() {
     let at = Instant::now();
-    let said = |text: &str| Some(Said { text: text.into(), lang: "en".into() });
+    let said = |text: &str| Some(Said { text: text.into(), lang: "en".into(), is_low: false });
     let change = |is_on: bool, text: &str| Order { number: 0, said: said(text), leaves: false, is_on, changed: true, was_on: !is_on, at };
     let both = change(false, "off").after(change(true, "on"));
     assert_eq!(both.said, None);
@@ -310,7 +321,7 @@ fn the_socket_unit_is_asked_for_once_a_sentence() {
 fn the_stick_orders_nothing_and_waits_for_each_new_connection() {
     // An order that is taken late still has its five seconds.
     let mut walk = Walk::at_place(Place::Stick);
-    let said = Some(Said { text: "one".into(), lang: "en".into() });
+    let said = Some(Said { text: "one".into(), lang: "en".into(), is_low: false });
     let order = Order { number: 0, said, leaves: false, is_on: true, changed: false, was_on: true, at: walk.began };
     walk.at(1500);
     assert_eq!(walk.step(Input::Order { order, unsent: false }), [Act::Connect]);
@@ -469,7 +480,7 @@ fn nobody_at_the_socket_asks_for_the_target_once_a_sentence() {
 fn with_the_reader_off_the_target_is_not_asked_for() {
     let mut walk = Walk::new(true);
     standing(&mut walk);
-    let said = Some(Said { text: "off".into(), lang: "en".into() });
+    let said = Some(Said { text: "off".into(), lang: "en".into(), is_low: false });
     walk.step(Input::Order { order: Order { number: 0, said, leaves: false, is_on: false, changed: true, was_on: true, at: walk.now }, unsent: false });
     for code in [213, 201, 230, 225] {
         walk.reply(code);
@@ -492,4 +503,29 @@ fn on_the_stick_a_new_connection_that_is_closed_is_tried_once_more() {
     let mut walk = Walk::at_place(Place::Stick);
     walk.up_to("one", true, 225);
     assert_eq!(walk.step(closed()), [line("CANCEL self"), Act::Drop, Act::Failed(ErrorKind::UnexpectedEof)]);
+}
+
+/// A sentence of the lowest priority says so before its language, and the next one takes it back.
+#[test]
+fn the_lowest_priority_is_asked_for_and_taken_back() {
+    let mut walk = Walk::new(true);
+    let said = |text: &str, is_low| Some(Said { text: text.into(), lang: "en".into(), is_low });
+    let order = |said, at| Order { number: 0, said, leaves: false, is_on: true, changed: false, was_on: true, at };
+    walk.step(Input::Order { order: order(said("60", true), walk.now), unsent: false });
+    walk.step(Input::Connected);
+    walk.reply(208);
+    assert_eq!(walk.reply(213), [line("SET self PRIORITY notification")]);
+    assert_eq!(walk.reply(202), [line("SET self LANGUAGE en")]);
+    for code in [201, 230, 225] {
+        walk.reply(code);
+    }
+    // The same again: it stands on the connection.
+    walk.step(Input::Order { order: order(said("65", true), walk.now), unsent: false });
+    assert_eq!(walk.reply(213), [line("SET self LANGUAGE en")]);
+    for code in [201, 230, 225] {
+        walk.reply(code);
+    }
+    walk.step(Input::Order { order: order(said("on", false), walk.now), unsent: false });
+    assert_eq!(walk.reply(213), [line("SET self PRIORITY text")]);
+    assert_eq!(walk.reply(202), [line("SET self LANGUAGE en")]);
 }

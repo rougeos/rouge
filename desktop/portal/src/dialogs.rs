@@ -5,6 +5,7 @@
 //! Everything about the requests is in one place, changed by one task, in the order the bus has it.
 //! That task waits for nothing but the next event: what a disk is asked is on threads of its own.
 mod entry;
+mod failed;
 mod look;
 mod request;
 
@@ -22,6 +23,7 @@ use zbus::zvariant::{DynamicType, Value};
 use zbus::{Connection, Message};
 
 use self::entry::Entry;
+use self::failed::{Case, Told};
 use self::look::{Answer, Choice, Found, Progress};
 use self::request::{Kind, Request};
 use crate::disks;
@@ -284,6 +286,8 @@ struct Asked {
     until: Instant,
     /// Files has been asked for the last time.
     is_last: bool,
+    /// Files has said that the person confirmed.
+    has_chosen: bool,
 }
 
 #[derive(Debug)]
@@ -328,6 +332,8 @@ pub struct Dialogs {
     said: HashMap<(&'static str, String), Instant>,
     /// Told what an app is given, so that a drive is held for it at once (disks.rs).
     disks: mpsc::Sender<disks::Event>,
+    /// What the desktop is told of a dialog that failed.
+    told: Told,
 }
 
 type Failure = Box<dyn std::error::Error>;
@@ -336,7 +342,9 @@ impl Dialogs {
     /// Ready to be asked: it knows who the front end is, and who Files.
     pub async fn new(
         connection: Connection, gate: Gate, events: mpsc::Receiver<Event>, tell: mpsc::Sender<Event>, disks: mpsc::Sender<disks::Event>,
+        told: Option<PathBuf>,
     ) -> Result<Self, Failure> {
+        let run = RandomState::new().hash_one(0);
         let mut dialogs = Self {
             connection,
             events,
@@ -345,7 +353,7 @@ impl Dialogs {
             files: Files::default(),
             requests: HashMap::new(),
             last: 0,
-            run: RandomState::new().hash_one(0),
+            run,
             gate,
             out: Vec::new(),
             apps: Apps::default(),
@@ -355,6 +363,7 @@ impl Dialogs {
             home: entry::account().join("user"),
             said: HashMap::new(),
             disks,
+            told: Told::new(told, run),
         };
         for name in [FRONT_END, FILES] {
             // First followed and then asked for: a change between the two is told.
@@ -561,6 +570,7 @@ impl Dialogs {
                     if at == At::HandingOver && asked.at != at {
                         (asked.until, asked.is_last) = (after(now, UNTIL_HANDED_OVER), false);
                     }
+                    asked.has_chosen |= at == At::HandingOver;
                     (asked.listed, asked.at) = (now, at);
                 }
                 None if after(asked.listed, SILENCE) <= now => lost.push(*id),
@@ -605,8 +615,13 @@ impl Dialogs {
                 }
                 return Ok(());
             }
+            // Nothing for the desktop to say: Files is well, and either does not serve what the app
+            // asks or was quit by the person.
+            if error == ENDING || error.ends_with(".NotSupported") {
+                self.log(id, "Files does not show this kind of dialog, or was quit", now);
+                return self.finish(id, ENDED, HashMap::new());
+            }
             let reason = match error.rsplit('.').next() {
-                Some("NotSupported") => "Files does not show this kind of dialog",
                 Some("NoReply") => "Files ended",
                 _ => "Files could not show the dialog, or hand over the choice",
             };
@@ -616,7 +631,11 @@ impl Dialogs {
             return self.drop_with(id, "Files' answer is not as agreed", now);
         };
         match outcome.as_str() {
-            "chosen" => {}
+            "chosen" => {
+                if let Stage::Asked(asked) = &mut open.stage {
+                    asked.has_chosen = true;
+                }
+            }
             "canceled" => return self.finish(id, CANCELED, HashMap::new()),
             _ => return self.drop_with(id, "Files' answer is not as agreed", now),
         }
@@ -777,7 +796,7 @@ impl Dialogs {
                 let (kind, details) = open.request.for_files();
                 let message = to_files(&owner, "Choose", false, &(name(self.run, id), kind, details))?;
                 let until = after(open.started, UNTIL_SHOWN);
-                open.stage = Stage::Asked(Asked { owner: owner.clone(), listed: now, at: At::Preparing, until, is_last: false });
+                open.stage = Stage::Asked(Asked { owner: owner.clone(), listed: now, at: At::Preparing, until, is_last: false, has_chosen: false });
                 self.gate.expect(message.primary_header().serial_num().get(), Call::Choose(id), &owner);
                 self.out.push(message);
             }
@@ -877,13 +896,32 @@ impl Dialogs {
     /// It failed, and Files does not know: it is told.
     fn fail(&mut self, id: u64, reason: &'static str, now: Instant) -> zbus::Result<()> {
         self.log(id, reason, now);
+        self.tell_desktop(id, now);
         self.end(id, ENDED)
     }
 
     /// It failed, and Files has ended it already.
     fn drop_with(&mut self, id: u64, reason: &'static str, now: Instant) -> zbus::Result<()> {
         self.log(id, reason, now);
+        self.tell_desktop(id, now);
         self.finish(id, ENDED, HashMap::new())
+    }
+
+    /// Has the desktop say on the screen that a request got nothing through a fault of Files or of the
+    /// handing over. Not for a cancel, and not for what the app brought about: those do not come here.
+    fn tell_desktop(&mut self, id: u64, now: Instant) {
+        let Some(open) = self.requests.get(&id) else { return };
+        let has_chosen = match &open.stage {
+            Stage::Waiting => false,
+            Stage::Asked(asked) => asked.has_chosen,
+            Stage::Looking { .. } | Stage::Holding { .. } => true,
+        };
+        let app = open.request.app.clone();
+        if let Err(error) = self.told.say(&app, Case::of(open.request.kind == Kind::Save, has_chosen))
+            && self.said.insert(("the desktop cannot be told", String::new()), now).is_none()
+        {
+            say(format_args!("the desktop cannot be told of a dialog that failed: {error}"));
+        }
     }
 
     /// Ends what waits for Files, and what this one has. An earlier one still has its moment for what

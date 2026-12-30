@@ -13,6 +13,11 @@
 //! It is not the product's way to read the screen (README, "Security notes").
 //!
 //!   {"cmd":"info"}      the backend, renderer, output, pid
+//!   {"cmd":"input"}     who takes the pointer and the keys now and since when
+//!                       (`pointer`, `keys`: `by` a state, "app", "desktop" or
+//!                       "nobody"; `since_s`), where the pointer is (`at`), and
+//!                       every state that holds or drops input (`states`;
+//!                       taken.rs). No key and no text is said
 //!   {"cmd":"windows"}   title, app id, geometry, focus of each window, and
 //!                       whether its client answers its pings (`answering`),
 //!                       is maximized, and has a frame drawn (`framed`)
@@ -215,6 +220,8 @@ const DEADLINE: Duration = Duration::from_secs(5);
 #[serde(tag = "cmd", rename_all = "snake_case", deny_unknown_fields)]
 enum Request {
     Info,
+    /// Who takes the pointer and the keys now (taken.rs).
+    Input,
     /// The materials' blurs (blur.rs): whether drawn, and their work.
     Material,
     /// Materials drawn or not; clients are told (material.rs).
@@ -920,6 +927,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 },
             })
         }
+        Request::Input => state.taken_report(),
         Request::Windows => json!({"ok": true, "windows": windows(state)}),
         Request::Desktops => {
             let row = |s: ScreenId| {
