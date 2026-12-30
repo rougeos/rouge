@@ -107,7 +107,10 @@ const Face = tiwi.view`
     pressed: {
       none: "",
       dim: "opacity-50",
-      shrink: "scale-[0.86] opacity-70",
+      shrink: `
+        scale-[0.86]
+        opacity-70
+      `,
     },
   }}
 `;
@@ -131,8 +134,14 @@ const Plate = tiwi.view`
   corner-continuous
 
   ${{
-    held: "bg-black/15 dark:bg-white/20",
-    open: "bg-black/10 dark:bg-white/12",
+    held: `
+      bg-black/15
+      dark:bg-white/20
+    `,
+    open: `
+      bg-black/10
+      dark:bg-white/12
+    `,
     keyed: `
       ring-2
       ring-focus-ring
