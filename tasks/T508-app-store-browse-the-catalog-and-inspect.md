@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T07:14Z
-blocked: Waiting for branch run 52701094620 on the catalog refresh guard. The installed launcher check is in 52695461055. Keep browse mode until OS T516 and T2397 are verified. Load Anyway still needs a per-source design.
+updated: 2026-12-30T07:23Z
+blocked: Waiting for Kit’s desktop 80 group and the G7 launch in T2397. Keep browse mode until OS T516 and T2397 are verified. Load Anyway still needs a per-source design.
 parent: T118
 preview: canvas kit/t508-software-design: Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
 ---
@@ -492,3 +492,6 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-30T07:13Z I checked Kit’s catalog states at 801ca31cba. On main both new tests observed an unexpected Refresh. On kit/t508-metered at 8e1540552f Software leaves a source with a fetch state to the service. Opening a second window, a late List or a Watch notice no longer authorizes a metered download. Both windows can still share one explicit request.
   - The Software type check and 271 tests passed locally. Only the controller and two tests changed. The package stays in browse mode. The management UI still needs the per-source Load Anyway choice, and first installation needs T516.
 - 2026-12-30T07:14Z blocked: Waiting for branch run 52701094620 on the catalog refresh guard. The installed launcher check is in 52695461055. Keep browse mode until OS T516 and T2397 are verified. Load Anyway still needs a per-source design.
+- 2026-12-30T07:23Z I read run 52701094620 at 8e1540552f. Apps screens and unit jobs passed on both processors. Kit has the change to group with Cosmos for desktop 80.
+  - OS confirmed that the 2 GiB reserve applies throughout a download. A job another program joins can stop accepting Cancel. Retrying an offline fetch within five minutes can give the same error even after reconnecting.
+- 2026-12-30T07:23Z blocked: Waiting for Kit’s desktop 80 group and the G7 launch in T2397. Keep browse mode until OS T516 and T2397 are verified. Load Anyway still needs a per-source design.

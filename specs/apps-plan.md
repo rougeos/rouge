@@ -36,6 +36,8 @@ The [lead coordinator](../agents/coordinators.md#lead-coordinator) has the owner
 
 3. **Check Files on the installed desktop with OS.** Verify external drives (T2031) and the system chooser (T659, T935) on arm64. Both close orders passed on desktop 64 (T1490, T1706). Check which window receives commands from the menu bar (T2369) and whether a new window hides another completely (T2589). Compare saved records after manual launch, session restore, explicit Close and crash recovery (T1678). Check thumbnail reuse across sign-out, the cache limit and eviction order (T1735). Verify access and storage before enabling Trash and Put Back (T1451).
 
+   **On the Air (image 28).** Keep the current window intact when opening a folder from the dock (T2760). Coordinate Quit and the dock indicator with Kit (T2754). Review a smaller Large Icons grid (T2758) and naming a new folder in place (T2759) with the owner.
+
    **Closing Files under memory pressure (T2680, OS T518).** Keep Files out of automatic shutdown. On main, Files now reports Home edits and pending transfer results through completion (T2682, `de354d3bd0`). With Kit’s request to exit when idle (T2681), check refusal during writes, safe exit and a simultaneous launch on both architectures.
 
    **Next Files change after desktop 72 (T2370).** Someone with a full disk may need Files to make room. If the requested folder is readable but the window can’t be saved, offer [a temporary window or Retry](16-files-app.md#window-state). Review both choices, then check that reopening can save again without repeating any file operation. A newer database still requires a compatible version of Files.
@@ -73,6 +75,8 @@ Revise the first setup preview (T497). Use the lock screen’s Accessibility men
 While installed checks wait, keep the approved Notes toolbar with Search and New Note above the shared sidebar and single editor (T496, T791, T1593). The first paragraph supplies the title. Check the editor’s standard scrollbar while scrolling a long note at both window sizes, with the list visible and hidden. It should clear the rounded corners of the content panel (T2336, T2738). Use temporary notes for this design round. Keep conversion of existing libraries separate (T2241).
 
 Settings opens on the test PC from the launcher, dock and system menu (T2387). On a clean install, change a live setting and compare Power and Sound with the desktop controls (T498). Check that missing hardware and an unavailable service look different. Ship working pages while the visual review in T372 continues.
+
+Show the current Wi-Fi IP address in Settings on the Air (T2757). Check that the address belongs to the joined network and disappears on disconnect, even with a cable connected.
 
 Open the matching Settings page from each menu bar status menu (T2533, T498). Kit owns the menu items and shared link names. Apps adds Wi-Fi, Bluetooth and Keyboard in that order and enables each item with its page. Check each link at launch and in an existing window, including when a search hides the destination. Preserve window size and restore the last page on an ordinary launch.
 
