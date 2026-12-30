@@ -33788,11 +33788,20 @@ def window_align(renderer, target, work):
         return
     rt = os.path.join(work, renderer + "-align")
     os.mkdir(rt, 0o700)
-    comp, ctl, cenv, log = start(renderer, target, rt, renderer + "-align", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+    # A piece that draws a dock, for the last part.
+    pieces = os.path.join(rt, "pieces")
+    os.mkdir(pieces, 0o700)
+    sock = os.path.join(rt, "dock.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(1)
+    with open(os.path.join(pieces, "dock.shell"), "w") as f:
+        f.write(f"command = {os.path.abspath(os.path.join(target, 'examples', 'probe-client'))} --connect {sock} dock\nfeed = yes\ndock = dock\n")
+    comp, ctl, cenv, log = start(renderer, target, rt, renderer + "-align", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}, ("--shell-folders", pieces))
     name = f"{renderer}: alignment"
     probes = []
     clock = [10_000_000]  # the input's time, in microseconds
-    defaults = {"hold": 32.0, "pass_speed": 250.0, "gap": 1}
+    defaults = {"hold": 32.0, "pass_speed": 300.0, "gap": 1}
     GAP = 1  # between two windows that meet; none at the screen's side
     HOLD = 32
     HIGH = 100 + FRAME_BAR  # A's frame and B's
@@ -33954,6 +33963,15 @@ def window_align(renderer, target, work):
         seq = drag("fast", A, [(10, 0)] * 12, dt=8, first=(10, 0))
         check(held(seq, 0, 100 - GAP) == 0 and seq[-1][2] == 190,
               f"{name}: a drag at 1250 points a second across B's left edge: held {held(seq, 0, 100 - GAP)}, ended at {seq[-1][2]} (want 0, 190)")
+        # Either side of the speed that passes (T2751: macOS held at 250
+        # points a second and passed at 350), as a speed over time: steps of
+        # 11 and of 14 points, 40 ms apart, across B's left edge.
+        for step, speed in ((11, 275), (14, 350)):
+            place(A, 60, 240)
+            seq = drag(f"{speed} a second", A, [(step, 0)] * 12, dt=40, first=(5, 0))
+            on = sum(1 for s in seq if s[2] == 100 - GAP)
+            check(on >= 2 if speed < 300 else on == 0,
+                  f"{name}: a drag at {speed} points a second across B's left edge: on the line after {on} steps (want {'2 or more: held' if speed < 300 else '0: passed'})")
         place(A, 60, 240)
         seq = drag("with Alt", A, [(1, 0)] * 90, keys=(56,))
         check(held(seq, 0, 100 - GAP) == 0 and seq[-1][2] == 156,
@@ -34118,6 +34136,42 @@ def window_align(renderer, target, work):
         check(s.get("ok") and right == SIZE[0] // 2 and ok_hold(n) and abs(seq[-1][2] - (right - 136)) <= 1,
               f"{name}: at scale 2 (usable right edge {right} points): held for {n} at the screen's side (want {HOLD}), ended at {seq[-1][2]} (want {right - 136})")
         ask(ctl, {"cmd": "set_scale", "scale": 1})
+        pa.close()
+        probes.remove(pa)
+        wait_for(lambda: not windows(), 5)
+
+        # The dock keeps a strip of 80 points and its surface is 100 high; what
+        # is seen of it, where it takes the pointer, is 200 wide from x 150 and
+        # begins 70 above the screen's bottom. Its own edge is the line, not
+        # the strip's; beside it the screen's bottom is.
+        sh = ShellProbe(listener)
+        r = sh(f"layer dock bottom 0 100 00aa00 anchor=blr exclusive=80")
+        i = sh("layer-input dock 150 30 200 62")
+        dock_top, bottom = SIZE[1] - 70, SIZE[1]
+        U = []
+        wait_for(lambda: U.__setitem__(slice(None), (ask(ctl, {"cmd": "scale"}).get("outputs") or [{}])[0].get("usable") or []) or U[3:] == [SIZE[1] - 80], 5)
+        check(r == f"configured {SIZE[0]} 100" and i == "ok" and U[3:] == [SIZE[1] - 80], f"{name}: a dock that keeps 80 points: {r}, {i}, usable {U}")
+        pa, A = new(200, 100, "3355aa")
+        tall = fr(A)[3]
+        for what, x, line in (("over the dock", 200, dock_top - GAP), ("beside the dock", 500, bottom)):
+            check(place(A, x, SIZE[1] - 80 - tall - 40), f"{name}: A placed {what}: {fr(A)}")
+            seq = drag(what, A, [(0, 1)] * (line - (SIZE[1] - 80 - 40) + HOLD + 10))
+            n = held(seq, 1, line - tall)
+            strip = held(seq, 1, SIZE[1] - 80 - tall)
+            check(ok_hold(n) and strip == 0,
+                  f"{name}: A's bottom edge going down {what}: held for {n} at {line} (want {HOLD} within a point), {strip} at the strip's edge {SIZE[1] - 80} (want 0)")
+
+        # The same dock at the left side, its surface 100 wide and the output
+        # high; seen from x 30 to 92 and from y 150 to 350.
+        r = [sh(f"layer-draw dock 100 {SIZE[1]} 00aa00"), sh("layer-anchor dock tbl"), sh("layer-input dock 30 150 62 200")]
+        wait_for(lambda: U.__setitem__(slice(None), (ask(ctl, {"cmd": "scale"}).get("outputs") or [{}])[0].get("usable") or []) or U[:1] == [80], 5)
+        check("(probe gone)" not in r and U[:1] == [80], f"{name}: the dock at the left side: {r}, usable {U}")
+        for what, y, line in (("beside the side dock's end", 420, 0), ("against the side dock", 200, 92 + GAP)):
+            check(place(A, 200, y), f"{name}: A placed {what}: {fr(A)}")
+            seq = drag(what, A, [(-1, 0)] * (200 - line + HOLD + 10))
+            n, strip = held(seq, 0, line), held(seq, 0, 80)
+            check(ok_hold(n) and strip == 0,
+                  f"{name}: A's left edge going left {what}: held for {n} at {line} (want {HOLD} within a point), {strip} at the strip's edge 80 (want 0)")
     finally:
         for pr in probes:
             pr.close()
