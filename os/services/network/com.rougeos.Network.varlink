@@ -114,7 +114,7 @@ type State (
 #   sign_in: the network wants a sign-in page first. Open what `sign_in_open`
 #     says in the sign-in window, and nowhere else: the network sends it on to
 #     its page, which is a stranger's.
-#   no_internet: joined, and two servers of ours are both silent
+#   no_internet: joined, and our server is silent at every address asked
 #   online: a server of ours answers
 type Internet (offline, unknown, sign_in, no_internet, online)
 

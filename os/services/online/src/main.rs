@@ -6,19 +6,20 @@
 //! - `online`: a server of ours answered
 //! - `sign_in`, or `sign_in ADDRESS`: a stranger answered in the place of
 //!   nobody, or of the server at ADDRESS
-//! - `no_internet`: two addresses of ours are both silent
+//! - `no_internet`: every address of ours that was asked is silent
 //! - `unknown`: nothing that says more
 //!
 //! With `router` for its one argument it asks nobody: it says which cards
 //! have a router that does not answer (router.rs).
 //!
 //! The servers are named in the file that is its one argument (server.rs), by
-//! their addresses, or by a name alone that is then looked up. Without the file it asks nobody's address alone, and says `sign_in` or `unknown`.
+//! their addresses, or by a name alone that is then looked up (resolve.rs). Without the file it asks nobody's address alone, and says `sign_in` or `unknown`.
 //!
 //! What it reads is a stranger's. It reads one line of it, and looks at a
 //! number there.
 
 mod question;
+mod resolve;
 mod round;
 mod router;
 mod server;
@@ -26,9 +27,8 @@ mod tls;
 
 use std::fmt;
 use std::io::Write;
-use std::net::{IpAddr, Ipv4Addr, ToSocketAddrs, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, UdpSocket};
 use std::path::Path;
-use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use question::Reply;
@@ -67,36 +67,25 @@ impl fmt::Display for Answer {
 fn has_way(to: IpAddr) -> bool {
     let any: IpAddr = if to.is_ipv4() { Ipv4Addr::UNSPECIFIED.into() } else { std::net::Ipv6Addr::UNSPECIFIED.into() };
     let from = UdpSocket::bind((any, 0)).and_then(|s| s.connect((to, 443)).and_then(|()| s.local_addr()));
+    // To this computer's own address the kernel goes out by that address.
     // An address that is good for the nearest cable alone is no way.
-    from.is_ok_and(|from| match from.ip() {
+    from.is_ok_and(|from| from.ip() != to && match from.ip() {
         IpAddr::V4(ip) => !ip.is_link_local(),
         IpAddr::V6(ip) => !ip.is_unicast_link_local(),
     })
 }
 
-/// The addresses that the network gives for this name. None: there was no
-/// answer in time.
-fn look_up(name: &str, within: Duration) -> Vec<IpAddr> {
-    let (say, hear) = mpsc::channel();
-    // With its dot it is whole: no network's own domain is put after it.
-    let name = format!("{name}.");
-    let asks = move || {
-        let found = (name.as_str(), 443).to_socket_addrs();
-        let _ = say.send(found.map_or(Vec::new(), |all| all.map(|a| a.ip()).collect()));
-    };
-    // The system's look-up takes no limit: what is late is left behind.
-    let _ = std::thread::Builder::new().spawn(asks);
-    hear.recv_timeout(within).unwrap_or_default()
-}
-
 /// Whom to ask of what a name gave, which is a stranger's: one address of each
-/// family that this network has a way to, in the order given. Never one that
+/// family that this network has a way to, IPv4 first: the resolver gives no
+/// order, and more pages and tunnels are IPv4's. Never one that
 /// means this computer or many, or that is good for the nearest cable alone.
-fn pick(found: Vec<IpAddr>, has_way: impl Fn(IpAddr) -> bool) -> Vec<IpAddr> {
+fn pick(mut found: Vec<IpAddr>, has_way: impl Fn(IpAddr) -> bool) -> Vec<IpAddr> {
     let mut picked: Vec<IpAddr> = Vec::new();
-    for a in found.into_iter().map(|a| a.to_canonical()) {
+    found.iter_mut().for_each(|a| *a = a.to_canonical());
+    found.sort_by_key(IpAddr::is_ipv6);
+    for a in found {
         let is_near = match a {
-            IpAddr::V4(ip) => ip.is_link_local() || ip.is_broadcast(),
+            IpAddr::V4(ip) => ip.is_link_local() || ip.is_broadcast() || ip.octets()[0] == 0,
             IpAddr::V6(ip) => ip.is_unicast_link_local(),
         };
         let is_of_family = picked.iter().any(|p| p.is_ipv4() == a.is_ipv4());
@@ -108,34 +97,35 @@ fn pick(found: Vec<IpAddr>, has_way: impl Fn(IpAddr) -> bool) -> Vec<IpAddr> {
 }
 
 /// One round with the server of the file, or with nobody where there is no one
-/// to ask. `end`: how much of the round is left for those it gives to `ask`.
+/// to ask. One end for all of it: the look-up's, the questions' and nobody's.
 fn round(
     server: Option<&Server>,
-    look_up: impl Fn(&str) -> Vec<IpAddr>,
+    look_up: impl Fn(&str, Instant) -> Vec<IpAddr>,
     has_way: impl Fn(IpAddr) -> bool,
     ask: impl Fn(&Server, &[IpAddr], Instant) -> Answer,
     nobody: impl Fn(Instant) -> Answer,
 ) -> Answer {
     let end = Instant::now() + CLOCK.end;
     let Some(server) = server else { return nobody(end) };
-    let is_looked_up = server.addresses.is_empty();
-    let there = if is_looked_up {
-        pick(look_up(&server.name), has_way)
+    let there = if server.addresses.is_empty() {
+        pick(look_up(&server.name, end.min(Instant::now() + LOOKUP)), has_way)
     } else {
         server.addresses.iter().copied().filter(|a| has_way(*a)).collect()
     };
     if there.is_empty() {
         return nobody(end);
     }
-    match ask(server, &there, end) {
-        // The addresses of one name are one server, which may be away itself.
-        Answer::NoInternet if is_looked_up => Answer::Unknown,
-        answer => answer,
-    }
+    ask(server, &there, end)
+}
+
+/// The clock of a round that has this long. A late start leaves the second
+/// address its share.
+fn clock(left: Duration) -> Clock {
+    Clock { second: CLOCK.second.min(left / 2), end: left, ..CLOCK }
 }
 
 fn ask_servers(server: &Server, there: &[IpAddr], end: Instant) -> Answer {
-    let clock = Clock { end: end.saturating_duration_since(Instant::now()), ..CLOCK };
+    let clock = clock(end.saturating_duration_since(Instant::now()));
     round::ask(there, &clock, |whom, way, tell| {
         let server = server.clone();
         let question = move || {
@@ -175,7 +165,7 @@ fn main() {
         return;
     }
     let server = argument.and_then(|path| Server::read(Path::new(&path)));
-    let answer = round(server.as_ref(), |name| look_up(name, LOOKUP), has_way, ask_servers, ask_nobody);
+    let answer = round(server.as_ref(), |name, end| resolve::addresses(Path::new(resolve::SOCKET), name, end), has_way, ask_servers, ask_nobody);
     say(answer);
 }
 

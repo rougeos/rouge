@@ -273,8 +273,8 @@ def t_network_online():
     network_record("NW25", "With a server of ours the computer knows whether the internet is there",
                    "With servers of the test's that a file names, under the image's own unit: `online` only for the right certificate, or for one "
                    "wrong by its date alone with the right plain answer. A page in its place is `sign_in`, with the server's address to open: "
-                   "within 2 s where HTTPS is dropped without a word, and never while an HTTPS connection may still answer (3 s). Both servers "
-                   "silent is `no_internet`; one alone, or one with no way to the other, is `unknown`. After the file's last day, and without the "
+                   "within 2 s where HTTPS is dropped without a word, and never while an HTTPS connection may still answer (3 s). Every address "
+                   "that was asked silent is `no_internet`, also one alone, or one with no way to the other. After the file's last day, and without the "
                    "file, only nobody's address is asked", checks, said, "server")
 
 

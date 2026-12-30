@@ -68,7 +68,8 @@ impl Server {
 }
 
 fn is_name(word: &str) -> bool {
-    !word.is_empty() && word.bytes().all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.'))
+    // No dot at an end, nor two together.
+    !word.split('.').any(str::is_empty) && word.bytes().all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.'))
 }
 
 /// Days since 1970 of a day such as 2028-06-30.

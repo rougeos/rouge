@@ -40,6 +40,9 @@ fn a_file_that_is_not_whole_is_not_used() {
         ("CERTIFICATE-----\n", "CERTIFICATE----- "),
         ("name online.example", "name"),
         ("online.example", "Online example"),
+        ("online.example", "online.example."),
+        ("online.example", ".online.example"),
+        ("online.example", "online..example"),
         ("203.0.113.7", "online.example"),
         ("203.0.113.7", "203.0.113.7:80"),
         ("2028-06-30", "2028-06"),
@@ -98,7 +101,7 @@ const BY_NAME: [(&str, &[&str]); 4] = [
     ("IPAddressDeny", &["localhost", "link-local", "multicast"]),
     ("RestrictAddressFamilies", &["AF_INET", "AF_INET6", "AF_UNIX"]),
     ("TemporaryFileSystem", &["/run:ro"]),
-    ("BindReadOnlyPaths", &["/sys", "-/run/systemd/resolve/io.systemd.Resolve"]),
+    ("BindReadOnlyPaths", &["/sys", "/run/systemd/resolve/io.systemd.Resolve"]),
 ];
 
 /// The unit lets the program speak to nobody's address and to the servers in the
@@ -142,7 +145,7 @@ fn the_unit_and_the_file_name_the_same_addresses() {
     let unit: String = BY_NAME.iter().map(|(name, words)| format!("{name}={}\n", words.join(" "))).collect();
     assert!(is_one(&unit, Some(&by_name)));
     assert!(!is_one(&unit, Some(&file)) && !is_one(&unit, None));
-    for (from, to) in [(" AF_UNIX", ""), ("localhost ", ""), ("/run:ro", "/var"), (" -/run/systemd/resolve/io.systemd.Resolve", "")] {
+    for (from, to) in [(" AF_UNIX", ""), ("localhost ", ""), ("/run:ro", "/var"), (" /run/systemd/resolve/io.systemd.Resolve", "")] {
         assert!(!is_one(&unit.replace(from, to), Some(&by_name)), "without {from}");
     }
     assert!(!is_one(&format!("{unit}IPAddressAllow=192.0.2.1\n"), Some(&by_name)));

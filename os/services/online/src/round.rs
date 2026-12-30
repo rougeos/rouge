@@ -6,7 +6,8 @@
 //! answered soon: a network with a sign-in page often drops HTTPS without a
 //! word, and somebody waits for the page. On a slow line HTTPS may only be late,
 //! and a page would open by mistake: so once it has a connection, it is waited
-//! for. The second server is asked when the first is silent.
+//! for. The second address is asked when the first is silent, or has ended
+//! without saying anything: the other family may have another way.
 
 use std::net::IpAddr;
 use std::sync::mpsc;
@@ -86,7 +87,7 @@ fn certain(asked: &[Asked], clock: &Clock, end: Instant, now: Instant) -> Option
     asked.iter().any(|a| a.https == Some(Reply::WrongDate) && a.plain == Some(Reply::Right)).then_some(Answer::Online)
 }
 
-/// `there`: the servers that this network has a way to, two at most. `begin`
+/// `there`: the addresses that this network has a way to, one or two. `begin`
 /// asks one of them beside the caller; false: it could not.
 pub fn ask(there: &[IpAddr], clock: &Clock, begin: impl Fn(IpAddr, Way, Tell) -> bool) -> Answer {
     let (say, hear) = mpsc::channel();
@@ -98,18 +99,18 @@ pub fn ask(there: &[IpAddr], clock: &Clock, begin: impl Fn(IpAddr, Way, Tell) ->
         // When something else is to be done if nothing is heard before.
         let mut wake = asked.iter().filter_map(|a| a.caught(clock, end)).fold(end, Instant::min);
         let mut begins = Vec::new();
-        if let Some(whom) = there.get(asked.len()) {
-            // Silence is certain once both its questions have ended in it.
+        if let Some(whom) = there.get(asked.len()).filter(|_| now < end) {
             let is_silent = asked.iter().all(|a| !a.is_taken);
-            let due = if asked.iter().all(Asked::is_over) { now } else { start + clock.second };
-            if is_silent && now >= due {
+            let is_over = asked.iter().all(Asked::is_over);
+            let due = if is_over { now } else { start + clock.second };
+            if (is_over || is_silent) && now >= due {
                 asked.push(Asked { whom: *whom, begun: now, is_taken: false, is_https_taken: false, https: None, is_plain_asked: false, plain: None });
                 begins.push((asked.len() - 1, Way::Https));
             } else if is_silent {
                 wake = wake.min(due);
             }
         }
-        for (i, a) in asked.iter_mut().enumerate().filter(|(_, a)| !a.is_plain_asked) {
+        for (i, a) in asked.iter_mut().enumerate().filter(|(_, a)| !a.is_plain_asked && now < end) {
             let due = if a.https.is_some() { now } else { a.begun + clock.beside };
             if now >= due {
                 a.is_plain_asked = true;
@@ -146,10 +147,11 @@ pub fn ask(there: &[IpAddr], clock: &Clock, begin: impl Fn(IpAddr, Way, Tell) ->
             return answer;
         }
         let is_silent = asked.iter().all(|a| !a.is_taken);
-        let is_all = asked.iter().all(Asked::is_over) && (!is_silent || asked.len() == there.len());
+        let is_all = asked.iter().all(Asked::is_over) && asked.len() == there.len();
         if is_all || now >= end {
-            // One that is silent may be away. Two are not, at the same time.
-            return if is_silent && asked.len() == 2 { Answer::NoInternet } else { Answer::Unknown };
+            // Silent at every address. Our server is in many places, so it is
+            // taken to be the line that is down.
+            return if is_silent && asked.len() == there.len() { Answer::NoInternet } else { Answer::Unknown };
         }
     }
 }

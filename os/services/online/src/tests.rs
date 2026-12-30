@@ -2,11 +2,13 @@
 //! Against servers of the tests' own that say what a hostile network could.
 
 mod name;
+mod resolve;
 mod round;
 mod server;
 mod tls;
 
 use std::io::Read;
+use std::path::Path;
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::thread;
 use std::time::Duration;

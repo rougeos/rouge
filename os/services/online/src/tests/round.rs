@@ -80,7 +80,7 @@ fn the_table() {
         ("HTTPS silent, plain caught", SILENT, CAUGHT, sign_in(0)),
         ("HTTPS silent, plain right", SILENT, RIGHT, Answer::Unknown),
         ("HTTPS silent, plain wrong", SILENT, WRONG, Answer::Unknown),
-        ("both silent", SILENT, SILENT, Answer::Unknown),
+        ("both silent", SILENT, SILENT, Answer::NoInternet),
         ("both held", HOLDS, HOLDS, Answer::Unknown),
     ] {
         assert_eq!(asks(&[(https, plain)]).0, expected, "{row}");
@@ -123,12 +123,12 @@ fn an_https_connection_that_has_come_about_is_waited_for() {
 }
 
 #[test]
-fn only_two_silent_servers_are_no_internet() {
+fn silence_at_every_address_is_no_internet() {
     let silent = (SILENT, SILENT);
     let (answer, took, asked) = asks(&[silent, silent]);
     assert_eq!((answer, asked.len()), (Answer::NoInternet, 4));
     assert!(took >= CLOCK.end && took < CLOCK.end + SOON, "{took:?}");
-    assert_eq!(asks(&[silent]).0, Answer::Unknown);
+    assert_eq!(asks(&[silent]).0, Answer::NoInternet);
     for (row, second, expected) in [
         ("right", (RIGHT, SILENT), Answer::Online),
         ("caught", (SILENT, CAUGHT), sign_in(1)),
@@ -138,6 +138,30 @@ fn only_two_silent_servers_are_no_internet() {
     ] {
         assert_eq!(asks(&[silent, second]).0, expected, "{row}");
     }
+}
+
+/// Such as one family that a firewall refuses.
+#[test]
+fn the_second_address_is_asked_after_a_first_that_says_nothing_of_use() {
+    let date = (DATE, WRONG);
+    for first in [(WRONG, WRONG), date] {
+        let (answer, took, asked) = asks(&[first, (RIGHT, SILENT)]);
+        assert!(answer == Answer::Online && asked.contains(&(1, Way::Https)) && took < CLOCK.second, "{answer:?} {asked:?} {took:?}");
+        assert_eq!(asks(&[first, (WRONG, CAUGHT)]).0, sign_in(1));
+    }
+    // A first that was refused is not silent, whatever the second is.
+    assert_eq!(asks(&[(WRONG, WRONG), (SILENT, SILENT)]).0, Answer::Unknown);
+}
+
+#[test]
+fn nothing_is_asked_after_the_end() {
+    let over = Clock { end: Duration::ZERO, ..CLOCK };
+    let asked = Mutex::new(0);
+    ask(&[address(0), address(1)], &over, |_, _, _| {
+        *asked.lock().unwrap() += 1;
+        true
+    });
+    assert_eq!(*asked.lock().unwrap(), 0);
 }
 
 #[test]

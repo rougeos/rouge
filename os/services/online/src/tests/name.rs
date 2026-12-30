@@ -19,40 +19,55 @@ fn what_a_name_gives_is_picked_from() {
     let all = |_| true;
     let picked = |found: &[&str]| pick(ips(found), all);
     let found = ["2001:db8::1", "2001:db8::2", "203.0.113.1", "203.0.113.2"];
-    assert_eq!(picked(&found), ips(&["2001:db8::1", "203.0.113.1"]));
+    assert_eq!(picked(&found), ips(&["203.0.113.1", "2001:db8::1"]));
     // A hotel's page can be on a private address.
     assert_eq!(picked(&["10.0.0.1"]), ips(&["10.0.0.1"]));
     // Never this computer, the cable, or many.
-    let never = ["127.0.0.1", "127.0.0.53", "0.0.0.0", "169.254.1.1", "224.0.0.1", "255.255.255.255", "::1", "::", "fe80::1", "ff02::1", "::ffff:127.0.0.1"];
+    let never = ["127.0.0.1", "127.0.0.53", "0.0.0.0", "0.1.2.3", "169.254.1.1", "224.0.0.1", "255.255.255.255", "::1", "::", "fe80::1", "ff02::1", "::ffff:127.0.0.1"];
     assert_eq!(picked(&never), ips(&[]));
     // The one without a way gives its place to the next.
-    assert_eq!(pick(ips(&found), |a| a != "2001:db8::1".parse::<IpAddr>().unwrap()), ips(&["2001:db8::2", "203.0.113.1"]));
+    assert_eq!(pick(ips(&found), |a| a != "2001:db8::1".parse::<IpAddr>().unwrap()), ips(&["203.0.113.1", "2001:db8::2"]));
 }
+
+/// This computer's own address, which only the kernel knows as such.
+#[test]
+fn there_is_no_way_to_this_computer() {
+    assert!(!has_way("127.0.0.1".parse().unwrap()));
+}
+
+/// How long the look-up of these tests takes.
+const LOOKS: Duration = Duration::from_millis(100);
 
 /// What the round makes of a file with these addresses, a look-up that gives
 /// this, and a round with servers that says that; and whom it asked, whether it
 /// looked, and whether it asked nobody.
 fn goes(file: &[&str], found: &[&str], says: Answer) -> (Answer, Vec<IpAddr>, bool, bool) {
-    let (mut asked, is_looked, is_nobody) = (std::cell::RefCell::new(Vec::new()), Cell::new(false), Cell::new(false));
+    let (asked, is_looked, is_nobody) = (std::cell::RefCell::new(Vec::new()), Cell::new(false), Cell::new(false));
+    let before = Instant::now();
+    // Counted from before the look-up, not from after it.
+    let ends = |end: Instant| assert!(end < before + CLOCK.end + LOOKS / 2, "{:?}", end - before);
     let answer = round(
         Some(&server(file)),
-        |name| {
+        |name, end| {
             assert_eq!(name, "online.example");
+            assert!(end <= before + LOOKUP + LOOKS / 2);
             is_looked.set(true);
+            std::thread::sleep(LOOKS);
             ips(found)
         },
         |_| true,
         |_, there, end| {
-            assert!(end <= Instant::now() + CLOCK.end);
+            ends(end);
             asked.borrow_mut().extend_from_slice(there);
             says
         },
-        |_| {
+        |end| {
+            ends(end);
             is_nobody.set(true);
             Answer::SignIn(None)
         },
     );
-    (answer, std::mem::take(asked.get_mut()), is_looked.get(), is_nobody.get())
+    (answer, asked.into_inner(), is_looked.get(), is_nobody.get())
 }
 
 #[test]
@@ -61,30 +76,22 @@ fn a_name_alone_is_looked_up() {
     assert!(answer == Answer::Online && asked == ips(&["203.0.113.1"]) && is_looked && !is_nobody);
     let (_, asked, is_looked, _) = goes(&["203.0.113.7"], &["203.0.113.1"], Answer::Online);
     assert!(asked == ips(&["203.0.113.7"]) && !is_looked);
+    assert_eq!(goes(&[], &["203.0.113.1"], Answer::NoInternet).0, Answer::NoInternet);
 }
 
-/// No names before the sign-in page, or names that are no use: as without a file.
+#[test]
+fn a_late_start_leaves_the_second_address_its_share() {
+    assert_eq!(clock(CLOCK.end).second, CLOCK.second);
+    let late = clock(Duration::from_secs(3));
+    assert_eq!((late.second, late.end), (Duration::from_millis(1500), Duration::from_secs(3)));
+}
+
+/// No names before the sign-in page, or names that are no use: as without a
+/// file. A name that is not looked up is no silence.
 #[test]
 fn without_an_address_it_asks_nobody() {
     for found in [&[][..], &["127.0.0.1"]] {
-        let (answer, asked, _, is_nobody) = goes(&[], found, Answer::Online);
+        let (answer, asked, _, is_nobody) = goes(&[], found, Answer::NoInternet);
         assert!(answer == Answer::SignIn(None) && asked.is_empty() && is_nobody, "{found:?}");
     }
-}
-
-#[test]
-fn one_name_never_says_that_there_is_no_internet() {
-    let two = ["2001:db8::1", "203.0.113.1"];
-    assert_eq!(goes(&[], &two, Answer::NoInternet).0, Answer::Unknown);
-    assert_eq!(goes(&two, &[], Answer::NoInternet).0, Answer::NoInternet);
-    let caught = Answer::SignIn(Some("10.0.0.1".parse().unwrap()));
-    assert_eq!(goes(&[], &["10.0.0.1"], caught).0, caught);
-}
-
-/// The system's own look-up, of names that need no network.
-#[test]
-fn the_system_is_asked_for_a_name() {
-    assert!(!look_up("localhost", Duration::from_secs(10)).is_empty());
-    assert!(look_up("nobody.invalid", Duration::from_secs(10)).is_empty());
-    assert!(look_up("localhost", Duration::ZERO).is_empty());
 }
