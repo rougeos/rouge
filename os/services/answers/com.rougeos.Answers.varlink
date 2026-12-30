@@ -31,7 +31,8 @@ type State (yes, no, unanswered)
 # What the person said about one thing an app may do.
 type Kept (
   # One of the image's words. Today: notifications, files, microphone,
-  # reauthentication.
+  # reauthentication, reached (another device at home may reach a server inside
+  # the app).
   word: string,
   state: State,
   # The question about this word alone may still be put to the person. False once

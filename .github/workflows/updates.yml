@@ -222,6 +222,15 @@ jobs:
         elif [ "$PART" = IG ] || [ "$PART" = IW ]; then
           # Into given partitions (tasks T1876, T1619): A, and two, which the
           # installed machine updates to.
+          if [ "$PART" = IW ]; then
+            # The installer writes the keys itself (task T2625), so A carries
+            # this job's public certificates, as part IK's does.
+            keys_at=/usr/lib/rouge/firmware-keys
+            add=(--mkdir $keys_at 755)
+            for c in offline-1 offline-2 KEK; do add+=(--add $keys_at/$c.crt 644 "$RUNNER_TEMP/keys/$c.crt"); done
+            python3 os/tests/make-variant.py /var/tmp/oci/a /var/tmp/oci/a-keys "${add[@]}" | tee out/variant-keys.txt
+            rm -rf /var/tmp/oci/a && mv /var/tmp/oci/a-keys /var/tmp/oci/a
+          fi
           python3 os/tests/make-variant.py /var/tmp/oci/a /var/tmp/oci/two \
             --append /usr/lib/bootc/install/00-rouge.toml $'\n# install-test two\n' | tee out/variant-two.txt
           variants=(a two)

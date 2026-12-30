@@ -79,6 +79,7 @@ need IP_MULTIPLE_TABLES     y   a table of routes for each link, and rules by pe
 need IPV6_MULTIPLE_TABLES   y   the same over IPv6
 want IPV6_ROUTER_PREF       y   a cable that is put back is the first way out again where the router does not name its card's address
 want NFT_SOCKET             ym  nftables: match by control group (VPN apps)
+want INET_TCP_DIAG          ym  which app holds a TCP socket, for what the home network may reach (T2334)
 
 # Apps, containers, devices.
 need FUSE_FS                ym  Flatpak's document portal, podman's fuse-overlayfs fallback

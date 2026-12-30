@@ -874,24 +874,69 @@ def failing(*when):
     return tool
 
 
-def start_keys(looked, wrote=None, status=0, offered=True, options=(("protect", True),)):
+def start_keys(looked, wrote=None, status=0, offered=True, options=(("protect", True),), disks=(), refuses=(),
+               holds_=(), tables=(), no_machine=False):
     """A whole run with the start-up keys asked for, over a rouge-enroll that
     says `looked` to look and `wrote` to write (its exit: status).
+    disks: (partition, its disk, its type, whether Windows' boot manager is on
+    it) of what lsblk lists; refuses: partitions that cannot be mounted.
+    holds_: {partition: {file: content}} of programs there, b"ours" one that
+    our key signed. tables: (disk, pttype, what sfdisk says of it or None)
+    for disks with a table of the old kind. no_machine: the new system's
+    @machine cannot be mounted.
     -> (result, rouge-enroll's calls, everything that happened)."""
     def tool(name, args):
+        if name == "lsblk" and args[-1].startswith("NAME,PKNAME,PARTTYPE"):
+            kinds = {d[1]: "gpt" for d in disks} | {disk: kind for disk, kind, _ in tables}
+            return ri.Ran(0, json.dumps({"blockdevices": [
+                {"name": f"/dev/{disk}", "pkname": None, "parttype": None, "type": "disk", "pttype": kind}
+                for disk, kind in kinds.items()] + [
+                {"name": f"/dev/{part}", "pkname": f"/dev/{disk}", "parttype": kind.lower(), "type": "part",
+                 "pttype": kinds[disk]} for part, disk, kind, _ in disks]}), "")
+        for disk, _, said_ in tables:
+            if name == "sfdisk" and args == ("--json", f"/dev/{disk}"):
+                return ri.Ran(1, "", "cannot") if said_ is None else ri.Ran(0, json.dumps({"partitiontable": {
+                    "label": "dos", "partitions": [{"node": f"/dev/{disk}{i}", "start": 1, "size": 1, "type": "7",
+                                                     **more} for i, more in enumerate(said_, 1)]}}), "")
+        if name == "mount" and any("subvol=@machine" in a for a in args) and no_machine:
+            raise ri.ToolFailed("cannot mount", detail="@machine")
+        if name == "mount" and args[-2] in [f"/dev/{d[0]}" for d in disks]:
+            part = args[-2][5:]
+            if part in refuses:
+                raise ri.ToolFailed("cannot mount", detail=part)
+            if next(d[3] for d in disks if d[0] == part):
+                os.makedirs(f"{args[-1]}/EFI/Microsoft/Boot")
+                with open(f"{args[-1]}/{ri.WINDOWS_LOADER}", "wb") as f:
+                    f.write(part.encode())
+            for at, content in dict(holds_).get(part, {}).items():
+                os.makedirs(os.path.dirname(f"{args[-1]}/{at}"), exist_ok=True)
+                with open(f"{args[-1]}/{at}", "wb") as f:
+                    f.write(content)
+        if name == "rouge-enroll" and args[0] == "write":
+            held.extend(open(a, "rb").read().decode() for b, a in zip(args, args[1:]) if b == "--other-loader")
         if name == "rouge-enroll":
             said = looked if args[0] == "look" else wrote
             # The exit code is the failing run's: write's, or look's alone.
             code = status if args[0] == "write" or wrote is None else 0
             return ri.Ran(code, said if isinstance(said, str) else json.dumps(said), "")
 
-    real = ri.protection_offered, ri.start_files
+    held = []
+    real = ri.protection_offered, ri.start_files, ri.running_disks
+    signing = ri.own_signers, ri.rouge_signer.inspect
+
+    def inspect(at):
+        with open(at, "rb") as f:
+            return {"signers": frozenset({"ours" if f.read() == b"ours" else "theirs"})}
+    ri.own_signers, ri.rouge_signer.inspect = lambda arch: frozenset({"ours"}), inspect
     ri.protection_offered = lambda given_: offered and not given_
     ri.start_files = lambda image_, folder: [f"{folder}/0.efi"]
+    ri.running_disks = lambda: {"sda"}
     try:
         r, seen = drive(tool, options=options)
     finally:
-        ri.protection_offered, ri.start_files = real
+        ri.own_signers, ri.rouge_signer.inspect = signing
+        ri.protection_offered, ri.start_files, ri.running_disks = real
+    start_keys.held = held
     return r, [a for n, a in seen if n == "rouge-enroll"], seen
 
 
@@ -901,12 +946,37 @@ def answer(state, setup=False, wrote=()):
 
 r, calls, seen = start_keys(answer("setup", True), answer("ours_off", wrote=["db", "KEK", "PK"]))
 check("setup mode: looked, then written from a read-only start-up partition",
-      [c[0] for c in calls] == ["look", "write"] and calls[1][1] == "--esp" and calls[1][3] == "--like"
-      and any(n == "mount" and "ro,nosuid,nodev,noexec" in a and a[-1] == calls[1][2] for n, a in seen), (calls, seen))
+      [c[0] for c in calls] == ["look", "write"] and calls[1][2] == "--esp" and calls[1][4] == "--like"
+      and any(n == "mount" and "ro,nosuid,nodev,noexec" in a and a[-1] == calls[1][3] for n, a in seen), (calls, seen))
 named = max(i for i, (n, a) in enumerate(seen) if n == "sfdisk")
 check("the keys go in after the disk says it is whole", named < [n for n, _ in seen].index("rouge-enroll"), seen)
 check("and the result says what was written", r["failed"] is False and r["protection"]
       == ri.protection("ours_off", wrote=["db", "KEK", "PK"], setup_mode=False), r)
+check("what db and KEK hold is kept, on a disk of its own too",
+      [c[:2] for c in calls] == [("look", "--keep-held"), ("write", "--keep-held")] and "--beside" not in calls[1], calls)
+ONE = (("sdc1", "sdc", ri.ESP_TYPE, True),)
+r, calls, _ = start_keys(answer("setup", True), answer("ours_off"), options=(("protect", True), ("beside", True)),
+                         disks=ONE)
+check("where Windows stays on another disk, both are told", [c[1:3] for c in calls] == [("--keep-held", "--beside")] * 2, calls)
+r, calls, _ = start_keys(answer("keys_gone", True), options=(("protect", True), ("beside", True)), disks=ONE)
+check("keys all deleted beside Windows: nothing written",
+      [c[0] for c in calls] == ["look"] and r["failed"] is False
+      and r["protection"] == ri.protection("keys_gone", "nothing_to_keep", setup_mode=True), (calls, r))
+# Windows' boot manager on the start-up partitions of the disks that stay is
+# handed to rouge-enroll, which judges it.
+ESP = ri.ESP_TYPE
+DISKS = (("sda1", "sda", ESP, True), ("sdb1", "sdb", ESP, True), ("sdc1", "sdc", ESP, True), ("sdc2", "sdc", "0FC63DAF", True),
+         ("sdd1", "sdd", ESP, False), ("nvme0n1p1", "nvme0n1", ESP, True))
+r, calls, seen = start_keys(answer("setup", True), answer("ours_off"), disks=DISKS)
+check("Windows' boot manager of each disk that stays is judged; not of the stick, nor of the disk erased",
+      start_keys.held == ["sdc1", "nvme0n1p1"], (start_keys.held, calls))
+check("  each of them read only, and released",
+      all("ro,nosuid,nodev,noexec" in a for n, a in seen if n == "mount" and a[-2].startswith("/dev/sd"))
+      and sum(n == "umount" and a[-1].endswith("/stays") for n, a in seen) == 3, seen)
+r, calls, _ = start_keys(answer("setup", True), answer("ours_off"), disks=DISKS, refuses=("sdd1",))
+check("a start-up partition that cannot be read: nothing written, and said",
+      [c[0] for c in calls] == ["look"] and r["failed"] is False
+      and r["protection"] == ri.protection("setup", "other_unreadable", setup_mode=True), (calls, r))
 for state in ("protected", "older_on", "ours_off", "older_off", "after_restart"):
     r, calls, _ = start_keys(answer(state))
     check(f"{state}: nothing written", [c[0] for c in calls] == ["look"]
@@ -934,6 +1004,55 @@ check("the stick's other system: rouge-enroll is not run", calls == [] and r["pr
       (calls, r))
 r, calls, _ = start_keys(answer("setup", True), options=())
 check("not asked for: rouge-enroll is not run", calls == [] and r["failed"] is False and r["protection"] is None, r)
+# Windows' files on a disk that stays, and nothing that could start them: the
+# keys are written as for a computer with no other system.
+BESIDE = (("protect", True), ("beside", True))
+DATA = (("sdc1", "sdc", ri.ESP_TYPE, False), ("sdc2", "sdc", "EBD0A0A2-B9E5-4433-87C0-68B6B72699C7", False))
+OURS_TOO = {"sdc1": {"EFI/BOOT/BOOTX64.EFI": b"ours", "EFI/Linux/bootc/k.efi": b"ours", "loader/loader.conf": b"x"}}
+for what, more in (("no start-up partition", {}), ("an empty one", {"disks": DATA}),
+                   ("one with our own programs", {"disks": DATA, "holds_": OURS_TOO.items()}),
+                   ("keys all deleted and an empty one", {"disks": DATA, "looked": "keys_gone"}),
+                   ("an old table with nothing marked active",
+                    {"tables": (("sdd", "dos", [{}]),), "disks": DATA})):
+    r, calls, _ = start_keys(answer(more.pop("looked", "setup"), True), answer("ours_off"), options=BESIDE, **more)
+    check(f"Windows' files and {what}: written as alone",
+          [c[0] for c in calls] == ["look", "write"] and "--beside" not in calls[-1] and "--keep-held" in calls[-1]
+          and r["protection"]["why"] is None, (calls, r))
+for what, holds_ in (("another loader", {"sdc1": {"EFI/ubuntu/grubx64.EFI": b"theirs"}}),
+                     ("another fallback program", {"sdc1": {"EFI/BOOT/BOOTX64.EFI": b"theirs"}})):
+    r, calls, _ = start_keys(answer("setup", True), answer("ours_off"), options=BESIDE, disks=DATA,
+                             holds_=holds_.items())
+    check(f"Windows' files and {what}: rouge-enroll is told that another system stays, with no boot manager to judge",
+          [c[0] for c in calls] == ["look", "write"] and "--beside" in calls[1] and "--other-loader" not in calls[1],
+          calls)
+    r, calls, _ = start_keys(answer("keys_gone", True), options=BESIDE, disks=DATA, holds_=holds_.items())
+    check(f"  and with the keys all deleted: nothing written", [c[0] for c in calls] == ["look"]
+          and r["protection"]["why"] == "nothing_to_keep", (calls, r))
+for what, table in (("a partition marked active", [{}, {"bootable": True}]), ("no listing", None)):
+    for options in (BESIDE, (("protect", True),)):
+        r, calls, _ = start_keys(answer("setup", True), answer("ours_off"), options=options, disks=ONE,
+                                 tables=(("sdd", "dos", table),))
+        check(f"a disk that stays with an old table and {what}: no keys", [c[0] for c in calls] == ["look"]
+              and r["failed"] is False and r["protection"] == ri.protection("setup", "other_not_read", setup_mode=True),
+              (calls, r))
+r, calls, _ = start_keys(answer("setup", True), answer("ours_off"), tables=(("sda", "dos", [{"bootable": True}]),))
+check("the stick's own old table does not count", [c[0] for c in calls] == ["look", "write"], (calls, r))
+
+# The firmware's lists as they are go to the new installation before a write.
+r, calls, seen = start_keys(answer("setup", True), answer("ours_off"))
+machine = [a for n, a in seen if n == "mount" and any("subvol=@machine" in x for x in a)]
+at_ = [n if n != "rouge-enroll" else a[0] for n, a in seen]
+check("the new system's @machine is mounted, and rouge-enroll saves there",
+      len(machine) == 1 and machine[0][-2].endswith("part2") and "nosuid,nodev,noexec" in machine[0][3]
+      and calls[1][calls[1].index("--save") + 1] == machine[0][-1] + "/firmware-keys-before"
+      and "--save" not in calls[0], (machine, calls))
+check("  and released after the write",
+      bool(machine) and any(n == "umount" and a[-1] == machine[0][-1] for n, a in seen[at_.index("write"):]), at_)
+r, calls, _ = start_keys(answer("setup", True), answer("ours_off"), no_machine=True)
+check("where it cannot be mounted: nothing is written", [c[0] for c in calls] == ["look"] and r["failed"] is False
+      and r["protection"] == ri.protection("setup", "not_saved", setup_mode=True), (calls, r))
+
+
 def offered(given, test_image=True, virtual=True):
     real = os.path.isdir, subprocess.run
     os.path.isdir = lambda p: test_image if p == ri.TEST_IMAGE else real[0](p)
@@ -944,9 +1063,10 @@ def offered(given, test_image=True, virtual=True):
         os.path.isdir, subprocess.run = real
 
 
-check("offered in a virtual machine of the TEST image, and nowhere else: never into given partitions",
-      [offered(False), offered(True), offered(False, test_image=False), offered(False, virtual=False)]
-      == [True, False, False, False])
+BOOT_OF_ITS_OWN = {"esp": {}, "boot": {}, "root": {}}
+check("offered in a virtual machine of the TEST image, and nowhere else; into given partitions only with a boot partition",
+      [offered(False), offered(BOOT_OF_ITS_OWN), offered({"esp": {}, "root": {}}), offered(False, test_image=False),
+       offered(False, virtual=False)] == [True, True, False, False, False])
 
 
 def started_with(members):
@@ -2280,7 +2400,7 @@ ri.KEPT_LOADER = os.path.join(tempfile.mkdtemp(prefix="ri-loader-"), "kept")
 
 
 def beside(status=0, lsblk=f"vfat {ri.BOOT_TYPE.lower()}\n", keeps=KEEPS, tool=lambda name, args: None, facts=None, before=WINDOWS,
-           meanwhile=None, moved=False):
+           meanwhile=None, moved=False, options=(), patches=()):
     """The run with a boot partition; bootc's step keeps `keeps`, and the last
     one is add_loader alone. meanwhile: files that come onto the shared one
     during bootc's step; moved: from then on the disk is another -> (result, what happened, [(what ran, the root's note,
@@ -2298,7 +2418,7 @@ def beside(status=0, lsblk=f"vfat {ri.BOOT_TYPE.lower()}\n", keeps=KEEPS, tool=l
             note = f"{args[2]}/{ri.ESP_NOTE}"
             tops.append((name, open(note).read() if os.path.exists(note) else None, holds(parts["part1"])))
         if name == "lsblk":
-            return lsblk
+            return lsblk if said is None else said
         if name in ("unshare", "wipefs", "fsck.vfat"):
             tops.append((name, None, holds(parts["part1"])))
         if name == "unshare":
@@ -2312,8 +2432,8 @@ def beside(status=0, lsblk=f"vfat {ri.BOOT_TYPE.lower()}\n", keeps=KEEPS, tool=l
     def same(self):
         if moved and "unshare" in [n for n, *_ in tops]:
             raise ri.Refuse("the disk changed")
-    r, seen = drive(does, given=given(**{"boot": {}, **(facts or {})})["given"], esp=parts,
-                    patches=[("written_back", lambda self, top, esp, p1: self.add_loader(HERE)), ("same", same)])
+    r, seen = drive(does, given=given(**{"boot": {}, **(facts or {})})["given"], esp=parts, options=options,
+                    patches=[("written_back", lambda self, top, esp, p1: self.add_loader(HERE)), ("same", same), *patches])
     return r, seen, tops
 
 
@@ -2400,6 +2520,82 @@ for name_, data in ((OURS_THERE, b"M"), (OURS_THERE, b""), (HALF, BY_OTHERS), (H
         check(f"{name_} with {data[:6]!r} there, which nobody's signature makes ours, and a root that names {note and note[-5:]}: it stays",
               told(r, failed=True) and holds(parts["part1"]) == {**WINDOWS, name_: data}
               and "rw,noatime" not in [a[1] for n, a in seen if n == "look"], r)
+
+# The start-up keys beside Windows (task T2625).
+def beside_keys(windows=True, entry="added", listed='{"blockdevices": []}', broken=False):
+    """A run into given partitions that asked for the keys -> (result,
+    rouge-enroll's calls, what happened)."""
+    def tool(name, args):
+        if name == "mount" and args[-1].endswith("/other") and windows:
+            fill(args[-1], {ri.WINDOWS_LOADER: b"Windows"})
+        if name == "lsblk" and args[-1].startswith("NAME,PKNAME,PARTTYPE"):
+            return ri.Ran(0, listed, "")
+        if name == "mount" and args[-1].endswith("/stays"):
+            fill(args[-1], {ri.WINDOWS_LOADER: b"the second"})
+        if name == "rouge-enroll":
+            said = answer("setup", True) if args[0] == "look" else answer("ours_off", wrote=["db", "KEK", "PK"])
+            return ri.Ran(0, json.dumps(said), "")
+
+    real = ri.protection_offered, ri.start_files, ri.running_disks
+    ri.protection_offered = lambda given_: "boot" in given_
+    ri.start_files = lambda image_, folder: [f"{folder}/0.efi"]
+    ri.running_disks = lambda: set()
+    real_stat = os.stat
+
+    def stat_(path, *a, **kw):
+        if broken and str(path).endswith("/other/" + ri.WINDOWS_LOADER):
+            raise OSError(5, "Input/output error")
+        return real_stat(path, *a, **kw)
+
+    os.stat = stat_
+    try:
+        r, seen, _ = beside(tool=tool, options=(("protect", True), ("self", True)),
+                            patches=[("start_entry", lambda self: entry)])
+    finally:
+        os.stat = real_stat
+        ri.protection_offered, ri.start_files, ri.running_disks = real
+    return r, [a for n, a in seen if n == "rouge-enroll"], seen
+
+
+order_ = []
+both_ = [("start_entry", lambda self: order_.append("entry") or "added"),
+         ("protect", lambda self, p1, p2: order_.append("keys") or ri.protection())]
+beside(options=(("protect", True),), patches=both_)
+drive(options=(("protect", True),), patches=both_)
+check("our entry is in the start list before the first write of the keys, both ways",
+      order_ == ["entry", "keys"] * 2, order_)
+r, calls, seen = beside_keys()
+write_ = calls[-1] if calls else ()
+check("beside Windows: the keys are looked at and written, told that another system stays",
+      told(r, failed=False) and [c[:3] for c in calls] == [("look", "--keep-held", "--beside"),
+                                                           ("write", "--keep-held", "--beside")]
+      and r["protection"]["wrote"] == ["db", "KEK", "PK"], (r, calls))
+opened = {a[-1]: a for n, a in seen if n == "mount" and a[-1].endswith(("/esp", "/other")) and "-o" in a and "ro," in a[a.index("-o") + 1]}
+check("  from both start-up partitions, each opened to read",
+      "--beside-esp" in write_ and write_[write_.index("--esp") + 1] in opened
+      and write_[write_.index("--beside-esp") + 1] in opened
+      and all("ro,nosuid,nodev,noexec" in a for a in opened.values()) and len(opened) == 2, (write_, opened))
+closed = {a[-1] for n, a in seen if n == "umount" and a[-1].endswith(("/esp", "/other"))}
+check("  and closed again", closed == set(opened), (opened, closed))
+r, calls, _ = beside_keys(windows=False)
+check("no boot manager of Windows on the other start-up partition: nothing is written",
+      told(r, failed=False) and [c[0] for c in calls] == ["look"] and r["protection"]["why"] == "not_offered", (r, calls))
+
+
+r, calls, _ = beside_keys(entry="not_added")
+check("our entry not in the start list, beside a shared partition: no keys",
+      told(r, failed=False) and calls == [] and r["protection"]["why"] == "no_start_entry", (r, calls))
+second = json.dumps({"blockdevices": [{"name": "/dev/sdb9", "pkname": "/dev/sdb", "parttype": ri.ESP_TYPE}]})
+r, calls, seen = beside_keys(listed=second)
+check("given partitions: a second start-up partition of the same disk is read too",
+      [c[0] for c in calls] == ["look", "write"] and "--other-loader" in calls[1], (r, calls))
+r, calls, _ = beside_keys(listed="{}")
+check("a listing of the disks that says nothing: no keys",
+      [c[0] for c in calls] == ["look"] and r["protection"]["why"] == "other_unreadable", (r, calls))
+r, calls, _ = beside_keys(broken=True)
+check("an input error where Windows' boot manager is looked for: no keys",
+      told(r, failed=False) and [c[0] for c in calls] == ["look"] and r["protection"]["why"] == "other_unreadable",
+      (r, calls))
 
 
 def read_beside(boot=LEAVES, theirs=WINDOWS, keeps=KEEPS, spoil=lambda files: None):

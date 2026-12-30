@@ -496,7 +496,8 @@ def with_the_rule(desk):
         checks["a silent answers' service holds nobody up"] = (
             state_then == "activating" and is_silent and o["a yes goes on"] == o["a new recording"] == o["outside"] == "tone" and o["plays"])
 
-        # Now a change is announced, and the service does not say which.
+        # Now a change is announced, and the service does not say which. The rule calls, and so may others that
+        # follow the file (rouge-person-net): that the rule heard of it shows in the microphone, which shuts.
         outside, waited = recording(None), calls_waiting()
         t = announce()
         time.sleep(0.5)
@@ -505,7 +506,7 @@ def with_the_rule(desk):
         o |= {"the last tone after ms": one.last("tone", t), "then": one.now(0.5), "outside": outside.now(0.5), "plays": plays(ONE)}
         o["the service"] = answers_state()
         checks["a change that is not said shuts the microphone within three seconds, and nothing else"] = (
-            o["the service"] == "activating" and o["calls that wait"] == [waited, waited + 1] and o["at first"] == o["outside"] == "tone"
+            o["the service"] == "activating" and o["calls that wait"][1] > waited and o["at first"] == o["outside"] == "tone"
             and o["the last tone after ms"] is not None and 0 < o["the last tone after ms"] <= MOST_AFTER_CHANGE_MS
             and o["then"] in ("silence", "nothing") and o["plays"])
         answers_start_after(0)

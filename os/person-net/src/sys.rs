@@ -74,6 +74,16 @@ pub fn pidfd(pid: i32) -> Res<OwnedFd> {
     Ok(unsafe { OwnedFd::from_raw_fd(fd as RawFd) })
 }
 
+/// The same call again for as long as a signal cuts it short.
+pub fn again<T: PartialOrd + From<i8>>(mut call: impl FnMut() -> T) -> T {
+    loop {
+        let r = call();
+        if r >= T::from(0) || io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
+            return r;
+        }
+    }
+}
+
 /// Waits until one of the files can be read or its other end is gone, or the
 /// time is over (`ms` below 0: for ever). Says which.
 pub fn poll(files: &[(RawFd, libc::c_short)], ms: i32) -> Res<Vec<libc::c_short>> {
@@ -106,9 +116,15 @@ impl Child {
     /// The caller has one thread.
     pub fn new(work: impl FnOnce(&mut UnixStream) -> Res<()>) -> Res<Child> {
         let (line, mut theirs) = UnixStream::pair().map_err(|e| format!("socketpair: {e}"))?;
+        let parent = std::process::id();
         let pid = ok("fork", unsafe { libc::fork() } as i64)? as i32;
         if pid == 0 {
             drop(line);
+            // It ends with its parent, also in the middle of its work.
+            unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) };
+            if std::os::unix::process::parent_id() != parent {
+                std::process::exit(1);
+            }
             let done = work(&mut theirs);
             if let Err(e) = &done {
                 journal(3, e);
@@ -123,7 +139,7 @@ impl Drop for Child {
     fn drop(&mut self) {
         unsafe {
             libc::kill(self.pid, libc::SIGKILL);
-            libc::waitpid(self.pid, std::ptr::null_mut(), 0);
+            again(|| libc::waitpid(self.pid, std::ptr::null_mut(), 0));
         }
     }
 }
@@ -136,6 +152,27 @@ pub fn hear<const N: usize>(from: &mut UnixStream) -> Res<[u8; N]> {
     let mut b = [0; N];
     from.read_exact(&mut b).map_err(|_| "the other process ended".to_string())?;
     Ok(b)
+}
+
+/// An address in one size, IPv4 as IPv6 writes it.
+pub fn octets(a: IpAddr) -> [u8; 16] {
+    match a {
+        IpAddr::V4(a) => a.to_ipv6_mapped().octets(),
+        IpAddr::V6(a) => a.octets(),
+    }
+}
+
+/// Says a few addresses to the other process; `hear_addresses` takes them.
+pub fn say_addresses(to: &mut UnixStream, all: &[IpAddr]) -> Res<()> {
+    // As many as one byte can say.
+    let all = &all[..all.len().min(255)];
+    say(to, &[all.len() as u8])?;
+    all.iter().try_for_each(|a| say(to, &octets(*a)))
+}
+
+pub fn hear_addresses(from: &mut UnixStream) -> Res<std::collections::BTreeSet<IpAddr>> {
+    let [n] = hear(from)?;
+    (0..n).map(|_| Ok(std::net::Ipv6Addr::from(hear::<16>(from)?).to_canonical())).collect()
 }
 
 /// Lets the other processes of this account look into this one (the files of
@@ -186,6 +223,15 @@ fn address(a: SocketAddr) -> (libc::sockaddr_in6, libc::socklen_t) {
 pub fn connect_tcp(to: SocketAddrV4) -> io::Result<TcpStream> {
     let (a, size) = address(to.into());
     connecting(libc::AF_INET, &a, size).map(TcpStream::from)
+}
+
+/// Connects a socket that blocks; its write time bounds the wait.
+pub fn connect(s: &impl AsRawFd, to: SocketAddr) -> io::Result<()> {
+    let (a, size) = address(to);
+    match unsafe { libc::connect(s.as_raw_fd(), (&a as *const libc::sockaddr_in6).cast(), size) } {
+        0 => Ok(()),
+        _ => Err(io::Error::last_os_error()),
+    }
 }
 
 pub fn connect_unix(path: &Path) -> io::Result<UnixStream> {
@@ -250,7 +296,7 @@ fn send<T: Copy>(by: RawFd, data: &[u8], to: Option<SocketAddr>, beside: Option<
             (*c).cmsg_len = libc::CMSG_LEN(size as _) as _;
             std::ptr::copy_nonoverlapping(what.as_ptr().cast::<u8>(), libc::CMSG_DATA(c), size);
         }
-        match libc::sendmsg(by, &msg, libc::MSG_NOSIGNAL) {
+        match again(|| libc::sendmsg(by, &msg, libc::MSG_NOSIGNAL)) {
             0.. => Ok(()),
             _ => Err(io::Error::last_os_error()),
         }
@@ -268,7 +314,7 @@ pub fn receive_files<const N: usize>(from: RawFd) -> Res<[OwnedFd; N]> {
         msg.msg_iovlen = 1;
         msg.msg_control = control.0.as_mut_ptr().cast();
         msg.msg_controllen = control.0.len() as _;
-        if ok("recvmsg", libc::recvmsg(from, &mut msg, libc::MSG_CMSG_CLOEXEC) as i64)? == 0 {
+        if ok("recvmsg", again(|| libc::recvmsg(from, &mut msg, libc::MSG_CMSG_CLOEXEC)) as i64)? == 0 {
             return Err("the other end closed".into());
         }
         let c = libc::CMSG_FIRSTHDR(&msg);
@@ -444,5 +490,55 @@ pub fn send_from(s: &UdpSocket, said: &[u8], to: SocketAddr, from: IpAddr, link:
             let info = libc::in6_pktinfo { ipi6_addr: libc::in6_addr { s6_addr: a.octets() }, ipi6_ifindex: link };
             send(s.as_raw_fd(), said, Some(to), Some((libc::IPPROTO_IPV6, libc::IPV6_PKTINFO, &[info])))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    extern "C" fn nothing(_: libc::c_int) {}
+
+    /// A signal in the middle of a wait for the other process is not its end.
+    #[test]
+    fn an_interrupted_wait_is_not_an_end() {
+        unsafe {
+            let mut a: libc::sigaction = std::mem::zeroed();
+            a.sa_sigaction = nothing as *const () as usize;
+            libc::sigaction(libc::SIGUSR1, &a, std::ptr::null_mut());
+        }
+        let (ours, theirs) = UnixStream::pair().unwrap();
+        let (send, id) = std::sync::mpsc::channel();
+        let waits = std::thread::spawn(move || {
+            send.send(unsafe { libc::pthread_self() }).unwrap();
+            receive_files::<1>(ours.as_raw_fd()).map(drop)
+        });
+        let id = id.recv().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        unsafe { libc::pthread_kill(id, libc::SIGUSR1) };
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        send_files(theirs.as_raw_fd(), b"x", &[theirs.as_raw_fd()]).unwrap();
+        waits.join().unwrap().unwrap();
+    }
+
+    /// A child that is at work when its parent is killed is ended with it.
+    #[test]
+    fn a_child_ends_with_its_parent() {
+        let (mut hears, says) = UnixStream::pair().unwrap();
+        let middle = unsafe { libc::fork() };
+        if middle == 0 {
+            let child = Child::new(|_| loop {
+                std::thread::sleep(std::time::Duration::from_secs(1));
+            })
+            .unwrap();
+            let _ = (&says).write_all(&child.pid.to_ne_bytes());
+            unsafe { libc::_exit(0) };
+        }
+        let pid = i32::from_ne_bytes(hear(&mut hears).unwrap());
+        unsafe { libc::waitpid(middle, std::ptr::null_mut(), 0) };
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        let state = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
+        unsafe { libc::kill(pid, libc::SIGKILL) };
+        assert!(state.is_empty() || state.rsplit(") ").next().unwrap().starts_with(['Z', 'X']), "{state}");
     }
 }
