@@ -760,7 +760,7 @@ export const BounceEditor = entry("Bounce when it fits: editor", () => (
   </Strip>
 ), { group: "Lab/Scrolling" });
 
-, () => {
+export const Glide = entry("Glide and stretch", () => {
   const k = useKnobs({ launch: knob<Launch>("native", ["native", "chosen"]) });
   useEffect(() => { request({ op: "launch", launch: k.launch }); }, [k.launch]);
   // Back to the defaults when the entry goes away: the settings are the window's.
