@@ -1,6 +1,6 @@
 // Web views over the stand-in engine (test/web_view.py): one that is always there, one that is opened
 // and closed beside it, a field and a count of the app's own, and what the first view told the app.
-import { useState, type FC } from "react";
+import { Component, useState, type FC, type ReactNode } from "react";
 import { Button, Column, Row, TextInput } from "@rouge-kit/components";
 import { quit, render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -22,6 +22,10 @@ const START: WebViewState = { url: "", title: "", isLoading: true, canGoBack: fa
 interface OutProps {
   readonly id: string;
   readonly value: string;
+}
+
+interface RefusedProps {
+  readonly children: ReactNode;
 }
 
 //
@@ -58,10 +62,19 @@ const Out: FC<OutProps> = props => {
   return <Readout testID={`out-${id}`} role="status" aria-label={`out-${id}=${value}`}>{`${id}=${value}`}</Readout>;
 };
 
+// What a view threw, in its place.
+class Refused extends Component<RefusedProps, { readonly said?: string }> {
+  static getDerivedStateFromError = (error: Error) => ({ said: error.message });
+  override state: { readonly said?: string } = {};
+  override render() {
+    return this.state.said === undefined ? this.props.children : <Out id="refused" value={this.state.said} />;
+  }
+}
+
 const App: FC = () => {
   const [src, setSrc] = useState(process.env.WEB_START ?? "stand-in:");
   const [state, setState] = useState(START);
-  const [store] = useState(() => (PROFILE === undefined ? undefined : PROFILE === "private" ? privateProfile() : profile(PROFILE)));
+  const [store, setStore] = useState(() => (PROFILE === undefined ? undefined : PROFILE === "private" ? privateProfile() : profile(PROFILE)));
   const [other, setOther] = useState(START);
   const [hasOther, setHasOther] = useState(false);
   const [count, setCount] = useState(0);
@@ -74,12 +87,15 @@ const App: FC = () => {
         <Button testID="other" onPress={() => setHasOther((has) => !has)}>Other</Button>
         <Button testID="flood" onPress={() => setSrc("stand-in:flips")}>Flood</Button>
         <Button testID="variable" onPress={() => { process.env.KIT_WEB_DATA = "/nothing/here"; }}>Variable</Button>
+        <Button testID="move" onPress={() => setStore(profile("moved"))}>Move</Button>
         <Button testID="quit" onPress={() => quit()}>Quit</Button>
       </Line>
       <TextInput testID="field" label="Field" value={text} onChange={setText} />
       <Line>
         <Place>
-          <WebView src={src} profile={store} testID="page" onStateChange={setState} />
+          <Refused>
+            <WebView src={src} profile={store} testID="page" onStateChange={setState} />
+          </Refused>
         </Place>
         {hasOther ? (
           <Place>

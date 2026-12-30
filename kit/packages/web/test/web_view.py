@@ -18,7 +18,8 @@ number of steps it took, and its page is black.
 - `gone`: no engine is left when the app quits or is killed;
 - `folder`: two apps have two folders, each in the app's own data; an app without folders has one for
   this run, which goes with it, whatever the app writes into its variables later;
-- `profiles`: the engine is told the view's profile, the default one when it has none;
+- `profiles`: the engine is told the view's profile, the default one when it has none, and a view that is
+  given another refuses;
 - `none`: without an engine a page has stopped, and the app is there.
 
     python3 packages/web/test/web_view.py   # Linux, after building test/app/webView.tsx
@@ -341,6 +342,10 @@ def profiles():
         a = start(5 + len(said), WEB_START="stand-in:profile", **({} if named is None else {"WEB_PROFILE": named}))
         within(10, lambda: " " in (out(a, "title") or ""))
         said.append((out(a, "title") or " ").partition(" ")[2])
+        if named is None:
+            a.inspect.act("move")
+            fixed = within(10, lambda: "cannot be changed" in (out(a, "refused") or ""))
+            check("web.profiles.fixed", fixed[0], out(a, "refused"))
         a.stop()
     check("web.profiles", said[:2] == ["default", "work"] and re.fullmatch(r":\d+", said[2]) is not None, said)
 
