@@ -45,7 +45,7 @@ for y in range(h):
         u = (x + 0.5) / w
         cx = min(nc - 1, int(u * nc)); tx = u * nc - cx
         px = []
-        for k in (2, 1, 0):
+        for k in (0, 1, 2):
             top = c[ry][cx][k] + (c[ry][cx + 1][k] - c[ry][cx][k]) * tx
             bot = c[ry + 1][cx][k] + (c[ry + 1][cx + 1][k] - c[ry + 1][cx][k]) * tx
             px.append(int(top + (bot - top) * ty + 0.5))
