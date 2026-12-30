@@ -16,6 +16,10 @@ export function location(folder: string) {
   return folder ? folder.split("/").map(displayName).join("/") : t.string`Home`;
 }
 
+export function activeTransferTitle(operation: QueuedTransfer["operation"], name: string, destination: string) {
+  return operation === "move" ? t`Moving ${name} to ${destination}` : t`Copying ${name} to ${destination}`;
+}
+
 export function transferTitle(row: QueuedTransfer | TransferEvidence) {
   const request = "request" in row ? row.request : row;
   const name = displayName(request.targetName);
@@ -26,7 +30,7 @@ export function transferTitle(row: QueuedTransfer | TransferEvidence) {
   }
   if (row.result?.kind === "canceled") return name;
   if (row.result || "request" in row) return t`${destination}/${name}`;
-  return isMove ? t`Moving ${name} to ${destination}` : t`Copying ${name} to ${destination}`;
+  return activeTransferTitle(request.operation, name, destination);
 }
 
 export function outcome(result: TransferResult) {
@@ -51,12 +55,6 @@ export function outcome(result: TransferResult) {
 
 export function transferCount(count: number) {
   return t`${plural(count, { one: "# transfer", other: "# transfers" })}`;
-}
-
-export function compareSizes(incoming: number, existing: number) {
-  const next = formatSize(incoming);
-  const current = formatSize(existing);
-  return t`${next} vs. ${current}`;
 }
 
 export function transferred(completed: number, total: number | undefined) {

@@ -674,7 +674,7 @@
       "source": "Transfer not supported",
       "where": [
         "src/filesBrowser.tsx:153",
-        "src/transferText.ts:47"
+        "src/transferText.ts:51"
       ],
       "state": "draft",
       "translation": "지원하지 않는 전송"
@@ -683,7 +683,7 @@
       "source": "Transfer failed",
       "where": [
         "src/filesBrowser.tsx:154",
-        "src/transferText.ts:48"
+        "src/transferText.ts:52"
       ],
       "state": "draft",
       "translation": "전송 실패"
@@ -1199,7 +1199,7 @@
       "source": "Retry",
       "where": [
         "src/folderStatus.tsx:44",
-        "src/transferRow.tsx:220"
+        "src/transferRow.tsx:218"
       ],
       "state": "draft",
       "translation": "다시 시도"
@@ -1416,27 +1416,7 @@
         "src/transferRow.tsx:128"
       ],
       "state": "draft",
-      "translation": "‘{$destination}’ 파일이 이미 있습니다"
-    },
-    "RjjAs4FP": {
-      "source": {
-        "match": [
-          "operation"
-        ],
-        "move": "Move from {$source}",
-        "other": "Copy from {$source}"
-      },
-      "where": [
-        "src/transferRow.tsx:129"
-      ],
-      "state": "draft",
-      "translation": {
-        "match": [
-          "operation"
-        ],
-        "move": "‘{$source}’에서 이동",
-        "other": "‘{$source}’에서 복사"
-      }
+      "translation": "‘{$destination}’ 이미 있음"
     },
     "ZHUYqfH8": {
       "source": {
@@ -1447,7 +1427,7 @@
         "other": "Skip copying {$original} to {$existing}"
       },
       "where": [
-        "src/transferRow.tsx:130"
+        "src/transferRow.tsx:129"
       ],
       "state": "draft",
       "translation": {
@@ -1467,7 +1447,7 @@
         "other": "Copy {$original} to {$proposed}"
       },
       "where": [
-        "src/transferRow.tsx:131"
+        "src/transferRow.tsx:130"
       ],
       "state": "draft",
       "translation": {
@@ -1481,7 +1461,7 @@
     "Nx72z2Ol": {
       "source": "Stop Moving {$file}",
       "where": [
-        "src/transferRow.tsx:154"
+        "src/transferRow.tsx:152"
       ],
       "state": "draft",
       "translation": "‘{$file}’ 이동 중단"
@@ -1489,7 +1469,7 @@
     "Obfbwc5U": {
       "source": "Stop Copying {$file}",
       "where": [
-        "src/transferRow.tsx:154"
+        "src/transferRow.tsx:152"
       ],
       "state": "draft",
       "translation": "‘{$file}’ 복사 중단"
@@ -1497,7 +1477,7 @@
     "dly4gBLc": {
       "source": "Stopping…",
       "where": [
-        "src/transferRow.tsx:155",
+        "src/transferRow.tsx:153",
         "src/transferSidebar.tsx:98"
       ],
       "state": "draft",
@@ -1506,7 +1486,7 @@
     "55fSBNB1": {
       "source": "Finishing…",
       "where": [
-        "src/transferRow.tsx:157",
+        "src/transferRow.tsx:155",
         "src/transferSidebar.tsx:103"
       ],
       "state": "draft",
@@ -1515,7 +1495,7 @@
     "FA0aDS1l": {
       "source": "Preparing…",
       "where": [
-        "src/transferRow.tsx:158",
+        "src/transferRow.tsx:156",
         "src/transferSidebar.tsx:102"
       ],
       "state": "draft",
@@ -1524,7 +1504,7 @@
     "b_1P1DVK": {
       "source": "Renaming…",
       "where": [
-        "src/transferRow.tsx:159",
+        "src/transferRow.tsx:157",
         "src/transferSidebar.tsx:102"
       ],
       "state": "draft",
@@ -1533,7 +1513,7 @@
     "mu1gVrHM": {
       "source": "Not started",
       "where": [
-        "src/transferRow.tsx:198"
+        "src/transferRow.tsx:196"
       ],
       "state": "draft",
       "translation": "시작하지 않음"
@@ -1541,7 +1521,7 @@
     "pdHEroId": {
       "source": "Result unknown",
       "where": [
-        "src/transferRow.tsx:199"
+        "src/transferRow.tsx:197"
       ],
       "state": "draft",
       "translation": "결과를 알 수 없음"
@@ -1549,7 +1529,7 @@
     "6Uau97lH": {
       "source": "Skip",
       "where": [
-        "src/transferRow.tsx:204"
+        "src/transferRow.tsx:202"
       ],
       "state": "draft",
       "translation": "건너뛰기"
@@ -1557,7 +1537,7 @@
     "7L6E9JoD": {
       "source": "Keep Both",
       "where": [
-        "src/transferRow.tsx:213"
+        "src/transferRow.tsx:211"
       ],
       "state": "draft",
       "translation": "둘 다 유지"
@@ -1565,7 +1545,7 @@
     "rwaD8bBQ": {
       "source": "Dismiss {$file}",
       "where": [
-        "src/transferRow.tsx:224"
+        "src/transferRow.tsx:222"
       ],
       "state": "draft",
       "translation": "‘{$file}’ 닫기"
@@ -1573,7 +1553,7 @@
     "KWwRDwiJ": {
       "source": "The original file is unchanged.",
       "where": [
-        "src/transferRow.tsx:240"
+        "src/transferRow.tsx:238"
       ],
       "state": "draft",
       "translation": "원본 파일은 변경되지 않았습니다."
@@ -1581,7 +1561,7 @@
     "2hTAz7lb": {
       "source": "From {$original}/{$file}",
       "where": [
-        "src/transferRow.tsx:240"
+        "src/transferRow.tsx:238"
       ],
       "state": "draft",
       "translation": "원본 경로: {$original}/{$file}"
@@ -1614,8 +1594,8 @@
       "source": "Finished",
       "where": [
         "src/transferSidebar.tsx:101",
-        "src/transferText.ts:34",
-        "src/transferText.ts:36"
+        "src/transferText.ts:38",
+        "src/transferText.ts:40"
       ],
       "state": "draft",
       "translation": "완료"
@@ -1656,39 +1636,15 @@
       "source": "Invalid name",
       "where": [
         "src/transferText.ts:12",
-        "src/transferText.ts:46"
+        "src/transferText.ts:50"
       ],
       "state": "draft",
       "translation": "잘못된 이름"
     },
-    "QASI4ipD": {
-      "source": "Moved {$name} to {$destination}",
-      "where": [
-        "src/transferText.ts:25"
-      ],
-      "state": "draft",
-      "translation": "‘{$name}’ 파일을 ‘{$destination}’ 폴더로 이동함"
-    },
-    "OR0GzKzE": {
-      "source": "Copied {$name} to {$destination}",
-      "where": [
-        "src/transferText.ts:25"
-      ],
-      "state": "draft",
-      "translation": "‘{$name}’ 파일을 ‘{$destination}’ 폴더에 복사함"
-    },
-    "cjDw5dnI": {
-      "source": "{$destination}/{$name}",
-      "where": [
-        "src/transferText.ts:28"
-      ],
-      "state": "draft",
-      "translation": "{$destination}/{$name}"
-    },
     "e6tqfeRm": {
       "source": "Moving {$name} to {$destination}",
       "where": [
-        "src/transferText.ts:29"
+        "src/transferText.ts:20"
       ],
       "state": "draft",
       "translation": "‘{$name}’ 파일을 ‘{$destination}’ 폴더로 이동 중"
@@ -1696,15 +1652,39 @@
     "1ikg7m9X": {
       "source": "Copying {$name} to {$destination}",
       "where": [
-        "src/transferText.ts:29"
+        "src/transferText.ts:20"
       ],
       "state": "draft",
       "translation": "‘{$name}’ 파일을 ‘{$destination}’ 폴더에 복사 중"
     },
+    "QASI4ipD": {
+      "source": "Moved {$name} to {$destination}",
+      "where": [
+        "src/transferText.ts:29"
+      ],
+      "state": "draft",
+      "translation": "‘{$name}’ 파일을 ‘{$destination}’ 폴더로 이동함"
+    },
+    "OR0GzKzE": {
+      "source": "Copied {$name} to {$destination}",
+      "where": [
+        "src/transferText.ts:29"
+      ],
+      "state": "draft",
+      "translation": "‘{$name}’ 파일을 ‘{$destination}’ 폴더에 복사함"
+    },
+    "cjDw5dnI": {
+      "source": "{$destination}/{$name}",
+      "where": [
+        "src/transferText.ts:32"
+      ],
+      "state": "draft",
+      "translation": "{$destination}/{$name}"
+    },
     "aSRD_y8m": {
       "source": "Copied. Check the destination folder.",
       "where": [
-        "src/transferText.ts:34"
+        "src/transferText.ts:38"
       ],
       "state": "draft",
       "translation": "복사했습니다. 대상 폴더를 확인하십시오."
@@ -1712,7 +1692,7 @@
     "QLcuV-qy": {
       "source": "Moved. The destination changed.",
       "where": [
-        "src/transferText.ts:35"
+        "src/transferText.ts:39"
       ],
       "state": "draft",
       "translation": "이동했습니다. 대상이 변경되었습니다."
@@ -1720,7 +1700,7 @@
     "p6EWAMpI": {
       "source": "Moved. Check the destination.",
       "where": [
-        "src/transferText.ts:36"
+        "src/transferText.ts:40"
       ],
       "state": "draft",
       "translation": "이동했습니다. 대상을 확인하십시오."
@@ -1728,7 +1708,7 @@
     "ck9Gdt1m": {
       "source": "Name in use",
       "where": [
-        "src/transferText.ts:37"
+        "src/transferText.ts:41"
       ],
       "state": "draft",
       "translation": "이미 사용 중인 이름"
@@ -1736,7 +1716,7 @@
     "9NyAH99Q": {
       "source": "Skipped",
       "where": [
-        "src/transferText.ts:38"
+        "src/transferText.ts:42"
       ],
       "state": "draft",
       "translation": "건너뜀"
@@ -1744,7 +1724,7 @@
     "NnvXp5yz": {
       "source": "Stopped",
       "where": [
-        "src/transferText.ts:38"
+        "src/transferText.ts:42"
       ],
       "state": "draft",
       "translation": "중단됨"
@@ -1752,7 +1732,7 @@
     "J7z3aqFC": {
       "source": "Not enough space",
       "where": [
-        "src/transferText.ts:39"
+        "src/transferText.ts:43"
       ],
       "state": "draft",
       "translation": "저장 공간 부족"
@@ -1760,7 +1740,7 @@
     "v41fCmyf": {
       "source": "File not found",
       "where": [
-        "src/transferText.ts:40"
+        "src/transferText.ts:44"
       ],
       "state": "draft",
       "translation": "파일을 찾을 수 없음"
@@ -1768,7 +1748,7 @@
     "Wnsl_Vn1": {
       "source": "Not a regular file",
       "where": [
-        "src/transferText.ts:41"
+        "src/transferText.ts:45"
       ],
       "state": "draft",
       "translation": "일반 파일이 아님"
@@ -1776,7 +1756,7 @@
     "mKIRkfun": {
       "source": "The selected file was replaced.",
       "where": [
-        "src/transferText.ts:42"
+        "src/transferText.ts:46"
       ],
       "state": "draft",
       "translation": "선택한 파일이 대치되었습니다."
@@ -1784,7 +1764,7 @@
     "NVhKjxiX": {
       "source": "The source file changed.",
       "where": [
-        "src/transferText.ts:43"
+        "src/transferText.ts:47"
       ],
       "state": "draft",
       "translation": "원본 파일이 변경되었습니다."
@@ -1792,7 +1772,7 @@
     "SYfRc9qM": {
       "source": "Can’t move between disks",
       "where": [
-        "src/transferText.ts:44"
+        "src/transferText.ts:48"
       ],
       "state": "draft",
       "translation": "다른 디스크로 이동할 수 없음"
@@ -1800,7 +1780,7 @@
     "c8FlZy_D": {
       "source": "Can’t move into itself",
       "where": [
-        "src/transferText.ts:45"
+        "src/transferText.ts:49"
       ],
       "state": "draft",
       "translation": "자기 자신 안으로 이동할 수 없음"
@@ -1814,7 +1794,7 @@
         "other": "{$count} transfers"
       },
       "where": [
-        "src/transferText.ts:53"
+        "src/transferText.ts:57"
       ],
       "state": "draft",
       "translation": {
@@ -1824,18 +1804,10 @@
         "other": "전송 {$count}건"
       }
     },
-    "M-KRcH2T": {
-      "source": "{$next} vs. {$current}",
-      "where": [
-        "src/transferText.ts:59"
-      ],
-      "state": "draft",
-      "translation": "{$next} 대 {$current}"
-    },
     "lkmgh7vQ": {
       "source": "{$written} of {$size}",
       "where": [
-        "src/transferText.ts:66"
+        "src/transferText.ts:64"
       ],
       "state": "draft",
       "translation": "{$size} 중 {$written}"

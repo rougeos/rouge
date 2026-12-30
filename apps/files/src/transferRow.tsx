@@ -8,7 +8,7 @@ import { fileKind } from "./fileIcon.ts";
 import type { TransferAction } from "./useTransferWindow.ts";
 import type { TransferEvidence } from "./useTransfers.ts";
 import { isConfirmed, type QueuedTransfer } from "./transferQueue.ts";
-import { compareSizes, displayName, formatRate, location, outcome, transferred, transferTitle } from "./transferText.ts";
+import { activeTransferTitle, displayName, formatRate, location, outcome, transferred, transferTitle } from "./transferText.ts";
 
 //
 // Props.
@@ -118,15 +118,14 @@ function conflictText(row: QueuedTransfer, file: string, alternative: string | u
   const from = conflictFolder(row.source);
   const to = conflictFolder(row.destination);
   const target = displayName(row.targetName);
-  // A second collision can be on a name different from the original.
-  const source = row.name === row.targetName ? from.short : `${from.short}/${file}`;
+  const source = `${from.short}/${file}`;
   const original = `${from.full}/${file}`;
   const existing = `${to.full}/${target}`;
   const proposed = alternative && `${to.full}/${alternative}`;
   const destination = `${to.short}/${target}`;
   return {
-    title: t`${destination} already exists`,
-    status: t`${select(operation, { move: "Move", other: "Copy" })} from ${source}`,
+    title: activeTransferTitle(operation, source, to.short),
+    status: t`${destination} already exists`,
     skip: t`Skip ${select(operation, { move: "moving", other: "copying" })} ${original} to ${existing}`,
     keep: proposed && t`${select(operation, { move: "Move", other: "Copy" })} ${original} to ${proposed}`,
   };
@@ -150,7 +149,6 @@ export const TransferRow: FC<TransferRowProps> = props => {
   const choice = row && conflict && conflictText(row, file, alternative);
   const isStopped = result?.kind === "canceled" && !result.isSkipped;
   const original = location(source);
-  const sizes = result?.kind === "exists" && result.sizes;
   const action = operation === "move" ? t`Stop Moving ${file}` : t`Stop Copying ${file}`;
   const detail = row?.isCanceling ? t`Stopping…`
     : result ? outcome(result)
@@ -239,7 +237,6 @@ export const TransferRow: FC<TransferRowProps> = props => {
                 {alternative ? keepBothLabel(alternative)
                   : isStopped ? t`The original file is unchanged.` : t`From ${original}/${file}`}
               </Amount>
-              {sizes && <Speed>{compareSizes(sizes.incoming, sizes.existing)}</Speed>}
             </Details>
           </>
         )}
