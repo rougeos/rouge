@@ -34,8 +34,8 @@ const Pair = tiwi(Row)`
 `;
 
 const Caption = tiwi.text`
-  text-sm
-  text-secondary
+  text-xs
+  text-primary
 `;
 
 const Field = tiwi(Row)`
