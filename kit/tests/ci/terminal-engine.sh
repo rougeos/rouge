@@ -32,17 +32,5 @@ if [ ! -f "$work/out/lib/libghostty-vt.a" ]; then
   for f in zig.tar.xz vt.tar.gz vt-deps.tar.gz; do tar -C "$work" -xf "$work/$f"; done
   (cd "$work/libghostty-vt-1.1.0" && ZIG_GLOBAL_CACHE_DIR="$work/cache" "$work/$zig/zig" build --prefix "$work/out" --prefix-lib-dir lib \
     --system "$work/libghostty-vt-1.1.0-deps" -Demit-lib-vt -Dsimd=false -Dcpu=baseline -Dvt-features=-kitty-graphics -Doptimize=ReleaseSafe) >&2
-  # A member that says nothing of the stack makes GNU ld mark the whole module's executable: say
-  # it for the member, as the image's element does. A member may be named with a folder.
-  if [ "$(uname -s)" = Linux ]; then
-    (cd "$work/out/lib" && for member in $(ar t libghostty-vt.a | grep 'compiler_rt' || true); do
-      echo "terminal-engine: no executable stack for $member"
-      ar pP libghostty-vt.a "$member" > compiler_rt_noted.o
-      objcopy --add-section .note.GNU-stack=/dev/null --set-section-flags .note.GNU-stack=contents,readonly compiler_rt_noted.o
-      ar dP libghostty-vt.a "$member"
-      ar rs libghostty-vt.a compiler_rt_noted.o
-      rm compiler_rt_noted.o
-    done) >&2
-  fi
 fi
 echo "export KIT_VT_PREFIX=$work/out"
