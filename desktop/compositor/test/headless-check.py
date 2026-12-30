@@ -7570,6 +7570,10 @@ def late_pass(renderer, target, work):
         # at the refresh it is for, however late passes were waiting by. They wait by the longest of the
         # last passes, and less where one of those was slow: at 10.4 ms in place of 12.5, a set length of
         # 6 ms ended before its refresh, and nothing was too late (T2795).
+        if os.environ.get("MEASURE_PRE_MS"):
+            draw_for(int(os.environ["MEASURE_PRE_MS"]))
+            missed(1000)
+            draw_for(0)
         passes_wait()
         before = frames()
         long_ms = math.ceil(1000 / 60 - before["wait_us"] / 1000) + 1
