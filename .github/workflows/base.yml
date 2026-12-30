@@ -1608,6 +1608,14 @@ jobs:
         echo "initramfs_required=$req" | tee out/initramfs-variant.txt
         python3 -I os/tools/initramfs-check --required "$req" \
           --modules-dep /tmp/modules.dep --modules-builtin /tmp/modules.builtin --list out/initramfs-files-variant.txt /tmp/initramfs.img | tee -a out/initramfs-variant.txt
+        if [ "${VARIANT}" = "apple" ]; then
+          sudo podman run --rm localhost/rouge-test:unsigned sh -eu -c '
+            grep -qx "blacklist ane" /usr/lib/modprobe.d/50-rouge-apple.conf
+            [ -f /usr/lib/modules/*/kernel/drivers/accel/ane/ane.ko ]
+            [ ! -e /usr/lib/modules/*/kernel/drivers/accel/ane/ane_t6021.ko ]
+            ! grep -q "/accel/ane/ane_t6021\.ko" /usr/lib/modules/*/modules.dep
+          '
+        fi
     # For the publishing job (task T1877): what the two sources of firmware
     # hold, which the image it pushes is read against.
     - name: The firmware the image may hold
