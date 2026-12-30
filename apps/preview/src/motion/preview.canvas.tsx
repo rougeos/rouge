@@ -3,7 +3,7 @@
 import { entry } from "@rouge-kit/canvas";
 import { fake, Fakes, type Fake } from "@rouge-kit/react";
 import { Preview } from "./preview.tsx";
-import { usePreview, type PreviewDocument, type PreviewPage } from "./usePreview.ts";
+import { usePreview, type PreviewPage } from "./usePreview.ts";
 
 //
 // Constants.
@@ -112,6 +112,14 @@ const SMALL_IMAGE: readonly Fake[] = [
 const PDF: readonly Fake[] = [
   fake(usePreview, () => ({ document: { name: "Coastal prints.pdf", kind: "pdf", pages: PROOFS } })),
 ];
+const WIDE_PROOF = picture(840, 600, `
+  <rect width="840" height="600" fill="#fffaf0"/>
+  <path d="M40 40H800M40 560H800" stroke="#1e2436" stroke-width="2"/>
+  <svg x="40" y="62" width="760" height="476" viewBox="0 0 1440 900">${COAST[0]}</svg>
+`);
+const WIDE_PDF: readonly Fake[] = [
+  fake(usePreview, () => ({ document: { name: "Headland proofs.pdf", kind: "pdf", pages: [WIDE_PROOF, ...PROOFS.slice(1)] } })),
+];
 
 const LARGE = picture(1440, 900, COAST[2]);
 const LARGE_IMAGE: readonly Fake[] = [
@@ -136,9 +144,15 @@ export const Postcard = entry("View a small image", () => (
 
 export const Prints = entry("Read a PDF", () => (
   <Fakes fakes={PDF}>
-    <Preview testID="preview-pdf" />
+    <Preview availableSize={[920, 820]} testID="preview-pdf" />
   </Fakes>
-), stage(920, 620));
+), stage(536, 780));
+
+export const WidePrints = entry("Read a landscape PDF", () => (
+  <Fakes fakes={WIDE_PDF}>
+    <Preview availableSize={[920, 820]} testID="preview-wide-pdf" />
+  </Fakes>
+), stage(744, 572));
 
 export const Headland = entry("View a large image in Fit", () => (
   <Fakes fakes={LARGE_IMAGE}>

@@ -237,7 +237,6 @@ export const Preview: FC<PreviewProps> = props => {
                     zoom={zoom}
                     minZoom={MIN_SCALE}
                     maxZoom={MAX_SCALE}
-                    insets={isPDF ? 20 : 0}
                     startsAt={isPDF ? "top" : "center"}
                     testID={`${testID}-scroll`}
                     onSettled={state => {

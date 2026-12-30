@@ -6,6 +6,7 @@ import { t, Tr } from "@rouge-kit/intl";
 import { Image, type Zoom } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { PREVIEW_KEYMAP, PREVIEW_KEYS, PREVIEW_MENUS } from "../commands.ts";
+import { pdfContentSize } from "../pdfContentSize.ts";
 import { PreviewToolbar } from "./previewToolbar.tsx";
 import { usePreview } from "./usePreview.ts";
 
@@ -108,12 +109,17 @@ export const Preview: FC<PreviewProps> = props => {
   const pageWidth = current?.width ?? 0;
   const pageHeight = current?.height ?? 0;
 
-  // In the canvas the frame draws its own chrome. A real window's size is
-  // supplied by the host. Match Preview's minimum and default in package.json.
+  // Only the first page sizes the frame. The canvas supplies its own chrome
+  // and available room in place of the window host.
   const bar = barMetrics(useMetrics("large").height);
   const [maxWidth, maxHeight] = availableSize ?? [920, 620];
-  const width = Math.min(maxWidth, current && !isPDF ? Math.max(500, pageWidth + 2 * TOOLBAR_INSET) : 920);
-  const height = Math.min(maxHeight, current && !isPDF ? Math.max(320, pageHeight + bar.height + TOOLBAR_INSET) : 620);
+  const first = document?.pages[0];
+  const opening = isPDF && first ? pdfContentSize(first, {
+    width: maxWidth - 2 * TOOLBAR_INSET,
+    height: maxHeight - bar.height - TOOLBAR_INSET,
+  }) : first;
+  const width = Math.min(maxWidth, opening ? Math.max(500, opening.width + 2 * TOOLBAR_INSET) : 920);
+  const height = Math.min(maxHeight, opening ? Math.max(320, opening.height + bar.height + TOOLBAR_INSET) : 620);
   const atSize = current && !isPDF && pageWidth <= width - 2 * TOOLBAR_INSET
     && pageHeight <= height - bar.height - TOOLBAR_INSET;
   const [zoom, setZoom] = useState<Zoom>(atSize ? 1 : "fit");
@@ -198,7 +204,6 @@ export const Preview: FC<PreviewProps> = props => {
                     zoom={zoom}
                     minZoom={MIN_SCALE}
                     maxZoom={MAX_SCALE}
-                    insets={isPDF ? 20 : 0}
                     startsAt={isPDF ? "top" : "center"}
                     testID={`${testID}-scroll`}
                     onSettled={state => {

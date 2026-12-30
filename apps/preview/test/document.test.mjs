@@ -262,6 +262,84 @@ test("rapid page turns replace pending work for this window only", async t => {
   await other.close();
 });
 
+test("a portrait PDF sizes the window before drawing and a wide page keeps that size", async t => {
+  const { view, source, calls } = await fixture(t);
+  const window = { fit: undefined };
+  await view.show(1, source, undefined, window);
+  await until(() => calls.length === 1);
+  const original = { width: 600, height: 840, unit: "points" };
+  const contentSize = { width: 520, height: 728, isProportional: true };
+  await act(() => calls[0].onFacts({ format: "pdf", page: 1, pages: 2, original }));
+  assert.deepEqual(view.current, { kind: "loading", contentSize });
+  calls[0].resolve({ ...picture(1, 2), original });
+  await until(() => view.current.kind === "picture");
+  assert.deepEqual(view.current.contentSize, contentSize);
+  await view.show(2, source, undefined, window);
+  await until(() => calls.length === 2);
+  assert.deepEqual(view.current, { kind: "loading", contentSize });
+  assert.equal(calls[1].onFacts, undefined);
+  const wide = { width: 840, height: 600, unit: "points" };
+  calls[1].resolve({ ...picture(2, 2), original: wide });
+  await until(() => view.current.page === 2);
+  assert.deepEqual(view.current.original, wide);
+  assert.deepEqual(view.current.contentSize, contentSize);
+});
+
+test("without early facts a landscape PDF opens at the first page's proportions", async t => {
+  const { view, source, calls } = await fixture(t);
+  await view.show(1, source, undefined, { fit: undefined });
+  await until(() => calls.length === 1);
+  const original = { width: 840, height: 600, unit: "points" };
+  calls[0].resolve({ ...picture(1), original });
+  await until(() => view.current.kind === "picture");
+  assert.deepEqual(view.current.contentSize, { width: 728, height: 520, isProportional: true });
+});
+
+test("the window limit does not cap detail or size the next page's read", async t => {
+  const { view, source, calls } = await fixture(t);
+  const original = { width: 600, height: 840, unit: "points" };
+  const initial = { width: 600, height: 840 };
+  const fit = { width: 1040, height: 1456 };
+  await view.show(1, source, initial, { fit: undefined });
+  await until(() => calls.length === 1);
+  await act(() => calls[0].onFacts({ format: "pdf", page: 1, pages: 2, original }));
+  await view.show(1, source, initial, { fit });
+  assert.equal(calls[0].signal.aborted, true);
+  calls[0].resolve({ kind: "canceled" });
+  await until(() => calls.length === 2);
+  assert.deepEqual(calls[1].size, fit);
+  assert.equal(calls[1].onFacts, undefined);
+  calls[1].resolve({ ...picture(1, 2, fit.width, fit.height), original });
+  await until(() => view.current.kind === "picture");
+  assert.deepEqual(view.current.contentSize, { width: 520, height: 728, isProportional: true });
+  await view.show(2, source, initial, { fit });
+  await until(() => calls.length === 3);
+  assert.deepEqual(calls[2].size, initial);
+  assert.equal(calls[2].signal.aborted, false);
+});
+
+test("canceled or mismatched facts cannot size a new document", async t => {
+  const { view, source, otherSource, calls } = await fixture(t);
+  const window = { fit: undefined };
+  const facts = { format: "pdf", page: 1, pages: 2, original: { width: 410, height: 550, unit: "points" } };
+  await view.show(1, source, undefined, window);
+  await until(() => calls.length === 1);
+  await act(() => calls[0].onFacts({ ...facts, page: 2 }));
+  assert.equal(view.current.contentSize, undefined);
+  await act(() => calls[0].onFacts(facts));
+  assert.deepEqual(view.current.contentSize, { width: 410, height: 550, isProportional: true });
+  await view.show(1, otherSource, undefined, window);
+  assert.equal(calls[0].signal.aborted, true);
+  assert.deepEqual(view.current, { kind: "loading" });
+  calls[0].resolve(picture(1));
+  await until(() => calls.length === 2);
+  const image = picture(1, 1);
+  calls[1].resolve(image);
+  await until(() => view.current.kind === "picture");
+  await act(() => calls[0].onFacts(facts));
+  assert.deepEqual(view.current.contentSize, { width: 864, height: 540, isProportional: true });
+});
+
 test("a fitted resize waiting for its canceled read leaves room for another document", async t => {
   const { view, viewer, source, otherSource, calls, files } = await fixture(t);
   const other = viewer();
@@ -766,7 +844,7 @@ test("page and zoom changes request display pixels and never paint the prior PDF
   view.calls[0].resolve(first);
   await until(() => view.image());
   assert.equal(view.viewport().starts, "top");
-  assert.equal(view.viewport().inset, 20);
+  assert.equal(view.viewport().inset, 0);
   assert.equal(view.toolbar().count, 12);
   assert.equal(view.toolbar().scale, undefined);
   await view.settle("fit", 2 / 3);
