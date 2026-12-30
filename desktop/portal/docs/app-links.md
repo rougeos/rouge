@@ -2,7 +2,7 @@
 
 An app can have a kind of link of its own, such as `example://` ([D473](../../../decisions/D473-a-browser-may-lead-back-into-an-app.md)). Signing in through the browser ends in one, and it can carry the secret of the sign-in, so the wrong app must never get it. This page says who decides what (task T2596). The code is [`src/links/app.rs`](../src/links/app.rs).
 
-The question is drawn by the desktop's program (task T2813). Its look is to be the desktop's one Open With dialog, for files and for links (T2658): what is drawn now stands in for it.
+The question is drawn by the desktop's program (task T2813). It is the desktop's one Open With dialog, for files and for links (T2658).
 
 ## Who decides what
 
@@ -70,7 +70,7 @@ It implements `Card`.
 
 **What it is handed**
 
-How the list looks, and what each row shows, is the dialog's to decide: files and links share one list (T2658).
+The question is the dialog of Files; an ID is shown when names are the same.
 
 - The browser that asks, by its id, and the kind of link. Never the link.
 - Every app that declares the kind, each with **its name, its id and its source**, always all three, and whether it can be opened (`can_open`). A name is the app's own word and can be another's.
