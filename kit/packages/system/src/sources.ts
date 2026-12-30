@@ -622,8 +622,11 @@ function readAppRuns(json: unknown): AppRuns {
   return { runs, ends };
 }
 
-/** Written to, it ends the start named (`forceQuit`). */
-const runs: WritableSource<AppRuns, string> = { family: "units", name: "apps.runs", read: readAppRuns, write: (start) => ({ end: start }) };
+/** Written to, it ends the start named (`forceQuit`), or asks it to end (`askToEnd`). */
+const runs: WritableSource<AppRuns, string | { readonly start: string; readonly isGentle: true }> = {
+  family: "units", name: "apps.runs", read: readAppRuns,
+  write: (value) => (typeof value === "string" ? { end: value } : { end: value.start, gently: true }),
+};
 
 const copies: OwnSource<AppCopies> = {
   family: "copies", name: "apps.copies",

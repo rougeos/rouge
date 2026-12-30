@@ -9,7 +9,7 @@ export { readAppMenuRows } from "./appMenuRows.ts";
 export type { AppMenuRow } from "./appMenuRows.ts";
 export { startMenusReader } from "./menusReader.ts";
 export type { MenusReader, MenusReaderOptions } from "./menusReader.ts";
-export { forceQuit } from "./forceQuit.ts";
+export { askToEnd, forceQuit } from "./forceQuit.ts";
 export { quit } from "./quit.ts";
 export type { QuitAnswer, QuitAnswering } from "./quit.ts";
 export { openStatusMenu } from "./statusMenu.ts";
