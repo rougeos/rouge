@@ -1,7 +1,6 @@
 # A window that stays out of captures (T1139)
 
-**Status: which windows have a kept picture is decided (2026-12-27); how an app says no is a proposal. Nothing is
-built.** The compositor lets nothing capture the screen today **(R)**, so the word can be there before the first
+**Status: decided by the owner** ([D480](../../../decisions/D480-keeping-a-window-out-of-captures.md), 2026-12-30): way A below. The first step is being built (T2694). The compositor lets nothing capture the screen today **(R)**, so the word can be there before the first
 capture is.
 
 The owner, 2026-12-24: "For private windows: is there a mechanism on linux to exclude some surfaces from screenshots
@@ -122,11 +121,11 @@ and as passing, and we promise it to no other maker.
 **No protocol makes a browser say it.** Until Firefox or Chromium uses one, their private windows are safe in the kept
 pictures by the list, and in a recording by the person's own "Hide in Captures" alone.
 
-## With the owner
+## Decided on 2026-12-30
 
-1. The way for a protocol: A, B or C.
-2. Whether we may ask Firefox's makers to leave private windows out of the names, and speak in the public discussion.
-   Nothing has been written to either.
+1. The way for a protocol is A.
+2. Once it works here, Firefox's makers are asked to leave private windows out of the names, and we speak in the public
+   discussion. Nothing has been written to either.
 
 ## The order of work
 

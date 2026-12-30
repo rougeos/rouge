@@ -6,7 +6,7 @@ date: 2026-12-28
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D565]
 refines: [D113]
 specs:
   - specs/04-state-model.md
@@ -53,7 +53,7 @@ The owner took the recommendation and gave no further reason.
 
 ## Supersedes and superseded by
 
-Refines [D113](D113-before-sign-in.md): beside time sync and system updates, the setup of a new computer may have the network asked. Closes question Q117.
+Refines [D113](D113-before-sign-in.md): beside time sync and system updates, the setup of a new computer may have the network asked. Closes question Q117. Refined by [D565](D565-small-services-on-one-cloudflare-worker.md): the server is a Cloudflare Worker for now.
 
 ## Where the detail lives
 

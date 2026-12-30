@@ -395,7 +395,9 @@ The owner approved **Browse Home**, iteration 4 of T484, for the first version o
 
 **Decided in [D524](../decisions/D524-files-transfer-lifetime.md) (T799).** Files continues running when the last browser window closes. Restore its collapsed transfers in a dedicated window that cannot close while it is the only way to see the unfinished work. Show conflicts that need an answer. On explicit Quit, offer to finish before quitting or stop safely. If interrupted, report unfinished work on reopening without silently replaying it, overwriting a file or deleting the source.
 
-**Finishing during a database write (T2249, T2256, T2258).** In a trial, two copies finished while another writer held the database. Choosing Finish could close Files before it saved either result. The proposed fix keeps Files open through each result’s already scheduled retry, due after 100 ms. It never runs the copy again. Cancel Finish lets the saves proceed without quitting. A second refusal leaves the outcome uncertain on reopening. The trial used a simulated desktop host.
+**Closing the last window during a write (T2680, T2682).** Files registers Rename and New Folder with Kit before starting the write. A single report covers those edits and transfers across all windows. If Kit has already accepted Quit, Files starts no new edit. With only edits or result saves left, a normal Quit waits for them to finish. Stop applies to transfers.
+
+**Finishing during a database write (T2249, T2256, T2258, T2682).** When another writer holds the database, Files keeps the transfer result in its work report through the scheduled retry after 100 ms. This applies during normal operation and after choosing Finish. It never runs the copy again. Cancel Finish lets the saves proceed without quitting. A second refusal leaves the outcome uncertain on reopening. The checks used a simulated desktop host and a real database.
 
 **When the desktop ends the session (T2231, T2265).** Kit gives a database write already in progress up to four seconds to finish. Files normally gets an immediate refusal if another writer holds the lock. During the 100 ms wait to try saving again, Kit sees no active write. Session end cancels the timer even if the person chose Finish. The copy can then appear as uncertain on reopening.
 
@@ -403,7 +405,11 @@ In a trial with a simulated host, the proposed Finish change saved the result wh
 
 **Decided in [D550](../decisions/D550-files-transfer-window.md) (T797).** All transfers share one window. Close collapses the group into a summary at the foot of the Files sidebar. With no browser to receive the group, disable Close while work is unfinished. Reopen the same group from the sidebar. New transfers join it wherever it is, including while collapsed. A person can stop an individual copy but cannot split it out or collapse it separately.
 
-Keep the speed visible in the summary. Preserve the source, destination, progress and any question that needs an answer. Give a completed transfer the same space as a running transfer so the window stays the same size. Animate the progress bar between measured values without changing the reported speed or advancing past the latest byte count.
+Keep the speed visible in the summary. Preserve the source, destination, progress and any question that needs an answer. Animate the progress bar between measured values without changing the reported speed or advancing past the latest byte count. Center the regular × button that stops a copy on the bar, with equal spacing above and below the bar between the title and speed.
+
+**Decided in [D566](../decisions/D566-files-finished-transfers.md) (T797).** On success, show Finished briefly at the same row height, then remove the row. Close the transfer window or clear the sidebar summary when the last row goes away. Leave the files and saved results intact. Keep stopped copies, conflicts, warnings, failures and uncertain outcomes visible.
+
+**Under review in T797.** The preview allows three seconds to read Finished. The owner accepted the sidebar layout and is choosing the icon that brings the window back.
 
 T798 measures the rate from completed bytes over elapsed time. Count each transfer once. Distinguish measuring, stalled and finished. A full byte count can precede finalization. While the destination is finishing, show indeterminate progress and omit the rate and time remaining. Other active copies still contribute to the combined rate. Keep the total unknown while Files is still discovering items. Kit T804 covers the progress bar.
 

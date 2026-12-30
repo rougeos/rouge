@@ -268,6 +268,8 @@ pub struct Comp {
     pub reader_switch: crate::reader_switch::Switch,
     /// The words that are said where no reader runs (voice.rs).
     pub voice: crate::voice::Voice,
+    /// The volume keys where nobody is signed in (volume.rs).
+    pub volume: crate::volume::Volume,
     /// How each app is, for the shell's piece that shows it (apps.rs).
     pub apps: crate::apps::Apps,
 
@@ -688,6 +690,7 @@ impl Comp {
             reader: crate::reader::Reader::default(),
             reader_switch: crate::reader_switch::Switch::default(),
             voice: crate::voice::Voice::default(),
+            volume: Default::default(),
             apps: Default::default(),
             space,
             popups: PopupManager::default(),
@@ -2286,6 +2289,10 @@ impl Comp {
             let fate = if data.reader_switch.is_enabled() && crate::reader_switch::is_key(first, || crate::layout::letter_of(&keysym), held) {
                 switches_reader = true;
                 KeyFate::Dropped
+            } else if let Some(key) = first.and_then(crate::feed::SystemKey::from_sym).filter(|&key| data.volume_takes(key)) {
+                // Where nobody is signed in and the reader is on (volume.rs): as its keys, also on
+                // a dark screen.
+                KeyFate::System(key)
             } else if data.unused.only_lights && !is_locked {
                 KeyFate::Dropped
             } else if (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12).contains(&sym) {
@@ -2401,7 +2408,7 @@ impl Comp {
             match fate {
                 KeyFate::Vt => FilterResult::Intercept((sym - keysyms::KEY_XF86Switch_VT_1 + 1) as i32),
                 KeyFate::System(key) => {
-                    if data.feed_key(key, false) {
+                    if data.system_key(key, false) {
                         data.key_repeat_start(code, Repeats::System(key));
                     } else {
                         // No feed took it: no repeat of a press nobody saw.
@@ -2634,6 +2641,16 @@ impl Comp {
         !p.stopped && (!p.is_running() || self.feed_is_open(i))
     }
 
+    /// A system key that the compositor kept: for the volume here (volume.rs), or told to the piece
+    /// that has the keys (feed.rs). True when somebody took it.
+    fn system_key(&mut self, key: crate::feed::SystemKey, repeat: bool) -> bool {
+        if self.volume_takes(key) {
+            self.volume_key(key);
+            return true;
+        }
+        self.feed_key(key, repeat)
+    }
+
     /// A system key was pressed and told: if it is a level, it steps again
     /// after the keyboard's delay, then at its rate, while it is held; a press
     /// of another system key ends the repeat of the one before. It also ends
@@ -2666,7 +2683,7 @@ impl Comp {
                 return TimeoutAction::Drop;
             }
             let goes_on = match what {
-                Repeats::System(key) => state.feed_key(key, true),
+                Repeats::System(key) => state.system_key(key, true),
                 Repeats::Typed(key) => state.typing_repeats(key),
                 Repeats::Moves(by) => state.dock_move_step(by),
             };

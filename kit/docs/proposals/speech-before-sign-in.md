@@ -122,6 +122,7 @@ adds it.
 - One thread owns the socket. It takes the newest sentence and drops older ones. Connecting and writing give up after one second.
 - On failure: silence, one log line without words, and a new try at the next sentence. The socket unit restarts a voice that crashed.
 - A muted computer or no sound device gives silence. The volume keys work at the lock.
+- Where nobody is signed in and the reader is on, the compositor takes the volume keys itself (T2675): 5 percent a press, never below 30 (to be chosen by ear on a real computer), the mute key only unmutes, and each press says the figure. It runs `wpctl`, as in a person's session.
 
 ## 6. The pieces of the build, in order
 

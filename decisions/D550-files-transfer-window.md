@@ -1,12 +1,12 @@
 ---
 id: D550
 title: Keep all Files transfers in one window
-status: decided
+status: refined
 date: 2026-12-27
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D566]
 refines: [D518, D524]
 specs:
   - specs/16-files-app.md
@@ -16,7 +16,7 @@ specs:
 
 Files shows all transfers in one window that can collapse into the Files sidebar. Each new transfer joins the others where they are.
 
-**Status** — Decided on 27 December 2026 by the owner in T797.
+**Status** — Decided on 27 December 2026 by the owner in T797. Refined on 29 December 2026 by [D566](D566-files-finished-transfers.md).
 
 ## Context
 
@@ -34,7 +34,7 @@ The owner preferred one window and asked to remove the controls for splitting or
 
 Closing the transfer window collapses the group into the sidebar. If the last browser closes while work is unfinished, show the group in its own window and disable Close until there is a browser to return to. Stopping one copy still leaves other transfers running.
 
-A completed row keeps its space. A person can no longer arrange the progress of two copies in separate windows.
+A completed row keeps its space while it says Finished. [D566](D566-files-finished-transfers.md) sets when that row goes away. A person can no longer arrange the progress of two copies in separate windows.
 
 ## Relationship to earlier decisions
 
