@@ -2032,8 +2032,9 @@ except (ValueError, KeyError, TypeError):
 
 
 def t_screen_voice():
-    """G50 (task T2650): sound and voice at first setup and at the sign-in screen,
-    only while asked (os/tests/screen-voice-guest.py)."""
+    """G50 (tasks T2650, T2711): sound and voice at first setup and at the sign-in
+    screen, only while asked (os/tests/screen-voice-guest.py), and the screen
+    reader there (os/tests/screen-reader-guest.py)."""
     title = "Before sign-in there is sound and a voice only while the compositor asks"
     crit = ("A new computer starts into its setup; then, with an account made, the sign-in screen. At each, as its user: "
             "no program of sound runs and no socket of it listens, also after a start of any part by hand; "
@@ -2044,7 +2045,10 @@ def t_screen_voice():
             "and spoken to as the compositor does it, the first sentence is taken within 1 s, also with cold caches, and "
             "the voice says when each line is over; a start right after a stop wins, and speaks; the compositor "
             "killed while the voice speaks, nothing of sound stays; with the user's manager stopped, the screen killed is started again within 4 s, the sign-in screen is ready within 5 s, and the voice is ended once the manager answers again. Then a person signs in on the same machine: their sound starts by itself as "
-            "before, with a source to record from and the camera's library loaded")
+            "before, with a source to record from and the camera's library loaded. The screen reader: in first setup the two "
+            "units bring it and its words within 30 s, it reads a form's field, list and password's field, no letter of the "
+            "password is said or in the journal, its settings are in memory, and it ends when killed, stopped, with the voice "
+            "and with the compositor; at the sign-in screen its unit does not start")
     here = os.path.dirname(os.path.abspath(__file__))
     args = ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", *smbios_cred("rouge.test.greeter", "1"),
             "-audiodev", "none,id=g50", "-device", "intel-hda,id=g50", "-device", "hda-duplex,bus=g50.0,audiodev=g50"]
@@ -2052,8 +2056,8 @@ def t_screen_voice():
     t0 = time.time()
     v = vm(overlay("G50"), "G50", extra_args=args)
 
-    def guest(label, *words):
-        _, o = v.run(f"python3 -I /run/g50/screen-voice-guest.py {' '.join(words)} 2>&1 | tail -1", timeout=400)
+    def guest(label, *words, script="screen-voice-guest.py"):
+        _, o = v.run(f"python3 -I /run/g50/{script} {' '.join(words)} 2>&1 | tail -1", timeout=600)
         try:
             r = json.loads(o.strip().splitlines()[-1])
             checks.update({f"{label}: {k}": x is True for k, x in r["checks"].items()})
@@ -2071,10 +2075,13 @@ def t_screen_voice():
             return
         v.run("mkdir -p /run/g50 && chmod 755 /run/g50", check=True)
         push_file(v, os.path.join(here, "screen-voice-guest.py"), "/run/g50/screen-voice-guest.py")
+        push_file(v, os.path.join(here, "screen-reader-guest.py"), "/run/g50/screen-reader-guest.py")
         guest("first setup", "screen", "rouge-setup", "rouge-setup-first.service")
+        guest("reader in first setup", "screen", "rouge-setup", "rouge-setup-first.service", script="screen-reader-guest.py")
         v.run("NEWPASSWORD='g50-trial-12345' rouge-accounts create g50 --size 1G", check=True, timeout=300)
         v.run("systemctl stop rouge-setup-first.service && systemctl start rouge-greeter.service", check=True, timeout=120)
         guest("sign-in screen", "screen", "rouge-greeter", "rouge-greeter.service")
+        guest("reader at sign-in", "screen", "rouge-greeter", "rouge-greeter.service", script="screen-reader-guest.py")
         v.run("PASSWORD='g50-trial-12345' rouge-accounts signin g50 && rouge-session start g50", check=True, timeout=300)
         guest("a person", "person", "g50")
         v.poweroff()
@@ -2083,7 +2090,7 @@ def t_screen_voice():
         checks["ran to its end"] = False
     finally:
         v.stop()
-    ok = len(checks) >= 43 and all(checks.values())
+    ok = len(checks) >= 58 and all(checks.values())
     record("G50", title, crit, ok, f"took {time.time() - t0:.0f} s\nchecks: {checks}\n" + "\n".join(ev))
 
 

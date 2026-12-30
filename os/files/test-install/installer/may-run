@@ -68,6 +68,13 @@ rouge-voice-pipewire.service
 rouge-voice-pulse.socket
 rouge-voice-pulse.service
 rouge-voice-wireplumber.service
+# the screen's message bus, and the screen reader while the screen asks (rouge-reader.socket)
+rouge-reader.slice
+rouge-reader.socket
+rouge-reader@.service
+rouge-screen-reader.service
+rouge-reader-bus.socket
+rouge-reader-bus.service
 rouge-start-gate@.service
 # what it means when that screen cannot be shown
 rouge-setup-screen-failed.service

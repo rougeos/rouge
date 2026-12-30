@@ -43,5 +43,9 @@ config:
   - install -Dm644 -t "%{install-root}%{unitdir}" installer/rouge-stick.target installer/rouge-installer.socket installer/rouge-installer.service installer/rouge-installer-test.service installer/rouge-setup-screen-failed.service
   # Sound and voice on the stick (task T2650).
   - install -Dm644 -t "%{install-root}%{unitdir}" installer/rouge-voice.socket installer/rouge-voice.service installer/rouge-voice-pipewire.socket installer/rouge-voice-pipewire.service installer/rouge-voice-pulse.socket installer/rouge-voice-pulse.service installer/rouge-voice-wireplumber.service installer/rouge-voice.slice
+  # The screen reader on the stick (task T2711): system units, and a message bus of the screen's session.
+  - install -Dm644 -t "%{install-root}%{unitdir}" installer/rouge-reader.slice installer/rouge-reader.socket installer/rouge-reader@.service installer/rouge-screen-reader.service installer/rouge-reader-bus.socket installer/rouge-reader-bus.service
+  - install -Dm644 installer/reader-bus.conf "%{install-root}%{datadir}/rouge/reader-stick/bus.conf"
+  - install -Dm644 installer/org.a11y.Bus.service "%{install-root}%{datadir}/rouge/reader-stick/services/org.a11y.Bus.service"
   # HOME of the voice's four services: empty, and root's.
   - install -d "%{install-root}%{datadir}/rouge/voice/empty"

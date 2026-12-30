@@ -1,0 +1,69 @@
+# The screen reader on the installer's stick (task T2711), as the person's unit
+# (os/files/reader/rouge-screen-reader.service): a system unit of the same name,
+# run as rouge-setup, for as long as a connection to rouge-reader.socket lasts.
+# Its settings and state are in memory and go with it.
+[Unit]
+Description=Screen reader on the stick
+ConditionKernelCommandLine=rouge.installer=1
+StopWhenUnneeded=yes
+StartLimitIntervalSec=0
+Requires=rouge-reader-bus.socket
+Wants=rouge-voice.socket
+After=rouge-reader-bus.socket rouge-voice.socket
+# A caller that calls without pause causes one start a second at most (os/docs/service.md).
+Wants=rouge-start-gate@rouge-screen-reader.service
+After=rouge-start-gate@rouge-screen-reader.service
+
+[Service]
+Type=notify-reload
+User=rouge-setup
+Slice=rouge-reader.slice
+ExecStart=/usr/bin/python3 -I /usr/bin/orca
+Restart=no
+WatchdogSec=10
+KillMode=control-group
+TimeoutStopSec=1
+SendSIGKILL=yes
+RuntimeDirectory=rouge-screen-reader
+RuntimeDirectoryMode=0700
+Environment=HOME=/run/rouge-screen-reader XDG_RUNTIME_DIR=/run/rouge-screen-reader
+Environment=XDG_CONFIG_HOME=/run/rouge-screen-reader/config XDG_DATA_HOME=/run/rouge-screen-reader/data XDG_CACHE_HOME=/run/rouge-screen-reader/cache
+Environment=GSETTINGS_BACKEND=keyfile GDK_BACKEND=wayland
+# The screen's compositor listens under this name (rouge-setup-screen.service).
+Environment=WAYLAND_DISPLAY=/run/user/855/wayland-rouge
+Environment=SPEECHD_ADDRESS=unix_socket:/run/rouge-voice/speech-dispatcher/speechd.sock SPEECHD_CMD=/usr/bin/false
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/rouge-reader/bus
+Environment=XDG_DATA_DIRS=/usr/share XDG_CONFIG_DIRS=/etc/xdg
+WorkingDirectory=/
+UMask=0077
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+# The installer's service answers rouge-setup, for the screen's program alone: not for this one.
+InaccessiblePaths=-/run/rouge-installer
+ReadOnlyPaths=/run
+ReadWritePaths=/run/rouge-screen-reader
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @aio
+SystemCallErrorNumber=EPERM
+# It holds what is on the screen: no core file.
+LimitCORE=0
+TasksMax=64
+MemoryMax=256M
+MemorySwapMax=0
+# Short of memory, it is ended before the installation is.
+OOMScoreAdjust=500

@@ -1,9 +1,14 @@
 # The screen reader, Orca, for the person at the screen (task T2423, D478;
-# os/docs/screen-reader.md). A user unit that nothing starts: the desktop's
-# key will (T2603). Outside every app's sandbox, with no network.
+# os/docs/screen-reader.md). A user unit that the compositor alone starts
+# (T2603): in a person's session and in a new computer's first setup (T2711).
+# Outside every app's sandbox, with no network.
 [Unit]
 Description=Screen reader
-PartOf=graphical-session.target
+# The sign-in screen speaks with words of its own.
+ConditionUser=!rouge-greeter
+# In first setup it ends with the voice too: the setup's unit stops that
+# target when its compositor ends. A person's session never starts it.
+PartOf=graphical-session.target rouge-voice.target
 Wants=at-spi-dbus-bus.service speech-dispatcher.socket
 After=graphical-session.target at-spi-dbus-bus.service speech-dispatcher.socket
 StartLimitIntervalSec=0

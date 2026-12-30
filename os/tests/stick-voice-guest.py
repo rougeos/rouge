@@ -1,4 +1,4 @@
-"""I9's rows on sound and voice on the installer's stick (task T2650). As os/tests/stick-guest.py: the TEST
+"""I9's rows on sound, voice and the screen reader on the installer's stick (tasks T2650, T2711). As os/tests/stick-guest.py: the TEST
 stick runs it as root from the system credential rouge.test, on a machine with 1 GiB of memory, a sound card
 and one empty disk (serial i9-v). It prints one line a check, "I9 <key> ok|FAIL: what", and "I9 end" last,
 then switches the machine off.
@@ -259,6 +259,257 @@ def installed(client=None):
             "slice peak MiB": mib(shown(SLICE, "MemoryPeak")) if client else 0}
 
 
+# The screen reader (task T2711): the desktop's compositor is played by a client of the reader's socket.
+READER = "rouge-screen-reader.service"
+READER_SOCKET = "/run/rouge-reader/reader.sock"
+BUS = "/run/rouge-reader/bus"
+READER_UNITS = ("rouge-reader.socket", "rouge-reader-bus.socket", "rouge-reader-bus.service", READER)
+VOICE_LOG = "/run/rouge-voice-speech/speech-dispatcher.log"
+FORM_ORDERS = "/run/rouge-test-form"
+# Typed into the password's field, a letter at a time: none of these letters is in a word the form or Orca says alone.
+MARKER = "zqxjvk"
+# Connects, says so, and says when the other end closes. Killing it is the compositor closing.
+LINE = r'''
+import socket, sys, time
+s = socket.socket(socket.AF_UNIX)
+s.settimeout(600)
+s.connect(sys.argv[1])
+print("on", flush=True)
+while s.recv(64):
+    pass
+print("eof", flush=True)
+time.sleep(600)
+'''
+# A form of a plain field, a list and a password's field, which does what a line of the FIFO says.
+FORM = r'''
+import os, sys
+import gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import GLib, Gtk
+w = Gtk.Window(title="Trial form")
+w.set_decorated(False)
+box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+fields = {}
+for key, name in (("plain", "Your name"), ("secret", "Password")):
+    fields[key] = Gtk.Entry()
+    fields[key].get_accessible().set_name(name)
+    box.add(Gtk.Label(label=name))
+    box.add(fields[key])
+fields["secret"].set_visibility(False)
+fields["list"] = Gtk.ComboBoxText()
+fields["list"].append_text("Portuguese")
+fields["list"].set_active(0)
+box.add(fields["list"])
+w.add(box)
+w.show_all()
+
+def command(fd, _):
+    for line in os.read(fd, 4096).decode().split("\\n"):
+        word, _, rest = line.partition(" ")
+        if word == "focus":
+            fields[rest].grab_focus()
+        elif word == "type":
+            entry = fields["secret"]
+            at = entry.get_position()
+            entry.insert_text(rest, at)
+            entry.set_position(at + 1)
+    return True
+
+GLib.io_add_watch(os.open(sys.argv[1], os.O_RDWR | os.O_NONBLOCK), GLib.IO_IN, command)
+Gtk.main()
+'''
+
+
+class Line:
+    def __init__(self):
+        self.p = subprocess.Popen([*AS, "python3", "-I", "-c", LINE, READER_SOCKET], stdout=subprocess.PIPE, text=True)
+        self.words = []
+        threading.Thread(target=lambda: self.words.extend(w.strip() for w in self.p.stdout), daemon=True).start()
+
+    def closed(self):
+        return "eof" in self.words
+
+    def end(self):
+        self.p.kill()
+        self.p.wait()
+
+
+def reader_processes():
+    uid = int(sh("id", "-u", "rouge-setup").stdout)
+    found = []
+    for pid in filter(str.isdigit, os.listdir("/proc")):
+        try:
+            if os.stat(f"/proc/{pid}").st_uid != uid:
+                continue
+            with open(f"/proc/{pid}/cmdline", "rb") as f:
+                if b"/usr/bin/orca" in f.read().split(b"\0"):
+                    found.append(pid)
+        except OSError:
+            continue
+    return found
+
+
+def reader_gone():
+    return not reader_processes() and states((READER,))[READER] in ("inactive", "failed")
+
+
+def heard_lines():
+    try:
+        with open(VOICE_LOG, errors="replace") as f:
+            return [re.sub(r"<[^<>]*>", "", l.split("Command sent to output module: |<speak>", 1)[1]).strip()
+                    for l in f if "Command sent to output module: |<speak>" in l]
+    except OSError:
+        return []
+
+
+def hear(pattern, since=0, seconds=30):
+    return until(lambda: any(re.search(pattern, l, re.I) for l in heard_lines()[since:]), seconds)
+
+
+def order(line):
+    try:
+        fd = os.open(FORM_ORDERS, os.O_WRONLY | os.O_NONBLOCK)
+        os.write(fd, f"{line}\n".encode())
+        os.close(fd)
+    except OSError:
+        pass
+
+
+def log_the_voice():
+    """A drop-in that makes the voice write down what it is given to say. It takes the voice's next start."""
+    with open("/usr/lib/systemd/system/rouge-voice.service") as f:
+        line = next(l.strip() for l in f if l.startswith("ExecStart="))
+    os.makedirs("/run/systemd/system/rouge-voice.service.d", exist_ok=True)
+    with open("/run/systemd/system/rouge-voice.service.d/i9-log.conf", "w") as f:
+        f.write(f"[Service]\nExecStart=\n{line} -l 5 -L /run/rouge-voice-speech\n")
+    sh("systemctl", "daemon-reload")
+
+
+def reader_on():
+    """A connection to the reader's socket, and the seconds until its first words."""
+    since, began = len(heard_lines()), time.monotonic()
+    line = Line()
+    took = hear("screen reader on", since, 90)
+    return line, None if took is None else round(time.monotonic() - began, 2)
+
+
+def reader_rows():
+    say("reader: before the ask it does not run", reader_gone() and active("rouge-reader.socket")
+        and states(("rouge-reader-bus.service",))["rouge-reader-bus.service"] == "inactive",
+        f"{states(READER_UNITS)}; {reader_processes()}")
+    log_the_voice()
+    before = memory()
+    line, first = reader_on()
+    say("reader: a connection starts it and it speaks", first is not None and active(READER) and not line.closed(),
+        f"first words {first} s after the connection; {states(READER_UNITS)}")
+
+    with open("/run/rouge-test-form.py", "w") as f:
+        f.write(FORM)
+    os.chmod("/run/rouge-test-form.py", 0o644)
+    os.mkfifo(FORM_ORDERS)
+    uid = int(sh("id", "-u", "rouge-setup").stdout)
+    os.chown(FORM_ORDERS, uid, uid)
+    since = len(heard_lines())
+    form = subprocess.Popen([*AS, "env", "-i", "PATH=/usr/bin:/bin", "HOME=/run/user/855", "XDG_RUNTIME_DIR=/run/user/855",
+                             "WAYLAND_DISPLAY=wayland-rouge", "GDK_BACKEND=wayland",
+                             f"DBUS_SESSION_BUS_ADDRESS=unix:path={BUS}", "python3", "-I", "/run/rouge-test-form.py",
+                             FORM_ORDERS], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    time.sleep(8)
+    order("focus secret")
+    time.sleep(2)
+    order("focus plain")
+    named = hear("your name", since) is not None
+    order("focus list")
+    listed = hear("portuguese", since) is not None
+    mark = len(heard_lines())
+    order("focus secret")
+    secret = hear("password", mark) is not None
+    for letter in MARKER:
+        order(f"type {letter}")
+        time.sleep(1)
+    order("focus plain")
+    time.sleep(1)
+    order("focus secret")
+    time.sleep(5)
+    lines = heard_lines()[since:]
+    say("reader: a form is read, its field, list and password's field by name", named and listed and secret,
+        f"form {form.poll()}: {lines[-12:]}")
+    said = [l for l in lines if MARKER in l.lower() or l.strip().lower() in set(MARKER)]
+    journal = sh("journalctl", "-b", "--no-pager", "-o", "cat").stdout
+    say("reader: nothing of the password is said or in the journal", secret and not said and MARKER not in journal
+        and len(journal) > 1000, f"said with a letter: {said}; in the journal: {MARKER in journal}; {lines[-6:]}")
+    form.kill()
+    form.wait()
+
+    print(f"I9 voice: memory with the screen, the reader and the voice up: available {memory()} of "
+          f"{memory('MemTotal')} MiB (was {before}); reader {mib(shown(READER, 'MemoryCurrent'))}, its slice "
+          f"{mib(shown('rouge-reader.slice', 'MemoryCurrent'))}, the voice's {mib(shown(SLICE, 'MemoryCurrent'))}", flush=True)
+    bus = sh(*AS, "env", "-i", f"DBUS_SESSION_BUS_ADDRESS=unix:path={BUS}", "busctl", "--user", "list", "--no-legend")
+    names = sorted(l.split()[0] for l in bus.stdout.splitlines() if l and not l.startswith(":"))
+    other = {}
+    for path in (READER_SOCKET, BUS):
+        r = sh("setpriv", "--reuid=65534", "--regid=65534", "--clear-groups", "python3", "-I", "-c",
+               f"import socket; socket.socket(socket.AF_UNIX).connect({path!r})")
+        other[path] = (r.stderr.strip().splitlines() or ["connected"])[-1]
+    say("reader: the sockets are the screen's alone", all(a.startswith("PermissionError") for a in other.values())
+        and {os.stat(p).st_uid for p in other} == {uid}, f"{other}; names on the bus: {names}")
+    with open(MAY_RUN) as f:
+        may = {l.strip() for l in f if l.strip() and not l.startswith("#")}
+    running = sh("systemctl", "list-units", "--state=active,activating,reloading",
+                 "--type=service,socket,timer,path,swap,automount", "--plain", "--no-legend").stdout
+    others = [u for l in running.splitlines() if l.split() for u in [l.split()[0]]
+              if u not in may and not ("@" in u and f"{u.split('@')[0]}@.{u.rpartition('.')[2]}" in may)]
+    say("reader: only what may run", READER in running and not others, f"not listed: {others}")
+
+    reached = sh("nsenter", "-t", shown(READER, "MainPID"), "-m", *AS[:], "python3", "-I", "-c",
+                 f"import socket; socket.socket(socket.AF_UNIX).connect({INSTALLER!r})")
+    say("reader: it cannot reach the installer's service", reached.returncode != 0 and "Error" in reached.stderr,
+        reached.stderr.strip()[-200:] or "connected")
+
+    second = Line()
+    refused = until(second.closed, 10)
+    say("reader: a second connection is closed at once", refused is not None and not line.closed() and active(READER),
+        f"closed after {refused} s")
+    second.end()
+
+    line.end()
+    ended = until(reader_gone, 15)
+    voice = until(nothing, 30)
+    say("reader: closing the connection ends it, and the voice after it", ended is not None and voice is not None,
+        f"reader gone after {ended} s, the voice {voice} s after that; {states(READER_UNITS)}")
+
+    line, again = reader_on()
+    was = shown(READER, "MainPID")
+    # Off and on again at once, as a person who presses the keys twice does.
+    line.end()
+    line = Line()
+    tries = 1
+    while until(line.closed, 1.5) is not None and tries < 5:
+        line.end()
+        line, tries = Line(), tries + 1
+    renewed = until(lambda: shown(READER, "MainPID") not in ("0", was) and active(READER), 60)
+    say("reader: off and on again at once gives a new one", again is not None and renewed is not None,
+        f"after {tries} connections, {renewed} s; {states(READER_UNITS)}")
+
+    pid = int(shown(READER, "MainPID") or 0)
+    if pid > 1:
+        os.kill(pid, 9)
+    eof = until(line.closed, 10)
+    say("reader: its end closes the connection", pid > 1 and eof is not None and reader_gone(),
+        f"closed after {eof} s; {states(READER_UNITS)}")
+    line.end()
+
+    line, _ = reader_on()
+    pid = int(shown(SCREEN, "MainPID") or 0)
+    if pid > 1:
+        os.kill(pid, 9)
+    line.end()  # the kernel closes the compositor's connection with its process
+    gone = until(lambda: reader_gone() and nothing(), 30)
+    back = until(lambda: active(SCREEN) and int(shown(SCREEN, "MainPID") or 0) not in (0, pid), 60)
+    say("reader: when the compositor dies, neither reader nor voice stays", pid > 1 and gone is not None and back is not None,
+        f"gone after {gone} s; a new compositor after {back} s; {states(READER_UNITS)}")
+
+
 def killed_for_memory():
     return [l for l in sh("dmesg").stdout.splitlines() if "Out of memory" in l or "oom-kill" in l]
 
@@ -408,15 +659,21 @@ def main():
     print(f"I9 voice: measured, not a check: around the five seconds (pause s, asks, first answer s, line said s): {rows}", flush=True)
     say("nothing is left once nobody speaks", until(nothing, 30) is not None, json.dumps(left()))
 
+    reader_rows()
+
     quiet = installed()
     say("installed with no voice on 1 gib", quiet["state"] == "installed", json.dumps(quiet))
+    line, _ = reader_on()
     client = Client()
     loud = installed(client)
+    loud["reader still up"] = active(READER) and not line.closed()
     ends = killed_for_memory()
-    say("installed while the voice speaks on 1 gib", loud["state"] == "installed" and loud["lines said"] > 0 and not ends,
+    say("installed while the reader is on and the voice speaks on 1 gib",
+        loud["state"] == "installed" and loud["lines said"] > 0 and loud["reader still up"] and not ends,
         f"{json.dumps(loud)}; ended for memory: {ends[-5:]}")
     client.end()
-    say("switched off with the voice gone", until(nothing, 30) is not None, json.dumps(left()))
+    line.end()
+    say("switched off with the voice gone", until(nothing, 30) is not None and reader_gone(), json.dumps(left()))
 
 
 try:

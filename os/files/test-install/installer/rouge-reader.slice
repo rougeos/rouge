@@ -1,0 +1,10 @@
+# What the screen reader on the stick may take of a small computer's memory:
+# the reader, its message bus and the accessibility bus (task T2711). The
+# voice has a limit of its own (rouge-voice.slice).
+[Unit]
+Description=Screen reader on the stick
+
+[Slice]
+MemoryMax=384M
+MemorySwapMax=0
+TasksMax=128

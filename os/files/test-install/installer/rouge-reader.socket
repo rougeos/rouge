@@ -1,0 +1,22 @@
+# The screen reader on the installer's stick (task T2711;
+# os/docs/screen-reader.md). The stick has no user manager, so it is a system
+# unit of rouge-setup's. The screen's compositor turns it on by connecting here
+# and off by closing; a connection that ends says that the reader is gone.
+[Unit]
+Description=Screen reader on the stick (socket)
+ConditionKernelCommandLine=rouge.installer=1
+
+[Socket]
+ListenStream=/run/rouge-reader/reader.sock
+DirectoryMode=0755
+SocketUser=rouge-setup
+SocketMode=0600
+RemoveOnStop=yes
+# One at a time: the reader is on or off. A second connection is closed at once.
+Accept=yes
+MaxConnections=1
+# A burst of calls never closes it (os/docs/service.md).
+TriggerLimitIntervalSec=0
+FlushPending=yes
+PollLimitIntervalSec=1s
+PollLimitBurst=50

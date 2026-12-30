@@ -1,0 +1,39 @@
+# One connection to rouge-reader.socket (task T2711): the screen reader runs
+# while it lasts. cat ends when the other side closes; the reader's end stops
+# this unit, which closes the connection.
+[Unit]
+Description=Screen reader on the stick (connection)
+ConditionKernelCommandLine=rouge.installer=1
+CollectMode=inactive-or-failed
+BindsTo=rouge-screen-reader.service
+After=rouge-screen-reader.service
+
+[Service]
+User=rouge-setup
+Slice=rouge-reader.slice
+ExecStart=/usr/bin/cat
+StandardInput=socket
+StandardOutput=null
+StandardError=journal
+# Off means off now: the next connection gets a reader started anew.
+ExecStopPost=-+/usr/bin/systemctl --no-block stop rouge-screen-reader.service
+TimeoutStopSec=2
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadOnlyPaths=/run
+# The installer's service answers rouge-setup, for the screen's program alone: not for this one.
+InaccessiblePaths=-/run/rouge-installer
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @aio
+SystemCallErrorNumber=EPERM
+LimitCORE=0

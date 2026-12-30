@@ -1,6 +1,6 @@
 # The screen reader
 
-Orca reads the screen aloud (task T2423, D478). It is a program of the person's session, outside every app's sandbox, started by the user unit `rouge-screen-reader.service` and by nothing else. Nothing starts that unit yet: the desktop's key will (T2603). TEST/dev image only until then (`os/files/product-absent`).
+Orca reads the screen aloud (task T2423, D478). It is a program of the person's session, outside every app's sandbox, started by the user unit `rouge-screen-reader.service`, and on the installer's stick by a system unit of the same name. The desktop's keys start it (T2603). TEST/dev image only for now (`os/files/product-absent`).
 
 ## Parts
 
@@ -74,6 +74,37 @@ close it                                                       # 5 s after the l
 - **No right is given.** `rouge-setup` may start and stop no unit, and no polkit runs on the stick. A polkit rule for this one target would have needed `polkitd` on the stick, and every action it grants by default to a session with it.
 - The same outputs-only settings and level as above. The screen's unit names the socket in `ROUGE_VOICE_SOCKET`. The volume is set with `wpctl` and `PIPEWIRE_RUNTIME_DIR=/run/rouge-voice`: the screen's own runtime folder has no sound server.
 - A compositor that dies closes its connection, and that ends the voice.
-- Image test I9 runs the stick on a computer with 1 GiB of memory, with sound (`os/tests/stick-voice-guest.py`).
+- Image test I9 runs the stick on a computer with 1 GiB of memory, with sound (`os/tests/stick-voice-guest.py`), and tries the reader there.
 
-No sandboxed app is given the voice: the folder of its socket is not on the short list of names under the runtime folder ([flatpak-ceiling.md](flatpak-ceiling.md)). Image test G47 tries it with an app that asks, G50 tries sound at both screens (`os/tests/screen-voice-guest.py`).
+## The reader in first setup
+
+Setup is forms with lists and fields and nobody's data, so the reader itself runs there (T2603, T2711). The compositor, in `rouge-setup`'s own user manager:
+
+```
+systemctl --user start rouge-voice.target rouge-screen-reader.service    # on; returns once the reader is ready
+systemctl --user stop rouge-screen-reader.service                        # off; stopping the target ends both
+```
+
+It is the same unit as a person's. It is also part of `rouge-voice.target`, so the setup unit's stop of that target, when its compositor ends, ends the reader too. At the sign-in screen the unit refuses to start (`ConditionUser=!rouge-greeter`).
+
+`rouge-setup` has no home to write in. Its user manager is told to keep state and cache folders under `/run/user/855` (`50-rouge-setup-user.conf`), so the reader's settings are in memory and nothing of it reaches the machine area.
+
+## The reader on the installer's stick
+
+The stick has no user manager, so the reader is a system unit of `rouge-setup`, started as the voice is there, by a connection (`os/files/test-install/installer/rouge-reader*`, only with `rouge.installer=1`):
+
+```
+connect to /run/rouge-reader/reader.sock    # starts the reader, and the voice with its first words
+close it                                    # ends the reader; the voice ends 5 s later
+the other end closes                        # the reader is gone
+```
+
+Nothing is sent on the connection. One is held at a time; a second is closed at once. Each connection gets a reader started anew.
+
+The stick also has a message bus of its own for the screen's session, `/run/rouge-reader/bus`, started by its first connection. The screen's unit names it in `DBUS_SESSION_BUS_ADDRESS`, and the reader's socket in `ROUGE_READER_SOCKET`. Only its own user may connect, and the one service it can start is the accessibility bus. The compositor serves the reader's keys on it, and the setup's program finds the accessibility bus there.
+
+With no user manager, the compositor knows the reader by the system unit: the system manager's `MainPID` for `rouge-screen-reader.service`. The screen's Wayland socket has a fixed name, `wayland-rouge`, which the reader's unit names.
+
+The reader, the bus and the accessibility bus have one limit (`rouge-reader.slice`: 384 MiB, no swap, 128 tasks) and no network, and the installer's service, which answers `rouge-setup`, is hidden from all of them. No right is given: `rouge-setup` starts and stops no unit.
+
+No sandboxed app is given the voice: the folder of its socket is not on the short list of names under the runtime folder ([flatpak-ceiling.md](flatpak-ceiling.md)). Image test G47 tries it with an app that asks, G50 tries sound at both screens (`os/tests/screen-voice-guest.py`), and the reader at both (`os/tests/screen-reader-guest.py`): in setup it reads a form of a field, a list and a password's field. A password's field is read by its name and its dots, never a letter. No key is pressed in these tests, so what the reader echoes of typed keys is not shown there.

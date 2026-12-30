@@ -62,6 +62,7 @@ config:
   - install -Dm644 60-rouge-voice.conf "%{install-root}%{indep-libdir}/systemd/user/wireplumber.service.d/60-rouge-voice.conf"
   - install -Dm644 70-rouge-voice.conf "%{install-root}%{indep-libdir}/systemd/user/speech-dispatcher.service.d/70-rouge-voice.conf"
   - install -Dm644 -t "%{install-root}%{indep-libdir}/systemd/user" rouge-voice.target rouge-voice-asked.service
+  - install -Dm644 50-rouge-setup-user.conf "%{install-root}%{indep-libdir}/systemd/system/user@855.service.d/50-rouge-setup-user.conf"
   - |
     for u in rouge-greeter rouge-setup; do
       install -Dm644 voice/screen-user "%{install-root}%{datadir}/rouge/voice/screen-users/$u"

@@ -31,6 +31,8 @@ Environment=XCURSOR_THEME=rouge XCURSOR_SIZE=24
 Environment=ROUGE_SETUP=stick
 # Where the voice listens on the stick (task T2650; rouge-voice.socket): a connection starts it.
 Environment=ROUGE_VOICE_SOCKET=/run/rouge-voice/speech-dispatcher/speechd.sock
+# The screen reader on the stick (task T2711): a connection here turns it on. And the session's message bus.
+Environment=ROUGE_READER_SOCKET=/run/rouge-reader/reader.sock DBUS_SESSION_BUS_ADDRESS=unix:path=/run/rouge-reader/bus
 CapabilityBoundingSet=
 NoNewPrivileges=yes
 RestrictSUIDSGID=yes
@@ -44,7 +46,7 @@ NotifyAccess=main
 # HOME and the class are given here: PAM sets the user record's home and the
 # session's class over Environment=. The compositor takes a session of nobody
 # by the class greeter.
-ExecStart=/usr/bin/env HOME=/run/rouge-installer-screen XDG_SESSION_CLASS=greeter /usr/libexec/rouge-compositor --start open --no-shell-folders --cursor-theme /usr/share/icons/rouge --shell /usr/libexec/rouge-installer/program
+ExecStart=/usr/bin/env HOME=/run/rouge-installer-screen XDG_SESSION_CLASS=greeter /usr/libexec/rouge-compositor --socket wayland-rouge --start open --no-shell-folders --cursor-theme /usr/share/icons/rouge --shell /usr/libexec/rouge-installer/program
 Restart=always
 # Without this, OnFailure= would start the text at every single end, while the
 # screen is on its way back (systemd 254 and later).
