@@ -5,10 +5,11 @@ use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use kit_core::terminal::control::{HELD, INPUT_HELD, PIECE, text_of};
-use kit_core::terminal::engine::{Damage, Engine, Ink, Source, Underline};
+use kit_core::terminal::control::{HELD, INPUT_HELD, PIECE};
+use kit_core::terminal::engine::{Engine, Ink, Row, Source, Underline};
+use kit_core::terminal::screen::Screen;
 use kit_core::terminal::stand_in::StandIn;
-use kit_core::terminal::{Call, News, Size, Terminal, Took};
+use kit_core::terminal::{Call, News, Size, Terminal, Took, palette};
 
 const WAIT: Duration = Duration::from_secs(20);
 
@@ -70,55 +71,114 @@ fn flood(bytes: usize) -> Vec<u8> {
     script
 }
 
+/// The rows of the view that the engine gives as changed.
+fn changes(e: &mut StandIn) -> Vec<(u16, Row)> {
+    let mut all = Vec::new();
+    e.read_changes(&mut Row::default(), &mut |at, row| all.push((at, row.clone())));
+    all
+}
+
 // 1. The engine's side and the stand-in.
 
 #[test]
 fn stand_in_prints_wide_letters_marks_and_styles() {
     let mut e = StandIn::new(size(8, 2));
-    e.feed(
-        "s bold fg=1 under=curly ul=#ff8000\np a世e\u{301}\n".as_bytes(),
-        Source::Live,
-    );
-    let row = e.row(0);
-    assert_eq!(
-        row.cells.iter().map(|c| c.width).collect::<Vec<_>>(),
-        [1, 2, 0, 1, 1, 1, 1, 1]
-    );
-    assert_eq!(row.cells[3].text, "e\u{301}");
-    assert_eq!(text_of(&row), "a世e\u{301}");
-    let s = row.cells[1].style;
-    assert!(
-        s.is_bold
-            && s.fg == Ink::Indexed(1)
-            && s.underline == Underline::Curly
-            && s.underline_ink == Ink::Rgb(255, 128, 0)
-    );
+    e.feed("s bold fg=1 under=curly ul=#ff8000\np a世e\u{301}\n".as_bytes(), Source::Live);
+    let row = changes(&mut e).remove(0).1;
+    assert_eq!(row.cells().map(|(_, c)| c.width).collect::<Vec<_>>(), [1, 2, 0, 1, 1, 1, 1, 1]);
+    assert_eq!(row.cells().nth(3).unwrap().0, "e\u{301}");
+    assert_eq!(row.line(), "a世e\u{301}");
+    let s = row.cells().nth(1).unwrap().1.style;
+    assert!(s.is_bold && s.fg == Ink::Indexed(1) && s.underline == Underline::Curly && s.underline_ink == Ink::Rgb(255, 128, 0));
 }
 
 #[test]
 fn stand_in_wraps_scrolls_into_history_and_keeps_half_lines() {
     let mut e = StandIn::new(size(4, 2));
     e.feed(b"p abc", Source::Live);
-    assert_eq!(text_of(&e.row(0)), "");
+    assert_eq!(e.line(0).0, "");
     e.feed(b"def\nn\np g\n", Source::Live);
     assert_eq!(e.history_length(), 1);
-    assert_eq!(
-        (text_of(&e.row(0)), e.row(0).is_wrapped),
-        ("abcd".into(), true)
-    );
-    assert_eq!(
-        (text_of(&e.row(1)), text_of(&e.row(2))),
-        ("ef".into(), "g".into())
-    );
+    assert_eq!(e.line(0), ("abcd".into(), true));
+    assert_eq!((e.line(1).0, e.line(2).0), ("ef".into(), "g".into()));
 }
 
 #[test]
-fn stand_in_says_what_changed() {
+fn stand_in_says_what_changed_and_scrolls_its_view() {
     let mut e = StandIn::new(size(8, 3));
-    assert_eq!(e.take_damage(), Damage::All);
+    let rows = |e: &mut StandIn| changes(e).into_iter().map(|(at, row)| (at, row.line())).collect::<Vec<(u16, String)>>();
+    let are = |all: &[(u16, &str)]| all.iter().map(|(at, t)| (*at, (*t).to_owned())).collect::<Vec<_>>();
+    assert_eq!(rows(&mut e).len(), 3);
     e.feed(b"m 0 1\np x\n", Source::Live);
-    assert_eq!(e.take_damage(), Damage::Rows(vec![0, 1]));
-    assert_eq!(e.take_damage(), Damage::Rows(vec![]));
+    assert_eq!(rows(&mut e), are(&[(0, ""), (1, "x")]));
+    assert_eq!(rows(&mut e), are(&[]));
+    e.feed(b"n\np y\nn\np z\n", Source::Live);
+    e.scroll(9);
+    assert_eq!((e.scrolled(), e.cursor().is_visible), (1, false));
+    assert_eq!(rows(&mut e), are(&[(0, ""), (1, "x"), (2, "y")]));
+    // New output leaves a scrolled view on its rows.
+    e.feed(b"n\np w\n", Source::Live);
+    assert_eq!(rows(&mut e)[1].1, "x");
+}
+
+// 2. What a drawing builds again, and the colors.
+
+#[test]
+fn only_changed_rows_are_built_again() {
+    let (t, _heard) = terminal(10, 4);
+    let mut screen = Screen::default();
+    let built = AtomicUsize::new(0);
+    let mut draw = |look| {
+        built.store(0, Ordering::Relaxed);
+        screen.draw(&t, look, |row, cursor| {
+            built.fetch_add(1, Ordering::Relaxed);
+            (row.line(), cursor.is_some())
+        });
+        built.load(Ordering::Relaxed)
+    };
+    t.write(b"p one\nn\np two\n".to_vec());
+    shows(&t, "one\ntwo");
+    assert_eq!(draw(1), 4);
+    assert_eq!(draw(1), 0);
+    t.write(b"p !\n".to_vec());
+    shows(&t, "one\ntwo!");
+    assert_eq!(draw(1), 1);
+    // The cursor moves: the row it leaves and the row it comes to.
+    t.write(b"m 0 3\n".to_vec());
+    until(|| draw(1) == 2);
+    assert_eq!(draw(2), 4, "another look builds every row");
+}
+
+#[test]
+fn colors_follow_the_look_and_inverse_swaps_them() {
+    let mut style = kit_core::terminal::engine::CellStyle {
+        fg: Ink::Indexed(2),
+        ..Default::default()
+    };
+    assert_ne!(
+        palette::paint(&style, false).text,
+        palette::paint(&style, true).text
+    );
+    assert_eq!(palette::paint(&style, false).background, None);
+    style.is_inverse = true;
+    let p = palette::paint(&style, false);
+    assert_eq!(p.text, palette::background(false));
+    assert_eq!(
+        p.background,
+        Some(
+            palette::paint(
+                &kit_core::terminal::engine::CellStyle {
+                    fg: Ink::Indexed(2),
+                    ..Default::default()
+                },
+                false
+            )
+            .text
+        )
+    );
+    style.is_inverse = false;
+    style.is_hidden = true;
+    assert_eq!(palette::paint(&style, true).text, palette::background(true));
 }
 
 // 3. Output.
@@ -131,6 +191,42 @@ fn a_write_past_the_bound_waits_until_there_is_room() {
     let news = heard.recv_timeout(WAIT).unwrap();
     assert_eq!(news, News::Taken(ticket));
     shows(&t, "done");
+}
+
+#[test]
+fn a_flood_leaves_the_drawing_thread_free() {
+    let (t, _heard) = terminal(80, 24);
+    let wakes = Arc::new(AtomicUsize::new(0));
+    let count = wakes.clone();
+    t.set_wake(Arc::new(move || _ = count.fetch_add(1, Ordering::SeqCst)));
+    let script = flood(16 * HELD);
+    let bytes = script.len();
+    let mut screen = Screen::default();
+    let began = Instant::now();
+    t.write(script);
+    let written = began.elapsed();
+    let (mut longest, mut draws) = (Duration::ZERO, 0);
+    while t.screen_text() != "done" {
+        let at = Instant::now();
+        screen.draw(&t, 1, |row, _| row.line());
+        longest = longest.max(at.elapsed());
+        draws += 1;
+        assert!(began.elapsed() < Duration::from_secs(120));
+        std::thread::sleep(Duration::from_millis(16));
+    }
+    println!(
+        "flood: {bytes} bytes in {:?}, write returned in {written:?}, {draws} drawings, longest {longest:?}, {} wakes",
+        began.elapsed(),
+        wakes.load(Ordering::SeqCst)
+    );
+    assert!(written < Duration::from_millis(100), "write does not parse");
+    assert!(draws > 2, "drawn while it came");
+    assert!(
+        longest < Duration::from_millis(100),
+        "a drawing waited {longest:?}"
+    );
+    // One wake a drawing, however much arrived.
+    assert!(wakes.load(Ordering::SeqCst) <= draws + 2);
 }
 
 // 4. Replay, and what a reset and a close leave.
@@ -173,11 +269,20 @@ impl Engine for Disobedient {
     fn reset(&mut self) {
         self.0.reset()
     }
-    fn take_damage(&mut self) -> Damage {
-        self.0.take_damage()
+    fn read_changes(&mut self, row: &mut Row, changed: &mut dyn FnMut(u16, &Row)) {
+        self.0.read_changes(row, changed)
     }
-    fn row(&self, index: usize) -> kit_core::terminal::engine::Row {
-        self.0.row(index)
+    fn damage_all(&mut self) {
+        self.0.damage_all()
+    }
+    fn scroll(&mut self, rows: isize) {
+        self.0.scroll(rows)
+    }
+    fn scrolled(&self) -> usize {
+        self.0.scrolled()
+    }
+    fn line(&self, index: usize) -> (String, bool) {
+        self.0.line(index)
     }
     fn history_length(&self) -> usize {
         self.0.history_length()
@@ -367,4 +472,70 @@ fn only_the_latest_size_is_told_and_never_below_two_by_one() {
     assert_eq!(next, Call::Resize(size(2, 1)));
     t.answered(ticket, Took::Written);
     quiet(&heard);
+}
+
+#[test]
+fn a_new_drawing_of_a_drawn_terminal_gets_every_row() {
+    let (t, _heard) = terminal(10, 2);
+    t.write(b"p one\n".to_vec());
+    shows(&t, "one");
+    Screen::default().draw(&t, 1, |row, _| row.line());
+    assert_eq!(Screen::default().draw(&t, 1, |row, _| row.line()).rows, ["one", ""]);
+}
+
+#[test]
+fn a_screen_that_shrinks_gives_up_its_blank_rows_first() {
+    let mut e = StandIn::new(size(8, 4));
+    e.feed(b"p one\nn\np two\n", Source::Live);
+    e.resize(size(8, 2));
+    assert_eq!((e.history_length(), e.line(0).0, e.line(1).0), (0, "one".into(), "two".into()));
+}
+
+#[test]
+fn a_row_that_only_moved_is_not_built_again() {
+    let (t, _heard) = terminal(20, 10);
+    let script: String = (0..30).map(|n| format!("p line {n}\nn\n")).collect();
+    t.write(script.into_bytes());
+    until(|| t.screen_text().ends_with("line 29"));
+    let mut screen = Screen::default();
+    let mut draw = || {
+        let mut built = 0;
+        let shown = screen.draw(&t, 1, |row, _| {
+            built += 1;
+            row.line()
+        });
+        (built, shown.rows)
+    };
+    assert_eq!(draw().0, 10);
+    // A line more: the screen moves up by one.
+    t.write(b"p line 30\nn\n".to_vec());
+    until(|| t.screen_text().ends_with("line 30"));
+    let (built, rows) = draw();
+    assert!(built <= 2, "built {built}");
+    assert_eq!(rows[..9], (22..31).map(|n| format!("line {n}")).collect::<Vec<_>>()[..]);
+}
+
+/// Not a check: what scrolling costs the control, apart from the drawing itself.
+#[test]
+fn figures_for_scrolling() {
+    let (t, _heard) = terminal(120, 40);
+    let mut script = Vec::new();
+    for n in 0..10_000 {
+        script.extend_from_slice(format!("s fg={}\np line {n} of the history, héllo 世界, with a few more letters on it to fill the row\nn\n", n % 16).as_bytes());
+    }
+    t.write(script);
+    until(|| t.screen_text().contains("line 9999"));
+    let mut screen = Screen::default();
+    screen.draw(&t, 1, |row, _| row.line());
+    for by in [1, 40] {
+        let (mut built, began) = (0, Instant::now());
+        for _ in 0..100 {
+            t.scroll(by);
+            screen.draw(&t, 1, |row, _| {
+                built += 1;
+                row.line()
+            });
+        }
+        println!("scroll by {by}: {:?} a frame, {} rows built a frame", began.elapsed() / 100, built / 100);
+    }
 }

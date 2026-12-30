@@ -32,7 +32,7 @@ pub enum Source {
     Replay,
 }
 
-/// A color as the program asked for it. Which color it is on screen is the theme's.
+/// A color as the program asked for it. Which color it is on screen is the theme's ([`super::palette`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Ink {
     /// The text's, or the background's.
@@ -69,31 +69,56 @@ pub struct CellStyle {
     pub is_hidden: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// One column of a row. Its letter is in [`Row`]'s one string.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Cell {
-    /// One letter as a person sees it, with its combining marks. Empty for a blank.
-    pub text: String,
+    /// Where its letter ends in the row's text.
+    end: u32,
     /// 1, 2 for a wide letter, or 0 for the column a wide letter covers.
     pub width: u8,
     pub style: CellStyle,
 }
 
-impl Default for Cell {
-    fn default() -> Self {
-        Cell {
-            text: String::new(),
-            width: 1,
-            style: CellStyle::default(),
-        }
-    }
-}
-
+/// A row as an engine hands it over: a cell a column, and the letters of all of them in one
+/// string, so that reading a row allocates nothing once the buffers have grown. The reader owns
+/// it and an engine fills it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Row {
-    /// One per column.
-    pub cells: Vec<Cell>,
+    cells: Vec<Cell>,
+    text: String,
     /// The line runs on into the next row.
     pub is_wrapped: bool,
+}
+
+impl Row {
+    pub fn clear(&mut self) {
+        self.cells.clear();
+        self.text.clear();
+        self.is_wrapped = false;
+    }
+
+    /// The next column. `letter` is one letter as a person sees it, with its combining marks:
+    /// nothing for a blank or a covered column.
+    pub fn push(&mut self, letter: impl IntoIterator<Item = char>, width: u8, style: CellStyle) {
+        self.text.extend(letter);
+        self.cells.push(Cell { end: self.text.len() as u32, width, style });
+    }
+
+    /// Each column's cell with its letter.
+    pub fn cells(&self) -> impl Iterator<Item = (&str, &Cell)> {
+        let mut from = 0;
+        self.cells.iter().map(move |cell| {
+            let letter = &self.text[from..cell.end as usize];
+            from = cell.end as usize;
+            (letter, cell)
+        })
+    }
+
+    /// The row's letters, blanks as spaces, those at the end cut.
+    pub fn line(&self) -> String {
+        let line: String = self.cells().filter(|(_, c)| c.width > 0).map(|(t, _)| if t.is_empty() { " " } else { t }).collect();
+        line.trim_end().to_owned()
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -135,27 +160,35 @@ pub struct Effects {
     pub has_bell: bool,
 }
 
-/// Which screen rows changed since last asked.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Damage {
-    All,
-    /// Screen rows, from the top.
-    Rows(Vec<u16>),
-}
-
-/// A terminal engine. Rows are counted from the oldest of the history: `0..history_length()` are
-/// the history, then come the screen's.
+/// A terminal engine.
+///
+/// What is drawn is its **view**: as many rows as the screen has, at the bottom unless scrolled
+/// into the history. The engine holds the scroll position and knows which rows of the view
+/// changed. Lines, for copying and reading, are counted from the oldest of the history:
+/// `0..history_length()` are the history, then come the screen's.
 pub trait Engine: Send {
     fn feed(&mut self, bytes: &[u8], source: Source) -> Effects;
     fn resize(&mut self, size: Size);
     fn size(&self) -> Size;
     /// As new, at the size it has.
     fn reset(&mut self);
-    fn take_damage(&mut self) -> Damage;
-    fn row(&self, index: usize) -> Row;
+    /// Gives each row of the view that changed since the last call, top first: all of them after
+    /// whatever moves every row (a new size, a scroll, a reset). `row` is filled anew for each,
+    /// with a cell for every column.
+    fn read_changes(&mut self, row: &mut Row, changed: &mut dyn FnMut(u16, &Row));
+    /// Every row of the view counts as changed: for one that has not drawn it before.
+    fn damage_all(&mut self);
+    /// The view up (positive) or down by rows, within the history.
+    fn scroll(&mut self, rows: isize);
+    /// How many rows above the bottom the view is.
+    fn scrolled(&self) -> usize;
+    /// One line's letters, and whether it runs on into the next. Not the drawing's path: it may
+    /// be slow.
+    fn line(&self, index: usize) -> (String, bool);
     fn history_length(&self) -> usize;
     fn set_history_limit(&mut self, rows: usize);
     fn clear_history(&mut self);
+    /// The cursor in the view; not visible while the view is scrolled away from it.
     fn cursor(&self) -> CursorState;
     fn modes(&self) -> Modes;
 }

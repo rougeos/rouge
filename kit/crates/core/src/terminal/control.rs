@@ -20,7 +20,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use super::engine::{Effects, Engine, Modes, Row, Size, Source};
+use super::engine::{Effects, Engine, Modes, Size, Source};
 
 /// How much output is queued before a write waits.
 pub const HELD: usize = 1 << 20;
@@ -549,37 +549,30 @@ impl Terminal {
         self.inner.engine().set_history_limit(rows);
     }
 
+    /// The view up (positive) or down by rows, within the history.
+    pub fn scroll(&self, rows: isize) {
+        self.inner.engine().scroll(rows);
+        self.inner.changed();
+    }
+
     pub fn clear_history(&self) {
         self.inner.engine().clear_history();
         self.inner.changed();
+    }
+
+    /// Reads the engine for one drawing. Changes after this ask for another.
+    pub(super) fn read<R>(&self, f: impl FnOnce(&mut dyn Engine) -> R) -> R {
+        self.inner.is_changed.store(false, Ordering::Release);
+        f(&mut **self.inner.engine())
     }
 
     /// The text of the screen, a line a row, trailing blanks cut (tests).
     pub fn screen_text(&self) -> String {
         let engine = self.inner.engine();
         let from = engine.history_length();
-        let lines: Vec<String> = (0..usize::from(engine.size().rows))
-            .map(|r| text_of(&engine.row(from + r)))
-            .collect();
+        let lines: Vec<String> = (0..usize::from(engine.size().rows)).map(|r| engine.line(from + r).0).collect();
         lines.join("\n").trim_end().to_owned()
     }
-}
-
-/// A row's letters.
-pub fn text_of(row: &Row) -> String {
-    let text: String = row
-        .cells
-        .iter()
-        .filter(|c| c.width > 0)
-        .map(|c| {
-            if c.text.is_empty() {
-                " "
-            } else {
-                c.text.as_str()
-            }
-        })
-        .collect();
-    text.trim_end().to_owned()
 }
 
 impl Drop for Terminal {

@@ -32,6 +32,8 @@ pub enum Kind {
     Raw,
     /// Pictures from outside the tree (`source` names them): [`crate::surface`].
     Surface,
+    /// A terminal's screen (`source` names it): [`crate::terminal`].
+    Terminal,
     /// A moving picture drawn on the GPU by one of the framework's built-in scenes, chosen by
     /// name (`scene`) with numeric `params`: a lock screen's or a wallpaper's background. It
     /// takes no input and is not in the accessibility tree unless given a role.
@@ -63,6 +65,7 @@ impl Kind {
             "tlist" => Kind::TList,
             "raw" => Kind::Raw,
             "surface" => Kind::Surface,
+            "terminal" => Kind::Terminal,
             "scene" => Kind::Scene,
             "icon" => Kind::Icon,
             "shell_surface" => Kind::ShellSurface,
@@ -82,6 +85,7 @@ impl Kind {
             Kind::TList => "tlist",
             Kind::Raw => "raw",
             Kind::Surface => "surface",
+            Kind::Terminal => "terminal",
             Kind::Scene => "scene",
             Kind::Icon => "icon",
             Kind::ShellSurface => "shell_surface",

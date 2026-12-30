@@ -18,15 +18,32 @@
 
 use std::collections::VecDeque;
 
-use super::engine::{
-    Cell, CellStyle, CursorShape, CursorState, Damage, Effects, Engine, Ink, Modes, Row, Size,
-    Source, Underline,
-};
+use super::engine::{CellStyle, CursorShape, CursorState, Effects, Engine, Ink, Modes, Row, Size, Source, Underline};
+
+#[derive(Clone)]
+struct Cell {
+    text: String,
+    width: u8,
+    style: CellStyle,
+}
+
+impl Default for Cell {
+    fn default() -> Self {
+        Cell { text: String::new(), width: 1, style: CellStyle::default() }
+    }
+}
+
+struct Line {
+    cells: Vec<Cell>,
+    is_wrapped: bool,
+}
 
 pub struct StandIn {
     size: Size,
-    screen: Vec<Row>,
-    history: VecDeque<Row>,
+    screen: Vec<Line>,
+    history: VecDeque<Line>,
+    /// How far the view is above the bottom.
+    scrolled: usize,
     limit: usize,
     cursor: CursorState,
     style: CellStyle,
@@ -38,11 +55,8 @@ pub struct StandIn {
 
 const HISTORY: usize = 10_000;
 
-fn blank(columns: u16) -> Row {
-    Row {
-        cells: vec![Cell::default(); usize::from(columns)],
-        is_wrapped: false,
-    }
+fn blank(columns: u16) -> Line {
+    Line { cells: vec![Cell::default(); usize::from(columns)], is_wrapped: false }
 }
 
 /// Takes no column of its own.
@@ -72,6 +86,7 @@ impl StandIn {
             size,
             screen: (0..size.rows).map(|_| blank(size.columns)).collect(),
             history: VecDeque::new(),
+            scrolled: 0,
             limit: HISTORY,
             cursor: CursorState {
                 is_visible: true,
@@ -105,7 +120,18 @@ impl StandIn {
             self.history.pop_front();
         }
         self.screen.push(blank(self.size.columns));
+        // A view that is scrolled away stays on its rows.
+        if self.scrolled > 0 {
+            self.scrolled = (self.scrolled + 1).min(self.history.len());
+        }
         self.is_all_damaged = true;
+    }
+
+    fn at(&self, index: usize) -> Option<&Line> {
+        match index.checked_sub(self.history.len()) {
+            Some(on_screen) => self.screen.get(on_screen),
+            None => self.history.get(index),
+        }
     }
 
     /// The cell that was printed last, which a combining mark joins.
@@ -283,7 +309,7 @@ impl Engine for StandIn {
             row.cells.resize(usize::from(size.columns), Cell::default());
         }
         while self.screen.len() > usize::from(size.rows) {
-            if self.cursor.row > 0 {
+            if usize::from(self.cursor.row) + 1 >= self.screen.len() && self.cursor.row > 0 {
                 let top = self.screen.remove(0);
                 self.history.push_back(top);
                 self.cursor.row -= 1;
@@ -295,6 +321,7 @@ impl Engine for StandIn {
             self.screen.push(blank(size.columns));
         }
         self.size = size;
+        self.scrolled = self.scrolled.min(self.history.len());
         self.cursor.column = self.cursor.column.min(size.columns - 1);
         self.damaged = vec![false; usize::from(size.rows)];
         self.is_all_damaged = true;
@@ -310,26 +337,46 @@ impl Engine for StandIn {
         self.limit = limit;
     }
 
-    fn take_damage(&mut self) -> Damage {
-        let rows: Vec<u16> = (0..self.size.rows)
-            .filter(|&r| self.damaged[usize::from(r)])
-            .collect();
-        self.damaged.fill(false);
-        if std::mem::take(&mut self.is_all_damaged) {
-            Damage::All
-        } else {
-            Damage::Rows(rows)
+    fn read_changes(&mut self, row: &mut Row, changed: &mut dyn FnMut(u16, &Row)) {
+        let is_all = std::mem::take(&mut self.is_all_damaged);
+        let from = self.history.len() - self.scrolled;
+        for at in 0..self.size.rows {
+            let on_screen = usize::from(at).checked_sub(self.scrolled);
+            if !is_all && !on_screen.is_some_and(|r| self.damaged[r]) {
+                continue;
+            }
+            row.clear();
+            let line = self.at(from + usize::from(at));
+            for column in 0..usize::from(self.size.columns) {
+                match line.and_then(|l| l.cells.get(column)) {
+                    Some(c) => row.push(c.text.chars(), c.width, c.style),
+                    None => row.push([], 1, CellStyle::default()),
+                }
+            }
+            row.is_wrapped = line.is_some_and(|l| l.is_wrapped);
+            changed(at, row);
         }
+        self.damaged.fill(false);
     }
 
-    fn row(&self, index: usize) -> Row {
-        let mut row = match index.checked_sub(self.history.len()) {
-            Some(on_screen) => self.screen.get(on_screen).cloned().unwrap_or_default(),
-            None => self.history[index].clone(),
-        };
-        row.cells
-            .resize(usize::from(self.size.columns), Cell::default());
-        row
+    fn damage_all(&mut self) {
+        self.is_all_damaged = true;
+    }
+
+    fn scroll(&mut self, rows: isize) {
+        let to = self.scrolled.saturating_add_signed(rows).min(self.history.len());
+        self.is_all_damaged |= to != self.scrolled;
+        self.scrolled = to;
+    }
+
+    fn scrolled(&self) -> usize {
+        self.scrolled
+    }
+
+    fn line(&self, index: usize) -> (String, bool) {
+        let Some(line) = self.at(index) else { return Default::default() };
+        let text: String = line.cells.iter().filter(|c| c.width > 0).map(|c| if c.text.is_empty() { " " } else { c.text.as_str() }).collect();
+        (text.trim_end().to_owned(), line.is_wrapped)
     }
 
     fn history_length(&self) -> usize {
@@ -340,20 +387,22 @@ impl Engine for StandIn {
         self.limit = rows;
         while self.history.len() > rows {
             self.history.pop_front();
+            self.is_all_damaged = true;
         }
+        self.scrolled = self.scrolled.min(self.history.len());
     }
 
     fn clear_history(&mut self) {
         self.history.clear();
+        self.scrolled = 0;
         self.is_all_damaged = true;
     }
 
     fn cursor(&self) -> CursorState {
         // At the end of a full row the cursor stands on its last column.
-        CursorState {
-            column: self.cursor.column.min(self.size.columns - 1),
-            ..self.cursor
-        }
+        let row = usize::from(self.cursor.row) + self.scrolled;
+        let is_visible = self.cursor.is_visible && row < usize::from(self.size.rows);
+        CursorState { column: self.cursor.column.min(self.size.columns - 1), row: row as u16, is_visible, ..self.cursor }
     }
 
     fn modes(&self) -> Modes {

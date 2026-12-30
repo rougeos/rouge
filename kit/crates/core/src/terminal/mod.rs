@@ -1,11 +1,14 @@
 //! A terminal inside an app (kit/docs/terminal.md): the control that draws one, without the engine
 //! underneath and without the renderer.
 //!
-//! [`engine`] is what an engine is to us, [`control`] the control's own part, The one engine here so far is [`stand_in`], a scripted
+//! [`engine`] is what an engine is to us, [`control`] the control's own part, [`screen`] what a
+//! drawing keeps, [`palette`] the colors. The one engine here so far is [`stand_in`], a scripted
 //! one: it is no terminal emulator.
 
 pub mod control;
 pub mod engine;
+pub mod palette;
+pub mod screen;
 pub mod stand_in;
 
 use std::collections::HashMap;
