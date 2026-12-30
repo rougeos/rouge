@@ -186,7 +186,10 @@ async function trial(folder, first, action) {
 
 if (isMainThread) {
   assert.ok(process.env.KIT_WEB_ENGINE);
-  process.env.KIT_WEB_FLAGS = "--ozone-platform=headless --disable-popup-blocking --disable-background-timer-throttling";
+  process.env.KIT_WEB_FLAGS = [
+    process.env.KIT_WEB_FLAGS,
+    "--ozone-platform=headless --disable-popup-blocking --disable-background-timer-throttling",
+  ].filter(Boolean).join(" ");
   const folder = await mkdtemp(join(tmpdir(), "kit-test-download-"));
   try {
     for (const [first, action] of [
