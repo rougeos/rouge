@@ -88,9 +88,10 @@ def toolbar_of(path):
     return im.crop((0, 0, im.width, int(46 * scale)))
 
 
-def strip(name, act, count=12, every=0.45):
-    """The toolbar while `act`'s motion plays at a sixteenth of its speed."""
-    a.inspect.call("motion_scale", scale=0.06)
+def strip(name, act, count=12, every=0.45, speed=0.06):
+    """The toolbar while `act`'s motion plays slowed down to `speed`. A closed tab goes by the app's own
+    clock, half a second after it closes, so a close is slowed less."""
+    a.inspect.call("motion_scale", scale=speed)
     act()
     rows, t0 = [], time.time()
     for i in range(count):
@@ -106,7 +107,7 @@ def strip(name, act, count=12, every=0.45):
     for i, (_, im) in enumerate(rows):
         sheet.paste(im, (0, i * (h + 6)))
     sheet.save(os.path.join(OUT, f"strip-{name}.png"))
-    print(f"STRIP {name}: {len(rows)} pictures at {[round(t * 0.06 * 1000) for t, _ in rows]} ms of motion", flush=True)
+    print(f"STRIP {name}: {len(rows)} pictures at {[round(t * speed * 1000) for t, _ in rows]} ms of motion", flush=True)
 
 
 def recorded(act, wait=0.9):
@@ -121,16 +122,7 @@ def recorded(act, wait=0.9):
     return [(f["at"], f["nodes"]) for f in run.get("drawn") or []]
 
 
-def ghost(label, frames):
-    """What the drawn frames say of a closed tab's title, for the first few frames of its way out."""
-    gone = [k[:-6] for k in frames[0][1] if k.endswith("-place") and k not in frames[-1][1]]
-    for i in gone:
-        for t, f in frames[:8]:
-            print(f"GHOST {label} {round(t - frames[0][0])}: title={f.get(i + '-title')} place={f.get(i + '-place')}", flush=True)
-
-
 def report(label, frames):
-    ghost(label, frames)
     """Each frame's tab places; what is wrong between them; titles drawn outside their place."""
     t0 = frames[0][0] if frames else 0
     widths, faults, prev = [], [], None
@@ -308,7 +300,7 @@ def strips():
     def close():
         click(ids[1] + "-close")
         away()
-    strip("close", close)
+    strip("close", close, count=9, every=0.0, speed=0.4)
     click("tabs-narrow", 0.8)
 
     def add_scrolled():
@@ -322,7 +314,7 @@ def strips():
         last = [n["id"] for n in walk(a.tree(), []) if n["role"] == "tab"][-1]
         click(last + "-close")
         away()
-    strip("close-narrow-scrolled", close_scrolled)
+    strip("close-narrow-scrolled", close_scrolled, count=9, every=0.0, speed=0.4)
     click("tabs-narrow", 0.8)
 
 
