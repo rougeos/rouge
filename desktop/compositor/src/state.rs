@@ -2448,7 +2448,7 @@ impl Comp {
         if switches_reader {
             self.reader_switch_toggle();
             // (The keys alone: reader_kept.rs.)
-            self.reader_kept_tells(self.reader_switch.is_on());
+            self.reader_kept_tells(self.reader_switch.wish());
         }
         // (Before its window is pinged for the press: one ping serves both.)
         if pressed && kept.is_none() && modifier == Some(false) && field.is_some() {

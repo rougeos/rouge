@@ -239,6 +239,17 @@ fn off_the_target_and_the_connection_go_after_ten_seconds() {
 }
 
 #[test]
+fn in_a_setup_the_target_stays_once_it_was_started() {
+    let mut walk = Walk::new(true);
+    walk.machine.keeps_target = true;
+    walk.up_to("on", true, 0);
+    let order = Order { number: 0, said: None, leaves: false, is_on: false, changed: true, was_on: true, at: walk.now };
+    walk.step(Input::Order { order, unsent: false });
+    let acts = walk.at(20000);
+    assert!(!acts.contains(&Act::Target(false)), "{acts:?}");
+}
+
+#[test]
 fn the_target_is_wanted_where_nobody_is_signed_in() {
     let mut walk = Walk::new(true);
     assert_eq!(walk.say("on")[0], Act::Target(true));

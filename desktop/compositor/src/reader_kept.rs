@@ -94,6 +94,10 @@ struct Reply {
     number: Option<u64>,
 }
 
+/// The limit ran out with no whole answer.
+const LATE: &str = "no answer";
+/// What came is no answer of this service's: nothing more is waited for on its connection.
+const UNREADABLE: &str = "an answer that cannot be read";
 /// The service closed the connection before it answered.
 const CLOSED: &str = "the service closed";
 
@@ -113,7 +117,7 @@ impl Line {
         stream.set_nonblocking(false).map_err(|_| "no limit to its time")?;
         let mut line = Self { stream, heard: Vec::new() };
         if line.reply(Some(until))?.answer != "ready" {
-            return Err("no answer");
+            return Err(UNREADABLE);
         }
         Ok(line)
     }
@@ -124,18 +128,21 @@ impl Line {
         loop {
             if let Some(end) = self.heard.iter().position(|b| *b == b'\n') {
                 let line: Vec<u8> = self.heard.drain(..=end).collect();
-                return serde_json::from_slice(&line).map_err(|_| "no answer");
+                return serde_json::from_slice(&line).map_err(|_| UNREADABLE);
             }
             let left = until.map(|until| until.saturating_duration_since(Instant::now()));
-            if left.is_some_and(|left| left.is_zero()) || self.heard.len() >= REPLIES_MOST {
-                return Err("no answer");
+            if self.heard.len() >= REPLIES_MOST {
+                return Err(UNREADABLE);
+            }
+            if left.is_some_and(|left| left.is_zero()) {
+                return Err(LATE);
             }
             self.stream.set_read_timeout(left).map_err(|_| "no limit to its time")?;
             let mut chunk = [0; 128];
             match self.stream.read(&mut chunk) {
                 Ok(0) => return Err(CLOSED),
                 Ok(n) => self.heard.extend_from_slice(&chunk[..n]),
-                Err(e) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => return Err("no answer"),
+                Err(e) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => return Err(LATE),
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
                 Err(_) => return Err(CLOSED),
             }
@@ -159,7 +166,7 @@ impl Line {
         self.stream.write_all(line.as_bytes()).map_err(|_| CLOSED)?;
         let reply = match self.reply(Some(until)) {
             // With no number the service could take this one after the next: the next waits.
-            Err("no answer") if number.is_none() => {
+            Err(LATE) if number.is_none() => {
                 tracing::warn!("the service has not answered the screen reader's word: the next one waits");
                 self.reply(None)?
             }
@@ -167,7 +174,7 @@ impl Line {
         };
         // (`request` has no number.)
         if reply.number.is_some() && reply.number != number {
-            return Err("no answer");
+            return Err(UNREADABLE);
         }
         if reply.answer != "done" {
             let why = reply.reason.as_deref().unwrap_or("no reason");
@@ -387,6 +394,41 @@ mod tests {
             drop(words);
             thread.join().unwrap();
         }
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    /// An answer that has come and says nothing ends its connection: the next press is said on a new one.
+    #[test]
+    fn with_no_numbers_an_answer_that_cannot_be_read_holds_nothing_back() {
+        use std::{io::BufRead, os::unix::net::UnixListener};
+        let folder = std::env::temp_dir().join(format!("rouge-reader-unread-{}", std::process::id()));
+        std::fs::create_dir(&folder).unwrap();
+        let path = folder.join("service");
+        let listener = UnixListener::bind(&path).unwrap();
+        let (words, heard) = mpsc::channel::<bool>();
+        let thread = thread::spawn(move || Says::new(path, false).serves(&heard));
+        let (tell, told) = mpsc::channel();
+        let service = thread::spawn(move || {
+            let mut open = Vec::new();
+            for answer in [&b"nonsense\n"[..], &[b'x'; REPLIES_MOST], b"{\"answer\":\"done\"}\n"] {
+                let (mut to, _) = listener.accept().unwrap();
+                to.write_all(b"{\"answer\":\"ready\"}\n").unwrap();
+                let mut line = String::new();
+                io::BufReader::new(&to).read_line(&mut line).unwrap();
+                to.write_all(answer).unwrap();
+                tell.send(line).unwrap();
+                // (Kept open: the end of a connection would end the wait too.)
+                open.push(to);
+            }
+        });
+        for is_on in [true, false, true] {
+            words.send(is_on).unwrap();
+            let line = told.recv_timeout(Duration::from_secs(5)).expect("the next word waits for an answer that has come");
+            assert_eq!(line, format!("{{\"op\":\"reader\",\"on\":{is_on}}}\n"));
+        }
+        drop(words);
+        thread.join().unwrap();
+        service.join().unwrap();
         std::fs::remove_dir_all(&folder).unwrap();
     }
 

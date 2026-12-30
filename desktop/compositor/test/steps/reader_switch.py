@@ -391,10 +391,15 @@ def setups(hc, renderer, target, work, say):
                 bus.does = "fails"
             began, offs, failures = starts(), count("Screen reader off"), count(FAILED)
             chord()
+            cancels = lambda: sum(c["asked"].count("CANCEL self") for c in voice.conns)
+            # (It is said not to work while it is still being started.)
+            is_told = heard(FAILED, failures + 1, 10) and is_on()
+            before = cancels()
             is_given_up = bool(hc.wait_for(lambda: not is_on(), 30, 0.1))
             time.sleep(2)
             say(is_given_up and starts() - began == 5 and count(FAILED) == failures + 1 and count("Screen reader off") == offs and hc.wait_for(ended),
                 f"{name}: a reader that keeps ending is started five times, said to fail once and is off: {is_given_up}, {starts() - began}, {voice.texts()[-3:]}")
+            say(is_told and cancels() == before, f"{name}: giving it up does not cut that sentence off: {is_told}, {cancels() - before} cancels")
             if is_stick:
                 line.closes = False
                 say(orders() == [] and system.orders == [], f"stick: no service manager is asked for the reader: {orders()}, {system.orders}")
@@ -559,8 +564,8 @@ def nobody(hc, renderer, target, work, say):
             voice.slow = 1.5 if is_stick else 0
             chord(F5, META)
             say(is_on(True), f"{name}: Command-F5 turns it on, and the lock's line says so")
-            # (A stick that names no socket has no reader to start.)
-            word = STARTING if name == "setup" else "Screen reader on"
+            # (A stick that names no socket is a setup whose reader does not come.)
+            word = STARTING if is_setup else "Screen reader on"
             say(hc.wait_for(lambda: word in voice.texts(), 4) and hc.wait_for(lambda: orders() == want(START)),
                 f"{name}: the voice says so, after a start that is ordered but on the stick: {orders()}, {voice.texts()}")
             chord(S, META, ALT)
@@ -589,10 +594,14 @@ def nobody(hc, renderer, target, work, say):
             say(orders(rapid) == [], f"{name}: press after press starts and stops nothing: {orders(rapid)}")
             readers = [member for member, unit, _ in manager.orders if unit == UNIT]
             say(bool(readers) is (name == "setup"), f"{name}: the reader's unit is asked for in setup alone: {readers[:4]}")
-            # Ten seconds after the keys the target is stopped, and the connection goes.
+            # Ten seconds after the keys the connection goes, and at sign-in the target is stopped: in the
+            # setup it stays.
             conn = voice.conns[-1]
-            is_over = hc.wait_for(lambda: (conn["gone"] and orders(rapid) == want(STOP)), 12)
-            say(is_over and time.monotonic() - began > 8, f"{name}: the last wish holds, ten seconds after the keys: {orders(rapid)}, {time.monotonic() - began:.1f} s")
+            stops = [STOP] if name == "sign-in" else []
+            is_over = hc.wait_for(lambda: (conn["gone"] and orders(rapid) == stops), 12)
+            took = time.monotonic() - began
+            time.sleep(1)
+            say(is_over and took > 8 and orders(rapid) == stops, f"{name}: the last wish holds, ten seconds after the keys: {orders(rapid)}, {took:.1f} s")
             told = json.dumps(drawer.lines()) if drawer else ""
             found = hc.never_said(voice, logged(), [SECRET])
             say(found == [] and not any(SECRET[i:i + 4] in told for i in range(len(SECRET) - 3)),
@@ -605,8 +614,6 @@ def nobody(hc, renderer, target, work, say):
                 stick_again(hc, say, chord, voice, logged)
             if name == "sign-in":
                 voice_dies(hc, say, chord, ctl, voice, manager, orders, logged)
-            if name == "setup":
-                farewells(hc, say, chord, voice, manager, orders, logged)
         finally:
             voice.close()
             named.close()
@@ -623,7 +630,7 @@ def stick_again(hc, say, chord, voice, logged):
     n = len(voice.texts())
     voice.slow = 1.5
     chord(F5, META)
-    is_heard = hc.wait_for(lambda: voice.texts()[n:] == ["Screen reader on"], 4)
+    is_heard = hc.wait_for(lambda: voice.texts()[n:] == [STARTING], 4)
     say(is_heard, f"stick: a first answer after a second and a half is still heard: {voice.texts()[n:]}")
     voice.slow = 0
     voice.held.clear()
@@ -663,9 +670,32 @@ def voice_dies(hc, say, chord, ctl, voice, manager, orders, logged):
     say(START not in orders(since), f"sign-in: with the reader off a voice that ends orders no start: {orders(since)}")
 
 
-def farewells(hc, say, chord, voice, manager, orders, logged):
-    """The voice's target goes ten seconds after the reader is turned off, not if it is on again by then; an order
-    that fails is given again, some times; a unit that is not there is one line in the log."""
+def farewells(hc, renderer, target, work, say):
+    """At sign-in the voice's target goes ten seconds after the reader is turned off, not if it is on again by then;
+    an order that fails is given again, some times; a unit that is not there is one line in the log. (No program
+    draws and there is nobody to name, so that the two keys' sentences are all that is said.)"""
+    rt = os.path.join(work, f"{renderer}-reader-farewells")
+    home = os.path.join(rt, "home")
+    for d in (rt, home, os.path.join(rt, "speech-dispatcher")):
+        os.mkdir(d, 0o700)
+    manager = bus_with(hc)(os.path.join(rt, "bus"))
+    voice = hc.Voice(os.path.join(rt, "speech-dispatcher", "speechd.sock"))
+    env = {"XDG_SESSION_CLASS": "greeter", "HOME": home, "LANG": "C.UTF-8", "LC_ALL": "", "LC_MESSAGES": "",
+           "DBUS_SESSION_BUS_ADDRESS": f"unix:path={rt}/bus", "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={rt}/no-bus",
+           "ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_LOG": "trace"}
+    comp, ctl, cenv, log = hc.lock_start(renderer, target, rt, "wayland-reader-farewells", None, env, ("--no-shell-folders",), how="locked")
+    try:
+        hc.wait_for(lambda: hc.ask(ctl, {"cmd": "lock_state"})["reader"] is False)
+        chord = lambda: hc.press(ctl, F5, held=(META,))
+        logged = lambda: open(os.path.join(rt, "wayland-reader-farewells.log"), errors="replace").read()
+        farewell_words(hc, say, chord, voice, manager, manager.voices, logged)
+    finally:
+        voice.close()
+        hc.stop(comp, log)
+
+
+def farewell_words(hc, say, chord, voice, manager, orders, logged):
+    on = "Screen reader on"
     since_of = lambda: len(manager.orders)
     waits = lambda want, since, within=5: bool(hc.wait_for(lambda: orders(since) == want, within, 0.01))
 
@@ -673,19 +703,19 @@ def farewells(hc, say, chord, voice, manager, orders, logged):
         since, n = since_of(), voice.texts().count(word)
         chord(F5, META)
         is_said = hc.wait_for(lambda: voice.texts().count(word) > n, 5, 0.01)
-        say(is_said and waits(want, since), f"setup: {word}: said, with {want}: {is_said}, {orders(since)}")
+        say(is_said and waits(want, since), f"sign-in: {word}: said, with {want}: {is_said}, {orders(since)}")
 
-    turns(STARTING, [START])
+    turns(on, [START])
     began, since = time.monotonic(), since_of()
     turns("Screen reader off", [])
     is_stopped = waits([STOP], since, 12)
     took = time.monotonic() - began
     say(is_stopped and 9.5 < took < 11.5, f"the target is stopped ten seconds after the keys: {took:.1f} s")
-    turns(STARTING, [START])
+    turns(on, [START])
     since = since_of()
     turns("Screen reader off", [])
     time.sleep(5)
-    turns(STARTING, [])
+    turns(on, [])
     time.sleep(7)
     say(orders(since) == [], f"on again in time, the target is neither stopped nor started: {orders(since)}")
 
@@ -695,7 +725,7 @@ def farewells(hc, say, chord, voice, manager, orders, logged):
     say(waits([STOP, STOP], since, 15), f"a stop that is refused is ordered again: {orders(since)}")
     time.sleep(3)
     say(orders(since) == [STOP, STOP], f"and no more once it is taken: {orders(since)}")
-    turns(STARTING, [START])
+    turns(on, [START])
     manager.holds, since = "StopUnit", since_of()
     turns("Screen reader off", [])
     is_held = bool(hc.wait_for(lambda: manager.held, 12))
@@ -780,10 +810,9 @@ def target_first(hc, renderer, target, work, say):
         say(arrived(since)[:1] == [first] and is_start(arrived(since)[1]) and bus.froms[since] is bus.froms[since + 1],
             f"setup: the target's start arrives first, the reader's next on the same connection: {arrived(since)}")
         since = keys(1)
-        hc.wait_for(lambda: ("StopUnit", TARGET) in arrived(since), 12)
+        time.sleep(10)  # past the ten seconds after which sign-in stops the target
         said = arrived(since)
-        say(("StopUnit", UNIT) in said and ("StopUnit", TARGET) in said and said.index(("StopUnit", UNIT)) < said.index(("StopUnit", TARGET)),
-            f"setup: off, the reader is stopped before the target: {said}")
+        say(("StopUnit", UNIT) in said and ("StopUnit", TARGET) not in said, f"setup: off, the reader is stopped and the target stays: {said}")
         keys(1)
         since = keys(2)
         say(is_led(readers(since)) and is_start(readers(since)[-1]), f"setup: off and on at once: {readers(since)}")
@@ -791,7 +820,6 @@ def target_first(hc, renderer, target, work, say):
         since = keys(3)
         say(is_led(readers(since)) and is_start(readers(since)[-1]), f"setup: on, off and on at once: {readers(since)}")
         keys(1)
-        time.sleep(11)
         # The first order of the target, the reader's own, is refused.
         bus.spares, bus.refuses = UNIT, "StartUnit"
         since = keys(1)
@@ -800,6 +828,16 @@ def target_first(hc, renderer, target, work, say):
         said = readers(since)
         say(len(said) == 4 and said[0] == said[2] == first and is_start(said[1]) and said[3] == then and "the voice's target is not ordered before the reader" in logged(),
             f"setup: a target that is refused: the reader starts, and anew once the target is taken: {readers(since)}")
+        # And where that restart is refused, the next start is a restart too: the reader still runs without a voice.
+        keys(1)
+        bus.spares, bus.refuses = UNIT, "StartUnit"
+        since = len(bus.orders)
+        chord()
+        hc.wait_for(lambda: len(readers(since)) >= 2 and bus.refuses is None, 3, 0.02)
+        bus.spares, bus.refuses = TARGET, "RestartUnit"
+        hc.wait_for(lambda: len(readers(since)) >= 6, 10)
+        time.sleep(1)
+        say(readers(since) == [first, then] * 3, f"setup: a restart that is refused is a restart again: {readers(since)}")
     finally:
         voice.close()
         hc.stop(comp, log)
@@ -833,6 +871,7 @@ def step(hc, renderer, target, work):
         return
     setups(hc, renderer, target, work, lambda ok, what: hc.check(bool(ok), f"{renderer}: {what} (T2710)"))
     remembered(hc, renderer, target, work, lambda ok, what: hc.check(bool(ok), f"{renderer}: {what} (T2709)"))
+    farewells(hc, renderer, target, work, lambda ok, what: hc.check(bool(ok), f"{renderer}: {what} (T2675)"))
     target_first(hc, renderer, target, work, lambda ok, what: hc.check(bool(ok), f"{renderer}: {what} (T2710)"))
     late_managers(hc, renderer, target, work, lambda ok, what: hc.check(bool(ok), f"{renderer}: {what} (T2710)"))
     nobody(hc, renderer, target, work, lambda ok, what: hc.check(bool(ok), f"{renderer}: {what} (T2603)"))

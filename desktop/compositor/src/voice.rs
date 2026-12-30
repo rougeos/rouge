@@ -21,7 +21,8 @@
 //!
 //! **Units**, ordered by a second thread on one connection. In a person's session (the lock) the voice's socket
 //! unit is asked for before connecting, and nothing else. Where nobody is signed in `TARGET` is wanted while the
-//! reader is on and `GRACE` after. An order that fails or is not answered within a second is given again, `TRIES`
+//! reader is on and `GRACE` after; in the setup of a computer it stays once it was started, as the reader's own
+//! thread orders it there too (reader_switch.rs). An order that fails or is not answered within a second is given again, `TRIES`
 //! times in all and `PAUSE` apart, and anew at each change of the reader, never sooner than that: the manager
 //! takes no more than five starts in ten seconds. It is given once more where the voice is gone
 //! (voice_machine.rs), `PAUSE` after the one before at the soonest. If the compositor ends, the base's units stop the target.
@@ -106,6 +107,8 @@ pub struct Voice {
     post: Option<Arc<Post>>,
     /// The voice's socket on the installer's stick (`STICK`).
     stick: Option<PathBuf>,
+    /// The setup of a computer: the voice's target stays once it was started.
+    keeps_target: bool,
     /// The language of the last sentence of a screen's.
     lang: Option<String>,
 }
@@ -126,12 +129,13 @@ impl Voice {
 
     /// The setup's session, and no other: the stick's socket, if its unit names one.
     pub fn is_setup(&mut self) {
+        self.keeps_target = true;
         self.stick = std::env::var_os(STICK).filter(|path| !path.is_empty()).map(PathBuf::from);
     }
 
     fn give(&mut self, order: Order, is_nobodys: bool) {
         if self.post.is_none() && (order.said.is_some() || (is_nobodys && order.is_on)) {
-            self.post = start(is_nobodys, self.stick.clone());
+            self.post = start(is_nobodys, self.stick.clone(), self.keeps_target);
         }
         if let Some(post) = &self.post {
             post.give(order);
@@ -173,15 +177,17 @@ impl Comp {
     pub fn voice_reader_moved(&mut self) {
         // (What the drawing program says is of the screen from here on, which it is told to draw.)
         self.spoken_reader_moved();
+        // A reader given up after it was said not to work: an order now would cut that sentence off.
+        if self.reader_switch.is_given_up() && self.reader_switch.is_setup() && !self.reader_switch.takes_failed() {
+            return;
+        }
         let lang = self.voice_own_language();
         let words = reader_words::of(&lang);
         let text = match () {
             // (Not "on": there it takes many seconds, and the reader says so itself.)
             _ if self.reader_switch.is_on() && self.reader_switch.is_setup() => Some(words.starting),
             _ if self.reader_switch.is_on() => Some(words.on),
-            _ if self.reader_switch.is_given_up() && self.reader_switch.is_setup() => {
-                self.reader_switch.takes_failed().then_some(words.failed)
-            }
+            _ if self.reader_switch.is_given_up() && self.reader_switch.is_setup() => Some(words.failed),
             _ => Some(words.off),
         };
         let said = text.filter(|_| self.voice_speaks_here()).and_then(|text| said(text, &lang));
@@ -255,7 +261,7 @@ fn language(lang: &str) -> &str {
     if is_one { lang } else { "en" }
 }
 
-fn start(is_nobodys: bool, stick: Option<PathBuf>) -> Option<Arc<Post>> {
+fn start(is_nobodys: bool, stick: Option<PathBuf>, keeps_target: bool) -> Option<Arc<Post>> {
     let place = match (&stick, is_nobodys) {
         (Some(_), _) => Place::Stick,
         (None, true) => Place::Screen,
@@ -289,7 +295,7 @@ fn start(is_nobodys: bool, stick: Option<PathBuf>) -> Option<Arc<Post>> {
             units,
             is_unit_failing,
             is_told: false,
-            machine: Machine::new(place, now),
+            machine: Machine { keeps_target, ..Machine::new(place, now) },
             stream: None,
             read: Vec::new(),
             unsent: VecDeque::new(),

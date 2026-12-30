@@ -30,8 +30,9 @@
 //!     `rouge-voice.target`, on the same connection, and waits for no job. The voice's socket is ordered
 //!     after that target's first unit and reads its condition as its own job runs; asked for the other way
 //!     round it is skipped, and the reader has no voice. An order of the target that fails does not hold
-//!     the reader back: it is given again, and the reader is restarted once it is taken. voice.rs orders
-//!     the target too, for its own sentences and to stop it, ten seconds after the reader's stop.
+//!     the reader back: it is given again while the reader is wished, and the reader is restarted once it is
+//!     taken. voice.rs orders the target too, for its own sentences. In the setup nothing stops it once it
+//!     was started; the base's units do when the compositor ends.
 //!   - **On the installer's stick** there is no such manager. A connection to the socket that
 //!     `ROUGE_READER_SOCKET` names is the reader: connected, it and the accessibility bus run; closed
 //!     by us, they end; closed by the other end, the reader died and is connected to again, with the
@@ -112,8 +113,9 @@ const PAUSE: Duration = Duration::from_secs(1);
 /// The voice's target, where nobody is signed in (voice.rs).
 const TARGET: &str = "rouge-voice.target";
 /// The pause before a failed order of the target is given again: the manager takes no more than five
-/// starts of it in ten seconds.
+/// starts of it in ten seconds. After `STARTS` of them the longer one, for as long as the reader is wished.
 const TARGET_PAUSE: Duration = Duration::from_millis(2500);
+const TARGET_PAUSE_LONG: Duration = Duration::from_secs(30);
 /// When a unit that is down with an order pending is looked at again.
 const AGAIN: Duration = Duration::from_millis(500);
 /// The shortest time between two reads of the file, and the wait when nothing can be watched.
@@ -142,8 +144,19 @@ pub enum Reach {
     Setup,
     /// The socket of the installer's stick.
     Socket(PathBuf),
+    /// A stick that names no socket: nothing starts a reader, and it is told as one that does not come.
+    Nowhere,
     /// Nothing: the sign-in screen.
     Wish,
+}
+
+/// What starts the reader where nobody is signed in. `socket`: what `STICK` says.
+fn reach_of(is_setup: bool, is_stick: bool, socket: Option<std::ffi::OsString>) -> Reach {
+    match (is_setup, is_stick) {
+        (false, _) => Reach::Wish,
+        (true, false) => Reach::Setup,
+        (true, true) => socket.filter(|path| !path.is_empty()).map_or(Reach::Nowhere, |path| Reach::Socket(path.into())),
+    }
 }
 
 /// The compositor's side.
@@ -191,6 +204,11 @@ impl Switch {
         self.is_given_up
     }
 
+    /// The person's last word, which is what is kept: also where the reader did not stay up.
+    pub fn wish(&self) -> bool {
+        self.is_wanted
+    }
+
     /// The setup of a new computer or the installer's stick: a reader runs there, and nobody is signed in.
     pub fn is_setup(&self) -> bool {
         self.is_nobodys && self.reach != Reach::Wish
@@ -231,7 +249,7 @@ impl Switch {
 
     /// The wish for the unit, where it is another than before.
     fn moves(&mut self, is_locked: bool) -> Option<Wish> {
-        if self.reach == Reach::Wish {
+        if matches!(self.reach, Reach::Wish | Reach::Nowhere) {
             return None;
         }
         let run = self.is_enabled && self.is_on() && !is_locked;
@@ -328,13 +346,7 @@ impl Comp {
 /// The keys in a session that is nobody's: the sign-in screen, or, with `is_setup`, one of the two
 /// setups.
 pub fn start_for_nobody(state: &mut Comp, is_setup: bool, is_stick: bool) {
-    let reach = match (is_setup, is_stick) {
-        (false, _) => Reach::Wish,
-        (true, false) => Reach::Setup,
-        // (A stick whose unit names no socket has no reader, and says so as one that does not come.)
-        (true, true) => std::env::var_os(STICK).filter(|path| !path.is_empty()).map_or(Reach::Wish, |path| Reach::Socket(path.into())),
-    };
-    state.reader_switch.keeps_keys_for_nobody(reach);
+    state.reader_switch.keeps_keys_for_nobody(reach_of(is_setup, is_stick, std::env::var_os(STICK)));
     if is_setup {
         state.reader.shuts(true);
         state.reader_switch_settle();
@@ -476,6 +488,8 @@ struct Known {
     /// How often that order has failed since the last wish, and when it is given again.
     target_failed: usize,
     target_due: Option<Instant>,
+    /// The reader was started without its voice's target: it is owed a restart once the target is taken.
+    is_voiceless: bool,
 }
 
 impl Known {
@@ -485,11 +499,31 @@ impl Known {
             self.starts.clear();
             self.not_before = None;
         } else {
-            (self.is_ours, self.is_started) = (false, false);
+            (self.is_ours, self.is_started, self.is_voiceless) = (false, false, false);
         }
         self.must_stop = !wish.0;
         (self.target_failed, self.target_due) = (0, None);
         self.wish = wish;
+    }
+
+    /// How the reader's start is ordered: a running one does not hear a StartUnit.
+    fn start_member(&self) -> &'static str {
+        if self.is_ours && !self.is_voiceless { "StartUnit" } else { "RestartUnit" }
+    }
+
+    /// The manager took an order of the reader's start, `member`.
+    fn reader_taken(&mut self, member: &str) {
+        self.is_voiceless &= !(member == "RestartUnit" && self.target_failed == 0);
+    }
+
+    fn target_taken(&mut self) {
+        (self.target_failed, self.target_due) = (0, None);
+    }
+
+    fn target_refused(&mut self, now: Instant) {
+        self.target_failed += 1;
+        self.target_due = Some(now + if self.target_failed < STARTS { TARGET_PAUSE } else { TARGET_PAUSE_LONG });
+        self.is_voiceless = true;
     }
 
     /// Whether another start may be tried now; false: that was the last, and the wish is over.
@@ -668,8 +702,10 @@ async fn follow(tell: &Sender<(u64, String)>, wishes: &mut UnboundedReceiver<Wis
             if known.is_setup {
                 order_target(&bus, known).await;
             }
-            match order(&bus, if known.is_ours { "StartUnit" } else { "RestartUnit" }, UNIT).await? {
+            let member = known.start_member();
+            match order(&bus, member, UNIT).await? {
                 Ok(()) => {
+                    known.reader_taken(member);
                     (known.is_started, known.is_ours, known.not_before) = (true, true, None);
                     look = Some(Instant::now());
                 }
@@ -682,7 +718,10 @@ async fn follow(tell: &Sender<(u64, String)>, wishes: &mut UnboundedReceiver<Wis
         if target_at.is_some_and(|at| at <= Instant::now()) {
             if order_target(&bus, known).await {
                 match order(&bus, "RestartUnit", UNIT).await? {
-                    Ok(()) => look = Some(Instant::now()),
+                    Ok(()) => {
+                        known.reader_taken("RestartUnit");
+                        look = Some(Instant::now());
+                    }
                     Err(why) => known.is_down(why),
                 }
             }
@@ -732,14 +771,13 @@ async fn follow(tell: &Sender<(u64, String)>, wishes: &mut UnboundedReceiver<Wis
 async fn order_target(bus: &Connection, known: &mut Known) -> bool {
     // (No answer is a failure too: a connection that is gone, the reader's own order finds.)
     let Err(why) = order(bus, "StartUnit", TARGET).await.unwrap_or_else(|e| Err(e.to_string())) else {
-        (known.target_failed, known.target_due) = (0, None);
+        known.target_taken();
         return true;
     };
     if known.target_failed == 0 {
         tracing::warn!("the voice's target is not ordered before the reader: {why}");
     }
-    known.target_failed += 1;
-    known.target_due = (known.target_failed < STARTS).then(|| Instant::now() + TARGET_PAUSE);
+    known.target_refused(Instant::now());
     false
 }
 
@@ -903,6 +941,57 @@ mod tests {
         // Ends that are far apart are not counted together.
         let mut known = Known::default();
         assert!((0..20).all(|i| known.may_start(began + WITHIN / 4 * i)));
+    }
+
+    #[test]
+    fn a_restart_stays_owed_until_one_is_taken() {
+        let mut known = Known { is_setup: true, ..Known::default() };
+        known.takes((true, 1));
+        let now = Instant::now();
+        // The target refused, the reader started all the same.
+        known.target_refused(now);
+        let member = known.start_member();
+        known.reader_taken(member);
+        known.is_ours = true;
+        assert_eq!(known.start_member(), "RestartUnit", "a reader with no voice is only started");
+        // The target taken, and the restart is not (refused, or the connection went): it is still owed.
+        known.target_taken();
+        known.is_down("refused");
+        assert_eq!(known.start_member(), "RestartUnit");
+        known.reader_taken("RestartUnit");
+        assert_eq!(known.start_member(), "StartUnit");
+    }
+
+    #[test]
+    fn a_refused_target_is_tried_for_as_long_as_the_reader_is_wished() {
+        let mut known = Known::default();
+        let now = Instant::now();
+        for n in 1..=3 * STARTS {
+            known.target_refused(now);
+            let pause = if n < STARTS { TARGET_PAUSE } else { TARGET_PAUSE_LONG };
+            assert_eq!(known.target_due, Some(now + pause), "after {n}");
+        }
+    }
+
+    #[test]
+    fn what_is_kept_is_the_wish_also_of_a_reader_that_did_not_stay_up() {
+        let mut switch = switch();
+        switch.says(true);
+        let (_, wish) = switch.moves(false).unwrap();
+        assert!(switch.takes_given_up(wish) && !switch.is_on());
+        assert!(switch.wish());
+    }
+
+    #[test]
+    fn a_stick_with_no_socket_is_a_setup_whose_reader_does_not_come() {
+        for socket in [None, Some("".into())] {
+            let mut switch = Switch::default();
+            switch.keeps_keys_for_nobody(reach_of(true, true, socket));
+            switch.says(true);
+            assert!(switch.is_setup() && switch.moves(false).is_none() && switch.takes_failed());
+        }
+        assert_eq!(reach_of(false, false, None), Reach::Wish);
+        assert_eq!(reach_of(true, true, Some("/s".into())), Reach::Socket("/s".into()));
     }
 
     #[test]

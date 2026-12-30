@@ -661,7 +661,8 @@ shares no build with the renderer.
   that it did not start, in the session's language (`src/reader_words.rs`); the screens' sentences are below.
   In the setups it says nothing else: the reader speaks for itself, and the volume's figure has speech's lowest
   priority there once the reader is up, so that it is dropped rather than cut the reader off. A voice that is missing or wrong costs silence alone. Where nobody is signed
-  in, `rouge-voice.target` runs while the reader is on and ten seconds after, and is ordered again where the
+  in, `rouge-voice.target` runs while the reader is on and ten seconds after (in the setup of a computer it stays
+  once started, as the reader's own thread orders it too), and is ordered again where the
   voice is gone. On the installer's stick
   nothing is ordered: connecting starts the voice, at the socket that `ROUGE_VOICE_SOCKET` names, read in
   the setup's session alone. Where nobody is signed in and the reader is on, the volume keys set the output with
