@@ -184,6 +184,14 @@ text = ["kit/patches/rune/NOTICE"]
 elsewhere = "the crate's own files"
 
 [[notice]]
+name = "zypak, with nickle"
+license = "BSD-3-Clause"
+used = "the web engine's extension, on the development image: the helper that shuts its pages in"
+keeper = "os"
+text = ["os/patches/zypak/NOTICE", "os/patches/zypak/COPYING"]
+elsewhere = "the extension's share/licenses/zypak"
+
+[[notice]]
 name = "Chromium pointer pictures, in the renderer"
 license = "BSD-3-Clause"
 used = "inside the native module (the pointers of middle-click scrolling)"
