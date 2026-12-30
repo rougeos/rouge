@@ -1068,6 +1068,17 @@ impl Shared {
         self.minder.notify_all();
     }
 
+    /// Stops the pages of a program that never said its first word, and tells each that.
+    fn fail_start(&self, s: &mut State, why: End, after: &mut After) {
+        let pages: Vec<u64> = s.run.iter().flat_map(|run| run.shown_by.values().copied()).collect();
+        self.stop(s, why, after);
+        for id in pages {
+            if let Some(slot) = s.views.get_mut(&id) {
+                slot.tell(Event::LoadFailed { address: slot.state.address.clone(), reason: NOT_STARTED.into() }, after);
+            }
+        }
+    }
+
     // -----------------------------------------------------------------------------------------
     // The program
 
@@ -1136,6 +1147,15 @@ impl Shared {
                 break;
             }
             if answer.is_some_and(|t| t <= now) {
+                // One that has not said its first word in that time will say none: it is ended.
+                if !run.has_greeted {
+                    let mut after = After::default();
+                    self.fail_start(&mut s, End::Broken("it does not answer"), &mut after);
+                    drop(s);
+                    after.tell();
+                    s = self.lock();
+                    break;
+                }
                 s = self.fall_silent(s);
                 continue;
             }
@@ -1222,7 +1242,7 @@ impl Shared {
         };
         self.with(|s, after| {
             if let Some(run) = s.run.as_ref().filter(|r| r.number == number) {
-                let unstarted: Vec<u64> = if run.has_greeted { vec![] } else { run.shown_by.values().copied().collect() };
+                let has_greeted = run.has_greeted;
                 // In words of ours, with nothing in them that a page wrote.
                 after.error = Some(match why {
                     End::Closed => "the web engine is gone".into(),
@@ -1233,11 +1253,10 @@ impl Shared {
                     s.lost = s.run.as_ref().map(|r| r.shown_by.values().copied().collect()).unwrap_or_default();
                     s.lost.retain(|id| s.views.get(id).is_some_and(|slot| slot.state.standing != Standing::Stopped));
                 }
-                self.stop(s, why, after);
-                for id in unstarted {
-                    if let Some(slot) = s.views.get_mut(&id) {
-                        slot.tell(Event::LoadFailed { address: slot.state.address.clone(), reason: NOT_STARTED.into() }, after);
-                    }
+                if has_greeted {
+                    self.stop(s, why, after);
+                } else {
+                    self.fail_start(s, why, after);
                 }
             }
             // Also for a program that was asked to end, and did.
