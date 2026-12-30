@@ -173,11 +173,13 @@ A partially written drive started in one virtual firmware trial. If verification
 The first person sees one continuous flow ([D528](../decisions/D528-first-setup-handoff.md), T864).
 
 1. Welcome shares the lock screen’s top bar and accessibility controls. Offer detected language and keyboard choices where available. Show nearby Wi-Fi networks immediately, with an equally visible way to continue offline.
-2. Offer a time zone suggestion when available. Let the person search a list of cities and override the choice offline as well. Start with a default computer name that can be changed in Settings.
-3. Create the first administrator account. Show a recovery key once for a local account. Only the system handles passwords and recovery keys.
+2. Offer a time zone suggestion when available. Let the person search a list of cities and override the choice offline as well.
+3. Suggest a computer name. Let the person edit it here or later in Settings. Create the first administrator account. Show a recovery key once for a local account. Only the system handles passwords and recovery keys.
 4. At first sign-in, [finish with appearance](../decisions/D551-first-setup-appearance.md) (D551). Later users start here too. Use the computer’s language and keyboard unless the account already has a preference. Offer theme, wallpaper and accent. Show the selected wallpaper immediately, then use the lock screen’s transition into the desktop.
 
-Offer [location services](#vpn-and-location-in-settings) during setup ([D467](../decisions/D467-finding-where-the-computer-is.md), T497, T2056). Explain what the computer sends and who receives it before asking. A person can leave the service off and enter a place manually. The wording and position in the sequence remain open.
+Use one setup page to offer [location services](#vpn-and-location-in-settings) and ask whether to opt in to telemetry and error reporting (owner, T497, 30 December 2026). Leave the choices off by default (lead coordinator, 30 December 2026). Explain what the computer sends and who receives it before asking. A person can leave location services off and enter a place manually ([D467](../decisions/D467-finding-where-the-computer-is.md), T2056).
+
+**Open.** The wording, placement and grouping of choices are under review. What reports contain, who receives them and how to protect personal data remain open ([Q129](open-questions.md), [D138](../decisions/D138-telemetry-and-error-reporting.md)).
 
 Ask about mail and calendar when first used. Offer a choice of app when a file needs one. Backup belongs later. Matching the accent to the wallpaper by default and offering a reminder about backup after a few days are proposals.
 
@@ -242,6 +244,8 @@ Checking a box leaves the words returned by `readDocument` unchanged. Comparing 
 ## Browsing Software
 
 [Software](../decisions/D552-software-name.md) appears under the icon and in the window (T1667). The app ID is `com.rougeos.Store`, matching its [icon](../kit/design/app-icons/com.rougeos.Store.svg) and the name proposed in T1903. Keep the package identifier `@rouge-apps/app-store`. The T2004 trial uses a separate test ID.
+
+On a metered connection, offer Load Anyway separately for each catalog (T508). Loading one leaves the others paused. Keep a matching saved catalog available offline.
 
 T889 follows the source and app ID from the catalog to the app page. The same ID can appear in two sources. The system service supplies the catalog location and the details of a specific build.
 

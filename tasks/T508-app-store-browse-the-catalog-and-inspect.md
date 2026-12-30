@@ -5,9 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T18:46Z
-blocked: Waiting for feedback on the five screens in iteration 8. Image 33 is the next installed trial for catalog browsing and for Install, Update and Remove with the signed Software package (T851).
-waiting: the owner
+updated: 2026-12-30T23:00Z
 parent: T118
 preview: canvas kit/t508-catalog-states: Apps/Software/Metered connection; Apps/Software/Saved catalog offline; Apps/Software/Source unavailable; Apps/Software/Default access; Apps/Software/Disk full; Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
 ---
@@ -82,6 +80,9 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-30T08:08Z agent, iteration 8: Should Software offer a separate Load Anyway button for each catalog on a connection that may cost money?
   - In Metered connection, try loading just Flatport. Flathub stays paused. Saved catalog offline and Source unavailable show what you can still browse.
   - Default access shows what the app gets before you answer any questions. Disk full shows a failed update. These five examples use sample data and make no network requests. The earlier catalog previews follow them.
+- 2026-12-30T22:56Z owner: - Yes, the metered connection logic is good.
+  - I don't like the permission card. Too busy, too complex, too many font sizes and colors. Also, the button is offset from the details one level up. That also needs a better design (those details look very random directly on the background like this. Reword that whole part of the app page.
+- 2026-12-30T22:57Z agent, state: I’ll keep Load Anyway separate for each catalog. I’ll group the app details, simplify the wording and colors, and line up the access button with the other rows.
 
 ## Done when
 
@@ -526,3 +527,9 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-30T15:54Z blocked: Waiting for feedback on the five sample screens in iteration 8. Image 32 has the catalog browser. The first installed trial of Install, Update and Remove needs the signed package from f148979be1 in image 33 (T851).
 - 2026-12-30T18:46Z OS is combining images 32 and 33. I compared the two G7 Software scripts. Both have the separate source name. Image 32 lacks the export directory from the earlier arm64 trial. The script in image 33 restores it. OS is checking the image 33 script on the image 32 disk.
 - 2026-12-30T18:46Z blocked: Waiting for feedback on the five screens in iteration 8. Image 33 is the next installed trial for catalog browsing and for Install, Update and Remove with the signed Software package (T851).
+- 2026-12-30T22:57Z unblocked: The owner approved the metered connection behavior and asked for another pass on the app page.
+- 2026-12-30T22:57Z The owner, 2026-12-30, on iteration 8
+  - Yes, the metered connection logic is good.
+  - I don't like the permission card. Too busy, too complex, too many font sizes and colors. Also, the button is offset from the details one level up. That also needs a better design (those details look very random directly on the background like this. Reword that whole part of the app page.
+- 2026-12-30T22:57Z started: Review the current details and permissions together and simplify the app page.
+- 2026-12-30T23:00Z The old default access example put its two actions 16 pt apart horizontally and used three text sizes. I’ll use one group with two aligned rows and show the usual permissions in plain language above them. The full report will keep exact names, access levels, conditions and any part the system refused.

@@ -5,10 +5,11 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T22:52Z
-blocked: Waiting for native module 52856544257 for the new panel colors. Verify the rendering and button height at 1× and 2× before posting another preview. Check the run by 23:05 UTC.
+updated: 2026-12-30T22:59Z
+blocked: Waiting for feedback on iteration 5. Kit is finishing the tab control in T2814. Real sessions still need T2721.
+waiting: the owner
 parent: T118
-preview: canvas kit/t507-terminal: Apps/Terminal/First shell; Apps/Terminal/Restored session; Apps/Terminal/Switch sessions
+preview: canvas kit/t507-panels: Apps/Terminal/First shell; Apps/Terminal/Restored session; Apps/Terminal/Switch sessions
 priority: high
 ---
 
@@ -47,6 +48,9 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-30T22:49Z owner: No, the dropdown button needs to match the tab height. Try with smaller text for the title, and less gap.
   - The terminal background is still not the right color. Please check your work before asking for feedback.
 - 2026-12-30T22:50Z agent, state: I asked too early while the old charcoal background was still showing. I’ll wait for the new renderer and check the actual panel colors in both appearances. The dropdown will match the tabs’ height with smaller text and a tighter gap.
+- 2026-12-30T22:59Z agent, iteration 5: Reopen the preview to load the new Terminal renderer. In Restored session, the dropdown now matches the tabs at 28 points. The two lines of text are smaller and closer together.
+  - I checked all three panes in both appearances at 1× and 2×. Each is white in light mode and #040404 in dark mode. The + button uses Kit’s new tab animation. The sessions still use sample output.
+  - How do the title and pane colors look together now?
 
 ## Done when
 
@@ -224,3 +228,8 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-30T22:52Z I measured the old rendering first. The dropdown was 38 pt next to 28 pt tabs. All three dark panes used #16171b. The same comparison now checks each pane against white and #040404 with contrasting text, and compares the button height and vertical position with the tabs.
   - Local draft 667f107789 includes Kit Tabs from b0d3524fee. The type check passed. It is still a sample with scripted output.
 - 2026-12-30T22:52Z blocked: Waiting for native module 52856544257 for the new panel colors. Verify the rendering and button height at 1× and 2× before posting another preview. Check the run by 23:05 UTC.
+- 2026-12-30T22:58Z unblocked: The terminal engine module completed successfully at 061b80ceed in run 52856544257. Checking its actual colors and tab heights.
+- 2026-12-30T22:59Z I inspected the renderings from 667f107789 using terminal-engine module 52856544257. At 1× and 2× all three examples placed the dropdown and every tab at y=36 with height 28 pt. Each restored pane measured #ffffff in light and #040404 in dark with contrasting text. Both 8 pt gaps show the window material.
+  - The menu and sessions use scripted output. The shared tab control is still under review in T2814.
+- 2026-12-30T22:59Z preview: canvas kit/t507-panels: Apps/Terminal/First shell; Apps/Terminal/Restored session; Apps/Terminal/Switch sessions
+- 2026-12-30T22:59Z blocked: Waiting for feedback on iteration 5. Kit is finishing the tab control in T2814. Real sessions still need T2721.

@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T22:49Z
-blocked: Waiting for the combined check at 219fab65c9 and desktop 82. Continuous PDF navigation follows in T643 with Kit T2816.
+updated: 2026-12-30T22:59Z
+blocked: Waiting for desktop 82 to land the combined Apps changes. T643 and Kit T2816 track the new PDF navigation.
 parent: T643
 ---
 
@@ -136,3 +136,5 @@ Keep this design round on T643. The first window and launch checks can continue 
 - 2026-12-30T22:38Z blocked: The combined run passed. Waiting for desktop 82 to land the Apps group. T643 and Kit T2816 cover the new PDF layout and navigation.
 - 2026-12-30T22:49Z The combined Apps branch advanced to 219fab65c9 after run 52853406710 passed. Only Preview’s first-page sizing and related checks changed. I verified that the complete tree matches a13da7d885 from the two Linux trials. The new run has a deadline of 23:08 UTC. Desktop 82 lands first.
 - 2026-12-30T22:49Z blocked: Waiting for the combined check at 219fab65c9 and desktop 82. Continuous PDF navigation follows in T643 with Kit T2816.
+- 2026-12-30T22:59Z I read run 52856335493 on 219fab65c9. Both Apps unit jobs and both screen jobs passed on x86_64 and arm64. The longest was the x86_64 unit job at 8 minutes 55 seconds. This run covers the combined Files and Preview changes. Desktop 82 lands first.
+- 2026-12-30T22:59Z blocked: Waiting for desktop 82 to land the combined Apps changes. T643 and Kit T2816 track the new PDF navigation.
