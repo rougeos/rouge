@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview interaction agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T03:32Z
+updated: 2026-12-30T03:50Z
 blocked: Waiting for T1118 to reproduce and repair the issue seen in T643 iteration 9 before the next Preview round.
 parent: T643
 ---
@@ -111,3 +111,4 @@ Keep this design round on T643. The first window and launch checks can continue 
 - 2026-12-30T03:32Z T643 has the physical recording and the image source details. The large SVG stays fixed through all nine pinches. The existing bounds check misses a 384 pt change in the detail under the pointer when zooming out along the left edge.
   - Kit is comparing real pixels and pointer positions in T1118. Keep the shared movement there and retest the same Preview sample.
 - 2026-12-30T03:32Z blocked: Waiting for T1118 to reproduce and repair the issue seen in T643 iteration 9 before the next Preview round.
+- 2026-12-30T03:50Z T1118 matched 24 of 24 gestures by inspecting pixels. A fractional offset left the picture drawn inside the unscaled width after release. The next pinch picked up that shifted picture. Check image landmarks after lift and again at the next pinch. Outer bounds alone miss both failures.

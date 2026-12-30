@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T03:40Z
+updated: 2026-12-30T03:50Z
 blocked: Waiting for Kit T1118 to compare the actual pointer and painted pixels with the recording from iteration 9. No further owner trial until there is evidence of a repair.
 parent: T103
 preview: canvas kit/t643-pan: Apps/Preview/View a large image in Fit; Apps/Preview/View an image; Apps/Preview/View a small image; Apps/Preview/Read a PDF
@@ -222,3 +222,5 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
   - Kit keeps the same byte handle. If a changed layout needs a new decode, Kit’s image code normally waits 200 ms for resizing to settle, then takes the replacement when ready to draw. The recording has no bitmap IDs or pixels, so it cannot confirm a swap. The installed viewer has a separate decoder.
 - 2026-12-30T03:32Z blocked: Waiting for Kit T1118 to compare the actual pointer and painted pixels with the recording from iteration 9. No further owner trial until there is evidence of a repair.
 - 2026-12-30T03:40Z Kit reproduced a visible jump on the Mac test machine with iteration 9 at efbef34e1c. The picture tracks correctly during the pinch. About 50 ms after lifting, it moves sideways by 64 points and stays there. The rectangle still reports the expected position. Kit is tracing the cause in T1118.
+- 2026-12-30T03:50Z Kit T1118 matched the jump on all 24 test gestures. With a fractional scroll offset after a pinch, the renderer used the unscaled width of the picture. At 91% the picture shifted 64 points to the right, at 72% it shifted 200. The next pinch started from the shifted picture.
+  - Kit owns the ZoomView repair and the pixel check. Keep Preview unchanged until the same sample has been tried with the repair.
