@@ -78,11 +78,12 @@ export const SessionPicker: FC<SessionPickerProps> = props => {
         {notice && <Section><SectionRow label={notice} isStatus /></Section>}
         {sessions.length > 0 && (
           <Section title={t`Running Sessions`} note={t`Closing a Terminal window leaves its session running.`}>
-            {sessions.map(({ environment, session }) => (
-              <SectionRow key={JSON.stringify([environment.id, session.id])}
-                label={session.name ? isolated(session.name) : t`Shell`} detail={isolated(environment.name)}>
-                <Button isDisabled={isBusy} label={t`Open ${session.name} in ${environment.name}`}
-                  onPress={() => resume({ environment: environment.id, session: session.id })}>
+            {sessions.map(({ environment, session: { id, name: sessionName } }) => (
+              <SectionRow key={JSON.stringify([environment.id, id])}
+                label={sessionName ? isolated(sessionName) : t`Shell`} detail={t`Environment · ${environment.name}`}>
+                <Button isDisabled={isBusy} label={sessionName
+                  ? t`Open ${sessionName} in ${environment.name}` : t`Open shell in ${environment.name}`}
+                  onPress={() => resume({ environment: environment.id, session: id })}>
                   <Tr>Open</Tr>
                 </Button>
               </SectionRow>
@@ -90,7 +91,7 @@ export const SessionPicker: FC<SessionPickerProps> = props => {
           </Section>
         )}
         {environments.length > 0 && (
-          <Section title={t`New Session`}>
+          <Section title={t`Development Environments`}>
             {environments.map(environment => {
               const isStarting = starting === environment.id;
               const isStopped = environment.state === "stopped";
@@ -100,7 +101,7 @@ export const SessionPicker: FC<SessionPickerProps> = props => {
                   <Button isDisabled={isBusy} label={isStopped
                     ? t`Start ${environment.name} and open a shell` : t`New shell in ${environment.name}`}
                     onPress={() => start(environment.id, { rows: 24, columns: 80 })}>
-                    {isStopped ? t`Start and Open` : t`New Shell`}
+                    {isStopped ? t`Start and Open Shell` : t`New Shell`}
                   </Button>
                 </SectionRow>
               );

@@ -22,7 +22,6 @@ interface ShellProps {
 const Screen = tiwi(Column)`
   flex-1
   min-h-0
-  p-3
 `;
 
 const Notice = tiwi.text`
@@ -30,7 +29,7 @@ const Notice = tiwi.text`
   text-secondary
   whitespace-normal
   px-3
-  pb-2
+  py-2
 `;
 
 //

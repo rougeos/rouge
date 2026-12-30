@@ -1,3 +1,4 @@
+// addon-features: terminal-engine
 import { useEffect } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { fake, Fakes, type Fake } from "@rouge-kit/react";
@@ -9,14 +10,14 @@ import { useShell, type ShellData } from "./useShell.ts";
 // Constants.
 //
 
-const WORK = { pair: { environment: "work", session: "site" }, environment: "Web", name: "Website" };
+const WORK = { pair: { environment: "work", session: "site" }, environment: "Web", name: "Documentation" };
 const SAMPLE: readonly Fake[] = [
   fake(useSessionPicker, function useChoices(onOpen): SessionPickerController {
     return {
       environments: [
         {
           id: "work", name: "Web", state: "running", folders: ["Projects"], ended: [],
-          sessions: [{ id: "site", name: "Website", windows: 0 }],
+          sessions: [{ id: "site", name: "Documentation", windows: 0 }],
         },
         { id: "tools", name: "Rust", state: "stopped", folders: ["Tools"], sessions: [], ended: [] },
       ],
@@ -30,7 +31,7 @@ const SAMPLE: readonly Fake[] = [
   }),
   fake(useShell, function useOutput(pair, terminal): ShellData {
     useEffect(() => {
-      const project = pair.environment === "work" ? "website" : "tools";
+      const project = pair.environment === "work" ? "docs" : "tools";
       const prompt = `\x1b[32m~/${project}\x1b[0m $ `;
       const output = pair.session === "site"
         ? [prompt + "git status --short", " \x1b[31mM\x1b[0m src/index.ts", "", prompt + "ls",
