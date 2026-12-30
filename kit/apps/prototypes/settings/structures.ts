@@ -105,7 +105,7 @@ const ROOMS: readonly AreaGroup[] = [
   ] },
   { areas: [
     { id: "apps", title: "Apps", icon: layoutGrid, hue: "indigo", blocks: [full("apps", undefined, "Installed"), full("appDefaults")], line: "Default Apps, Uninstall" },
-    { id: "agents", title: "Agents", icon: thingOf("agents").icon, hue: "green", blocks: [full("agents", undefined, "Accounts"), full("agentAccess")], line: "Accounts, What They Can Reach" },
+    { id: "agents", title: "Agents", icon: thingOf("agents").icon, hue: "green", blocks: [full("agents", undefined, "Accounts"), full("agentAccess"), full("agentSpending")], line: "Accounts, What They Can Reach" },
     { ...single("privacy"), line: "Permissions, Encryption" },
   ] },
   { areas: [
@@ -140,7 +140,7 @@ export const STRUCTURES: Record<StructureId, Structure> = {
       { id: "type-point", title: "Type & Point", icon: keyboardGlyph, hue: "graphite", blocks: [most("keyboard"), most("trackpad"), most("mouse"), link("language"), link("time")], line: "Keyboard, Trackpad, Language" },
       { id: "notifications", title: "Notifications", icon: bell, hue: "red", blocks: [full("notifications")], line: "Do Not Disturb, Each App" },
       { id: "safe", title: "Keep Safe", icon: handGlyph, hue: "green", blocks: [most("backup"), most("updates"), most("privacy"), link("you", "Password & Screen Lock"), link("about"), link("reset")], line: "Backup, Updates, Privacy" },
-      { id: "apps-agents", title: "Apps & Agents", icon: layoutGrid, hue: "indigo", blocks: [full("apps"), most("appDefaults"), most("agents"), most("agentAccess")], line: "Permissions, Each App" },
+      { id: "apps-agents", title: "Apps & Agents", icon: layoutGrid, hue: "indigo", blocks: [full("apps"), most("appDefaults"), most("agents"), most("agentAccess"), most("agentSpending")], line: "Permissions, Each App" },
       { id: "people", title: "Accounts & People", icon: user, hue: "silver", blocks: [most("you"), most("accounts"), most("people")], line: "You, Online Accounts" },
       { id: "power", title: "Battery & Storage", icon: powerGlyph, hue: "green", blocks: [most("battery"), full("batteryHealth"), full("sleep"), most("storage")], line: "Power, Sleep, Disk Space", withoutBattery: { title: "Power & Storage" } },
       { id: "accessibility", title: "Accessibility", icon: accessibilityGlyph, hue: "blue", blocks: [full("accessibility")], line: "Seeing, Hearing, Moving" },
@@ -160,7 +160,7 @@ export const STRUCTURES: Record<StructureId, Structure> = {
       { areas: [single("notifications"), single("sound")] },
       { areas: [
         single("you", "Lock Screen"),
-        { id: "privacy", title: "Privacy & Security", icon: handGlyph, hue: "blue", blocks: [full("privacy"), link("agents"), link("agentAccess")] },
+        { id: "privacy", title: "Privacy & Security", icon: handGlyph, hue: "blue", blocks: [full("privacy"), link("agents"), link("agentAccess"), link("agentSpending")] },
         single("people", "Users & Groups"),
       ] },
       { areas: [{ ...single("keyboard"), blocks: [full("keyboard")] }, single("trackpad"), single("mouse"), single("printers", "Printers & Scanners")] },

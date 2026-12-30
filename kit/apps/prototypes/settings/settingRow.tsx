@@ -4,7 +4,7 @@
 // value that is only shown, or a control of its own (customSetting.tsx).
 import { useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { Button, Dialog, Row, SectionRow, SegmentedControl, Select, Slider, Switch } from "@rouge-kit/components";
+import { Button, Dialog, Row, SectionRow, SegmentedControl, Select, Slider, Switch, Tooltip } from "@rouge-kit/components";
 import type { Setting } from "./catalog.ts";
 import type { SettingValue } from "./useSettingValues.ts";
 import { DangerButton } from "./dangerButton.tsx";
@@ -83,13 +83,20 @@ export const SettingRow: FC<SettingRowProps> = props => {
     return <SectionRow label={setting.title} detail={setting.description} value={control.value} isMarked={isMarked} testID={testID} />;
   }
   const isWaiting = !canChange(setting, values, system);
+  // Grayed for who may not change it, and the pointer is told why.
+  const isForAdministrators = setting.id === "updates.channel" && !system.isAdministrator;
 
   return (
     <SectionRow label={setting.title} detail={setting.description} isDisabled={isWaiting} isLabelOfControl={control.kind !== "button"} isMarked={isMarked} testID={testID}>
       {control.kind === "switch" ? (
         <Switch label={setting.title} isChecked={value === true} isDisabled={isWaiting} testID={`${testID}-switch`} onChange={(v) => onChange(setting.id, v)} />
       ) : null}
-      {control.kind === "select" ? (
+      {control.kind === "select" && isForAdministrators ? (
+        <Tooltip label={strings.onlyAdministrator} testID={`${testID}-why`}>
+          <Select label={setting.title} options={control.options.map((o) => ({ value: o, label: o }))} value={String(value)} isDisabled testID={`${testID}-select`} />
+        </Tooltip>
+      ) : null}
+      {control.kind === "select" && !isForAdministrators ? (
         <Select label={setting.title} options={control.options.map((o) => ({ value: o, label: o }))} value={String(value)} testID={`${testID}-select`} onChange={(v) => onChange(setting.id, v)} />
       ) : null}
       {control.kind === "segmented" ? (

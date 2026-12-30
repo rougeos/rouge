@@ -69,7 +69,7 @@ export const ThingSection: FC<ThingSectionProps> = props => {
   const battery = useBatteryStatus();
   const hasBattery = battery.status !== "noBattery";
   const shows = (s: Setting) => !s.isDeeper && isShown(s, battery, system);
-  const groups = (isWhole ? thing.groups : thing.groups.slice(0, thing.essentials)).filter((g) => g.items.some(shows));
+  const groups = (isWhole ? thing.groups : thing.groups.slice(0, thing.essentials)).filter((g) => g.items.some(shows) && (g.onlyIn == null || g.onlyIn === (values.get("agents.spendingLayout") ?? "A")));
   const title = thing.id === "battery" && !hasBattery ? strings.noBattery : thing.title;
   // The collections set the desktop's picture, or the lock screen's where that one is its own.
   const pictureKey = values.get("wallpaper.lock") === false && values.get("wallpaper.place") !== "desktop" ? "wallpaper.lockPicker" : "wallpaper.picker";

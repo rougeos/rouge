@@ -28,7 +28,7 @@ How it came to this:
 - The accounts were parted after the owner's answer of 2026-12-27: "The grouping of internet accounts + local accounts makes no sense. Let's separate accounts and other users. Accounts can maybe be made part of Your Account.", and starting over has one place: "Two different pages have "start over". It should probably be in system & updates."
 - The owner's answer of 2026-12-28 ("This is going in the right direction.") moved the rest: apps in two tabs, all of the agents' settings, the battery's health apart, the typing languages on a tab, no shortcuts at the end of a page, and System & Updates in two areas.
 - The owner's answer of 2026-12-29 made "Account" one area with the other users on its third tab, made System & Updates **Maintenance**, which opens on Updates, put the typing languages on two pages, took every shortcut out, and asked for search at the top of the window, a Screen page that follows what is connected, and Agents' third tab anew (§3).
-- The owner's answer of 2026-12-30 (of iteration 12) asked for how often a backup is made, one System tab for About and Start Over, and another Power page for a computer with no battery. Agents has no third tab: the question was not answered twice, so this is the coordinator's choice and can still change.
+- The owner's answer of 2026-12-30 (of iteration 12) asked for how often a backup is made, one System tab for About and Start Over, and another Power page for a computer with no battery. Agents had no third tab for that round; later that day the owner asked for one for spending and limits.
 
 "Where it lives today" names the decision, spec or task that owns the setting in our system. "Not yet" means nothing exists to set.
 
@@ -108,10 +108,11 @@ The touchpad pipeline's draft list (T271, not yet seen by the owner), all applie
 
 ### Agents
 
-Two tabs, no third (§3, "Agents' third tab"). Nothing of this area is built. Specs: 05, 38; Q20 to Q22, Q29, Q64.
+Three tabs: Accounts, Access and Spending (§3, "Agents' third tab"). Nothing of this area is built. Specs: 05, 38; Q20 to Q22, Q29, Q64.
 
 - **Accounts**: the way into the Agents app; which account a new agent uses and what happens as one nears its limit; then the accounts, with adding one in their section (owner, 2026-12-29: "Add an agent should be closer to the actual accounts."), each with the program, the address and what is used of it. A figure the provider does not give is said to be not known (D512; what happens at the limit is open, T746). One that is signed out has the way back in.
 - **Access**: your files (D23), the internet, sending code out; then what no choice changes: asked each time before something that cannot be undone or that goes to someone else, and never the passwords, terminals and these settings (D437); the one key that stops them all (D437; which key is a proposal); then each app, asked for once (D437).
+- **Spending** (a proposal; owner, 2026-12-30: "an agents spending/limits tab would be cool"): what was spent this month and by which account; a monthly limit for all agents together and one for an account; at a limit agents stop and ask; when to be told. Money counts only what is paid by use. A plan has a fixed price, so it shows how much of its allowance is used and when it starts again. Two layouts are drawn: A sets each limit on the page (lean), B is one list whose rows go in.
 
 ### Privacy
 
@@ -154,13 +155,13 @@ Two tabs, no third (§3, "Agents' third tab"). Nothing of this area is built. Sp
   - **What the card says** (T802's design, from what T803 measured on 2026-12-23): what this person can still use, "212 GB available to you", and the disk's size apart from it. Never "free of 512 GB": the disk's own free space is handed to a signed-in person in advance, so a nearly empty disk reads as full.
     - The bar is this person's account and nothing else: Your Files, App Data, Free. File history is not in it, since nothing measures it yet.
     - A part that has not been measured is in "Everything Else", so the bar still adds up. With the growth not known, the headline says what is free now. When nothing can be read, the row is not there.
-- **Backup**: as simple as Time Machine: how often (every hour, every day, every week or manually; owner, 2026-12-30) and a drive or an online store, the last backup and the next, none when manually, restore. D100, D116 (restic, to a drive or S3), D126; file history on this disk is not a backup and is said so (D115: a snapshot every 15 minutes, kept 14 days). Spec 20 proposes this page.
+- **Backup**: as simple as Time Machine: how often (every hour, every day, every week or manually; owner, 2026-12-30) and its destinations (a disk, a server or an online store), the last backup and the next, none when manually, restore. D100, D116 (restic, to a drive or S3), D126; file history on this disk is not a backup and is said so (D115: a snapshot every 15 minutes, kept 14 days). Spec 20 proposes this page.
 
 ### Maintenance
 
 Two tabs: **Updates**, first (owner, 2026-12-29: "Let's go with the maintenance option that starts on Updates."), and **System**: this computer, then Start Over at the end under its own title (owner, 2026-12-30: "let's try combining start over and about in a System tab"). No area's name holds "update" or "version", so the test counts those as looked for nowhere; search finds them.
 
-- The system's update (an image, applied at the next restart), installing automatically, going back to the previous version (D185: Settings offers it), the channel (Q36; D112: administrators change it). `rouge-update` is built; its timer is not enabled.
+- The system's update (an image, applied at the next restart), installing automatically, going back to the previous version (D185: Settings offers it), the channel (Q36; D112: administrators change it; for anybody else it is grayed, and a tooltip says why). `rouge-update` is built; its timer is not enabled.
 - **About**: name, model, version, serial number, and **Notices**: the licenses and attributions of the software and data the system ships (owner, answering T343, 2026-12-22: "We'll have a page in the settings, or about or something with all the notices."; D221). Where it sits is an open choice (§6); the prototype places it as a row here, and search finds it from "licenses", "open source", "legal", "credits", "attribution".
 - **Start Over**: resetting your settings, erasing the computer, each with its icon (owner, 2026-12-28: "I liked when the "start over" options had an icon."). D155, Q31. It is here only.
 
@@ -391,7 +392,7 @@ The owner, 2026-12-27: "I'm not yet convinced that having the different sections
 
 ### Agents' third tab
 
-The owner, 2026-12-29: "The "Work" page doesn't really make sense. Let's go back to the drawing board on that." Three answers were drawn: nothing, a Usage tab (what each account used, and a spending limit) and a While Away tab (being told, and sleep and battery). The area has **none**: watching, stopping and reviewing agents is in the Agents app, and Settings keeps who they are and what they can reach. The question was not answered, so this is the coordinator's choice and can still change.
+The owner, 2026-12-29: "The "Work" page doesn't really make sense. Let's go back to the drawing board on that." Three answers were drawn: nothing, a Usage tab (what each account used, and a spending limit) and a While Away tab (being told, and sleep and battery). The area had none for one round. The owner, 2026-12-30: "Yes, an agents spending/limits tab would be cool." It is **Spending**; watching, stopping and reviewing agents stays in the Agents app.
 
 ### The Screen page
 
@@ -441,7 +442,7 @@ The icon set (Lucide outlines, 93 with filled twins) lacked solid forms for 16 a
 For the owner, with the lean:
 
 1. **The organization**: One subject an area (lean), Home first, or By what you want to do. Lean: One subject an area, with B's "every day" group considered as the first screen when no area is chosen.
-2. **Agents' third tab**: none for now (§3).
+2. **Agents' Spending tab**: layout A (lean) or B (§3).
 3. **The area icons**: A (lean), B or C.
 4. **Where the photos come from**, and whether they ship in the image: with the owner.
 5. **Where the notices go**: (a) a row of Maintenance's System tab, reached from the system's About window too (lean: one page, two ways in, and search finds it); or (b) only in the system's About window, outside Settings. Placed, not designed, until the owner picks.

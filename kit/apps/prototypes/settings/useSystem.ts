@@ -135,6 +135,10 @@ export interface SystemController {
   readonly printers: readonly string[];
   readonly accounts: readonly Account[];
   readonly agentAccounts: readonly AgentAccount[];
+  /** The month that the agents' spending is counted in. */
+  readonly agentMonth: string;
+  /** Whether the person signed in may change what is the whole computer's. */
+  readonly isAdministrator: boolean;
   readonly typing: readonly TypingLanguage[];
   /** Whether "Check for Sign-In Pages" could be read (T2159). Not readable: never shown as Off. */
   readonly signInPages: "ready" | "unreadable";
@@ -178,10 +182,12 @@ export const COMPUTER: SystemController = {
     { id: "work", provider: "Work Mail", address: "alex@work.example", fills: ["Mail", "Calendar"] },
     { id: "apple", provider: "Apple Account", address: "alex@example.net", fills: ["Calendar", "Contacts", "Photos"] },
   ],
+  agentMonth: "December",
+  isAdministrator: true,
   agentAccounts: [
     { id: "claude-personal", program: "Claude Code", name: "Personal", address: "alex@example.com", state: "ready", used: { percent: 62, again: "Monday" } },
     { id: "claude-work", program: "Claude Code", name: "Work", address: "alex@work.example", state: "ready", spent: "$18.40" },
-    { id: "codex-work", program: "Codex", name: "Work", address: "alex@work.example", state: "ready" },
+    { id: "codex-work", program: "Codex", name: "Work", address: "alex@work.example", state: "ready", spent: "$27.80" },
     { id: "antigravity", program: "Antigravity", name: "Personal", address: "alex@example.com", state: "signedOut" },
   ],
   typing: [

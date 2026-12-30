@@ -20,7 +20,7 @@ import {
 export type ThingId =
   | "wifi" | "bluetooth" | "network" | "printers" | "display" | "appearance" | "wallpaper" | "desktop" | "sound" | "notifications"
   | "keyboard" | "trackpad" | "mouse" | "language" | "you" | "people" | "accounts" | "backup" | "updates" | "apps" | "privacy" | "agents"
-  | "battery" | "batteryHealth" | "sleep" | "storage" | "reset" | "accessibility" | "about" | "appDefaults" | "agentAccess" | "time";
+  | "battery" | "batteryHealth" | "sleep" | "storage" | "reset" | "accessibility" | "about" | "appDefaults" | "agentAccess" | "agentSpending" | "time";
 
 /** A tile's color, after the app icons' palette (kit/design/app-icons.md on T224's branch). */
 export type Hue = "red" | "orange" | "amber" | "green" | "sea" | "cyan" | "sky" | "blue" | "indigo" | "violet" | "pink" | "silver" | "graphite";
@@ -51,6 +51,8 @@ export interface Setting {
 }
 
 export interface SettingGroup {
+  /** Shown only in this one of the two layouts of Agents' Spending that are compared. */
+  readonly onlyIn?: "A" | "B";
   readonly title?: string;
   readonly footnote?: string;
   /** Its title on a computer with no battery, where the usual one says nothing there. */
@@ -361,7 +363,7 @@ export const THINGS: readonly Thing[] = [
         { id: "backup.restore", title: "Restore Files", description: "The oldest copy is from March 3, 2026.", control: button("Restore…"), also: ["get back a file", "deleted file", "old version", "recover"] },
       ] },
       { title: "Where", items: [
-        { id: "backup.disks", title: "Backup Disks", control: link("Backup Drive, Cloud Storage"), also: ["add backup disk", "s3", "backup destination"] },
+        { id: "backup.disks", title: "Destinations", control: link("Backup Drive, Cloud Storage"), also: ["add backup destination", "backup disk", "backup drive", "backup server", "s3"] },
         { id: "backup.often", title: "Back Up", control: select("Every Hour", ["Every Hour", "Every Day", "Every Week", "Manually"]), also: ["automatic backup", "how often", "frequency", "schedule", "manual backup"] },
         { id: "backup.leaveOut", title: "Leave Out", control: link("2 folders"), also: ["exclude"] },
       ] },
@@ -380,7 +382,7 @@ export const THINGS: readonly Thing[] = [
       { items: [
         { id: "updates.previous", title: "Go Back", control: custom, also: ["rollback", "downgrade", "previous version", "undo update", "bad update", "revert"] },
       ] },
-      { footnote: "Beta versions come earlier and may have problems. Only an administrator can change the channel.", items: [
+      { footnote: "Beta versions come earlier and may have problems.", items: [
         { id: "updates.channel", title: "Update Channel", control: select("Stable", ["Stable", "Beta"]), also: ["beta", "insider", "preview", "testing"] },
       ] },
     ],
@@ -467,6 +469,26 @@ export const THINGS: readonly Thing[] = [
       ] },
       { title: "Your Apps", footnote: "An agent leaves your pointer and keyboard alone, and asks once for each app it uses.", items: [
         { id: "agents.apps", title: "Your Apps", control: custom, also: ["computer use", "agent uses apps", "allow agent app"] },
+      ] },
+    ],
+  },
+  {
+    id: "agentSpending", title: "Spending", icon: bot, hue: "green", summary: "$46.20 this month", essentials: 2, also: ["agent limits", "agent cost", "budget"],
+    groups: [
+      { onlyIn: "A", title: "This Month", items: [
+        { id: "agents.spendMonth", title: "Spent This Month", control: custom, also: ["agent cost", "tokens", "money", "usage", "limit for one agent"] },
+      ] },
+      { onlyIn: "B", title: "This Month", items: [
+        { id: "agents.spendList", title: "Spent This Month", control: custom },
+      ] },
+      { title: "Monthly Limit", footnote: "At a limit, agents stop and ask you before they spend more.", items: [
+        { id: "agents.monthLimit", title: "All Agents Together", control: select("$60 a Month", ["$20 a Month", "$60 a Month", "$200 a Month", "No Limit"]), also: ["spending limit", "budget"] },
+      ] },
+      { onlyIn: "A", title: "Plans", footnote: "A plan costs the same however much agents work. Its company sets how much work it covers.", items: [
+        { id: "agents.plans", title: "Plans", control: custom, also: ["subscription", "quota", "allowance"] },
+      ] },
+      { items: [
+        { id: "agents.tell", title: "Tell Me", control: select("At 80% of a Limit", ["At Half of a Limit", "At 80% of a Limit", "Only at a Limit"]), also: ["spending alert", "warn me", "notify cost"] },
       ] },
     ],
   },

@@ -4,8 +4,8 @@
 import { entry } from "@rouge-kit/canvas";
 import { fake, Fakes, type Fake } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { Icon, Section } from "@rouge-kit/components";
-import type { FC } from "react";
+import { Icon, Section, SegmentedControl } from "@rouge-kit/components";
+import { useState, type FC } from "react";
 import { SETTINGS, THINGS, type Hue, type ThingId } from "./catalog.ts";
 import { STRUCTURES, type PageLayout, type StructureId } from "./structures.ts";
 import { verdictOf } from "./test-list.ts";
@@ -298,19 +298,53 @@ export const AppDetail = entry("Settings: an app's page", () => (
     <Note $width="window">{`Everything about one app in one place: what it can use, whether it opens at sign-in, its size, and the actions that remove something, apart at the end. ${FAKE}`}</Note>
   </Page>
 ), OPTIONS);
+// The computer as somebody who is no administrator has it.
+const NOT_ADMINISTRATOR: readonly Fake[] = [
+  fake(useSystem, () => ({
+    ...COMPUTER,
+    isAdministrator: false,
+    update: { ...COMPUTER.update, state: "ready", newVersion: "1.5" },
+  })),
+];
+
+const Updates: FC = () => {
+  const [who, setWho] = useState("admin");
+  return (
+    <Labelled><Caption>Updates, here with one ready. Press who is signed in:</Caption>
+      <SegmentedControl label="Signed in as" options={[{ value: "admin", label: "Administrator" }, { value: "other", label: "Not an Administrator" }]} value={who} testID="settings-updates-who" onChange={setWho} />
+      <Fakes key={who} fakes={who === "admin" ? NEEDS_A_LOOK : NOT_ADMINISTRATOR}><Settings structure="rooms" initialPlace={{ area: "updates" }} width={W} height={H} testID="settings-updates" /></Fakes>
+    </Labelled>
+  );
+};
+
 export const Maintenance = entry("Settings: Maintenance", () => (
   <Page>
     <Apart>
-      <Labelled><Caption>Updates, here with one ready</Caption>
-        <Fakes fakes={NEEDS_A_LOOK}><Settings structure="rooms" initialPlace={{ area: "updates" }} width={W} height={H} testID="settings-updates" /></Fakes>
-      </Labelled>
+      <Updates />
       <Labelled><Caption>System: this computer, then Start Over, apart at the end</Caption>
         <Settings structure="rooms" initialPlace={{ area: "updates", thing: "about" }} width={W} height={H} testID="settings-system" />
       </Labelled>
     </Apart>
-    <Note $width="apart">{`Two tabs: Updates and System. System holds what was Start Over and About. ${FAKE}`}</Note>
+    <Note $width="apart">{`Not an administrator: Update Channel is grayed, and resting the pointer on it says why. ${FAKE}`}</Note>
   </Page>
-), { group: GROUP, size: [1904, 840], padding: 24, background: "sunken" });
+), { group: GROUP, size: [1904, 900], padding: 24, background: "sunken" });
+
+// The third tab of Agents, laid out two ways (owner, 2026-12-30: "an agents spending/limits tab").
+const Spending: FC = () => (
+  <Page>
+    <Apart>
+      <Labelled><Caption>A (my pick): each limit is set here; plans apart, as they cost nothing more</Caption>
+        <Settings structure="rooms" initialPlace={{ area: "agents", thing: "agentSpending" }} width={W} height={TALL} testID="settings-spending-a" />
+      </Labelled>
+      <Labelled><Caption>B: one list of every account; an account's own limit is a step in</Caption>
+        <Settings structure="rooms" initialPlace={{ area: "agents", thing: "agentSpending" }} initialValues={{ "agents.spendingLayout": "B" }} width={W} height={TALL} testID="settings-spending-b" />
+      </Labelled>
+    </Apart>
+    <Note $width="apart">{`Money counts only what is paid by use. A plan has a fixed price, so it shows how much of its allowance is used and when that starts again. B's rows go in; those pages are not drawn. ${FAKE}`}</Note>
+  </Page>
+);
+export const AgentsSpending = entry("Settings: Agents, spending", () => <Spending />, { group: GROUP, size: [1904, 1040], padding: 24, background: "sunken" });
+
 export const Storage = screen("Storage", "storage", "Your files and where they are kept: the space left, and on its own tab the backup, as simple as Time Machine, with file history on this disk said plainly not to be a backup.", NEEDS_A_LOOK);
 export const Battery = screen("Battery", "battery", "How it stands now, the power mode, its level over the last 24 hours or 10 days with the time the screen was on, what the last sleep used, and the apps that used it at the end. Health and sleep each have a tab.");
 export const Accessibility = screen("Accessibility", "accessibility", "By what a person needs: seeing, hearing, moving.");
