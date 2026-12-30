@@ -72,6 +72,23 @@ unset words
 [ "$opened" = 0 ] || no "$dev could not be opened encrypted"
 undo() { cryptsetup close "$NAME"; no "$*"; }
 mkswap -q "/dev/mapper/$NAME" || undo "mkswap failed on $dev"
+
+# What holds a password or a key for a while never goes to swap once the swap is
+# a disk, and is told so before it is: the sign-in screen's and the setup's
+# users (849, 855: files/session/rouge-greeter.conf,
+# services/setup/sysusers.conf), whose programs run in a login session's scope,
+# their units, the machine area and the helper that checks an administrator's
+# password. A person's session: session-up. Not where zram is the swap, which
+# takes from these some 200 MiB for the sign-in screen (measured) and writes
+# nothing to a disk.
+for u in user-849.slice user-855.slice rouge-greeter.service rouge-setup-first.service rouge-setup-screen.service \
+  rouge-machine-area.service polkit-agent-helper@.service; do
+  case $u in *.slice) kind=Slice ;; *) kind=Service ;; esac
+  mkdir -p "/run/systemd/system/$u.d" &&
+    printf '[%s]\nMemorySwapMax=0\n' "$kind" >"/run/systemd/system/$u.d/50-rouge-no-swap.conf" ||
+    undo "$u could not be kept out of swap"
+done
+systemctl daemon-reload || undo "what holds passwords could not be kept out of swap"
 swapon --priority 100 --discard "/dev/mapper/$NAME" || undo "swapon failed on $dev"
 : > /run/rouge-disk-swap
 

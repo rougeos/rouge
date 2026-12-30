@@ -154,7 +154,10 @@ def t_disk_swap():
         before = run(f"sha256sum {part}")
         start(False)
         s, after = state(), run(f"sha256sum {part}")
-        step("switch off: zram, the partition as it was", zram_only(s) and before.split()[0] in after, s + after)
+        # And nothing is held out of zram that was not before.
+        off = run("systemctl show -P MemorySwapMax user-849.slice rouge-greeter.service rouge-machine-area.service")
+        step("switch off: zram, the partition as it was", zram_only(s) and before.split()[0] in after
+             and off.split() == ["infinity"] * 3, s + after + off)
 
         start(True)
         s = state()

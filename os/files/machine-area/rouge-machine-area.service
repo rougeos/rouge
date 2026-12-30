@@ -6,8 +6,6 @@ After=systemd-tmpfiles-setup.service
 Before=rouge-accounts.service
 
 [Service]
-# Holds a password or a key: never in swap (task T086).
-MemorySwapMax=0
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/libexec/rouge/machine-area start

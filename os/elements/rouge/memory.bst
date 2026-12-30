@@ -5,8 +5,7 @@
 # - /dev/zram0 as swap, sized from the machine's memory, zswap off while it
 #   is in use (files/memory/rouge-zram-setup), and the kernel's swap
 #   settings (50-rouge-memory.conf).
-# - Swap on the disk, off unless switched on (rouge-disk-swap, task T086), and
-#   no swap for what holds passwords (no-swap.conf).
+# - Swap on the disk, off unless switched on (rouge-disk-swap, task T086).
 # - A user's session: drop-ins for the user manager's standard slices.
 #   session.slice holds the desktop's own services and is never a candidate
 #   for systemd-oomd; app.slice holds apps, one scope or service each, and is
@@ -42,13 +41,6 @@ config:
   install-commands:
   - install -Dm755 rouge-zram-setup "%{install-root}%{libexecdir}/rouge/zram-setup"
   - install -Dm755 rouge-disk-swap "%{install-root}%{libexecdir}/rouge/disk-swap"
-  # What holds passwords and keys never goes to swap (task T086).
-  - |
-    set -eu
-    for u in user-849.slice user-855.slice; do
-      install -Dm644 no-swap.conf "%{install-root}%{unitdir}/$u.d/50-rouge-no-swap.conf"
-    done
-    install -Dm644 no-swap-service.conf "%{install-root}%{unitdir}/polkit-agent-helper@.service.d/50-rouge-no-swap.conf"
   - install -Dm644 -t "%{install-root}%{unitdir}" rouge-zram-setup.service dev-zram0.swap
   - install -Dm644 50-rouge-memory.conf "%{install-root}%{indep-libdir}/sysctl.d/50-rouge-memory.conf"
   - install -Dm644 session.slice.conf "%{install-root}%{userunitdir}/session.slice.d/50-rouge.conf"
