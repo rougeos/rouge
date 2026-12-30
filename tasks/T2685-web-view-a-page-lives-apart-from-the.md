@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T06:26Z
+updated: 2026-12-30T10:08Z
 parent: T503
 ---
 
@@ -51,3 +51,4 @@ This is the first part of the agreed design (kit/docs/proposals/web-view-compone
 - 2026-12-30T06:22Z Joined with the other three web view pieces on kit/engine-line (a797838ef0). The real-engine checks of all four passed on hosted arm64 and x86_64. The branch is not landed.
   - One strokes check failed on x86_64 in the branch's own run; a fix to the check (4fb0ef731b) is being rerun.
 - 2026-12-30T06:26Z First outside reading: a page that is hidden, offered or sent to two addresses in a row has three small repairs coming before it lands.
+- 2026-12-30T10:08Z On main with the 80th build of the desktop (2ccd649152). The full runs were green on both processors.

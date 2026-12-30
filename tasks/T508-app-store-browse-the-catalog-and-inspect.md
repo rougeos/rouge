@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T08:10Z
+updated: 2026-12-30T10:47Z
 blocked: Waiting for feedback on the five sample screens in iteration 8. Software remains in browse mode until OS verifies the launcher in T2397 and the management grant in T516.
 waiting: the owner
 parent: T118
@@ -509,3 +509,15 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
   - The preview uses sample data. After approval check the changed permission labels, a late List, a Watch change, two windows and the actual service. The package still waits for T516 and T2397.
 - 2026-12-30T08:08Z blocked: Waiting for feedback on the five sample screens in iteration 8. Software remains in browse mode until OS verifies the launcher in T2397 and the management grant in T516.
 - 2026-12-30T08:10Z The arm64 image build for the joint Software and Cosmos trial passed at 08:00 UTC. The launcher check in T2397 is still pending. The desktop 80 Kit run stopped in a web test before it ran the Apps jobs. T503 records the test correction sent to Kit.
+- 2026-12-30T08:40Z The arm64 test image of run 52695461055 booted with 4 KiB pages. I started its G7 launcher and catalog check from 2017876251 as part of the joint trial with T503. No management actions are enabled.
+- 2026-12-30T08:54Z I read G7-software.png and the guest console. Software opened but showed Catalog Unavailable. The setup in software-guest.py failed at flatpak build-export, then Refresh returned UnknownSource. Unlike apps-software-guest.py, the sample tree lacks its export directory. Checking the same helper with and without that directory in the disposable VM.
+- 2026-12-30T09:03Z The repeat reported that the original directory was not finalized. Creating the export directory fixed the sample. Refresh returned done and changed. I read Discover on the running arm64 image. It showed Aardvark Reader, A test source, the magenta icon and a notice about the remaining unavailable sources. Management and the metered preview are separate.
+- 2026-12-30T09:13Z The focused arm64 repeat passed the launcher, catalog, sandbox and cleanup checks. The test icon contributed 1,664 magenta pixels. I checked the window again. The only shared file entry was the read-only apps service socket. Sent OS the setup repair for T2397. No install or update was attempted.
+- 2026-12-30T09:31Z OS took the catalog export fix into 3661e3d20b for T2397. The second image trial is 52719733925. This is a browse and launch check. Installation and removal depend on T516.
+- 2026-12-30T10:08Z On main with the 80th build of the desktop (2ccd649152). The full runs were green on both processors.
+- 2026-12-30T10:08Z Software’s catalog downloads landed in desktop 80 at fdc45653d7. I confirmed the Apps, Kit and desktop trees and Yarn files on main at 2ccd649152 match c1ffffbc48. The launcher check in the arm64 trial uses a test source. The real catalog still needs T516.
+- 2026-12-30T10:36Z The second arm64 run got through the sample export. The console recorded a completed refresh and listed the source as on with a catalog. Software opened from the launcher but still showed Catalog Unavailable after the check moved on to Cosmos. Comparing it with the successful focused repeat.
+- 2026-12-30T10:40Z OS confirmed the same Software result on x86_64. In the unchanged arm64 run 86 of 87 G7 checks passed, with zero pixels of the test icon. I repeated just Software immediately after sign-in on the same image. It passed in 12 seconds with 1,664 pixels and no refusal in the apps service journal. Repeating with mount information for OS.
+- 2026-12-30T10:42Z Both first-login repeats passed in 12 seconds. An earlier G7 test already uses the same Flatpak source name as Software. Adding a second source under that name keeps the first one. Testing the pair after signing out and back in, then changing only the name.
+- 2026-12-30T10:47Z I reproduced the full run’s failure with only the earlier Wayland installation, sign-out, return and Software. The catalog refresh finished before Software started, with no service refusals. Try Again still showed no icon.
+  - I changed only the test source name. On the same arm64 image, Software then showed Aardvark Reader and its icon in 11 seconds with 1,664 magenta pixels. The window also said some other sources were unavailable. OS took the test repair. This checks browsing. Installation still needs T516.

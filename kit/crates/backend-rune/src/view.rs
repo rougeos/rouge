@@ -500,6 +500,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     {
         e = crate::window_pictures::element(e, h.slot, n, id, plan.layout.is_none() && p.matched.is_none());
     }
+    // A password field stays out of captures (capture.rs).
+    e = crate::capture::element(e, h.slot, n, id);
     // UI-thread bindings
     if let Some(binds) = &p.bind {
         let mut sh = shared();
@@ -1024,7 +1026,14 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         e = crate::template::draggable_rows(h, e, crate::scroll_bar::wraps(n), id, &inh2, env);
     }
     if let Some((outer, _)) = boxed {
-        e = reports_scroll(crate::at_once::element(h, id, multiline_box(e, &n.key, &outer, forced_ring, &plan, p.matched.is_some(), dark)), id, p)
+        e = reports_scroll(crate::at_once::element(h, id, multiline_box(e, &n.key, &outer, forced_ring, &plan, p.matched.is_some(), dark)), id, p);
+        // The box is what scrolls, so the bar goes around it, as around a scroll area: after what
+        // the box itself is given, which the bar's wrapper does not take. A press on the bar
+        // leaves the field its focus, caret and selection.
+        if !p.no_scroll_bar {
+            e = crate::scroll_bar::attach(e, &crate::multiline::box_key(&n.key), dark, false, &st).preserve_focus_on_press(true);
+            e = motion::presence_timing(e, &plan)
+        }
     }
     // The press that brings a window forward moves no caret, drops no selection and destroys
     // nothing (D213); the renderer keeps it from all of those, on this element and inside it. What a
@@ -1154,11 +1163,15 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     let t0 = Instant::now();
     h.built.set(0);
     crate::accent::before_view(h);
+    // A test's stand-in for the system's reduced-motion setting (inspect `reduced_motion`): the
+    // renderer then drops travel and keeps a short fade, as it does for the real setting.
+    if let Some(on) = h.program.reduced_motion_override.get() {
+        cx.reduced_motion(on);
+    }
     let (width, height) = cx.window_size();
     if !crate::shell::active() {
         crate::resized::seen(h.slot, cx, (width, height));
         crate::app_size::seen(h.slot, cx);
-        crate::min_size::seen(h.slot, (width, height));
     }
     let mut env = Env {
         dark: h.program.dark_override.get().unwrap_or_else(|| cx.system_dark()),
@@ -1170,13 +1183,9 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     };
     // What our compositor draws of its material, and where the window's own background goes.
     let ground = crate::material::before_build(h, cx, &mut env);
+    crate::capture::before_build(h, &env);
     #[cfg(target_os = "linux")]
     crate::window_pictures::before_build(h, cx, &env);
-    // A test's stand-in for the system's reduced-motion setting (inspect `reduced_motion`): the
-    // renderer then drops travel and keeps a short fade, as it does for the real setting.
-    if let Some(on) = h.program.reduced_motion_override.get() {
-        cx.reduced_motion(on);
-    }
     // The checks' own clock (inspect `motion_scale`, T2600): every motion of the window, and the
     // waits before one, take 1 / scale times as long.
     // Said at every run: the renderer keeps the last value it was given.
@@ -1261,11 +1270,12 @@ pub(crate) fn picture_view(h: &Host, cx: &mut Cx<Host>) -> El {
     content(h, col().key("kit-picture").w_full().h_full().min_h(0.0).motion(Spring::NONE), env)
 }
 
-pub fn poll(_h: &mut Host, _now: f64, _tx: &mut Tx) -> bool {
+pub fn poll(h: &mut Host, now: f64, tx: &mut Tx) -> bool {
+    let changed = crate::app_size::poll(h, now, tx);
     #[cfg(feature = "overlay-surfaces")]
-    return crate::popups::poll(_h, _tx);
+    return crate::popups::poll(h, tx) || changed;
     #[cfg(not(feature = "overlay-surfaces"))]
-    false
+    changed
 }
 
 #[cfg(test)]

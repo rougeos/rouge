@@ -7,11 +7,21 @@ import { apps } from "./sources.ts";
  *  killed. `done` once it is over, and `refused` if it does not end. The person loses what the app
  *  had not saved: this is for their own word alone. It is seen through even if this app ends
  *  meanwhile. */
-export async function forceQuit(start: string): Promise<WriteResult> {
+export function forceQuit(start: string): Promise<WriteResult> {
+  return toEnd(start);
+}
+
+/** Asks one start of an app to end, as a program is asked to (SIGTERM), and no more: it may save what
+ *  it has first, and nothing kills it. `done` once it is over, `refused` where it goes on. */
+export function askToEnd(start: string): Promise<WriteResult> {
+  return toEnd({ start, isGentle: true });
+}
+
+async function toEnd(what: string | { readonly start: string; readonly isGentle: true }): Promise<WriteResult> {
   // The helper runs while its source is watched.
   const unwatch = watch(apps.runs, () => {});
   try {
-    return await write(apps.runs, start);
+    return await write(apps.runs, what);
   } finally {
     unwatch();
   }

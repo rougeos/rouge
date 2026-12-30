@@ -214,7 +214,11 @@ pub(crate) fn element(e: El, h: &Host, n: &Node, id: NodeId) -> El {
         return e;
     };
     let mut parts = made.parts.borrow_mut();
-    let entry = parts.entry(id).or_insert_with(|| (part, Live::new([0.0; 4])));
+    let entry = parts.entry(id).or_insert_with(|| {
+        // A password field publishes its place to one value, which captures read too (capture.rs).
+        let live = if crate::capture::is_secret(n) { crate::live::shared().rects.entry(id).or_insert_with(|| Live::new([0.0; 4])).clone() } else { Live::new([0.0; 4]) };
+        (part, live)
+    });
     entry.0 = part;
     e.drawn_rect_into(&entry.1)
 }

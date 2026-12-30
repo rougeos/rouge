@@ -26,6 +26,7 @@ mod at_once;
 mod autocorrect;
 #[cfg(target_os = "linux")]
 mod bus;
+mod capture;
 mod busy;
 mod clip_box;
 mod closing;
@@ -893,7 +894,17 @@ impl Backend for RuneBackend {
             Request::Unfinished { summary, window } => json!(unfinished::set(summary, window)),
             Request::Quit { asks } => {
                 let h = HANDLE.get().ok_or("not running")?;
-                if asks { h.app.request_quit() } else { h.quit() }
+                if !asks {
+                    h.quit()
+                } else if closing::runs_without_window() {
+                    // Quit is not this app's end: its windows close, and it stays (closing.rs).
+                    h.app.update_if(|_, _| {
+                        windows::ask_close_all();
+                        false
+                    });
+                } else {
+                    h.app.request_quit()
+                }
                 json!(true)
             }
             Request::Launched { ask, answer } => {

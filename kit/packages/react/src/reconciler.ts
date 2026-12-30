@@ -547,6 +547,7 @@ function wireWindow(w: Props): Props {
     ...(first && { first_size: [first.width, first.height] }),
     ...(size && { size: [size.width, size.height] }),
     ...(width !== undefined && { size_content: width }),
+    ...((size || width !== undefined) && w.shouldAnimateResize && { should_animate_resize: true }),
     ...(content && { content_size: { width: content.width, height: content.height, ...(content.isProportional && { is_proportional: true }) } }),
     // In development, one that comes after the window is shown is said by the backend, which knows.
     ...((content || width !== undefined) && process.env.NODE_ENV !== "production" && { tells_late_size: true }),
@@ -554,6 +555,7 @@ function wireWindow(w: Props): Props {
     // Without a parent it holds nothing.
     ...(w.parent && { parent: w.parent.handle, ...(w.isModal && { modal: true }) }),
     ...(w.isRestorable === false && { restorable: false }),
+    ...(w.isHiddenFromCaptures && { hidden_from_captures: true }),
   };
 }
 
@@ -561,7 +563,7 @@ function wireWindow(w: Props): Props {
  *  desktop has of it. */
 function withAskedSize(node: HostNode, wire: Props): Props {
   if (!askedSizes.has(node) || !wire.window) return wire;
-  const { first_size: _first, size: _size, size_content: _byContent, content_size: _content, tells_late_size: _tells, ...rest } = wire.window;
+  const { first_size: _first, size: _size, size_content: _byContent, should_animate_resize: _motion, content_size: _content, tells_late_size: _tells, ...rest } = wire.window;
   return { ...wire, window: { ...rest, restorable: false } };
 }
 

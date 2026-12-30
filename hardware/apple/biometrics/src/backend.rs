@@ -1714,6 +1714,7 @@ pub mod mock {
         fail_next_cleanup: Option<BackendError>,
         verify_account_unsupported: bool,
         short_op_hook: Option<Hook>,
+        cleanup_hook: Option<Hook>,
     }
 
     #[derive(Clone)]
@@ -1748,6 +1749,7 @@ pub mod mock {
                     fail_next_cleanup: None,
                     verify_account_unsupported: false,
                     short_op_hook: None,
+                    cleanup_hook: None,
                 })),
             }
         }
@@ -1770,6 +1772,10 @@ pub mod mock {
 
         pub fn set_short_op_hook(&self, hook: Option<Hook>) {
             self.state.lock().unwrap().short_op_hook = hook;
+        }
+
+        pub fn set_cleanup_hook(&self, hook: Option<Hook>) {
+            self.state.lock().unwrap().cleanup_hook = hook;
         }
 
         pub fn push_verify_outcome(&self, outcome: MockVerifyOutcome) {
@@ -2205,6 +2211,10 @@ pub mod mock {
 
         fn cleanup_aborted_enroll(&self, uid: u32, tag: &str) -> Result<bool, BackendError> {
             validate_uid(uid)?;
+            let hook = self.state.lock().unwrap().cleanup_hook.clone();
+            if let Some(h) = hook {
+                h();
+            }
             let mut st = self.state.lock().unwrap();
             if let Some(err) = st.fail_next_cleanup.take() {
                 return Err(err);

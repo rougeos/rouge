@@ -11,8 +11,12 @@
 //!
 //! `engine` and `wipe` are its own, run through `rouge-person-net podman`.
 
+#[path = "../frame.rs"]
+#[allow(dead_code)]
+mod frame;
 mod life;
 mod record;
+mod sessions;
 mod view;
 
 use record::{Person, Record, Res, check_id, dev_mode_of, new_id};
@@ -30,6 +34,11 @@ const MAIN: &str = "main";
 const START: Duration = Duration::from_secs(45);
 /// The main container's label of the folders it was made with.
 const FOLDERS: &str = "rouge.folders";
+/// Its label where it has what sessions need in it.
+const SESSIONS: &str = "rouge.sessions";
+/// The program that holds a session, mounted into the main container. Static,
+/// as it runs in whatever image the container is of.
+const HOLDER: &str = "/usr/libexec/rouge-environments/rouge-session";
 /// The main container as it was, where it is made anew with other folders.
 const KEPT: &str = "localhost/rouge-env-main";
 
@@ -226,6 +235,20 @@ fn ask(mut command: Command, what: &str) -> Res<String> {
     Ok(String::from_utf8_lossy(&done.stdout).trim().to_owned())
 }
 
+/// What `podman image exists` says: 0 that it is, 1 that it is not, and all
+/// else that it is not known, which is not "no".
+fn is_there(mut exists: Command) -> Res<bool> {
+    let done = exists.output().map_err(|e| format!("podman: {e}"))?;
+    match done.status.code() {
+        Some(0) => Ok(true),
+        Some(1) => Ok(false),
+        _ => Err(format!(
+            "whether the environment was kept as an image is not known: {}",
+            String::from_utf8_lossy(&done.stderr).trim()
+        )),
+    }
+}
+
 /// The folders that the main container was made with.
 fn folders_of_main(person: &Person, id: &str) -> Res<Vec<PathBuf>> {
     let mut command = client(person, id);
@@ -237,6 +260,14 @@ fn folders_of_main(person: &Person, id: &str) -> Res<Vec<PathBuf>> {
         return Ok(Vec::new());
     }
     serde_json::from_str(&said).map_err(|e| format!("the main container's folders: {e}"))
+}
+
+/// Whether the main container was made with what sessions need.
+fn holds_sessions(person: &Person, id: &str) -> Res<bool> {
+    let mut command = client(person, id);
+    let label = format!("{{{{index .Config.Labels \"{SESSIONS}\"}}}}");
+    command.args(["container", "inspect", MAIN, "--format", &label]);
+    Ok(ask(command, "podman inspect")? == "1")
 }
 
 /// Makes or starts the main container, and gives the folders it has. Folders
@@ -255,7 +286,7 @@ fn main_container(person: &Person, record: &Record) -> Res<Vec<PathBuf>> {
                 had
             });
         }
-        if had != record.folders {
+        if had != record.folders || !holds_sessions(person, &record.id)? {
             let mut keep = client(person, &record.id);
             keep.args(["commit", "--quiet", MAIN, KEPT]);
             ask(keep, "the main container could not be kept")?;
@@ -269,7 +300,7 @@ fn main_container(person: &Person, record: &Record) -> Res<Vec<PathBuf>> {
     // that one that was cut off is taken up again.
     let mut exists = client(person, &record.id);
     exists.args(["image", "exists", KEPT]);
-    let kept = made.is_none() && exists.status().is_ok_and(|s| s.success());
+    let kept = made.is_none() && is_there(exists)?;
     if kept {
         image = KEPT;
     }
@@ -290,11 +321,20 @@ fn main_container(person: &Person, record: &Record) -> Res<Vec<PathBuf>> {
         ]);
         let folders = serde_json::to_string(&record.folders).map_err(|e| e.to_string())?;
         command.arg("--label").arg(format!("{FOLDERS}={folders}"));
+        // The holder of sessions, and the folder where their sockets are, which
+        // the engine's start has emptied.
+        let holders = person.run_of(&record.id).join("sessions");
+        command.arg("--label").arg(format!("{SESSIONS}=1"));
+        command.arg("-v").arg(format!("{HOLDER}:{}:ro", sessions::PROGRAM));
+        command
+            .arg("-v")
+            .arg(format!("{}:{}", holders.display(), sessions::FOLDER));
         for folder in &record.folders {
             let folder = folder.display();
             command.arg("-v").arg(format!("{folder}:{folder}"));
         }
-        command.args([image, "sh", "-c", life::KEEP]);
+        // Ours, whatever the image says it runs.
+        command.args(["--entrypoint", "sh", image, "-c", life::KEEP]);
     }
     let done = command
         .stdout(Stdio::null())
@@ -506,6 +546,10 @@ fn command() -> Res<i32> {
     }
     if verb == "list" {
         list(&Person::of(uid())?)?;
+        return Ok(0);
+    }
+    if verb == "serve" {
+        sessions::serve(Person::of(uid())?)?;
         return Ok(0);
     }
     let id = words

@@ -47,7 +47,11 @@ granted, this included, and a product image has none yet. A grant only raises
 the limit: the override for every app resets the folders an app asks for, so
 the image also gives Software the socket in an override of its own
 (`/usr/share/rouge/flatpak/overrides/com.rougeos.Store`), which also takes
-away the person's folder: Software gets the socket and no file of theirs. What a
+away the person's folder: Software gets the socket and no file of theirs. The
+TEST image brings a second one, from `test/flatpak-ceiling.bst`, as the decoder is
+in that image only: the video player's (`com.rougeos.Videos`,
+`os/files/test-flatpak/media-grant`, T2628), the decoder's socket to read, with an
+override of its own that gives that and takes nothing away. What a
 person allowed is asked of `rouge-answers` at each start, never read from a
 file. Without an answer within 5 seconds nothing is added.
 
@@ -139,11 +143,12 @@ How each is applied:
   (`XDG_CONFIG_HOME`, ...) of whoever runs `flatpak`.
 - `filesystem`, under `xdg-run`: only the names of a short list, each with
   what is under it (T2403). The list is compiled into Flatpak, and today
-  has one name:
+  has two names:
 
   | Name | What is there |
   | --- | --- |
   | `rouge-apps` | the sockets of the [apps service](apps-service.md), which looks at who calls and refuses an app that is not to use it |
+  | `rouge-media` | the socket of the [video and AAC decoder](../services/media/README.md), which looks at who calls and gives each app a share of its own |
 
   Everything else there is given to no app: the sockets of other programs,
   the sound system's among them; `xdg-run/app`, where each app has a folder
@@ -153,6 +158,11 @@ How each is applied:
   of xdg-run that no app is given"), and so are the paths that lead there:
   `xdg-run` alone, `/run`, `/run/user` and `/var/run` with all below them.
   `OPEN-ANY` does not give them either.
+
+  `xdg-run/rouge-x11`, where each start of an X11 app has its X server's
+  socket and its connection to the compositor, is one of those parts: no
+  line, grant or `OPEN-ANY` gives it, and an app has its own socket only, at
+  `/tmp/.X11-unix/X0` ([x11-apps.md](x11-apps.md)).
 
   A name is added when a service of ours is to be reached by an app through
   its socket and checks for itself who calls. It is added in two places,
@@ -305,7 +315,9 @@ The lint also refuses, on a product image, `socket session-bus` and
 `socket system-bus` (the raw bus socket passes every name and portal
 rule), and on any image `socket fallback-x11` without `socket x11`: an
 app that does not ask for Wayland gets X11 through it, even in a
-Wayland session, so it is X11. On any image it refuses
+Wayland session, so it is X11. (Our Flatpak gives none under such a list
+either: a list without `socket x11` takes `fallback-x11` away too.) On any
+image it refuses
 `socket inherit-wayland-socket`, and `socket OPEN-ANY` with it: this
 socket is never given.
 
@@ -315,8 +327,9 @@ socket is never given.
   `os/elements/test/flatpak-ceiling.bst` (listed in
   `os/files/product-absent`). It follows D190: given are the network,
   Wayland, sound (the PulseAudio socket), the graphics card, a private
-  `/dev/shm`, the Documents and Flatpak portals, the file chooser and the
-  network monitor, the Secret portal (D196: a secret of the app's own,
+  `/dev/shm`, X11 from an X server of the app's own for each start (D196;
+  [x11-apps.md](x11-apps.md)), the Documents and Flatpak portals, the file
+  chooser and the network monitor, the Secret portal (D196: a secret of the app's own,
   `os/services/secrets/`), and two style files to read (below). Asked about:
   the person's files and notifications (`ask files`, `ask notifications`; the
   notification portal is every app's). By D451, the owner's full list: three
@@ -328,7 +341,7 @@ socket is never given.
   (ours starts by itself). Everything else is refused: the whole
   session and system buses, host commands (`org.freedesktop.Flatpak`),
   other programs' names and portal names, the raw PipeWire socket, the
-  ssh and GnuPG agents, the shared keyring, X11, `ipc`, 32-bit code,
+  ssh and GnuPG agents, the shared keyring, `ipc`, 32-bit code,
   KVM, Bluetooth, raw USB, smart cards, `--devel` and other runtimes.
   The sound permission gives the sandbox the sound server's socket and no
   device files (patch 0010; ALSA programs go through the server by the
@@ -402,6 +415,8 @@ line that a ruling adds to one is added to the other.
 
 It goes into a product image only when all of this is true:
 
+- **The X server is in the image.** `socket x11` is given only with
+  `services/x11/x11.bst`; without it an app starts without X11.
 - **Somebody can ask.** The image has `rouge-answers` and
   `rouge-permissions`, and the first dialog is switched on (T1733, T1734).
   With the `ask` lines and nobody to ask, an app that was never asked about
@@ -416,8 +431,8 @@ answers the three bus names (T2300, T2301, T2302), several portals have no
 backend (the front end does not offer them until a program answers), and the
 trash portal refuses the person's folder (T783).
 
-Left out, as no ruling gives them or what they wait for is not built: X11
-(one server for each app, D196), an input device after a yes (D190, Q175),
+Left out, as no ruling gives them or what they wait for is not built: an
+input device after a yes (D190, Q175),
 smart cards (D196), printing, Bluetooth, raw USB, virtual machines, 32-bit
 code.
 
@@ -436,7 +451,8 @@ Test F16 checks what the file rules are for (T255): an app that asks for
 every folder, in its manifest, by the person's override and on the command
 line, cannot write a unit, a drop-in of the compositor's unit, an autostart
 entry, a D-Bus service file or a PipeWire configuration where the session
-reads them. The same writes by the person succeed, and the service manager
+reads them, nor a desktop entry in the person's own `applications` folder or
+their list of default apps, which say who gets a link (D473). The same writes by the person succeed, and the service manager
 and the bus are asked whether they know the files, so a place that they
 stopped reading fails the test (PipeWire is not asked). The image's override
 closes the manifest's way; the ceiling closes the two others.

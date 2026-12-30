@@ -414,6 +414,11 @@
 //!   asked off|on                                 its windows from now on open without that token, or with it
 //!   activate TEXT                                xdg_activation_v1.activate on the window's surface: "ok"
 //!   still N                                      N commits with nothing new (no buffer, no damage): "ok"
+//!   capture ON set WHOLE [X Y W H ...] | many N | commit | destroy | second
+//!                                                rouge_capture_v1 for ON: `win`, `sub` (its
+//!                                                subsurface), `popup`, `submenu`, `layer:NAME` or a `d` window's
+//!                                                name; `many`: a region of N rectangles; "ok" or "dead ..."
+//!   capture-many N                               an object for each of N new surfaces: "ok" or "dead ..."
 //!   quit
 
 use std::{
@@ -543,6 +548,22 @@ mod press_proto {
 use press_proto::{rouge_press_manager_v1::RougePressManagerV1, rouge_press_v1, rouge_press_v1::RougePressV1};
 
 const _PRESS_PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-press-v1.xml");
+
+#[allow(non_upper_case_globals, non_camel_case_types, dead_code, unused_imports, clippy::all)]
+mod capture_proto {
+    use wayland_client;
+    use wayland_client::protocol::*;
+    pub mod __interfaces {
+        use wayland_client::backend as wayland_backend;
+        use wayland_client::protocol::__interfaces::*;
+        wayland_scanner::generate_interfaces!("protocols/rouge-capture-v1.xml");
+    }
+    use self::__interfaces::*;
+    wayland_scanner::generate_client_code!("protocols/rouge-capture-v1.xml");
+}
+use capture_proto::{rouge_capture_manager_v1::RougeCaptureManagerV1, rouge_capture_v1::RougeCaptureV1};
+
+const _CAPTURE_PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-capture-v1.xml");
 
 const _EXIT_PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-popup-exit-v1.xml");
 
@@ -1737,6 +1758,8 @@ fn main() {
     let mut kept: Option<WlSurface> = None;
     // Windows by name, and windows' handles (`d ...`).
     let mut dialogs = Dialogs::default();
+    // `capture`: each surface's object, with the surface: a new popup gets a new one.
+    let mut captures: std::collections::HashMap<String, (WlSurface, RougeCaptureV1)> = Default::default();
     let mut sessions = Sessions::default();
     let mut quits = quits::Quits::default();
     let mut texts = text::Texts::default();
@@ -1876,6 +1899,66 @@ fn main() {
                 format!("extras {}", extras.len())
             }
             ["d", rest @ ..] => dialogs.command(&mut cx, win.as_ref(), rest),
+            ["capture", on, rest @ ..] => {
+                let surface = match *on {
+                    "win" => win.as_ref().unwrap().surface.clone(),
+                    "sub" => win.as_ref().unwrap().child.as_ref().expect("a subsurface first").0.clone(),
+                    "popup" => popup.as_ref().expect("a popup first").surface.clone(),
+                    "submenu" => submenu.as_ref().expect("a submenu first").surface.clone(),
+                    _ => match on.strip_prefix("layer:") {
+                        Some(name) => layers[name].0.clone(),
+                        None => dialogs.windows[*on].win.surface.clone(),
+                    },
+                };
+                let mgr: RougeCaptureManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("capture manager");
+                if captures.get(*on).is_some_and(|(of, _)| *of != surface) {
+                    captures.remove(*on).unwrap().1.destroy();
+                }
+                let object = captures.entry(on.to_string()).or_insert_with(|| (surface.clone(), mgr.get_capture(&surface, &cx.qh, ()))).1.clone();
+                let region = |rects: Vec<[i32; 4]>| {
+                    let r = cx.compositor.create_region(&cx.qh, ());
+                    rects.iter().for_each(|&[x, y, w, h]| r.add(x, y, w, h));
+                    r
+                };
+                match rest {
+                    ["set", whole, nums @ ..] => {
+                        let n: Vec<i32> = nums.iter().map(|v| v.parse().unwrap()).collect();
+                        let r = (!n.is_empty()).then(|| region(n.as_chunks::<4>().0.to_vec()));
+                        object.set_hidden(r.as_ref(), whole.parse().unwrap());
+                        r.iter().for_each(|r| r.destroy());
+                    }
+                    ["many", n] => {
+                        let r = region((0..n.parse().unwrap()).map(|i| [i, 0, 1, 1]).collect());
+                        object.set_hidden(Some(&r), 0);
+                        r.destroy();
+                    }
+                    ["commit"] => surface.commit(),
+                    ["destroy"] => {
+                        object.destroy();
+                        captures.remove(*on);
+                    }
+                    ["second"] => {
+                        mgr.get_capture(&surface, &cx.qh, ());
+                    }
+                    _ => panic!("bad capture command"),
+                }
+                mgr.destroy();
+                match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => "ok".into(),
+                    Err(e) => format!("dead {e}"),
+                }
+            }
+            ["capture-many", n] => {
+                let mgr: RougeCaptureManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("capture manager");
+                for _ in 0..n.parse::<usize>().unwrap() {
+                    let surface = cx.compositor.create_surface(&cx.qh, ());
+                    mgr.get_capture(&surface, &cx.qh, ());
+                }
+                match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => "ok".into(),
+                    Err(e) => format!("dead {e}"),
+                }
+            }
             ["s", rest @ ..] => sessions.command(&mut cx, rest),
             ["q", rest @ ..] => quits.command(rest),
             ["t", rest @ ..] => texts.command(&mut cx, win.as_ref(), rest),
@@ -5168,6 +5251,8 @@ impl Dispatch<WlRegistry, GlobalListContents> for State {
 }
 
 delegate_noop!(State: WlCompositor);
+delegate_noop!(State: RougeCaptureManagerV1);
+delegate_noop!(State: RougeCaptureV1);
 delegate_noop!(State: XdgActivationV1);
 delegate_noop!(State: XdgWmDialogV1);
 delegate_noop!(State: XdgSessionManagerV1);

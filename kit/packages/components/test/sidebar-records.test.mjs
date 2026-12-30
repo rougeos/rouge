@@ -36,9 +36,11 @@ await build({
 });
 
 const batches = [];
+// Every batch, kept: the records are taken out of `batches` as they are read.
+batches.sentSoFar = [];
 globalThis.__kitHost = {
   connect() {},
-  apply(batch) { batches.push(JSON.parse(batch)); },
+  apply(batch) { batches.push(JSON.parse(batch)); batches.sentSoFar.push(JSON.parse(batch)); },
   request() { return "null"; },
   dropBytes() {},
 };
@@ -102,4 +104,27 @@ test("rows made anew in another language send their new names", async () => {
   } finally {
     setLanguage("en");
   }
+});
+
+test("an action at work takes no press, keeps its name, and comes back", async () => {
+  const sent = sidebar();
+  const row = (busyAction) => [{ id: "usb", label: "USB Drive", icon: file, busyAction }];
+  const before = batches.sentSoFar.length;
+  const [idle] = await sent({}, row(undefined));
+  // The nodes each of the row's two buttons is made from: the one shown when the action can be
+  // pressed, and the one shown while it is at work.
+  const nodes = (node) => node && typeof node === "object"
+    ? [node, ...Object.values(node).flatMap(nodes)] : [];
+  const shownBy = (field) => nodes(batches.sentSoFar.slice(before)).find((node) => node.bind?.shown?.f === field);
+  const atWork = shownBy("hasBusy0");
+  assert.equal(atWork.props.disabled, true);
+  assert.equal(atWork.props.focusable, false);
+  assert.deepEqual(atWork.bind.label, shownBy("hasAction0").bind.label);
+
+  const state = (record) => [record.hasAction0, record.hasBusy0, record.actionName0];
+  assert.deepEqual(state(idle), [true, false, "Eject USB Drive"]);
+  const [busy] = await sent({}, row("eject"));
+  assert.deepEqual(state(busy), [false, true, "Eject USB Drive"]);
+  const [after] = await sent({}, row(undefined));
+  assert.deepEqual(state(after), [true, false, "Eject USB Drive"]);
 });

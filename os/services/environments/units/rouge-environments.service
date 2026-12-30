@@ -9,6 +9,9 @@ PartOf=graphical-session.target
 # have them still answers, without the socket.
 Wants=rouge-environments-certs.socket rouge-environments-certs.service
 After=rouge-environments-certs.socket
+# The sessions of environments are asked for at a socket of their own, which
+# listens from the first start of an app on.
+Wants=rouge-environments-sessions.socket
 StartLimitIntervalSec=0
 
 [Service]

@@ -17,6 +17,10 @@
 //     toward the minimum; mirrored right to left by the renderer), Page Up and Page Down ten,
 //     Home and End to the ends. A step is `step`, or the distance between ticks with
 //     `shouldSnapToTicks`, or a hundredth of the range.
+//   - A value that the app changes (a volume key, another program) or that a key on the knob
+//     changes glides there, knob and fill together, on the motion of a changed state
+//     (`motion-state`); a run of changes goes on from where they are drawn. Held by the pointer
+//     they follow the hand at once, and neither the release nor a press on the track glides.
 //   - Nothing changes on hover (D63). Disabled: the whole control at the disabled opacity, no
 //     focus, no input.
 // Every value above is ours and a proposal for the owner to judge in the canvas.
@@ -31,7 +35,7 @@
 // keyboard focus (Tab) and paints its own ring. A click does not focus the knob, as on macOS
 // without full keyboard access. The interface thread draws the knob at the pointer in the frame of
 // each input, and the fill with it, through the value the knob drives (docs/drags.md).
-import { useId, useRef, useState, type FC } from "react";
+import { useEffect, useId, useRef, useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { axis, step as stepOf, within, type AdjustEvent, type DragEvent, type HostNode } from "@rouge-kit/react";
 import { Draggable } from "./draggable.tsx";
@@ -130,6 +134,10 @@ const FillClip = tiwi.view`
 
 const FillRest = tiwi.view`
   absolute
+
+  ${{
+    glides: `motion-state`,
+  }}
 `;
 
 const FillRow = tiwi.view`
@@ -168,6 +176,10 @@ const Knob = tiwi(Draggable)`
 
   focus-visible:ring-2
   ring-focus-ring
+
+  ${{
+    glides: `motion-state`,
+  }}
 `;
 
 //
@@ -182,7 +194,15 @@ export const Slider: FC<SliderProps> = props => {
   const m = useMetrics(useControlSize(sizeGiven));
   const forced = useForced(forceState);
   const [v, set] = useControlled(value, defaultValue ?? min, onChange);
-  const [isHeld, setIsHeld] = useState(false);
+  // "released" is the commit of a release: nothing of it glides.
+  const [grip, setGrip] = useState<"free" | "held" | "released">("free");
+  const isHeld = grip === "held";
+  const isGliding = grip === "free";
+  useEffect(() => {
+    if (grip === "released") {
+      setGrip("free");
+    }
+  }, [grip]);
   const catcher = useRef<HostNode>(null);
   // The value at the press, which a drag taken away gives back.
   const from = useRef(v);
@@ -212,12 +232,12 @@ export const Slider: FC<SliderProps> = props => {
     const n = Math.abs(x - share * travel) < 0.01 ? v : snap(min + (x / travel) * span);
     if (e.phase === "down") {
       from.current = v;
-      setIsHeld(true);
+      setGrip("held");
       change(n);
     } else if (e.phase === "move") {
       change(n);
     } else {
-      setIsHeld(false);
+      setGrip("released");
       if (e.isCanceled) {
         change(from.current);
         return;
@@ -247,7 +267,7 @@ export const Slider: FC<SliderProps> = props => {
           <>
             <Cap style={{ abs: [0, 0], w: knob, h: TRACK }} role="none" />
             <FillClip style={{ abs: [knob / 2, 0, knob / 2, null], h: TRACK }} role="none">
-              <FillRest style={{ abs: [0, 0], w: `${share * 100}%`, h: TRACK }} role="none">
+              <FillRest $glides={isGliding} style={{ abs: [0, 0], w: `${share * 100}%`, h: TRACK }} role="none">
                 <FillRow style={{ abs: [0, 0, -REACH, null], h: TRACK }} role="none">
                   <Fill role="none" testID={testID && `${testID}-fill`} />
                   <FillSpacer style={{ w: REACH }} role="none"
@@ -269,6 +289,7 @@ export const Slider: FC<SliderProps> = props => {
           of the width from the start, less that share of its own. */}
       <Travel style={{ abs: [0, knobTop, 0, null], h: knob }} role="none">
         <Knob
+          $glides={isGliding}
           label={isDrawnInRow ? undefined : label}
           role={isDrawnInRow ? "none" : "slider"}
           place={[`${share * 100}%`, 0]}

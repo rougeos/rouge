@@ -11,7 +11,8 @@
 //!
 //! Told to end (a `stop`, a sign-out, a shutdown: SIGTERM), it asks what runs
 //! in the containers to end, waits a moment, and only then kills. The unit's
-//! `KillMode=mixed` leaves the asking to us.
+//! `KillMode=mixed` leaves the asking to us. A program at a terminal is asked
+//! with a SIGHUP too, and a shell only after what it runs.
 
 use crate::record::{Person, Res, dev_mode_of};
 use crate::view;
@@ -36,6 +37,11 @@ const SOCKET: i32 = 3;
 /// together: under the unit's `TimeoutStopSec=`. A sign-out gives less, the
 /// account service's own 5 s (os/accounts/src/procs.rs).
 pub const GRACE: Duration = Duration::from_secs(10);
+/// How long a shell at a terminal waits, at most, for what runs in it, before
+/// it is hung up on: its end hangs up on them too, and ends one that saves at
+/// SIGTERM alone. Less than the 5 s of a sign-out, so that the shell too is
+/// told while it lasts.
+const SHELLS: Duration = Duration::from_secs(4);
 /// What the main container runs, to stay. It takes no SIGTERM: a sign-out
 /// sends one to every process at once, and the container ending at it would
 /// kill the programs that were run in it while they still save.
@@ -149,7 +155,8 @@ fn groups() -> Vec<(std::path::PathBuf, Vec<libc::pid_t>)> {
 /// The processes of the unit that are called `name`.
 fn processes(name: &str) -> Vec<libc::pid_t> {
     let called = |pid: &libc::pid_t| {
-        std::fs::read_to_string(format!("/proc/{pid}/comm")).is_ok_and(|c| c.trim_end() == name)
+        // As bytes: a name need not be UTF-8.
+        std::fs::read(format!("/proc/{pid}/comm")).is_ok_and(|c| c.trim_ascii_end() == name.as_bytes())
     };
     let all = groups().into_iter().flat_map(|(_, pids)| pids);
     all.filter(called).collect()
@@ -198,13 +205,9 @@ fn signal(pid: libc::pid_t, what: i32) {
 }
 
 fn stopped(pid: libc::pid_t) -> bool {
-    std::fs::read_to_string(format!("/proc/{pid}/stat"))
-        .ok()
-        .and_then(|s| {
-            s.rsplit_once(") ")
-                .map(|(_, rest)| rest.starts_with(['T', 't', 'Z']))
-        })
-        .unwrap_or(true)
+    stat(pid)
+        .first()
+        .is_none_or(|state| matches!(state.as_str(), "" | "T" | "t" | "Z"))
 }
 
 /// Ends every process of the engine, and returns once none is left.
@@ -221,13 +224,43 @@ fn words(pid: libc::pid_t) -> Vec<u8> {
 /// The fields of /proc/PID/stat after the name: state, parent, group,
 /// session, terminal.
 fn stat(pid: libc::pid_t) -> Vec<String> {
-    let text = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
+    // As bytes: the name, which is skipped, need not be UTF-8.
+    let bytes = std::fs::read(format!("/proc/{pid}/stat")).unwrap_or_default();
+    let text = String::from_utf8_lossy(&bytes);
     let fields = text.rsplit_once(") ").map(|(_, rest)| rest);
     fields
         .unwrap_or_default()
         .split(' ')
         .map(str::to_owned)
         .collect()
+}
+
+/// The signals that a process catches, and those it takes no notice of, a bit
+/// each.
+fn dispositions(pid: libc::pid_t) -> (u64, u64) {
+    let bytes = std::fs::read(format!("/proc/{pid}/status")).unwrap_or_default();
+    let status = String::from_utf8_lossy(&bytes);
+    let set = |name: &str| {
+        let line = status.lines().find_map(|l| l.strip_prefix(name));
+        line.and_then(|l| u64::from_str_radix(l.trim(), 16).ok()).unwrap_or(0)
+    };
+    (set("SigCgt:"), set("SigIgn:"))
+}
+
+/// What asks a process to end now: whether a SIGHUP, and whether a SIGTERM.
+/// `None`: it is a shell at a terminal, which takes no SIGTERM, and whose
+/// hang-up has to wait. One that catches only one of the two is sent that one:
+/// the other would end it before it has saved.
+fn asks(at_terminal: bool, catches: u64, ignores: u64) -> Option<(bool, bool)> {
+    let bit = |signal: i32| 1u64 << (signal - 1);
+    let (hup, term) = (catches & bit(libc::SIGHUP) != 0, catches & bit(libc::SIGTERM) != 0);
+    if !at_terminal {
+        return Some((false, true));
+    }
+    if ignores & bit(libc::SIGTERM) != 0 {
+        return None;
+    }
+    Some((hup || !term, term || !hup))
 }
 
 /// What still runs in containers, but for what only holds the main one: the
@@ -280,13 +313,23 @@ fn podman(socket: &Path, args: &[&str]) -> Option<Child> {
 fn ask_to_end(person: &Person, socket: &Path) {
     let began = Instant::now();
     let mut asked = Vec::new();
+    let mut shells = Vec::new();
     for pid in in_containers().0 {
-        // A shell at a terminal takes no SIGTERM, but goes when its terminal
-        // hangs up.
-        if stat(pid).get(4).is_some_and(|tty| tty != "0") {
-            signal(pid, libc::SIGHUP);
+        let at_terminal = stat(pid).get(4).is_some_and(|tty| tty != "0");
+        let (catches, ignores) = dispositions(pid);
+        match asks(at_terminal, catches, ignores) {
+            Some((hup, term)) => {
+                if hup {
+                    signal(pid, libc::SIGHUP);
+                }
+                if term {
+                    signal(pid, libc::SIGTERM);
+                }
+                // One that is stopped hears it only when it goes on.
+                signal(pid, libc::SIGCONT);
+            }
+            None => shells.push(pid),
         }
-        signal(pid, libc::SIGTERM);
     }
     let mut list = None;
     let mut listed = false;
@@ -295,6 +338,21 @@ fn ask_to_end(person: &Person, socket: &Path) {
         if main.is_empty() && others.is_empty() {
             break;
         }
+        // Each shell is hung up on once nothing runs in its terminal session.
+        let all = shells.clone();
+        shells.retain(|&shell| {
+            let session = stat(shell).get(3).cloned();
+            let busy = main.iter().any(|p| {
+                let of = stat(*p);
+                !all.contains(p) && of.get(3) == session.as_ref() && of.first().is_some_and(|s| s != "Z")
+            });
+            if busy && began.elapsed() < SHELLS {
+                return true;
+            }
+            signal(shell, libc::SIGHUP);
+            signal(shell, libc::SIGCONT);
+            false
+        });
         // What was run in the main container may need the others, a database
         // say: they are asked once it has ended, or at half the time.
         if !listed && (main.is_empty() || began.elapsed() >= GRACE / 2) && !others.is_empty() {
@@ -481,5 +539,47 @@ pub fn live(person: &Person, id: &str) -> Res<i32> {
                 break;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_that_is_no_utf8_hides_no_process() {
+        let (tell, told) = std::sync::mpsc::channel();
+        let (done, over) = std::sync::mpsc::channel::<()>();
+        // A thread has a stat, a status and a name of its own.
+        let named = std::thread::spawn(move || {
+            // SAFETY: a text that ends in a NUL, and no conditions.
+            unsafe {
+                libc::prctl(libc::PR_SET_NAME, c"\xff\xfe".as_ptr());
+                tell.send(libc::gettid()).unwrap();
+            }
+            let _ = over.recv();
+        });
+        let id = told.recv().unwrap();
+        assert!(stat(id).len() > 4, "{:?}", stat(id));
+        assert!(!stopped(id));
+        assert_ne!(dispositions(id), (0, 0));
+        drop(done);
+        named.join().unwrap();
+    }
+
+    #[test]
+    fn a_process_is_asked_with_what_it_catches_and_a_shell_is_left_to_wait() {
+        let bit = |signal: i32| 1u64 << (signal - 1);
+        let (hup, term) = (bit(libc::SIGHUP), bit(libc::SIGTERM));
+        assert_eq!(asks(true, term, 0), Some((false, true)));
+        assert_eq!(asks(true, hup, 0), Some((true, false)));
+        assert_eq!(asks(true, hup | term, 0), Some((true, true)));
+        assert_eq!(asks(true, 0, 0), Some((true, true)));
+        assert_eq!(asks(true, hup, term), None);
+        // With no terminal a hang-up is never sent: daemons read it as "read again".
+        assert_eq!(asks(false, hup, term), Some((false, true)));
+        // This process's own, as the kernel says them.
+        let (catches, ignores) = dispositions(std::process::id() as libc::pid_t);
+        assert_eq!(catches & ignores, 0);
     }
 }

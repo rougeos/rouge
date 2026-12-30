@@ -209,7 +209,7 @@ pub(crate) fn attach(mut owner: El, mut content: El, o: &Overlay, id: NodeId, fi
             tx.live_only();
         });
     }
-    if let Some(key) = field.or_else(|| o.anchor.clone()).filter(|_| o.restore) {
+    if let Some(key) = field.or_else(|| o.opener.clone()).or_else(|| o.anchor.clone()).filter(|_| o.restore) {
         content = content.focus_return(key)
     }
     match anchor {

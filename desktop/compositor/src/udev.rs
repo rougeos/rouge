@@ -2625,7 +2625,7 @@ impl Comp {
 
     fn on_input(&mut self, event: InputEvent<LibinputInputBackend>) {
         if of_the_person(&event) {
-            self.person_input();
+            self.person_input(matches!(event, InputEvent::Keyboard { .. }));
         }
         match event {
             InputEvent::Keyboard { event } => {

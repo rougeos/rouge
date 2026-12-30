@@ -5,9 +5,11 @@
 // overlays. So maybe have an sort of inverted overlay: the part of the overlay that was black is
 // accent, and the white part is black or something", then "The inverted overlays work."): the pill
 // in the accent where the overlay's is black, the icon and the level's thin line in black where the
-// overlay's are white, the line's rest black at 20%, as the overlay's is white at 20%.
+// overlay's are white, the line's rest black at 20%, as the overlay's is white at 20%. A level set
+// from elsewhere (a volume or brightness key) glides there, as a slider's does (`motion-state`,
+// T2763); the level under the pointer, and what a press asked for, land at once.
 import { t, type Text } from "@rouge-kit/intl";
-import type { FC } from "react";
+import { useEffect, useRef, useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import type { AdjustEvent, TrackEvent } from "@rouge-kit/react";
 import type { Icon as IconData } from "@rouge-kit/icons";
@@ -79,6 +81,10 @@ const LineFill = tiwi.view`
   h-1
   rounded-full
   bg-black
+
+  ${{
+    glides: `motion-state`,
+  }}
 `;
 
 const Catcher = tiwi.view`
@@ -94,19 +100,33 @@ export const LevelBar: FC<LevelBarProps> = props => {
   const { label, icon, value, testID, onChange } = props;
   const level = clamp(value);
   const percent = Math.round(level * 100);
+  const [isHeld, setIsHeld] = useState(false);
+  // What the pointer last asked for: the system says it back, after the release for a short press.
+  const pointed = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    // Moved on from there, so a later change back to it glides.
+    if (!isHeld && level !== pointed.current) {
+      pointed.current = undefined;
+    }
+  }, [level]);
+  const rounded = (v: number) => clamp(Math.round(v * 100) / 100);
   const set = (v: number) => {
-    const n = clamp(Math.round(v * 100) / 100);
+    const n = rounded(v);
     if (n !== level) {
       onChange(n);
     }
   };
   // The pointer's place along the level's travel is the level.
   const onTrack = (e: TrackEvent) => {
+    setIsHeld(e.phase !== "up" && !e.canceled);
     if (!e.canceled) {
-      set((e.x - LINE_START) / Math.max(1, e.w - LINE_START - LINE_END));
+      const to = (e.x - LINE_START) / Math.max(1, e.w - LINE_START - LINE_END);
+      pointed.current = rounded(to);
+      set(to);
     }
   };
   const onAdjust = (e: AdjustEvent) => {
+    pointed.current = undefined;
     if (e.limit) {
       set(e.limit === "min" ? 0 : 1);
     } else if (e.value != null) {
@@ -120,7 +140,7 @@ export const LevelBar: FC<LevelBarProps> = props => {
     <Bar role="slider" aria-label={label} range={{ v: level, min: 0, max: 1, step: STEP, text: t.string`${percent}%` }} onAdjust={onAdjust} testID={testID}>
       <Icon icon={icon} size={16} stroke={2} />
       <Line role="none">
-        <LineFill role="none" style={{ abs: [0, 0], w: `${level * 100}%` }} testID={`${testID}-fill`} />
+        <LineFill role="none" $glides={!isHeld && level !== pointed.current} style={{ abs: [0, 0], w: `${level * 100}%` }} testID={`${testID}-fill`} />
       </Line>
       <Catcher role="none" onTrack={onTrack} testID={`${testID}-track`} />
     </Bar>

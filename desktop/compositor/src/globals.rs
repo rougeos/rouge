@@ -56,6 +56,9 @@ const TABLE: &[(&str, Rule)] = &[
     ("zxdg_decoration_manager_v1", All),
     ("org_kde_kwin_server_decoration_manager", All),
     ("rouge_window_shape_manager_v1", All),
+    // A surface, or parts of it, stays out of captures (T1139; capture.rs). It marks its own surfaces
+    // only and learns nothing, so nobody is turned away.
+    ("rouge_capture_manager_v1", All),
     // An app names its windows, and finds each where it was (T423; sessions.rs).
     // It learns nothing of another app, and what is kept for it has a bound.
     ("xdg_session_manager_v1", All),

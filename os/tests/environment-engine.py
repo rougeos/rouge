@@ -4,14 +4,15 @@ os/services/environments/README.md, "Tests").
 
     sudo python3 -I os/tests/environment-engine.py BUILT
 
-BUILT holds `rouge-env` and `rouge-person-net`, built for this machine. A
+BUILT holds `rouge-env`, `rouge-person-net` and `rouge-session` (that one static),
+built for this machine. A
 Linux machine with systemd, rootless Podman and newuidmap, never a computer
 that somebody uses: it makes an account, puts the two programs under
 /usr/libexec and writes that account's file under /run/rouge, and takes all of
 it away at the end. It refuses to start where any of these is there already.
 
 The environment's image is made here from the machine's own programs, so no
-network outside is needed. EE1 to EE28; one line each, exit 1 when one failed.
+network outside is needed. EE1 to EE38; one line each, exit 1 when one failed.
 """
 import fcntl
 import glob
@@ -19,6 +20,7 @@ import json
 import os
 import pwd
 import re
+import select
 import shutil
 import signal
 import socket
@@ -35,12 +37,14 @@ USERDIR, WORK, SECOND, PRIVATE = f"{HOME}/user", f"{HOME}/user/work", f"{HOME}/u
 RUNTIME = f"/run/user/{UID}"
 ENV_PROG = "/usr/libexec/rouge-environments/rouge-env"
 NET_PROG = "/usr/libexec/rouge-person-net/rouge-person-net"
+HOLDER = "/usr/libexec/rouge-environments/rouge-session"
+ASKED = f"{RUNTIME}/rouge-environments/sessions.sock"
 ACCOUNT = f"/run/rouge/accounts-list/{UID}.json"
 # The network's element's settings of Podman, where the image has them.
 NETCONF = "/usr/share/rouge/person-net/containers.conf"
 UNITS = f"{HOME}/.config/systemd/user"
 TMP = "/run/t2353-test"
-BINS = ["sh", "id", "cat", "ls", "sleep", "find", "touch", "readlink", "stat", "chmod", "ip", "socat", "sudo"]
+BINS = ["sh", "id", "cat", "ls", "sleep", "find", "touch", "readlink", "stat", "chmod", "ip", "socat", "sudo", "stty", "seq", "ln"]
 IMAGE = "localhost/env-test"
 FAILED = []
 
@@ -102,7 +106,7 @@ def dev_mode(on):
 
 
 def setup(built):
-    for p in (NET_PROG, ENV_PROG, ACCOUNT, NETCONF):
+    for p in (NET_PROG, ENV_PROG, HOLDER, ACCOUNT, NETCONF):
         if os.path.lexists(p):
             sys.exit(f"{p} is there already: not a machine for this test, or another run of it")
     try:
@@ -122,7 +126,7 @@ def setup(built):
         write(path, "x")
     os.symlink(PRIVATE, f"{WORK}/link-out")
     os.symlink("../private", f"{WORK}/link-up")
-    for prog, src in ((NET_PROG, "rouge-person-net"), (ENV_PROG, "rouge-env")):
+    for prog, src in ((NET_PROG, "rouge-person-net"), (ENV_PROG, "rouge-env"), (HOLDER, "rouge-session")):
         os.makedirs(os.path.dirname(prog), exist_ok=True)
         shutil.copy(os.path.join(built, src), prog)
         os.chmod(prog, 0o755)
@@ -136,7 +140,8 @@ def setup(built):
         sys.exit(f"user@{UID}: {out}")
     for d in (f"{HOME}/.config", f"{HOME}/.config/systemd", UNITS):
         folder(d)
-    for unit in glob.glob(f"{ROOT}/services/environments/units/rouge-environments-engine@.*"):
+    units = f"{ROOT}/services/environments/units"
+    for unit in glob.glob(f"{units}/rouge-environments-engine@.*") + glob.glob(f"{units}/rouge-environments-sessions.*"):
         write(f"{UNITS}/{os.path.basename(unit)}", open(unit).read())
     ctl("daemon-reload")
     os.makedirs(TMP, mode=0o755, exist_ok=True)
@@ -245,7 +250,10 @@ def unit_processes(env):
     _, out = ctl("show", "-p", "ControlGroup", "--value", f"rouge-environments-engine@{env}.service")
     found = []
     for procs in glob.glob(f"/sys/fs/cgroup{out}/**/cgroup.procs", recursive=True) if out else []:
-        found += open(procs).read().split()
+        try:
+            found += open(procs).read().split()
+        except OSError:
+            pass  # the group has just gone, and its processes with it
     return found
 
 
@@ -1165,6 +1173,487 @@ def ee28():
           {"took": [took, long], "files": os.listdir(WORK)})
 
 
+# --- sessions (T2354) -----------------------------------------------------------
+
+# What passes bytes between the test and the sessions' socket, run as a program
+# of the person's own manager, as the Terminal's side is.
+BRIDGE = """
+import os, select, socket, sys
+s = socket.socket(socket.AF_UNIX)
+s.connect(sys.argv[1])
+reading = [0, s]
+while True:
+    for ready in select.select(reading, [], [])[0]:
+        try:
+            data = os.read(0, 65536) if ready == 0 else s.recv(65536)
+        except ConnectionResetError:
+            # One that is refused may be closed before its call is read: the
+            # answer is read all the same.
+            continue
+        if not data:
+            sys.exit(0)
+        try:
+            s.sendall(data) if ready == 0 else os.write(1, data)
+        except (BrokenPipeError, ConnectionResetError):
+            reading = [s]
+"""
+
+INPUT, OUTPUT, SIZE, DETACH, ENDED, IN_FORCE, REPLAYED = range(7)
+
+
+class Caller:
+    """One connection to the sessions' socket."""
+
+    def __init__(self, unit=None):
+        write(f"{TMP}/bridge.py", BRIDGE, uid=0)
+        run = ["systemd-run", "--user", "--quiet", "--collect"]
+        run += ["--scope", f"--unit={unit}"] if unit else ["--pipe"]
+        self.process = subprocess.Popen(prefix() + run + [sys.executable, "-I", f"{TMP}/bridge.py", ASKED],
+                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        self.bytes, self.frames, self.over = b"", [], False
+
+    def send(self, data):
+        try:
+            self.process.stdin.write(data)
+            self.process.stdin.flush()
+        except BrokenPipeError:
+            pass
+
+    def more(self, seconds=0.2):
+        if not self.over and select.select([self.process.stdout], [], [], seconds)[0]:
+            data = os.read(self.process.stdout.fileno(), 1 << 20)
+            self.over = not data
+            self.bytes += data
+        elif self.over:
+            time.sleep(seconds)
+
+    def reply(self, seconds=90):
+        end = time.monotonic() + seconds
+        while b"\0" not in self.bytes and not self.over and time.monotonic() < end:
+            self.more()
+        said, _, self.bytes = self.bytes.partition(b"\0")
+        return json.loads(said) if said else {"error": "no reply"}
+
+    def frame(self, kind, payload=b""):
+        self.send(bytes([kind]) + len(payload).to_bytes(4, "little") + payload)
+
+    def type(self, text):
+        self.frame(INPUT, text.encode())
+
+    def until(self, what, seconds=20):
+        end = time.monotonic() + seconds
+        while True:
+            while len(self.bytes) >= 5 and len(self.bytes) >= 5 + int.from_bytes(self.bytes[1:5], "little"):
+                length = int.from_bytes(self.bytes[1:5], "little")
+                self.frames.append((self.bytes[0], self.bytes[5:5 + length]))
+                self.bytes = self.bytes[5 + length:]
+            if what(self):
+                return True
+            if self.over or time.monotonic() > end:
+                return False
+            self.more()
+
+    def output(self):
+        return b"".join(p for k, p in self.frames if k == OUTPUT)
+
+    def sees(self, text, seconds=20):
+        return self.until(lambda c: text.encode() in c.output(), seconds)
+
+    def has(self, kind, payload=None, seconds=20):
+        return self.until(lambda c: any(k == kind and payload in (None, p) for k, p in c.frames), seconds)
+
+    def close(self):
+        self.process.kill()
+        self.process.wait()
+
+
+def ask(method, **parameters):
+    caller = Caller()
+    caller.send(json.dumps({"method": f"com.rougeos.Environments.{method}", "parameters": parameters}).encode() + b"\0")
+    said = caller.reply()
+    caller.close()
+    return said
+
+
+def answered(method, **parameters):
+    said = ask(method, **parameters)
+    if "error" in said:
+        raise RuntimeError(f"{method}: {said}")
+    return said["parameters"]
+
+
+def refusal(said):
+    return said.get("parameters", {}).get("reason") or said.get("error")
+
+
+def attach(env, session, rows=24, columns=80):
+    caller = Caller()
+    caller.send(json.dumps({"method": "com.rougeos.Environments.Attach", "upgrade": True, "parameters":
+                            {"environment": env, "session": session, "rows": rows, "columns": columns}}).encode() + b"\0")
+    said = caller.reply()
+    if "error" in said:
+        caller.close()
+        raise RuntimeError(f"attach: {said}")
+    return caller
+
+
+def size_of(rows, columns):
+    return rows.to_bytes(2, "little") + columns.to_bytes(2, "little")
+
+
+def listed(env):
+    return answered("Sessions", environment=env)["sessions"]
+
+
+def holders():
+    """The processes that hold a session."""
+    found = []
+    for pid in os.listdir("/proc"):
+        cmd = alive(pid) if pid.isdigit() else None
+        if cmd and cmd.startswith("/run/rouge-session "):
+            found.append(int(pid))
+    return found
+
+
+def resident(pid):
+    return int(re.search(r"VmRSS:\s+(\d+)", open(f"/proc/{pid}/status").read())[1]) * 1024
+
+
+def session_of(env, **more):
+    args = {"environment": env, "rows": 24, "columns": 80, **more}
+    return answered("NewSession", **args)["session"]
+
+
+def sessions_environment(name):
+    """An environment with its image loaded, stopped."""
+    env = create(name, WORK)
+    engine_socket(env)
+    env_cmd("stop", env)
+    rc, out = ctl("start", "rouge-environments-sessions.socket")
+    if rc:
+        raise RuntimeError(f"the sessions' socket: {out}")
+    return env
+
+
+def ee29():
+    """Start, detach, attach from a second connection, compare, end."""
+    env = sessions_environment("sessions")
+    write(f"{WORK}/MARK-here", "x")
+    session = session_of(env, name="build")
+    rows = listed(env)
+    every = answered("List")["environments"]
+    one = attach(env, session)
+    one.has(REPLAYED)
+    one.type("pwd; id -u; printf '\\033[1;31mred\\033[0m\\n'; seq 1 2000; X=kept; stty size\r")
+    checks = {"it runs in the first folder of a real container": one.sees(f"{WORK}\r\n0\r\n") and one.sees("24 80\r\n")}
+    one.sees("24 80\r\n", 5)
+    time.sleep(0.5)
+    one.until(lambda c: False, 1)
+    shown = one.output()
+    one.frame(DETACH)
+    one.until(lambda c: c.over, 10)
+    checks["detach ends the stream and no program"] = one.over and not any(k == ENDED for k, _ in one.frames)
+    one.close()
+    checks["listed with no window"] = [(r["id"], r["name"], r["folder"], r["windows"]) for r in listed(env)] == [(session, "build", WORK, 0)]
+    two = attach(env, session)
+    two.has(REPLAYED)
+    kinds = [k for k, _ in two.frames]
+    checks["size in force, then the replay, then its end"] = (
+        two.frames[0] == (IN_FORCE, size_of(24, 80)) and kinds[-1] == REPLAYED and set(kinds[1:-1]) == {OUTPUT})
+    checks["the replay is byte for byte what the first window was shown"] = two.output() == shown and b"\r\n1\r\n2\r\n" in shown
+    two.type("echo $X-again\r")
+    checks["the same shell goes on"] = two.sees("kept-again\r\n")
+    three = attach(env, session, 40, 120)
+    checks["a third window is told the size in force"] = three.has(IN_FORCE, size_of(24, 80))
+    three.type("stty size\r")
+    checks["typing in it sets its size, and both are told"] = (
+        three.has(IN_FORCE, size_of(40, 120)) and two.has(IN_FORCE, size_of(40, 120)) and three.sees("40 120\r\n"))
+    checks["two windows are listed"] = [r["windows"] for r in listed(env)] == [2]
+    two.type("trap '' HUP TERM; sleep 333 & echo st''arted\r")
+    checks["a program that takes no hangup is there"] = two.sees("started\r\n") and until(
+        lambda: any("sleep 333" in (alive(p) or "") for p in unit_processes(env)), 10)
+    said = ask("EndSession", environment=env, session=session)
+    checks["ended"] = "error" not in said
+    checks["both windows hear that the program ended"] = two.has(ENDED) and three.has(ENDED)
+    left = [p for p in unit_processes(env) if "sleep 333" in (alive(p) or "")]
+    checks["nothing of it runs"] = holders() == [] and left == []
+    checks["it is listed no more, and cannot be attached"] = (
+        listed(env) == [] and refusal(ask("EndSession", environment=env, session=session)) == "no_session")
+    check("EE29 a session: started in a container, detached, attached again as it was, ended", checks,
+          {"rows": rows, "every": every, "shown": shown[-600:].decode(errors="replace"), "journal": journal(env)})
+    two.close()
+    three.close()
+    env_cmd("remove", env)
+
+
+def ee30():
+    """A program that writes without end, and a window that stops reading."""
+    env = sessions_environment("flood")
+    session = session_of(env)
+    one = attach(env, session)
+    one.type("while :; do seq 1 100000; echo >> /tmp/rounds; done\r")
+    one.sees("100000")
+    one.frame(DETACH)
+    one.close()
+    pid = holders()[0]
+    time.sleep(5)
+    early = resident(pid)
+    time.sleep(10)
+    late = resident(pid)
+    checks = {"its holder's memory is bounded": late < 40 << 20 and late - early < 8 << 20}
+    deaf = attach(env, session)
+    hears = attach(env, session)
+    checks["a window gets the latest, and more keeps coming"] = hears.has(REPLAYED) and hears.until(
+        lambda c: len(c.output()) > 40 << 20, 60)
+    checks["one that stops reading costs no more than its share"] = resident(pid) < 64 << 20
+    checks["and is dropped"] = [r["windows"] for r in listed(env)] == [1]
+    helper = int(ctl("show", "-p", "MainPID", "--value", "rouge-environments-sessions.service")[1])
+    checks["the service stays small"] = resident(helper) < 32 << 20
+    hears.type("\x03")
+    checks["ctrl-c stops it"] = hears.sees("# ", 20) or hears.sees("$ ", 1)
+    ask("EndSession", environment=env, session=session)
+    check("EE30 endless output: nobody stops it, memory is bounded, a window that stops reading is dropped", checks,
+          {"memory": [early, late, resident(helper) if alive(helper) else None], "journal": journal(env)})
+    deaf.close()
+    hears.close()
+    env_cmd("remove", env)
+
+
+def ee31():
+    """The service is restarted while a session runs."""
+    env = sessions_environment("restart")
+    session = session_of(env)
+    one = attach(env, session)
+    one.type("Y=still; echo s''et\r")
+    one.sees("set\r\n")
+    rc, _ = ctl("restart", "rouge-environments-sessions.service")
+    checks = {"restarted": rc == 0, "the window's stream stops, with no end of the program":
+              one.until(lambda c: c.over, 10) and not any(k == ENDED for k, _ in one.frames)}
+    checks["the session is listed again"] = [r["id"] for r in listed(env)] == [session]
+    two = attach(env, session)
+    two.type("echo $Y-here\r")
+    checks["and it is the same shell"] = two.sees("still-here\r\n")
+    check("EE31 the service restarted while a session runs", checks, {"journal": journal(env)})
+    one.close()
+    two.close()
+    env_cmd("remove", env)
+
+
+def ee32():
+    """What else ends a session: its program, the environment, dev mode."""
+    env = sessions_environment("ends")
+    first, second = session_of(env), session_of(env)
+    one, two = attach(env, first), attach(env, second)
+    one.type("exit 3\r")
+    checks = {"its program's end is told with its status": one.has(ENDED, (3 << 8).to_bytes(4, "little"))}
+    checks["the other stays"] = [r["id"] for r in listed(env)] == [second]
+    env_cmd("stop", env)
+    checks["the environment stopped: the window hears that it ended"] = two.has(ENDED)
+    checks["listing starts nothing"] = listed(env) == [] and state_of(env)["engine"] == "stopped"
+    checks["attaching starts nothing"] = (refusal(ask("EndSession", environment=env, session=second)) == "no_session"
+                                          and state_of(env)["engine"] == "stopped")
+    third = session_of(env)
+    checks["a new session starts it again"] = third not in (first, second)
+    three = attach(env, third)
+    dev_mode(False)
+    checks["dev mode off: the stream stops and its last line says why"] = (
+        three.until(lambda c: c.over, 15) and b"dev mode is off" in three.output() and holders() == [])
+    checks["and no new one"] = refusal(ask("NewSession", environment=env, rows=24, columns=80)) == "not_in_dev_mode"
+    dev_mode(True)
+    checks["an environment there is none of"] = refusal(ask("NewSession", environment="0123456789ab", rows=24,
+                                                            columns=80)) == "no_environment"
+    check("EE32 a session ends with its program, its environment or dev mode, and says so", checks,
+          {"said": three.output()[-300:].decode(errors="replace"), "journal": journal(env)})
+    for caller in (one, two, three):
+        caller.close()
+    env_cmd("remove", env)
+
+
+def ee33():
+    """Who is answered, and what a container can put in the holders' folder."""
+    env = sessions_environment("reach")
+    session = session_of(env)
+    other = socket.socket(socket.AF_UNIX)
+    other.bind(f"{RUNTIME}/other.sock")
+    os.chown(f"{RUNTIME}/other.sock", UID, -1)
+    other.listen()
+    other.settimeout(3)
+    one = attach(env, session)
+    one.type(f"ln -s {RUNTIME}/other.sock /run/rouge-sessions/aaaaaaaaaaaa; echo link''ed\r")
+    checks = {"the link is made": one.sees("linked\r\n") and os.path.islink(
+        f"{RUNTIME}/rouge-environments/run-{env}/sessions/aaaaaaaaaaaa")}
+    checks["it is listed as no session"] = [r["id"] for r in listed(env)] == [session]
+    checks["and not attached through"] = refusal(ask("EndSession", environment=env, session="aaaaaaaaaaaa")) == "no_session"
+    try:
+        other.accept()
+        checks["nothing connected to where it leads"] = False
+    except TimeoutError:
+        checks["nothing connected to where it leads"] = True
+    sandboxed = Caller(unit="app-flatpak-com.example.App-1.scope")
+    sandboxed.send(json.dumps({"method": "com.rougeos.Environments.List", "parameters": {}}).encode() + b"\0")
+    said = sandboxed.reply(20)
+    checks["a process in an app's scope is refused"] = refusal(said) == "not_allowed"
+    check("EE33 only the person's own programs are answered, and no link leads the service away", checks, {"said": said})
+    one.close()
+    sandboxed.close()
+    other.close()
+    os.unlink(f"{RUNTIME}/other.sock")
+    env_cmd("remove", env)
+
+
+def ee34():
+    """Sign-out with a session. Before EE28: it ends the person's service manager."""
+    env = sessions_environment("session-out")
+    for f in glob.glob(f"{WORK}/kept-*"):
+        os.unlink(f)
+    session = session_of(env)
+    one = attach(env, session)
+    # It saves at SIGTERM only: a hang-up of its terminal, too early, would end
+    # it first.
+    write(f"{WORK}/save.sh", saver("kept-session", "TERM"))
+    one.type(f"sh {WORK}/save.sh\r")
+    ready = until(lambda: os.path.exists(f"{WORK}/kept-session.ready"), 20)
+    took = sign_out()
+    checks = {
+        "a program in the session was running": ready,
+        "it saved when asked to end": saved("kept-session"),
+        "no holder is left": holders() == [],
+        "the sign-out took no longer for it": took < 6,
+    }
+    one.close()
+    sh(["systemctl", "stop", f"user@{UID}.service"])
+    sh(["systemctl", "start", f"user@{UID}.service"])
+    start_network()
+    check("EE34 sign-out: a program in a session has the sign-out's moment, and the session ends", checks,
+          {"took": took, "session": session, "journal": journal(env)})
+    env_cmd("remove", env)
+
+
+def ee35():
+    """Stop, and a program in a session that saves at one signal only."""
+    env = sessions_environment("session-stop")
+    for f in glob.glob(f"{WORK}/kept-*"):
+        os.unlink(f)
+    windows = []
+    for name, sig in (("kept-term", "TERM"), ("kept-hup", "HUP")):
+        write(f"{WORK}/{name}.sh", saver(name, sig))
+        windows.append(attach(env, session_of(env)))
+        windows[-1].type(f"sh {WORK}/{name}.sh\r")
+    ready = until(lambda: len(glob.glob(f"{WORK}/kept-*.ready")) == 2, 20)
+    began = time.monotonic()
+    rc, out = env_cmd("stop", env)
+    took = time.monotonic() - began
+    checks = {
+        "both programs were running": ready,
+        "stopped": rc == 0,
+        "the one that saves at SIGTERM saved": saved("kept-term"),
+        "the one that saves at SIGHUP saved": saved("kept-hup"),
+        "both windows hear that the program ended": all(w.has(ENDED) for w in windows),
+        "no holder is left": holders() == [],
+        "no longer than they took": took < 9,
+    }
+    check("EE35 stop: a program in a session has its moment, whichever of the two signals it saves at", checks,
+          {"took": took, "out": out, "files": os.listdir(WORK), "journal": journal(env)})
+    for w in windows:
+        w.close()
+    env_cmd("remove", env)
+
+
+def ee36():
+    """An engine that cannot say whether the kept image is there."""
+    env = create("unsure", WORK)
+    engine_socket(env)
+    env_cmd("run", env, "--", "sh", "-c", ": > /kept-in-the-container")
+    podman(env, "stop", "-t", "0", "main")
+    env_cmd("stop", env)
+    env_cmd("folders", env, "--folder", SECOND)
+    # A Podman that answers that one question with neither yes nor no.
+    real = "/usr/libexec/t2354-podman"
+    os.rename("/usr/bin/podman", real)
+    try:
+        write("/usr/bin/podman", '#!/bin/sh\ncase "$*" in *"image exists localhost/rouge-env-main") '
+              f'echo "no answer" >&2; exit 125;; esac\nexec {real} "$@"\n', uid=0, mode=0o755)
+        rc, out = env_cmd("run", env, "--", "true")
+        env_cmd("stop", env)
+    finally:
+        os.replace(real, "/usr/bin/podman")
+    rc2, out2 = env_cmd("run", env, "--", "ls", "/kept-in-the-container")
+    check("EE36 a kept image is not passed over for the first one", {
+        "the start stops, and says why": rc != 0 and "is not known" in out,
+        "and at the next all is there": rc2 == 0 and out2.splitlines()[-1] == "/kept-in-the-container",
+    }, {"unsure": out, "again": out2})
+    env_cmd("remove", env)
+
+
+def ee37():
+    """An image that says what it runs: the main container runs ours."""
+    first = create("loads", WORK)
+    engine_socket(first)
+    env_cmd("remove", first)
+    rc, env = env_cmd("create", "--name", "entry", "--image", "localhost/env-entry", "--folder", WORK)
+    engine_socket(env)
+    made = podman(env, "import", "--change", 'ENTRYPOINT ["/usr/bin/id"]', f"{TMP}/image.tar", "localhost/env-entry")
+    rc, out = env_cmd("run", env, "--", "sh", "-c", ": > /kept-in-the-container")
+    podman(env, "stop", "-t", "0", "main")
+    env_cmd("stop", env)
+    env_cmd("folders", env, "--folder", SECOND)
+    rc2, out2 = env_cmd("run", env, "--", "ls", "/kept-in-the-container")
+    check("EE37 an image with an ENTRYPOINT: the main container stays, also made anew from what was kept", {
+        "it runs": rc == 0,
+        "and from the kept image": rc2 == 0 and out2.splitlines()[-1] == "/kept-in-the-container",
+    }, {"import": made, "first": out, "kept": out2, "journal": journal(env)})
+    env_cmd("remove", env)
+
+
+def ee38():
+    """Stop: a job that was stopped goes on to save, and an idle shell is hung
+    up on at once, whatever another one still runs."""
+    env = sessions_environment("session-idle")
+    for f in glob.glob(f"{WORK}/kept-*"):
+        os.unlink(f)
+    engine_socket(env)
+    held = subprocess.Popen(
+        prefix() + [ENV_PROG, "run", env, "--", "sh", "-c",
+                    f"trap 'echo saved > {WORK}/kept-stopped; exit 0' TERM; touch {WORK}/kept-stopped.ready; "
+                    "kill -STOP $$; while :; do sleep 0.1; done"],
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    # The idle one first, so that its shell is the only one there is.
+    idle = attach(env, session_of(env))
+    idle.type("echo ar''med\r")
+    ready = idle.sees("armed\r\n")
+    shell = [p for p in unit_processes(env) if (alive(p) or "").startswith("-sh ")]
+    write(f"{WORK}/busy.sh", f"trap : TERM; touch {WORK}/kept-busy.ready; while :; do sleep 0.1; done")
+    busy = attach(env, session_of(env))
+    busy.type(f"sh {WORK}/busy.sh\r")
+    ready = ready and len(shell) == 1 and until(lambda: len(glob.glob(f"{WORK}/kept-*.ready")) == 2, 20)
+    time.sleep(1)
+    said = []
+    stopping = threading.Thread(target=lambda: said.append(env_cmd("stop", env)))
+    stopping.start()
+    # When the idle shell went, by the clock that files are dated with.
+    gone = None
+    while stopping.is_alive() or (shell and gone is None and alive(shell[0])):
+        if gone is None and shell and not alive(shell[0]):
+            gone = time.time()
+        time.sleep(0.05)
+    stopping.join()
+    rc, out = said[0]
+    held.wait(timeout=30)
+    # The shells' own limit is 4 s from when all were asked.
+    after = None
+    if gone is not None and saved("kept-stopped"):
+        after = gone - os.stat(f"{WORK}/kept-stopped").st_mtime
+    check("EE38 stop: a stopped job saves, and an idle shell is not kept waiting by a busy one", {
+        "they were running": ready,
+        "stopped": rc == 0,
+        "the job that was stopped saved": saved("kept-stopped"),
+        "the idle shell was hung up on at once": after is not None and after < 3,
+    }, {"after": after, "out": out, "files": os.listdir(WORK), "journal": journal(env)})
+    busy.close()
+    idle.close()
+    env_cmd("remove", env)
+
+
 def cleanup():
     try:
         pwd.getpwnam(USER)
@@ -1179,7 +1668,7 @@ def cleanup():
             if rc == 0:
                 break
             time.sleep(0.2)
-    for p in (NET_PROG, ENV_PROG, ACCOUNT, NETCONF):
+    for p in (NET_PROG, ENV_PROG, HOLDER, ACCOUNT, NETCONF):
         if os.path.lexists(p):
             os.unlink(p)
         try:
@@ -1193,7 +1682,7 @@ def main():
     if len(sys.argv) != 2 or os.geteuid() != 0:
         sys.exit(__doc__)
     built = os.path.abspath(sys.argv[1])
-    for p in (NET_PROG, ENV_PROG, ACCOUNT, NETCONF, TMP):
+    for p in (NET_PROG, ENV_PROG, HOLDER, ACCOUNT, NETCONF, TMP):
         if os.path.lexists(p):
             sys.exit(f"{p} is there already: not a machine for this test, or another run of it")
     try:
@@ -1228,6 +1717,16 @@ def main():
         guard("EE25", ee25)
         guard("EE26", ee26)
         guard("EE27", ee27)
+        guard("EE29", ee29)
+        guard("EE30", ee30)
+        guard("EE31", ee31)
+        guard("EE32", ee32)
+        guard("EE33", ee33)
+        guard("EE35", ee35)
+        guard("EE36", ee36)
+        guard("EE37", ee37)
+        guard("EE38", ee38)
+        guard("EE34", ee34)
         guard("EE28", ee28)
     finally:
         cleanup()

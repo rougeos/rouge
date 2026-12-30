@@ -215,6 +215,9 @@ GROUPS = {
         # The sign-in screen's look over its plain cover, and that all works without
         # the program that draws it (T2398): one start, three sign-ins.
         "G44",
+        # Sound and voice at first setup and the sign-in screen, only while asked
+        # (T2650): one start, two screens and a sign-in.
+        "G50",
     ],
     # External disks, plugged in and pulled out (T2034): a trial, one boot.
     "disks": [
@@ -223,6 +226,8 @@ GROUPS = {
     "people": [
         # Two people signed in at once (T1980): one boot.
         "G27",
+        # A sandboxed app asks whether it is you, with a stand-in for the desktop (T2530): one boot.
+        "G49",
         # What wakes a computer that does nothing (T2279): one boot, about 70 s of it waiting.
         "IW1",
         # What an app of one of them can learn about the other's programs (T1983): one boot.
@@ -366,7 +371,7 @@ BY_NAME = {"NW0", "C1A", "C1B", "C1C", "C1D"}
 
 # The results a test must give, where one that is missing would otherwise go
 # unseen: the verdict fails without it (T1308).
-RECORDS = {"MG1": ("MG1",), "MG2": ("MG2",), "DL1": ("DL1", "DL2", "DL3", "DL4", "DL5"), "DL6": ("DL6", "DL7", "DL8")}
+RECORDS = {"MG1": ("MG1",), "MG2": ("MG2",), "DL1": ("DL1", "DL2", "DL3", "DL4", "DL5"), "DL6": ("DL6", "DL7", "DL8", "DL10")}
 
 # Tests that boot no installed TEST disk of this run: those of the product
 # images (with P0, P1 and P2; task T084), and U3, which boots main's image and

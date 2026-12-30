@@ -13,9 +13,14 @@ Description=X server of one app
 Documentation=https://github.com/rougeos/rouge/blob/main/os/docs/x11-apps.md
 BindsTo=app-flatpak-%i.scope
 After=app-flatpak-%i.scope
+# Stopped with its socket: a start that gave up leaves no server behind.
+PartOf=%N.socket
 CollectMode=inactive-or-failed
 
 [Service]
+# Started once the program runs, so that the start's limit below is on all
+# that is set up for it.
+Type=exec
 # The compositor is reached by the start's own socket and no other. The
 # satellite makes its socket for Xwayland in its private /tmp.
 Environment=WAYLAND_DISPLAY=/run/rouge-x11/wayland XDG_RUNTIME_DIR=/tmp RUST_LOG=warn,xwayland_process=info
@@ -64,7 +69,9 @@ KeyringMode=private
 # It runs as the person: without this a fault in Xwayland could end or look at
 # the person's other processes.
 PrivatePIDs=yes
-# A /dev of its own with the graphics devices only.
+# A /dev of its own with the graphics devices only. The element makes
+# rouge-x11-nocard@.service, for an app that is not given the graphics card,
+# from this file without the BindPaths= line.
 PrivateDevices=yes
 BindPaths=-/dev/dri -/dev/nvidiactl -/dev/nvidia-modeset -/dev/nvidia0 -/dev/nvidia1 -/dev/nvidia2 -/dev/nvidia3
 ProtectKernelTunables=yes

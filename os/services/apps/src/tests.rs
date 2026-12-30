@@ -5,6 +5,7 @@
 use crate::apps::Apps;
 use crate::bus::Allowed;
 use crate::callers::{Callers, Who};
+use crate::data::{self, Has};
 use crate::changed;
 use crate::flatpak::arch;
 use crate::flatpak::Half;
@@ -12,15 +13,17 @@ use crate::framework::TooOld;
 use crate::sources;
 use crate::halves::{self, Halves, Part, Task, Word};
 use crate::jobs::Jobs;
+use crate::records::{self, Record, State};
 use crate::open::{self, Marks, Running};
 use crate::refresh::Refreshes;
 use crate::sources::{Folders, Source};
-use crate::wire::{Ask, By, Call, Can, Job, JobKind, JobStep, LookAnswer, Maker, Or, Place, Reason, Setting, Step, Updates};
+use crate::wire::{Ask, By, Call, Can, Claimant, Job, JobKind, JobStep, KindOf, LinksAnswer, LookAnswer, Maker, Or, Place, Reason, Setting, Step, Updates};
 use crate::worker::{Limits, Worker};
 use crate::Service;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -236,7 +239,7 @@ fn account(address: &str) -> Apps {
     std::fs::write(folders.others.join(format!("{SOURCE}.flatpakrepo")), "[Flatpak Repo]\nTitle=The Shop\n").unwrap();
     order(&folders, "");
     let rules = rules(&dir);
-    Apps { state: fresh("state"), reserved: dir.join("reserved-ids"), settings: dir.join("settings"), cards: dir.join("cards"), person: root().join("none"), account: dir, image: root().join("none"), folders, rules, bus: root().join("none"), helper: built("rouge-apps-names") }
+    Apps { state: fresh("state"), reserved: dir.join("reserved-ids"), settings: dir.join("settings"), cards: dir.join("cards"), person: root().join("none"), data: vec![dir.join("exports/share")], account: dir, home: fresh("home"), image: root().join("none"), folders, rules, bus: root().join("none"), place: root().join("none"), helper: built("rouge-apps-names") }
 }
 
 /// The image's order of the sources, which has to be there: its lines.
@@ -287,6 +290,127 @@ fn install(apps: &Apps, id: &str) {
 
 fn refresh(apps: &Apps) -> Result<bool, Reason> {
     apps.refresh(SOURCE, &|_| {})
+}
+
+/// What an app of these tests exports: for each entry its name after the app's
+/// id, and the kinds it declares.
+const LINKED: &str = r#"
+linked() { # ID [SUFFIX KINDS]...
+  local id=$1; shift
+  app "$id" org.example.Platform 1
+  mkdir -p "$id/export/share/applications"
+  while (($#)); do
+    printf '[Desktop Entry]\nType=Application\nName=x\nExec=x %%u\nMimeType=%s\n' "$2" > "$id/export/share/applications/$id$1.desktop"
+    shift 2
+  done
+  flatpak build-export repo "$id" stable
+}
+"#;
+
+/// Of each app that `Links` names: its id and entries.
+fn named(apps: &Apps, scheme: &str) -> Vec<(String, Vec<String>)> {
+    apps.links(scheme).unwrap().apps.into_iter().map(|a| (a.id, a.entries)).collect()
+}
+
+fn entries(id: &str, names: &[&str]) -> (String, Vec<String>) {
+    (id.to_string(), names.iter().map(|n| n.to_string()).collect())
+}
+
+// Two apps that declare one kind of link are both named, each with where it
+// came from, by what their installed builds export (D473).
+#[test]
+fn the_apps_that_declare_a_kind_of_link() {
+    const CHAT: &str = "org.example.Chat";
+    let repo = copied().join("repo");
+    publish(
+        &repo,
+        &format!(
+            r#"{LINKED}
+linked org.example.Editor '' 'x-scheme-handler/example;x-scheme-handler/mailto;x-scheme-handler/rouge-settings;'
+linked org.example.Chat .about 'x-scheme-handler/example;' '' 'x-scheme-handler/example;'
+"#
+        ),
+    );
+    let apps = account(&format!("{}/ok", serve(repo)));
+    let whole = |id: &str, names: &[&str]| {
+        let listed = apps.list().unwrap().apps.into_iter().find(|a| a.id == id).unwrap();
+        let installation = listed.installation.clone();
+        assert!(installation.is_ok());
+        Claimant { id: id.into(), name: listed.name, source: SOURCE.into(), place: Place::Account, installation, entries: entries(id, names).1 }
+    };
+    let answer = |scheme: &str, kind, apps: Vec<Claimant>| LinksAnswer { scheme: scheme.into(), kind, apps };
+    assert_eq!(apps.links("example"), Ok(answer("example", KindOf::App, vec![])), "nothing is installed");
+    install(&apps, EDITOR);
+    assert_eq!(apps.links("example"), Ok(answer("example", KindOf::App, vec![whole(EDITOR, &[EDITOR])])));
+    install(&apps, CHAT);
+    let both = vec![whole(CHAT, &[CHAT, "org.example.Chat.about"]), whole(EDITOR, &[EDITOR])];
+    assert_eq!(apps.links("example"), Ok(answer("example", KindOf::App, both)));
+    assert_eq!(apps.links("other"), Ok(answer("other", KindOf::App, vec![])));
+    for kept in ["mailto", "rouge-settings"] {
+        assert_eq!(apps.links(kept), Ok(answer(kept, KindOf::System, vec![])), "{kept}: declared, and no app's");
+    }
+    sh(&apps.account, &format!("flatpak uninstall --user -y --noninteractive {CHAT}"));
+    assert_eq!(named(&apps, "example"), [entries(EDITOR, &[EDITOR])]);
+}
+
+// An app may export an entry under the id of another whose id begins with its
+// own, and only one of the two has that name among the exports, which is all
+// that the portal starts an entry by. `Links` names who would be started.
+#[test]
+fn an_app_is_named_only_for_the_entries_that_would_start_it() {
+    const CHAT: &str = "org.example.Chat";
+    const WALLET: &str = "org.example.Chat.Wallet";
+    let repo = copied().join("repo");
+    publish(
+        &repo,
+        &format!(
+            r#"{LINKED}
+linked {CHAT} '' 'x-scheme-handler/example;' .Wallet 'x-scheme-handler/example;'
+linked {WALLET} '' 'x-scheme-handler/example;'
+"#
+        ),
+    );
+    let address = format!("{}/ok", serve(repo));
+    // Whose build the entry of that name is, among an installation's exports.
+    let exported = |apps: &Apps| {
+        let to = std::fs::read_link(apps.account.join("exports/share/applications").join(format!("{WALLET}.desktop"))).unwrap();
+        let to = to.to_str().unwrap();
+        [CHAT, WALLET].into_iter().find(|id| to.contains(&format!("/app/{id}/"))).unwrap()
+    };
+    let chat = |names: &[&str]| entries(CHAT, names);
+    let wallet = entries(WALLET, &[WALLET]);
+    // Both in the account: the one installed last has the name.
+    let apps = account(&address);
+    install(&apps, CHAT);
+    install(&apps, WALLET);
+    assert_eq!(exported(&apps), WALLET);
+    assert_eq!(named(&apps, "example"), [chat(&[CHAT]), wallet.clone()]);
+    let apps = account(&address);
+    install(&apps, WALLET);
+    install(&apps, CHAT);
+    assert_eq!(exported(&apps), CHAT);
+    assert_eq!(named(&apps, "example"), [chat(&[CHAT, WALLET])]);
+    // One of the two comes with the system, whose exports are searched after the account's.
+    for (in_image, in_account) in [(WALLET, CHAT), (CHAT, WALLET)] {
+        let (image, mine) = (account(&address), account(&address));
+        install(&image, in_image);
+        install(&mine, in_account);
+        let data = [&mine, &image].map(|a| a.account.join("exports/share")).to_vec();
+        let apps = Apps { image: image.account.clone(), data, ..mine };
+        let due = if in_account == CHAT { vec![chat(&[CHAT, WALLET])] } else { vec![chat(&[CHAT]), wallet.clone()] };
+        assert_eq!(named(&apps, "example"), due, "{in_image} comes with the system");
+    }
+    // The account's copy of an app before the system's.
+    let (image, mine) = (account(&address), account(&address));
+    install(&image, WALLET);
+    install(&mine, WALLET);
+    let data = [&mine, &image].map(|a| a.account.join("exports/share")).to_vec();
+    let apps = Apps { image: image.account.clone(), data, ..mine };
+    let answer = apps.links("example").unwrap();
+    assert_eq!(answer.apps.iter().map(|a| (a.place, a.installation.is_ok())).collect::<Vec<_>>(), [(Place::Account, true)]);
+    sh(&apps.account, &format!("flatpak uninstall --user -y --noninteractive {WALLET}"));
+    let answer = apps.links("example").unwrap();
+    assert_eq!(answer.apps.iter().map(|a| (a.place, a.installation.clone())).collect::<Vec<_>>(), [(Place::Image, Err("not-recorded"))]);
 }
 
 #[test]
@@ -2842,6 +2966,8 @@ fn jobs_change_apps() {
 /// A service whose worker takes every install, and whose first halves do as
 /// the test says: the words to say, one at a time.
 struct Played {
+    /// How often the second half was asked for the apps' records.
+    records: Arc<AtomicUsize>,
     jobs: Arc<Jobs>,
     say: mpsc::Sender<Word>,
     /// What the halves were asked.
@@ -2880,6 +3006,8 @@ fn played_sharing(state: PathBuf, newer: &[&str], shared: &[&str], kept: Duratio
     let (words, tasks) = (Arc::new(Mutex::new(words)), Arc::new(Mutex::new(Vec::new())));
     let (noted, order) = (tasks.clone(), Arc::new(Mutex::new(Vec::new())));
     let (back, both) = (Arc::new(Mutex::new(None::<Word>)), order.clone());
+    let records = Arc::new(AtomicUsize::new(0));
+    let asked = records.clone();
     let halves = halves_by(move |mut s, half| {
         let line = |s: &mut UnixStream, w: &Word| s.write_all(&[serde_json::to_vec(w).unwrap(), b"\n".to_vec()].concat());
         line(&mut s, &Word::Begun).unwrap();
@@ -2890,7 +3018,14 @@ fn played_sharing(state: PathBuf, newer: &[&str], shared: &[&str], kept: Duratio
             Task::Remove { id, .. } => format!("remove {id}"),
             Task::Leftovers { id } => format!("leftovers {id}"),
             Task::Clean { keeps_pulls } => format!("clean {keeps_pulls}"),
+            Task::Records => "records".into(),
+            Task::Data { .. } => "data".into(),
         };
+        // Asked at each start: counted, and not in the list of what a job asks.
+        if let Task::Records = task {
+            asked.fetch_add(1, Ordering::SeqCst);
+            return line(&mut s, &Word::Recorded { is_removed: false }).unwrap();
+        }
         both.lock().unwrap().push(name.clone());
         noted.lock().unwrap().push(name);
         if let Task::Leftovers { .. } = task {
@@ -2949,7 +3084,7 @@ fn played_sharing(state: PathBuf, newer: &[&str], shared: &[&str], kept: Duratio
     let in_use: Arc<Mutex<Or<BTreeSet<String>>>> = Arc::new(Mutex::new(Ok(BTreeSet::new())));
     let found = in_use.clone();
     jobs.in_use = Box::new(move || found.lock().unwrap().clone());
-    Played { jobs: Arc::new(jobs), say, tasks, errands, order, in_use, is_idle, refused }
+    Played { jobs: Arc::new(jobs), say, tasks, errands, order, in_use, is_idle, refused, records }
 }
 
 /// Waits until the halves were asked for these, and nothing else. A job
@@ -3241,6 +3376,15 @@ fn a_removal_that_was_cut_is_made_whole() {
 
 /// At the start, with the one app that the worker here says is installed.
 const KEEP: &str = r#"{"Keep":["org.example.A"]}"#;
+
+/// At each start, once, and before the answers are looked at.
+#[test]
+fn the_records_are_asked_for_at_each_start() {
+    let Played { jobs, records, errands, .. } = played(fresh("state"));
+    jobs.run().unwrap();
+    has_asked(&errands, &[KEEP]);
+    assert_eq!(records.load(Ordering::SeqCst), 1);
+}
 
 /// The answers of an app that had the name before go before the new one is in
 /// place. An update keeps them.
@@ -4673,4 +4817,460 @@ fn what_cannot_be_read_stays_and_the_mark_is_minded() {
     assert!(sweep(&apps).is_empty());
     assert!(note.exists(), "the triggers are run");
     assert!(!mark.exists());
+}
+
+// ---- the record of an installed app (records.rs, T770)
+
+fn record_of(apps: &Apps, id: &str) -> Option<Record> {
+    Record::read(&std::fs::read_to_string(apps.home.join("apps").join(id).join(records::FILE)).ok()?)
+}
+
+/// The editor, installed by both halves.
+fn with_editor() -> (PathBuf, Apps) {
+    let source = copied();
+    let apps = account(&format!("{}/ok", serve(source.join("repo"))));
+    let parts = pull(&apps, &asked(&apps, EDITOR)).unwrap();
+    assert_eq!(halves::place(&apps, &apps.home, &parts), Ok(PLACED));
+    (source, apps)
+}
+
+fn remove_editor(apps: &Apps) {
+    assert_eq!(halves::remove(apps, &apps.home, EDITOR, &read(apps, EDITOR)), Ok(GONE));
+}
+
+fn by_hand(apps: &Apps, command: &str) {
+    sh(&apps.account, &format!("flatpak {command}"));
+}
+
+/// The identifier in the record is the one that List says.
+#[test]
+fn an_install_writes_the_record() {
+    let (_source, apps) = with_editor();
+    let record = record_of(&apps, EDITOR).expect("a record");
+    let [branch] = &record.branches[..] else { panic!("{record:?}") };
+    assert_eq!((record.id.as_str(), record.name.as_deref(), record.state, record.removed), (EDITOR, Some("The Editor"), State::Installed, None));
+    assert_eq!((branch.branch.as_str(), branch.source.as_str(), branch.installation.len()), ("stable", SOURCE, 32));
+    let app = apps.list().unwrap().apps.remove(0);
+    assert_eq!((app.installation, app.installed), (Ok(branch.installation.clone()), Ok(branch.installed)));
+    // Nothing else is made in the app's folder.
+    let folder = apps.home.join("apps").join(EDITOR);
+    assert_eq!(std::fs::read_dir(folder).unwrap().count(), 1);
+}
+
+#[test]
+fn an_update_keeps_the_identifier_and_a_reinstall_does_not() {
+    let (source, apps) = with_editor();
+    let first = record_of(&apps, EDITOR).unwrap().branches;
+    publish(&source.join("repo"), "app org.example.Editor org.example.Platform 2");
+    change(&apps, &Ask::Update { id: EDITOR.into(), installations: None });
+    assert_eq!(record_of(&apps, EDITOR).unwrap().branches, first);
+    // Removed and installed again at once, by the command: the records hear of
+    // it at the next start.
+    by_hand(&apps, &format!("uninstall --user -y --noninteractive {EDITOR}"));
+    by_hand(&apps, &format!("install --user -y --noninteractive {SOURCE} {EDITOR}"));
+    halves::record(&apps, &apps.home).unwrap();
+    let again = record_of(&apps, EDITOR).unwrap().branches;
+    assert_ne!(again[0].installation, first[0].installation);
+    assert_eq!(read(&apps, EDITOR), ids(&[&again[0].installation]));
+}
+
+#[test]
+fn a_removal_keeps_the_name_the_picture_and_the_data() {
+    let (_source, apps) = with_editor();
+    let installed = record_of(&apps, EDITOR).unwrap().branches;
+    let folder = apps.home.join("apps").join(EDITOR);
+    sh(&folder, "mkdir data config; echo d > data/d; echo c > config/c");
+    let icons = apps.account.join(format!("app/{EDITOR}/{}/stable/active/export/share/icons/hicolor/128x128/apps", arch()));
+    std::fs::create_dir_all(&icons).unwrap();
+    std::fs::write(icons.join(format!("{EDITOR}.png")), b"picture").unwrap();
+    remove_editor(&apps);
+    let record = record_of(&apps, EDITOR).unwrap();
+    assert_eq!((record.state, record.removed.is_some(), record.name.as_deref()), (State::Removed, true, Some("The Editor")));
+    assert_eq!(record.branches, installed);
+    assert_eq!(std::fs::read(folder.join("icon.png")).unwrap(), b"picture");
+    assert_eq!(std::fs::read_to_string(folder.join("data/d")).unwrap() + &std::fs::read_to_string(folder.join("config/c")).unwrap(), "d\nc\n");
+    let list = apps.list().unwrap();
+    let [kept] = &list.kept[..] else { panic!("{:?}", list.kept) };
+    assert_eq!((kept.id.as_str(), kept.name.as_deref(), kept.icon.as_deref()), (EDITOR, Ok("The Editor"), Ok(folder.join("icon.png").to_str().unwrap())));
+    assert_eq!((kept.branches[0].installation.as_str(), kept.branches[0].source.as_str()), (installed[0].installation.as_str(), SOURCE));
+    assert!(list.apps.is_empty());
+    // Installed again: a new one, and no longer kept.
+    let parts = pull(&apps, &asked(&apps, EDITOR)).unwrap();
+    assert_eq!(halves::place(&apps, &apps.home, &parts), Ok(PLACED));
+    let again = record_of(&apps, EDITOR).unwrap();
+    assert_eq!((again.state, again.removed, again.icon), (State::Installed, None, None));
+    assert_ne!(again.branches[0].installation, installed[0].installation);
+    assert!(apps.list().unwrap().kept.is_empty());
+}
+
+#[test]
+fn a_removal_that_was_cut_is_finished_from_the_record() {
+    let (_source, apps) = with_editor();
+    // As far as a removal gets before the program goes.
+    records::removing(&apps, &apps.home, EDITOR, &apps.in_account().unwrap()).unwrap();
+    assert_eq!(record_of(&apps, EDITOR).unwrap().state, State::Removed);
+    assert!(installed(&apps).contains(EDITOR));
+    assert_eq!(halves::record(&apps, &apps.home), Ok(Word::Recorded { is_removed: true }));
+    assert!(installed(&apps).is_empty());
+    assert_eq!(apps.list().unwrap().kept.len(), 1);
+    assert_eq!(halves::record(&apps, &apps.home), Ok(Word::Recorded { is_removed: false }));
+}
+
+/// Its removal was made, and another install of it since: that one stays.
+#[test]
+fn an_install_after_a_removal_is_not_removed_again() {
+    let (_source, apps) = with_editor();
+    remove_editor(&apps);
+    by_hand(&apps, &format!("install --user -y --noninteractive {SOURCE} {EDITOR}"));
+    assert_eq!(halves::record(&apps, &apps.home), Ok(Word::Recorded { is_removed: false }));
+    assert!(installed(&apps).contains(EDITOR));
+    assert_eq!(record_of(&apps, EDITOR).unwrap().state, State::Installed);
+}
+
+#[test]
+fn an_app_from_before_the_records_gets_one_once() {
+    let (_source, apps) = with_editor();
+    let folder = apps.home.join("apps").join(EDITOR);
+    std::fs::remove_dir_all(&folder).unwrap();
+    std::fs::remove_dir_all(apps.account.join(records::COPY_DIR)).unwrap();
+    sh(&apps.home, &format!("mkdir -p apps/{EDITOR}/data; echo d > apps/{EDITOR}/data/d"));
+    halves::record(&apps, &apps.home).unwrap();
+    let first = std::fs::read_to_string(folder.join(records::FILE)).unwrap();
+    assert_eq!(std::fs::read_to_string(folder.join("data/d")).unwrap(), "d\n");
+    halves::record(&apps, &apps.home).unwrap();
+    assert_eq!(std::fs::read_to_string(folder.join(records::FILE)).unwrap(), first);
+    // The whole folder is deleted by the person: no record is made again.
+    std::fs::remove_dir_all(&folder).unwrap();
+    halves::record(&apps, &apps.home).unwrap();
+    assert!(!folder.exists());
+}
+
+/// A branch that came after the person read the list: nothing is removed, and
+/// the record says of both that they are installed.
+#[test]
+fn a_record_has_every_branch_and_a_removal_that_is_refused_leaves_it() {
+    let (source, apps) = with_editor();
+    let one = read(&apps, EDITOR);
+    publish(&source.join("repo"), "app org.example.Editor org.example.Platform 3 beta");
+    by_hand(&apps, &format!("install --user -y --noninteractive {SOURCE} {EDITOR}//beta"));
+    assert_eq!(halves::remove(&apps, &apps.home, EDITOR, &one), Err((Reason::Changed, None)));
+    assert_eq!(record_of(&apps, EDITOR).unwrap().state, State::Installed);
+    halves::record(&apps, &apps.home).unwrap();
+    assert_eq!(record_of(&apps, EDITOR).unwrap().branches.len(), 2);
+    remove_editor(&apps);
+    let kept = apps.list().unwrap().kept.remove(0);
+    assert_eq!(kept.branches.len(), 2);
+}
+
+#[test]
+fn an_app_of_the_system_has_no_record() {
+    let (_source, mut apps) = with_editor();
+    let image = fresh("image");
+    sh(&image, &format!("cp -a {}/. .", apps.account.display()));
+    apps.image = image;
+    let _ = std::fs::remove_dir_all(apps.home.join("apps"));
+    let _ = std::fs::remove_dir_all(apps.account.join(records::COPY_DIR));
+    halves::record(&apps, &apps.home).unwrap();
+    assert!(!apps.home.join("apps").join(EDITOR).exists());
+}
+
+/// What is written is read back, and a link in the folder's place is not
+/// written through.
+#[test]
+fn a_record_is_text_that_reads_back() {
+    let branch = records::Branch { branch: "stable".into(), source: "s".into(), installation: "i".into(), installed: 7, flatpak: "1-2".into() };
+    let record = Record { id: "a.b.C".into(), name: Some("A \"name\"\nstate = x".into()), icon: Some("icon.png".into()), state: State::Removed, removed: Some(9), branches: vec![branch] };
+    assert_eq!(Record::read(&record.write()), Some(record));
+    for wrong in ["", "id = 1", "id = \"a.b.C\"\nstate = \"gone\"", "nonsense"] {
+        assert_eq!(Record::read(wrong), None, "{wrong}");
+    }
+    let (_source, apps) = with_editor();
+    let (folder, other) = (apps.home.join("apps").join(EDITOR), fresh("elsewhere"));
+    std::fs::remove_dir_all(&folder).unwrap();
+    std::os::unix::fs::symlink(&other, &folder).unwrap();
+    std::fs::remove_dir_all(apps.account.join(records::COPY_DIR)).unwrap();
+    halves::record(&apps, &apps.home).unwrap();
+    assert_eq!(std::fs::read_dir(&other).unwrap().count(), 0);
+}
+
+/// The person deleted the folder, then removes the app: nothing of theirs is
+/// there to keep, so no folder is made and none is said as kept.
+#[test]
+fn a_removal_makes_no_folder_that_the_person_deleted() {
+    let (_source, apps) = with_editor();
+    let folder = apps.home.join("apps").join(EDITOR);
+    std::fs::remove_dir_all(&folder).unwrap();
+    remove_editor(&apps);
+    assert!(!folder.exists());
+    assert!(apps.list().unwrap().kept.is_empty());
+}
+
+/// Uninstalled by the `flatpak` command: kept, and an install that the person
+/// makes the same way afterwards is not taken away.
+#[test]
+fn an_app_uninstalled_without_the_service_is_kept() {
+    let (_source, apps) = with_editor();
+    let installed_as = record_of(&apps, EDITOR).unwrap().branches[0].installation.clone();
+    by_hand(&apps, &format!("uninstall --user -y --noninteractive {EDITOR}"));
+    halves::record(&apps, &apps.home).unwrap();
+    let record = record_of(&apps, EDITOR).unwrap();
+    assert_eq!((record.state, record.removed.is_some()), (State::Removed, true));
+    let kept = apps.list().unwrap().kept.remove(0);
+    assert_eq!((kept.id.as_str(), kept.branches[0].installation.as_str()), (EDITOR, installed_as.as_str()));
+    by_hand(&apps, &format!("install --user -y --noninteractive {SOURCE} {EDITOR}"));
+    assert_eq!(halves::record(&apps, &apps.home), Ok(Word::Recorded { is_removed: false }));
+    assert!(installed(&apps).contains(EDITOR));
+}
+
+/// A restored account has its records and not yet its installation, nor the
+/// copy that lies in it: nothing is said to be removed.
+#[test]
+fn a_record_without_its_installation_stays_installed() {
+    let (_source, apps) = with_editor();
+    by_hand(&apps, &format!("uninstall --user -y --noninteractive {EDITOR}"));
+    std::fs::remove_dir_all(apps.account.join(records::COPY_DIR)).unwrap();
+    halves::record(&apps, &apps.home).unwrap();
+    assert_eq!(record_of(&apps, EDITOR).unwrap().state, State::Installed);
+}
+
+/// A record that cannot be written costs the copy nothing.
+#[test]
+fn a_record_that_cannot_be_written_keeps_its_identifier() {
+    let (_source, apps) = with_editor();
+    let before = records::copy(&apps.account).unwrap();
+    let folder = apps.home.join("apps").join(EDITOR);
+    std::fs::remove_dir_all(&folder).unwrap();
+    std::os::unix::fs::symlink(fresh("elsewhere"), &folder).unwrap();
+    halves::record(&apps, &apps.home).unwrap();
+    assert_eq!(records::copy(&apps.account).unwrap(), before);
+}
+
+// ---- whether an app has data (data.rs)
+
+fn data_of(home: &Path, id: &str) -> Has {
+    data::of(home, id, data::LIMITS, Instant::now() + data::LIMITS.time)
+}
+
+#[test]
+fn what_counts_as_an_apps_data() {
+    let home = fresh("data");
+    let at = home.join("apps/a.b.C");
+    assert_eq!(data_of(&home, "a.b.C"), Has::NoFolder);
+    // As an app's folder is after a start in which it saved nothing.
+    sh(&home, "mkdir -p apps/a.b.C/{data,config,.local/state,sandbox,reserved,cache,tmp,home/apps,home/config,home/user}; cd apps/a.b.C; echo r > app.toml; echo i > icon.svg; echo c > cache/c; echo t > tmp/t; mkdir data/empty");
+    assert_eq!(data_of(&home, "a.b.C"), Has::No);
+    for file in ["data/d", "config/c", ".local/state/s", "home/notes", "home/apps/x", "home/config/x", "reserved/r", "data.set-aside", "home/user.set-aside/f"] {
+        sh(&at, &format!("mkdir -p $(dirname {file}); echo x > {file}"));
+        assert_eq!(data_of(&home, "a.b.C"), Has::Yes, "{file}");
+        std::fs::remove_file(at.join(file)).unwrap();
+    }
+    // A folder of its own in its home counts, though empty.
+    std::fs::remove_dir(at.join("home/user.set-aside")).unwrap();
+    assert_eq!(data_of(&home, "a.b.C"), Has::No);
+    std::fs::create_dir(at.join("home/Documents")).unwrap();
+    assert_eq!(data_of(&home, "a.b.C"), Has::Yes);
+}
+
+/// A link is data itself, and what it leads to is never looked at.
+#[test]
+fn the_walk_follows_no_link() {
+    let home = fresh("data-links");
+    sh(&home, "mkdir -p apps elsewhere/data full; echo x > elsewhere/data/f; echo x > full/f");
+    std::os::unix::fs::symlink(home.join("elsewhere"), home.join("apps/a.b.C")).unwrap();
+    assert_eq!(data_of(&home, "a.b.C"), Has::NotKnown);
+    sh(&home, "mkdir -p apps/a.b.D/data");
+    std::os::unix::fs::symlink(home.join("full"), home.join("apps/a.b.D/home")).unwrap();
+    // The link in the home's place: something that is there.
+    assert_eq!(data_of(&home, "a.b.D"), Has::Yes);
+}
+
+#[test]
+fn a_walk_that_reaches_its_end_or_cannot_read_says_not_known() {
+    let home = fresh("data-limits");
+    sh(&home, "mkdir -p apps/a.b.C/data/1/2/3");
+    let limits = |entries, depth| data::Limits { entries, depth, ..data::LIMITS };
+    let end = Instant::now() + Duration::from_secs(60);
+    for (entries, depth, end, has) in [(100, 32, end, Has::No), (2, 32, end, Has::NotKnown), (100, 1, end, Has::NotKnown), (100, 32, Instant::now(), Has::NotKnown)] {
+        assert_eq!(data::of(&home, "a.b.C", limits(entries, depth), end), has, "{entries} {depth}");
+    }
+    let closed = home.join("apps/a.b.C/data");
+    std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o0)).unwrap();
+    // Root reads it all the same.
+    if std::fs::read_dir(&closed).is_err() {
+        assert_eq!(data_of(&home, "a.b.C"), Has::NotKnown);
+    }
+    std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(data::of_all(&home, &["../a".to_string(), "..".to_string()].into()).is_empty());
+}
+
+/// A second half of the test's own, at the socket that `apps` asks.
+fn second_half(apps: &mut Apps) {
+    let socket = fresh("sockets").join("place");
+    let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+    apps.place = socket;
+    let home = apps.home.clone();
+    let other = account("none");
+    std::thread::spawn(move || {
+        for s in listener.incoming() {
+            let _ = halves::answer(&mut s.unwrap(), &other, &home, Half::Place);
+        }
+    });
+}
+
+#[test]
+fn list_and_read_say_whether_there_is_data() {
+    let (_source, mut apps) = with_editor();
+    let has = |apps: &Apps| apps.list().unwrap().apps.remove(0).has_data;
+    // Nobody to ask.
+    assert_eq!(has(&apps), "not-known");
+    second_half(&mut apps);
+    assert_eq!(has(&apps), "no");
+    let folder = apps.home.join("apps").join(EDITOR);
+    sh(&folder, "mkdir data; echo d > data/d");
+    assert_eq!(has(&apps), "yes");
+    let read = apps.read(EDITOR).unwrap();
+    assert_eq!((read.app.map(|a| a.has_data), read.kept), (Some("yes"), None));
+    remove_editor(&apps);
+    let read = apps.read(EDITOR).unwrap();
+    assert_eq!((read.app, read.kept.map(|k| k.has_data)), (None, Some("yes")));
+    assert_eq!(apps.list().unwrap().kept[0].has_data, "yes");
+    assert_eq!(apps.read("org.example.None"), Err(Reason::UnknownApp));
+    // The person deletes the folder: gone, with no start of the service.
+    std::fs::remove_dir_all(&folder).unwrap();
+    assert!(apps.list().unwrap().kept.is_empty());
+    assert_eq!(apps.read(EDITOR), Err(Reason::UnknownApp));
+}
+
+/// More than `List` says are counted, not dropped without a word.
+#[test]
+fn kept_apps_beyond_the_most_are_counted() {
+    let apps = account("none");
+    let mut all = records::All::new();
+    for n in 0..records::KEPT_MAX + 3 {
+        let id = format!("org.example.N{n:03}");
+        std::fs::create_dir_all(apps.home.join("apps").join(&id)).unwrap();
+        all.insert(id.clone(), Record { id, name: None, icon: None, state: State::Removed, removed: Some(1), branches: vec![] });
+    }
+    let dir = apps.account.join(records::COPY_DIR);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("index.json"), serde_json::to_vec(&all).unwrap()).unwrap();
+    let list = apps.list().unwrap();
+    assert_eq!((list.kept.len(), list.kept_left_out), (records::KEPT_MAX, 3));
+}
+
+// ---- a reading that is not whole says so
+
+fn copy_file(apps: &Apps) -> PathBuf {
+    apps.account.join(records::COPY_DIR).join("index.json")
+}
+
+#[test]
+fn read_says_how_whole_it_is() {
+    let (_source, mut apps) = with_editor();
+    let read = apps.read(EDITOR).unwrap();
+    assert_eq!((read.image_apps, read.kept_apps), ("known", "known"));
+    assert_eq!(read.open_mark, apps.list().unwrap().open_mark);
+    // The system's apps cannot be read.
+    let image = fresh("broken-image");
+    std::fs::write(image.join("repo"), "x").unwrap();
+    apps.image = image;
+    assert_eq!(apps.read(EDITOR).unwrap().image_apps, "not-known");
+    assert_eq!(apps.read("org.example.None"), Err(Reason::Failed));
+}
+
+#[test]
+fn a_copy_that_is_wrong_or_cannot_be_read_is_not_empty() {
+    let (_source, apps) = with_editor();
+    remove_editor(&apps);
+    let index = copy_file(&apps);
+    let whole = std::fs::read(&index).unwrap();
+    // A new account has none.
+    std::fs::remove_file(&index).unwrap();
+    assert_eq!(apps.list().unwrap().kept_apps, "known");
+    assert_eq!(apps.read(EDITOR), Err(Reason::UnknownApp));
+    for wrong in [&whole[..whole.len() / 2], b"[]", b""] {
+        std::fs::write(&index, wrong).unwrap();
+        assert_eq!(apps.list().unwrap().kept_apps, "not-known");
+        assert_eq!(apps.read(EDITOR), Err(Reason::Failed));
+    }
+    let dir = index.parent().unwrap();
+    std::fs::remove_dir_all(dir).unwrap();
+    std::fs::write(dir, "a file").unwrap();
+    assert_eq!(records::copy(&apps.account), Err(records::Unread::Failed));
+    assert_eq!(apps.list().unwrap().kept_apps, "not-known");
+}
+
+/// Made again from the records: the identifiers stay, and an app that was
+/// uninstalled without the service is not lost.
+#[test]
+fn a_copy_that_is_wrong_is_made_again_from_the_records() {
+    let (_source, apps) = with_editor();
+    let before = records::copy(&apps.account).unwrap();
+    std::fs::write(copy_file(&apps), "{cut").unwrap();
+    halves::record(&apps, &apps.home).unwrap();
+    assert_eq!(records::copy(&apps.account), Ok(before));
+    by_hand(&apps, &format!("uninstall --user -y --noninteractive {EDITOR}"));
+    std::fs::write(copy_file(&apps), "{cut").unwrap();
+    halves::record(&apps, &apps.home).unwrap();
+    assert_eq!(apps.list().unwrap().kept.len(), 1);
+}
+
+/// One that could not be read is not written over, and no record is made of
+/// what is not known.
+#[test]
+fn a_copy_that_cannot_be_read_stops_the_records() {
+    let (_source, apps) = with_editor();
+    let folder = apps.home.join("apps").join(EDITOR);
+    std::fs::remove_dir_all(&folder).unwrap();
+    let dir = apps.account.join(records::COPY_DIR);
+    std::fs::remove_dir_all(&dir).unwrap();
+    std::fs::write(&dir, "a file").unwrap();
+    halves::record(&apps, &apps.home).unwrap();
+    assert!(!folder.exists());
+    assert_eq!(std::fs::read_to_string(&dir).unwrap(), "a file");
+}
+
+/// Removed while it is open: the kept entry says so.
+#[test]
+fn a_kept_app_that_is_still_open_is_running() {
+    const INSIDE: &str = "ROUGE_APPS_TEST_KEPT_OPEN";
+    let name = "a_kept_app_that_is_still_open_is_running";
+    if std::env::var_os(INSIDE).is_none() {
+        return in_session(&fresh("runtime"), INSIDE, "1", name);
+    }
+    let session = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").unwrap());
+    let (_source, apps) = with_editor();
+    instance(&session, 1, "Editor", Some(std::process::id()));
+    remove_editor(&apps);
+    let running = || (apps.list().unwrap().kept[0].running, apps.read(EDITOR).unwrap().kept.unwrap().running);
+    assert_eq!(running(), (true, true));
+    std::fs::remove_dir_all(session.join(".flatpak/1")).unwrap();
+    assert_eq!(running(), (false, false));
+}
+
+#[test]
+fn the_walk_ends_at_two_thousand_entries() {
+    let home = fresh("edge");
+    let folder = home.join("apps").join(EDITOR);
+    let empty = |from: usize, to: usize| (from..to).for_each(|n| std::fs::create_dir_all(folder.join(format!("f{n}"))).unwrap());
+    let of = || data::of(&home, EDITOR, data::LIMITS, std::time::Instant::now() + data::LIMITS.time);
+    empty(0, 1999);
+    std::fs::write(folder.join("mine"), "x").unwrap();
+    assert_eq!(of(), data::Has::Yes);
+    std::fs::remove_file(folder.join("mine")).unwrap();
+    empty(1999, 2000);
+    assert_eq!(of(), data::Has::No);
+    empty(2000, 2001);
+    assert_eq!(of(), data::Has::NotKnown);
+}
+
+/// While the second half is at work it closes each call at once.
+#[test]
+fn a_second_half_at_work_holds_the_list_up_only_briefly() {
+    let socket = fresh("busy").join("place");
+    let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+    std::thread::spawn(move || listener.incoming().for_each(drop));
+    let begun = std::time::Instant::now();
+    assert_eq!(data::ask(&socket, [EDITOR.to_string()].into()), Default::default());
+    assert!(begun.elapsed() < std::time::Duration::from_millis(600), "{:?}", begun.elapsed());
 }

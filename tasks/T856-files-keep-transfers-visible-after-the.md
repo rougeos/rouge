@@ -5,8 +5,8 @@ status: in-progress
 owner: Files transfer design agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T03:17Z
-blocked: Waiting for T797 review before checking the shared transfer window and last browser handoff with the live queue.
+updated: 2026-12-30T11:50Z
+blocked: The approved transfer window is integrated locally. The native last-browser, Quit and session-end checks need the T797 launcher and an installed build with T2779.
 parent: T797
 ---
 
@@ -153,3 +153,8 @@ Use the existing queue. Keep the production lifecycle and the generated T797 des
   - On an image with those fixes, compare Finish with an external restart during the wait to save. Check the destination and saved result after sign-in and confirm the transfer does not restart.
 - 2026-12-30T03:17Z D566 refines the last-window check after T797 approval. A confirmed success stays briefly at the same height, then disappears. Close the transfer window only when no row remains, even if the browser has closed.
   - Check that a stopped copy, a warning or an unanswered conflict stays visible beside a successful copy as it clears. Removing the row must leave the saved result and destination alone. The delay in the preview is provisional.
+- 2026-12-30T11:49Z unblocked: The owner approved T797. The local window and sidebar passed last-browser checks on a recording host. Reviewing the database retry in T2781 next, before the native lifecycle trial.
+- 2026-12-30T11:49Z T2781 can roll a transaction back and invoke it a second time after a full disk report. TransferRequests.claim sets a local attempted flag before the database update and starts no file work in the transaction. Checking one failed commit, the retry and a second writer on generated files.
+- 2026-12-30T11:50Z Ten local checks passed using the Files queue on main, Kit LiveDb e8398000ee and real SQLite. I injected a disk-full error just before commit while adding, claiming or recording the result of a Copy or Move. Each successful retry produced one saved result. A second connection saw the claim before the controlled producer ran, once.
+  - Two refusals or a real lock from the second writer after rollback left a single pending row and no producer calls, even past the 100 ms delay. This exercises the retry logic without filling a real disk or transferring a user file.
+- 2026-12-30T11:50Z blocked: The approved transfer window is integrated locally. The native last-browser, Quit and session-end checks need the T797 launcher and an installed build with T2779.

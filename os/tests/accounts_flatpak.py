@@ -30,7 +30,8 @@ APPS_JOBS = os.path.join(HERE, "apps-jobs-guest.py")
 KEPT = os.path.join(HERE, "flatpak-kept-guest.py")
 KEPT_CHECKS = 16  # as the next
 APPS_SOFTWARE = os.path.join(HERE, "apps-software-guest.py")
-APPS_CHECKS = 87  # so that one that is not reached fails
+APPS_CHECKS = 97  # so that one that is not reached fails
+MEDIA_GRANT = os.path.join(HERE, "media-grant-guest.py")
 SOFTWARE_CHECKS = 12
 
 
@@ -439,14 +440,22 @@ def judge_session_places(se):
         lines = kv_lines(r.get("out", ""))
         return set(lines.get("wrote", [])), set(lines.get("refused", [])), set(r.get("there") or [])
     mine = {"user"}
+    # The list of default apps lies right in a folder of which the sandbox may
+    # have a stand-in of its own: a write there can succeed and reach nothing,
+    # so of this place only the person's own file says (`there`).
+    seen_in_the_sandbox = {"defaults"}
+
+    def kept_out(who):
+        wrote, refused, there = ran(who)
+        return (wrote - seen_in_the_sandbox, refused - seen_in_the_sandbox, there) == (mine, places - mine - seen_in_the_sandbox, mine)
     return {
-        "the person writes them all": len(places) == 10 and ran("person") == (places, set(), places),
-        "the session reads them": {"unit", "dropin", "autostart", "bus_exports"} <= set(se.get("read") or []),
+        "the person writes them all": len(places) == 12 and ran("person") == (places, set(), places),
+        "the session reads them": {"unit", "dropin", "autostart", "bus_exports", "apps_entry"} <= set(se.get("read") or []),
         # The bus reads no service file of the data folder (T2157).
         "the data folder's service file is not read": "bus" not in (se.get("read") or ["bus"]),
         "no ~/.config": (se.get("home_config") or [0])[0] != 0,
         "the override was set": (se.get("override") or [1])[0] == 0,
-        **{f"the app, asking by {how}": ran(how) == (mine, places - mine, mine) for how in ("manifest", "override", "flags")},
+        **{f"the app, asking by {how}": kept_out(how) for how in ("manifest", "override", "flags")},
     }
 
 
@@ -735,6 +744,55 @@ def judge_bus_limits(said, page):
     }
 
 
+def judge_app_limits(r):
+    """F34's verdicts, by name, from what flatpak-guest.py app_limits() saw."""
+    try:
+        # What the proxies say themselves may come before it or after.
+        m = json.loads([line for line in r["said"][1].splitlines() if line.startswith("{")][-1])
+    except (KeyError, ValueError, IndexError, TypeError):
+        m = {}
+    refused = "org.freedesktop.DBus.Error.LimitsExceeded"
+
+    def stops(what, taken):
+        return m.get(what) == {"taken": taken, "error": refused}
+
+    return {
+        "no more than 64 connections": m.get("connections") == 64,
+        "no more than 2048 match rules": stops("match_rules", 2048),
+        # One name is held already, by the service that never answers.
+        "no more than 64 names": stops("names", 63),
+        "no more than 1024 calls waiting": (m.get("calls_below") == "" and m.get("calls_at") == refused
+                                            and m.get("still_refused") == refused),
+        "what is given back can be taken again": m.get("calls_after") == "" and m.get("rules_after") == "",
+        "a second app, the desktop and a new connection are answered meanwhile": (
+            m.get("second") == ["", "", ""] and m.get("desktop") is True and m.get("new_connection") is True),
+        "the bus is the same process": m.get("pid") not in (None, "", "0") and m.get("pid") == m.get("pid_after"),
+        "one line in the journal, with the app's name": (
+            r.get("journal") == ["xdg-dbus-proxy: org.rouge.Test reached its limit of 64 connections; refused"]),
+    }
+
+
+def f37_media(b):
+    """F37 (T2628): the video player's way to the system's decoder, and nobody
+    else's (os/tests/media-grant-guest.py)."""
+    b.push(MEDIA_GRANT, "/run/ag/media.py")
+    b.push(APPS_SOFTWARE, "/run/ag/software.py")
+    rc, out = b.run("python3 /run/ag/media.py u1 2>/run/ag/media.err", timeout=1200)
+    try:
+        rows = last_json(out)["media"]
+    except (ValueError, KeyError):
+        _, err = b.run("tail -c 3000 /run/ag/media.err", timeout=60)
+        rows = {"harness error": [False, out[-2000:] + "\n" + err]}
+    record("F37", "The video player reaches the system's decoder, and no other app does",
+           "with a stand-in for com.rougeos.Videos among the image's own apps: the image's grant and override give it "
+           "the decoder's socket to read; a stream it opens is answered, by a decoder that starts at that connection; "
+           "asking for the whole folder too, it cannot write, replace or remove anything there; another app that asks "
+           "for the socket in its metadata, by flatpak run or by the person's override gets nothing; a line of the "
+           "ceiling with a name that only begins like the listed one is refused",
+           len(rows) == 7 and all(ok for ok, _ in rows.values()),
+           ", ".join(f"{k}: {ok}" for k, (ok, _) in rows.items()) + "\n" + json.dumps(rows, indent=1)[:9000])
+
+
 def part_fp():
     """F1 to F3 and F5 to F7 (F4, a real Flathub install, is later): the
     session's variables, an install from a small signed repository made in
@@ -749,7 +807,8 @@ def part_fp():
     b.boot()
     b.push(FG, "/run/ag/fg.py")
     b.push(FG_REPO, "/run/ag/flatpak-repo.sh")
-    b.push(os.path.join(os.path.dirname(FG), "bus-limits-guest.py"), "/run/ag/bus-limits-guest.py")
+    for name in ("bus-limits-guest.py", "bus-app-limits-guest.py"):
+        b.push(os.path.join(os.path.dirname(FG), name), f"/run/ag/{name}")
     b.ag("setup", "u1", "u2", "u3")
     for u in ("u1", "u2", "u3"):
         b.ag("prep", u, "in")
@@ -1236,6 +1295,16 @@ def part_fp():
            "answered, by the same bus process",
            all(f33.values()), ", ".join(f"{k} {v}" for k, v in f33.items()) + f"\n{said[1][-3000:]}")
 
+    # F34: the limits for each app (T2619).
+    al = r.get("app_limits", {})
+    f34 = judge_app_limits(al)
+    record("F34", "An app has a limit of its own on the session bus, and others go on when it reaches it",
+           "through the proxy Flatpak started for an app, connections, match rules, names and calls waiting for a "
+           "reply stop at 64, 2048, 64 and 1024, with one line in the journal that names the app; a second app, "
+           "a call of the person's and a new connection are answered meanwhile by the same bus process, and what "
+           "is given back can be taken again",
+           all(f34.values()), ", ".join(f"{k} {v}" for k, v in f34.items()) + "\n" + json.dumps(al, indent=1)[:3000])
+
     # F17: the ids kept for the image's own apps (patch 0007).
     ke = r.get("kept", {})
     f17 = judge_kept(ke)
@@ -1333,13 +1402,15 @@ def part_fp():
            "one script writes a file in each place that a person's session is built from: a unit and a drop-in of "
            "pipewire.service in the runtime folder, an autostart entry, a D-Bus service file in the person's data "
            "folder and in Flatpak's exports, a PipeWire configuration, and a unit, a drop-in and an environment.d file "
-           "in config/xdg/config; and one in ~/user. Run by the person, every write succeeds, and the service manager "
+           "in config/xdg/config; a desktop entry in the person's own applications folder and their list of default "
+           "apps; and one in ~/user. Run by the person, every write succeeds, and the service manager "
            "and the bus know the unit, the drop-in, the autostart entry and the export's service file once they have "
-           "looked again, and the bus does not know the data folder's (which of the others they know is recorded). "
+           "looked again, GIO takes the entry that the list names, and the bus does not know the data folder's (which of the others they know is recorded). "
            "~/.config, the one folder of the person's where environment.d files are read, cannot be made. Run by an app "
            "that asks for home, host, xdg-config, xdg-data, xdg-cache, ~/config, ~/apps and xdg-run/systemd, in its "
            "manifest, by the person's override or on the command line, every write but the one in ~/user fails and "
-           "leaves no file",
+           "leaves no file (a write of the list of default apps may succeed in a folder that only the sandbox sees: "
+           "there, too, no file is left)",
            all(f16.values()), ", ".join(f"{k}: {v}" for k, v in f16.items()) + f"; read by the session: {se.get('read')}\n"
            + json.dumps(se, indent=1)[:9000])
 
@@ -1497,9 +1568,49 @@ def part_fp():
            not bad and not unjudged and len(s["checks"]) == APPS_CHECKS,
            f"{len(s['checks'])} checks; failed: {bad}" + (f"; not judged, this machine has no default route: {unjudged}" if unjudged else "") + f"\n{s['evidence']}")
     f30_kept(b)
+    f37_media(b)
     f23_secrets(b)
+    x11_apps(b)
     b.crashscan("0")
     b.poweroff()
+
+
+def x11_apps(b):
+    """F35 and F36 (os/docs/x11-apps.md, T919): os/tests/x11-flatpak-guest.py, with an account,
+    a repository and a compositor without a screen of its own."""
+    b.run("mkdir -p /run/x11 && chmod 755 /run/x11", check=True)
+    here = os.path.dirname(FG)
+    for src in (os.path.join(here, "x11-flatpak-guest.py"), FG, FG_REPO,
+                os.path.join(here, "..", "..", "desktop", "compositor", "test", "x11", "client.py")):
+        b.push(src, f"/run/x11/{os.path.basename(src)}")
+    b.run("chmod 644 /run/x11/*", check=True)
+    _, out = b.run("python3 -I /run/x11/x11-flatpak-guest.py 2>/run/x11/err | tail -1", timeout=1800)
+    try:
+        r = last_json(out)
+    except ValueError:
+        _, err = b.run("tail -c 3000 /run/x11/err", timeout=60)
+        r = {t: {"checks": {"a result from the guest": False}, "seen": out[-3000:] + "\n" + err} for t in ("F35", "F36")}
+    for tid, title, criterion in (
+            ("F35", "An app that may use X11 gets an X server of its own, and one that may not gets none",
+             "apps of the test's own repository, started by our Flatpak under a compositor without a screen: with x11, "
+             "or fallback-x11 and no wayland, DISPLAY=:0, no authority file, and at /tmp/.X11-unix only the socket of "
+             "this start, read-only; no server before the first connection, then a satellite and an Xwayland in the "
+             "start's own unit, and a window that is the app's to the compositor and draws; the old shared memory is "
+             "refused and the app goes on; two apps neither list nor picture each other's windows, and a key reaches "
+             "the one in front only; a killed app leaves no server, unit or folder. Without the permission, with "
+             "wayland and fallback-x11, with x11 taken away by the command line or an override (fallback-x11 too), and "
+             "asked by file system permissions: nothing; so for a sub-sandbox of such an app, and under a system list "
+             "without x11. A server has the graphics card only where its app is given it. A sub-sandbox has a server "
+             "of its own or none, and a server ends with its socket. With the unit masked or missing, the socket's "
+             "start never ending, or the service manager gone or silent, the app starts without X11 within 20 s, "
+             "says why, and no folder is left"),
+            ("F36", "Copy and paste crosses between X11 apps and Wayland programs",
+             "text copied in an X11 app is pasted in a Wayland program, and text copied there is pasted in another "
+             "X11 app, through the compositor and each app's own server")):
+        t = r.get(tid) or {"checks": {}, "seen": "no result"}
+        bad = [k for k, v in t["checks"].items() if not v]
+        record(tid, title, criterion, bool(t["checks"]) and not bad,
+               f"failed: {bad}\n" + json.dumps(t, indent=1)[:6000])
 
 
 def part_f4():

@@ -29,7 +29,7 @@ const LOST: Duration = Duration::from_secs(5);
 pub struct Program {
     pub word: String,
     pub app: Option<String>,
-    name: String,
+    pub name: String,
 }
 
 struct One {

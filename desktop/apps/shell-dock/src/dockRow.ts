@@ -1,5 +1,6 @@
 // Which apps the dock shows, in what order, and how each is (T780): the ones a person keeps, then
-// the others that run. Worked out from what the desktop is told and from nothing else, so that with
+// the others that run. One that stays running with no window (`kit.runsWithoutWindow`) does not run,
+// for the person, while it has none. Worked out from what the desktop is told and from nothing else, so that with
 // the compositor's feed gone the kept apps stay and no app is said to run.
 import { t } from "@rouge-kit/intl";
 import type { AppCondition, AppState } from "@rouge-kit/shell-app-states";
@@ -42,6 +43,8 @@ export interface DockWindow {
   readonly icon: AppIconFile | undefined;
   /** The size of the small picture that the compositor has of it, in pixels; none where it has none. */
   readonly picture: readonly [number, number] | undefined;
+  /** It is on its way here and still far: its icon is not drawn yet. */
+  readonly isComing: boolean;
 }
 
 //
@@ -70,6 +73,8 @@ export const hasEnded = (condition: DockCondition): boolean => ENDED.has(conditi
 
 export function dockRow(kept: readonly string[], installed: AppNames, states: readonly AppState[], focused: AppState | undefined, windows: readonly ToldWindow[]): DockApp[] {
   const byId = new Map(states.flatMap(state => (state.appId === undefined ? [] : [[state.appId, state] as const])));
+  // Running as it should with no window: nothing is said of it. How it fails still is.
+  const isUnseen = ({ appId, windows, condition }: AppState) => windows === 0 && condition === "open" && installed.apps.get(appId!)?.staysWithoutWindow === true;
   const show = (id: string): DockApp => {
     const state = byId.get(id);
     const of = state?.of;
@@ -77,7 +82,7 @@ export function dockRow(kept: readonly string[], installed: AppNames, states: re
       id,
       name: installed.names.get(id) || id,
       icon: installed.icons.get(id),
-      condition: state === undefined ? "closed" : CONDITIONS[state.condition],
+      condition: state === undefined || isUnseen(state) ? "closed" : CONDITIONS[state.condition],
       isKept: kept.includes(id),
       isSystem: installed.apps.get(id)?.isSystem === true,
       packageName: of === undefined ? undefined : installed.names.get(of) || of,
@@ -91,7 +96,7 @@ export function dockRow(kept: readonly string[], installed: AppNames, states: re
   // What goes on with no window is there only if the launcher lists it: a helper is no app to a person. One
   // whose end is told was asked for, or had a window.
   const comes = (state: AppState) => state.windows > 0 || hasEnded(CONDITIONS[state.condition]) || installed.apps.get(state.appId!)?.isUnlisted === false;
-  const others = [...byId].filter(([id, state]) => !kept.includes(id) && comes(state)).map(([id]) => show(id));
+  const others = [...byId].filter(([id, state]) => !kept.includes(id) && !isUnseen(state) && comes(state)).map(([id]) => show(id));
   return [...stays, ...others];
 }
 
@@ -101,8 +106,8 @@ export const canMove = ({ isMinimized, isFullscreen }: ToldWindow): boolean => !
 /** The minimized windows, for the row's end: the one that came last is last, and none changes its place
  *  while it is there. (None is used meanwhile, so their order by use stands.) */
 export function minimizedWindows(installed: AppNames, windows: readonly ToldWindow[]): DockWindow[] {
-  return windows.filter(({ isMinimized }) => isMinimized).reverse().map(({ window, title, app, picture }) => {
+  return windows.filter(({ isMinimized }) => isMinimized).reverse().map(({ window, title, app, picture, isComing }) => {
     const id = "id" in app ? app.id : undefined;
-    return { window, name: title.trim() || (id && installed.names.get(id)) || id || t.string`Window`, icon: id === undefined ? undefined : installed.icons.get(id), picture };
+    return { window, name: title.trim() || (id && installed.names.get(id)) || id || t.string`Window`, icon: id === undefined ? undefined : installed.icons.get(id), picture, isComing };
   });
 }

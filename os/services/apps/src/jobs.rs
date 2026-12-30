@@ -533,6 +533,7 @@ impl Jobs {
 
     fn run_all(&self) {
         self.after_a_cut();
+        self.keep_records();
         self.keep_answers();
         loop {
             let Some((job, ask)) = self.next() else {
@@ -690,6 +691,15 @@ impl Jobs {
     /// Whether what was cut is left alone for now.
     fn is_paused(&self) -> bool {
         self.lock().cut.is_some_and(|cut| cut.elapsed() < self.pause)
+    }
+
+    /// The apps' records are made to say what is installed: those of apps that
+    /// were there before there were records, and a removal that was cut.
+    fn keep_records(&self) {
+        // Why it failed is in the journal.
+        if self.halves.ask(&Task::Records, &|_| {}, &|_| {}) == (Word::Recorded { is_removed: true }) {
+            self.errand(&Errand::Reload);
+        }
     }
 
     /// An app can go without this service, by the `flatpak` command. What the

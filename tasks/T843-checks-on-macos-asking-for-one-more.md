@@ -5,7 +5,7 @@ status: done
 owner: t674-canvas-zoom
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:31Z
+updated: 2026-12-30T11:05Z
 ---
 
 ## Goal
@@ -68,6 +68,8 @@ To be taken after T779.
   - Software painter: 48 of 48 requests answered in 1 to 21 ms, nothing left to the 3 s limit, 0 frames in 3 s at rest.
   - The renderer's own choice: 48 of 48 answered, 45 'discarded' and 3 'sent' after 3 s, as this runner's display confirms no frame; backend.md says what the request promises there.
 - 2026-12-23T18:31Z done
+- 2026-12-30T10:41Z Main's run of the 80th build (52727612253) was red here once, on macOS: the check reached its app between the making of its socket and the first moment it listened, and was refused. The helper of all these checks now waits until the app answers, and says so when the app has ended instead. In Build 81; the red job is run again on main.
+- 2026-12-30T11:05Z The macOS job, run again on main (52727612253): green. Every job of main's kit run for the 80th build has passed, on both processors and macOS.
 
 ## Result
 

@@ -699,6 +699,10 @@ setUnfinishedWork(undefined); // all done, and nobody asked to quit
   - A sandboxed app has no line yet; its quit is asked about all the same.
 - **`summary` can be read by any program** of any account on the computer. It says what and how many,
   never the name of a file, a folder, a disk or a person.
+- **In an app that runs without a window, Quit is no end** (T2754): the Quit command closes every
+  window that the person could close, each as at its own close, so `onQuitRequest` is not called and
+  the process stays. A window with `isClosable={false}` stays, and so does a dialog of another
+  program's window.
 - **The last window's close, in an app that runs without a window,** is no quit: `onClose` is called.
   The window stays on screen until the app has answered, at most half a second, so an app that must
   keep the work visible renders another `<Window>` in the commit that takes the closed one away:
@@ -894,7 +898,10 @@ changes form while it is open, such as a save dialog that opens out to browse (T
   screen nothing happens; the last value counts once it floats again.
 - **The top edge and the horizontal middle stay.** On Wayland this is the desktop's to do: ours does it for a
   window with a `parent`, and leaves the top left of any other where it is.
-- There is no animation.
+- **To animate a change of size**, add `shouldAnimateResize`. The window follows the standard resize
+  spring, turning from its current size and speed when the app changes the size again. The first size,
+  sizes under Reduce Motion and changes without this prop take effect at once. If the person takes
+  hold of an edge, the motion stops and their resize wins, within the window's new minimum.
 
 #### A height that the content decides
 
@@ -1134,7 +1141,7 @@ What changes for an app that declares it:
   windowless start opens none and asks for none.
 - **What the app keeps is its own.** A cache, a live query, a watch held above the `<Window>`
   stays. What is inside it is mounted again from the app's state when the window opens again.
-- **`onClosing`** gets `"quit"` (its Quit command, its own call, with or without a window) and
+- **`onClosing`** gets `"quit"` (its own `quit()`, with or without a window) and
   `"ended"` (a signal: the session's end, a stop of its unit), never `"closed"`.
 - **A start with no window:** `kit-react start --windowless` starts it with none (at sign-in, or by
   the session's bus, which is the next step). `isWindowlessStart()` says so, so that the first
@@ -1331,7 +1338,7 @@ A launch is one of five things, and the app gets each as it comes with `onLaunch
 type Launch =
   | { readonly kind: "activate"; readonly isByPress: boolean }     // show the app
   | { readonly kind: "restore"; readonly windows: readonly string[] } // bring back these windows
-  | { readonly kind: "open"; readonly paths: readonly (string | Buffer)[] }  // show these files or folders
+  | { readonly kind: "open"; readonly paths: readonly (string | Buffer)[]; readonly isInNewWindow?: boolean }  // show these files or folders
   | { readonly kind: "link"; readonly uri: string }                // follow this link (Settings only)
   | { readonly kind: "action"; readonly name: string; readonly input?: string };
 ```

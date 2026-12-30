@@ -1,0 +1,49 @@
+# polkit's agent of one person (D475; src/reauth_agent.rs): it hands "is it
+# really you?" to the account service and returns. The instance is the person's
+# user ID. In their slice, which polkit takes for their graphical session; one
+# for each signed-in person, from their session's start to its end.
+[Unit]
+Description=Whether it is you: polkit's agent of user %i
+After=rouge-accounts.service polkit.service
+# Never given up for the whole session: it starts again until the session ends.
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+Slice=user-%i.slice
+ExecStart=/usr/bin/rouge-accounts reauth-agent %i
+TimeoutStartSec=15
+Restart=on-failure
+RestartSec=2
+# It holds polkit's cookie: never dumped.
+LimitCORE=0
+# Root, which polkit asks of an agent from outside the session, and nothing else.
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadOnlyPaths=/run
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX
+PrivateNetwork=yes
+IPAddressDeny=any
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM
+TasksMax=16
+MemoryMax=64M
+MemorySwapMax=0

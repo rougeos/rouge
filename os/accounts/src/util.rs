@@ -182,9 +182,49 @@ pub fn stdout_is_journal() -> bool {
     dev.parse::<u64>().ok() == Some(st.st_dev) && ino.parse::<u64>().ok() == Some(st.st_ino)
 }
 
+/// `f` with `uid` as the effective user and group of one thread of its own,
+/// with no other groups: the kernel keeps credentials by thread, so the other
+/// tests stay root. For root tests.
+#[cfg(test)]
+pub(crate) fn as_user<T: Send>(uid: u32, f: impl FnOnce() -> T + Send) -> T {
+    // To the calls below this number means "unchanged": `f` would run as root.
+    assert_ne!(uid, u32::MAX, "no user has this ID");
+    std::thread::scope(|s| {
+        s.spawn(move || {
+            // The system calls themselves: libc's change every thread. The
+            // groups first, while the thread may still change them.
+            let (keep, id) = (-1 as libc::c_long, uid as libc::c_long);
+            let done = |r: libc::c_long, what: &str| assert_eq!(r, 0, "{what} {uid}: {}", std::io::Error::last_os_error());
+            // SAFETY: an empty list and integer arguments; the changes end
+            // with the thread.
+            unsafe {
+                done(libc::syscall(libc::SYS_setgroups, 0 as libc::c_long, std::ptr::null::<libc::gid_t>()), "setgroups");
+                done(libc::syscall(libc::SYS_setresgid, keep, id, keep), "setresgid");
+                done(libc::syscall(libc::SYS_setresuid, keep, id, keep), "setresuid");
+            }
+            f()
+        })
+        .join()
+        .unwrap()
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // A root test that acts as someone must keep nothing of root's: a folder
+    // or a socket open to root's group would answer it otherwise.
+    #[test]
+    #[ignore = "needs root (accounts-root.yml)"]
+    fn as_user_keeps_nothing_of_root() {
+        // SAFETY: no arguments, or none that is written to.
+        let ids = || unsafe { (libc::geteuid(), libc::getegid(), libc::getgroups(0, std::ptr::null_mut())) };
+        let before = ids();
+        assert_eq!(as_user(1000, ids), (1000, 1000, 0));
+        assert!(std::panic::catch_unwind(|| as_user(u32::MAX, ids)).is_err(), "no user: not run as root");
+        assert_eq!(ids(), before, "the other threads stay as they were");
+    }
 
     #[test]
     fn entries_written_at_once_never_share_a_line() {

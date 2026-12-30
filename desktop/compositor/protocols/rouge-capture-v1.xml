@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="rouge_capture_v1">
+  <copyright>SPDX-License-Identifier: MIT OR Apache-2.0</copyright>
+
+  <description summary="a surface, or parts of it, that stays out of captures">
+    Ours, and passing: it stands in for the public proposal
+    ext-surface-capture-control while that is not agreed (kit/docs/proposals/
+    hidden-from-captures.md, T1139). It is for our own framework, and promised to
+    no other maker. It will go once the public protocol has taken its place.
+  </description>
+
+  <interface name="rouge_capture_manager_v1" version="1">
+    <description summary="a surface says what of it stays out of captures">
+      Offered to every client. It gives an app no power: it marks the client's own
+      surfaces, and the compositor decides what a capture shows in their place,
+      by the kind of capture. A client has no word on that, and is not told when
+      it is captured.
+
+      A mark on a toplevel's surface as a whole goes for all of its window: its
+      subsurfaces, its popups and its dialogs. A mark on any other surface as a
+      whole covers that surface and its subsurfaces.
+
+      What a hostile client can do with it: hide its own windows from captures,
+      which it may anyway. It costs the compositor a flag and at most 64
+      rectangles a surface, for at most 256 surfaces of one client at once
+      (too_many).
+    </description>
+    <request name="destroy" type="destructor">
+      <description summary="the manager goes; the objects made from it stay"/>
+    </request>
+    <request name="get_capture">
+      <description summary="the object of a surface">
+        One per wl_surface: a second one while the first exists is a protocol
+        error (already_exists).
+      </description>
+      <arg name="id" type="new_id" interface="rouge_capture_v1"/>
+      <arg name="surface" type="object" interface="wl_surface"/>
+    </request>
+    <enum name="error">
+      <entry name="already_exists" value="0" summary="the surface already has an object"/>
+      <entry name="too_many" value="1" summary="more than 256 objects of one client at once"/>
+    </enum>
+  </interface>
+
+  <interface name="rouge_capture_v1" version="1">
+    <description summary="what of one surface stays out of captures; applies with the surface's commit">
+      The mark is the wl_surface's, double-buffered with its commit (also that of
+      a synchronized subsurface, which applies with its parent's), so it changes in
+      the same frame as the content it is about. It goes with the surface: once the
+      surface is destroyed, requests on this object do nothing.
+    </description>
+    <request name="destroy" type="destructor">
+      <description summary="nothing of the surface is hidden any more, from its next commit"/>
+    </request>
+    <request name="set_hidden">
+      <description summary="what stays out of captures, from the surface's next commit">
+        Both at once are what the request says; each request replaces the one before.
+
+        region: the parts that no capture shows, in surface-local coordinates, such
+        as a password field. Null or empty: no part. Every rectangle added to the
+        region is hidden: a subtraction is not taken out, so what is hidden is never
+        less than what was added. More than 64 rectangles are a protocol error
+        (too_complex). Copied at this request, so the wl_region may be destroyed
+        after.
+
+        whole: 1 when the surface as a whole is hidden, 0 when it is not; any other
+        value is a protocol error (bad_whole). The parts hold beside it: a person
+        may be shown a window that is hidden as a whole, never its password.
+      </description>
+      <arg name="region" type="object" interface="wl_region" allow-null="true"/>
+      <arg name="whole" type="uint"/>
+    </request>
+    <enum name="error">
+      <entry name="too_complex" value="0" summary="a region of more than 64 rectangles"/>
+      <entry name="bad_whole" value="1" summary="whole is neither 0 nor 1"/>
+    </enum>
+  </interface>
+</protocol>

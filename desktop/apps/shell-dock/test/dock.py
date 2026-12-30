@@ -30,6 +30,8 @@
 - one that the question of its first start kept closed says why, and nothing where the person closed that;
 - the name is over an icon at once, and away while the menu is there, which opens over the icon, also while
   an app opens;
+- the name, press and secondary press start at the dock's top edge and take in the padding under the
+  tile too, without taking the gap between two items (T2790);
 - the strip between the dock and the screen's edge is the item's above it, for its name, a press and a
   secondary press, and between two items and beside the row's ends it is the window's under it, for a dock
   that is always there and for one that hides (T2469); as that one comes to a pointer that rests at the
@@ -223,8 +225,8 @@ class Dock(Desktop):
         assert node, f"{id} is not in the dock: {self.row()}"
         x, y, w, h = node["bounds"]
         surface = self.height or self.usable() + OVER
-        # (An item's area goes on under its tile, which is square.)
-        return x + w / 2, SCREEN[1] - surface + y + min(w, h) / 2
+        # A dock button includes the 8 points under the bar. Menu rows are wider than tall.
+        return x + w / 2, SCREEN[1] - surface + y + (h - 8 if h > w else h) / 2
 
     def still(self, id):
         """An item, once the bar has made room for it and nothing in it moves."""
@@ -342,8 +344,8 @@ def as_it_ships():
         tiles = [d.node(f"dock-{id}")["bounds"] for id in ("launcher", *KEPT)]
         lefts = [round(t[0] - bar[0], 1) for t in tiles]
         under = d.usable() + OVER - (bar[1] + bar[3])
-        check("dock.settled-sizes", lefts == [12, 85, 145, 205, 265] and all(t[2:4] == [48, 48 + 12 + 8] for t in tiles) and bar[3] == 72 and round(under, 1) == 8
-              and abs(bar[0] + bar[2] / 2 - SCREEN[0] / 2) <= 0.5 and bar[0] == int(bar[0]), {"bar": bar, "tiles_from_its_edge": lefts, "under_it": under})
+        check("dock.settled-sizes", lefts == [12, 85, 145, 205, 265] and all(t[1:4] == [bar[1], 48, bar[3] + 8] for t in tiles) and bar[3] == 72 and round(under, 1) == 8
+              and abs(bar[0] + bar[2] / 2 - SCREEN[0] / 2) <= 0.5 and bar[0] == int(bar[0]), {"bar": bar, "tiles_from_its_edge": lefts, "buttons": tiles, "under_it": under})
         rows = d.picture()
         x, y = round(bar[0] + bar[2] / 2), SCREEN[1] - 8 - 4
         check("dock.is-on-the-screen", not near(pixel(rows, x, y), pixel(rows, 20, y)), {"in_it": pixel(rows, x, y), "beside_it": pixel(rows, 20, y)})
@@ -469,6 +471,19 @@ def as_it_ships():
         check("dock.a-press-on-it-brings-it-back", bool(item and came), {"front": focused(), "meant": first})
         gone = wait_for(lambda: not told(), 3)
         check("dock.and-its-picture-goes-with-its-place", bool(gone), {"told": told()})
+        # While the window is on its way and far, the dock draws no icon for it (T1941): none of the white of
+        # the icon's tile at the place's corner. It is there once the window has arrived.
+        d.over(x, 200)
+        white = lambda: sum(min(pixel(rows, x + dx, y + dy)[:3]) > 245 for rows in [d.picture()] for dx in range(8, 25) for dy in range(4, 23))  # noqa: E731
+        ask(d.ctl, {"cmd": "hold_ways", "ms": 40})
+        on_way = minimize()
+        time.sleep(0.6)
+        far = white()
+        ask(d.ctl, {"cmd": "hold_ways"})
+        there = wait_for(lambda: white() > 40, 3)
+        check("dock.a-window-on-its-way-has-no-icon-yet", bool(on_way) and far == 0 and bool(there), {"white far": far, "white there": white()})
+        d.press(f"window-{first}")
+        wait_for(back, 5)
         again = minimize()
         d.press(NOTES)
         came = wait_for(back, 5)
@@ -623,7 +638,7 @@ def small():
         wait_for(lambda: d.row() == KEPT, 10)
         seen.add(d.usable())
         bar, tile = d.bar()["bounds"], d.node(f"dock-{FILES}")["bounds"]
-        check("dock.small", d.usable() == 76 and bar[3] == 60 and tile[2:4] == [40, 40 + 10 + 8], {"kept": d.usable(), "bar": bar, "tile": tile})
+        check("dock.small", d.usable() == 76 and bar[3] == 60 and tile[1:4] == [bar[1], 40, bar[3] + 8], {"kept": d.usable(), "bar": bar, "tile": tile})
         # Each area the windows had, from the log: a wrong one is over before it can be asked for.
         areas = re.findall(r"the usable area is now \S+ \d+x(\d+)", d.text())
         together = d.asked_together()
@@ -848,23 +863,55 @@ def comes_at_once(d):
 
 
 def strip():
-    """The strip between the dock and the screen's edge, with a window under all of it."""
+    """From the dock's top to the screen's edge, with a window under all of it."""
     d, edge = Dock(), SCREEN[1] - 1
     tip = lambda: next((n["id"] for n in within(d.tree() or {}) if (n.get("id") or "").endswith("-name-tip")), None)  # noqa: E731
     try:
         d.is_there()
         wait_for(lambda: d.row() == KEPT, 10)
         d.height = d.usable() + OVER
+        running = {}
+        for id in (NOTES, SETTINGS):
+            d.open(id)
+            running[id] = d.comes(id, "Running")
         d.names("under")
         under = Tall(d, "under")
         d.windows.append(under)
-        at = lambda: next((w["x"], w["x"] + w["width"], w["y"] + w["height"]) for w in ask(d.ctl, {"cmd": "windows"})["windows"])  # noqa: E731
+        at = lambda: next((w["x"], w["x"] + w["width"], w["y"] + w["height"]) for w in ask(d.ctl, {"cmd": "windows"})["windows"] if w["app_id"] == "under")  # noqa: E731
         pressed = lambda: int(under.say("pointer").split()[3])  # noqa: E731
         shows = lambda id: bool(wait_for(lambda: tip() == f"dock-{id}-name-tip", 1, 0.01))  # noqa: E731
 
         def looks(kind, starts):
             window, was = at(), pressed()
             places = {id: d.place(id)[0] for id in KEPT}
+            # Aim from the bar itself: in T2469 the button began one inset too low.
+            x, y, width, height = d.bar()["bounds"]
+            top = SCREEN[1] - d.height + y
+            gap = (places[NOTES] + places[SETTINGS]) / 2
+            d.over(gap, top)
+            ready = wait_for(lambda: tip() is None and d.front() == "under", 3, 0.02)
+            d.press(None, at=(gap, top))
+            d.press(None, RIGHT, at=(gap, top))
+            # Neither neighbor should answer either button.
+            taken = wait_for(lambda: tip() or d.front() in (NOTES, SETTINGS) or any(d.node(f"dock-{id}-place-menu") for id in (NOTES, SETTINGS)), 0.3, 0.02)
+            leaked = pressed() - was
+            check(f"dock.the-gap-at-the-top-takes-neither-item{kind}", ready and not taken and d.front() == "under" and leaked == 0,
+                  {"ready": ready, "name": tip(), "front": d.front(), "taken": bool(taken), "heard_by_the_window": leaked})
+
+            for where, id, line in (("top", NOTES, top), ("bottom", SETTINGS, top + height - 1)):
+                point = places[id], line
+                d.over(*point)
+                named = shows(id)
+                before = d.front()
+                d.press(id, at=point)
+                came = bool(wait_for(lambda: d.front() == id, 3, 0.02))
+                d.press(id, RIGHT, at=point)
+                menu = bool(wait_for(lambda: d.node(f"dock-{id}-place-menu"), 3, 0.02))
+                closed = d.away(id)
+                leaked = pressed() - was
+                check(f"dock.both-buttons-at-the-{where}{kind}", running[id] and named and before != id and came and menu and closed and leaked == 0,
+                      {"point": point, "running": running[id], "named": named, "before": before, "came": came, "menu": menu, "closed": closed, "heard_by_the_window": leaked})
+
             d.over(places[NOTES], edge)
             named = shows(NOTES)
             d.press(starts, at=(places[starts], edge))
@@ -875,7 +922,6 @@ def strip():
             leaked = pressed() - was
             check(f"dock.under-an-item-the-edge-is-its-own{kind}", window[2] >= SCREEN[1] and named and bool(token) and menu and leaked == 0,
                   {"window": window, "named": named, "started": bool(token), "menu": menu, "heard_by_the_window": leaked})
-            x, _, width, _ = d.bar()["bounds"]
             got = {}
             for where, point in (("before_the_first", x + 5), ("between_two", (places[MAIL] + places[NOTES]) / 2), ("after_the_last", x + width - 5)):
                 was = pressed()
@@ -883,7 +929,9 @@ def strip():
                 time.sleep(0.3)
                 name = tip()
                 d.press(None, at=(point, edge))
-                got[where] = name, bool(wait_for(lambda: pressed() > was, 1, 0.02))
+                d.press(None, RIGHT, at=(point, edge))
+                # Both buttons, down and up, reach the window.
+                got[where] = name, bool(wait_for(lambda: pressed() - was == 4, 1, 0.02))
             check(f"dock.beside-the-items-the-edge-is-the-window-s{kind}", window[0] < x and x + width < window[1] and set(got.values()) == {(None, True)},
                   {"window": window, "dock": [x, x + width], "name_and_heard_by_the_window": got})
         looks("", FILES)

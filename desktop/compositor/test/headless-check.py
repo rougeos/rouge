@@ -2071,7 +2071,7 @@ EVERYONE = {
     "wl_compositor", "wl_subcompositor", "wl_shm", "wl_seat", "xdg_wm_base", "rouge_material_manager_v1",
     "xdg_activation_v1", "wl_data_device_manager", "zwp_pointer_gestures_v1", "wp_presentation", "wl_output", "zxdg_output_manager_v1",
     "wp_fractional_scale_manager_v1", "wp_viewporter", "wp_cursor_shape_manager_v1",
-    "zxdg_decoration_manager_v1", "org_kde_kwin_server_decoration_manager", "rouge_window_shape_manager_v1",
+    "zxdg_decoration_manager_v1", "org_kde_kwin_server_decoration_manager", "rouge_window_shape_manager_v1", "rouge_capture_manager_v1",
     "zwp_idle_inhibit_manager_v1", "xdg_wm_dialog_v1", "zxdg_exporter_v2", "xdg_session_manager_v1",
     "rouge_popup_exit_manager_v1"}
 NOT_APPS = {"org_kde_kwin_appmenu_manager", "wp_security_context_manager_v1", "zxdg_importer_v2", "rouge_awake_manager_v1", "rouge_restore_manager_v1"}
@@ -28767,12 +28767,32 @@ def screen_unused(renderer, target, work):
             say(passes() == n and screen()["is_off"], f"dark, nothing is drawn: {passes() - n} passes")
             c.menu("unmap")
 
-            told_to(c.ctl, {"cmd": "test_key", "code": KEYS["a"]})
-            t0 = time.monotonic()
+            def key(code, state=None):
+                told_to(c.ctl, {"cmd": "test_key", "code": code, **({"state": state} if state else {})})
+
+            # Held for longer than a key takes to repeat.
+            key(KEYS["a"], "press")
             lit = not screen()["is_off"]
-            say(lit and c.shows((1, None)) and c.stage() == "locked", f"at the lock the first key lights it and is typed: {lit}, {c.seen()}")
+            time.sleep(1)
+            held = c.seen()
+            key(KEYS["a"], "release")
+            say(lit and held == (0, None) and c.shows((0, None)) and c.stage() == "locked",
+                f"at the lock the first key only lights it: nothing is typed, held or let go: {lit}, {held}, {c.seen()} (T2772)")
             c.type("a")
-            say(c.shows((2, None)), f"and the next one after it: {c.seen()}")
+            say(c.shows((1, None)), f"and the next one is typed: {c.seen()} (T2772)")
+            t0 = time.monotonic()
+            assert until(lambda s: s["is_off"], t0) is not None
+            # Return as the first key asks nothing of the service: what is in the field stays.
+            key(ENTER)
+            time.sleep(0.3)
+            say(not screen()["is_off"] and c.shows((1, None)), f"Return as the first key is not Return: {c.seen()} (T2772)")
+            t0 = time.monotonic()
+            assert until(lambda s: s["is_off"], t0) is not None
+            # Shift lights it, and the letter typed with it held is not lost.
+            key(SHIFT, "press")
+            key(KEYS["a"])
+            key(SHIFT, "release")
+            say(c.shows((2, None)), f"Shift alone is the first key, and the letter with it is typed: {c.seen()} (T2772)")
             t0 = time.monotonic()
             took = until(lambda s: s["is_off"], t0)
             say(took is not None and 5.7 <= took <= 7.5, f"a locked screen goes dark after its minute, not the person's time: {took}")
@@ -28891,8 +28911,12 @@ def screen_unused(renderer, target, work):
             while time.monotonic() < end:
                 old += its()
             say(old == 0 and not c.program()["late"], f"lit, its picture of before is at no moment shown: {old}, {c.program()}")
-            ok = bool(wait_for(lambda: (t := d.answers())["typed"] == 1 and not t["rests"], 3))
-            say(ok and wait_for(its, 2) and not screen()["is_off"], f"the key that lights it is typed, and the program is there again: {d.told()}, {seen()}")
+            ok = bool(wait_for(lambda: not d.answers()["rests"], 3))
+            time.sleep(0.3)
+            none = d.answers()["typed"]
+            say(ok and none == 0 and wait_for(its, 2) and not screen()["is_off"], f"the key that lights it is not typed, and the program is there again: {d.told()}, {seen()} (T2772)")
+            press(c.ctl, KEYS["a"])
+            say(bool(wait_for(lambda: d.answers()["typed"] == 1, 3)), f"the next one is: {d.told()} (T2772)")
 
             # What was open on it goes as the dark comes, so that a key that lights it finds nothing (T2219).
             def click():
@@ -28935,9 +28959,11 @@ def screen_unused(renderer, target, work):
             time.sleep(0.2)
             say(screen()["is_off"] and d.told()["rests"], f"no word that the sleep is over lights it: {screen()}, {d.told()}")
             told_to(c.ctl, {"cmd": "test_key", "code": KEYS["a"]})
-            # (The sleep emptied the field.)
-            ok = bool(wait_for(lambda: (t := d.answers())["typed"] == 1 and not t["rests"], 3))
+            ok = bool(wait_for(lambda: not d.answers()["rests"], 3))
             say(ok and wait_for(its, 2), f"and a key does, with the program there: {d.told()}, {seen()}")
+            # (The sleep emptied the field.)
+            press(c.ctl, KEYS["a"])
+            say(bool(wait_for(lambda: d.answers()["typed"] == 1, 3)), f"and only the first is not typed: {d.told()} (T2772)")
     finally:
         with contextlib.suppress(Exception):
             bus.goes()
@@ -33788,11 +33814,20 @@ def window_align(renderer, target, work):
         return
     rt = os.path.join(work, renderer + "-align")
     os.mkdir(rt, 0o700)
-    comp, ctl, cenv, log = start(renderer, target, rt, renderer + "-align", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+    # A piece that draws a dock, for the last part.
+    pieces = os.path.join(rt, "pieces")
+    os.mkdir(pieces, 0o700)
+    sock = os.path.join(rt, "dock.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(1)
+    with open(os.path.join(pieces, "dock.shell"), "w") as f:
+        f.write(f"command = {os.path.abspath(os.path.join(target, 'examples', 'probe-client'))} --connect {sock} dock\nfeed = yes\ndock = dock\n")
+    comp, ctl, cenv, log = start(renderer, target, rt, renderer + "-align", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}, ("--shell-folders", pieces))
     name = f"{renderer}: alignment"
     probes = []
     clock = [10_000_000]  # the input's time, in microseconds
-    defaults = {"hold": 32.0, "pass_speed": 250.0, "gap": 1}
+    defaults = {"hold": 32.0, "pass_speed": 300.0, "gap": 1}
     GAP = 1  # between two windows that meet; none at the screen's side
     HOLD = 32
     HIGH = 100 + FRAME_BAR  # A's frame and B's
@@ -33954,6 +33989,15 @@ def window_align(renderer, target, work):
         seq = drag("fast", A, [(10, 0)] * 12, dt=8, first=(10, 0))
         check(held(seq, 0, 100 - GAP) == 0 and seq[-1][2] == 190,
               f"{name}: a drag at 1250 points a second across B's left edge: held {held(seq, 0, 100 - GAP)}, ended at {seq[-1][2]} (want 0, 190)")
+        # Either side of the speed that passes (T2751: macOS held at 250
+        # points a second and passed at 350), as a speed over time: steps of
+        # 11 and of 14 points, 40 ms apart, across B's left edge.
+        for step, speed in ((11, 275), (14, 350)):
+            place(A, 60, 240)
+            seq = drag(f"{speed} a second", A, [(step, 0)] * 12, dt=40, first=(5, 0))
+            on = sum(1 for s in seq if s[2] == 100 - GAP)
+            check(on >= 2 if speed < 300 else on == 0,
+                  f"{name}: a drag at {speed} points a second across B's left edge: on the line after {on} steps (want {'2 or more: held' if speed < 300 else '0: passed'})")
         place(A, 60, 240)
         seq = drag("with Alt", A, [(1, 0)] * 90, keys=(56,))
         check(held(seq, 0, 100 - GAP) == 0 and seq[-1][2] == 156,
@@ -34118,6 +34162,42 @@ def window_align(renderer, target, work):
         check(s.get("ok") and right == SIZE[0] // 2 and ok_hold(n) and abs(seq[-1][2] - (right - 136)) <= 1,
               f"{name}: at scale 2 (usable right edge {right} points): held for {n} at the screen's side (want {HOLD}), ended at {seq[-1][2]} (want {right - 136})")
         ask(ctl, {"cmd": "set_scale", "scale": 1})
+        pa.close()
+        probes.remove(pa)
+        wait_for(lambda: not windows(), 5)
+
+        # The dock keeps a strip of 80 points and its surface is 100 high; what
+        # is seen of it, where it takes the pointer, is 200 wide from x 150 and
+        # begins 70 above the screen's bottom. Its own edge is the line, not
+        # the strip's; beside it the screen's bottom is.
+        sh = ShellProbe(listener)
+        r = sh(f"layer dock bottom 0 100 00aa00 anchor=blr exclusive=80")
+        i = sh("layer-input dock 150 30 200 62")
+        dock_top, bottom = SIZE[1] - 70, SIZE[1]
+        U = []
+        wait_for(lambda: U.__setitem__(slice(None), (ask(ctl, {"cmd": "scale"}).get("outputs") or [{}])[0].get("usable") or []) or U[3:] == [SIZE[1] - 80], 5)
+        check(r == f"configured {SIZE[0]} 100" and i == "ok" and U[3:] == [SIZE[1] - 80], f"{name}: a dock that keeps 80 points: {r}, {i}, usable {U}")
+        pa, A = new(200, 100, "3355aa")
+        tall = fr(A)[3]
+        for what, x, line in (("over the dock", 200, dock_top - GAP), ("beside the dock", 500, bottom)):
+            check(place(A, x, SIZE[1] - 80 - tall - 40), f"{name}: A placed {what}: {fr(A)}")
+            seq = drag(what, A, [(0, 1)] * (line - (SIZE[1] - 80 - 40) + HOLD + 10))
+            n = held(seq, 1, line - tall)
+            strip = held(seq, 1, SIZE[1] - 80 - tall)
+            check(ok_hold(n) and strip == 0,
+                  f"{name}: A's bottom edge going down {what}: held for {n} at {line} (want {HOLD} within a point), {strip} at the strip's edge {SIZE[1] - 80} (want 0)")
+
+        # The same dock at the left side, its surface 100 wide and the output
+        # high; seen from x 30 to 92 and from y 150 to 350.
+        r = [sh(f"layer-draw dock 100 {SIZE[1]} 00aa00"), sh("layer-anchor dock tbl"), sh("layer-input dock 30 150 62 200")]
+        wait_for(lambda: U.__setitem__(slice(None), (ask(ctl, {"cmd": "scale"}).get("outputs") or [{}])[0].get("usable") or []) or U[:1] == [80], 5)
+        check("(probe gone)" not in r and U[:1] == [80], f"{name}: the dock at the left side: {r}, usable {U}")
+        for what, y, line in (("beside the side dock's end", 420, 0), ("against the side dock", 200, 92 + GAP)):
+            check(place(A, 200, y), f"{name}: A placed {what}: {fr(A)}")
+            seq = drag(what, A, [(-1, 0)] * (200 - line + HOLD + 10))
+            n, strip = held(seq, 0, line), held(seq, 0, 80)
+            check(ok_hold(n) and strip == 0,
+                  f"{name}: A's left edge going left {what}: held for {n} at {line} (want {HOLD} within a point), {strip} at the strip's edge 80 (want 0)")
     finally:
         for pr in probes:
             pr.close()

@@ -44,7 +44,7 @@ writeFileSync(planFile, JSON.stringify({
   apps: { lines: [first("apps"), { source: "apps.names", state: "value", value: { apps: [["org.example.One", "One", 1]], iconFolders: [] } }], then: "wait" },
 }));
 
-const { watch: watchSource, apps, current, forceQuit, write, player, loginSession, suspendComputer } = await import("../src/index.ts");
+const { watch: watchSource, apps, askToEnd, current, forceQuit, write, player, loginSession, suspendComputer } = await import("../src/index.ts");
 // Every watch ends with its test, a failed one too, so that no test runs beside another's helper.
 const stops = new Set();
 const watch = (...of) => {
@@ -83,6 +83,8 @@ test("a start of an app is ended with nothing else watching, and the helper goes
   assert.deepEqual([starts("units"), ends("units")], [1, 1]);
   plan("units", { lines: [first("units")], then: "wait", answer: { result: "refused", detail: "it does not end" } });
   assert.deepEqual(await forceQuit("a1"), { kind: "refused", detail: "it does not end" });
+  await askToEnd("a1");
+  assert.match(readFileSync(logFile, "utf8"), /^units write {"end":"a1","gently":true}$/m);
 });
 
 test("work under way is served while it is watched, and sleep is one write", async () => {

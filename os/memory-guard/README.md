@@ -4,6 +4,8 @@ When memory runs out, apps are paused and the person chooses what to end (spec 3
 
 **Apps are paused only in an image that has the desktop**, which asks what to end (`rouge/memory-pausing.bst`: the TEST and dev images for now). Elsewhere the service only writes to the journal when it would pause apps and when it would go on: it has no capability and no socket, and nothing listens at `/run/rouge/memory` or `/run/rouge/memory-accounts`.
 
+**A computer with under 3072 MiB of memory is only watched** (`PAUSE_MEMORY` in `src/rule.rs`, T1542). The limits are fixed sizes: with 2048 MiB a person's apps were paused at sign-in, and room never came back. The guard reads MemTotal once, at its start, says in the journal that it only watches, and pauses nothing; its sockets still answer, and the desktop is told that nothing is paused. `rouge-memory-small.service` masks `systemd-oomd`'s later limits there, so that oomd acts as in an image without the desktop. Where MemTotal cannot be read, the computer counts as large enough.
+
 ## The rule
 
 `src/rule.rs` holds the rule, as pure functions, and every number with its reason.
@@ -54,7 +56,7 @@ The files in `pausing/`, laid out as `/usr/lib/systemd` is and installed there b
 
 - the word `pause` in the unit's start line, the two sockets and the rights below;
 - `MemoryMin=700M` for `session.slice` and the groups above it;
-- later limits for `systemd-oomd`, which stays behind the guard.
+- later limits for `systemd-oomd`, which stays behind the guard (masked on a small computer, above; the 700M stay there too: a protection, not a limit that acts).
 
 To go back to watching on a running computer, first stop the service and the two sockets, which thaws with the rights that pausing has; then mask `60-rouge-pausing.conf` under `/run/systemd/system/rouge-memory.service.d/`, `systemctl daemon-reload` and start the service (`os/tests/memory-guard-guest.py`, `pausing off`).
 

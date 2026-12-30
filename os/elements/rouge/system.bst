@@ -137,6 +137,8 @@ depends:
 # weights are in os/docs/fonts.md.
 - freedesktop-sdk.bst:components/noto-cjk.bst
 - freedesktop-sdk.bst:components/noto-fonts.bst
+# And their SemiBold, which that leaves out (T374).
+- rouge/noto-semibold.bst
 # Two regions that freedesktop-sdk's locales lack (T172).
 - rouge/locales-left-out.bst
 # The kinds of file that no app opens by a click: the refusing entry, its

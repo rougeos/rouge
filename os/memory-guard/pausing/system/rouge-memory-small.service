@@ -1,0 +1,19 @@
+# On a computer too small for the memory guard's limits (PAUSE_MEMORY in
+# src/rule.rs) the guard only watches, so systemd-oomd must not wait behind
+# it: the later limits of pausing are masked for this run, and oomd acts as in
+# an image without the desktop (os/memory-guard/README.md).
+[Unit]
+Description=Memory guard: systemd-oomd's own limits on a small computer
+DefaultDependencies=no
+ConditionMemory=<3072M
+Before=systemd-oomd.service sysinit.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/mkdir -p /run/systemd/oomd.conf.d /run/systemd/user/app.slice.d
+ExecStart=/usr/bin/ln -sfn /dev/null /run/systemd/oomd.conf.d/60-rouge-memory.conf
+ExecStart=/usr/bin/ln -sfn /dev/null /run/systemd/user/app.slice.d/60-rouge-memory.conf
+# One more group of calls is refused (os/docs/service.md, task T1228).
+SystemCallFilter=~@aio
+SystemCallErrorNumber=EPERM

@@ -6,6 +6,8 @@
 //! - nothing: it loads, says one visit, and draws. Each press, key and turn of the wheel is a step,
 //!   and the picture's blue is the number of steps. The title is `PID STEPS`, with the pid of this program.
 //! - `dies`, `dies-on-wheel`, `dies-on-press`: the program is gone while it loads, or then.
+//! - `refuses`: the address is not loaded, and the engine's page about it is shown, as the real engine does it: the
+//!   address stays the last document's, and that page loads once more.
 //! - `frees`: it has no use for a sideways stroke that it is asked about. Without the word it keeps each.
 //! - `animates`: a step once it is loaded, and one for each picture that comes back: a surface gives
 //!   one back when the next has come.
@@ -71,6 +73,9 @@ mod stand_in {
         profile: Profile,
         words: Vec<String>,
         address: String,
+        /// The last document's address, and whether the page about a failure is over it.
+        document: Option<String>,
+        is_refused: bool,
         title: String,
         size: SurfaceSize,
         steps: u32,
@@ -217,14 +222,31 @@ mod stand_in {
             p.words = address.trim_start_matches("stand-in:").split(',').map(String::from).collect();
             p.address = address.clone();
             let has = |word: &str| p.has(word);
+            let is_refused = has("refuses");
             let (dies, animates, is_itself, is_folder, fourth, large) = (has("dies"), has("animates"), has("itself"), has("folder"), has("a-fourth-picture"), has("a-large-picture"));
             let (far, far_unheard) = (has("far"), has("far-unheard"));
             let unasked = has("copies-unasked");
             let profile = has("profile").then(|| format!("{} {}", std::process::id(), p.profile.as_str()));
             let (visits, unheard, flips, long, asks) = (has("visits"), has("visits-unheard"), has("flips"), has("long"), p.times("asks"));
+            let asks_for = address.clone();
+            if !is_refused {
+                (p.document, p.is_refused) = (Some(asks_for), false);
+            }
             self.state(page, None, Life::Live, true);
             if dies {
                 std::process::abort();
+            }
+            if is_refused {
+                self.say(ToApp::LoadFailed { page, address, reason: "REFUSED".into() });
+                if let Some(p) = self.pages.get_mut(&page) {
+                    p.is_refused = true;
+                }
+                // Apart in time, so that the app hears of each.
+                for (after, loading) in [(0, true), (0, false), (700, true), (300, false)] {
+                    std::thread::sleep(Duration::from_millis(after));
+                    self.state(page, None, Life::Live, loading);
+                }
+                return self.draw(page);
             }
             self.say(ToApp::Visit { page, address: address.clone() });
             let title = if is_itself { Some(itself()) } else { is_folder.then(|| format!("{} {}", std::process::id(), self.folder.path)).or(profile) };
@@ -262,7 +284,7 @@ mod stand_in {
                 self.say(ToApp::Visit { page, address: far.clone() });
                 self.say(ToApp::Download { page, download: 1, address: far.clone(), name: "../../a\nb".into() });
                 if let Some(p) = self.pages.get_mut(&page) {
-                    p.address = far;
+                    (p.address, p.document) = (far.clone(), Some(far));
                 }
                 self.state(page, Some(format!("{} 0 {}", std::process::id(), "\u{e9}".repeat(2000))), Life::Live, false);
             }
@@ -281,7 +303,7 @@ mod stand_in {
             p.title = title.unwrap_or_else(|| format!("{} {}{}{text}{shown}", std::process::id(), p.steps, p.answers));
             let ended = (life == Life::Crashed).then_some(Ended { cause: Cause::Crashed, code: 11 });
             let (can_back, can_forward) = (p.at > 0, p.at + 1 < p.history.len());
-            let state = ToApp::State { page, life, address: Some(p.address.clone()), title: p.title.clone(), loading, can_back, can_forward, ended };
+            let state = ToApp::State { page, life, address: p.document.clone(), title: p.title.clone(), loading, can_back, can_forward, ended, shows_error: p.is_refused };
             self.say(state);
         }
 
@@ -398,7 +420,7 @@ mod stand_in {
             let page = self.offered;
             let size = self.pages.get(&opener).map_or(SurfaceSize { width: 1.0, height: 1.0, scale: 1.0 }, |p| p.size);
             let profile = self.pages.get(&opener).map_or_else(Profile::default, |p| p.profile.clone());
-            self.pages.insert(page, Page { profile, ..Page::new(address.clone(), size, Some(later)) });
+            self.pages.insert(page, Page { profile, document: Some(address.clone()), ..Page::new(address.clone(), size, Some(later)) });
             if self.say(ToApp::Offered { page, opener, address, from_press: true }) {
                 self.state(page, None, life, false);
             } else {
@@ -470,7 +492,7 @@ mod stand_in {
     impl Page {
         fn new(address: String, size: SurfaceSize, later: Option<VecDeque<Later>>) -> Page {
             let (history, at, is_hidden) = (Vec::new(), 0, false);
-            Page { profile: Profile::default(), words: vec![], address, title: String::new(), size, steps: 0, answers: String::new(), written: String::new(), composed: String::new(), is_secret: false, is_hidden, history, at, lender: Lender::default(), later }
+            Page { profile: Profile::default(), words: vec![], address, document: None, is_refused: false, title: String::new(), size, steps: 0, answers: String::new(), written: String::new(), composed: String::new(), is_secret: false, is_hidden, history, at, lender: Lender::default(), later }
         }
 
         fn has(&self, word: &str) -> bool {

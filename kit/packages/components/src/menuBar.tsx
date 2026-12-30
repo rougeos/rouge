@@ -40,6 +40,9 @@ export interface MenuBarProps {
   /** Renders a title: a pressable control, which takes the press that opens its menu, its open
    *  state and its key from the menu bar by itself, as Menu's trigger. */
   readonly title: (menu: MenuBarMenu) => ReactNode;
+  /** As Menu's `anchor`, from a title's key: the element its menu opens under, where the title takes presses
+   *  past its shape. */
+  readonly anchorOf?: (key: string) => string;
   readonly onAction: (value: string) => void;
   /** Told the id of the menu that opens, and undefined as none is open any more, also when the bar goes from the
    *  screen: for what an app does only while a menu's entries are seen. */
@@ -86,7 +89,7 @@ const LiveTitle = tiwi.view`
  * hear the pointer and the press.
  */
 export const MenuBar: FC<MenuBarProps> = props => {
-  const { menus, defaultOpen, testID, title, onAction, onOpenChange } = props;
+  const { menus, defaultOpen, testID, title, anchorOf, onAction, onOpenChange } = props;
   const first = defaultOpen ? menus.find((m) => sourceOf(m.title) === defaultOpen) : undefined;
   const [wanted, setOpen] = useState<Open | undefined>(first && { id: idOf(first), isByKeys: false });
   // One that went from the bar while it was open is not open.
@@ -175,7 +178,7 @@ export const MenuBar: FC<MenuBarProps> = props => {
           description={placeOf(drawn.open.id)}
           entries={drawn.entries}
           role="menu"
-          overlay={{ anchor: keyOf(drawn.open.id), side: "bottom", align: "start", gap: 2, modal: !hold.isHeld, fit: true }}
+          overlay={{ anchor: anchorOf?.(keyOf(drawn.open.id)) ?? keyOf(drawn.open.id), opener: anchorOf === undefined ? undefined : keyOf(drawn.open.id), side: "bottom", align: "start", gap: 2, modal: !hold.isHeld, fit: true }}
           initial={drawn.open.isByKeys ? drawn.entries.filter(isMenuItem).find((e) => !e.isDisabled)?.value : undefined}
           size={MENU_SIZE}
           drive={hold.drive}

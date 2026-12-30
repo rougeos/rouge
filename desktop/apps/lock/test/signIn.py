@@ -25,6 +25,8 @@ account service and that a choice of the program's counts only after a press; th
   than the program's socket takes, and has the cover (lock-line.md): signing in works there too;
 - Tab goes to the bar's menu, which has Restart and Shut Down and no Sleep; it asks, says who is signed in, by the names
   on the screen, and while the computer goes has the time and that alone (T2455);
+- the pointer is our arrow beside the field and our text cursor over it (T2741), from the theme as no painter
+  runs here; a press on the field gives it no caret;
 - it needs no session bus and nothing in the home folder; it leaves nothing there but the caches of what draws, and
   neither those nor the log, once all of it has ended, have a name of the check's people, its password or the first
   six letters of that, as they are written here. (No other form of them is looked for, and no other place.)
@@ -36,7 +38,7 @@ the locked screen's check (lock.py). Linux:
     python3 ../desktop/apps/lock/test/signIn.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import contextlib, json, os, re, shutil, signal, socket, sys, tempfile, threading, time
+import contextlib, json, os, re, shutil, signal, socket, struct, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
@@ -49,6 +51,8 @@ from pixels import near, pixel, png_rows  # noqa: E402
 from uses import FakeUses  # noqa: E402
 
 BUNDLE = os.path.join(APP, "dist", "app.mjs")
+# Our cursor theme, as the image has it under /usr/share/icons/rouge.
+THEME = os.path.join(KIT, "..", "desktop", "cursor-theme", "rouge")
 CLI = os.path.join(KIT, "packages", "cli", "node", "cli.mjs")
 W, H = 1200, 800
 PASSWORD = "zaymaxqw"
@@ -141,6 +145,17 @@ class Leaving:
             self.conn.sendall(json.dumps(answer).encode() + b"\0")
 
 
+def cursor_of(kind):
+    """The theme's picture of `kind` at scale 1: (hot x, hot y, the pixels that hide what is under them: x, y, color)."""
+    with open(os.path.join(THEME, "cursors", kind), "rb") as f:
+        d = f.read()
+    u = lambda at: struct.unpack_from("<I", d, at)[0]
+    pos = next(u(16 + 12 * k + 8) for k in range(u(12)) if u(16 + 12 * k + 4) == 24)
+    w, h, hx, hy = (u(pos + i) for i in (16, 20, 24, 28))
+    at = lambda x, y: d[pos + 36 + (y * w + x) * 4:pos + 40 + (y * w + x) * 4]
+    return hx, hy, [(x, y, tuple(at(x, y)[2::-1])) for y in range(h) for x in range(w) if at(x, y)[3] == 255]
+
+
 def child_that_draws(parent):
     """The program that this compositor has started, by its own number."""
     for p in filter(str.isdigit, os.listdir("/proc")):
@@ -195,7 +210,7 @@ def run(work):
     os.environ.pop("DBUS_SESSION_BUS_ADDRESS", None)
     env = {"XDG_SESSION_CLASS": "greeter", "HOME": home, "USER": "greeter-of-the-check", "KIT_LANG": "en", "ROUGE_COMPOSITOR_TEST_CHECK": os.path.join(work, "accounts"),
            "ROUGE_COMPOSITOR_TEST_LEAVE": os.path.join(work, "leave")}
-    comp, log, log_path, ctl = start(1, work, "sign-in", "/bin/true", env, (W, H), more=("--shell-folders", folder, "--start", "locked"))
+    comp, log, log_path, ctl = start(1, work, "sign-in", "/bin/true", env, (W, H), more=("--shell-folders", folder, "--start", "locked", "--cursor-theme", THEME))
     # As on a computer: the permissions service's socket is there for this user, and nothing answers it. (The
     # program is still held, and has not looked for it.)
     uses = FakeUses(os.path.join(work, "sign-in"))
@@ -235,6 +250,20 @@ def run(work):
         """How dark it is in the field, without its button."""
         rows = picture()
         return sum(1 for y in range(FIELD_Y - 10, FIELD_Y + 10) for x in range(W // 2 - 116, W // 2 + 90) if max(pixel(rows, x, y)) < 70)
+
+    def pointer_is(kind, x, y):
+        """Whether the pointer put at (x, y) comes to be the theme's `kind`: (that, how many of its pixels are off)."""
+        x, y = round(x), round(y)
+        hx, hy, solid = cursor_of(kind)
+        off = [len(solid)]
+
+        def look():
+            rows = picture()
+            off[0] = sum(1 for dx, dy, color in solid if not near(pixel(rows, x - hx + dx, y - hy + dy), color, 3))
+            return off[0] == 0
+
+        told(cmd="test_motion", x=x, y=y)
+        return bool(wait_for(look, 3, 0.05)), off[0]
 
     def texts(node, inside=None):
         """Every text of the core's tree inside the element of that id."""
@@ -367,6 +396,28 @@ def run(work):
         ok, saw = says(field="Password for Annwyl Ordinary", person=["AO", "Annwyl Ordinary"], row=[], line="")
         check("sign-in.one-person-has-no-row", ok and not is_cover(picture("one")), saw)
         empty = dots()
+
+        # The pointer (T2741): ours beside the field, our text cursor over it, ours again.
+        x, y, w, h = box("lock-field")
+        over, beside = (x + w / 3, y + h / 2), (x - 40, y + h / 2)
+        saw = {"beside": pointer_is("default", *beside), "over": pointer_is("text", *over), "beside again": pointer_is("default", *beside)}
+        check("sign-in.the-pointer-over-the-field-is-a-text-cursor", all(ok for ok, _ in saw.values()), saw)
+        for name, at in (("pointer-beside", beside), ("pointer-over-field", over)):
+            told(cmd="test_motion", x=round(at[0]), y=round(at[1]))
+            time.sleep(0.3)
+            picture(name)
+        # A press on it gives it no caret, which would blink and wake the computer all night.
+        field_rows = lambda name=None: [bytes(v for i in range(round(x), round(x + w)) for v in pixel(rows, i, j)[:3]) for rows in [picture(name)] for j in range(round(y), round(y + h))]
+        pointer_is("text", *over)
+        before = field_rows("field-before-press")
+        click(*over)
+        seen = []
+        for _ in range(4):
+            time.sleep(0.3)
+            seen.append(field_rows("field-after-press") == before)
+        check("sign-in.a-press-on-the-field-changes-nothing", all(seen), {"the same, four looks": seen})
+        told(cmd="test_motion", x=round(beside[0]), y=round(beside[1]))
+
         typed(PASSWORD[:3])
         three = bool(wait_for(is_seen, 5, 0.01)) and dots()
         picture("one-typed")

@@ -74,6 +74,8 @@ export interface NativeOpenRequest {
   press?(press: NativePress): void;
   /** No press goes with it, not even the one the app answers now. Before what opens. */
   withoutPress?(): void;
+  /** Of an open: in a new window. Before what opens. */
+  inNewWindow?(): void;
   /** Of a start: the app runs already. Before what starts. */
   runsAlready?(): void;
 }

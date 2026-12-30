@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2026-12-30T06:39Z
+updated: 2026-12-30T10:04Z
 parent: T1656
 ---
 
@@ -31,3 +31,12 @@ Prepare Step 4 cleanly on a work branch (workflow_dispatch only, triggered manua
 - 2026-12-30T06:39Z Branch kit/t2736-chromium-build at 68afeafe: tools/chromium (pins, one script per stage) and the hand-started workflow. The release's full archive holds every input but the arm64 sysroot (checked on a free runner, run 52694718198).
   - Now trying on free runners, run 52696377040: the guards, gn gen for both targets, a small official target (d8) built twice with no network and compared.
   - No paid run has been started.
+- 2026-12-30T07:05Z Free runner trials: guards refuse as written (run 52698880999, job guards). gn gen with every source present now passes for x64 and arm64.
+  - Two faults were found and fixed before any paid run: the release archive leaves clang's version stamp empty, and one pinned-input check read the wrong file. d8 is compiling for both targets.
+- 2026-12-30T09:11Z Takes over (the earlier agent was cut off). Found: branch at a85abd020a, free trial run 52698880999 ended green; reading it, then the estimate.
+- 2026-12-30T09:12Z Run 52698880999 green: d8 (V8 shell) built for x64 and arm64 with no network, x64 twice with the same bits; 43.5 min x64, 92 min arm64 on the free 4-processor runner. Now timing a random sample of 600 compile steps of the whole browser on free runners (both targets), to base the estimate on the browser and not on V8.
+- 2026-12-30T10:03Z Estimate written in tools/chromium/README.md (branch kit/t2736-chromium-build), from run 52718770401 (600 random compile steps per target, free runners).
+  - 32 processors, build from nothing: x86_64 about 1.6 h and $8, arm64 about 2.3 h and $12. Linking is the weakest figure.
+  - The whole of step 4 about $44 ($36 to $62). Not built or linked: the whole browser. No paid run started. Waits for the runner label.
+- 2026-12-30T10:03Z The estimate is with the lead coordinator: about $8 for one x86_64 build and $12 for arm64 on 32 processors; about $44 for the first full trial. No paid run before the lead agrees and a spending limit is set.
+- 2026-12-30T10:04Z The lead coordinator, 2026-12-30: no paid run until the page protection (T2732) has its verdict, and the owner has given the runner's label and a spending limit. The branch is parked at 17bf7d1d80.

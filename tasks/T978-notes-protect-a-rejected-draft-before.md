@@ -2,11 +2,11 @@
 id: T978
 title: Notes — Protect a rejected draft before the next render
 status: in-progress
-owner: Apps notes agent
+owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T02:43Z
-blocked: Waiting for T496 design and window integration before verification on both Linux targets and landing.
+updated: 2026-12-30T14:12Z
+blocked: Reviewed the app change and its failing and passing check. Kept the two-file patch separate from 7d28a2974a because that branch’s editor lacks the new option. Apply with the tested T791 editor for desktop 82, then check Close, Quit and crash recovery on both Linux targets.
 parent: T496
 ---
 
@@ -56,3 +56,50 @@ T977 is separate. Add no new storage, closing action, visual change or registrat
   - Share a tracker above the windows, forward all states and the same editor reference, keep the reader mounted through any question and retire a deliberate discard immediately. Do not change the library on a reader with a rejected edit. The private test covered several readers with a fixed library each.
 - 2026-12-24T13:40Z The later Notes candidate 2d1d37c0d includes the original text check on manual Retry and on edits to a rejected draft. T1476 confirmed the ordinary peer case and T1477 adds the same-key replacement guard. Carry this source into window integration.
 - 2026-12-28T02:43Z Keep the private retry change from T1477 at 2d1d37c0d with this implementation. Check both the revision and original text before replacing a rejected edit. Review the actual Notes window with T496 and run both Linux checks before landing.
+- 2026-12-30T11:23Z unblocked: The T496 design round is complete. Integrating the reviewed draft handling with the approved Notes editor.
+- 2026-12-30T11:23Z started: Bring the T1477 guard and T978 closing checks to the single editor. Use a separate integration branch. T791 still needs to reach the current framework.
+- 2026-12-30T11:25Z The preview stores editor strings only in sample notes. T1477 checks both former fields on a rejected edit. I will check the whole stored editor string, including checkbox marks and final lines, and keep existing libraries untouched.
+- 2026-12-30T11:28Z The app and all eight examples now use one DocumentEditor. The application alone registers unfinished work before editing or saving a copy. A blocked Close or Quit brings the window back with the same Retry or Save a Copy control. Next I will check those actions with generated documents and competing edits.
+- 2026-12-30T11:29Z Strict Notes types and 26 controller cases passed locally. Real write locks, same-revision checkbox replacements on Retry and later typing, failed copies, simultaneous readers, and an abrupt restart across two libraries all passed. Adding refusal and preview boundary checks.
+- 2026-12-30T11:31Z All 30 checks passed, including two that render the actual Notes components with a controlled host. Search found an unselected checklist beyond the excerpt. A refused Close kept the same editor through typing and Retry. Older and unmarked libraries retained all their text.
+- 2026-12-30T11:34Z Kit’s Close Window and Quit roles both went through the Notes command registry. The same draft stayed editable after each request. One Retry saved the latest checklist, then Close was allowed. The 31 checks include opening through the system’s private data folder and rejecting a shared folder.
+- 2026-12-30T11:36Z Signed b0143c6194 on kit/t496-notes-integrate from 3a58d3cc2c. Only apps/notes changed. The embedded signature integrity check passed. No push.
+  - All 32 local checks, scoped types, component structure and whitespace passed. Close and Quit used the actual command registry with controlled window actions.
+  - The new format uses version 3, an application ID and the full document. The controller checks the original value on every edit, including checkbox-only changes. There is no automatic conversion.
+  - The Apps coordinator will review the candidate with the current Kit database API and workspace lock, then check both Linux targets. A forced exit can still lose a rejected draft.
+- 2026-12-30T11:40Z Reviewed b0143c6194. The write checks the library, selected note, revision and full original document. On a conflict Save a Copy inserts a new note. Close and Quit bring the single editor forward with its rejected draft and send only a count to the desktop.
+  - The candidate uses the old database interface. On the shared branch handle the newer database and no space results before showing the editor. Check the real window on both targets.
+- 2026-12-30T11:40Z blocked: Waiting for Kit’s tested T791 revision for desktop 82. Import the entire Notes package and update its database calls and workspace dependencies before the two Linux checks.
+- 2026-12-30T12:02Z unblocked: The workspace lock and LiveDb sources match between main and Kit’s editor candidate a5f92db45c. Prepare the package changes independently. Native verification still needs Kit’s checked T791 revision.
+- 2026-12-30T12:03Z Staged the twelve Notes files from b0143c6194 on kit/t496-package at editor candidate a5f92db45c. Its lockfile matches the Files integration branch. Using that branch’s existing Yarn cache because the main checkout has none. The public preview remains on the approved branch.
+- 2026-12-30T12:03Z started: Checking the approved Notes package against the workspace and versioned LiveDb API on kit/t496-package.
+- 2026-12-30T12:04Z Kit now copies any database below newestVersion before opening it. Notes must first refuse incompatible prototypes to avoid replacing an earlier backup.
+  - The crash test leaves a write-ahead log. Reading it through the version guard needs Kit’s SQLite helper. Checking local coverage without building a native module.
+- 2026-12-30T12:05Z Notes now uses workspace dependencies for Kit and its CLI, with React 19.3.1 beside the test renderer. Offline Yarn added just the Notes entry to the lock.
+  - The immutable cache and lock passed with no warnings. The workspace check found all 47 packages and 55 manifests with exact versions.
+- 2026-12-30T12:05Z All 32 checks passed before changing open, including the controlled Close and Quit test. Strict Notes types passed.
+  - There is no migration from the prototypes. Setting shapeVersion to 0 avoids making a backup for a library Notes cannot upgrade. Unsupported formats still fail validation. SQLite may update journal bookkeeping.
+- 2026-12-30T12:07Z The guard returned the version result as expected. The original crash test could not read the leftover log without Kit’s native module.
+  - All 34 Notes checks passed with a rollback journal for that local crash. CI still requires the native module. The newer library and its backup stayed byte for byte. The noRoom result was simulated.
+  - Kit passed 26 of 27 component checks. The refused-value rule in style-rules.test.mjs flags Kit’s DocumentEditor on a5f92db45c. Reported to Apps for T791.
+- 2026-12-30T12:07Z Strict Notes types and direct checks of the seven source files passed for component structure, controllers and localized JSX.
+  - A controlled startup check reached separate messages for newer libraries, backup refusal and other failures. None installed a database or registered draft handling.
+- 2026-12-30T12:08Z Signed cd968c5901 on kit/t496-package at a5f92db45c. Signature integrity, whitespace, the 12 Notes files and root lock verified. No push.
+  - The final 34 local tests passed, including controlled Close, Quit and Retry. Notes types, component checks, exact workspace versions and immutable offline Yarn passed again.
+  - The shared editor style check remains with Kit. Native crash recovery, bounce, translations, both installed Linux targets and landing remain for integration.
+- 2026-12-30T12:09Z The workspace now includes Notes, so the current arm64 workflow puts its tests in the job that starts before the native module exists. The crash test needs Kit’s SQLite extension to read a write-ahead log. Moving Notes to the same test group as Files on the integration branch, subject to Kit review.
+- 2026-12-30T12:10Z Reviewed cd968c5901, then ran all 34 cases with native write-ahead logging in 1.49 s. The SQLite extension came from macOS run 52698076433. I checked its module stamp against a98304b364 and compared the extension source byte for byte with the editor branch. This checks the database, not the editor renderer.
+  - Signed 7d28a2974a on kit/t496-package for Kit review. The actual workflow selector now assigns all 38 packages once, with 32 before the build and six after it. Notes is in the latter six. The editor’s shared style check still fails.
+- 2026-12-30T12:10Z blocked: Waiting for Kit’s tested editor and bounce changes in T791 and T2778 for desktop 82. Verify integrated Close, Quit and crash recovery on both Linux targets before landing.
+- 2026-12-30T14:04Z unblocked: Prepare the Notes application opt-in and regression assertions against the T2778 interface. The final desktop 82 editor, integrated Close and Quit and both Linux targets remain separate checks.
+- 2026-12-30T14:07Z started: Checking the Notes package at 7d28a2974a against the T2778 editor and List options. The approved layout and Retry bar stay in place.
+- 2026-12-30T14:08Z The sidebar already passes shouldBounce to List. The editor on 7d28a2974a predates the new prop in 979c6ec5f9. I will check the app’s request separately from the Kit implementation.
+- 2026-12-30T14:08Z The new regression check failed before the change. With the one-line note selected, DocumentEditor received no shouldBounce value. The same check covers a populated sidebar and search with no matches.
+- 2026-12-30T14:09Z With shouldBounce on the editor, the focused check passed. All 34 Notes tests passed, including controlled Close, Quit and Retry and the two-library crash test.
+  - The SQLite extension came from run 52763919540. I checked the module hash and matched the extension source to the package. All seven source files passed the structure and text checks.
+  - The package’s older Kit types report only the missing editor prop. Checking those types with T2778 next.
+- 2026-12-30T14:11Z The app window regression failed with the previous editor call and passed after enabling shouldBounce. The sidebar still requests it both with rows and with no matches.
+  - Strict Notes types and all 34 tests also passed in an isolated copy using the editor and placeholder token from 979c6ec5f9 and List and EmptyContent from f0de9b5632.
+  - The rendered editor, short list and empty results all received vertical bounce. This checks what the app sends. Native gestures and both Linux targets await desktop 82 and T791.
+  - Two uncommitted Notes files on kit/t496-package at 7d28a2974a are ready for Apps review. Whitespace passed. No change to Retry, Kit or the preview.
+- 2026-12-30T14:12Z blocked: Reviewed the app change and its failing and passing check. Kept the two-file patch separate from 7d28a2974a because that branch’s editor lacks the new option. Apply with the tested T791 editor for desktop 82, then check Close, Quit and crash recovery on both Linux targets.
