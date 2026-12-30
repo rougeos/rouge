@@ -208,6 +208,8 @@ struct Battery {
     /// way began. Not read at the word of the sleep: it may be heard late.
     last: Option<(f64, u64)>,
     before: Option<(f64, u64)>,
+    /// The lid as the sleep under way began.
+    closed: Option<bool>,
     /// Said once that a system's inhibitor is waited for.
     waits: bool,
 }
@@ -254,21 +256,36 @@ impl Guard {
         // From the word that it goes to sleep to the wake, nothing: the alarm
         // that was set is the one the wake is held against.
         if self.preparing.is_some() {
+            if self.battery.closed.is_none() {
+                self.battery.closed = manager(&self.bus, "LidClosed").await.ok();
+            }
             return None;
         }
-        let on_battery = rule::on_battery(Path::new(SUPPLIES)).unwrap_or(false);
-        let charge = if on_battery { battery::charge(Path::new(SUPPLIES)) } else { None };
-        self.shared.charged(on_battery, charge);
-        self.battery.last = charge.map(|c| (c.percent, boottime()));
+        let supplies = Path::new(SUPPLIES);
+        // What cannot be read is nothing to go by.
+        let on_battery = rule::on_battery(supplies).ok();
+        let charge = on_battery.and_then(|b| battery::charge(supplies, !b));
+        let low = charge.is_some_and(|c| self.battery.rule.low(c));
+        if charge.is_none() && on_battery == Some(false) {
+            self.battery.rule.charging();
+        }
+        let on_battery = on_battery == Some(true);
+        self.shared.charged(on_battery, charge, low);
+        self.battery.last = charge.filter(|c| !c.charger).map(|c| (c.percent, boottime()));
+        match charge {
+            Some(c) if !c.charger => {
+                let after = battery::alarm_after(c.percent, self.battery.rule.drain);
+                self.battery.alarm.set(boottime() + after * 1_000_000);
+            }
+            _ => self.battery.alarm.stop(),
+        }
         let Some(charge) = charge else {
             self.battery.rule.forget();
             self.battery.waits = false;
-            self.battery.alarm.stop();
-            // One that cannot be read may be again; a charger is heard of.
-            return on_battery.then(|| monotonic() + 300_000_000);
+            // A battery may start to drain, or be read again, with no word of
+            // it. A computer without one is not looked at again.
+            return battery::present(supplies).then(|| monotonic() + 300_000_000);
         };
-        let after = battery::alarm_after(charge.percent, self.battery.rule.drain);
-        self.battery.alarm.set(boottime() + after * 1_000_000);
         // What cannot be asked is somebody there.
         let closed: bool = manager(&self.bus, "LidClosed").await.unwrap_or(false);
         let idle: bool = manager(&self.bus, "IdleHint").await.unwrap_or(false);
@@ -494,15 +511,16 @@ impl Guard {
 
     fn woke(&mut self) {
         let now = monotonic();
+        let closed = self.battery.closed.take().unwrap_or(false);
         if let Some((percent, slept)) = self.battery.before.take() {
             let boot = boottime();
-            if let Some(after) = battery::charge(Path::new(SUPPLIES)) {
+            if let Some(after) = battery::charge(Path::new(SUPPLIES), false) {
                 let seconds = boot.saturating_sub(slept) / 1_000_000;
                 self.battery.rule.drain = battery::drain(percent, after.percent, seconds).unwrap_or(self.battery.rule.drain);
             }
             // The alarm may fire a little early.
             let ours = self.battery.alarm.due != 0 && boot + 5_000_000 >= self.battery.alarm.due;
-            self.battery.rule.woke(now, ours);
+            self.battery.rule.woke(now, ours, closed);
         }
         let count = successes();
         // As the record tells it: the count of sleeps that succeeded stands.
@@ -595,7 +613,7 @@ async fn run(listeners: Vec<UnixListener>) -> Result<()> {
         tries: 0,
         retry_at: 0,
         misreads: 0,
-        battery: Battery { rule: battery::Rule::default(), alarm: Alarm::default(), last: None, before: None, waits: false },
+        battery: Battery { rule: battery::Rule::default(), alarm: Alarm::default(), last: None, before: None, closed: None, waits: false },
     };
     let mut told = false;
     loop {

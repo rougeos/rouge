@@ -713,7 +713,8 @@ def t_idle_sleep():
 def t_empty_battery():
     """EB1: the empty battery (spec 22, P6), in empty-battery-guest.py. The
     battery, the lid and the suspend are stand-ins; the turning off is real."""
-    checks = ["charge_said", "alarm_set", "low_said", "system_line_holds", "charger_stops", "lid", "slept",
+    checks = ["charge_said", "alarm_set", "low_said", "system_line_holds", "two_batteries",
+              "two_batteries_both_low", "charger_stops", "lid", "slept",
               "charger_in_sleep_stops", "slept_again", "too_low_to_sleep", "lid_open", "awake_at_4_stays",
               "persons_line_held"]
     crit = ("With a made-up battery in the kernel's shape: the guard says the charge, holds an alarm that would wake a "

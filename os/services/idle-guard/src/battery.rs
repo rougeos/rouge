@@ -17,6 +17,11 @@ const OFF_MINUTES: u64 = 3;
 pub const ASLEEP_OFF: f64 = 5.0;
 /// An empty reading counts only when it still is one after this long (µs).
 const CONFIRM: u64 = 10_000_000;
+/// The same with a charger online: a controller may go on saying that the
+/// battery drains for a while after one is plugged in.
+const CONFIRM_CHARGER: u64 = 60_000_000;
+/// How far over the percent at which `low` turned true it must be to turn false.
+const CLEAR: f64 = 3.0;
 /// How long after a wake of our own alarm the computer sleeps again (µs).
 const SETTLE: u64 = 10_000_000;
 /// The drain, percent an hour: assumed before a sleep has shown it, and the
@@ -33,6 +38,8 @@ pub struct Charge {
     pub percent: f64,
     /// Until empty, where the battery says how fast it drains.
     pub minutes: Option<u64>,
+    /// A charger is online and the battery drains all the same.
+    pub charger: bool,
 }
 
 impl Charge {
@@ -41,7 +48,8 @@ impl Charge {
     }
 
     fn is_empty(&self, at: f64) -> bool {
-        self.percent <= at || self.percent <= LOW && self.minutes.is_some_and(|m| m <= OFF_MINUTES)
+        // With a charger the minutes are not believed.
+        self.percent <= at || !self.charger && self.percent <= LOW && self.minutes.is_some_and(|m| m <= OFF_MINUTES)
     }
 }
 
@@ -49,6 +57,8 @@ impl Charge {
 /// goes, and its percent.
 struct Cell {
     percent: f64,
+    /// Says Discharging, and by how much.
+    drains: bool,
     energy: Option<(f64, f64, Option<f64>)>,
     charge: Option<(f64, f64, Option<f64>)>,
 }
@@ -70,42 +80,63 @@ fn cell(dir: &Path) -> Option<Cell> {
     // The higher of the two: a battery that lies low must not turn off a
     // computer that has charge.
     let percent = said.into_iter().chain(counted).reduce(f64::max)?;
-    Some(Cell { percent, energy, charge })
+    let drains = text(dir, "status") == "Discharging"
+        && ["power_now", "current_now"].iter().any(|f| number(dir, f).is_some_and(|r| r != 0.0));
+    Some(Cell { percent, drains, energy, charge })
 }
 
-/// The charge of the computer's own batteries, together. None where there is
-/// none, where one is charging or full, or where one cannot be read: nothing is
-/// done on a value that is not there.
-pub fn charge(supplies: &Path) -> Option<Charge> {
-    let mut cells = Vec::new();
+fn text(dir: &Path, file: &str) -> String {
+    fs::read_to_string(dir.join(file)).map(|t| t.trim().to_string()).unwrap_or_default()
+}
+
+/// The computer's own batteries. A mouse's is a device's, a UPS says so.
+fn batteries(supplies: &Path) -> Option<Vec<std::path::PathBuf>> {
+    let mut all = Vec::new();
     for entry in fs::read_dir(supplies).ok()? {
         let dir = entry.ok()?.path();
-        let text = |f: &str| fs::read_to_string(dir.join(f)).map(|t| t.trim().to_string()).unwrap_or_default();
-        // A mouse's, a UPS (its type says so): not a battery of the computer.
-        if text("scope") == "Device" || text("type") != "Battery" || text("present") == "0" {
-            continue;
+        if text(&dir, "scope") != "Device" && text(&dir, "type") == "Battery" && text(&dir, "present") != "0" {
+            all.push(dir);
         }
-        if ["Charging", "Full"].contains(&text("status").as_str()) {
-            // Another may be draining: it is judged alone only if all do.
-            continue;
+    }
+    Some(all)
+}
+
+pub fn present(supplies: &Path) -> bool {
+    batteries(supplies).is_some_and(|b| !b.is_empty())
+}
+
+/// The charge of the computer's own batteries, together, a full one that
+/// waits for its turn included. None where there is none, where one is
+/// charging, or where one cannot be read: nothing is done on a value that is not
+/// there. With a `charger` online, also None unless a battery says Discharging
+/// at a rate that is not 0.
+pub fn charge(supplies: &Path, charger: bool) -> Option<Charge> {
+    let mut cells = Vec::new();
+    for dir in batteries(supplies)? {
+        // Whatever the supplies say, there is a charger.
+        if text(&dir, "status") == "Charging" {
+            return None;
         }
         cells.push(cell(&dir)?);
     }
-    if cells.is_empty() {
+    if cells.is_empty() || charger && !cells.iter().any(|c| c.drains) {
         return None;
     }
     // Weighted by what each holds, where all say it in one unit.
     let unit = [|c: &Cell| c.energy, |c: &Cell| c.charge].into_iter().find(|u| cells.iter().all(|c| u(c).is_some()));
-    let (mut percent, mut full, mut now, mut rate) = (0.0, 0.0, 0.0, Some(0.0));
+    let (mut percent, mut full, mut now, mut rate) = (0.0, 0.0, 0.0, 0.0);
+    // A battery that drains and does not say how fast leaves the time unknown.
+    let mut unknown = false;
     for c in &cells {
         let (n, f, r) = unit.and_then(|u| u(c)).unwrap_or((0.0, 1.0, None));
         percent += c.percent * f;
         full += f;
         now += n;
-        rate = rate.zip(r).map(|(a, b)| a + b);
+        rate += r.unwrap_or(0.0);
+        unknown |= c.drains && r.is_none();
     }
-    let minutes = rate.filter(|r| *r > 0.0).map(|r| (now / r * 60.0) as u64);
-    Some(Charge { percent: percent / full, minutes })
+    let minutes = (!unknown && rate > 0.0).then(|| (now / rate * 60.0) as u64);
+    Some(Charge { percent: percent / full, minutes, charger })
 }
 
 /// Seconds from now until the clock wakes a sleeping computer: half the time
@@ -127,6 +158,9 @@ struct Woke {
     at: u64,
     /// By our own alarm: it sleeps again where there is enough.
     ours: bool,
+    /// The lid was closed, as the sleep began or at a look since: opened, that
+    /// is somebody.
+    closed: bool,
 }
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
@@ -140,19 +174,39 @@ pub enum Step {
 #[derive(Debug)]
 pub struct Rule {
     pub drain: f64,
-    empty_since: Option<u64>,
+    /// Since when, and whether with a charger.
+    empty_since: Option<(u64, bool)>,
     woke: Option<Woke>,
+    /// The percent at which `low` turned true.
+    low_at: Option<f64>,
 }
 
 impl Default for Rule {
     fn default() -> Rule {
-        Rule { drain: FIRST_DRAIN, empty_since: None, woke: None }
+        Rule { drain: FIRST_DRAIN, empty_since: None, woke: None, low_at: None }
     }
 }
 
 impl Rule {
-    pub fn woke(&mut self, now: u64, ours: bool) {
-        self.woke = Some(Woke { at: now, ours });
+    pub fn woke(&mut self, now: u64, ours: bool, closed: bool) {
+        self.woke = Some(Woke { at: now, ours, closed });
+    }
+
+    /// Whether it is time to warn. Once true it stays so until a charger is
+    /// there or the charge is clearly over what it was then.
+    pub fn low(&mut self, charge: Charge) -> bool {
+        if self.low_at.is_some_and(|at| charge.percent > at.max(LOW) + CLEAR) {
+            self.low_at = None;
+        }
+        if charge.is_low() {
+            self.low_at.get_or_insert(charge.percent);
+        }
+        self.low_at.is_some()
+    }
+
+    /// A charger that does its work: the warning is over.
+    pub fn charging(&mut self) {
+        self.low_at = None;
     }
 
     /// Plugged in, no battery, or one that cannot be read.
@@ -165,13 +219,28 @@ impl Rule {
     /// also says at a wake by hand until something is touched, so it counts
     /// only at a wake by our own alarm.
     pub fn step(&mut self, charge: Charge, now: u64, closed: bool, idle: bool) -> Step {
-        let nobody = closed || idle && self.woke.is_some_and(|w| w.ours);
+        // A charger ends what a wake began.
+        if charge.charger {
+            self.woke = None;
+        }
+        let mut opened = false;
+        if let Some(woke) = &mut self.woke {
+            opened = woke.closed && !closed;
+            woke.closed |= closed;
+        }
+        let nobody = !opened && (closed || idle && self.woke.is_some_and(|w| w.ours));
         let dark = self.woke.is_some() && nobody;
         if charge.is_empty(if dark { ASLEEP_OFF } else { OFF }) {
-            let since = *self.empty_since.get_or_insert(now);
+            // A charger that came or went starts the reading again.
+            let since = match self.empty_since {
+                Some((since, charger)) if charger == charge.charger => since,
+                _ => now,
+            };
+            self.empty_since = Some((since, charge.charger));
+            let confirm = if charge.charger { CONFIRM_CHARGER } else { CONFIRM };
             return match now.saturating_sub(since) {
-                t if t >= CONFIRM => Step::PowerOff,
-                t => Step::Stay(CONFIRM - t),
+                t if t >= confirm => Step::PowerOff,
+                t => Step::Stay(confirm - t),
             };
         }
         self.empty_since = None;

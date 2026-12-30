@@ -115,8 +115,8 @@ impl Shared {
     }
 
     /// What the main loop read of the battery.
-    pub fn charged(&self, on_battery: bool, charge: Option<Charge>) {
-        let new = (on_battery, charge.map(|c| (c.percent.round() as u64, c.minutes, c.is_low())));
+    pub fn charged(&self, on_battery: bool, charge: Option<Charge>, low: bool) {
+        let new = (on_battery, charge.map(|c| (c.percent.round() as u64, c.minutes, low)));
         if std::mem::replace(&mut *lock(&self.charge), new) != new {
             self.changed();
         }
@@ -363,7 +363,7 @@ mod tests {
         assert_eq!(call(get, true), reply(r#"{"parameters":{"battery":300,"plugged":0,"may_set":true}}"#));
         let charge = r#"{"method":"com.rougeos.Sleep.GetCharge"}"#;
         assert_eq!(call(charge, false), reply(r#"{"parameters":{"low":false,"off_percent":3,"on_battery":false}}"#));
-        shared.charged(true, Some(Charge { percent: 8.4, minutes: Some(20) }));
+        shared.charged(true, Some(Charge { percent: 8.4, minutes: Some(20), charger: false }), true);
         assert_eq!(call(charge, false), reply(r#"{"parameters":{"low":true,"minutes":20,"off_percent":3,"on_battery":true,"percent":8}}"#));
         assert_eq!(call(r#"{"method":"com.rougeos.Sleep.WatchCharge","more":true}"#, false), Answer::WatchCharge);
         for bad in [put("{}"), put(r#"{"battery":0}"#), put(r#"{"battery":600,"plugged":1}"#),

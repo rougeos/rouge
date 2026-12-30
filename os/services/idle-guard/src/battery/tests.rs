@@ -24,7 +24,7 @@ impl Tree {
     }
 
     fn charge(&self) -> Option<Charge> {
-        charge(&self.0)
+        charge(&self.0, false)
     }
 }
 
@@ -37,7 +37,7 @@ impl Drop for Tree {
 const S: u64 = 1_000_000;
 
 fn at(percent: f64) -> Charge {
-    Charge { percent, minutes: None }
+    Charge { percent, minutes: None, charger: false }
 }
 
 #[test]
@@ -46,7 +46,7 @@ fn what_a_laptop_says() {
     assert_eq!(d.charge(), None, "a computer with no battery");
     d.supply("AC", "type=Mains online=0");
     d.supply("BAT0", "type=Battery present=1 status=Discharging capacity=4 energy_now=2000000 energy_full=50000000 power_now=10000000");
-    assert_eq!(d.charge(), Some(Charge { percent: 4.0, minutes: Some(12) }));
+    assert_eq!(d.charge(), Some(Charge { percent: 4.0, minutes: Some(12), charger: false }));
     d.supply("hidpp", "type=Battery scope=Device status=Discharging capacity=1");
     d.supply("ups", "type=UPS status=Discharging capacity=1");
     assert_eq!(d.charge().unwrap().percent, 4.0, "a mouse and a UPS are not the computer's");
@@ -71,10 +71,62 @@ fn two_batteries() {
     assert_eq!(d.charge().unwrap().percent, 40.0, "by what each holds");
     d.supply("BAT1", "energy_full=zero capacity=nothing");
     assert_eq!(d.charge(), None, "one that cannot be read: nothing is known");
-    d.supply("BAT1", "status=Charging");
-    assert_eq!(d.charge().unwrap().percent, 0.0, "the one that drains");
-    d.supply("BAT0", "status=Full");
-    assert_eq!(d.charge(), None);
+}
+
+/// Two batteries, one that waits and one that is nearly empty.
+#[test]
+fn one_waits_for_its_turn() {
+    for waiting in ["Full", "Not_charging", "Unknown"] {
+        let d = Tree::new(&format!("turn-{waiting}"));
+        d.supply("BAT0", "type=Battery status=Discharging energy_now=1500000 energy_full=50000000 power_now=10000000");
+        d.supply("BAT1", &format!("type=Battery status={waiting} energy_now=50000000 energy_full=50000000 power_now=0"));
+        let both = d.charge().unwrap();
+        assert!(both.percent == 51.5 && both.minutes == Some(309), "{waiting}: {both:?}");
+        d.supply("BAT1", "energy_now=1500000");
+        assert_eq!(d.charge().unwrap().percent, 3.0, "{waiting}: both low");
+        d.supply("BAT1", "status=Charging");
+        assert_eq!(d.charge(), None, "{waiting}: a charger is there, whatever the supplies say");
+    }
+}
+
+#[test]
+fn a_charger_that_gives_too_little() {
+    let d = Tree::new("weak");
+    let online = || charge(&d.0, true);
+    d.supply("BAT0", "type=Battery status=Discharging capacity=3");
+    assert_eq!(online(), None, "no rate: it may only say so");
+    d.supply("BAT0", "current_now=0");
+    assert_eq!(online(), None);
+    d.supply("BAT0", "current_now=500000");
+    let weak = online().unwrap();
+    assert!(weak.charger && weak.percent == 3.0);
+    d.supply("BAT0", "status=Not_charging");
+    assert_eq!(online(), None);
+    let mut r = Rule::default();
+    r.step(at(3.0), 0, false, false);
+    assert_eq!(r.step(weak, 10 * S, false, false), Step::Stay(60 * S), "the charger came: read again");
+    assert_eq!(r.step(weak, 69 * S, false, false), Step::Stay(S));
+    assert_eq!(r.step(weak, 70 * S, false, false), Step::PowerOff);
+    let above = Charge { percent: 4.0, minutes: Some(1), charger: true };
+    r.woke(80 * S, true, true);
+    assert_eq!(r.step(above, 100 * S, true, true), Step::Stay(60 * S), "no minutes, no sleep, 3 % and no more");
+}
+
+#[test]
+fn the_warning_stays() {
+    let mut r = Rule::default();
+    let c = |percent, minutes| Charge { percent, minutes, charger: false };
+    assert!(!r.low(c(20.0, Some(16))));
+    assert!(r.low(c(20.0, Some(15))));
+    assert!(r.low(c(20.0, Some(16))), "a minute more");
+    assert!(r.low(c(23.0, None)));
+    assert!(!r.low(c(23.5, None)), "clearly over");
+    assert!(r.low(c(10.0, None)));
+    assert!(r.low(c(13.0, None)), "a percent up");
+    assert!(!r.low(c(13.5, None)));
+    r.low(c(10.0, None));
+    r.charging();
+    assert!(!r.low(c(11.0, None)), "a charger was there");
 }
 
 #[test]
@@ -87,38 +139,54 @@ fn awake() {
     assert_eq!(r.step(at(3.0), 112 * S, false, false), Step::Stay(10 * S), "the reading starts again");
     r.forget();
     assert_eq!(r.step(at(1.0), 200 * S, false, false), Step::Stay(10 * S), "the charger was there");
-    let soon = Charge { percent: 8.0, minutes: Some(2) };
+    let soon = Charge { percent: 8.0, minutes: Some(2), charger: false };
     let mut r = Rule::default();
     r.step(soon, 0, false, false);
     assert_eq!(r.step(soon, 10 * S, false, false), Step::PowerOff);
-    assert_eq!(r.step(Charge { percent: 40.0, minutes: Some(2) }, 11 * S, false, false), Step::Stay(300 * S), "a wild current");
+    assert_eq!(r.step(Charge { percent: 40.0, minutes: Some(2), charger: false }, 11 * S, false, false), Step::Stay(300 * S), "a wild current");
     assert!(at(10.0).is_low() && !at(11.0).is_low());
 }
 
 #[test]
 fn asleep() {
     let mut r = Rule::default();
-    r.woke(0, true);
+    r.woke(0, true, false);
     assert_eq!(r.step(at(40.0), 0, true, false), Step::Stay(10 * S));
     assert_eq!(r.step(at(40.0), 10 * S, true, false), Step::Sleep);
-    r.woke(0, true);
+    r.woke(0, true, false);
     assert_eq!(r.step(at(40.0), 10 * S, false, false), Step::Stay(300 * S), "somebody is there");
-    r.woke(0, false);
+    r.woke(0, false, false);
     assert_eq!(r.step(at(40.0), 10 * S, true, false), Step::Stay(300 * S), "not our wake");
-    r.woke(0, false);
+    r.woke(0, false, false);
     r.step(at(5.0), 0, true, false);
     assert_eq!(r.step(at(5.0), 10 * S, true, false), Step::PowerOff, "the lid is closed: too low to stay asleep");
     let mut r = Rule::default();
-    r.woke(0, false);
+    r.woke(0, false, false);
     r.step(at(5.0), 0, false, true);
     assert_eq!(r.step(at(5.0), 10 * S, false, true), Step::Stay(60 * S), "opened by hand: the desktop's idle is no word yet");
-    r.woke(0, true);
+    r.woke(0, true, false);
     r.step(at(5.0), 0, false, true);
     assert_eq!(r.step(at(5.0), 10 * S, false, true), Step::PowerOff, "our alarm, nobody touched it");
     let mut r = Rule::default();
-    r.woke(0, false);
+    r.woke(0, false, false);
     r.step(at(5.0), 0, false, false);
     assert_eq!(r.step(at(5.0), 10 * S, false, false), Step::Stay(60 * S), "somebody opened it at 5 %");
+}
+
+#[test]
+fn a_lid_opened_after_our_wake() {
+    let mut r = Rule::default();
+    r.woke(0, true, true);
+    r.step(at(40.0), 0, true, true);
+    assert_eq!(r.step(at(40.0), 10 * S, false, true), Step::Stay(300 * S), "opened: somebody, whatever the desktop says");
+    // Opened before the first look.
+    r.woke(0, true, true);
+    r.step(at(5.0), 0, false, true);
+    assert_eq!(r.step(at(5.0), 10 * S, false, true), Step::Stay(60 * S));
+    // Closed only at the looks.
+    r.woke(0, true, false);
+    r.step(at(40.0), 0, true, true);
+    assert_eq!(r.step(at(40.0), 10 * S, false, true), Step::Stay(300 * S));
 }
 
 #[test]

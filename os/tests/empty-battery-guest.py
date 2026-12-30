@@ -189,6 +189,21 @@ def steps():
     look()
     check("system_line_holds", until(lambda: "not turned off while eb1-root" in log(), 30), log()[-300:])
 
+    # A second battery, full, waiting for its turn: not an empty computer. Then
+    # empty too.
+    supply("BAT1", type="Battery", present=1, status="Full", capacity=100, energy_full=50000000,
+           energy_now=50000000, power_now=0)
+    look()
+    got = charge()
+    check("two_batteries", got.get("percent") == 51, got)
+    supply("BAT1", status="Not charging", capacity=2, energy_now=1000000)
+    look()
+    got = charge()
+    check("two_batteries_both_low", got.get("percent") == 2 and got.get("low") is True, got)
+    for file in glob.glob(f"{SUPPLIES}/BAT1/*"):
+        os.unlink(file)
+    os.rmdir(f"{SUPPLIES}/BAT1")
+
     supply("AC", online=1)
     look()
     got = charge()
