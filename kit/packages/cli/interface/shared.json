@@ -42,6 +42,7 @@
     "takesSystemKeys",
     "titleBar",
     "usesAppsService",
+    "usesNetwork",
     "wordsSurface"
   ],
   "environment": [

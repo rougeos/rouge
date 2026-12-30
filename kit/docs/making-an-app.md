@@ -244,11 +244,31 @@ camera[de]=Um eine Seite als Notiz zu erfassen
   app with a permission that ships in another is refused until the language has its row (`KEY_LANGUAGES`,
   `packages/cli/node/package.mjs`).
 - **It grants nothing, and protects nobody.** The words only decide what the person is asked. The package asks
-  Flatpak for its window and the graphics card as before (D184), and for sound only with `playsSound` (below), so a
+  Flatpak for its window and the graphics card as before (D184), for the network only with `usesNetwork` and for sound
+  only with `playsSound` (below), so a
   packaged app with `microphone` alone has no sound and cannot record, and one with `camera` reaches no camera. Which of Flatpak's permissions an app of ours
   gets is the owner's ruling, one at a time; an app that needs one asks in a task of area `kit`. The same holds for
   `files`, `notifications` and `location`: their reason is written although the package asks Flatpak for none of them.
 - **An app in the image** may declare them; nothing is written from it.
+
+### An app that uses the network
+
+An app that loads a page, calls a server or reaches another device says so in its `kit` section:
+
+```json
+"usesNetwork": true
+```
+
+- **Declare it when the app itself makes a connection:** a web view of a page from the network, `fetch`, a socket, a
+  server it listens with. What the system does for an app, over its own services, does not need it.
+- **The package then asks its sandbox for the network** (`shared=network`), and nobody is asked (D190). It is not one
+  of `permissions`. It lets the app use the network, not change the system's network settings.
+- **Without it the packaged app has no network:** it sees only a loopback interface of its own, so every name lookup
+  and connection to anything else fails, and a web view cannot load a page from the network.
+- **You will not see that in `kit-react dev` or `start`:** they run the app outside any sandbox, with the person's
+  network. Only a package shows it.
+- **An app in the image** may declare it; `service-files` writes nothing from it.
+- A value that is not `true` or `false` is refused by name.
 
 ### An app that plays sound
 
