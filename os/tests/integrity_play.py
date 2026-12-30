@@ -3866,8 +3866,9 @@ def t_play():
                 return None
 
         def browser_tab():
-            rows = browser_ask("rows", "cosmos-title")
-            return rows[0][1] if isinstance(rows, list) and rows else None
+            """The tab's own label: what is inside a tab is not in the tree."""
+            rows = browser_ask("rows", "cosmos-tab")
+            return next((str(label or "") for i, label in rows if i == "cosmos-tab"), None) if isinstance(rows, list) else None
 
         def browser_until(ok, seconds):
             end = time.time() + seconds
@@ -3926,7 +3927,7 @@ def t_play():
             set_keys(("esc", True), ("esc", False))
         browser_until(lambda: browser_ask("states", "cosmos-address"), 60)
         typed = type_address("first.html")
-        browser_until(lambda: browser_tab() == "Rouge article one", 90)
+        browser_until(lambda: "Rouge article one" in (browser_tab() or ""), 90)
         tab, shown = browser_tab(), 0
         end = time.time() + 30
         while time.time() < end:
@@ -3936,7 +3937,7 @@ def t_play():
             time.sleep(3)
         first = asked()
         checks["the typed address brings the test's page: its title on Cosmos's tab, its color on the screen (G7-cosmos.png)"] = (
-            rc_v == 0 and tab == "Rouge article one" and green_before < 500 and shown >= 20000 and first.get("first.html", 0) >= 1)
+            rc_v == 0 and "Rouge article one" in (tab or "") and green_before < 500 and shown >= 20000 and first.get("first.html", 0) >= 1)
         rc_i, o_i = rcrun(f"{mgr} systemd-run --user --quiet --collect --pipe --wait --expand-environment=no "
                           f"flatpak run --command=cat {browser} /.flatpak-info", timeout=90, lines=60)
         context = {k: sorted(x for x in val.split(";") if x and not x.startswith("!"))
@@ -3954,11 +3955,11 @@ def t_play():
         offline_w, _ = wait_windows({"Cosmos": is_browser}, seconds=90)
         browser_until(lambda: browser_ask("states", "cosmos-address"), 60)
         typed_offline = type_address("second.html")
-        browser_until(lambda: browser_tab() == "Rouge article two", 30)
+        browser_until(lambda: "Rouge article two" in (browser_tab() or ""), 30)
         offline_tab, offline = browser_tab(), asked()
         checks["with no network the same Cosmos opens and does not get the page"] = (
             rc_n == 0 and offline_w["Cosmos"] and "127.0.0.1:8767/second.html" in str(typed_offline)
-            and offline_tab not in (None, "Rouge article two") and offline.get("second.html") == 0)
+            and bool(offline_tab) and "Rouge article two" not in offline_tab and offline.get("second.html") == 0)
         screendump(qsock, "G7-cosmos-offline")
         browser_end()
         rc_c, o_c = rcrun("python3 -I /run/g7/cosmos-guest.py unserve", timeout=120, lines=5)
