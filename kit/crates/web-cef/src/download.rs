@@ -80,7 +80,7 @@ wrap_download_handler! {
 }
 
 fn has_room() -> bool {
-    TRANSFERS.with(|t| t.borrow().len() < DOWNLOADS)
+    SERVED.get().is_some_and(|s| s.takes_downloads()) && TRANSFERS.with(|t| t.borrow().len() < DOWNLOADS)
 }
 
 pub fn save(download: u64, path: &str) {

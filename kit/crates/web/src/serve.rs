@@ -38,6 +38,7 @@ pub struct Served {
     pages: Mutex<Pages>,
     software: AtomicBool,
     again: AtomicBool,
+    takes_downloads: AtomicBool,
 }
 
 #[derive(Default)]
@@ -68,11 +69,12 @@ struct Unheard {
 pub fn serve(wake: impl Fn() + Send + 'static) -> io::Result<(Arc<Served>, Folder)> {
     let served = Arc::new(Served::new(Line::new(Way::greet()?)));
     // The app says its own hello before anything else, and before this program was started.
-    let Ok((ToEngine::Hello { number: NUMBER, folder, is_new, software, again, .. }, _)) = served.line.next(&mut Vec::new()) else {
+    let Ok((ToEngine::Hello { number: NUMBER, folder, is_new, software, again, can }, _)) = served.line.next(&mut Vec::new()) else {
         // An app of another number is told which one this is.
         served.hello(vec![]);
         return Err(io::Error::other("no app of this number at the other end"));
     };
+    served.takes_downloads.store(can.iter().any(|c| c == crate::line::message::DOWNLOADS), Ordering::Relaxed);
     served.software.store(software, Ordering::Relaxed);
     served.again.store(again, Ordering::Relaxed);
     let folder = Folder { path: folder, is_new };
@@ -100,7 +102,12 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl Served {
     pub(crate) fn new(line: Line<ToApp, ToEngine>) -> Served {
-        Served { line, heard: Mutex::default(), pages: Mutex::default(), software: AtomicBool::new(false), again: AtomicBool::new(false) }
+        Served { line, heard: Mutex::default(), pages: Mutex::default(), software: AtomicBool::new(false), again: AtomicBool::new(false), takes_downloads: AtomicBool::new(false) }
+    }
+
+    /// An engine can be newer than the app. Only send it downloads and nested offers it can take.
+    pub fn takes_downloads(&self) -> bool {
+        self.takes_downloads.load(Ordering::Relaxed)
     }
 
     /// The computer draws in software, as the app said in its hello.

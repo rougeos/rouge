@@ -16,6 +16,9 @@ use super::{End, MESSAGE_BYTES, PAGES, Picture, WAITING, WAITING_BYTES};
 
 /// The longest address, script and folder, in bytes.
 pub const ADDRESS: usize = 32 * 1024;
+/// With this in the app's hello, it can accept or cancel downloads, and hear those and nested
+/// offers while their page itself is still on offer.
+pub const DOWNLOADS: &str = "downloads";
 /// The longest text that a person types or an input method gives at once.
 pub const TYPED: usize = 16 * 1024;
 /// The most that is copied out of a page, or pasted into one, at once, as the line writes it. Its parts of

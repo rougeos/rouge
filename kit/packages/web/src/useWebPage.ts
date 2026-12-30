@@ -10,7 +10,12 @@ export function useWebPage(options: WebPageOptions): WebPage {
   const latest = useRef(options);
   latest.current = options;
   const [page] = useState(() =>
-    openWebPage({ ...options, onClosed: () => latest.current.onClosed?.(), onNewPage: (offer) => latest.current.onNewPage?.(offer) }),
+    openWebPage({
+      ...options,
+      onClosed: () => latest.current.onClosed?.(),
+      onNewPage: (offer) => latest.current.onNewPage?.(offer),
+      onDownload: (download) => latest.current.onDownload?.(download),
+    }),
   );
   const asked = useRef(options.address);
   const [openedIn] = useState(() => options.profile?.id ?? "default");

@@ -1237,7 +1237,7 @@ impl Shared {
         let software = cfg!(target_os = "linux") && drawn_in_software(painter, is_at_work, PAINTER);
         let again = self.lock().is_again;
         let software = software || again;
-        line.begin(ToEngine::Hello { number: NUMBER, can: vec![], folder: folder.path.clone(), is_new: folder.is_new, software, again });
+        line.begin(ToEngine::Hello { number: NUMBER, can: vec![crate::line::message::DOWNLOADS.into()], folder: folder.path.clone(), is_new: folder.is_new, software, again });
         let how = How { program: &self.program, variables: &self.variables, shows_errors: self.shows_errors };
         // The program's end is held until the reason is told: the thread that reads takes its closing for the end.
         let Ok(program) = Program::start(&how, &line.way, &theirs, Instant::now() + START) else {

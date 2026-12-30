@@ -500,7 +500,8 @@ wrap_life_span_handler! {
             let address = text(target_url);
             let is_site = written(&address) <= ADDRESS && (address == "about:blank" || ["http://", "https://"].iter().any(|scheme| address.starts_with(scheme)));
             let (true, Some(info), Some(client), Some(settings)) = (is_site, window_info, client, settings) else { return 1 };
-            if self.view.is_offered() && self.view.offer.as_ref().is_some_and(|o| o.opener % 2 == 0) {
+            if self.view.is_offered() && (!crate::SERVED.get().is_some_and(|s| s.takes_downloads())
+                || self.view.offer.as_ref().is_some_and(|o| o.opener % 2 == 0)) {
                 return 1;
             }
             let opener = self.view.surface.page;
