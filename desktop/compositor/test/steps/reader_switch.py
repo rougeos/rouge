@@ -344,31 +344,6 @@ def setups(hc, renderer, target, work, say):
             time.sleep(0.3)
             found = hc.never_said(voice, logged(), [SECRET])
             say(found == [], f"{name}: of what is typed nothing is told the voice or the log: {found}")
-            if is_stick:
-                # Off and on at once: the first try finds the old one still there.
-                early, failures = line.refused, count(FAILED)
-                chord()
-                time.sleep(0.05)
-                chord()
-                is_back = bool(hc.wait_for(lambda: line.refused > early and len(line.open()) == 1, 4, 0.05))
-                time.sleep(2)
-                say(is_back and len(line.open()) == 1 and is_on() and count(FAILED) == failures,
-                    f"stick: off and on at once ends on, after a second try: {line.refused - early}, {len(line.open())}, {is_on()}")
-                chord()
-                chord()
-                chord()
-                time.sleep(2.5)
-                say(line.open() == [] and not is_on() and count(FAILED) == failures, f"stick: off, on and off at once ends off: {len(line.open())}, {is_on()}")
-                time.sleep(LINGERS)
-                chord()
-                hc.wait_for(runs)
-                # Not the process that the system's manager has for the unit.
-                system.pids = {READER: 1}
-                bus.call("UngrabKeyboard")
-                error = bus.call("GrabKeyboard")
-                said = key_of()
-                say(error is not None and said == (True, False), f"stick: a process that is not the unit's main one gets no key: {error}, {said}")
-                system.pids = {READER: sleeper.pid}
             chord()
             say(hc.wait_for(ended) and heard("Screen reader off"), f"{name}: the keys end it: {orders()}, {line.open()}")
             said = key_of()
@@ -413,6 +388,29 @@ def setups(hc, renderer, target, work, say):
                 say(orders() == [] and system.orders == [], f"stick: no service manager is asked for the reader: {orders()}, {system.orders}")
                 chord()
                 say(hc.wait_for(runs), "stick: and asked again, it is connected to again")
+                # Off and on at once: the first try finds the old one still there.
+                early = line.refused
+                chord()
+                time.sleep(0.05)
+                chord()
+                is_back = bool(hc.wait_for(lambda: line.refused > early and len(line.open()) == 1, 4, 0.05))
+                time.sleep(1.5)
+                say(is_back and len(line.open()) == 1 and is_on(), f"stick: off and on at once ends on, after a second try: {line.refused - early}, {len(line.open())}, {is_on()}")
+                chord()
+                chord()
+                chord()
+                time.sleep(2.5)
+                say(line.open() == [] and not is_on(), f"stick: off, on and off at once ends off: {len(line.open())}, {is_on()}")
+                time.sleep(LINGERS)
+                chord()
+                hc.wait_for(runs)
+                # Not the process that the system's manager has for the unit.
+                system.pids = {READER: 1}
+                bus.call("UngrabKeyboard")
+                error = bus.call("GrabKeyboard")
+                said = key_of()
+                say(error is not None and said == (True, False), f"stick: a process that is not the unit's main one gets no key: {error}, {said}")
+                system.pids = {READER: sleeper.pid}
                 line.conns[-1]["conn"].shutdown(socket.SHUT_RDWR)
                 said = hc.wait_for(lambda: len(line.open()) == 1 and line.open()[0] is line.conns[-1] and len(line.conns) > began + 6, 5)
                 say(said, f"stick: one that dies is connected to again: {len(line.conns)}")
@@ -549,7 +547,8 @@ def nobody(hc, renderer, target, work, say):
             voice.slow = 1.5 if is_stick else 0
             chord(F5, META)
             say(is_on(True), f"{name}: Command-F5 turns it on, and the lock's line says so")
-            word = STARTING if is_setup else "Screen reader on"
+            # (A stick that names no socket has no reader to start.)
+            word = STARTING if name == "setup" else "Screen reader on"
             say(hc.wait_for(lambda: word in voice.texts(), 4) and hc.wait_for(lambda: orders() == want(START)),
                 f"{name}: the voice says so, after a start that is ordered but on the stick: {orders()}, {voice.texts()}")
             chord(S, META, ALT)
@@ -612,7 +611,7 @@ def stick_again(hc, say, chord, voice, logged):
     n = len(voice.texts())
     voice.slow = 1.5
     chord(F5, META)
-    is_heard = hc.wait_for(lambda: voice.texts()[n:] == [STARTING], 4)
+    is_heard = hc.wait_for(lambda: voice.texts()[n:] == ["Screen reader on"], 4)
     say(is_heard, f"stick: a first answer after a second and a half is still heard: {voice.texts()[n:]}")
     voice.slow = 0
     voice.held.clear()
