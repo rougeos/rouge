@@ -547,6 +547,8 @@ pub struct Comp {
     pub text: crate::text_input::TextInputs,
     /// The typing method that is on, and what waits for its answer (typing.rs).
     pub typing: crate::typing::Typing,
+    /// Who takes the input, since when (taken.rs).
+    pub taken: crate::taken::Taken,
     /// rouge_material_v1's global (material.rs), and whether materials are
     /// drawn.
     pub material_global: crate::material::MaterialGlobal,
@@ -831,6 +833,7 @@ impl Comp {
             _waiting: waiting,
             text,
             typing: Default::default(),
+            taken: Default::default(),
             material_global,
             tint: Default::default(),
             leaving,
