@@ -100,6 +100,8 @@ mod ready;
 mod recognize;
 mod record;
 mod render;
+// (A build for people has no store yet, so nothing starts one.)
+#[cfg_attr(not(feature = "test-hooks"), allow(dead_code))]
 mod restart_pictures;
 mod restore;
 mod row;
