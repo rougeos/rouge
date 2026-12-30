@@ -16,11 +16,16 @@ screen (task T209; docs in os/docs/mac-vm.md).
                                                 to G10; G27; G44; G45) on a copy of the disk
     os/tools/mac-vm test-graphics               the same as `test G1`
     os/tools/mac-vm test-delivery RUN_ID [--downloads DIR] [--memory MB] [--stock-platform]
-                  [--web RUN_ID]                DL1 to DL5, our packaged apps: the TEST image and
+                  [--web RUN_ID] [--artifact NAME] [--apps RUN_ID]
+                                                DL1 to DL5, our packaged apps: the TEST image and
                                                 the app repository of one base run, in a machine
                                                 made for the test and removed after it. With --web,
                                                 DL6 to DL8 instead (the web engine), with the
-                                                web-repo-aarch64 of that run beside them
+                                                web-repo-aarch64 of that run beside them.
+                                                --artifact takes another image of RUN_ID (a
+                                                variant's, image-pages16k-aarch64), and --apps the
+                                                app repository of another run, for an image whose
+                                                run has none
     os/tools/mac-vm self-test                   the counting and the waiting, with no machine
 
 Each machine's files are in the gitignored build/mac-vm/ of the main checkout
@@ -882,8 +887,11 @@ def cmd_test_delivery(args):
     """integrity.py's DL1 to DL5 on arm64, which has no such job in CI: the
     image and the app repository of one base run."""
     if not args or not args[0].isdigit():
-        die("test-delivery RUN_ID [--downloads DIR] [--memory MB] [--stock-platform] [--web RUN_ID]")
+        die("test-delivery RUN_ID [--downloads DIR] [--memory MB] [--stock-platform] [--web RUN_ID] "
+            "[--artifact NAME] [--apps RUN_ID]")
     run = args[0]
+    image_name = args[args.index("--artifact") + 1] if "--artifact" in args else "image-aarch64"
+    apps_run = args[args.index("--apps") + 1] if "--apps" in args else run
     web = args[args.index("--web") + 1] if "--web" in args else None
     downloads = os.path.abspath(args[args.index("--downloads") + 1]) if "--downloads" in args else os.path.join(D, "downloads")
     os.makedirs(D, exist_ok=True)
@@ -893,8 +901,13 @@ def cmd_test_delivery(args):
     except BlockingIOError:
         die("another test-delivery is running")
     commit = gh_json(f"runs/{run}")["head_sha"]
-    found = [artifact_of(run, commit, name) for name in ("image-aarch64", "app-repo-aarch64")]
+    apps_commit = commit if apps_run == run else gh_json(f"runs/{apps_run}")["head_sha"]
+    found = [artifact_of(run, commit, image_name), artifact_of(apps_run, apps_commit, "app-repo-aarch64")]
     said = commits(run, commit)
+    if image_name != "image-aarch64":
+        said += f"\nthe image is the artifact {image_name}"
+    if apps_run != run:
+        said += f"\nBUT the app repository is of another run: commit {apps_commit} (run {apps_run})"
     if web:
         web_commit = gh_json(f"runs/{web}")["head_sha"]
         found.append(artifact_of(web, web_commit, "web-repo-aarch64"))
