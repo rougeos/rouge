@@ -74,11 +74,23 @@ The system's helper says which there are (`statusIcons.items`; `desktop/system/R
 the app's sandbox, and never by what the app says. One that is "Passive" is not drawn. Its check is
 `test/appIcons.py`; its canvas entries are in `src/appStatusItems.canvas.tsx`.
 
-A press opens a menu with the app's name, Open and Quit, which need nothing of the app. Open starts it, as
-the dock does. Quit has the service manager stop every start of the app, and kill what is left after 2 s.
-Where the app has a window on the screen the row is Force Quit, as in the dock's menu: what is not saved
-there is lost. That is read as the menu opens, and again at the press: if a window came meanwhile, Quit ends
-nothing. An app that goes on is said to be so in the place of its name.
+A press opens a menu with the app's name, Open and Quit, then the app's own rows. None needs anything of the
+app. Open starts it, as the dock does. Quit asks an app that has a window to close it, as the dock does, so
+that it can still ask about what is not saved; one with no window is ended: the service manager stops every
+start of it, and kills what is left after 2 s. Force Quit is its row while Option is held.
+
+Where a row at the top of the app's own menu says that it quits (`Quit`, `Exit`, `Quit <name>` and so on, whole,
+in the languages we ship), there is no Quit of ours. In doubt ours stays.
+
+Force Quit takes Quit's place, so that no app can keep a person from ending it:
+
+- the compositor says that the app hangs, or its menu is silent (at this opening, or the last);
+- a Quit was chosen, ours or the app's own, 5 s have passed, the app runs, and it has no more windows than
+  it had then (one more is its question);
+- the service manager could not end it, which the heading says.
+
+The row is decided as the menu is first drawn and stays until it closes: rows that come later move and take
+away nothing.
 
 Eight are drawn, the newest first. Where there are more, an item before them says how many, and its menu has
 them by their apps' names, each with the icon's own title, cut short, at the row's end: one picked there comes into the bar, in the first place, and the oldest that
@@ -96,10 +108,6 @@ Everyone else has no such item. Its check is `test/typing_item.py`; its canvas e
 `src/typing.canvas.tsx`.
 
 ## Known limits
-
-- An app's own menu rows are not in its icon's menu yet: they come with the reader of the apps' menus
-  (T741).
-- Quit does not ask the app's windows to close first, so an app has no chance to ask whether to save.
 
 - Reduced motion: the level bars are still; the overlay's pill does not read the setting, so the overlay's pill grows as it always does, and what changes is only what the renderer does
   to moves under reduced motion; the prototype's own reduced form, a fade at its place, is not

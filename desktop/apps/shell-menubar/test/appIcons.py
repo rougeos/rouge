@@ -20,11 +20,14 @@ service manager (desktop/system/fake-units).
   without its rows, and they come under Open and Quit, which stay where they are, and are drawn to the last;
 - `app-icons.one-that-does-not-answer`: the menu opens all the same, and says so after a time;
 - `app-icons.arrows`: Left goes on from the first of them to the system menu, and Right back to it (T1790);
+- `app-icons.the-next-opening-of-a-silent-one-has-force-quit`;
+- `app-icons.a-quit-of-its-own-that-does-nothing`: an app with a Quit row has none of ours; chosen, and the app
+  goes on, the menu opened 5 s later has Force Quit, which ends it;
 - `app-icons.says-that-it-could-not-quit`: with a manager that refuses, the menu's heading says so;
 - `app-icons.and-says-so-once`: the menu opened after that one says it no more;
-- `app-icons.quit-ends-the-app-though-a-window-came`: a window opened between the menu and the press on
-  Quit; the menu's rows stay, and the app is ended;
-- `app-icons.force-quit-with-a-window`: and the menu opened again has Force Quit in its place, which
+- `app-icons.quit-asks-a-window-that-came-to-close`: a window opened between the menu and the press on Quit;
+  the menu's rows stay, the window is asked to close, and nothing is ended;
+- `app-icons.one-that-stays-has-force-quit`: the window is there 5 s later: Force Quit in Quit's place, which
   ends the app;
 - `app-icons.quit-ends-every-start-of-that-app-alone`: of two starts of an app both are over, and its
   icon is gone; another's stays;
@@ -219,6 +222,23 @@ class Bar:
         self.d.app.act(row, surface="menu-bar")
         return True
 
+    def anew(self, app):
+        """That app ended, and started again with its icon: a run that nothing was asked of."""
+        app.end()
+        self.manage({"removed": app.unit})
+        app = self.app(CHAT)
+        self.icon(app)
+        self.shows("Chat", "Sync", "Sync", "Sync")
+        return app
+
+    def press_row(self, name, value):
+        """A real press on a row of the menu that is open, which the compositor takes an order to quit on."""
+        row = self.d.node(f"{self.item(name)['id']}-menu-{value}")
+        if row is None:
+            return False
+        self.press(row)
+        return True
+
     def manage(self, step):
         self.words += [json.loads(line) for line in self.manager.tell(step, "fake-units: set") if line.startswith("{")]
 
@@ -318,7 +338,8 @@ def icons():
         time.sleep(1)
         before = heard()
         b.opens("Chat")
-        ALL = ["open", "quit", "row:1", "row:2", "row:4", "row:6"]
+        ALL = ["open", "row:1", "row:2", "row:4", "row:6"]
+        LATE = ["open", "quit", *ALL[1:]]
         came = wait_for(lambda: b.all_rows("Chat") == ALL, 5, 0.05)
         said = json.dumps(b.d.node(f"{b.item('Chat')['id']}-menu"), ensure_ascii=False)
         b.keep("own-rows")
@@ -367,11 +388,33 @@ def icons():
             b.close_menu("Chat")
             return seen == ["open", "quit"] and bool(came) and before == after and whole is not None, {
                 "first_seen_with": seen, "then": then, "ms": round(took * 1000), "places": [before, after], "ms_until_it_is_drawn_whole": whole}
-        check("app-icons.one-that-is-late-moves-nothing", *opens_late(300, ALL, "late"))
+        check("app-icons.one-that-is-late-moves-nothing", *opens_late(300, LATE, "late"))
         check("app-icons.one-that-does-not-answer", *opens_late(60_000, ["open", "quit", "silent"], "not-answering"))
+        b.opens("Chat")
+        then = b.all_rows("Chat")
+        b.keep("silent-again")
+        b.close_menu("Chat")
+        check("app-icons.the-next-opening-of-a-silent-one-has-force-quit", then[:2] == ["open", "quitByForce"], {"rows": then})
+
         chat.tell({"menuAt": "/menu", "slow": 0}, "set")
+        chat = b.anew(chat)
+        b.icon(chat, Menu={"path": "/menu"})
+        b.menu("Chat")
+        wait_for(lambda: b.all_rows("Chat") == ALL, 5, 0.05)
+        first_rows, picked = b.all_rows("Chat"), b.pick("Chat", "row:6")
+        # (The stand-in hears the press and goes on.)
+        time.sleep(5.5)
+        b.menu("Chat")
+        wait_for(lambda: "quitByForce" in b.all_rows("Chat"), 2, 0.05)
+        then = b.all_rows("Chat")
+        b.keep("own-quit-did-nothing")
+        forced, words = b.pick("Chat", "quitByForce"), b.serve(8, lambda: b.item("Chat") is None)
+        check("app-icons.a-quit-of-its-own-that-does-nothing", picked and first_rows == ALL and then[:2] == ["open", "quitByForce"] and forced
+              and words == [("Stop", chat.start)], {"first": first_rows, "then": then, "told": words})
         # (The rest is of one with no menu of its own.)
+        chat = b.app(CHAT)
         b.icon(chat)
+        b.shows("Chat", "Sync", "Sync", "Sync")
 
         first = min(b.items(), key=lambda i: i["bounds"][0])
         is_open = lambda: [id for id in ("menu-bar-system", first["id"]) if b.d.node(f"{id}-menu") is not None]
@@ -387,38 +430,44 @@ def icons():
         b.manage({"refuses": "Stop"})
         b.menu("Chat")
         picked = b.pick("Chat", "quit")
-        rows, _ = b.menu("Chat")
-        words_now = lambda: json.dumps(b.d.node(f"{b.item('Chat')['id']}-menu"), ensure_ascii=False)
-        said = wait_for(lambda: "Chat could not quit" in words_now() and words_now(), 8, 0.05) or words_now()
+        # (What a menu says is as it was first drawn: it is opened again until the answer is there.)
+        def says_it():
+            rows, said = b.menu("Chat")
+            if "Chat could not quit" in said:
+                return list(rows), said
+            b.close_menu("Chat")
+        rows, said = wait_for(says_it, 8, 0.05) or ([], "")
         b.keep("could-not-quit")
         b.close_menu("Chat")
         _, then = b.menu("Chat")
         b.close_menu("Chat")
-        check("app-icons.says-that-it-could-not-quit", picked and "Chat could not quit" in said and list(rows) == ["open", "quit"],
-              {"rows": list(rows), "menu": said[:600]})
+        check("app-icons.says-that-it-could-not-quit", picked and rows == ["open", "quitByForce"], {"rows": rows, "menu": said[:600]})
         check("app-icons.and-says-so-once", "Chat" in then and "could not quit" not in then, {"menu": then[:600]})
         b.manage({"refuses": None})
 
         # Between the menu and the press a window comes.
+        chat = b.anew(chat)
         rows, _ = b.menu("Chat")
         window, is_heard = b.window(CHAT)
         still = list(rows), list(b.rows("Chat"))
-        picked, words = b.pick("Chat", "quit"), b.serve(8, lambda: b.item("Chat") is None)
-        check("app-icons.quit-ends-the-app-though-a-window-came", is_heard and picked and words == [("Stop", chat.start)] and still[0] == still[1] == ["open", "quit"]
-              and b.shows("Sync", "Sync", "Sync"), {"is_heard": is_heard, "picked": picked, "told": words, "rows_before_and_after": still})
-        # (The window is no process of the app's here, and stays.)
-        chat = b.app(CHAT)
-        b.icon(chat)
-        b.shows("Chat", "Sync", "Sync", "Sync")
+        closes = lambda: int(window.say("pings").split()[3])
+        picked = b.press_row("Chat", "quit")
+        asked = bool(wait_for(lambda: closes() == 1, 5, 0.05))
+        words = b.serve(1)
+        check("app-icons.quit-asks-a-window-that-came-to-close", is_heard and picked and asked and words == [] and still[0] == still[1] == ["open", "quit"]
+              and b.item("Chat") is not None, {"is_heard": is_heard, "picked": picked, "closes": closes(), "told": words, "rows_before_and_after": still})
+        # (The test client only counts that it was asked, and stays.)
+        time.sleep(4.5)
         rows, _ = b.menu("Chat")
         b.keep("force-quit")
         named = {value: row.get("label") for value, row in rows.items()}
         picked, words = b.pick("Chat", "quitByForce"), b.serve(8, lambda: b.item("Chat") is None)
-        check("app-icons.force-quit-with-a-window", named == {"open": "Open", "quitByForce": "Force Quit"} and picked
+        check("app-icons.one-that-stays-has-force-quit", named == {"open": "Open", "quitByForce": "Force Quit"} and picked
               and words == [("Stop", chat.start)] and b.shows("Sync", "Sync", "Sync"),
               {"rows": named, "told": words, "items": [i.get("label") for i in b.items()]})
         window.close()
         b.windows.remove(window)
+        wait_for(lambda: all(w.get("app_id") != CHAT for w in ask(b.d.ctl, {"cmd": "windows"})["windows"]), 5, 0.05)
 
         # Two starts of the app, one with no icon.
         first, second = b.app(CHAT), b.app(CHAT)
