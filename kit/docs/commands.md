@@ -399,7 +399,8 @@ nothing and reports a `missing-input` error, which the inspect report lists.
   a role.
 - **Quit and Close Window** do what the platform does (T858): `role("quit")` asks the app to quit and
   `role("close")` closes its window, from a menu, and by their keys where the window's menu bar has the
-  role. So an app that should have no Quit leaves the role out, and has no key for it. In the canvas
+  role. So an app that should have no Quit leaves the role out, and has no key for it. In an app that
+  runs without a window, `role("quit")` closes its windows and the app stays. In the canvas
   they stay disabled: the window there is the canvas's.
 
 ## The platforms

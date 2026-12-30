@@ -1196,7 +1196,8 @@ pub enum Request {
     /// then waits for the app, and the last one's.
     Unfinished { summary: Option<String>, window: Option<String> },
     /// Ends the app: `{"op":"quit"}`. With `asks`, as its Quit command does: an app with work under
-    /// way is asked first ([`Event::QuitRequest`]).
+    /// way is asked first ([`Event::QuitRequest`]). In an app that runs without a window, that one
+    /// with `asks` ends nothing: its windows close, each as at the person's close.
     Quit { asks: bool },
     /// The interface's answer to the [`Event::Launch`] numbered `ask`, after the batches sent before
     /// it: `{"op":"launched","ask":3,"root":7}`, `"window":"b"`, `"refused":true` or nothing more.
