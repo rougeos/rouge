@@ -1,0 +1,21 @@
+---
+id: T2778
+title: Notes — Let a short document and an empty sidebar stretch and spring back
+status: queued
+owner: unassigned
+area: kit
+created: 2026-12-30
+updated: 2026-12-30T10:53Z
+parent: T496
+---
+
+## Goal
+
+The owner approved the scrollbar in T496. They also asked for the note and its sidebar to bounce even when everything fits.
+
+Open a one-line note with DocumentEditor, drag vertically and release. The editor needs the same optional behavior as List with shouldBounce, on its own scrolling area. Repeat in List with no rows. Its empty content currently takes a separate path around the scrolling area.
+
+## Done when
+
+- [ ] With bounce requested, a short note, a short list and an empty list stretch on a drag and return on release. Check focus, text selection and the scrollbar on a long note.
+- [ ] Tell Apps which public options and which checked Mac module the T496 preview can use. Keep current defaults elsewhere.

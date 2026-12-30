@@ -5,7 +5,8 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T10:52Z
+updated: 2026-12-30T10:54Z
+blocked: Waiting for the T2777 revision to repeat the refused first visit and correction on both Linux processors. The installed check needs image 33 on the Air and 16 KiB pages. T2732 precedes use of personal accounts.
 parent: T118
 priority: high
 ---
@@ -247,3 +248,6 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
   - Kit T2777 covers the missing failed address. Cosmos needs that value to fill a blank field while keeping any newer edits and an existing document’s address intact.
 - 2026-12-30T10:51Z blocked: Waiting for Kit T2777 to keep the failed visit available and OS T2731 for the installed desktop 80 check. The Air still needs the 16 KiB test. Keep personal accounts out until T2732.
 - 2026-12-30T10:52Z unblocked: Kit agreed on the meaning of WebState.error for T2777. Use a validated failed address for the error page while preserving active edits.
+- 2026-12-30T10:54Z Kit confirmed that the page error will stay while its error page shows. Local e3db9e0f52 on kit/t503-failed-address uses that address after applying the same rules as for typed addresses. A current edit and a newer visit take priority.
+  - Strict types passed. Eleven controller readings with supplied page events covered a failed request, changing profiles and coming back, correcting the URL, rejected addresses and Back. The real engine still needs T2777 to retain the error. No change has landed.
+- 2026-12-30T10:54Z blocked: Waiting for the T2777 revision to repeat the refused first visit and correction on both Linux processors. The installed check needs image 33 on the Air and 16 KiB pages. T2732 precedes use of personal accounts.

@@ -5,9 +5,11 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-30T10:52Z
+updated: 2026-12-30T10:55Z
+blocked: Waiting for feedback on the empty sidebar in iteration 7 and Kit T2778 for bounce in short notes and empty lists. The installed check still needs the shared editor.
+waiting: the owner
 parent: T118
-preview: canvas kit/t2738-notes: Apps/Notes/Local library; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Long note at minimum size; Apps/Notes/Unsaved changes at minimum size
+preview: canvas kit/t2738-notes: Apps/Notes/Local library; Apps/Notes/Empty library; Apps/Notes/Empty library at minimum size; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Long note at minimum size; Apps/Notes/Unsaved changes at minimum size
 priority: high
 ---
 
@@ -54,6 +56,10 @@ Start with durable notes in one local library. Preserve library identity so a se
   - Also, let's make sure for implementation that we support the idea of multiple libraries.
 - 2026-12-30T10:50Z owner: (Not at the UI level, but at the DB level).
 - 2026-12-30T10:52Z agent, state: I’ll check bounce in a short note and a short sidebar and show the empty sidebar. I’ll also record multiple libraries as a database requirement, keeping the interface as it is.
+- 2026-12-30T10:55Z agent, iteration 7: Reopen Open Preview and choose Empty library. The sidebar says “No notes” and the pencil at the top right starts your first note. Does the empty sidebar look right at both sizes?
+  - Local library now asks the short list to bounce. Short notes and an empty list still need Kit’s update.
+  - The database already keeps edits and selections separate for each library. I checked that both survive closing unexpectedly and that upgrading keeps both libraries. The interface still shows one.
+  - the canvas around it is older than main's
 
 ## Done when
 
@@ -190,3 +196,13 @@ Start with durable notes in one local library. Preserve library identity so a se
   - Also, let's make sure for implementation that we support the idea of multiple libraries.
   - (Not at the UI level, but at the DB level).”
 - 2026-12-30T10:52Z The Notes spec now requires library identity in the database while keeping one visible library. This leaves the shared adapter question in Q209 open.
+- 2026-12-30T10:53Z The preview uses Kit List, which can bounce a short list when shouldBounce is set. Kit renders zero rows as a static label. DocumentEditor also has no way to enable bounce on its own viewport.
+  - I reported both gaps to Apps. The existing Empty library entries hide the sidebar at zero notes. I’ll keep it visible in the preview.
+- 2026-12-30T10:53Z A short list can already use Kit’s bounce option. The empty sidebar and the editor’s own scrolling area need Kit T2778. The preview will show the empty sidebar separately.
+- 2026-12-30T10:54Z Signed ac2ecbbdda on kit/t2738-notes. Empty library and Empty library at minimum size keep the list and toolbar visible. Short populated lists opt into Kit’s bounce.
+  - The Notes and focused canvas type checks passed. The eight entries drew in light and dark at 1× and 2×. The 24 pictures of nonempty libraries matched iteration 6 byte for byte.
+  - I inspected both empty sizes and the short list offscreen. No live gesture check. T2778 covers the editor and zero rows. No change to saved notes.
+- 2026-12-30T10:54Z preview: canvas kit/t2738-notes: Apps/Notes/Local library; Apps/Notes/Empty library; Apps/Notes/Empty library at minimum size; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Long note at minimum size; Apps/Notes/Unsaved changes at minimum size
+- 2026-12-30T10:55Z I checked the schema and writes. Notes and selections both use the library ID. Both existing database tests passed, including independent edits and selections after a forced exit and an upgrade across libraries.
+  - I inspected the empty sidebar at both window sizes. The preview’s existing 720 × 400 canvas minimum is unchanged since iteration 6, so I kept its matching canvas and module.
+- 2026-12-30T10:55Z blocked: Waiting for feedback on the empty sidebar in iteration 7 and Kit T2778 for bounce in short notes and empty lists. The installed check still needs the shared editor.
