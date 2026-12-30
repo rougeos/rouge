@@ -861,7 +861,13 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         e = motion::presence_timing(e, &plan)
     }
     if let Some((outer, _)) = boxed {
-        e = reports_scroll(multiline_box(e, &n.key, &outer, forced_ring, &plan, p.matched.is_some(), dark), id, p)
+        e = reports_scroll(multiline_box(e, &n.key, &outer, forced_ring, &plan, p.matched.is_some(), dark), id, p);
+        // The box is what scrolls, so the bar goes around it, as around a scroll area: after what
+        // the box itself is given, which the bar's wrapper does not take.
+        if !p.no_scroll_bar {
+            e = motion::presence_timing(crate::scroll_bar::attach(e, &crate::multiline::box_key(&n.key), dark, false, &st), &plan)
+        }
+    }
     }
     e
 }

@@ -1,5 +1,5 @@
 //! The overlay scroll bar every scrolling element draws (a scroll area, a list, a template list,
-//! either axis): the renderer's bar component set to our theme's tokens
+//! either axis, and the box a multi-line field scrolls in): the renderer's bar component set to our theme's tokens
 //! ([`kit_core::theme::scroll_bar`], kit/docs/scrolling.md). It shows at once on a scroll and
 //! never from the pointer alone; the pointer over a shown bar holds it, widens the thumb and lays
 //! the track under it; it then holds and fades out as AppKit's overlay scroller does.
