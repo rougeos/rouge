@@ -1027,6 +1027,12 @@ impl Comp {
             // The screen reader is stopped while it is locked (reader_switch.rs).
             self.reader_switch_settle();
         }
+        // What the locked screen says stops as it opens, at a sleep and behind another session (voice.rs).
+        if was_shut && !self.lock.is_shut() {
+            self.voice_close();
+        } else if matches!(event, Event::Sleep | Event::Away) {
+            self.voice_cancel();
+        }
         if was_shut != self.lock.is_shut() || event == Event::Away {
             self.keep_awake_look();
         }
