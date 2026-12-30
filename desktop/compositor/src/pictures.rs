@@ -250,6 +250,8 @@ struct Small {
     picture: Picture,
     id: Id,
     commit: CommitCounter,
+    /// How much of it the dock had taken away at its last commit.
+    fade: f64,
     /// The window is back, or closed, since then.
     ends: Option<Instant>,
 }
@@ -286,6 +288,19 @@ impl WindowPictures {
     pub fn report(&self) -> serde_json::Value {
         let sizes: serde_json::Map<_, _> = self.held.iter().map(|(w, s)| (w.to_string(), serde_json::json!(s.picture.size()))).collect();
         serde_json::json!({ "bytes": self.bytes(), "last_us": self.last_us as u64, "sizes": sizes })
+    }
+
+    /// A picture whose fade is another is drawn again: nothing else of it changes.
+    fn refade(&mut self) {
+        let Some(dock) = self.dock.as_ref().filter(|l| l.alive()) else { return };
+        for place in places_of(dock.wl_surface()) {
+            if let Some(small) = self.held.get_mut(&place.window)
+                && small.fade != place.fade
+            {
+                small.fade = place.fade;
+                small.commit.increment();
+            }
+        }
     }
 
     /// Those of windows that are back go, but for what the dock still names, until its time is over.
@@ -381,7 +396,7 @@ impl Comp {
         };
         match self.backend.small_picture(from, part, ((TILE * scale).ceil() as i32).min(SIDE_MAX)) {
             Ok(picture) => {
-                self.window_pictures.held.insert(id, Small { picture, id: Id::new(), commit: CommitCounter::default(), ends: None });
+                self.window_pictures.held.insert(id, Small { picture, id: Id::new(), commit: CommitCounter::default(), fade: 0.0, ends: None });
                 self.window_pictures.last_us = t0.elapsed().as_micros();
             }
             Err(why) => tracing::warn!("window {id}: it has no picture in the dock: {why}"),
@@ -436,6 +451,7 @@ impl Comp {
     /// `surface` has committed.
     pub fn pictures_commit(&mut self, surface: &WlSurface) {
         if self.window_pictures.dock.as_ref().is_some_and(|l| l.wl_surface() == surface) {
+            self.window_pictures.refade();
             self.window_pictures.tidy();
         }
     }
