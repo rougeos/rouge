@@ -245,10 +245,10 @@ def run(work, bus):
         return bool(wait_for(look_again, 5, 0.1)), found
 
     # Under the application and its windows.
-    named = lambda found: [n["name"] for n in found if n["depth"] > 1 and n["name"]]
+    names_in = lambda found: [n["name"] for n in found if n["depth"] > 1 and n["name"]]
 
     def is_locked_screen(found):
-        return "Power" in named(found) and any(name.startswith("Password for ") for name in named(found))
+        return "Power" in names_in(found) and any(name.startswith("Password for ") for name in names_in(found))
 
     def outside(found):
         """What has a name and is not in the question."""
@@ -284,7 +284,7 @@ def run(work, bus):
         # (One that starts open has no password, and is asked nothing.)
         hears = {"the lock's field": bool(wait_for(lambda: any("Password for " in said for said in bus.announced(0)), SOON, 0.05))}
         ok, found = objects(is_locked_screen)
-        check("question.the-locked-screen-is-in-the-tree", ok, named(found))
+        check("question.the-locked-screen-is-in-the-tree", ok, names_in(found))
         held = [n["path"] for n in found if n["depth"] > 1 and n["name"]]
         keys("v")
         time.sleep(1)
@@ -297,10 +297,10 @@ def run(work, bus):
             check("question.opens", False, told(cmd="lock_state"))
             return
         accounts.passwords.clear()
-        ok, found = objects(lambda found: not named(found))
+        ok, found = objects(lambda found: not names_in(found))
         # (What was held from before answers nothing, so it can be asked to do nothing either.)
         answer = [path for path in held if reader.call(path, "org.a11y.atspi.Accessible.GetRoleName")]
-        check("question.the-open-desktop-has-nothing-of-the-locked-screen", ok and not answer, {"named": named(found), "held from before and still there": len(answer)})
+        check("question.the-open-desktop-has-nothing-of-the-locked-screen", ok and not answer, {"named": names_in(found), "held from before and still there": len(answer)})
 
         first = bus.mark()
         began = time.monotonic()
@@ -525,7 +525,7 @@ def run(work, bus):
         def has_no_question(found):
             return is_locked_screen(found) and not any(n["role"] == "dialog" or n["name"] == "Restart the Computer?" for n in found)
         ok, found = objects(has_no_question)
-        check("question.locked-again-the-tree-has-the-screen-and-no-question", ok, named(found))
+        check("question.locked-again-the-tree-has-the-screen-and-no-question", ok, names_in(found))
     finally:
         stop(comp, log, log_path, "question.log")
 
