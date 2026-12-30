@@ -8,7 +8,7 @@ import toolkits  # noqa: E402
 
 ap = argparse.ArgumentParser()
 for a in ("--app", "--root", "--compositor"): ap.add_argument(a, required=True)
-ap.add_argument("--electron"); ap.add_argument("--parts", default="type,order,cost,told,hold"); ap.add_argument("--tries", type=int, default=50)
+ap.add_argument("--electron"); ap.add_argument("--modes"); ap.add_argument("--parts", default="type,order,cost,told,hold"); ap.add_argument("--tries", type=int, default=50)
 A = ap.parse_args()
 ROOT = os.path.abspath(A.root); LIB = os.path.join(ROOT, "usr/lib64"); PARTS = A.parts.split(",")
 WORK = tempfile.mkdtemp(prefix="t2693-"); FILES = os.environ.get("KIT_JOB_FILES", WORK)
@@ -294,6 +294,7 @@ class App:
 
     def attempt(self, keys, what="text", quiet=0.3):
         """Clear, do `keys()`, and what is then in the field (in a terminal: the line)."""
+        if self.mode == "leaves": self.ask(cmd="test_text", ask=False)
         self.clear(what)
         if self.out:
             n = len(self.lines()); keys(); self.key(RETURN)
@@ -452,7 +453,7 @@ def part_complete(app, mode):
     for how in ("delete", "backspace", "backspace later", "preedit"):
         def end():
             app.type("caf", 0.1); time.sleep(0.3)
-            if how == "preedit": app.put(unfinished="e")
+            if how == "preedit": ask_field(app); app.put(unfinished="e")
             else: app.key(K["e"])
             time.sleep(0.35); replace(app, how)
         got = [app.attempt(end, quiet=0.5) for _ in range(5)]
@@ -475,9 +476,20 @@ def part_told(app, mode):
 
 
 E_ACUTE = "\u00e9"
+ASKED = []  # ms from asking an app for its field to its answer
+
+
+def ask_field(app):
+    """As the desktop would when the menu opens: an app that is not being asked for its field is asked now."""
+    if app.field(): return True
+    t = time.monotonic(); app.ask(cmd="test_text", ask=True)
+    found = app.until(app.field, 1.0)
+    if found: ASKED.append((time.monotonic() - t) * 1000); time.sleep(0.05)
+    return bool(found)
 
 
 def replace(app, how):
+    ask_field(app)
     if how == "delete": return app.put(finished=E_ACUTE, delete=1)
     if how.startswith("backspace"):
         app.key(BACK)
@@ -503,7 +515,7 @@ def part_hold(app, mode):
     for how in ("delete", "backspace", "backspace later", "preedit"):
         def letter(how=how):
             """The held letter arrives: as a key, or (preedit) as unfinished text."""
-            if how == "preedit": app.put(unfinished="e")
+            if how == "preedit": ask_field(app); app.put(unfinished="e")
             else: app.key(K["e"])
             time.sleep(0.35)
         def end():
@@ -514,11 +526,13 @@ def part_hold(app, mode):
             app.type("xyz"); app.chord(CTRL, K["a"]); time.sleep(0.2); letter(); replace(app, how)
         def on():
             end(); time.sleep(0.05); app.type("x")
+        if not app.procs():
+            say(mode, f"THE APP HAS ENDED before: replace by {how}", tail=app.tail()); return
         scenes = [("end of a word", end, "caf\u00e9"), ("typing on after", on, "caf\u00e9x")]
         if not term: scenes += [("middle of a word", middle, "caf\u00e9s"), ("over a selection", selection, "\u00e9")]
         for what, keys, want in scenes:
             got = [app.attempt(keys) for _ in range(5)]
-            say(mode, f"replace by {how}: {what}", ok=sum(g == want for g in got), of=5, **({"got": tally(g for g in got if g != want)} if any(g != want for g in got) else {}))
+            say(mode, f"replace by {how}: {what}", alive=bool(app.procs()), ok=sum(g == want for g in got), of=5, **({"got": tally(g for g in got if g != want)} if any(g != want for g in got) else {}))
         if not term:
             # The app stands still as the choice is made, and the next letter comes before it is back.
             def stalled():
@@ -539,6 +553,11 @@ def part_hold(app, mode):
             def kept():
                 app.type("caf"); time.sleep(0.2); letter(); app.put(finished="e"); time.sleep(0.05); app.type("x")
             say(mode, "replace by preedit: e kept, typing on", got=app.attempt(kept))
+    if ASKED: say(mode, "asked for the field as the menu opens: ms to the answer", median=round(statistics.median(ASKED), 1), most=round(max(ASKED), 1), n=len(ASKED))
+    ASKED.clear()
+    if not app.field(): ask_field(app)
+    f = app.field()
+    say(mode, "hold: the field, and what it sent round the caret", field=f and {k: f[k] for k in ("secret", "caret")}, surrounding=len(re.findall(r"zwp_text_input_v3[#@]\d+\.set_surrounding_text\(", open(app.log, errors="replace").read())))
     if web:
         order = ["text", "password", "ac", "own", "bi"]
         for target in ("ac", "own", "bi"):
@@ -547,7 +566,7 @@ def part_hold(app, mode):
             for how in ("delete", "backspace", "backspace later", "preedit"):
                 def end(how=how):
                     app.type("caf", 0.08); time.sleep(0.3)
-                    if how == "preedit": app.put(unfinished="e")
+                    if how == "preedit": ask_field(app); app.put(unfinished="e")
                     else: app.key(K["e"])
                     time.sleep(0.35); replace(app, how)
                 got = [app.attempt(end, what=target, quiet=0.5) for _ in range(3)]
@@ -563,7 +582,7 @@ def part_hold(app, mode):
 
 MODES = {"sdl": ["none", "any"], "foot": ["none", "any"], "alacritty": ["none", "any"], "kitty": ["none", "any"]}.get(APP, ["none", "leaves", "all"])
 broke = 0
-for mode in MODES:
+for mode in (A.modes.split(",") if A.modes else MODES):
     app = None
     try:
         app = App(mode)
