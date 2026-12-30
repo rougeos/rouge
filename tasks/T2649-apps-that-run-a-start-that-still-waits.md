@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T22:09Z
+updated: 2026-12-29T23:40Z
 parent: T2412
 ---
 
@@ -53,3 +53,22 @@ To find out first: what says so reliably and cheaply. The candidates are Flatpak
   - 300 starts on a real manager: 24 had the empty line at the first look, none at the second.
   - Local: 26 unit tests of the helper's units family pass, clippy clean. Hosted: gh-52622621455 (arm64), gh-52622636161 (x86_64).
 - 2026-12-29T22:09Z On main with the 76th (cbe2a7b0b6). Open: the first 0.1 s of a start that waits (kit/t2649-first-event, for the 77th), and the try on image 31 by Apps.
+- 2026-12-29T22:25Z First told event repaired on kit/t2649-first-event (6ed56132ca), not landed.
+  - gh-52626240894 (arm64), gh-52626257065 (x86_64): clippy clean; cargo test 24, 182 and 23 pass; the 2 new assertions red with the look of before. units.py 61 pass, 1 fail: the-bus-goes.
+  - the-bus-goes is flaky without this change too: 4 of 6 runs failed with the old look and 4 of 6 with the new, in an OrbStack machine. It needs its own look.
+  - Real manager, 200 starts: first told line without waits in 11 with the old helper, 0 with the new.
+  - apps.running and apps.copies unchanged: both already leave out a launch told with waits.
+  - Not verified: a real question standing on an image.
+- 2026-12-29T22:26Z The first told line is repaired and joined into kit/joint-77 (6ed56132ca), read by the coordinator. What stays: a real question that waits, on an image.
+- 2026-12-29T22:56Z Apps tried the repair on a test image with the early 77 build: the first told line still says nothing of waiting, 102 ms long, at both starts.
+  - What the person sees is right: no early row, and Cancel works.
+  - So the image has another cause than the one repaired. A recording of the first process of a start has been asked for.
+- 2026-12-29T22:59Z The recording shows the cause: until the program itself is run, about 20 to 30 ms, the helper may not look at the start's process on the image, and it took that for 'does not wait'. The repair goes by what the service manager says of the unit. It is being built for the 77th.
+- 2026-12-29T23:16Z Second cause, from the image's record: a child of the manager has CAP_WAKE_ALARM until its exec, so /proc/PID/exe cannot be read.
+  - Repair (9000a46ca0): Type=exec at activating/start waits, without asking /proc. Type is asked for and the line held until the answer.
+  - Real manager with the capability (OrbStack, test user, removed after): first line without waits in 150 of 150 starts with the old helper, 0 of 150 with the new. 100 ordinary starts all listed.
+  - Some ordinary starts (9 of 100) are now told running up to 0.1 s later (the helper's line gap).
+  - Hosted runs: gh-52635124229 (arm64), gh-52635139565 (x86_64).
+- 2026-12-29T23:20Z gh-52635124229 (arm64) and gh-52635139565 (x86_64): clippy clean; 24, 184 and 23 unit tests pass; 4 go red without the two rules. units.py 64 pass on arm64; on x86_64 63 pass and the known flaky the-bus-goes. Not landed; Apps repeats it on the image.
+- 2026-12-29T23:28Z Second repair read and joined into kit/joint-77 (9000a46ca0): the helper goes by the manager's word until the program is run. On a machine set up as the image is: 150 of 150 first lines wrong before, 0 of 150 after. Apps repeats it on the image.
+- 2026-12-29T23:40Z In the desktop's 77th build (7e3426ed22 on kit/joint-77), whose final runs are going.

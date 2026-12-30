@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-29T15:02Z
-blocked: Check first access from the installed Files in two desktop sessions and on a physical drive. Await the T2332 proposal for renewed app access. Reopening after power loss remains open.
+updated: 2026-12-30T00:17Z
+blocked: Waiting for the owner’s answer to Q402 in T2332 and the first-click trial on a physical drive in two desktop sessions. Whether Files reopens after power loss during sleep remains open in Q542.
 parent: T2031
 ---
 
@@ -97,3 +97,7 @@ Lean: 3
 - 2026-12-29T15:02Z In the arm64 image 27 VM with the newer Files bundle, both volumes stayed closed for 36 seconds after connection. The first click on Studio changed the disk to in use before the mount appeared. Studio opened alone. A replacement drive with the same labels stayed closed until another click.
   - This covers a virtual disk and one person opening the folder. The second account held a file without another desktop. Reopening after power loss and renewed access from an app remain open.
 - 2026-12-29T15:02Z blocked: Check first access from the installed Files in two desktop sessions and on a physical drive. Await the T2332 proposal for renewed app access. Reopening after power loss remains open.
+- 2026-12-30T00:17Z Reviewed the T2332 proposal for Files, Settings, backup, import and playback. OS accepted the Apps feedback for the draft. Q402 remains open.
+  - Keep a one-time photo import separate from a remembered library. Keep the chosen access level and let Settings forget a folder even with the drive unplugged. Distinguish who is allowed from who is using it now. An open file or another grant can keep access after one permission is removed.
+  - The proposed automatic opening would apply to one volume for one account. Reconnecting must not repeat an interrupted write. Test an update and a reinstall separately.
+- 2026-12-30T00:17Z blocked: Waiting for the owner’s answer to Q402 in T2332 and the first-click trial on a physical drive in two desktop sessions. Whether Files reopens after power loss during sleep remains open in Q542.

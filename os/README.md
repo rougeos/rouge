@@ -52,6 +52,7 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | [app-delivery.md](docs/app-delivery.md) | How our apps reach a machine apart from the image: the framework's extension, the source in an account, publishing, keys, rolling back, and what is not built (T245). |
 | [another-kernel.md](docs/another-kernel.md) | `os/tools/swap-kernel`: putting a kernel that is not ours into one of our images, and making a disk you can start. |
 | [apps-service.md](docs/apps-service.md) | The App Store's service, `rouge-apps`: its calls, answers and errors (T807). |
+| [apps-download.md](docs/apps-download.md) | Plan: an app's download is checked again when it is taken over (T1241). |
 | [cannot-start.md](docs/cannot-start.md) | The screen of a computer that cannot start: the signed program that shows it, what a caller tells it, and its tests (T1540). |
 | [cargo-source.md](docs/cargo-source.md) | The `cargo-vendor` source: how an element gets the crates of a Cargo workspace. |
 | [ci.md](docs/ci.md) | How to get, wait for and read a run of the OS workflows, and what GitHub's cache holds. |

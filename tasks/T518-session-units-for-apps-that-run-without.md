@@ -1,11 +1,11 @@
 ---
 id: T518
 title: Session: units for apps that run without a window (name, start at sign-in, the memory guard's order) (D225)
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-29T19:01Z
+updated: 2026-12-29T23:39Z
 blocked: Waits for T1622: the same files, and pausing switched on
 ---
 
@@ -38,3 +38,5 @@ Nothing of the framework's side exists yet; the first step there (the kept proce
 - 2026-12-27T19:12Z checked: Windowless system apps' units started at sign-in and stopped with the session; checked on the image
 - 2026-12-27T19:12Z The start at sign-in with no window and the stop with the session are checked on every image by test G8 (Files). Left: the memory guard ends such an app before it pauses anything or asks; it comes with the next piece of the guard (T1622).
 - 2026-12-29T19:01Z blocked: Waits for T1622: the same files, and pausing switched on
+- 2026-12-29T23:32Z started
+- 2026-12-29T23:39Z The guard's side of ending a windowless system app first is written, with unit tests; the desktop's word of which app has no window is a proposal and a stand-in. Image trial running (52638533812).

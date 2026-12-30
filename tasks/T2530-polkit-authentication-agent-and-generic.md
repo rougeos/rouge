@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T23:09Z
+updated: 2026-12-30T00:05Z
 priority: high
 ---
 
@@ -125,3 +125,6 @@ Lean: 1
 - 2026-12-29T22:28Z Review points repaired on the branch; new unit tests seen red then green. Next: the whole crates' tests, then the image rows on a hosted runner.
 - 2026-12-29T22:54Z Coordinator: the repairs after the second reading are read and accepted. What is left is their image run; it lands with image 31 if that is green.
 - 2026-12-29T23:09Z Image rows: G16 passed; one row on who registers an agent was red (rule read in the wrong order), repaired; second run gh-52634007299.
+- 2026-12-29T23:34Z Added: an image row with the real desktop, which does not know the question yet (run gh-52637846258).
+- 2026-12-29T23:38Z The rule on who registers an agent was dropped by the bus (it lacked an interface): repaired and tried on a private bus; new full run gh-52638483882.
+- 2026-12-30T00:05Z G16 passes with the rule in force. One fault of the new real-desktop row itself repaired; rerun gh-52642547013.

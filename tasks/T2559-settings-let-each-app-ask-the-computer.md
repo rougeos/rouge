@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-29T18:30Z
-blocked: Waiting for image 28 on the test PC to check the first-launch permission, changing it in Settings, reopening and updating the app. T2530 tracks the separate password prompt.
+updated: 2026-12-29T23:24Z
+blocked: Waiting for OS to confirm image 29 on the test PC. Check the first permission question, changing its answer in Settings, reopening the app and updating it. The password prompt remains separate in T2530.
 parent: T2530
 ---
 
@@ -64,3 +64,4 @@ Use the current Settings layout while T372 is in review. Kit supplies the permis
 - 2026-12-29T18:30Z OS clarified the scope of T2530 and D475. Images 27 and 28 include the permission switch and its saved choice. The desktop password prompt is still missing, so an app cannot yet receive an identity check result.
   - The installed Settings trial can proceed independently. Verify that changing the permission preserves the choice across launch and update. A saved yes does not establish anyone’s identity.
 - 2026-12-29T18:30Z blocked: Waiting for image 28 on the test PC to check the first-launch permission, changing it in Settings, reopening and updating the app. T2530 tracks the separate password prompt.
+- 2026-12-29T23:24Z blocked: Waiting for OS to confirm image 29 on the test PC. Check the first permission question, changing its answer in Settings, reopening the app and updating it. The password prompt remains separate in T2530.

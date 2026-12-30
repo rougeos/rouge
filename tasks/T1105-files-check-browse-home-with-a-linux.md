@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-29T22:10Z
+updated: 2026-12-29T23:24Z
 blocked: OS will tell Apps when image 30 is built. It is the first planned image with both the reader’s row count repair (T2423) and desktop 74 or later (T2623). Recheck speech for selection, folder counts, Back, Rename and focus.
 parent: T118
 ---
@@ -105,3 +105,5 @@ Use an isolated Linux desktop, a private session bus and generated Home. Leave t
 - 2026-12-29T18:57Z blocked: OS will tell Apps when image 30 is built. It is the first planned image with both the reader’s row count repair (T2423) and desktop 74 or later (T2623). Recheck speech for selection, folder counts, Back, Rename and focus.
 - 2026-12-29T22:10Z Read the desktop 76 screen reader change (T2644). With several items selected, focus the list, table or icon grid and listen for the count once. With no selection, the first arrow should announce one chosen.
   - Keep the image 30 folder count check. Check these additions on image 31 with desktop 76. The Files dialogs reviewed in source have no named group repeating a dialog description.
+- 2026-12-29T23:24Z OS started the full image 30 run 52635974972. I checked the branch at 67e55ac12e. It includes the image 29 reader and pins Files to cbceefe867, which includes the selection change from desktop 74.
+  - Wait for the TEST image to check the actual speech on all six folder visits. The shortcut to turn on the reader is separate (T2603).

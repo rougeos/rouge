@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-29
-updated: 2026-12-29T22:09Z
+updated: 2026-12-29T23:40Z
 parent: T2055
 ---
 
@@ -62,3 +62,6 @@ Why the computer has to hold it too: apps also come from other sources than our 
   - Hosted checks on both processors and a desktop run are under way.
 - 2026-12-29T22:07Z kit/t2596-app-links 747ce4dcc2: built against the base's accepted half (image 31): an app with no name of its own gets none made up, and an answer names 50 apps at most. Hosted checks on both processors and a desktop run are under way.
 - 2026-12-29T22:09Z The first half is on main with the 76th (cbe2a7b0b6): an answer about a web link belongs to the request it was asked for. The guard for apps' own links is still being repaired.
+- 2026-12-29T22:19Z kit/t2596-app-links 747ce4dcc2: green. Hosted unit tests, clippy and the links check (71) on both processors (gh-52624130046, gh-52624154504), and the desktop run 52624159178. It waits for reading before it lands.
+- 2026-12-29T22:20Z The guard's second round is read and joined into kit/joint-77 (747ce4dcc2; green on both processors, 53 faults tried). It opens nothing until the question is drawn: what the question has to hold stands in desktop/portal/docs/app-links.md, and its look is designed with the owner. Before it opens anything, the whole is read once more by both outside harnesses.
+- 2026-12-29T23:40Z In the desktop's 77th build (7e3426ed22 on kit/joint-77), whose final runs are going.
