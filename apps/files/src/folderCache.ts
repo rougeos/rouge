@@ -1119,7 +1119,7 @@ export class FolderCache extends FolderListings {
   // Save creates immediately. Only the exact listing checked against
   // the new handle can supply a selection after creation.
   async createFolder(path: string, name: string): Promise<FolderSnapshot | undefined> {
-    const result = await this.makeFolder(path, name);
+    const result = await this.transfers.runEdit(() => this.makeFolder(path, name));
     return typeof result === "string" ? undefined : result;
   }
 
