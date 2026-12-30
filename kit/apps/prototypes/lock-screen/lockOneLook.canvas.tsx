@@ -337,4 +337,4 @@ const CloseUp: FC<CloseUpProps> = props => {
 export const OneLook = entry("Lock screen: one look for every picture", () => <Whole />, { group: GROUP, size: [1920, 960], padding: 0, background: "window" });
 export const OneLookStates = entry("Lock screen: one look, the states close up", () => <CloseUp version="dense" />, { group: GROUP, size: [1900, 1040], padding: 0, background: "window" });
 export const OneLookStatesClear = entry("Lock screen: one look, the states close up, clear", () => <CloseUp version="clear" />, { group: GROUP, size: [1900, 1040], padding: 0, background: "window" });
-export const OneLookTexts = entry("Lock screen: the texts over bright pictures", () => <Texts />, { group: GROUP, size: [1940, 720], padding: 0, background: "window" });
+export const OneLookTexts = entry("Lock screen: the texts over bright pictures", () => <Texts />, { group: GROUP, size: [1940, 800], padding: 0, background: "window" });
