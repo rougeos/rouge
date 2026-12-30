@@ -529,7 +529,7 @@ impl Comp {
 
     /// A key that switches (`switch_of`). The word is finished as it is shown; a sequence of dead keys goes on.
     pub fn typing_switches(&mut self, is_held: bool) {
-        let is_taken = self.input_is_taken();
+        let is_taken = self.keys_are_taken();
         let typing = &mut self.typing;
         if is_taken {
             let to = switched(&typing.layouts(), typing.at_lock.as_ref(), typing.before_at_lock.as_ref(), typing.is_choosing).cloned();
@@ -566,7 +566,7 @@ impl Comp {
     /// The keys have the layout that is on. With a method on they have the account's own.
     fn typing_lays(&mut self) {
         let listed = match &self.typing.way {
-            _ if self.input_is_taken() => self.typing.at_lock.clone(),
+            _ if self.keys_are_taken() => self.typing.at_lock.clone(),
             Some(Way::Layout(keymap)) => Some(keymap.clone()),
             _ => None,
         };
@@ -591,9 +591,10 @@ impl Comp {
     /// it is the same.
     pub fn typing_may_switch(&self) -> bool {
         if !self.lock.is_shut() {
-            return match self.asking.has_input() {
+            return match self.asking.has_keys() {
                 true => self.asking_is_free() && !self.typing.layouts().is_empty(),
-                false => self.typing.has_choice(),
+                // (One without the keys leaves them to the app, which the key for the next layout is then.)
+                false => !self.asking.has_input() && self.typing.has_choice(),
             };
         }
         let has_lit = self.typing.has_lit || self.unused.only_lights;
@@ -621,7 +622,7 @@ impl Comp {
     pub fn typing_at_lock(&self) -> Option<serde_json::Value> {
         let layouts = self.typing.layouts();
         let mut all: Vec<_> = std::iter::once(self.layouts.own()).chain(layouts.iter().map(|l| &**l)).collect();
-        let has = if self.input_is_taken() { self.layouts.has() } else { self.layouts.own() };
+        let has = if self.keys_are_taken() { self.layouts.has() } else { self.layouts.own() };
         let on = all.iter().position(|l| l.names == has.names).unwrap_or(all.len());
         // (It took none of these, and has one that is in the list no more. That can't be chosen.)
         if on == all.len() {
@@ -716,9 +717,10 @@ impl Comp {
     }
 
     /// The words to choose from, for whoever shows them: only while the field that they were typed for is the
-    /// one in use, and none once it is a password's or the screen is locked.
+    /// one in use, and none once it is a password's or the screen is locked. Beside a question that has not
+    /// the keys they go on: what is composed there is the app's still.
     pub fn typing_offers(&self) -> Option<&Words> {
-        let words = Some(&self.typing.words).filter(|w| !w.rows.is_empty() && !self.input_is_taken())?;
+        let words = Some(&self.typing.words).filter(|w| !w.rows.is_empty() && !self.keys_are_taken())?;
         let field = self.text_field().filter(|f| f.number == self.typing.field)?;
         (!field.kind.is_secret && !self.question_has_keyboard()).then_some(words)
     }

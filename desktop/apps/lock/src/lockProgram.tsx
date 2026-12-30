@@ -1,6 +1,6 @@
 // A surface on each display, as the compositor names them: the main one has the time, the person and the
 // bar, the others the background alone (desktop/compositor/docs/proposals/several-screens.md, section 7). And
-// one more for a question for an administrator, over the open desktop (T2380).
+// one more for a question for a password, over the open desktop (T2380, T2530).
 import { useCallback, useState, type FC } from "react";
 import { LockDisplay, lockSurface } from "./lockDisplay.tsx";
 import { LockScreen } from "./lockScreen.tsx";
