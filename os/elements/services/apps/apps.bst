@@ -16,7 +16,7 @@ sources:
   directory: peer
 - kind: cargo-vendor
   manifest: services/apps/Cargo.toml
-  ref: a643b96fe09d38c18f4188f7106382826447f947407283b7fa1084e2ebf0ae0c
+  ref: a45887327adaf03a38a862ef23adcf0060aa74416ebe6371bd1203a89709d732
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-rust.bst

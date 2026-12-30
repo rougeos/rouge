@@ -16,7 +16,7 @@
 //! service trusts nothing of the answer.
 
 use quick_xml::events::{BytesStart, Event};
-use quick_xml::Reader;
+use quick_xml::{Reader, XmlVersion};
 use std::io::{BufRead, BufReader, Read, Write};
 
 /// The most it unpacks: Flathub's catalogue is some 60 MB unpacked.
@@ -63,18 +63,18 @@ struct Component {
 
 impl Component {
     /// Reads an element right inside `path`, if it is the first release.
-    fn release(&mut self, path: &[Vec<u8>], element: &BytesStart) {
-        let is_release = matches!(path, [one] if one == b"releases") && element.name().as_ref() == b"release";
+    fn release(&mut self, path: &[String], element: &BytesStart) {
+        let is_release = matches!(path, [one] if one == "releases") && element.name().as_ref() == "release";
         if is_release && !self.has_release {
             self.has_release = true;
-            let version = element.attributes().flatten().find(|a| a.key.as_ref() == b"version").and_then(|v| v.unescape_value().ok());
+            let version = element.attributes().flatten().find(|a| a.key.as_ref() == "version").and_then(|v| v.normalized_value(XmlVersion::Implicit1_0).ok());
             self.found.version = version.map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
         }
     }
 
     /// Looks for a namespace at the component itself or an element right in it.
-    fn namespace(&mut self, path: &[Vec<u8>], element: &BytesStart) {
-        self.has_namespace |= path.is_empty() && element.attributes().flatten().any(|a| a.key.as_ref().starts_with(b"xmlns"));
+    fn namespace(&mut self, path: &[String], element: &BytesStart) {
+        self.has_namespace |= path.is_empty() && element.attributes().flatten().any(|a| a.key.as_ref().starts_with("xmlns"));
     }
 
     /// What the source says of who publishes it. Said twice, it is not a yes:
@@ -96,22 +96,22 @@ enum Field {
     Login,
 }
 
-fn field(path: &[Vec<u8>], element: &BytesStart) -> Option<Field> {
-    let path: Vec<&[u8]> = path.iter().map(Vec::as_slice).collect();
-    let has = |key: &str, value: Option<&[u8]>| {
-        element.attributes().flatten().any(|a| a.key.as_ref() == key.as_bytes() && value.is_none_or(|v| a.value.as_ref() == v))
+fn field(path: &[String], element: &BytesStart) -> Option<Field> {
+    let path: Vec<&str> = path.iter().map(String::as_str).collect();
+    let has = |key: &str, value: Option<&str>| {
+        element.attributes().flatten().any(|a| a.key.as_ref() == key && value.is_none_or(|v| a.value.as_ref() == v))
     };
     // A translated text says its language.
     let is_plain = !has("xml:lang", None);
     match path.as_slice() {
-        [b"bundle"] if has("type", Some(b"flatpak")) => Some(Field::Bundle),
-        [b"name"] if is_plain => Some(Field::Name),
+        ["bundle"] if has("type", Some("flatpak")) => Some(Field::Bundle),
+        ["name"] if is_plain => Some(Field::Name),
         // The newer form, and the older one.
-        [b"developer", b"name"] | [b"developer_name"] if is_plain => Some(Field::Developer),
+        ["developer", "name"] | ["developer_name"] if is_plain => Some(Field::Developer),
         // Here and nowhere else: Flathub takes an app's own words of this kind
         // out of `custom` alone, so in `metadata` they would be the app's.
-        [b"custom", b"value"] => {
-            let is = |name: &str| has("key", Some(format!("flathub::verification::{name}").as_bytes()));
+        ["custom", "value"] => {
+            let is = |name: &str| has("key", Some(&format!("flathub::verification::{name}")));
             let known = [("verified", Field::Verified), ("website", Field::Website), ("login_provider", Field::Provider), ("login_name", Field::Login)];
             known.into_iter().find_map(|(name, field)| is(name).then_some(field))
         }
@@ -122,14 +122,14 @@ fn field(path: &[Vec<u8>], element: &BytesStart) -> Option<Field> {
 fn find(catalogue: impl BufRead, id: &str) -> Result<Vec<Found>, quick_xml::Error> {
     let mut listed = Vec::new();
     let mut xml = Reader::from_reader(catalogue);
-    let (mut buffer, mut path) = (Vec::new(), Vec::<Vec<u8>>::new());
+    let (mut buffer, mut path) = (Vec::new(), Vec::<String>::new());
     let mut component: Option<Component> = None;
     let (mut at, mut text) = (None, String::new());
     loop {
         buffer.clear();
         match xml.read_event_into(&mut buffer)? {
             Event::Start(e) if component.is_none() => {
-                if e.local_name().as_ref() == b"component" {
+                if e.local_name().as_ref() == "component" {
                     path.clear();
                     let mut new = Component::default();
                     new.namespace(&path, &e);
@@ -146,16 +146,16 @@ fn find(catalogue: impl BufRead, id: &str) -> Result<Vec<Found>, quick_xml::Erro
                     c.release(&path, &e);
                     c.namespace(&path, &e);
                 }
-                path.push(e.name().as_ref().to_vec());
+                path.push(e.name().as_ref().to_owned());
                 at = field(&path, &e);
                 text.clear();
             }
-            Event::Text(e) if at.is_some() => text.push_str(&e.decode()?),
-            Event::CData(e) if at.is_some() => text.push_str(&e.decode()?),
+            Event::Text(e) if at.is_some() => text.push_str(&e),
+            Event::CData(e) if at.is_some() => text.push_str(&e),
             Event::GeneralRef(e) if at.is_some() => {
                 if let Some(c) = e.resolve_char_ref()? {
                     text.push(c);
-                } else if let Some(s) = quick_xml::escape::resolve_predefined_entity(&e.decode()?) {
+                } else if let Some(s) = quick_xml::escape::resolve_predefined_entity(&e) {
                     text.push_str(s);
                 }
             }
