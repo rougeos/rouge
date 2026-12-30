@@ -98,12 +98,10 @@ export const Browser: FC<BrowserProps> = props => {
   const [position, setPosition] = useState<"left" | "top">("top");
   const [selected, setSelected] = useState<Profile>("personal");
   const isTop = position === "top";
-  const { page, state, isInitiallyBlank, visit, back, forward, reload, stop } = useBrowser(defaultAddress, selected);
-  const { address, pending, title, isLoading, canGoBack, canGoForward } = state;
+  const { page, state, idleAddress, isInitiallyBlank, visit, back, forward, reload, stop } = useBrowser(defaultAddress, selected);
+  const { title, isLoading, canGoBack, canGoForward } = state;
   const [draft, setDraft] = useState<string>();
   const [isInvalid, setInvalid] = useState(false);
-  const currentAddress = address === "about:blank" ? "" : address;
-  const idleAddress = pending && (pending.isFromPerson || currentAddress === "") ? pending.address : currentAddress;
   const name = t`Cosmos`;
   const pageTitle = title || name;
 
