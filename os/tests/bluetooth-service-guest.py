@@ -487,9 +487,21 @@ def whose(who, word):
 def pairs_anew(who, check):
     pair.forget()
     time.sleep(2)
+    # What the controllers and the two programs said, shown when it did not pair.
+    since = sh("date", "+%H:%M:%S")[1]
+    with open(f"{RUN}/btmon.txt", "w") as f:
+        monitor = subprocess.Popen(["btmon", "-T"], stdout=f, stderr=subprocess.STDOUT)
     device = Device()
     done = pairing(who, device, True)
-    check("BS13", f"{who} pairs", done.get("last", {}).get("ended", {}).get("end") == "paired", done)
+    time.sleep(1)
+    monitor.kill()
+    is_paired_now = done.get("last", {}).get("ended", {}).get("end") == "paired"
+    if not is_paired_now:
+        with open(f"{RUN}/btmon.txt", errors="replace") as f:
+            done["btmon"] = [line.rstrip()[:150] for line in f if line[:1] in "<>@=" or "Status" in line or "Reason" in line][-200:]
+        done["log"] = sh("journalctl", "-b", "-u", UNIT, "-u", "bluetooth", "--since", since, "--no-pager", "-o", "short-monotonic")[1][-3000:]
+        done["agent"] = device.agent.text[-1000:]
+    check("BS13", f"{who} pairs", is_paired_now, done)
     ask(who, close=True)
     return device
 
