@@ -502,13 +502,13 @@ jobs:
             os/tests/signing.py relabel /var/tmp/registry between between-unsigned org.rouge.test.unsigned=1
             chosen=(between-unsigned=)
           elif [ "$PART" = G ]; then
-            for spec in sig-two:2 sig-unsigned:3 sig-other:4 sig-bad:7 sig-elsewhere:8 sig-newer:9; do
+            for spec in sig-two:2 sig-unsigned:3 sig-other:4 sig-bare:5 sig-bad:7 sig-elsewhere:8 sig-newer:9; do
               os/tests/signing.py relabel /var/tmp/registry two "${spec%:*}" \
                 org.opencontainers.image.version=1.20000101."${spec#*:}"
             done
             os/tests/signing.py index /var/tmp/registry sig-two sig-index
             os/tests/signing.py tiny /var/tmp/registry tiny
-            chosen=(sig-two=two sig-index=two sig-other=other sig-elsewhere=one@rouge-other sig-unsigned= sig-newer= tiny=)
+            chosen=(sig-two=two sig-index=two sig-other=other sig-bare=bare sig-elsewhere=one@rouge-other sig-unsigned= sig-newer= tiny=)
           fi
           t0=$(date +%s)
           os/tests/signing.py sign /var/tmp/registry "$RUNNER_TEMP/sigkeys" "${chosen[@]}" | tee out/signed.txt
