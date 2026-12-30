@@ -54,7 +54,7 @@ print("found=%d" % found)
 def t_disk_swap():
     """M2: swap on the disk, behind its switch (T086)."""
     crit = ("with the switch off the swap partition of our type is not touched and zram is the swap; switched on, the "
-            "only swap is that partition of the system's disk, under plain dm-crypt (aes-xts, 512 bits), zswap is on, "
+            "only swap is that partition of the system's disk, under dm-crypt (aes-xts, 512 bits) with a key that nobody can read back, zswap is on, "
             "zram is no swap, and a partition of the same type on another disk keeps every byte; the units and the "
             "sessions that hold passwords have memory.swap.max 0; a pattern written to memory and put out to swap is "
             "not on the raw partition, before and after a restart (the same pattern put into a plain swap there by "
@@ -167,11 +167,10 @@ def t_disk_swap():
              and f"UNDER={os.path.basename(part)}" in t and re.search(r"cipher:\s+aes-xts-plain64", t)
              and re.search(r"keysize:\s+512", t), s + t)
 
-        # A later hibernation needs the running key once (rouge-disk-swap says
-        # why): it can be read back by root, also under lockdown.
-        k = run("cat /sys/kernel/security/lockdown; dmsetup table --showkeys rouge-swap | awk '{k=$5; print \"keychars=\" length(k), "
-                "(k ~ /^[0-9a-f]+$/ ? \"hex\" : \"nothex\"), (k ~ /^0+$/ ? \"zeros\" : \"read\")}'")
-        step("root can read the running key back", "keychars=128 hex read" in k, k)
+        # The key is the kernel's: not even root reads it back.
+        k = run("cat /sys/kernel/security/lockdown; dmsetup table --showkeys rouge-swap | awk '{print \"key=\" substr($5,1,7)}'; "
+                "ls /run/rouge-swap-header 2>&1")
+        step("the key cannot be read back", "key=:64:log" in k and "No such file" in k, k)
 
         # What holds passwords or keys, as systemd has it and as the kernel
         # does for the processes that run.
@@ -202,6 +201,12 @@ def t_disk_swap():
         start(False)
         s, f = state(), search()
         step("after a restart nothing of it can be read", figure(f, "found") == 0 and zram_only(s), s + f)
+        # The next start takes the partition again, with what the last one
+        # wrote still on it.
+        start(True)
+        s = state()
+        step("the next start takes the partition again", "/dev/dm-" in s and "zram0" not in s.split("ZSWAP=")[0] and "ZSWAP=Y" in s, s)
+        start(False)
         # The control: the same, into a plain swap there.
         run(f"swapoff /dev/zram0 && mkswap -q {part} && swapon {part}")
         p = press()
@@ -214,7 +219,17 @@ def t_disk_swap():
         start(True)
         s, now = state(), run(f"blkid -p -o value -s UUID {part}")
         step("a partition that holds something: zram, one line, untouched",
-             zram_only(s) and "holds ext4" in s and held.split()[-1] in now, s + now)
+             zram_only(s) and "not empty (ext4)" in s and held.split()[-1] in now, s + now)
+
+        # Two file systems' signatures: blkid cannot choose, says nothing and
+        # ends as for an empty partition.
+        a = run(f"truncate -s 64M /run/m2/fat && mkfs.vfat /run/m2/fat >/dev/null && dd if=/run/m2/fat of={part} bs=512 "
+                f"count=1 conv=notrunc status=none; sync; blkid -p -u filesystem,raid,crypto -o value -s TYPE {part}; echo blkid=$?; "
+                f"head -c 1M {part} | sha256sum")
+        start(True)
+        s, now = state(), run(f"head -c 1M {part} | sha256sum")
+        step("two signatures at once: zram, untouched",
+             "blkid=2" in a and zram_only(s) and "not empty" in s and a.split()[-2] in now, a + s + now)
 
         run(f"sfdisk -q --delete --no-reread --force {disk} {re.findall(r'(\d+)$', part)[0]}; sync")
         start(True)

@@ -34,24 +34,39 @@ dev=/dev/$part
 [ "$(cat "/sys/class/block/$part/ro")" = 0 ] || no "$dev is read-only"
 [ "$(($(cat "/sys/class/block/$part/size") * 512))" -ge "$LEAST" ] || no "$dev is too small"
 # What a file system or another system's data says is there is not ours to
-# overwrite. (Blind to our own ciphertext, which has no signature.)
+# overwrite. (Blind to our own ciphertext, which has no signature.) blkid ends
+# with 2 for "nothing found" and, for signatures of two file systems that it
+# cannot choose between, prints nothing and may end with 2 as well: so wipefs,
+# which lists every signature, has to find none too.
 held=$(blkid -p -u filesystem,raid,crypto -o value -s TYPE "$dev" 2>/dev/null)
-[ -z "$held" ] || no "$dev holds $held"
+rc=$?
+[ "$rc" = 2 ] && [ -z "$held" ] || no "$dev is not empty (${held:-blkid cannot tell, status $rc})"
+signs=$(wipefs --no-act --noheadings --output TYPE "$dev") || no "$dev could not be looked at"
+[ -z "$signs" ] || no "$dev is not empty (signatures: ${signs//$'\n'/ })"
 
 [ ! -e "/dev/mapper/$NAME" ] || cryptsetup close "$NAME" || no "$NAME is open and in use"
 # Trimmed first: what the last start left, and which areas were in use.
 blkdiscard -f "$dev" 2>/dev/null
-# The key is read by cryptsetup from the kernel's random source and goes into
-# the kernel; it is written nowhere. Plain dm-crypt: no header to keep.
-# --disable-keyring: dm-crypt holds the key itself and not as a "logon" key
-# that nobody can read again. A later step (hibernation, specs/22 section 5.1)
-# has to get THIS key once, to seal it to the TPM, since a saved image refers to
-# pages already swapped out under it. The price: root on the running system can
-# read it (`dmsetup table --showkeys rouge-swap`), and with it what this start
-# has put on the partition, also later from the disk.
-cryptsetup open --type plain --cipher aes-xts-plain64 --key-size 512 --sector-size 4096 \
-  --key-file /dev/random --disable-keyring --allow-discards --perf-no_read_workqueue "$dev" "$NAME" ||
-  no "$dev could not be opened encrypted"
+# The key is made from the kernel's random source, for this start alone.
+# Hibernation will need the running key once, to seal it to the TPM, which takes
+# --disable-keyring on the open below. It is not there: dm-crypt holds the key as
+# a "logon" key that nobody, root included, can read back, until hibernation is
+# decided (T2670).
+# LUKS2 with its header in memory, since plain dm-crypt takes no key from the
+# keyring: the header and the words that open it are gone before there is swap.
+header=/run/rouge-swap-header
+words=$(head -c 32 /dev/random | base64 -w0)
+made() {
+  printf %s "$words" | cryptsetup "$@"
+}
+rm -f "$header"
+(umask 077; made luksFormat -q --type luks2 --header "$header" --cipher aes-xts-plain64 --key-size 512 \
+  --sector-size 4096 --pbkdf pbkdf2 --pbkdf-force-iterations 1000 --key-file - "$dev") &&
+  made open --header "$header" --key-file - --allow-discards --perf-no_read_workqueue "$dev" "$NAME"
+opened=$?
+rm -f "$header"
+unset words
+[ "$opened" = 0 ] || no "$dev could not be opened encrypted"
 undo() { cryptsetup close "$NAME"; no "$*"; }
 mkswap -q "/dev/mapper/$NAME" || undo "mkswap failed on $dev"
 swapon --priority 100 --discard "/dev/mapper/$NAME" || undo "swapon failed on $dev"
